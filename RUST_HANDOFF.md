@@ -545,6 +545,13 @@ The most recent completed changes are as follows.
   now owns the live values. Use a short-lived binding guard when updating
   settings, and release it before actions that reload or save them.
 
+* The game uses one native adapter for all Rust screens. See
+  `src/game/views.rs` and `src/sing/host.rs`. Stage passes now draw
+  directly from Rust. The seven former launch tests for stage behavior
+  are in `src/sing/stage_tests.rs`. Playlist and settings lifecycle
+  cases are now in `src/playlist/screen.rs` and `src/menu/preferences.rs`.
+  Preserve the order of callbacks when changing a screen or saving.
+
 Keep tests focused on changed code and space out Windows packages, as
 requested. Continue moving screen logic, media and host ownership to Rust. Important
 areas include native resource creation and desktop callbacks, screen drawing,
@@ -557,17 +564,21 @@ the reference inputs or substitute approximations to reach a line count.
 
 ## Verification and local resources
 
-The project root holds the Windows 11 x64 ZIP and portable directory
-from `d83800c0a`. All 725 files matched staging. Under Wine, 15 focused
-tests passed and the game reached singing and exited normally. The
-`5cd2a665` build with the `35311a38` link fix also reached gameplay with
-a locked log and under a Unicode path. Earlier release `1e715e12` passed 238 Linux
-and 237 Windows desktop tests. The Windows reader returned all 10,212
-frames under Wine. Both log files can be held open during launch without
-blocking song entry. See the Windows section of `PORTING.md`. The current
-cross SDK and build tree are `/tmp/w11sdk` and `/tmp/w11build`. Use the
-`windows-x64-linux` preset with `PERFORMOUS_WINDOWS_DEPS_DIR=/tmp/w11sdk`
-for incremental builds here. On a fresh checkout use `mise run windows:build`.
+The current Windows 11 x64 ZIP and portable directory in the project
+root are from `3c113f3f3`. All 722 runtime files matched staging.
+Boost links statically in this build. The package reached the vocal
+stage and exited normally under Wine configured for Windows 11.
+The MinGW song clock matched the native file clock on all eleven
+test paths. A prior release played all 10,212 frames of the two user
+AVIs under Wine. Those clips have since been removed at user request.
+Use generated fixtures for further playback work. Physical Windows
+and macOS device testing is outstanding.
+
+For incremental Windows builds use `PERFORMOUS_WINDOWS_DEPS_DIR=/tmp/w11sdk`
+with the `windows-x64-linux` preset, build directory `/tmp/w11build` and
+install prefix `/tmp/w11stage` when available. The dependency cache in
+this environment needed the pinned OpenCV and PortMidi packages added
+to a temporary copy. On a fresh checkout use `mise run windows:build`.
 
 The scene changes passed 274 Rust tests on stable, release and 1.88.
 Clippy passed with warnings denied. All 301 desktop tests passed on Linux,

@@ -3640,3 +3640,8 @@ in that run. Native Windows hardware still needs a playback check.
   originally disagreed with the Rust clock for fractional times. The
   corrected code matched all eleven MinGW file and directory inputs
   under Wine, including times before 1970 and after 2038.
+- Packaged `3c113f3f3` for Windows 11 x64 with MIDI and webcam support.
+  Verified the ZIP and the portable folder against all 722 staged files.
+  The Windows release ran the local vocal fixture through song selection,
+  entered singing and exited normally under Wine. Physical device
+  comparisons remain outstanding.
