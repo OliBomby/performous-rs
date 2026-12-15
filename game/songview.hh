@@ -34,7 +34,6 @@ namespace browser {
 		virtual encoding::Search& matcher() noexcept = 0;
 		virtual void set_strength(bool caseSensitive) const = 0;
 		virtual highscores::Book const& score_book() const noexcept = 0;
-		virtual std::int64_t file_time(Song const&) const = 0;
 #if defined(_WIN32) && !defined(__MINGW32__)
 		virtual void sort_paths(rust::Slice<library::Live const>, rust::Slice<Key>) const = 0;
 #endif

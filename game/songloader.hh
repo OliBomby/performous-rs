@@ -39,7 +39,6 @@ namespace catalog {
 namespace library {
 	struct ChartText: catalog::Text {
 		catalog::Text const& locale() const noexcept { return *this; }
-		virtual std::int64_t write_time(rust::Slice<std::uint8_t const> path) const = 0;
 		virtual rust::String together() const = 0;
 		virtual rust::String language() const = 0;
 		virtual rust::String decimal(double value, bool single) const = 0;

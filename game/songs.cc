@@ -6,7 +6,6 @@
 #include "fs.hh"
 #include "performous-core/src/library.rs.h"
 #include "rust/cxx.h"
-#include "log.hh"
 #include "platform.hh"
 #include "song.hh"
 
@@ -38,13 +37,6 @@ struct Songs::SongAccess final : browser::SongAccess {
 	}
 
 	highscores::Book const& score_book() const noexcept override { return songs.database().history(); }
-	std::int64_t file_time(Song const& song) const override {
-		std::error_code ec;
-		auto path = songFolder(song);
-		auto time = fs::last_write_time(path, ec);
-		if (ec) SpdLogger::warn(LogSystem::SONGS, "Cannot read file time for {}, error={}", path, ec.message());
-		return ec ? 0 : std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count();
-	}
 
 #if defined(_WIN32) && !defined(__MINGW32__)
 	void sort_paths(rust::Slice<library::Live const> rows, rust::Slice<browser::Key> keys) const override {

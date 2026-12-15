@@ -237,6 +237,19 @@ namespace {
     };
 }
 
+TEST_F(SongReload, headerTimestampUsesTheNativeCacheClock) {
+    auto file = writeTempSongFile("clock.txt", TXT_CONTENT);
+    auto song = library::empty_chart(0);
+    // Header loading records the timestamp before opening the chart.
+    // Only a regular file in the folder slot gets a nonzero timestamp.
+    for (auto const& folder : {file, file.parent_path()}) {
+        setSource(song, folder, file.parent_path() / "missing.txt");
+        song.load_song(chartLocale(), library::LoadPass::Header, true);
+        auto expected = folder == file ? fs::last_write_time(file).time_since_epoch().count() : 0;
+        EXPECT_EQ(song.mtime, static_cast<std::int64_t>(expected));
+    }
+}
+
 TEST_F(SongReload, successful_reload_replaces_header_and_notes) {
     auto song = makeSong("updated.txt", TXT_CONTENT);
     std::ofstream(songFolder(song) / "Weezer - Holiday.m4a").put('x');

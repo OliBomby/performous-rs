@@ -3600,3 +3600,9 @@ in that run. Native Windows hardware still needs a playback check.
   and owns the PortAudio stream error messages. Removed the libda wrapper.
   Eight desktop and five Rust checks passed. The Linux audio help device
   list and eight audio log messages matched with a virtual output.
+- Song scanning, header loading and browser date sorting now read
+  metadata in Rust. Keep raw ticks for cache comparisons and truncate
+  only after converting to the file clock for sorting. Two desktop tests
+  compared Linux cache ticks with std::filesystem and ranked real folders
+  with equal dates. Four Rust checks covered the three clock conversions,
+  file removal and cache reuse. Native Windows and macOS comparisons remain.

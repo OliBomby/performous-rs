@@ -1,5 +1,5 @@
 //! Song list navigation, filtering and ordering. The browser owns a snapshot of
-//! the live songs. The host supplies ICU matching and native file times.
+//! the live songs. The host supplies ICU matching.
 mod art;
 pub use art::{BrowserArt, CoverCache, browser_art};
 mod controls;
@@ -209,7 +209,6 @@ pub mod ffi {
         fn matcher(self: Pin<&mut SongAccess>) -> Pin<&mut Search>;
         fn set_strength(self: &SongAccess, case_sensitive: bool) -> Result<()>;
         fn score_book(self: &SongAccess) -> &Book;
-        fn file_time(self: &SongAccess, song: &Chart) -> Result<i64>;
         #[cfg(all(windows, not(target_env = "gnu")))]
         fn sort_paths(self: &SongAccess, rows: &[Live], keys: &mut [Key<'_>]) -> Result<()>;
     }

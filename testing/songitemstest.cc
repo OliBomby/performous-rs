@@ -1,4 +1,5 @@
 #include "game/assets.hh"
+#include "chartfixture.hh"
 #include "game/configuration.hh"
 #include "game/players.hh"
 #include "game/song.hh"
@@ -260,7 +261,6 @@ namespace {
 		rust::Box<highscores::Book> book = highscores::book({});
 		highscores::Book const& score_book() const noexcept override { return *book; }
 		mutable unsigned settingsReads = 0;
-		std::int64_t file_time(Song const& song) const override { return song.mtime; }
 #if defined(_WIN32) && !defined(__MINGW32__)
 		void sort_paths(rust::Slice<library::Live const>, rust::Slice<browser::Key>) const override {}
 #endif
@@ -407,8 +407,21 @@ TEST_F(SongCatalog, RankingKeepsTimestampTiesAndUnknownSongsInSourceOrder) {
 	auto first = example();
 	auto second = example();
 	auto third = example();
-	first->mtime = 17;
-	second->mtime = third->mtime = 21;
+	auto root = fs::temp_directory_path() /
+		("performous_ranking_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	ASSERT_TRUE(fs::create_directory(root));
+	struct Cleanup {
+		fs::path const& path;
+		~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+	} cleanup{root};
+	auto older = root / "older";
+	auto newer = root / "newer";
+	ASSERT_TRUE(fs::create_directory(older));
+	ASSERT_TRUE(fs::create_directory(newer));
+	fs::last_write_time(older, fs::last_write_time(newer) - 4s);
+	setSource(*first, older);
+	setSource(*second, newer);
+	setSource(*third, newer);
 	for (auto song: {first, second, third}) source.store->publish(song);
 	auto view = browser::new_browser(static_cast<std::uint16_t>(browser::Order::FileTime));
 	view->refresh(source);

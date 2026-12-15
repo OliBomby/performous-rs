@@ -1,5 +1,7 @@
 //! Discovery and header caching for the song library.
 mod cache;
+mod file_clock;
+pub(crate) use file_clock::sort_time;
 mod chart;
 mod import;
 mod loader;
@@ -50,7 +52,6 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("songloader.hh");
         type ChartText;
-        fn write_time(self: &ChartText, path: &[u8]) -> Result<i64>;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         fn locale(self: &ChartText) -> &Text;

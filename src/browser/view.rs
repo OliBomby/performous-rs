@@ -210,7 +210,8 @@ impl Browser {
             Order::FileTime => {
                 for key in &mut keys {
                     if let Some(song) = rows[key.index].song.as_ref() {
-                        key.number = access.file_time(song).map_err(|e| e.to_string())?;
+                        key.number =
+                            crate::library::sort_time(&song.folder).map_err(|e| e.to_string())?;
                     }
                 }
                 // Capture all timestamps before waking the asynchronous logger.

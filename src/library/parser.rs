@@ -13,23 +13,6 @@ fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-// The original header constructor receives the parent directory. Only a
-// regular file in this position supplies a cache timestamp.
-fn folder_time(
-    folder: &[u8],
-    read: impl FnOnce(&[u8]) -> Result<i64, String>,
-) -> Result<i64, String> {
-    use std::io::ErrorKind;
-    match native_path(folder).and_then(|path| path.metadata()) {
-        Ok(meta) if meta.is_file() => read(folder),
-        Ok(_) => Ok(0),
-        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(0)
-        }
-        Err(error) => Err(message(error)),
-    }
-}
-
 impl ChartText {
     fn section_title(&self, bytes: &[u8]) -> Result<String, String> {
         let title =
@@ -66,7 +49,7 @@ impl Chart {
 
     fn header_pass(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
         report.platform_error = true;
-        self.mtime = folder_time(&self.folder, |file| host.write_time(file).map_err(message))?;
+        self.mtime = super::file_clock::folder_time(&self.folder).map_err(message)?;
         self.load_chart(host, report)?;
         self.refresh_keys(host)
             .inspect_err(|_| report.platform_error = true)
@@ -316,27 +299,6 @@ impl Chart {
 mod tests {
     use super::*;
     use crate::library::empty_chart;
-
-    #[test]
-    fn folder_time_only_reads_the_native_clock_for_regular_files() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let file = path.join("Cargo.toml");
-        for folder in [path, &file.join("missing")] {
-            assert_eq!(
-                folder_time(folder.as_os_str().as_encoded_bytes(), |_| panic!()).unwrap(),
-                0
-            );
-        }
-        let bytes = file.as_os_str().as_encoded_bytes();
-        assert_eq!(
-            folder_time(bytes, |found| {
-                assert_eq!(found, bytes);
-                Ok(-99)
-            })
-            .unwrap(),
-            -99
-        );
-    }
 
     #[test]
     fn txt_errors_distinguish_missing_fields_from_malformed_headers() {

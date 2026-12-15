@@ -104,10 +104,7 @@ impl Host for DesktopScan<'_> {
     }
 
     fn write_time(&self, path: &[u8]) -> io::Result<i64> {
-        self.native
-            .chart_text()
-            .write_time(path)
-            .map_err(io::Error::other)
+        super::file_clock::write_time(path)
     }
 
     fn publish_file(
