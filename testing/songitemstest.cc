@@ -518,89 +518,9 @@ TEST_F(SongCatalog, RestoredUnicodeKeysUseWholeFieldsAndLowestMatchingId) {
 	EXPECT_EQ(items->count(), 3u);
 }
 
-namespace {
-	struct PickerControls final : browser::Controls {
-		rust::Box<playlist::Queue> queued = playlist::new_queue();
-		rust::Box<playlist::NowPlaying> selected = playlist::now_playing();
-		mutable unsigned settingsReads = 0;
-		unsigned starts = 0, errors = 0, saves = 0;
-		std::string screen;
-		bool showLogo = false;
-		playlist::Queue const& queue() const noexcept override { return *queued; }
-		void notice(rust::Str message) override {
-			EXPECT_EQ(std::string(message), "Song load status is error. Please check what's wrong with it.");
-			++errors;
-		}
-		bool has_stage() const override { return true; }
-		playlist::NowPlaying& playing() noexcept override {
-			++starts;
-			return *selected;
-		}
-		void activate(rust::Str name) override { screen = std::string(name); }
-		void save_config(bool system) override { EXPECT_FALSE(system); ++saves; }
-		void logo(bool show) override { showLogo = show; }
-		settings::Registry const& settings() const noexcept override { ++settingsReads; return *config.live; }
-		notegraph::Painter const& painter() const override { throw std::logic_error("Unexpected preview artwork"); }
-	};
-}
-
-TEST_F(SongCatalog, BrowserChecksNormalPlayButAppendsDirectlyFromThePlaylistMenu) {
-	BrowserAccess source;
-	PickerControls host;
-	auto view = browser::new_browser(1);
-	auto picker = browser::screen();
-	auto output = playback::output();
-	auto song = example();
-	source.store->publish(song);
-	view->refresh(source);
-	browser::Labels labels{};
-	labels.playlist[0] = "Play queue";
-	picker->enter(std::move(labels));
-	using Button = input::NavButton;
-	using Menu = input::NavMenu;
-	auto press = [&](Button button, Menu menu = Menu::NONE) {
-		view->dispatch(*picker, source, host, *output, button, menu);
-	};
-	press(Button::PAUSE);
-	EXPECT_TRUE(output->paused());
-	press(Button::PAUSE);
-	EXPECT_FALSE(output->paused());
-	press(Button::NONE, Menu::B_NEXT);
-	press(Button::START);
-	ASSERT_EQ(host.queued->size(), 1u);
-	EXPECT_EQ(host.queued->snapshot()->items[0].song, song);
-	EXPECT_EQ(host.starts, 0u);
-	song->status = library::LoadStatus::ParserError;
-	press(Button::START);
-	EXPECT_EQ(host.errors, 1u);
-	EXPECT_EQ(host.starts, 1u);
-	EXPECT_EQ(host.selected->stage_song(), song);
-	EXPECT_FALSE(host.selected->score_song());
-	host.selected->begin_entry();
-	EXPECT_EQ(host.screen, "Sing");
-	EXPECT_TRUE(host.queued->empty());
-	host.screen.clear();
-	auto earlier = example();
-	host.queued->push(earlier);
-	press(Button::NONE, Menu::B_NEXT);
-	press(Button::START);
-	press(Button::START);
-	EXPECT_EQ(host.errors, 1u);
-	EXPECT_EQ(host.starts, 2u);
-	EXPECT_EQ(host.screen, "Sing");
-	EXPECT_EQ(host.selected->stage_song(), earlier);
-	EXPECT_EQ(host.selected->score_song(), song);
-	ASSERT_EQ(host.queued->size(), 1u);
-	EXPECT_EQ(host.queued->snapshot()->items[0].song, song);
-	press(Button::NONE, Menu::B_PREV);
-	press(Button::NONE, Menu::A_NEXT);
-	EXPECT_EQ(host.saves, 1u);
-}
-
 TEST_F(SongCatalog, BrowserRetainsPreviewUntilIdleAndReleasesItOnLibraryClear) {
 	PreviewClock clock;
 	BrowserAccess source;
-	PickerControls host;
 	auto view = browser::new_browser(1);
 	auto picker = browser::screen();
 	auto output = playback::output();
@@ -611,18 +531,17 @@ TEST_F(SongCatalog, BrowserRetainsPreviewUntilIdleAndReleasesItOnLibraryClear) {
 	config.live->setup_item("audio/suppress_center_channel") = settings::blank_item("bool");
 	auto art = browser::browser_art();
 	art->replace_preview(std::move(previous));
-	auto update = [&] { view->update_player(*picker, source, host, *output, chartLocale(), *art); };
+	auto update = [&] { EXPECT_FALSE(view->update_player(*picker, source, *output, chartLocale(), *art)); };
 	clock.advance(299ms);
 	update();
-	EXPECT_TRUE(host.showLogo);
 	EXPECT_FALSE(preview.expired());
-	EXPECT_EQ(host.settingsReads, 0u);
+	EXPECT_EQ(source.settingsReads, 0u);
 	clock.advance(1ms);
 	update();
 	EXPECT_TRUE(preview.expired());
-	EXPECT_EQ(host.settingsReads, 1u);
+	EXPECT_EQ(source.settingsReads, 1u);
 	update();
-	EXPECT_EQ(host.settingsReads, 1u);
+	EXPECT_EQ(source.settingsReads, 1u);
 }
 
 TEST_F(SongCatalog, BrowserCloseReleasesThePlayingSongAndForgetsItsFiles) {

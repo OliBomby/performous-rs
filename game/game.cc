@@ -6,18 +6,11 @@
 #include "unicode.hh"
 #include "rust/cxx.h"
 
-#include <stdexcept>
-
 Game::Game(Window& window):
   m_window(window),
   m_session(desktop::open_session(
       {portaudio::apis(), configLabels(), *config.live},
       UnicodeUtil::codecs(), input::ports(), TextRenderer{})) {}
-
-void Game::activateScreen(rust::Str name) {
-	try { runtime().activate(name); }
-	catch (rust::Error const& e) { throw std::invalid_argument(e.what()); }
-}
 
 void Game::loading(rust::Str message, float progress) {
 	banners().load_message(message, progress);

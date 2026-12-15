@@ -19,8 +19,6 @@ class Game {
 	~Game();
 	desktop::Desktop const& runtime() const { return *m_session->runtime; }
 	desktop::Desktop& runtime() { return *m_session->runtime; }
-	/// Switches active screen
-	void activateScreen(rust::Str name);
 	/// Reload OpenGL resources (after fullscreen toggle etc)
 	void reloadGL() { runtime().reload_screen(); }
 

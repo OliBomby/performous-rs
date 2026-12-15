@@ -87,7 +87,7 @@ _("Press UP to join dance!") _("Step UP to join!") _("Press 1 to join guitar!")
 _("Press GREEN to join!") _("Press SPACE to join drums!") _("KICK to join!")
 #endif
 
-class ScreenPanels final: public menus::PanelHost, private browser::Controls {
+class ScreenPanels final: public menus::PanelHost {
 	Game& game;
 	Songs& songs;
 	inline static TextRenderer const renderer{};
@@ -136,19 +136,15 @@ class ScreenPanels final: public menus::PanelHost, private browser::Controls {
 
 	browser::PickerFrame browse() override {
 		if (!access) access = songs.makeAccess();
-		return {songs.editable(), *access, *this, game.getAudio(), chartLocale(), profiles::resources()};
+		return {songs.editable(), *access, queue(), game.getAudio(), chartLocale(), profiles::resources()};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
-	void notice(rust::Str message) override { game.dialog(_(std::string(message))); }
-	void logo(bool show) override { game.banners().show_logo(show); }
-
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void progress(rust::Str message, float value) override { game.loading(message, value); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
-	settings::Registry const& settings() const noexcept override { return *config.live; }
+	settings::Registry const& settings() const noexcept { return *config.live; }
 	double duration(SongPtr const& song) const override { return song->duration_seconds(); }
-	bool has_stage() const override { return game.runtime().has_stage(); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
 	profiles::EntryFrame entry_frame() override {
@@ -159,7 +155,6 @@ class ScreenPanels final: public menus::PanelHost, private browser::Controls {
 	profiles::SongScores song_scores() noexcept override {
 		return {songs.database(), game.playing(), chartLocale(), *config.live};
 	}
-	void activate(rust::Str name) override { game.activateScreen(name); }
 
 public:
 	ScreenPanels(Game& owner, Songs& library): game(owner), songs(library) {}

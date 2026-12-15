@@ -138,8 +138,6 @@ pub mod ffi {
         include!("performous-core/src/playlist.rs.h");
         #[namespace = "playlist"]
         type Queue = crate::playlist::Queue;
-        #[namespace = "playlist"]
-        type NowPlaying = crate::playlist::NowPlaying;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Vertex = crate::textures::ffi::Vertex;
@@ -279,7 +277,7 @@ pub mod ffi {
     struct PickerFrame<'a> {
         songs: &'a mut Browser,
         access: Pin<&'a mut SongAccess>,
-        controls: Pin<&'a mut Controls>,
+        queue: &'a Queue,
         audio: &'a Session,
         locale: &'a ChartText,
         resources: &'a Resources,
@@ -294,30 +292,19 @@ pub mod ffi {
         locale: &'a Text,
         resources: &'a Resources,
     }
-    // SAFETY: Controls runs synchronously under the browser lock. Only
-    // update_player borrows the pinned chart mutably, with no row references
-    // live. Controls never re-enters the borrowed browser or picker.
+    // SAFETY: The browser lock pins the disjoint view, matcher and queue.
+    // Only update_player borrows the chart mutably. Its shared owner stays
+    // live and no row reference is held during note loading or beat updates.
     unsafe extern "C++" {
-        // The view, ICU search state and game controls are disjoint.
-        // No callback takes the browser lock again while the frame is live.
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
         fn browse(self: Pin<&mut PanelHost>) -> Result<PickerFrame<'_>>;
-        type Controls;
-        fn queue(self: &Controls) -> &Queue;
-        fn notice(self: Pin<&mut Controls>, message: &str) -> Result<()>;
-        fn has_stage(self: &Controls) -> Result<bool>;
-        fn playing(self: Pin<&mut Controls>) -> &mut NowPlaying;
-        fn activate(self: Pin<&mut Controls>, name: &str) -> Result<()>;
-        fn save_config(self: Pin<&mut Controls>, system: bool) -> Result<()>;
-        fn logo(self: Pin<&mut Controls>, show: bool) -> Result<()>;
         fn preview_chart<'a>(
-            self: Pin<&'a mut Controls>,
+            self: Pin<&'a mut SongAccess>,
             song: &'a mut SharedPtr<Chart>,
         ) -> Result<&'a mut Chart>;
-        fn settings(self: &Controls) -> &Registry;
-        fn painter(self: &Controls) -> Result<&Painter>;
+
     }
 
     extern "Rust" {
@@ -365,24 +352,14 @@ pub mod ffi {
             access: Pin<&mut SongAccess>,
             direction: i32,
         ) -> Result<()>;
-        fn dispatch(
-            self: &mut Browser,
-            picker: &mut Screen,
-            access: Pin<&mut SongAccess>,
-            host: Pin<&mut Controls>,
-            output: &Output,
-            button: NavButton,
-            axis: NavMenu,
-        ) -> Result<()>;
         fn update_player(
             self: &mut Browser,
             picker: &mut Screen,
             access: Pin<&mut SongAccess>,
-            host: Pin<&mut Controls>,
             output: &Output,
             locale: &ChartText,
             art: &mut BrowserArt,
-        ) -> Result<()>;
+        ) -> Result<bool>;
         fn control(
             self: &mut Browser,
             picker: &mut Screen,

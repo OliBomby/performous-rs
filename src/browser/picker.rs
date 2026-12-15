@@ -37,52 +37,61 @@ impl Picker {
 
     pub(crate) fn key(
         &mut self,
-        host: Pin<&mut PanelHost>,
+        mut host: Pin<&mut PanelHost>,
         event: &ScreenInput<'_>,
     ) -> AssetResult<()> {
-        let f = host.browse()?;
+        let f = host.as_mut().browse()?;
         if f.songs.key_input(&mut self.screen, f.access, event)? {
-            f.controls.save_config(false)?;
+            host.save_config(false)?;
         }
         Ok(())
     }
 
     pub(crate) fn navigate(
         &mut self,
-        host: Pin<&mut PanelHost>,
+        mut host: Pin<&mut PanelHost>,
         event: &Action,
     ) -> AssetResult<()> {
-        let f = host.browse()?;
-        f.songs.dispatch(
+        let frame = host.as_mut().browse()?;
+        let command = frame.songs.control(
             &mut self.screen,
-            f.access,
-            f.controls,
-            f.audio.output(),
+            frame.access,
             event.button,
             event.menu,
-        )
+            frame.queue.empty(),
+        )?;
+        let selected = match command.action {
+            super::ffi::Action::Play
+            | super::ffi::Action::Queue
+            | super::ffi::Action::PlayQueue => frame.songs.selected(),
+            _ => cxx::SharedPtr::null(),
+        };
+        // Release the browser before a settings save or screen callback.
+        self.screen.apply(&mut host, command, selected)
     }
 
     pub(crate) fn draw(
         &mut self,
-        host: Pin<&mut PanelHost>,
+        mut host: Pin<&mut PanelHost>,
         painter: &Painter,
         window: Pin<&mut Window>,
     ) -> AssetResult<()> {
+        host.as_mut().banners().show_logo(!self.screen.jukebox());
         let mut f = host.browse()?;
         let output = f.audio.output();
-        f.songs.update_player(
+        if f.songs.update_player(
             &mut self.screen,
             f.access.as_mut(),
-            f.controls.as_mut(),
             output,
             f.locale,
             &mut self.art,
-        )?;
+        )? {
+            self.art.show_preview(painter)?;
+        }
         let frame = Frame {
             songs: f.songs,
             output,
-            queue: f.controls.queue(),
+            queue: f.queue,
             book: f.access.score_book(),
             locale: f.locale.locale(),
             resources: f.resources,

@@ -3645,3 +3645,16 @@ in that run. Native Windows hardware still needs a playback check.
   The Windows release ran the local vocal fixture through song selection,
   entered singing and exited normally under Wine. Physical device
   comparisons remain outstanding.
+
+### Song selection and playback controls
+
+The song picker now finishes its selection change before applying the
+command in Rust. Queue edits, stage selection, pause, saved sorting and
+load warnings share the panel host. Preview loading borrows the active
+song source and returns whether to refresh the artwork. The picker
+controls the logo directly.
+
+Seven Rust checks and four native browser cases passed. The generated
+vocal song and playlist navigation runs matched the earlier Linux screen
+sequence and saved settings. The queue test covers the original difference
+between normal Play and Play Queue when the selected chart has a load error.

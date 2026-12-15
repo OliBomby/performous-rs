@@ -179,7 +179,7 @@ impl Browser {
     }
 
     /// Apply list operations against the same snapshot used for the menu
-    /// decision. Only screen, playlist, audio and save commands leave Rust.
+    /// decision. Apply audio and queue changes after releasing the view.
     pub fn control(
         &mut self,
         picker: &mut Screen,

@@ -21,6 +21,11 @@ namespace browser {
 	// One browser operation on the calling thread, under the browser lock.
 	// References into a song are valid for the lifetime of that live row.
 	struct SongAccess {
+		// The browser lock pins the selected song while its notes load.
+		library::Chart& preview_chart(std::shared_ptr<Song>& song) {
+			if (!song) throw std::logic_error("No active song preview");
+			return *song;
+		}
 		virtual ~SongAccess() = default;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual void reload() = 0;
@@ -31,28 +36,5 @@ namespace browser {
 #if defined(_WIN32) && !defined(__MINGW32__)
 		virtual void sort_paths(rust::Slice<library::Live const>, rust::Slice<Key>) const = 0;
 #endif
-	};
-}
-
-namespace notegraph { struct Painter; }
-namespace playlist { struct Queue; struct NowPlaying; }
-namespace browser {
-	// A browser interaction never retains an input, title or path. The
-	// current preview stays pinned until its replacement has loaded notes.
-	struct Controls {
-		virtual ~Controls() = default;
-		virtual playlist::Queue const& queue() const noexcept = 0;
-		virtual void notice(rust::Str) = 0;
-		virtual bool has_stage() const = 0;
-		virtual playlist::NowPlaying& playing() noexcept = 0;
-		virtual void activate(rust::Str) = 0;
-		virtual void save_config(bool system) = 0;
-		virtual void logo(bool) = 0;
-		library::Chart& preview_chart(std::shared_ptr<Song>& song) {
-			if (!song) throw std::logic_error("No active song preview");
-			return *song;
-		}
-		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual notegraph::Painter const& painter() const = 0;
 	};
 }

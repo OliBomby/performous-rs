@@ -82,7 +82,7 @@ diff --git a/game/main.cc b/game/main.cc
 +			for (std::size_t i = 0; i < songs.size(); ++i) {
 +				if (songFolder(*songs[i]).string().find((*autoplaySpec())["song"].get<std::string>()) == std::string::npos) continue;
 +				gm.playing().select_song(songs[i]);
-+				gm.activateScreen("Sing");
++				gm.runtime().activate("Sing");
 +				found = true;
 +				break;
 +			}
