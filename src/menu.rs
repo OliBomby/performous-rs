@@ -81,8 +81,6 @@ pub mod ffi {
     // mutable borrow ends before any operation that can reload settings.
     unsafe extern "C++" {
         include!("introhost.hh");
-        #[namespace = "profiles"]
-        type EntryHost = crate::profiles::ffi::EntryHost;
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
         #[namespace = "playlist"]
@@ -91,13 +89,10 @@ pub mod ffi {
         type NowPlaying = crate::playlist::NowPlaying;
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
-        #[namespace = "browser"]
-        type PickerHost = crate::browser::ffi::PickerHost;
         type PanelHost;
         fn painter(self: &PanelHost) -> &Painter;
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
         fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
-        fn picker_host(self: Pin<&mut PanelHost>) -> Pin<&mut PickerHost>;
         fn queue(self: &PanelHost) -> &Queue;
         fn playing(self: Pin<&mut PanelHost>) -> &mut NowPlaying;
         fn views(self: &PanelHost) -> &Desktop;
@@ -105,7 +100,6 @@ pub mod ffi {
         fn camera_enabled(self: &PanelHost) -> bool;
         // The duration probe fills the chart cache before borrowing the title.
         fn duration(self: &PanelHost, song: &SharedPtr<Chart>) -> Result<f64>;
-        fn entry_host(self: Pin<&mut PanelHost>) -> Pin<&mut EntryHost>;
         fn options(self: Pin<&mut PanelHost>) -> Pin<&mut Preferences>;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
         fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;

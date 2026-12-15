@@ -18,12 +18,6 @@ namespace encoding { struct Search; }
 namespace highscores { struct Book; }
 namespace browser {
 	struct Key;
-	struct PickerFrame;
-	struct PickerHost {
-		virtual ~PickerHost() = default;
-		virtual PickerFrame browse() = 0;
-	};
-
 	// One browser operation on the calling thread, under the browser lock.
 	// References into a song are valid for the lifetime of that live row.
 	struct SongAccess {

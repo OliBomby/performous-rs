@@ -65,9 +65,7 @@ _("sort by most sung") _("sort by file time") _("sorted by creator")
 _("Play") _("Shuffle") _("View playlist") _("Clear playlist") _("Back")
 #endif
 
-class ScreenPanels final: public menus::PanelHost, private menus::Preferences,
-                          private profiles::EntryHost,
-                          private browser::PickerHost, private browser::Controls {
+class ScreenPanels final: public menus::PanelHost, private menus::Preferences, private browser::Controls {
 	Game& game;
 	Songs& songs;
 	inline static TextRenderer const renderer{};
@@ -105,7 +103,6 @@ class ScreenPanels final: public menus::PanelHost, private menus::Preferences,
 		return bytes;
 	}
 
-	browser::PickerHost& picker_host() noexcept override { return *this; }
 	browser::PickerFrame browse() override {
 		if (!access) access = songs.makeAccess();
 		return {songs.editable(), *access, *this, game.getAudio(), chartLocale(), profiles::resources()};
@@ -123,7 +120,6 @@ class ScreenPanels final: public menus::PanelHost, private menus::Preferences,
 	bool has_stage() const override { return game.runtime().has_stage(); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
-	profiles::EntryHost& entry_host() noexcept override { return *this; }
 	profiles::EntryFrame entry_frame() override {
 		auto const& song = game.playing().score_song();
 		if (!song) throw std::logic_error("Missing song for player selection");

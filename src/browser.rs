@@ -300,8 +300,10 @@ pub mod ffi {
     unsafe extern "C++" {
         // The view, ICU search state and game controls are disjoint.
         // No callback takes the browser lock again while the frame is live.
-        type PickerHost;
-        fn browse(self: Pin<&mut PickerHost>) -> Result<PickerFrame<'_>>;
+        include!("introhost.hh");
+        #[namespace = "menus"]
+        type PanelHost = crate::menu::ffi::PanelHost;
+        fn browse(self: Pin<&mut PanelHost>) -> Result<PickerFrame<'_>>;
         type Controls;
         fn queue(self: &Controls) -> &Queue;
         fn notice(self: Pin<&mut Controls>, message: &str) -> Result<()>;

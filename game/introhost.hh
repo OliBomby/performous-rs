@@ -8,12 +8,12 @@
 #include <cstdint>
 
 namespace notegraph { struct Painter; }
-namespace browser { struct PickerHost; }
+namespace browser { struct PickerFrame; }
 namespace assets { struct Backgrounds; }
 namespace playlist { struct Queue; struct NowPlaying; }
 namespace devices { struct Session; }
 namespace desktop { struct Banners; struct Desktop; }
-namespace profiles { struct EntryHost; }
+namespace profiles { struct EntryFrame; struct SongScores; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
 
 namespace menus {
@@ -27,7 +27,7 @@ namespace menus {
 		virtual notegraph::Painter const& painter() const noexcept = 0;
 		virtual PanelSetup panel_setup() noexcept = 0;
 		virtual PanelFrame panel_frame() noexcept = 0;
-		virtual browser::PickerHost& picker_host() noexcept = 0;
+		virtual browser::PickerFrame browse() = 0;
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual playlist::NowPlaying& playing() noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;
@@ -36,7 +36,8 @@ namespace menus {
 		virtual bool camera_enabled() const noexcept = 0;
 		virtual Preferences& options() noexcept = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
-		virtual profiles::EntryHost& entry_host() noexcept = 0;
+		virtual profiles::EntryFrame entry_frame() = 0;
+		virtual profiles::SongScores song_scores() noexcept = 0;
 		virtual PracticeAccess practice_access() noexcept = 0;
 		virtual void rescan() = 0;
 		virtual desktop::Banners& banners() noexcept = 0;

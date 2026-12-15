@@ -2,7 +2,7 @@
 //! expired preview before collecting the cover, progress and score data.
 use super::{
     BrowserArt, Screen, browser_art,
-    ffi::{Frame, Painter, PickerHost, ScreenInput, Window},
+    ffi::{Frame, Painter, PanelHost, ScreenInput, Window},
     screen,
 };
 use crate::{graph::AssetResult, input::ffi::Action};
@@ -23,7 +23,7 @@ impl Picker {
 
     pub(crate) fn enter(
         &mut self,
-        host: Pin<&mut PickerHost>,
+        host: Pin<&mut PanelHost>,
         painter: &Painter,
     ) -> AssetResult<()> {
         let f = host.browse()?;
@@ -37,7 +37,7 @@ impl Picker {
 
     pub(crate) fn key(
         &mut self,
-        host: Pin<&mut PickerHost>,
+        host: Pin<&mut PanelHost>,
         event: &ScreenInput<'_>,
     ) -> AssetResult<()> {
         let f = host.browse()?;
@@ -49,7 +49,7 @@ impl Picker {
 
     pub(crate) fn navigate(
         &mut self,
-        host: Pin<&mut PickerHost>,
+        host: Pin<&mut PanelHost>,
         event: &Action,
     ) -> AssetResult<()> {
         let f = host.browse()?;
@@ -65,7 +65,7 @@ impl Picker {
 
     pub(crate) fn draw(
         &mut self,
-        host: Pin<&mut PickerHost>,
+        host: Pin<&mut PanelHost>,
         painter: &Painter,
         window: Pin<&mut Window>,
     ) -> AssetResult<()> {

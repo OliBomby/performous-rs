@@ -103,8 +103,8 @@ impl PanelScreen {
                 panel.start(access.audio, painter, access.router)
             }
             Self::Playlist { list, art } => list.start(&mut host, art),
-            Self::Songs(picker) => picker.enter(host.picker_host(), painter),
-            Self::Players(players) => players.enter(host.entry_host(), painter),
+            Self::Songs(picker) => picker.enter(host, painter),
+            Self::Players(players) => players.enter(host, painter),
             Self::Audio(screen) => screen.open(painter, host, discovery, labels),
             Self::Folders(picker) => picker.open(painter, host.options()),
         }
@@ -116,7 +116,7 @@ impl PanelScreen {
             Self::Practice(panel) => panel.leave(host.practice_access().router),
             Self::Playlist { list, art } => list.leave(&mut host, art)?,
             Self::Songs(picker) => picker.close(),
-            Self::Players(players) => players.leave(host.entry_host())?,
+            Self::Players(players) => players.leave(host),
             Self::Audio(screen) => screen.clear(),
             Self::Folders(picker) => {
                 picker.close();
@@ -133,8 +133,8 @@ impl PanelScreen {
     ) -> AssetResult<()> {
         match self {
             Self::Intro(intro) => intro.key(host.options(), event)?,
-            Self::Songs(picker) => picker.key(host.picker_host(), event)?,
-            Self::Players(players) => players.key(host.entry_host(), event)?,
+            Self::Songs(picker) => picker.key(host, event)?,
+            Self::Players(players) => players.key(host, event)?,
             Self::Practice(_) | Self::Playlist { .. } => {}
             Self::Audio(screen) => screen.active().key(&mut host, event)?,
             Self::Folders(_) => paths_key(host.options(), event)?,
@@ -157,8 +157,8 @@ impl PanelScreen {
             }
             Self::Audio(screen) => screen.active().dispatch(&mut host, event.button)?,
             Self::Playlist { list, .. } => list.dispatch(&mut host, event.button, event.menu)?,
-            Self::Songs(picker) => picker.navigate(host.picker_host(), event)?,
-            Self::Players(players) => players.navigate(host.entry_host(), event.button)?,
+            Self::Songs(picker) => picker.navigate(host, event)?,
+            Self::Players(players) => players.navigate(host, event.button)?,
             Self::Folders(picker) => picker.control(host.options(), event.button)?,
         }
         Ok(())
@@ -199,8 +199,8 @@ impl PanelScreen {
             }
             Self::Practice(panel) => panel.draw(host.audio().inputs(), window, painter),
             Self::Playlist { list, art } => list.draw(host, art, painter, window, backgrounds),
-            Self::Songs(picker) => picker.draw(host.picker_host(), painter, window),
-            Self::Players(players) => players.draw(host.entry_host(), painter, window),
+            Self::Songs(picker) => picker.draw(host, painter, window),
+            Self::Players(players) => players.draw(host, painter, window),
             Self::Audio(screen) => screen.paint(painter, window),
             Self::Folders(picker) => picker.paint(painter, window),
         }

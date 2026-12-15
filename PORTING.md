@@ -3613,3 +3613,7 @@ in that run. Native Windows hardware still needs a playback check.
   beat collection. Eleven Rust and three desktop checks passed. The
   Songs → Playlist keyboard run matched the previous screen log and
   configuration with a generated local song.
+- Song browsing and player entry now borrow the panel directly. Player
+  navigation and pause call the Rust desktop and audio session. Removed
+  the two native adapter types. Six Rust checks and three desktop checks
+  passed, and the live Songs → Playlist comparison still matched.

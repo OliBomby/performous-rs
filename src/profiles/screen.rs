@@ -1,7 +1,7 @@
 //! Score entry uses the same cached portrait for its front and reflection.
 use super::{
     Action, NavButton, ScoreEntry,
-    ffi::{EntryFrame, EntryHost, Painter, VocalParts, Window},
+    ffi::{EntryFrame, Painter, PanelHost, VocalParts, Window},
 };
 use std::pin::Pin;
 
@@ -42,7 +42,7 @@ impl PlayerScreen {
 
     pub(crate) fn enter(
         &mut self,
-        mut host: Pin<&mut EntryHost>,
+        mut host: Pin<&mut PanelHost>,
         painter: &Painter,
     ) -> DrawResult<()> {
         use crate::settings::ffi::Item;
@@ -64,20 +64,19 @@ impl PlayerScreen {
         let timeout = settings.read("game/highscore_timeout", Item::count)?;
         self.entry.start(timeout.into(), frame.store.players());
         if !host.as_mut().song_scores().qualifies()? {
-            host.activate("Playlist")?;
+            host.views().activate("Playlist")?;
         }
         Ok(())
     }
 
-    pub(crate) fn leave(&mut self, host: Pin<&mut EntryHost>) -> Result<(), cxx::Exception> {
+    pub(crate) fn leave(&mut self, host: Pin<&mut PanelHost>) {
         self.art = None;
         host.song_scores().store.save();
-        Ok(())
     }
 
     pub(crate) fn key(
         &mut self,
-        host: Pin<&mut EntryHost>,
+        host: Pin<&mut PanelHost>,
         input: &crate::game::ffi::ScreenInput<'_>,
     ) -> Result<(), cxx::Exception> {
         let frame = host.entry_frame()?;
@@ -92,7 +91,7 @@ impl PlayerScreen {
 
     pub(crate) fn navigate(
         &mut self,
-        mut host: Pin<&mut EntryHost>,
+        mut host: Pin<&mut PanelHost>,
         button: NavButton,
     ) -> DrawResult<()> {
         let frame = host.as_mut().entry_frame()?;
@@ -101,12 +100,12 @@ impl PlayerScreen {
             .entry
             .control(button, frame.store.players(), frame.resources, has_scores);
         match action {
-            Action::Songs => host.activate("Songs")?,
-            Action::Pause => host.pause()?,
+            Action::Songs => host.views().activate("Songs")?,
+            Action::Pause => host.audio().toggle_pause(),
             Action::Create | Action::Save
                 if !host.as_mut().song_scores().submit(&mut self.entry)? =>
             {
-                host.activate("Playlist")?;
+                host.views().activate("Playlist")?;
             }
             _ => (),
         }
@@ -115,7 +114,7 @@ impl PlayerScreen {
 
     pub(crate) fn draw(
         &mut self,
-        mut host: Pin<&mut EntryHost>,
+        mut host: Pin<&mut PanelHost>,
         painter: &Painter,
         window: Pin<&mut Window>,
     ) -> DrawResult<()> {
@@ -126,7 +125,7 @@ impl PlayerScreen {
             &mut self.entry,
             host.as_mut().entry_frame()?,
         )? {
-            host.activate("Playlist")?;
+            host.views().activate("Playlist")?;
         }
         Ok(())
     }

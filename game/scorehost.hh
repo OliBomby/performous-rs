@@ -27,11 +27,5 @@ namespace profiles {
 	struct SongScores;
 	struct Profiles;
 	struct EntryFrame;
-	struct EntryHost {
-		virtual ~EntryHost() = default;
-		virtual EntryFrame entry_frame() = 0;
-		virtual SongScores song_scores() noexcept = 0;
-		virtual void activate(rust::Str name) = 0;
-		virtual void pause() = 0;
-	};
+
 }

@@ -99,11 +99,11 @@ pub mod ffi {
     // SAFETY: the screen borrows its profile book and texture cache
     // synchronously. End the players borrow before submitting a score.
     unsafe extern "C++" {
-        type EntryHost;
-        fn entry_frame(self: Pin<&mut EntryHost>) -> Result<EntryFrame<'_>>;
-        fn song_scores(self: Pin<&mut EntryHost>) -> SongScores<'_>;
-        fn activate(self: Pin<&mut EntryHost>, name: &str) -> Result<()>;
-        fn pause(self: Pin<&mut EntryHost>) -> Result<()>;
+        include!("introhost.hh");
+        #[namespace = "menus"]
+        type PanelHost = crate::menu::ffi::PanelHost;
+        fn entry_frame(self: Pin<&mut PanelHost>) -> Result<EntryFrame<'_>>;
+        fn song_scores(self: Pin<&mut PanelHost>) -> SongScores<'_>;
     }
 
     // Keep the live chart and the chart retained for player entry distinct.
