@@ -6,7 +6,7 @@ use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub(crate) fn load_stage(stage: &mut Stage, host: Pin<&mut StageHost>) -> Result<()> {
+pub(crate) fn load_stage(stage: &mut Stage, host: Pin<&mut impl super::Host>) -> Result<()> {
     let labels = LoadText {
         camera: host.label("Initializing webcam...")?,
         video: host.label("Loading video...")?,
@@ -19,7 +19,7 @@ pub(crate) fn load_stage(stage: &mut Stage, host: Pin<&mut StageHost>) -> Result
     enter(stage, host, &labels)
 }
 
-pub(crate) fn leave_stage(stage: &mut Stage, mut host: Pin<&mut StageHost>) -> Result<()> {
+pub(crate) fn leave_stage(stage: &mut Stage, mut host: Pin<&mut impl super::Host>) -> Result<()> {
     host.as_mut().router().enable_devices(false);
     host.update(stage, &super::StageUpdate::Leave)?;
     Ok(())

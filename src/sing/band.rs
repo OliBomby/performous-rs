@@ -1,7 +1,7 @@
 //! Players stay in join order, including equal scores and shared stems.
 use super::{
     Stage,
-    ffi::{BandAction, BandCanvas, Chart, Claim, Output, Painter, StageHost, Window},
+    ffi::{BandAction, BandCanvas, Chart, Claim, Output, Painter, Window},
     lane,
 };
 use crate::instrument::{
@@ -19,9 +19,9 @@ pub struct Band {
 
 /// Read mute before running any graph. Graph callbacks can change the
 /// selected track, pause playback or change the screen for the next frame.
-pub fn play_stage(
+pub(crate) fn play_stage(
     stage: &mut Stage,
-    mut host: std::pin::Pin<&mut StageHost>,
+    mut host: std::pin::Pin<&mut impl super::Host>,
     time: f64,
 ) -> super::StageResult {
     stage.begin_mix();

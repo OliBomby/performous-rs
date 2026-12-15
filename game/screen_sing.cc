@@ -50,13 +50,11 @@ struct ScreenSing final: sing::StageHost {
 	SongPtr const& song() const noexcept { return game.playing().stage_song(); }
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 
-	void update(sing::Stage& stage, sing::StageUpdate const& request) override {
-		request.apply({stage, TextRenderer{}, *song(), m_audio,
-		               m_database, game.getCurrentPlayList(), game.banners()});
+	sing::StageResources resources() noexcept override {
+		return {text, *song(), m_audio, m_database, game.getCurrentPlayList(), game.banners(), configLabels()};
 	}
-	void paint(sing::Stage& stage, sing::StagePass const& pass) override {
-		pass.render({stage, TextRenderer{}, game.getWindow(), chart(), m_backgrounds,
-		             m_audio, m_database});
+	sing::StageCanvas canvas() noexcept override {
+		return {text, game.getWindow(), chart(), m_backgrounds, m_audio, m_database};
 	}
 	sing::VocalScoring scoring() noexcept override { return {m_database.singers(), song()->vocals}; }
 	sing::TimerInputs timer_inputs() const noexcept override {
@@ -64,27 +62,20 @@ struct ScreenSing final: sing::StageHost {
 	}
 	library::Chart const& chart() const noexcept override { return *song(); }
 	playback::Output const& output() const noexcept override { return m_audio.output(); }
-	void progress(sing::Stage const&, rust::Str message, float value) override { game.loading(message, value); }
+	void progress(rust::Str message, float value) override { game.loading(message, value); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
 	sing::ChartLoad chart_load() noexcept override { return {*song(), chartLocale()}; }
-	void activate(rust::Str name) override { game.activateScreen(name); }
-	void warning(rust::Str message) override { game.dialog(std::string(message)); }
-	rust::String label(rust::Str name) const override { return _(std::string(name)); }
+	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	sing::MixInputs mix_inputs() noexcept override { return {*song(), output()}; }
 	input::Router& router() noexcept override { return game.controllers().router(); }
-	void join_hint(rust::Str message) override { game.banners().join_hint(message); }
-	notegraph::Painter const& painter() const override { return text; }
+	notegraph::Painter const& painter() const noexcept override { return text; }
 	sing::BandCanvas band_canvas() override {
 		return {game.getWindow(), {text, output(), chart(), chartLocale(), game.runtime(), game.banners(), VERSION}};
 	}
-	bool empty_results(sing::Stage const& stage) const override { return stage.empty_results(m_database.scores()); }
-	profiles::SongScores song_scores() noexcept {
+	profiles::SongScores song_scores() noexcept override {
 		return {m_database, game.playing(), chartLocale(), settings()};
 	}
-	void mark_broken(bool broken) override { song_scores().mark_broken(broken); }
-	bool post_scores() override { return song_scores().post_scores(); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
-	void flash(rust::Str key) override { game.flashSetting(key); }
 };
 
 std::unique_ptr<sing::StageHost> makeStage(Game& game, highscores::Store& database, assets::Backgrounds& images) {

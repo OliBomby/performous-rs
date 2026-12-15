@@ -65,9 +65,9 @@ impl StageKey {
 
 /// Keep each borrow local. Reentering after a reload may replace the
 /// current chart, draw a progress screen, or dispatch another input.
-pub fn stage_input(
+pub(crate) fn stage_input(
     stage: &mut Stage,
-    mut host: std::pin::Pin<&mut StageHost>,
+    mut host: std::pin::Pin<&mut impl super::Host>,
     event: &ScreenInput<'_>,
 ) -> super::StageResult {
     if !stage.ready() {
@@ -103,13 +103,11 @@ pub fn stage_input(
     } else if matches!(shortcut, Shortcut::Reload | Shortcut::Restart) {
         let position = host.output().position();
         super::leave_stage(stage, host.as_mut())?;
-        let load = host.as_mut().chart_load();
-        load.chart
-            .load_song(load.locale, crate::library::ffi::LoadPass::Reload, true)?;
+        host.as_mut().load(crate::library::ffi::LoadPass::Reload)?;
         // A failed reload can retain the old flag. Mirror the committed
         // chart in the catalog before re-entering the stage.
-        let broken = load.chart.is_broken();
-        host.as_mut().mark_broken(broken)?;
+        let broken = host.chart().is_broken();
+        host.as_mut().mark_broken(broken);
         super::load_stage(stage, host.as_mut())?;
         if stage.ready() && shortcut == Shortcut::Reload {
             host.output().pause(true);

@@ -91,32 +91,29 @@ diff --git a/game/main.cc b/game/main.cc
  		return *config.live;
  	}
  	void loaded(std::size_t count) noexcept override {
-diff --git a/game/screen_sing.cc b/game/screen_sing.cc
---- a/game/screen_sing.cc
-+++ b/game/screen_sing.cc
-@@ -1,4 +1,5 @@
- #include "screen_sing.hh"
-+#include "autoplay.hh"
- 
- #include "game.hh"
- #include "performous-core/src/sing.rs.h"
-@@ -50,6 +51,16 @@
- 	settings::Registry const& settings() const noexcept override { return *config.live; }
- 
- 	void update(sing::Stage& stage, sing::StageUpdate const& request) override {
-+		if (static bool created = false; !created && request.operation() == "prepare" && autoplaySpec()) {
-+			created = true;
-+			unsigned channel = 0;
-+			for (auto const& p: (*autoplaySpec())["players"]) {
-+				auto kind = p["keyboard"].get<bool>() ? input::SourceType::KEYBOARD : input::SourceType::JOYSTICK;
-+				auto device = p.value("dance", false) ? input::DevType::DANCEPAD :
-+					p["drums"].get<bool>() ? input::DevType::DRUMS : input::DevType::GUITAR;
-+				stage.add_player(TextRenderer{}, m_audio.output(), *song(), {{kind, 7, channel++}, device, input::queue()});
-+			}
-+		}
- 		request.apply({stage, TextRenderer{}, *song(), m_audio,
- 		               m_database, game.getCurrentPlayList(), game.banners()});
- 	}
+diff --git a/src/sing/frame.rs b/src/sing/frame.rs
+--- a/src/sing/frame.rs
++++ b/src/sing/frame.rs
+@@ -83,6 +83,19 @@
+     host.as_mut().router().enable_devices(enabled);
+     // Preparation tracks the audio clock even with a nonzero video delay.
+     let time = host.output().position();
++    thread_local! { static CREATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
++    if !CREATED.get() && let Some(path) = std::env::var_os("PERFORMOUS_AUTOPLAY") {
++        use crate::input::{ffi::{Source, SourceType, DevType}, queue};
++        let spec: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
++        CREATED.set(true);
++        for (i, player) in spec["players"].as_array().ok_or("Missing autoplay players")?.iter().enumerate() {
++            let kind = if player["keyboard"] == true { SourceType::KEYBOARD } else { SourceType::JOYSTICK };
++            let device = if player["dance"] == true { DevType::DANCEPAD }
++                else if player["drums"] == true { DevType::DRUMS } else { DevType::GUITAR };
++            let source = Source { kind, device: 7, channel: i as u32 };
++            stage.add_player(host.painter()?, host.output(), host.chart(), Claim { source, device, events: queue() })?;
++        }
++    }
+     host.as_mut().update(stage, &StageUpdate::Prepare(time))?;
+     stage.prepare_band(time);
+     Ok(())
 diff --git a/src/instrument/player.rs b/src/instrument/player.rs
 --- a/src/instrument/player.rs
 +++ b/src/instrument/player.rs

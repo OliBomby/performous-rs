@@ -2,7 +2,7 @@
 //! a progress update. Only the final progress update admits play input.
 use super::{
     Stage, StageUpdate,
-    ffi::{Chart, LoadText, StageHost},
+    ffi::{Chart, LoadText},
     setup_delay,
 };
 
@@ -76,7 +76,7 @@ impl Stage {
     }
 }
 
-pub(super) fn open_camera(stage: &mut Stage, host: Pin<&mut StageHost>) -> bool {
+pub(super) fn open_camera(stage: &mut Stage, host: Pin<&mut impl super::Host>) -> bool {
     host.camera_enabled()
         && crate::textures::camera_available(
             host.update(stage, &StageUpdate::Camera).map(|()| true),
@@ -85,9 +85,9 @@ pub(super) fn open_camera(stage: &mut Stage, host: Pin<&mut StageHost>) -> bool 
 
 /// Progress callbacks may draw and dispatch input. Never hold the live
 /// stage or chart across one, or across the replacement of the note data.
-pub fn enter(
+pub(crate) fn enter(
     stage: &mut Stage,
-    mut host: Pin<&mut StageHost>,
+    mut host: Pin<&mut impl super::Host>,
     text: &LoadText,
 ) -> Result<(), Box<dyn std::error::Error>> {
     stage.start();
@@ -110,11 +110,7 @@ pub fn enter(
             }
             Loading::Notes => {
                 host.as_mut().progress(stage, &text.notes, load.progress)?;
-                let load = host.as_mut().chart_load();
-                if let Err(error) =
-                    load.chart
-                        .load_song(load.locale, crate::library::ffi::LoadPass::Notes, false)
-                {
+                if let Err(error) = host.as_mut().load(crate::library::ffi::LoadPass::Notes) {
                     stage.abort_load();
                     record(
                         System::SINGING,

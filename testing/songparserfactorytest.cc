@@ -250,6 +250,12 @@ TEST_F(SongReload, headerTimestampUsesTheNativeCacheClock) {
     }
 }
 
+TEST_F(SongReload, stageLoadReportsTheMissingChartBeforeReturningToSongs) {
+    auto song = library::empty_chart(0);
+    EXPECT_THROW(song.load_song(chartLocale(), library::LoadPass::Notes, false), rust::Error);
+    EXPECT_EQ(std::string(song.warnings), "Could not open song file");
+}
+
 TEST_F(SongReload, successful_reload_replaces_header_and_notes) {
     auto song = makeSong("updated.txt", TXT_CONTENT);
     std::ofstream(songFolder(song) / "Weezer - Holiday.m4a").put('x');

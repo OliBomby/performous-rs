@@ -2,41 +2,31 @@
 //! clock, renders widgets and invokes the requested playback operations.
 type StageResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-impl ffi::StageHost {
-    fn option(&self, name: &str) -> Result<bool, String> {
-        self.settings().read(name, crate::settings::ffi::Item::flag)
-    }
-
-    fn karaoke(&self) -> Result<bool, String> {
-        Ok(self
-            .settings()
-            .read("game/karaoke_mode", crate::settings::ffi::Item::count)?
-            != 0)
-    }
-
-    fn results_timeout(&self) -> Result<u32, String> {
-        self.settings()
-            .read("game/results_timeout", crate::settings::ffi::Item::count)
-            .map(u32::from)
-    }
-}
+mod host;
+pub(crate) use host::Host;
+#[cfg(test)]
+mod stage_tests;
 
 mod band;
-pub use band::{Band, play_stage};
+pub use band::Band;
+use band::play_stage;
 mod controls;
 mod frame;
 mod pass;
-pub use frame::{Outcome, finish_stage, place_hud, prepare_stage, render_stage, stage_event};
+pub use frame::{Outcome, place_hud};
+pub(crate) use frame::{prepare_stage, render_stage, stage_event};
 use pass::StagePass;
 pub(crate) use pass::StageUpdate;
 mod load;
 mod screen;
-pub use controls::{join_attempt, shortcut_edit, stage_input};
-pub use load::{Load, Loading, enter};
+pub(crate) use controls::stage_input;
+pub use controls::{join_attempt, shortcut_edit};
+use load::enter;
+pub use load::{Load, Loading};
 pub(crate) use screen::{leave_stage, load_stage};
 mod menu;
 mod navigation;
-pub use navigation::{advance, select_menu, stage_action};
+use navigation::{advance, select_menu, stage_action};
 mod mix;
 use mix::Level;
 pub use mix::Stream;
@@ -131,17 +121,16 @@ pub mod ffi {
     }
 
     struct StageResources<'a> {
-        stage: &'a mut Stage,
         painter: &'a Painter,
         chart: &'a mut Chart,
         audio: &'a Session,
         store: &'a mut Store,
         queue: &'a Queue,
         banners: &'a mut Banners,
+        labels: &'a Labels,
     }
 
     struct StageCanvas<'a> {
-        stage: &'a mut Stage,
         painter: &'a Painter,
         window: Pin<&'a mut Window>,
         chart: &'a Chart,
@@ -167,47 +156,36 @@ pub mod ffi {
         vocals: &'a mut VocalParts,
     }
 
-    // SAFETY: A view owns its stage. The adapter can access the stage only
-    // for the duration of a call. It never keeps a reference to it. The
-    // disjoint borrows for chart loads, mixing and scoring are tied to the exclusive
-    // host borrow and end before the next screen callback.
+    // SAFETY: The adapter lends disjoint chart, audio, score and display
+    // resources for one operation. All borrows end before another call
+    // can replace a chart or change the current screen.
     unsafe extern "C++" {
         include!("stagehost.hh");
+        include!("performous-core/src/profiles.rs.h");
+        #[namespace = "profiles"]
+        type SongScores<'a> = crate::profiles::ffi::SongScores<'a>;
+        #[namespace = "settings"]
+        type Labels = crate::settings::ffi::Labels;
         #[namespace = "playback"]
         type Output = crate::playback::Output;
         type StageHost;
         fn settings(self: &StageHost) -> &Registry;
-        fn update(
-            self: Pin<&mut StageHost>,
-            stage: &mut Stage,
-            request: &StageUpdate,
-        ) -> Result<()>;
-        fn paint(self: Pin<&mut StageHost>, stage: &mut Stage, pass: &StagePass) -> Result<()>;
+        fn resources(self: Pin<&mut StageHost>) -> StageResources<'_>;
+        fn canvas(self: Pin<&mut StageHost>) -> StageCanvas<'_>;
         fn scoring(self: Pin<&mut StageHost>) -> VocalScoring<'_>;
         fn timer_inputs(self: &StageHost) -> TimerInputs<'_>;
         fn chart(self: &StageHost) -> &Chart;
         fn output(self: &StageHost) -> &Output;
-        fn progress(
-            self: Pin<&mut StageHost>,
-            stage: &Stage,
-            message: &str,
-            fraction: f32,
-        ) -> Result<()>;
+        fn progress(self: Pin<&mut StageHost>, message: &str, fraction: f32) -> Result<()>;
         fn camera_enabled(self: &StageHost) -> bool;
         fn chart_load(self: Pin<&mut StageHost>) -> ChartLoad<'_>;
-        fn activate(self: Pin<&mut StageHost>, name: &str) -> Result<()>;
-        fn warning(self: Pin<&mut StageHost>, message: &str) -> Result<()>;
-        fn label(self: &StageHost, name: &str) -> Result<String>;
+        fn views(self: &StageHost) -> &Desktop;
         fn mix_inputs(self: Pin<&mut StageHost>) -> MixInputs<'_>;
         fn router(self: Pin<&mut StageHost>) -> &mut Router;
-        fn join_hint(self: Pin<&mut StageHost>, message: &str) -> Result<()>;
-        fn painter(self: &StageHost) -> Result<&Painter>;
+        fn painter(self: &StageHost) -> &Painter;
         fn band_canvas(self: Pin<&mut StageHost>) -> Result<BandCanvas<'_>>;
-        fn empty_results(self: &StageHost, stage: &Stage) -> Result<bool>;
-        fn mark_broken(self: Pin<&mut StageHost>, broken: bool) -> Result<()>;
-        fn post_scores(self: Pin<&mut StageHost>) -> Result<bool>;
+        fn song_scores(self: Pin<&mut StageHost>) -> SongScores<'_>;
         fn playing(self: Pin<&mut StageHost>) -> &mut NowPlaying;
-        fn flash(self: Pin<&mut StageHost>, key: &str) -> Result<()>;
     }
 
     #[derive(Debug, Copy, Clone)]
@@ -452,52 +430,6 @@ pub mod ffi {
         desktop: &'a Desktop,
         banners: &'a mut Banners,
         version: &'a str,
-    }
-
-    extern "Rust" {
-        fn enter(stage: &mut Stage, loader: Pin<&mut StageHost>, text: &LoadText) -> Result<()>;
-        fn ready(self: &Stage) -> bool;
-        fn empty_results(self: &Stage, board: &Board) -> bool;
-        type StageUpdate;
-        fn apply(self: &StageUpdate, resources: StageResources) -> Result<()>;
-        fn operation(self: &StageUpdate) -> &'static str;
-        type StagePass<'a>;
-        fn render(self: &StagePass, canvas: StageCanvas) -> Result<()>;
-        fn layer(self: &StagePass) -> &'static str;
-        fn vocal_frame(self: &StagePass) -> Result<VocalFrame>;
-        fn timer_scene(self: &StagePass) -> Result<Scene>;
-        fn help_opacity(self: &StagePass) -> Result<f32>;
-        fn hud(self: &Stage, chart: &Chart, scene: Scene) -> Hud;
-        fn finish_stage(stage: &mut Stage, host: Pin<&mut StageHost>, hud: &Hud) -> Result<()>;
-        #[derive(ExternType)]
-        type Stage;
-        fn stage() -> Box<Stage>;
-        fn menu_open(self: &Stage) -> bool;
-        fn set_menu(self: &mut Stage, open: bool);
-        fn reset(self: &mut Stage);
-        fn stage_action(
-            stage: &mut Stage,
-            host: Pin<&mut StageHost>,
-            state: Playback,
-            event: &Action,
-            timeout: u32,
-        ) -> Result<()>;
-        fn add_player(
-            self: &mut Stage,
-            painter: &Painter,
-            output: &Output,
-            chart: &Chart,
-            device: Claim,
-        ) -> Result<()>;
-        fn prepare_stage(stage: &mut Stage, host: Pin<&mut StageHost>) -> Result<()>;
-        fn render_stage(stage: &mut Stage, host: Pin<&mut StageHost>) -> Result<()>;
-        fn stage_event(stage: &mut Stage, host: Pin<&mut StageHost>, event: &Action) -> Result<()>;
-        fn play_stage(stage: &mut Stage, host: Pin<&mut StageHost>, time: f64) -> Result<()>;
-        fn stage_input(
-            stage: &mut Stage,
-            host: Pin<&mut StageHost>,
-            event: &ScreenInput,
-        ) -> Result<()>;
     }
 }
 

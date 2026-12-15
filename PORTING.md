@@ -3622,3 +3622,11 @@ in that run. Native Windows hardware still needs a playback check.
   shader rollback and system shortcut fixture moved to Rust. Seven
   focused tests passed. A Configure → save → Songs desktop comparison
   matched the earlier transitions and saved file.
+- Stage preparation and drawing now run directly in Rust with borrowed
+  resources. Score submission, dialogs and screen activation use the
+  Rust session. Seven stage tests moved to a Rust recording host and
+  passed, including frame order and pause sampling. Three desktop checks
+  passed, including the missing chart warning. A live vocal song matched
+  the previous screen, music and vocal layout log and saved configuration.
+  The replay generator now adds instrument players during Rust preparation.
+  Its patched Rust source passed a separate Cargo check.

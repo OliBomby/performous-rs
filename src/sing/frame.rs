@@ -58,9 +58,9 @@ fn playback(
     })
 }
 
-pub fn stage_event(
+pub(crate) fn stage_event(
     stage: &mut Stage,
-    host: Pin<&mut StageHost>,
+    host: Pin<&mut impl super::Host>,
     event: &Action,
 ) -> super::StageResult {
     if !stage.ready() {
@@ -72,10 +72,10 @@ pub fn stage_event(
     super::stage_action(stage, host, state, event, timeout)
 }
 
-pub fn prepare_stage(
+pub(crate) fn prepare_stage(
     stage: &mut Stage,
-    mut host: Pin<&mut StageHost>,
-) -> Result<(), cxx::Exception> {
+    mut host: Pin<&mut impl super::Host>,
+) -> super::StageResult {
     if !stage.ready() {
         return Ok(());
     }
@@ -119,7 +119,10 @@ impl Stage {
     }
 }
 
-pub fn render_stage(stage: &mut Stage, mut host: Pin<&mut StageHost>) -> super::StageResult {
+pub(crate) fn render_stage(
+    stage: &mut Stage,
+    mut host: Pin<&mut impl super::Host>,
+) -> super::StageResult {
     if !stage.ready() {
         return Ok(());
     }
@@ -187,16 +190,16 @@ pub enum Outcome {
 
 /// The score window appears one frame after grading. A screen transition
 /// skips all overlays, including the automatic selection of vocal parts.
-pub fn finish_stage(
+pub(crate) fn finish_stage(
     stage: &mut Stage,
-    mut host: Pin<&mut StageHost>,
+    mut host: Pin<&mut impl super::Host>,
     hud: &Hud,
 ) -> super::StageResult {
-    let empty = hud.scene.playback.results && host.empty_results(stage)?;
+    let empty = hud.scene.playback.results && host.as_mut().empty_results(stage);
     let outcome = stage.finish_frame(hud, empty);
     match outcome {
         Outcome::Continue => {}
-        Outcome::Playlist => return Ok(host.activate("Playlist")?),
+        Outcome::Playlist => return host.activate("Playlist"),
         Outcome::Advance => return advance(host),
         Outcome::Fade | Outcome::Draw => {
             if outcome == Outcome::Fade {
@@ -218,7 +221,7 @@ pub fn finish_stage(
     if stage.start_default() {
         select_menu(stage, host.as_mut(), false)?;
     }
-    Ok(host.paint(stage, &StagePass::Title)?)
+    host.paint(stage, &StagePass::Title)
 }
 
 pub fn place_hud(progress: &mut Layout, timer: &mut Layout, song: &mut Layout) {

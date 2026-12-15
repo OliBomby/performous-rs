@@ -1,13 +1,13 @@
 //! Navigation is sampled before device registration. A join can consume
 //! the start button and change whether grading or skipping is available.
 use super::Stage;
-use super::ffi::{Action, Command, Join, Playback, Prompts, StageHost, Tracks};
+use super::ffi::{Action, Command, Join, Playback, Prompts, Tracks};
 use crate::input::ffi::{DevType, SourceType};
 use std::pin::Pin;
 
-pub fn stage_action(
+pub(crate) fn stage_action(
     stage: &mut Stage,
-    mut host: Pin<&mut StageHost>,
+    mut host: Pin<&mut impl super::Host>,
     state: Playback,
     event: &Action,
     timeout: u32,
@@ -44,9 +44,9 @@ pub fn stage_action(
     Ok(())
 }
 
-pub fn select_menu(
+pub(crate) fn select_menu(
     stage: &mut Stage,
-    mut host: Pin<&mut StageHost>,
+    mut host: Pin<&mut impl super::Host>,
     decrease: bool,
 ) -> super::StageResult {
     let next = stage.activate_menu(decrease);
@@ -55,7 +55,7 @@ pub fn select_menu(
             .update(stage, &super::StageUpdate::StartVoices)?;
     }
     if next.broken {
-        host.as_mut().mark_broken(true)?;
+        host.as_mut().mark_broken(true);
     }
     if !next.screen.is_empty() {
         host.activate(&next.screen)?;
@@ -63,7 +63,7 @@ pub fn select_menu(
     Ok(())
 }
 
-pub fn advance(mut host: Pin<&mut StageHost>) -> super::StageResult {
+pub(crate) fn advance(mut host: Pin<&mut impl super::Host>) -> super::StageResult {
     // The original queues a playlist fallback first. In regular mode
     // Players supersedes that pending request even without a high score.
     if !host.as_mut().post_scores()? {
@@ -80,7 +80,7 @@ pub fn advance(mut host: Pin<&mut StageHost>) -> super::StageResult {
 
 fn try_join(
     stage: &mut Stage,
-    mut host: Pin<&mut StageHost>,
+    mut host: Pin<&mut impl super::Host>,
     event: &Action,
 ) -> super::StageResult {
     let Ok(mut claim) = host.as_mut().router().claim(event.source) else {

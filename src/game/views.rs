@@ -50,9 +50,9 @@ impl Request<'_> {
     fn stage(self, stage: &mut sing::Stage, host: Pin<&mut StageHost>) -> AssetResult<()> {
         match self {
             Self::Enter => sing::load_stage(stage, host),
-            Self::Reload => Ok(host.update(stage, &sing::StageUpdate::Graphics)?),
+            Self::Reload => sing::Host::update(host, stage, &sing::StageUpdate::Graphics),
             Self::Leave => sing::leave_stage(stage, host),
-            Self::Prepare => Ok(sing::prepare_stage(stage, host)?),
+            Self::Prepare => sing::prepare_stage(stage, host),
             Self::Draw => sing::render_stage(stage, host),
             Self::Input(event) => sing::stage_input(stage, host, event),
             Self::Navigate(event) => sing::stage_event(stage, host, event),

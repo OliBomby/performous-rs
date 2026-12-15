@@ -17,9 +17,8 @@ pub enum StagePass<'a> {
 }
 
 impl StagePass<'_> {
-    pub fn render(&self, canvas: StageCanvas<'_>) -> StageResult {
+    pub fn render(&self, stage: &mut super::Stage, canvas: StageCanvas<'_>) -> StageResult {
         let StageCanvas {
-            stage,
             painter,
             window,
             chart,
@@ -42,6 +41,7 @@ impl StagePass<'_> {
     }
 
     // A recording host can inspect the same draw requests without a GL context.
+    #[cfg(test)]
     pub fn layer(&self) -> &'static str {
         match self {
             Self::Backdrop(_) => "backdrop",
@@ -52,27 +52,6 @@ impl StagePass<'_> {
             Self::InstrumentMenus => "instruments",
             Self::Menu => "menu",
             Self::Title => "title",
-        }
-    }
-
-    pub fn vocal_frame(&self) -> Result<VocalFrame, &'static str> {
-        match self {
-            Self::Singers(frame) => Ok(*frame),
-            _ => Err("Expected singers"),
-        }
-    }
-
-    pub fn timer_scene(&self) -> Result<super::ffi::Scene, &'static str> {
-        match self {
-            Self::Timer(hud) => Ok(hud.scene),
-            _ => Err("Expected timer"),
-        }
-    }
-
-    pub fn help_opacity(&self) -> Result<f32, &'static str> {
-        match *self {
-            Self::Help(alpha) => Ok(alpha),
-            _ => Err("Expected help"),
         }
     }
 }
@@ -92,15 +71,15 @@ pub enum StageUpdate {
 }
 
 impl StageUpdate {
-    pub fn apply(&self, resources: StageResources<'_>) -> StageResult {
+    pub fn apply(&self, stage: &mut super::Stage, resources: StageResources<'_>) -> StageResult {
         let StageResources {
-            stage,
             painter,
             chart,
             audio,
             store,
             queue,
             banners,
+            ..
         } = resources;
         match *self {
             Self::Camera => stage.media.open_camera(painter),
@@ -124,6 +103,7 @@ impl StageUpdate {
         }
     }
 
+    #[cfg(test)]
     pub fn operation(&self) -> &'static str {
         match self {
             Self::Camera => "camera",
