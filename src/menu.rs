@@ -3,7 +3,7 @@
 //! the host's resizable vector of translated options.
 mod folders;
 mod screens;
-pub(crate) use screens::{PanelScreen, panel_screen};
+pub(crate) use screens::{PanelKind, PanelScreen, panel_screen};
 mod intro;
 mod paint;
 mod popup;
@@ -22,8 +22,6 @@ pub mod ffi {
         type Desktop = crate::game::Desktop;
         #[namespace = "desktop"]
         type Banners = crate::game::Banners;
-        #[namespace = "desktop"]
-        type ScreenKind = crate::game::ffi::ScreenKind;
         include!("performous-core/src/input.rs.h");
         #[namespace = "input"]
         type Router = crate::input::Router;

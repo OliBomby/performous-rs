@@ -97,18 +97,6 @@ pub mod ffi {
         text_right: f32,
         text_top: f32,
     }
-    #[repr(u8)]
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum ScreenKind {
-        Intro,
-        Songs,
-        Sing,
-        Practice,
-        AudioDevices,
-        Paths,
-        Players,
-        Playlist,
-    }
     // SAFETY: run owns the pinned host on the SDL thread, from startup
     // through the last save. Only that thread accesses the desktop during
     // input, with the browser locked. The runtime borrow ends before any
@@ -123,7 +111,7 @@ pub mod ffi {
         fn loading(self: Pin<&mut FrameHost>, key: &str, progress: f32);
         fn load_sample(self: Pin<&mut FrameHost>, name: &str, file: &str);
         fn make_stage(self: Pin<&mut FrameHost>) -> UniquePtr<StageHost>;
-        fn make_panel(self: Pin<&mut FrameHost>, kind: ScreenKind) -> UniquePtr<PanelHost>;
+        fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn screenshot_notice(self: Pin<&mut FrameHost>, message: &str);
@@ -209,6 +197,8 @@ enum Transition {
 
 pub struct Desktop {
     screens: Vec<RegisteredScreen>,
+    // Drop all screen state before the native resources it uses.
+    panels: RefCell<cxx::UniquePtr<PanelHost>>,
     pending: Cell<Option<usize>>,
     active: Cell<Option<usize>>,
     finished: Cell<bool>,
@@ -218,6 +208,7 @@ pub struct Desktop {
 pub fn desktop() -> Box<Desktop> {
     Box::new(Desktop {
         screens: Vec::new(),
+        panels: RefCell::new(cxx::UniquePtr::null()),
         pending: Cell::new(None),
         active: Cell::new(None),
         finished: Cell::new(false),

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 
 class Window;
 class Texture;
@@ -22,7 +23,13 @@ namespace instrument {
 		virtual void triangles(Vertices) const = 0;
 		virtual void object(Window&, Vertices) const = 0;
 	};
+#ifdef PERFORMOUS_CORE_ONLY
+	inline std::unique_ptr<Primitives> primitives() {
+		throw std::runtime_error("Drawing instruments requires the Performous desktop build");
+	}
+#else
 	std::unique_ptr<Primitives> primitives();
+#endif
 }
 
 namespace dance {

@@ -72,8 +72,8 @@ public:
 		return makeStage(gm, songs.database(), songs.backgrounds());
 	}
 
-	std::unique_ptr<menus::PanelHost> make_panel(desktop::ScreenKind) noexcept override {
-		return makePanel(gm, songs);
+	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
+		return makePanels(gm, songs);
 	}
 
 	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }

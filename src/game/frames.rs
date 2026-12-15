@@ -1,20 +1,27 @@
 //! Own the frame clock and ordering without borrowing the live Desktop.
 //! Screen callbacks can change that Desktop, even during a draw or an event.
-use super::ffi::{FrameHost, ScreenKind};
+use super::{View, ffi::FrameHost};
 use crate::animation::steady_ticks;
 use crate::library::Progress;
+use crate::menu::{PanelKind, panel_screen};
 use crate::profiler::Profile;
 use std::pin::Pin;
 
-const SCREENS: [(ScreenKind, &str); 8] = [
-    (ScreenKind::Intro, "Intro"),
-    (ScreenKind::Songs, "Songs"),
-    (ScreenKind::Sing, "Sing"),
-    (ScreenKind::Practice, "Practice"),
-    (ScreenKind::AudioDevices, "AudioDevices"),
-    (ScreenKind::Paths, "Paths"),
-    (ScreenKind::Players, "Players"),
-    (ScreenKind::Playlist, "Playlist"),
+#[derive(Clone, Copy)]
+enum Screen {
+    Panel(PanelKind),
+    Stage,
+}
+
+const SCREENS: [(Screen, &str); 8] = [
+    (Screen::Panel(PanelKind::Intro), "Intro"),
+    (Screen::Panel(PanelKind::Songs), "Songs"),
+    (Screen::Stage, "Sing"),
+    (Screen::Panel(PanelKind::Practice), "Practice"),
+    (Screen::Panel(PanelKind::AudioDevices), "AudioDevices"),
+    (Screen::Panel(PanelKind::Paths), "Paths"),
+    (Screen::Panel(PanelKind::Players), "Players"),
+    (Screen::Panel(PanelKind::Playlist), "Playlist"),
 ];
 
 fn begin_frame(
@@ -168,12 +175,26 @@ pub(crate) fn run(mut owner: cxx::UniquePtr<FrameHost>) -> crate::graph::AssetRe
         host.as_mut().load_sample(&sample.name, &sample.filename);
     }
     host.as_mut().loading("Creating screens...", 0.7);
+    let panels = host.as_mut().make_panels();
     for (kind, name) in SCREENS {
-        let view = super::View::create(host.as_mut(), kind)?;
+        let view = match kind {
+            Screen::Stage => {
+                let stage_host = host.as_mut().make_stage();
+                (!stage_host.is_null()).then(|| View::Stage {
+                    stage: crate::sing::stage(),
+                    host: stage_host,
+                })
+            }
+            Screen::Panel(panel) => panels
+                .as_ref()
+                .map(|host| panel_screen(panel, host.painter()).map(View::Panel))
+                .transpose()?,
+        };
         host.as_mut()
             .runtime()
             .register_screen(name.to_owned(), view);
     }
+    *host.as_mut().runtime().panels.get_mut() = panels;
     host.views()
         .activate("Intro")
         .expect("registered intro screen");
@@ -369,9 +390,9 @@ mod tests {
     #[test]
     fn the_screen_registry_uses_native_names_in_construction_order() {
         let mut desktop = crate::game::desktop();
-        for (kind, name) in SCREENS {
+        for (index, (_, name)) in SCREENS.into_iter().enumerate() {
             assert!(desktop.register_screen(name.to_owned(), None));
-            assert_eq!(desktop.find(name).unwrap(), usize::from(kind.repr));
+            assert_eq!(desktop.find(name).unwrap(), index);
         }
         assert_eq!(
             SCREENS.map(|(_, name)| name),

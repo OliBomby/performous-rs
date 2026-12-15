@@ -1,7 +1,7 @@
 //! Each panel keeps its state between visits. Reloading graphics must
 //! preserve practice playback, the current intro menu and its notice timer.
 use super::{
-    ffi::{Discovery, Labels, Navigation, Painter, PanelHost, ScreenInput, ScreenKind, Window},
+    ffi::{Discovery, Labels, Navigation, Painter, PanelHost, ScreenInput, Window},
     folders::{FolderPicker, folder_picker},
     paths_key,
 };
@@ -14,6 +14,17 @@ use crate::{
     profiles::PlayerScreen,
 };
 use std::pin::Pin;
+
+#[derive(Clone, Copy)]
+pub(crate) enum PanelKind {
+    Intro,
+    Songs,
+    Practice,
+    AudioDevices,
+    Paths,
+    Players,
+    Playlist,
+}
 
 pub enum PanelScreen {
     Intro(Box<super::Intro>),
@@ -28,19 +39,18 @@ pub enum PanelScreen {
     },
 }
 
-pub fn panel_screen(kind: ScreenKind, painter: &Painter) -> AssetResult<Box<PanelScreen>> {
+pub(crate) fn panel_screen(kind: PanelKind, painter: &Painter) -> AssetResult<Box<PanelScreen>> {
     Ok(Box::new(match kind {
-        ScreenKind::Playlist => PanelScreen::Playlist {
+        PanelKind::Playlist => PanelScreen::Playlist {
             list: playlist::list(),
             art: playlist::art(),
         },
-        ScreenKind::Songs => PanelScreen::Songs(Picker::new()),
-        ScreenKind::Intro => PanelScreen::Intro(super::intro()),
-        ScreenKind::Practice => PanelScreen::Practice(practice_panel()),
-        ScreenKind::AudioDevices => PanelScreen::Audio(device_screen(painter)?),
-        ScreenKind::Players => PanelScreen::Players(PlayerScreen::new()),
-        ScreenKind::Paths => PanelScreen::Folders(folder_picker()),
-        _ => return Err("Unexpected panel screen".into()),
+        PanelKind::Songs => PanelScreen::Songs(Picker::new()),
+        PanelKind::Intro => PanelScreen::Intro(super::intro()),
+        PanelKind::Practice => PanelScreen::Practice(practice_panel()),
+        PanelKind::AudioDevices => PanelScreen::Audio(device_screen(painter)?),
+        PanelKind::Players => PanelScreen::Players(PlayerScreen::new()),
+        PanelKind::Paths => PanelScreen::Folders(folder_picker()),
     }))
 }
 

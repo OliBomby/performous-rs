@@ -66,9 +66,8 @@ namespace {
 			calls.emplace_back("create stage");
 			return {};
 		}
-		std::unique_ptr<menus::PanelHost> make_panel(desktop::ScreenKind kind) noexcept override {
-			if (kind == desktop::ScreenKind::Intro) calls.emplace_back("screens " + std::to_string(count));
-			calls.emplace_back("create " + std::to_string(static_cast<unsigned>(kind)));
+		std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
+			calls.emplace_back("panels " + std::to_string(count));
 			return {};
 		}
 		desktop::Desktop const& views() const noexcept override { return *state; }
@@ -284,8 +283,8 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("a", "b"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre("line"));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game out",
-		"Loading audio samples... 50", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70", "screens 12",
-		"create 0", "create 1", "create stage", "create 3", "create 4", "create 5", "create 6", "create 7",
+		"Loading audio samples... 50", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70", "panels 12",
+		"create stage",
 		"Entering main menu... 80", "Loading complete! 100", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume 65", "close dialog", "resize",
 		"begin", "capture", "Screenshot taken!", "draw", "swap", "controllers", "resize", "save", "drop"));

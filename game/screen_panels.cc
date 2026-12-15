@@ -150,6 +150,6 @@ public:
 	ScreenPanels(Game& owner, Songs& library): game(owner), songs(library) {}
 };
 
-std::unique_ptr<menus::PanelHost> makePanel(Game& game, Songs& songs) {
+std::unique_ptr<menus::PanelHost> makePanels(Game& game, Songs& songs) {
 	return std::make_unique<ScreenPanels>(game, songs);
 }

@@ -3590,3 +3590,8 @@ in that run. Native Windows hardware still needs a playback check.
   resize and shader resets. Score entry now retains the graded song in
   Rust before requesting Players. Three desktop checks passed, including
   retention when the next karaoke song skips player selection.
+- Rust owns one shared panel adapter per desktop. The screen enum
+  dispatches panel and stage requests without a native screen index.
+  Both launch tests and five Rust frame and transition tests passed.
+  A live Songs → Practice → Songs run matched the previous screen log
+  and saved settings. Standalone Cargo tests link without a GPU renderer.

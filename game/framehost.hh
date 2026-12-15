@@ -15,7 +15,6 @@ namespace library { struct Progress; }
 namespace desktop {
 	struct Desktop;
 	struct InputBatch;
-	enum class ScreenKind: std::uint8_t;
 
 	// All calls stay on the SDL thread. A recoverable failure skips the
 	// remaining operations for this frame, including input processing.
@@ -24,7 +23,7 @@ namespace desktop {
 		virtual void loading(rust::Str key, float progress) noexcept = 0;
 		virtual void load_sample(rust::Str name, rust::Str file) noexcept = 0;
 		virtual std::unique_ptr<sing::StageHost> make_stage() noexcept = 0;
-		virtual std::unique_ptr<menus::PanelHost> make_panel(ScreenKind) noexcept = 0;
+		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void screenshot() = 0;
 		virtual void screenshot_notice(rust::Str message) noexcept = 0;
