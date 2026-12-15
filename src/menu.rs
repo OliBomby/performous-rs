@@ -100,7 +100,6 @@ pub mod ffi {
         fn camera_enabled(self: &PanelHost) -> bool;
         // The duration probe fills the chart cache before borrowing the title.
         fn duration(self: &PanelHost, song: &SharedPtr<Chart>) -> Result<f64>;
-        fn options(self: Pin<&mut PanelHost>) -> Pin<&mut Preferences>;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
         fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;
         fn rescan(self: Pin<&mut PanelHost>) -> Result<()>;
@@ -109,16 +108,10 @@ pub mod ffi {
         fn ticks(self: &PanelHost) -> u32;
         #[cfg(feature = "webserver")]
         fn status_text(self: Pin<&mut PanelHost>) -> Result<Vec<u8>>;
-        type Preferences;
-        fn settings(self: &Preferences) -> &Registry;
-        fn labels(self: &Preferences) -> &Labels;
-        fn catalog(self: Pin<&mut Preferences>) -> Result<UniquePtr<LocaleHost>>;
-        fn reset_shaders(self: Pin<&mut Preferences>) -> Result<()>;
-        fn save_config(self: Pin<&mut Preferences>, system: bool) -> Result<()>;
-        fn flash(self: Pin<&mut Preferences>, key: &str) -> Result<()>;
-        fn pause(self: Pin<&mut Preferences>) -> Result<()>;
-        fn activate(self: Pin<&mut Preferences>, name: &str) -> Result<()>;
-        fn finish(self: Pin<&mut Preferences>) -> Result<()>;
+        fn labels(self: &PanelHost) -> &Labels;
+        fn catalog(self: Pin<&mut PanelHost>) -> Result<UniquePtr<LocaleHost>>;
+        fn reset_shaders(self: Pin<&mut PanelHost>) -> Result<()>;
+        fn save_config(self: Pin<&mut PanelHost>, system: bool) -> Result<()>;
     }
 
     #[derive(Clone, Debug, Default)]
@@ -217,15 +210,7 @@ pub mod ffi {
     }
 
     extern "Rust" {
-        type Intro;
-        fn intro() -> Box<Intro>;
-        fn bind(self: &mut Intro, captions: [Caption; 4], sections: &[Menu], registry: &Registry);
         fn navigate(self: &mut State, style: Style, button: NavButton, count: usize) -> Action;
-        fn paths_key(host: Pin<&mut Preferences>, event: &ScreenInput) -> Result<()>;
-        fn key(self: &Intro, host: Pin<&mut Preferences>, event: &ScreenInput) -> Result<()>;
-        fn dispatch(self: &mut Intro, host: Pin<&mut Preferences>, button: NavButton)
-        -> Result<()>;
-
         fn state() -> State;
         fn reset(self: &mut State);
         fn step(self: &mut State, direction: i32, count: usize);

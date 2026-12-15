@@ -65,7 +65,7 @@ _("sort by most sung") _("sort by file time") _("sorted by creator")
 _("Play") _("Shuffle") _("View playlist") _("Clear playlist") _("Back")
 #endif
 
-class ScreenPanels final: public menus::PanelHost, private menus::Preferences, private browser::Controls {
+class ScreenPanels final: public menus::PanelHost, private browser::Controls {
 	Game& game;
 	Songs& songs;
 	inline static TextRenderer const renderer{};
@@ -77,13 +77,10 @@ class ScreenPanels final: public menus::PanelHost, private menus::Preferences, p
 		return {*this, renderer, game.getWindow(), songs.backgrounds()};
 	}
 
-	menus::Preferences& options() noexcept override { return *this; }
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
 	void reset_shaders() override { game.getWindow().resetShaders(); }
 	void save_config(bool system) override { writeConfig(game, system); }
-	void flash(rust::Str key) override { game.banners().notice(assets::bytes(_(std::string(key)))); }
-	void finish() override { game.runtime().finish(); }
 	devices::Session& audio_mut() noexcept override { return game.getAudio(); }
 	menus::PracticeAccess practice_access() noexcept override {
 		return {game.runtime(), game.controllers().router(), game.getAudio()};
@@ -129,8 +126,6 @@ class ScreenPanels final: public menus::PanelHost, private menus::Preferences, p
 		return {songs.database(), game.playing(), chartLocale(), *config.live};
 	}
 	void activate(rust::Str name) override { game.activateScreen(name); }
-
-	void pause() override { game.getAudio().toggle_pause(); }
 
 public:
 	ScreenPanels(Game& owner, Songs& library): game(owner), songs(library) {}

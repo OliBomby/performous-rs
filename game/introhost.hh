@@ -20,7 +20,6 @@ namespace menus {
 	struct PracticeAccess;
 	struct PanelSetup;
 	struct PanelFrame;
-	struct Preferences;
 
 	struct PanelHost {
 		virtual ~PanelHost() = default;
@@ -34,7 +33,6 @@ namespace menus {
 		virtual double duration(std::shared_ptr<Song> const&) const = 0;
 		virtual void progress(rust::Str, float) = 0;
 		virtual bool camera_enabled() const noexcept = 0;
-		virtual Preferences& options() noexcept = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
 		virtual profiles::EntryFrame entry_frame() = 0;
 		virtual profiles::SongScores song_scores() noexcept = 0;
@@ -44,18 +42,9 @@ namespace menus {
 		virtual devices::Session const& audio() const noexcept = 0;
 		virtual std::uint32_t ticks() const noexcept = 0;
 		virtual rust::Vec<std::uint8_t> status_text() = 0;
-	};
-
-	struct Preferences {
-		virtual ~Preferences() = default;
-		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual settings::Labels const& labels() const noexcept = 0;
 		virtual std::unique_ptr<settings::LocaleHost> catalog() = 0;
 		virtual void reset_shaders() = 0;
 		virtual void save_config(bool system) = 0;
-		virtual void flash(rust::Str key) = 0;
-		virtual void pause() = 0;
-		virtual void activate(rust::Str name) = 0;
-		virtual void finish() = 0;
 	};
 }

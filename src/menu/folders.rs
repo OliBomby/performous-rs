@@ -1,6 +1,6 @@
 //! Folder menu navigation. Paths in the directory are suitable for file
 //! access, while saved preferences use the platform's narrow spelling.
-use super::ffi::{Action, Caption, NavButton, Preferences, State, Style};
+use super::ffi::{Action, Caption, NavButton, PanelHost, State, Style};
 use crate::graph::{
     self,
     ffi::{AudioDevicesTheme, Painter, Window},
@@ -103,26 +103,23 @@ pub fn folder_picker() -> Box<FolderPicker> {
     })
 }
 
-impl Preferences {
+impl PanelHost {
     fn folders(&self) -> graph::AssetResult<crate::settings::Binding> {
-        let item = self.settings().setting("paths/songs");
+        let item = self.painter().settings().setting("paths/songs");
         item.get().check_list()?;
         Ok(item)
     }
 
     fn hidden(&self) -> graph::AssetResult<bool> {
         Ok(self
+            .painter()
             .settings()
             .read("paths/showhiddenfolders", crate::settings::ffi::Item::flag)?)
     }
 }
 
 impl FolderPicker {
-    pub fn open(
-        &mut self,
-        painter: &Painter,
-        host: Pin<&mut Preferences>,
-    ) -> graph::AssetResult<()> {
+    pub fn open(&mut self, painter: &Painter, host: Pin<&mut PanelHost>) -> graph::AssetResult<()> {
         let caption = |name, comment| -> Result<Caption, cxx::Exception> {
             Ok(Caption {
                 name: painter.translate(name)?,
@@ -149,7 +146,7 @@ impl FolderPicker {
 
     fn populate(
         &mut self,
-        host: Pin<&mut Preferences>,
+        host: Pin<&mut PanelHost>,
         location: Location,
     ) -> graph::AssetResult<()> {
         self.nav.reset();
@@ -188,12 +185,12 @@ impl FolderPicker {
 
     pub fn control(
         &mut self,
-        host: Pin<&mut Preferences>,
+        host: Pin<&mut PanelHost>,
         button: NavButton,
     ) -> graph::AssetResult<()> {
         match self.nav.navigate(Style::Paths, button, self.captions.len()) {
-            Action::Pause => host.pause()?,
-            Action::ReturnHome => host.activate("Intro")?,
+            Action::Pause => host.audio().toggle_pause(),
+            Action::ReturnHome => host.views().activate("Intro")?,
             Action::Decrease | Action::Activate if !self.captions.is_empty() => {
                 let index = self.nav.selected as usize;
                 record(
@@ -211,7 +208,8 @@ impl FolderPicker {
                     &mut hidden,
                 );
                 if hidden != before {
-                    host.settings()
+                    host.painter()
+                        .settings()
                         .setting("paths/showhiddenfolders")
                         .edit()
                         .set_flag(hidden)?;

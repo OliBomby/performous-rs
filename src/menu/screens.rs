@@ -106,7 +106,7 @@ impl PanelScreen {
             Self::Songs(picker) => picker.enter(host, painter),
             Self::Players(players) => players.enter(host, painter),
             Self::Audio(screen) => screen.open(painter, host, discovery, labels),
-            Self::Folders(picker) => picker.open(painter, host.options()),
+            Self::Folders(picker) => picker.open(painter, host),
         }
     }
 
@@ -132,12 +132,12 @@ impl PanelScreen {
         event: &ScreenInput<'_>,
     ) -> AssetResult<()> {
         match self {
-            Self::Intro(intro) => intro.key(host.options(), event)?,
+            Self::Intro(intro) => intro.key(&mut host, event)?,
             Self::Songs(picker) => picker.key(host, event)?,
             Self::Players(players) => players.key(host, event)?,
             Self::Practice(_) | Self::Playlist { .. } => {}
             Self::Audio(screen) => screen.active().key(&mut host, event)?,
-            Self::Folders(_) => paths_key(host.options(), event)?,
+            Self::Folders(_) => paths_key(&mut host, event)?,
         }
         Ok(())
     }
@@ -148,7 +148,7 @@ impl PanelScreen {
         event: &Navigation,
     ) -> AssetResult<()> {
         match self {
-            Self::Intro(intro) => intro.dispatch(host.options(), event.button)?,
+            Self::Intro(intro) => intro.dispatch(&mut host, event.button)?,
             Self::Practice(_) => {
                 let access = host.practice_access();
                 access
@@ -159,7 +159,7 @@ impl PanelScreen {
             Self::Playlist { list, .. } => list.dispatch(&mut host, event.button, event.menu)?,
             Self::Songs(picker) => picker.navigate(host, event)?,
             Self::Players(players) => players.navigate(host, event.button)?,
-            Self::Folders(picker) => picker.control(host.options(), event.button)?,
+            Self::Folders(picker) => picker.control(host, event.button)?,
         }
         Ok(())
     }
@@ -177,7 +177,7 @@ impl PanelScreen {
 
     pub fn draw(
         &mut self,
-        mut host: Pin<&mut PanelHost>,
+        host: Pin<&mut PanelHost>,
         painter: &Painter,
         mut window: Pin<&mut Window>,
         backgrounds: &mut crate::assets::Backgrounds,
@@ -185,12 +185,7 @@ impl PanelScreen {
         match self {
             Self::Intro(intro) => {
                 let ticks = host.ticks();
-                intro.paint(
-                    painter,
-                    window.as_mut(),
-                    host.as_mut().options().labels(),
-                    ticks,
-                )?;
+                intro.paint(painter, window.as_mut(), host.labels(), ticks)?;
                 #[cfg(feature = "webserver")]
                 if intro.notice(intro.notice_access) {
                     intro.draw_notice(painter, window, &host.status_text()?)?;

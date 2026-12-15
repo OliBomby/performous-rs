@@ -11,7 +11,7 @@ use std::sync::{LazyLock, Mutex};
 static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
 impl Item {
-    fn localized(
+    pub(crate) fn localized(
         &self,
         translate: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
         count: impl FnOnce(usize) -> Result<Vec<u8>, String>,

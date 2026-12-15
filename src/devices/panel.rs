@@ -37,7 +37,7 @@ impl Panel for Pin<&mut PanelHost> {
             .open_dialog(setup.painter, text.as_bytes())
     }
     fn intro(&mut self) -> AssetResult<()> {
-        Ok(self.as_mut().options().activate("Intro")?)
+        Ok(self.views().activate("Intro")?)
     }
     fn pause(&mut self) {
         self.audio().toggle_pause();
@@ -46,7 +46,7 @@ impl Panel for Pin<&mut PanelHost> {
         self.painter().settings().setting("audio/devices")
     }
     fn save(&mut self) -> AssetResult<()> {
-        Ok(self.as_mut().options().save_config(false)?)
+        Ok(self.as_mut().save_config(false)?)
     }
     fn restart(&mut self) -> AssetResult<()> {
         let setup = self.as_mut().panel_setup();

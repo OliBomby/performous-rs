@@ -3617,3 +3617,8 @@ in that run. Native Windows hardware still needs a playback check.
   navigation and pause call the Rust desktop and audio session. Removed
   the two native adapter types. Six Rust checks and three desktop checks
   passed, and the live Songs → Playlist comparison still matched.
+- Settings changes and shortcuts use Rust panel methods for scene
+  selection, pausing, quitting and translated notifications. The
+  shader rollback and system shortcut fixture moved to Rust. Seven
+  focused tests passed. A Configure → save → Songs desktop comparison
+  matched the earlier transitions and saved file.
