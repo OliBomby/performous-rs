@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rust/cxx.h"
+#include "song_fwd.hh"
 #include <array>
 #include <memory>
 #include <cstddef>
@@ -9,9 +10,9 @@
 namespace notegraph { struct Painter; }
 namespace browser { struct PickerHost; }
 namespace assets { struct Backgrounds; }
-namespace playlist { struct ScreenHost; }
+namespace playlist { struct Queue; struct NowPlaying; }
 namespace devices { struct Session; }
-namespace desktop { struct Banners; }
+namespace desktop { struct Banners; struct Desktop; }
 namespace profiles { struct EntryHost; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
 
@@ -27,7 +28,12 @@ namespace menus {
 		virtual PanelSetup panel_setup() noexcept = 0;
 		virtual PanelFrame panel_frame() noexcept = 0;
 		virtual browser::PickerHost& picker_host() noexcept = 0;
-		virtual playlist::ScreenHost& playlist_host() noexcept = 0;
+		virtual playlist::Queue const& queue() const noexcept = 0;
+		virtual playlist::NowPlaying& playing() noexcept = 0;
+		virtual desktop::Desktop const& views() const noexcept = 0;
+		virtual double duration(std::shared_ptr<Song> const&) const = 0;
+		virtual void progress(rust::Str, float) = 0;
+		virtual bool camera_enabled() const noexcept = 0;
 		virtual Preferences& options() noexcept = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
 		virtual profiles::EntryHost& entry_host() noexcept = 0;

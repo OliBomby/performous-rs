@@ -13,14 +13,6 @@ pub use view::{List, list};
 #[cxx::bridge(namespace = "playlist")]
 pub mod ffi {
     extern "C++" {
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type NavButton = crate::input::ffi::NavButton;
-        #[namespace = "input"]
-        type NavMenu = crate::input::ffi::NavMenu;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
         include!("performous-core/src/menu.rs.h");
         #[namespace = "menus"]
         type Layout = crate::menu::ffi::Layout;
@@ -34,14 +26,6 @@ pub mod ffi {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
-    }
-
-    #[repr(u8)]
-    enum ArtUpdate {
-        Camera,
-        Graphics,
-        ReleaseTheme,
-        ReleaseSources,
     }
 
     struct Snapshot {
@@ -114,40 +98,13 @@ pub mod ffi {
         selected: usize,
     }
 
-    // SAFETY: The queue outlives each desktop call. Duration probes may
-    // fill a chart's cached length, so only borrow its fields afterwards.
-    // The adapter never retains a menu frame or calls back into the list.
+    // SAFETY: The native random permutation never retains the queue slice.
     unsafe extern "C++" {
         include!("playlisthost.hh");
         fn shuffle_entries(songs: &mut [Entry]) -> Result<()>;
-        type ScreenHost;
-        fn progress(self: Pin<&mut ScreenHost>, message: &str, value: f32) -> Result<()>;
-        fn camera_enabled(self: &ScreenHost) -> bool;
-        fn update(self: Pin<&mut ScreenHost>, art: &mut Art, change: ArtUpdate) -> Result<()>;
-        fn settings(self: &ScreenHost) -> &Registry;
-        fn queue(self: &ScreenHost) -> &Queue;
-        fn duration(self: &ScreenHost, song: &SharedPtr<Chart>) -> Result<f64>;
-        fn translate(self: &ScreenHost, key: &str) -> Result<String>;
-        fn pause(self: Pin<&mut ScreenHost>) -> Result<()>;
-        fn has_stage(self: &ScreenHost) -> Result<bool>;
-        fn playing(self: Pin<&mut ScreenHost>) -> &mut NowPlaying;
-        fn activate(self: Pin<&mut ScreenHost>, screen: &str) -> Result<()>;
     }
 
     extern "Rust" {
-        type Art;
-        fn art() -> Box<Art>;
-        fn apply(self: &mut Art, change: ArtUpdate, painter: &Painter) -> Result<()>;
-        type List;
-        fn list() -> Box<List>;
-        fn start(self: &mut List, host: Pin<&mut ScreenHost>, art: &mut Art) -> Result<()>;
-        fn leave(self: &mut List, host: Pin<&mut ScreenHost>, art: &mut Art) -> Result<()>;
-        fn dispatch(
-            self: &mut List,
-            host: Pin<&mut ScreenHost>,
-            button: NavButton,
-            axis: NavMenu,
-        ) -> Result<()>;
         #[derive(ExternType)]
         type NowPlaying;
         fn now_playing() -> Box<NowPlaying>;

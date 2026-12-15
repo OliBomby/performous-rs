@@ -1,13 +1,10 @@
 #pragma once
 
 #include "rust/cxx.h"
-#include "song_fwd.hh"
 #include <algorithm>
 #include <memory>
 #include <random>
 
-namespace browser { struct Browser; }
-namespace settings { struct Registry; }
 namespace playlist {
 	// Keep the platform's shuffle algorithm and random engine. Rust lends
 	// the queue exclusively while the permutation is applied.
@@ -19,23 +16,4 @@ namespace playlist {
 		shuffle_entries(names);
 	}
 
-	struct Queue;
-	struct NowPlaying;
-	struct Art;
-	enum class ArtUpdate: std::uint8_t;
-	struct ScreenHost {
-		virtual ~ScreenHost() = default;
-		virtual void progress(rust::Str, float) = 0;
-		virtual bool camera_enabled() const noexcept = 0;
-		virtual void update(Art&, ArtUpdate) = 0;
-		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual Queue const& queue() const noexcept = 0;
-		virtual double duration(std::shared_ptr<Song> const&) const = 0;
-		virtual rust::String translate(rust::Str) const = 0;
-		virtual void pause() = 0;
-		virtual bool has_stage() const = 0;
-		virtual browser::Browser const& reset_filter() = 0;
-		virtual NowPlaying& playing() noexcept = 0;
-		virtual void activate(rust::Str) = 0;
-	};
 }

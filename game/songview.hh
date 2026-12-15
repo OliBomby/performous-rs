@@ -58,7 +58,6 @@ namespace browser {
 			if (!song) throw std::logic_error("No active song preview");
 			return *song;
 		}
-		virtual void load_notes(std::shared_ptr<Song> const&) = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual notegraph::Painter const& painter() const = 0;
 	};

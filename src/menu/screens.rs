@@ -102,7 +102,7 @@ impl PanelScreen {
                 let access = host.practice_access();
                 panel.start(access.audio, painter, access.router)
             }
-            Self::Playlist { list, art } => list.start(host.playlist_host(), art),
+            Self::Playlist { list, art } => list.start(&mut host, art),
             Self::Songs(picker) => picker.enter(host.picker_host(), painter),
             Self::Players(players) => players.enter(host.entry_host(), painter),
             Self::Audio(screen) => screen.open(painter, host, discovery, labels),
@@ -110,11 +110,11 @@ impl PanelScreen {
         }
     }
 
-    pub fn leave(&mut self, host: Pin<&mut PanelHost>) -> AssetResult<()> {
+    pub fn leave(&mut self, mut host: Pin<&mut PanelHost>) -> AssetResult<()> {
         match self {
             Self::Intro(intro) => intro.unbind(),
             Self::Practice(panel) => panel.leave(host.practice_access().router),
-            Self::Playlist { list, art } => list.leave(host.playlist_host(), art)?,
+            Self::Playlist { list, art } => list.leave(&mut host, art)?,
             Self::Songs(picker) => picker.close(),
             Self::Players(players) => players.leave(host.entry_host())?,
             Self::Audio(screen) => screen.clear(),
@@ -156,9 +156,7 @@ impl PanelScreen {
                     .practice(access.router, access.audio.output(), event)?;
             }
             Self::Audio(screen) => screen.active().dispatch(&mut host, event.button)?,
-            Self::Playlist { list, .. } => {
-                list.dispatch(host.playlist_host(), event.button, event.menu)?
-            }
+            Self::Playlist { list, .. } => list.dispatch(&mut host, event.button, event.menu)?,
             Self::Songs(picker) => picker.navigate(host.picker_host(), event)?,
             Self::Players(players) => players.navigate(host.entry_host(), event.button)?,
             Self::Folders(picker) => picker.control(host.options(), event.button)?,
@@ -200,9 +198,7 @@ impl PanelScreen {
                 Ok(())
             }
             Self::Practice(panel) => panel.draw(host.audio().inputs(), window, painter),
-            Self::Playlist { list, art } => {
-                list.draw(host.playlist_host(), art, painter, window, backgrounds)
-            }
+            Self::Playlist { list, art } => list.draw(host, art, painter, window, backgrounds),
             Self::Songs(picker) => picker.draw(host.picker_host(), painter, window),
             Self::Players(players) => players.draw(host.entry_host(), painter, window),
             Self::Audio(screen) => screen.paint(painter, window),

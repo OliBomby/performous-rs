@@ -157,6 +157,8 @@ pub mod ffi {
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
         #[namespace = "library"]
+        type ChartText = crate::library::ffi::ChartText;
+        #[namespace = "library"]
         type Live = crate::library::ffi::Live;
         #[namespace = "library"]
         type Store = crate::library::Store;
@@ -195,11 +197,6 @@ pub mod ffi {
     // owned by that row's live song and remain immutable during sorting.
     unsafe extern "C++" {
         include!("songview.hh");
-        // Resetting the search returns the live view under the same lock.
-        // Clone the chosen chart before the next host callback.
-        #[namespace = "playlist"]
-        type ScreenHost = crate::playlist::ffi::ScreenHost;
-        fn reset_filter(self: Pin<&mut ScreenHost>) -> Result<&Browser>;
         type SongAccess;
         fn settings(self: &SongAccess) -> &Registry;
         fn reload(self: Pin<&mut SongAccess>) -> Result<()>;
@@ -284,7 +281,7 @@ pub mod ffi {
         access: Pin<&'a mut SongAccess>,
         controls: Pin<&'a mut Controls>,
         audio: &'a Session,
-        locale: &'a Text,
+        locale: &'a ChartText,
         resources: &'a Resources,
     }
     // The browser lock pins these sources for the entire draw. Holding
@@ -317,7 +314,6 @@ pub mod ffi {
             self: Pin<&'a mut Controls>,
             song: &'a mut SharedPtr<Chart>,
         ) -> Result<&'a mut Chart>;
-        fn load_notes(self: Pin<&mut Controls>, song: &SharedPtr<Chart>) -> Result<()>;
         fn settings(self: &Controls) -> &Registry;
         fn painter(self: &Controls) -> Result<&Painter>;
     }
@@ -382,6 +378,7 @@ pub mod ffi {
             access: Pin<&mut SongAccess>,
             host: Pin<&mut Controls>,
             output: &Output,
+            locale: &ChartText,
             art: &mut BrowserArt,
         ) -> Result<()>;
         fn control(

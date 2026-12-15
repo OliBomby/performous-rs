@@ -3606,3 +3606,10 @@ in that run. Native Windows hardware still needs a playback check.
   compared Linux cache ticks with std::filesystem and ranked real folders
   with equal dates. Four Rust checks covered the three clock conversions,
   file removal and cache reuse. Native Windows and macOS comparisons remain.
+- Playlist lifecycle, pause, transitions, artwork changes and fallback
+  song selection now use the Rust panel directly. Removed the separate
+  native playlist screen interface and moved its lifecycle test to Rust.
+  Browser previews load notes through the same pinned chart used for
+  beat collection. Eleven Rust and three desktop checks passed. The
+  Songs → Playlist keyboard run matched the previous screen log and
+  configuration with a generated local song.

@@ -539,7 +539,6 @@ namespace {
 		void activate(rust::Str name) override { screen = std::string(name); }
 		void save_config(bool system) override { EXPECT_FALSE(system); ++saves; }
 		void logo(bool show) override { showLogo = show; }
-		void load_notes(SongPtr const&) override { FAIL() << "Unexpected notes"; }
 		settings::Registry const& settings() const noexcept override { ++settingsReads; return *config.live; }
 		notegraph::Painter const& painter() const override { throw std::logic_error("Unexpected preview artwork"); }
 	};
@@ -612,7 +611,7 @@ TEST_F(SongCatalog, BrowserRetainsPreviewUntilIdleAndReleasesItOnLibraryClear) {
 	config.live->setup_item("audio/suppress_center_channel") = settings::blank_item("bool");
 	auto art = browser::browser_art();
 	art->replace_preview(std::move(previous));
-	auto update = [&] { view->update_player(*picker, source, host, *output, *art); };
+	auto update = [&] { view->update_player(*picker, source, host, *output, chartLocale(), *art); };
 	clock.advance(299ms);
 	update();
 	EXPECT_TRUE(host.showLogo);

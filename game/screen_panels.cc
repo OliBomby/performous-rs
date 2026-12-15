@@ -66,7 +66,7 @@ _("Play") _("Shuffle") _("View playlist") _("Clear playlist") _("Back")
 #endif
 
 class ScreenPanels final: public menus::PanelHost, private menus::Preferences,
-                          private profiles::EntryHost, private playlist::ScreenHost,
+                          private profiles::EntryHost,
                           private browser::PickerHost, private browser::Controls {
 	Game& game;
 	Songs& songs;
@@ -113,24 +113,14 @@ class ScreenPanels final: public menus::PanelHost, private menus::Preferences,
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	void notice(rust::Str message) override { game.dialog(_(std::string(message))); }
 	void logo(bool show) override { game.banners().show_logo(show); }
-	void load_notes(SongPtr const& song) override {
-		if (!song) throw std::logic_error("No song to load");
-		song->load_song(chartLocale(), library::LoadPass::Notes, true);
-	}
 
-	playlist::ScreenHost& playlist_host() noexcept override { return *this; }
+	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void progress(rust::Str message, float value) override { game.loading(_(std::string(message)), value); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
-	void update(playlist::Art& art, playlist::ArtUpdate change) override { art.apply(change, renderer); }
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 	double duration(SongPtr const& song) const override { return song->duration_seconds(); }
-	rust::String translate(rust::Str key) const override { return _(std::string(key)); }
 	bool has_stage() const override { return game.runtime().has_stage(); }
-	browser::Browser const& reset_filter() override {
-		songs.setFilter("");
-		return songs.view();
-	}
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
 	profiles::EntryHost& entry_host() noexcept override { return *this; }

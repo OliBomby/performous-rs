@@ -93,18 +93,23 @@ impl Browser {
         access: Pin<&mut SongAccess>,
         mut host: Pin<&mut Controls>,
         output: &Output,
+        locale: &crate::library::ffi::ChartText,
         art: &mut super::BrowserArt,
     ) -> Result<(), Box<dyn std::error::Error>> {
         host.as_mut().logo(!picker.jukebox())?;
         if picker.collecting_beats() && !art.preview.is_null() {
             picker.collect_beats(host.as_mut().preview_chart(&mut art.preview)?);
         }
-        let change = self.preview(picker, access, output)?;
+        let mut change = self.preview(picker, access, output)?;
         if !change.replace {
             return Ok(());
         }
         if change.notes {
-            host.as_mut().load_notes(&change.song)?;
+            host.as_mut().preview_chart(&mut change.song)?.load_song(
+                locale,
+                crate::library::ffi::LoadPass::Notes,
+                true,
+            )?;
         }
         let silent = change.song.is_null();
         art.replace_preview(change.song);

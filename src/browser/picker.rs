@@ -76,6 +76,7 @@ impl Picker {
             f.access.as_mut(),
             f.controls.as_mut(),
             output,
+            f.locale,
             &mut self.art,
         )?;
         let frame = Frame {
@@ -83,7 +84,7 @@ impl Picker {
             output,
             queue: f.controls.queue(),
             book: f.access.score_book(),
-            locale: f.locale,
+            locale: f.locale.locale(),
             resources: f.resources,
         };
         self.screen.paint(&frame, painter, window, &mut self.art)

@@ -1,27 +1,89 @@
 //! Between-song screen. Menu labels describe a single queue snapshot.
 //! Deferred edits take effect after drawing the old menu and before covers.
 use super::{
-    List, covers,
-    ffi::{ArtUpdate, Caption, Choice, NavButton, NavMenu, Schedule, ScreenHost, Update},
+    List,
+    art::ArtUpdate,
+    covers,
+    ffi::{Caption, Choice, Schedule, Update},
 };
-use crate::settings::ffi::Item;
+use crate::{
+    input::ffi::{NavButton, NavMenu},
+    menu::ffi::PanelHost,
+    settings::ffi::Item,
+};
+type Song = cxx::SharedPtr<super::ffi::Chart>;
 use std::pin::Pin;
 
 type ScreenResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-impl ScreenHost {
-    fn timeout(&self) -> Result<u32, String> {
-        self.settings()
-            .read("game/playlist_screen_timeout", Item::count)
-            .map(u32::from)
-    }
+pub(crate) trait Host {
+    fn queue(&self) -> &super::Queue;
+    fn timeout(&self) -> Result<u32, String>;
+    fn flag(&self, key: &str) -> Result<bool, String>;
+    fn progress(&mut self, message: &str, value: f32) -> ScreenResult;
+    fn camera_enabled(&self) -> bool;
+    fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult;
+    fn pause(&mut self);
+    fn translate(&self, key: &str) -> Result<String, cxx::Exception>;
+    fn duration(&self, song: &Song) -> Result<f64, cxx::Exception>;
+    fn has_stage(&self) -> Result<bool, String>;
+    fn fallback_song(&mut self) -> ScreenResult<Option<Song>>;
+    fn select(&mut self, song: Song);
+    fn activate(&mut self, name: &str) -> ScreenResult;
 
-    fn open_camera(self: Pin<&mut Self>, art: &mut super::Art) -> ScreenResult<bool> {
-        if !self.settings().read("graphic/webcam", Item::flag)? || !self.camera_enabled() {
+    fn open_camera(&mut self, art: &mut super::Art) -> ScreenResult<bool> {
+        if !self.flag("graphic/webcam")? || !self.camera_enabled() {
             return Ok(false);
         }
         self.update(art, ArtUpdate::Camera)?;
         Ok(true)
+    }
+}
+
+impl Host for Pin<&mut PanelHost> {
+    fn queue(&self) -> &super::Queue {
+        self.as_ref().get_ref().queue()
+    }
+    fn timeout(&self) -> Result<u32, String> {
+        self.painter()
+            .settings()
+            .read("game/playlist_screen_timeout", Item::count)
+            .map(u32::from)
+    }
+    fn flag(&self, key: &str) -> Result<bool, String> {
+        self.painter().settings().read(key, Item::flag)
+    }
+    fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
+        Ok(self.as_mut().progress(message, value)?)
+    }
+    fn camera_enabled(&self) -> bool {
+        self.as_ref().get_ref().camera_enabled()
+    }
+    fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult {
+        art.apply(change, self.painter())
+    }
+    fn pause(&mut self) {
+        self.audio().toggle_pause();
+    }
+    fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
+        self.painter().translate(key)
+    }
+    fn duration(&self, song: &Song) -> Result<f64, cxx::Exception> {
+        self.as_ref().get_ref().duration(song)
+    }
+    fn has_stage(&self) -> Result<bool, String> {
+        self.views().has_stage()
+    }
+    fn fallback_song(&mut self) -> ScreenResult<Option<Song>> {
+        let frame = self.as_mut().picker_host().browse()?;
+        frame.songs.search(frame.access, "")?;
+        Ok(frame.songs.playlist_song(crate::platform::random::index))
+    }
+    fn select(&mut self, song: Song) {
+        self.as_mut().playing().select_song(song);
+    }
+    fn activate(&mut self, name: &str) -> ScreenResult {
+        Ok(self.views().activate(name)?)
     }
 }
 
@@ -44,65 +106,64 @@ fn labels(choice: Choice) -> (&'static str, &'static str) {
     }
 }
 
-fn play_next(mut host: Pin<&mut ScreenHost>) -> Result<bool, cxx::Exception> {
+fn play_next(host: &mut impl Host) -> ScreenResult<bool> {
     if !host.has_stage()? {
         return Ok(false);
     }
     let mut next = host.queue().take(0);
     if next.is_null() {
-        let songs = host.as_mut().reset_filter()?;
-        let Some(song) = songs.playlist_song(crate::platform::random::index) else {
+        let Some(song) = host.fallback_song()? else {
             host.activate("Songs")?;
             return Ok(false);
         };
         next = song;
     }
-    host.as_mut().playing().select_song(next);
+    host.select(next);
     host.activate("Sing")?;
     Ok(true)
 }
 
 impl List {
-    pub fn start(&mut self, mut host: Pin<&mut ScreenHost>, art: &mut super::Art) -> ScreenResult {
-        host.as_mut().progress("Initializing webcam...", 0.1)?;
-        crate::textures::camera_available(host.as_mut().open_camera(art));
-        host.as_mut().pause()?;
+    pub(crate) fn start(&mut self, host: &mut impl Host, art: &mut super::Art) -> ScreenResult {
+        host.progress("Initializing webcam...", 0.1)?;
+        crate::textures::camera_available(host.open_camera(art));
+        host.pause();
         if self.enter(
             host.timeout()?,
-            host.settings().read("game/autoplay", Item::flag)?,
+            host.flag("game/autoplay")?,
             host.queue().empty(),
         ) {
             // Activation is deferred until the next screen transition.
-            host.as_mut().activate("Songs")?;
+            host.activate("Songs")?;
         }
-        host.as_mut().progress("Loading song timestamps...", 0.2)?;
-        self.refresh(&host)?;
+        host.progress("Loading song timestamps...", 0.2)?;
+        self.refresh(host)?;
         host.update(art, ArtUpdate::Graphics)?;
         Ok(())
     }
 
-    pub fn leave(&mut self, mut host: Pin<&mut ScreenHost>, art: &mut super::Art) -> ScreenResult {
+    pub(crate) fn leave(&mut self, host: &mut impl Host, art: &mut super::Art) -> ScreenResult {
         self.clear();
-        host.as_mut().update(art, ArtUpdate::ReleaseTheme)?;
-        host.as_mut().pause()?;
+        host.update(art, ArtUpdate::ReleaseTheme)?;
+        host.pause();
         host.update(art, ArtUpdate::ReleaseSources)?;
         Ok(())
     }
 
-    fn refresh(&mut self, host: &ScreenHost) -> ScreenResult {
+    fn refresh(&mut self, host: &impl Host) -> ScreenResult {
         self.rebuild(screen_titles(host)?);
         Ok(())
     }
 
-    pub fn dispatch(
+    pub(crate) fn dispatch(
         &mut self,
-        mut host: Pin<&mut ScreenHost>,
+        host: &mut impl Host,
         button: NavButton,
         axis: NavMenu,
     ) -> ScreenResult {
         let selection = host.queue().dispatch(self, button, axis);
         match selection.update {
-            Update::Pause => host.pause()?,
+            Update::Pause => host.pause(),
             Update::Show => {
                 self.captions.clear();
                 for i in 0..self.choices().len() {
@@ -117,14 +178,14 @@ impl List {
                 play_next(host)?;
             }
             Update::Play => {
-                host.as_mut().playing().select_song(selection.song);
+                host.select(selection.song);
                 host.activate("Sing")?;
             }
             Update::Shuffle | Update::Rebuild => {
                 if selection.update == Update::Shuffle {
                     host.queue().shuffle()?;
                 }
-                self.refresh(&host)?;
+                self.refresh(host)?;
             }
             Update::Browse => host.activate("Songs")?,
             _ => {}
@@ -134,7 +195,7 @@ impl List {
 
     pub fn draw(
         &mut self,
-        host: Pin<&mut ScreenHost>,
+        host: Pin<&mut PanelHost>,
         art: &mut super::Art,
         painter: &super::ffi::Painter,
         window: Pin<&mut super::ffi::Window>,
@@ -193,7 +254,7 @@ fn titles(
     Ok(titles)
 }
 
-fn screen_titles(host: &ScreenHost) -> ScreenResult<Vec<String>> {
+fn screen_titles(host: &impl Host) -> ScreenResult<Vec<String>> {
     titles(
         host.queue(),
         host.timeout()?,
@@ -211,13 +272,13 @@ enum Layer<'a> {
 
 trait Presentation {
     fn queue(&self) -> &super::Queue;
-    fn advance(&mut self) -> Result<bool, cxx::Exception>;
+    fn advance(&mut self) -> ScreenResult<bool>;
     fn titles(&self) -> ScreenResult<Vec<String>>;
     fn paint(&mut self, layer: Layer<'_>) -> ScreenResult;
 }
 
 struct Canvas<'a> {
-    host: Pin<&'a mut ScreenHost>,
+    host: Pin<&'a mut PanelHost>,
     art: &'a mut super::Art,
     painter: &'a super::ffi::Painter,
     window: Pin<&'a mut super::ffi::Window>,
@@ -228,8 +289,8 @@ impl Presentation for Canvas<'_> {
     fn queue(&self) -> &super::Queue {
         self.host.queue()
     }
-    fn advance(&mut self) -> Result<bool, cxx::Exception> {
-        play_next(self.host.as_mut())
+    fn advance(&mut self) -> ScreenResult<bool> {
+        play_next(&mut self.host)
     }
     fn titles(&self) -> ScreenResult<Vec<String>> {
         screen_titles(&self.host)
@@ -282,7 +343,7 @@ fn edits_change_covers_one_frame_before_the_titles() {
         fn queue(&self) -> &super::Queue {
             &self.queue
         }
-        fn advance(&mut self) -> Result<bool, cxx::Exception> {
+        fn advance(&mut self) -> ScreenResult<bool> {
             self.log.push("advance".into());
             Ok(false)
         }
@@ -348,4 +409,203 @@ fn edits_change_covers_one_frame_before_the_titles() {
     viewer.enter(0, true, true);
     viewer.present(&mut scene).unwrap();
     assert_eq!(scene.log, ["background", "advance"]);
+}
+
+#[cfg(test)]
+mod lifecycle {
+    use super::*;
+    use crate::playlist::{self, Art, Queue};
+
+    struct Viewer {
+        log: Vec<String>,
+        songs: Box<Queue>,
+        camera: bool,
+        autoplay: bool,
+        webcam: bool,
+        stage: bool,
+        fallback: Option<Song>,
+        selected: Option<Song>,
+    }
+
+    impl Default for Viewer {
+        fn default() -> Self {
+            Self {
+                log: vec![],
+                songs: playlist::new_queue(),
+                camera: true,
+                autoplay: false,
+                webcam: true,
+                stage: true,
+                fallback: None,
+                selected: None,
+            }
+        }
+    }
+
+    impl Host for Viewer {
+        fn queue(&self) -> &Queue {
+            &self.songs
+        }
+        fn timeout(&self) -> Result<u32, String> {
+            Ok(if self.autoplay { 0 } else { 5 })
+        }
+        fn flag(&self, key: &str) -> Result<bool, String> {
+            match key {
+                "graphic/webcam" => Ok(self.webcam),
+                "game/autoplay" => Ok(self.autoplay),
+                _ => panic!("unexpected setting {key}"),
+            }
+        }
+        fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
+            assert_eq!(
+                value,
+                if message == "Initializing webcam..." {
+                    0.1
+                } else {
+                    0.2
+                }
+            );
+            self.log.push(message.into());
+            Ok(())
+        }
+        fn camera_enabled(&self) -> bool {
+            self.camera
+        }
+        fn update(&mut self, _: &mut Art, change: ArtUpdate) -> ScreenResult {
+            let action = match change {
+                ArtUpdate::Camera => {
+                    self.log.push("open".into());
+                    return Err("camera unavailable".into());
+                }
+                ArtUpdate::Graphics => "load",
+                ArtUpdate::ReleaseTheme => "theme",
+                ArtUpdate::ReleaseSources => "sources",
+            };
+            self.log.push(action.into());
+            Ok(())
+        }
+        fn pause(&mut self) {
+            self.log.push("pause".into());
+        }
+        fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
+            Ok(key.to_owned())
+        }
+        fn duration(&self, _: &Song) -> Result<f64, cxx::Exception> {
+            Ok(3.75)
+        }
+        fn has_stage(&self) -> Result<bool, String> {
+            Ok(self.stage)
+        }
+        fn fallback_song(&mut self) -> ScreenResult<Option<Song>> {
+            self.log.push("clear".into());
+            Ok(self.fallback.take())
+        }
+        fn select(&mut self, song: Song) {
+            self.log.push("song".into());
+            self.selected = Some(song);
+        }
+        fn activate(&mut self, name: &str) -> ScreenResult {
+            self.log.push(name.into());
+            Ok(())
+        }
+    }
+
+    fn song(title: &str) -> Song {
+        let mut chart = crate::library::empty_chart(0);
+        chart.info.artist = "artist".into();
+        chart.info.title = title.into();
+        Song::new(chart)
+    }
+
+    #[test]
+    fn keeps_loading_after_camera_failure_and_leaves_in_order() -> ScreenResult {
+        let mut host = Viewer::default();
+        let mut list = playlist::list();
+        let mut art = playlist::art();
+        host.songs.push(song("first"));
+        host.songs.push(song("second"));
+        list.start(&mut host, &mut art)?;
+        assert_eq!(
+            host.log,
+            [
+                "Initializing webcam...",
+                "open",
+                "pause",
+                "Loading song timestamps...",
+                "load"
+            ]
+        );
+        assert!(list.titles()[1].starts_with("#2: artist - second +00:00:08"));
+        host.log.clear();
+        list.leave(&mut host, &mut art)?;
+        assert_eq!(host.log, ["theme", "pause", "sources"]);
+        host.log.clear();
+        host.camera = false;
+        list.start(&mut host, &mut art)?;
+        assert_eq!(
+            host.log,
+            [
+                "Initializing webcam...",
+                "pause",
+                "Loading song timestamps...",
+                "load"
+            ]
+        );
+        list.leave(&mut host, &mut art)?;
+        host.log.clear();
+        host.camera = true;
+        host.songs.clear();
+        list.start(&mut host, &mut art)?;
+        assert_eq!(
+            host.log,
+            [
+                "Initializing webcam...",
+                "open",
+                "pause",
+                "Songs",
+                "Loading song timestamps...",
+                "load"
+            ]
+        );
+        list.leave(&mut host, &mut art)?;
+        host.log.clear();
+        host.autoplay = true;
+        host.webcam = false;
+        list.start(&mut host, &mut art)?;
+        assert_eq!(
+            host.log,
+            [
+                "Initializing webcam...",
+                "pause",
+                "Loading song timestamps...",
+                "load"
+            ]
+        );
+        host.log.clear();
+        for _ in 0..2 {
+            list.dispatch(&mut host, NavButton::START, NavMenu::NONE)?;
+        }
+        assert_eq!(host.log, ["clear", "Songs"]);
+        list.leave(&mut host, &mut art)
+    }
+
+    #[test]
+    fn only_a_ready_stage_consumes_the_queue_before_fallback() -> ScreenResult {
+        let mut host = Viewer {
+            stage: false,
+            fallback: Some(song("random")),
+            ..Viewer::default()
+        };
+        host.songs.push(song("queued"));
+        assert!(!play_next(&mut host)?);
+        assert!(host.log.is_empty());
+        assert_eq!(host.songs.size(), 1);
+        host.stage = true;
+        assert!(play_next(&mut host)?);
+        assert_eq!(host.selected.take().unwrap().info.title, "queued");
+        assert!(play_next(&mut host)?);
+        assert_eq!(host.selected.take().unwrap().info.title, "random");
+        assert_eq!(host.log, ["song", "Sing", "clear", "song", "Sing"]);
+        Ok(())
+    }
 }

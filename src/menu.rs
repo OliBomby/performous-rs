@@ -86,8 +86,11 @@ pub mod ffi {
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
         #[namespace = "playlist"]
-        #[cxx_name = "ScreenHost"]
-        type PlaylistHost = crate::playlist::ffi::ScreenHost;
+        type Queue = crate::playlist::Queue;
+        #[namespace = "playlist"]
+        type NowPlaying = crate::playlist::NowPlaying;
+        #[namespace = "library"]
+        type Chart = crate::library::ffi::Chart;
         #[namespace = "browser"]
         type PickerHost = crate::browser::ffi::PickerHost;
         type PanelHost;
@@ -95,7 +98,13 @@ pub mod ffi {
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
         fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
         fn picker_host(self: Pin<&mut PanelHost>) -> Pin<&mut PickerHost>;
-        fn playlist_host(self: Pin<&mut PanelHost>) -> Pin<&mut PlaylistHost>;
+        fn queue(self: &PanelHost) -> &Queue;
+        fn playing(self: Pin<&mut PanelHost>) -> &mut NowPlaying;
+        fn views(self: &PanelHost) -> &Desktop;
+        fn progress(self: Pin<&mut PanelHost>, message: &str, value: f32) -> Result<()>;
+        fn camera_enabled(self: &PanelHost) -> bool;
+        // The duration probe fills the chart cache before borrowing the title.
+        fn duration(self: &PanelHost, song: &SharedPtr<Chart>) -> Result<f64>;
         fn entry_host(self: Pin<&mut PanelHost>) -> Pin<&mut EntryHost>;
         fn options(self: Pin<&mut PanelHost>) -> Pin<&mut Preferences>;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
