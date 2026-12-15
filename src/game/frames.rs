@@ -178,13 +178,7 @@ pub(crate) fn run(mut owner: cxx::UniquePtr<FrameHost>) -> crate::graph::AssetRe
     let panels = host.as_mut().make_panels();
     for (kind, name) in SCREENS {
         let view = match kind {
-            Screen::Stage => {
-                let stage_host = host.as_mut().make_stage();
-                (!stage_host.is_null()).then(|| View::Stage {
-                    stage: crate::sing::stage(),
-                    host: stage_host,
-                })
-            }
+            Screen::Stage => panels.as_ref().map(|_| View::Stage(crate::sing::stage())),
             Screen::Panel(panel) => panels
                 .as_ref()
                 .map(|host| panel_screen(panel, host.painter()).map(View::Panel))

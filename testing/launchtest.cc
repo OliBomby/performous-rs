@@ -62,10 +62,6 @@ namespace {
 		void load_sample(rust::Str name, rust::Str file) noexcept override {
 			if (++count == 1 || count == 12) calls.emplace_back(std::string(name) + " " + std::string(file));
 		}
-		std::unique_ptr<sing::StageHost> make_stage() noexcept override {
-			calls.emplace_back("create stage");
-			return {};
-		}
 		std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
 			calls.emplace_back("panels " + std::to_string(count));
 			return {};
@@ -284,7 +280,6 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre("line"));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game out",
 		"Loading audio samples... 50", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70", "panels 12",
-		"create stage",
 		"Entering main menu... 80", "Loading complete! 100", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume 65", "close dialog", "resize",
 		"begin", "capture", "Screenshot taken!", "draw", "swap", "controllers", "resize", "save", "drop"));

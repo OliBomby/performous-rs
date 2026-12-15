@@ -5,7 +5,6 @@
 #include <memory>
 
 namespace menus { struct PanelHost; }
-namespace sing { struct StageHost; }
 
 namespace input { struct ControllerState; }
 namespace settings { struct Registry; struct Item; }
@@ -22,7 +21,6 @@ namespace desktop {
 		virtual ~FrameHost() = default;
 		virtual void loading(rust::Str key, float progress) noexcept = 0;
 		virtual void load_sample(rust::Str name, rust::Str file) noexcept = 0;
-		virtual std::unique_ptr<sing::StageHost> make_stage() noexcept = 0;
 		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void screenshot() = 0;

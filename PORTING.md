@@ -3630,3 +3630,8 @@ in that run. Native Windows hardware still needs a playback check.
   the previous screen, music and vocal layout log and saved configuration.
   The replay generator now adds instrument players during Rust preparation.
   Its patched Rust source passed a separate Cargo check.
+- All screens now borrow one desktop adapter. Removed the C++ singing
+  screen, its factory and the separate stage interface. Rust constructs
+  the vocal scoring, timer and mix inputs. Both startup tests passed.
+  Gameplay and playlist runs with the generated audio fixture matched
+  the saved settings and screen traces from the previous builds.

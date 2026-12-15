@@ -70,7 +70,7 @@ diff --git a/game/main.cc b/game/main.cc
 +#include "song.hh"
  
  // Screens
- #include "screen_sing.hh"
+ #include "menu.hh"
 @@ -115,6 +117,19 @@
  
  	library::Progress const& library_progress() const noexcept override { return songs.progress(); }

@@ -1,4 +1,6 @@
 #include "menu.hh"
+#include "performous-core/src/sing.rs.h"
+#include "config.hh"
 #include "assets.hh"
 #include "players.hh"
 #include "audio.hh"
@@ -65,11 +67,43 @@ _("sort by most sung") _("sort by file time") _("sorted by creator")
 _("Play") _("Shuffle") _("View playlist") _("Clear playlist") _("Back")
 #endif
 
+#if 0 // Translation keys selected by the Rust results panel.
+_("Perfect") _("Excellent") _("Great") _("Good") _("OK")
+_("No player!") _("Hit singer") _("Lead singer") _("Maniac") _("Hoofer")
+_("Virtuoso") _("Rocker") _("Rising star") _("Amateur") _("Loser") _("Tone deaf")
+#endif
+
+#if 0 // Translation keys selected by the Rust singing screen.
+_("Initializing webcam...") _("Loading video...") _("Loading song...")
+_("Loading menu...") _("Loading complete") _("Song contains broken tracks!")
+_("Instrumental") _("Start") _("Start performing") _("Quit") _("Exit to song browser")
+_("Duet mode") _("Normal mode") _("Switch between duet and regular singing mode")
+_("Change vocal track") _("Resume") _("Back to performing!") _("Restart")
+_("Start the song\nfrom the beginning") _("Skip") _("Skip current song") _("Abort")
+_("Exit to song browser and mark song broken") _("   ENTER to skip instrumental break")
+_("   Autoplay enabled") _("   Remember to wait for grading!")
+_("   Prepare for the next song!") _("   Choose your next song!")
+_("Press UP to join dance!") _("Step UP to join!") _("Press 1 to join guitar!")
+_("Press GREEN to join!") _("Press SPACE to join drums!") _("KICK to join!")
+#endif
+
 class ScreenPanels final: public menus::PanelHost, private browser::Controls {
 	Game& game;
 	Songs& songs;
 	inline static TextRenderer const renderer{};
 	std::unique_ptr<browser::SongAccess> access;
+	Song const& chart() const noexcept override { return *game.playing().stage_song(); }
+	input::Router& router() noexcept override { return game.controllers().router(); }
+	sing::StageResources resources() noexcept override {
+		return {renderer, *game.playing().stage_song(), audio(), songs.database(),
+		        queue(), banners(), labels(), chartLocale()};
+	}
+	sing::StageCanvas canvas() noexcept override {
+		return {renderer, game.getWindow(), chart(), songs.backgrounds(), audio(), songs.database()};
+	}
+	sing::BandCanvas band_canvas() override {
+		return {game.getWindow(), {renderer, audio().output(), chart(), chartLocale(), views(), banners(), VERSION}};
+	}
 	menus::PanelSetup panel_setup() noexcept override {
 		return {*this, renderer, portaudio::apis(), configLabels()};
 	}
@@ -110,7 +144,7 @@ class ScreenPanels final: public menus::PanelHost, private browser::Controls {
 
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
-	void progress(rust::Str message, float value) override { game.loading(_(std::string(message)), value); }
+	void progress(rust::Str message, float value) override { game.loading(message, value); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 	double duration(SongPtr const& song) const override { return song->duration_seconds(); }

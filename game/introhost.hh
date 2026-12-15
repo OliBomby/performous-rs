@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace input { struct Router; }
+namespace sing { struct StageResources; struct StageCanvas; struct BandCanvas; }
 namespace notegraph { struct Painter; }
 namespace browser { struct PickerFrame; }
 namespace assets { struct Backgrounds; }
@@ -26,6 +28,11 @@ namespace menus {
 		virtual notegraph::Painter const& painter() const noexcept = 0;
 		virtual PanelSetup panel_setup() noexcept = 0;
 		virtual PanelFrame panel_frame() noexcept = 0;
+		virtual sing::StageResources resources() noexcept = 0;
+		virtual sing::StageCanvas canvas() noexcept = 0;
+		virtual sing::BandCanvas band_canvas() = 0;
+		virtual input::Router& router() noexcept = 0;
+		virtual Song const& chart() const noexcept = 0;
 		virtual browser::PickerFrame browse() = 0;
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual playlist::NowPlaying& playing() noexcept = 0;

@@ -26,9 +26,6 @@ pub mod ffi {
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
-        include!("stagehost.hh");
-        #[namespace = "sing"]
-        type StageHost = crate::sing::ffi::StageHost;
         include!("performous-core/src/input.rs.h");
         #[namespace = "input"]
         type Router = crate::input::Router;
@@ -110,7 +107,6 @@ pub mod ffi {
         fn loaded(self: Pin<&mut FrameHost>, count: usize);
         fn loading(self: Pin<&mut FrameHost>, key: &str, progress: f32);
         fn load_sample(self: Pin<&mut FrameHost>, name: &str, file: &str);
-        fn make_stage(self: Pin<&mut FrameHost>) -> UniquePtr<StageHost>;
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;

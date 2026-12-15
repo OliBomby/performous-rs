@@ -2,15 +2,11 @@
 //! borrowed only while dispatching, so callbacks can still queue transitions.
 use super::{Action, Desktop, ffi::*};
 use crate::{graph::AssetResult, menu::PanelScreen, sing};
-use cxx::UniquePtr;
 use std::pin::Pin;
 
 pub(super) enum View {
     Panel(Box<PanelScreen>),
-    Stage {
-        stage: Box<sing::Stage>,
-        host: UniquePtr<StageHost>,
-    },
+    Stage(Box<sing::Stage>),
 }
 
 enum Request<'a> {
@@ -47,7 +43,7 @@ impl Request<'_> {
         }
     }
 
-    fn stage(self, stage: &mut sing::Stage, host: Pin<&mut StageHost>) -> AssetResult<()> {
+    fn stage(self, stage: &mut sing::Stage, host: Pin<&mut PanelHost>) -> AssetResult<()> {
         match self {
             Self::Enter => sing::load_stage(stage, host),
             Self::Reload => sing::Host::update(host, stage, &sing::StageUpdate::Graphics),
@@ -68,9 +64,10 @@ impl Desktop {
         else {
             return Ok(());
         };
+        let mut host = self.panels.try_borrow_mut()?;
         match &mut *view.try_borrow_mut()? {
-            View::Stage { stage, host } => request.stage(stage, host.pin_mut()),
-            View::Panel(screen) => request.panel(screen, self.panels.try_borrow_mut()?.pin_mut()),
+            View::Stage(stage) => request.stage(stage, host.pin_mut()),
+            View::Panel(screen) => request.panel(screen, host.pin_mut()),
         }
     }
 

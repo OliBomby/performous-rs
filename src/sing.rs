@@ -45,7 +45,6 @@ pub use views::{PlayerScore, VocalViews, player_score};
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "sing")]
 pub mod ffi {
-    impl UniquePtr<StageHost> {}
     extern "C++" {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
@@ -128,6 +127,7 @@ pub mod ffi {
         queue: &'a Queue,
         banners: &'a mut Banners,
         labels: &'a Labels,
+        locale: &'a ChartText,
     }
 
     struct StageCanvas<'a> {
@@ -137,11 +137,6 @@ pub mod ffi {
         backgrounds: &'a mut Backgrounds,
         audio: &'a Session,
         store: &'a mut Store,
-    }
-
-    struct ChartLoad<'a> {
-        chart: &'a mut Chart,
-        locale: &'a ChartText,
     }
 
     struct TimerInputs<'a> {
@@ -160,32 +155,19 @@ pub mod ffi {
     // resources for one operation. All borrows end before another call
     // can replace a chart or change the current screen.
     unsafe extern "C++" {
-        include!("stagehost.hh");
-        include!("performous-core/src/profiles.rs.h");
-        #[namespace = "profiles"]
-        type SongScores<'a> = crate::profiles::ffi::SongScores<'a>;
+        include!("introhost.hh");
+        include!("scorehost.hh");
+        #[namespace = "menus"]
+        type PanelHost = crate::menu::ffi::PanelHost;
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
         #[namespace = "playback"]
         type Output = crate::playback::Output;
-        type StageHost;
-        fn settings(self: &StageHost) -> &Registry;
-        fn resources(self: Pin<&mut StageHost>) -> StageResources<'_>;
-        fn canvas(self: Pin<&mut StageHost>) -> StageCanvas<'_>;
-        fn scoring(self: Pin<&mut StageHost>) -> VocalScoring<'_>;
-        fn timer_inputs(self: &StageHost) -> TimerInputs<'_>;
-        fn chart(self: &StageHost) -> &Chart;
-        fn output(self: &StageHost) -> &Output;
-        fn progress(self: Pin<&mut StageHost>, message: &str, fraction: f32) -> Result<()>;
-        fn camera_enabled(self: &StageHost) -> bool;
-        fn chart_load(self: Pin<&mut StageHost>) -> ChartLoad<'_>;
-        fn views(self: &StageHost) -> &Desktop;
-        fn mix_inputs(self: Pin<&mut StageHost>) -> MixInputs<'_>;
-        fn router(self: Pin<&mut StageHost>) -> &mut Router;
-        fn painter(self: &StageHost) -> &Painter;
-        fn band_canvas(self: Pin<&mut StageHost>) -> Result<BandCanvas<'_>>;
-        fn song_scores(self: Pin<&mut StageHost>) -> SongScores<'_>;
-        fn playing(self: Pin<&mut StageHost>) -> &mut NowPlaying;
+        fn resources(self: Pin<&mut PanelHost>) -> StageResources<'_>;
+        fn canvas(self: Pin<&mut PanelHost>) -> StageCanvas<'_>;
+        fn chart(self: &PanelHost) -> &Chart;
+        fn router(self: Pin<&mut PanelHost>) -> &mut Router;
+        fn band_canvas(self: Pin<&mut PanelHost>) -> Result<BandCanvas<'_>>;
     }
 
     #[derive(Debug, Copy, Clone)]

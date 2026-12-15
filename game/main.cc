@@ -17,7 +17,6 @@
 #include "webserver.hh"
 
 // Screens
-#include "screen_sing.hh"
 #include "menu.hh"
 
 #include "performous-core/src/cli.rs.h"
@@ -67,10 +66,6 @@ public:
 
 	void load_sample(rust::Str name, rust::Str file) noexcept override {
 		gm.getAudio().load_theme_effect(*config.live, name, file);
-	}
-
-	std::unique_ptr<sing::StageHost> make_stage() noexcept override {
-		return makeStage(gm, songs.database(), songs.backgrounds());
 	}
 
 	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {

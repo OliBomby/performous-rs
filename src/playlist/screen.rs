@@ -54,7 +54,8 @@ impl Host for Pin<&mut PanelHost> {
         self.painter().settings().read(key, Item::flag)
     }
     fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
-        Ok(self.as_mut().progress(message, value)?)
+        let message = self.painter().translate(message)?;
+        Ok(self.as_mut().progress(&message, value)?)
     }
     fn camera_enabled(&self) -> bool {
         self.as_ref().get_ref().camera_enabled()
