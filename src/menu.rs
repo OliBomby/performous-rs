@@ -96,7 +96,7 @@ pub mod ffi {
         fn queue(self: &PanelHost) -> &Queue;
         fn playing(self: Pin<&mut PanelHost>) -> &mut NowPlaying;
         fn views(self: &PanelHost) -> &Desktop;
-        fn progress(self: Pin<&mut PanelHost>, message: &str, value: f32) -> Result<()>;
+        fn render_loading(self: Pin<&mut PanelHost>) -> Result<()>;
         fn camera_enabled(self: &PanelHost) -> bool;
         // The duration probe fills the chart cache before borrowing the title.
         fn duration(self: &PanelHost, song: &SharedPtr<Chart>) -> Result<f64>;
@@ -555,5 +555,16 @@ mod tests {
         }
         assert_eq!(rotation(10_000), std::f32::consts::PI);
         assert_eq!(rotation(20_000), 0.0);
+    }
+}
+
+impl ffi::PanelHost {
+    pub(crate) fn progress(
+        mut self: std::pin::Pin<&mut Self>,
+        message: &str,
+        value: f32,
+    ) -> Result<(), cxx::Exception> {
+        self.as_mut().banners().load_message(message, value);
+        self.render_loading()
     }
 }

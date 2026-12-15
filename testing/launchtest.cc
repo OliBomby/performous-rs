@@ -44,21 +44,35 @@ namespace {
 	public:
 		rust::Box<settings::Registry> config = settings::registry();
 		bool failDraw = false;
-		explicit TestDesktop(std::vector<std::string>& log): calls(log) {
+		bool failCapture = false;
+		rust::Box<desktop::Banners> messages = desktop::banners();
+		settings::Labels const& labels;
+		std::string text() const {
+			auto bytes = messages->current_text();
+			return {bytes.begin(), bytes.end()};
+		}
+		std::string lastMessage;
+		void observeMessage() {
+			auto message = text();
+			if (lastMessage == message) return;
+			lastMessage = message;
+			calls.push_back(message);
+		}
+		TestDesktop(std::vector<std::string>& log, settings::Labels const& locale): calls(log), labels(locale) {
 			for (auto key: {"graphic/fps", "graphic/fullscreen", "game/keyboard_guitar", "game/keyboard_keytar",
 					"game/keyboard_drumkit", "game/keyboard_dancepad"})
 				config->setup_item(key) = settings::blank_item("bool");
 			for (auto key: {"audio/preview_volume", "audio/music_volume"}) {
 				auto& volume = config->setup_item(key);
 				volume = settings::blank_item("uint");
+				volume.short_desc = rust::String(key);
 				volume.bounds = {0, 100, 5};
 				volume.set_count(70);
 			}
 		}
 		~TestDesktop() override { calls.emplace_back("drop"); }
-		void loading(rust::Str key, float progress) noexcept override {
-			calls.emplace_back(std::string(key) + " " + std::to_string(int(progress * 100)));
-		}
+		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
+		void render_loading() noexcept override { observeMessage(); }
 		void load_sample(rust::Str name, rust::Str file) noexcept override {
 			if (++count == 1 || count == 12) calls.emplace_back(std::string(name) + " " + std::string(file));
 		}
@@ -67,13 +81,16 @@ namespace {
 			return {};
 		}
 		desktop::Desktop const& views() const noexcept override { return *state; }
-		void screenshot() override { calls.emplace_back("capture"); }
-		void screenshot_notice(rust::Str message) noexcept override { calls.emplace_back(std::string(message)); }
+		void screenshot() override {
+			calls.emplace_back("capture");
+			if (failCapture) throw std::runtime_error("capture failed");
+		}
 		void ready() noexcept override { calls.emplace_back("ready"); }
 		void save() noexcept override { calls.emplace_back("save"); }
 		library::Progress const& library_progress() const noexcept override { return *progress; }
 		void loaded(std::size_t) noexcept override { ADD_FAILURE() << "Unexpected library notification"; }
 		settings::Registry const& begin_frame() noexcept override {
+			observeMessage();
 			state->activate(frames == 0 ? "Songs" : "Sing");
 			if (++frames == 2) state->finish();
 			calls.emplace_back("begin");
@@ -81,23 +98,22 @@ namespace {
 			return *config;
 		}
 		void draw() override {
+			observeMessage();
 			calls.emplace_back("draw");
 			if (std::exchange(failDraw, false)) throw std::runtime_error("draw failed");
 		}
 		void sync_gpu() noexcept override { ADD_FAILURE() << "Unexpected benchmark sync"; }
 		void swap() noexcept override { calls.emplace_back("swap"); }
-		void flash(rust::Str message) override { calls.emplace_back(std::string(message)); }
 		desktop::Desktop& runtime() noexcept override { return *state; }
 		desktop::InputBatch input_batch() noexcept override {
 			if (!std::exchange(polling, true)) calls.emplace_back("controllers");
 			return {*events, *controls, *config, *state};
 		}
-		void flash_setting(rust::Str key) override {
+		void resize() override {
 			EXPECT_TRUE(config->snapshot("graphic/fullscreen").b());
-			calls.emplace_back(std::string(key) + " " + std::to_string(config->snapshot(key).ui()));
+			observeMessage();
+			calls.emplace_back("resize");
 		}
-		void close_dialog() noexcept override { calls.emplace_back("close dialog"); }
-		void resize() override { calls.emplace_back("resize"); }
 	};
 
 
@@ -157,6 +173,7 @@ namespace {
 			~Resource() override { app.released.push_back(name); }
 		};
 		bool failDraw = false;
+		bool failCapture = false;
 		rust::Box<settings::Registry> config = settings::registry();
 		void print(bool error, Bytes bytes) noexcept override {
 			calls.emplace_back((error ? "error " : "out ") + std::string(bytes.begin(), bytes.end()));
@@ -207,7 +224,14 @@ namespace {
 				return {};
 			}
 			devices::Discovery const& audio_apis() const override { return *this; }
-			rust::Vec<std::uint8_t> translate(Bytes) const override { return {}; }
+			rust::Vec<std::uint8_t> translate(Bytes key) const override {
+				std::string text(key.begin(), key.end());
+				if (text == "Screenshot taken!") text = "Translated screenshot";
+				if (text == "Screenshot failed!") text = "Translated failure";
+				rust::Vec<std::uint8_t> result;
+				for (auto ch: text) result.push_back(ch);
+				return result;
+			}
 			rust::String item_count(std::size_t) const override { return {}; }
 		} probe;
 		cli::AudioProbe audio_probe() noexcept override {
@@ -238,8 +262,9 @@ namespace {
 		}
 		std::unique_ptr<desktop::FrameHost> open_game(Bytes path) noexcept override {
 			calls.emplace_back("game " + std::string(path.begin(), path.end()));
-			auto host = std::make_unique<TestDesktop>(calls);
+			auto host = std::make_unique<TestDesktop>(calls, probe);
 			host->failDraw = failDraw;
+			host->failCapture = failCapture;
 			return host;
 		}
 
@@ -279,15 +304,25 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("a", "b"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre("line"));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game out",
-		"Loading audio samples... 50", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70", "panels 12",
-		"Entering main menu... 80", "Loading complete! 100", "ready", "begin", "draw", "swap", "controllers",
-		"audio/preview_volume 65", "close dialog", "resize",
-		"begin", "capture", "Screenshot taken!", "draw", "swap", "controllers", "resize", "save", "drop"));
+		"Loading audio samples... 50%", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70%", "panels 12",
+		"Entering main menu... 80%", "Loading complete! 100%", "ready", "begin", "draw", "swap", "controllers",
+		"audio/preview_volume: 65", "resize",
+		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "save", "drop"));
 	ASSERT_TRUE(app.run({"--log", "info", "--jstest", "dir"}));
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("dir"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre(""));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "test", "devices",
 		"out Joy ID=12, axis=1, value=-32768.\n", "out Keyboard key=4(A), modifier=CTRL.\n", "clear", "swap", "close"));
+}
+
+TEST(Launch, FailedScreenshotShowsTheTranslatedNoticeAndStillDraws) {
+	TestApplication app;
+	app.failCapture = true;
+	ASSERT_TRUE(app.run({"--log", "info"}));
+	auto begin = std::find(app.calls.begin(), app.calls.end(), "capture");
+	ASSERT_NE(begin, app.calls.end());
+	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
+		"capture", "Translated failure", "draw", "swap", "controllers", "resize", "save", "drop"));
 }
 
 TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
@@ -299,7 +334,7 @@ TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
 	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
 		"draw", "ERROR: draw failed",
 		"begin", "draw", "swap", "controllers",
-		"audio/music_volume 65", "close dialog", "resize", "save", "drop"));
+		"audio/music_volume: 65", "resize", "save", "drop"));
 }
 
 TEST(Launch, preservesEarlyReturnOrderAndAudioFailure) {

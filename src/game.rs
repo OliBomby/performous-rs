@@ -45,6 +45,11 @@ pub mod ffi {
         Fullscreen,
         Handled,
     }
+    struct Feedback<'a> {
+        banners: &'a mut Banners,
+        settings: &'a Registry,
+        labels: &'a Labels,
+    }
     struct InputBatch<'a> {
         events: &'a mut EventSource,
         controls: &'a mut ControllerState,
@@ -105,27 +110,25 @@ pub mod ffi {
         type FrameHost;
         fn library_progress(self: &FrameHost) -> &Progress;
         fn loaded(self: Pin<&mut FrameHost>, count: usize);
-        fn loading(self: Pin<&mut FrameHost>, key: &str, progress: f32);
+        fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
+        fn render_loading(self: Pin<&mut FrameHost>);
         fn load_sample(self: Pin<&mut FrameHost>, name: &str, file: &str);
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
-        fn screenshot_notice(self: Pin<&mut FrameHost>, message: &str);
         fn ready(self: Pin<&mut FrameHost>);
         fn save(self: Pin<&mut FrameHost>);
         fn begin_frame(self: Pin<&mut FrameHost>) -> &Registry;
         fn draw(self: Pin<&mut FrameHost>) -> Result<()>;
         fn sync_gpu(self: Pin<&mut FrameHost>);
         fn swap(self: Pin<&mut FrameHost>);
-        fn flash(self: Pin<&mut FrameHost>, text: &str) -> Result<()>;
         fn runtime(self: Pin<&mut FrameHost>) -> &mut Desktop;
         fn input_batch(self: Pin<&mut FrameHost>) -> InputBatch<'_>;
-        fn flash_setting(self: Pin<&mut FrameHost>, key: &str) -> Result<()>;
-        fn close_dialog(self: Pin<&mut FrameHost>);
         fn resize(self: Pin<&mut FrameHost>) -> Result<()>;
     }
 
     impl UniquePtr<FrameHost> {}
+    impl Box<BannerArt> {}
 
     #[repr(u8)]
     #[derive(PartialEq, Eq)]
@@ -138,22 +141,15 @@ pub mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type Banners;
-        fn banners(painter: &Painter) -> Result<Box<Banners>>;
-        fn show_logo(self: &mut Banners, show: bool);
-        fn load_message(self: &mut Banners, message: &str, progress: f32);
-        fn flash_option(
-            self: &mut Banners,
-            settings: &Registry,
-            name: &str,
-            labels: &Labels,
-        ) -> Result<()>;
-        fn notice(self: &mut Banners, text: &[u8]);
+        #[derive(ExternType)]
+        type BannerArt;
+        fn banners() -> Box<Banners>;
+        fn current_text(self: &Banners) -> &[u8];
         fn notice_text(self: &mut Banners, text: &str);
-        fn join_hint(self: &mut Banners, text: &str);
         fn open_dialog(self: &mut Banners, painter: &Painter, text: &[u8]) -> Result<()>;
-        fn close_dialog(self: &mut Banners) -> bool;
         fn draw(
             self: &mut Banners,
+            art: &mut BannerArt,
             painter: &Painter,
             window: Pin<&mut Window>,
             layer: Layer,
@@ -178,7 +174,7 @@ pub mod ffi {
 use ffi::*;
 
 mod banners;
-pub use banners::{Banners, Notification, banners, notification};
+pub use banners::{BannerArt, Banners, Notification, banners, notification};
 
 struct RegisteredScreen {
     name: String,

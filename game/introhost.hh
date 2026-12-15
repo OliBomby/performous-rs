@@ -38,7 +38,7 @@ namespace menus {
 		virtual playlist::NowPlaying& playing() noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;
 		virtual double duration(std::shared_ptr<Song> const&) const = 0;
-		virtual void progress(rust::Str, float) = 0;
+		virtual void render_loading() = 0;
 		virtual bool camera_enabled() const noexcept = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
 		virtual profiles::EntryFrame entry_frame() = 0;

@@ -150,7 +150,7 @@ struct Window::Painter final: display::RenderTarget {
 		if (game.runtime().is_intro()) check.emplace("ScreenIntro::draw()");
 		game.runtime().draw();
 	}
-	void draw_banners(desktop::Layer layer) override { game.banners().draw(TextRenderer{}, window, layer); }
+	void draw_banners(desktop::Layer layer) override { game.banners().draw(game.bannerArt(), TextRenderer{}, window, layer); }
 
 	display::StereoBuffer& buffer() noexcept override { return window.m_system->buffer(); }
 	display::StereoBuffer make_buffer(display::Extent size) override {

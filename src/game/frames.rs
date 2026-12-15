@@ -24,6 +24,19 @@ const SCREENS: [(Screen, &str); 8] = [
     (Screen::Panel(PanelKind::Playlist), "Playlist"),
 ];
 
+fn loading(
+    mut host: Pin<&mut FrameHost>,
+    key: &str,
+    progress: f32,
+) -> crate::graph::AssetResult<()> {
+    let ui = host.as_mut().feedback();
+    let message = ui.labels.translate(key.as_bytes())?;
+    ui.banners
+        .load_message(std::str::from_utf8(&message)?, progress);
+    host.render_loading();
+    Ok(())
+}
+
 fn begin_frame(
     mut host: Pin<&mut FrameHost>,
     progress: &Progress,
@@ -51,11 +64,13 @@ fn begin_frame(
                 format!("Screenshot failed, exception={error}").as_bytes(),
             );
         }
-        host.as_mut().screenshot_notice(if saved.is_ok() {
+        let key = if saved.is_ok() {
             "Screenshot taken!"
         } else {
             "Screenshot failed!"
-        });
+        };
+        let ui = host.as_mut().feedback();
+        ui.banners.notice(&ui.labels.translate(key.as_bytes())?);
     }
     host.views().update_screen()?;
     Ok(benchmark)
@@ -87,7 +102,7 @@ impl FrameOp {
             Self::Sync => host.sync_gpu(),
             Self::Upload => crate::textures::upload_frame()?,
             Self::Prepare => host.views().prepare()?,
-            Self::ShowFps(fps) => host.flash(&format!("{fps} FPS"))?,
+            Self::ShowFps(fps) => host.feedback().banners.notice_text(&format!("{fps} FPS")),
             Self::WaitUntil(deadline) => wait_until(deadline, steady_ticks(), std::thread::sleep),
             Self::Events => super::events::pump(host, steady_ticks())?,
         }
@@ -170,11 +185,11 @@ pub(crate) fn run(mut owner: cxx::UniquePtr<FrameHost>) -> crate::graph::AssetRe
         ffi::{Level, System},
     };
     let mut host = owner.pin_mut();
-    host.as_mut().loading("Loading audio samples...", 0.5);
+    loading(host.as_mut(), "Loading audio samples...", 0.5)?;
     for sample in super::samples() {
         host.as_mut().load_sample(&sample.name, &sample.filename);
     }
-    host.as_mut().loading("Creating screens...", 0.7);
+    loading(host.as_mut(), "Creating screens...", 0.7)?;
     let panels = host.as_mut().make_panels();
     for (kind, name) in SCREENS {
         let view = match kind {
@@ -192,9 +207,9 @@ pub(crate) fn run(mut owner: cxx::UniquePtr<FrameHost>) -> crate::graph::AssetRe
     host.views()
         .activate("Intro")
         .expect("registered intro screen");
-    host.as_mut().loading("Entering main menu...", 0.8);
+    loading(host.as_mut(), "Entering main menu...", 0.8)?;
     host.views().update_screen()?;
-    host.as_mut().loading("Loading complete!", 1.);
+    loading(host.as_mut(), "Loading complete!", 1.)?;
     host.as_mut().ready();
     let start = steady_ticks();
     logging::record(
@@ -239,8 +254,9 @@ fn run_frames(
                     format!("Caught error, exception={error}").as_bytes(),
                 );
                 host.as_mut()
-                    .flash(&format!("ERROR: {error}"))
-                    .expect("display frame error");
+                    .feedback()
+                    .banners
+                    .notice_text(&format!("ERROR: {error}"));
                 return false;
             }
             true

@@ -3658,3 +3658,16 @@ Seven Rust checks and four native browser cases passed. The generated
 vocal song and playlist navigation runs matched the earlier Linux screen
 sequence and saved settings. The queue test covers the original difference
 between normal Play and Play Queue when the selected chart has a load error.
+
+### Desktop notifications and progress
+
+The Rust frame loop now updates the banner state directly for startup,
+screenshots, volume changes, FPS, frame errors and dialog dismissal.
+Playlist and stage loading use the same Rust progress formatter. The
+session keeps logo and text assets separate from the message state so
+launch tests can observe the rendered strings without a graphics context.
+
+Eleven focused Rust tests and three launch cases passed, including a
+failed capture and a failed draw. A Linux Print Screen run wrote a
+640 by 360 PNG. The local song and playlist checks matched the earlier
+screen, playback and configuration traces.

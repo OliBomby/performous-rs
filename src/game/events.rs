@@ -110,7 +110,8 @@ impl EventHost for Pin<&mut FrameHost> {
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {
-        Ok(self.as_mut().flash_setting(key)?)
+        let ui = self.as_mut().feedback();
+        Ok(ui.banners.flash_option(ui.settings, key, ui.labels)?)
     }
 
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {
@@ -118,7 +119,7 @@ impl EventHost for Pin<&mut FrameHost> {
     }
 
     fn navigate(&mut self, action: &Action) -> AssetResult<()> {
-        self.as_mut().close_dialog();
+        self.as_mut().feedback().banners.close_dialog();
         self.views().navigate(action)
     }
 

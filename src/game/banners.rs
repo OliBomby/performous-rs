@@ -71,9 +71,12 @@ struct Dialog {
 
 pub struct Banners {
     panel: Option<Dialog>,
+    overlay: Overlay,
+}
+
+pub struct BannerArt {
     brand: SharedPtr<Texture>,
     message: Label,
-    overlay: Overlay,
 }
 
 pub(super) struct Overlay {
@@ -87,16 +90,18 @@ pub(super) struct Overlay {
     dialog: Animation,
 }
 
-pub fn banners(painter: &Painter) -> crate::graph::AssetResult<Box<Banners>> {
+pub fn banners() -> Box<Banners> {
+    Box::new(Banners {
+        panel: None,
+        overlay: Overlay::new(),
+    })
+}
+
+pub(super) fn banner_art(painter: &Painter) -> crate::graph::AssetResult<Box<BannerArt>> {
     let mut message = painter.themed("message_text.svg")?;
     let brand = painter.image("logo.svg")?;
     message.dimensions.centered(0., -0.05);
-    Ok(Box::new(Banners {
-        panel: None,
-        brand,
-        message,
-        overlay: Overlay::new(),
-    }))
+    Ok(Box::new(BannerArt { brand, message }))
 }
 
 impl Overlay {
@@ -278,22 +283,27 @@ impl Banners {
         self.panel.is_some()
     }
 
+    pub fn current_text(&self) -> &[u8] {
+        &self.overlay.text
+    }
+
     pub fn draw(
         &mut self,
+        art: &mut BannerArt,
         painter: &Painter,
         mut window: Pin<&mut Window>,
         layer: Layer,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if layer != Layer::Notifications {
             let y = self.overlay.logo_y();
-            let mut area = painter.area(&self.brand);
+            let mut area = painter.area(&art.brand);
             area.fixed_height(0.1).left_at(-0.45).screen_top(y);
-            painter.image_at(window.as_mut(), &self.brand, &area)?;
+            painter.image_at(window.as_mut(), &art.brand, &area)?;
         }
         let flash = self.overlay.message();
         if flash.visible {
             painter.alpha(window.as_mut(), flash.alpha, |window| {
-                self.message.draw_bytes(painter, window, &self.overlay.text)
+                art.message.draw_bytes(painter, window, &self.overlay.text)
             })?;
         }
         if let Some(dialog) = &mut self.panel {

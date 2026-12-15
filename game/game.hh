@@ -22,14 +22,9 @@ class Game {
 	/// Reload OpenGL resources (after fullscreen toggle etc)
 	void reloadGL() { runtime().reload_screen(); }
 
-	/// Draw a loading progress indication
-	void loading(rust::Str message, float progress);
-	void flashSetting(rust::Str key);
-	/// Create a new dialog message
-	void dialog(std::string const& text);
-
 	/// Show performous logo
 	desktop::Banners& banners() noexcept { return *m_session->banners; }
+	desktop::BannerArt& bannerArt() noexcept { return *m_session->art; }
 	///global playlist access
 	playlist::NowPlaying& playing() noexcept { return *m_session->playing; }
 	playlist::Queue const& getCurrentPlayList() const { return *m_session->queue; }

@@ -141,7 +141,7 @@ class ScreenPanels final: public menus::PanelHost {
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
-	void progress(rust::Str message, float value) override { game.loading(message, value); }
+	void render_loading() override { game.getWindow().render(game, desktop::Layer::Loading); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
 	settings::Registry const& settings() const noexcept { return *config.live; }
 	double duration(SongPtr const& song) const override { return song->duration_seconds(); }

@@ -22,6 +22,7 @@ mod ffi {
         type Session = crate::devices::Session;
         include!("performous-core/src/game.rs.h");
         type Banners = crate::game::Banners;
+        type BannerArt = crate::game::BannerArt;
         type Desktop = crate::game::Desktop;
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
@@ -36,6 +37,7 @@ mod ffi {
     // and audio streams must remain available until all views are gone.
     struct GameSession {
         banners: Box<Banners>,
+        art: Box<BannerArt>,
         queue: Box<Queue>,
         runtime: Box<Desktop>,
         playing: Box<NowPlaying>,
@@ -64,7 +66,8 @@ fn open_session(
     let playing = playlist::now_playing();
     let runtime = desktop();
     let queue = playlist::new_queue();
-    let banners = banners(painter)?;
+    let art = super::banners::banner_art(painter)?;
+    let banners = banners();
     crate::logging::record(
         crate::logging::ffi::System::AUDIO,
         crate::logging::ffi::Level::Notice,
@@ -72,6 +75,7 @@ fn open_session(
     );
     Ok(Box::new(ffi::GameSession {
         banners,
+        art,
         queue,
         runtime,
         playing,

@@ -60,9 +60,10 @@ public:
 	explicit DesktopHost(rust::Slice<std::uint8_t const> songlist):
 	  songs(songlist), gm(startWindow()) {}
 
-	void loading(rust::Str key, float progress) noexcept override {
-		gm.loading(_(std::string(key)), progress);
+	desktop::Feedback feedback() noexcept override {
+		return {gm.banners(), *config.live, configLabels()};
 	}
+	void render_loading() noexcept override { window.render(gm, desktop::Layer::Loading); }
 
 	void load_sample(rust::Str name, rust::Str file) noexcept override {
 		gm.getAudio().load_theme_effect(*config.live, name, file);
@@ -74,9 +75,6 @@ public:
 
 	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }
 	void screenshot() override { window.screenshot(); }
-	void screenshot_notice(rust::Str message) noexcept override {
-		gm.banners().notice(assets::bytes(_(std::string(message))));
-	}
 	void ready() noexcept override { server.emplace(gm, songs); }
 	void save() noexcept override { writeConfig(gm); }
 
@@ -85,7 +83,7 @@ public:
 		return *config.live;
 	}
 	void loaded(std::size_t count) noexcept override {
-		gm.dialog(fmt::format(_("Done Loading!\n Loaded {0} songs."), count));
+		gm.banners().open_dialog(TextRenderer{}, assets::bytes(fmt::format(_("Done Loading!\n Loaded {0} songs."), count)));
 	}
 
 	// CXX turns runtime errors into Rust Results. Keep logic errors and
@@ -103,15 +101,10 @@ public:
 	}
 	void sync_gpu() noexcept override { glFinish(); }
 	void swap() noexcept override { window.swap(); }
-	void flash(rust::Str text) override {
-		guarded([&] { gm.banners().notice_text(text); });
-	}
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
 	desktop::InputBatch input_batch() noexcept override {
 		return {window.events(), gm.controllers(), *config.live, gm.runtime()};
 	}
-	void flash_setting(rust::Str key) override { gm.flashSetting(key); }
-	void close_dialog() noexcept override { gm.banners().close_dialog(); }
 	void resize() override { window.resize(); }
 };
 
