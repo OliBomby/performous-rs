@@ -4,10 +4,26 @@ diff --git a/game/audio.cc b/game/audio.cc
 @@ -1,3 +1,5 @@
 +#include <thread>
 +#include <cstdlib>
- #include "performous-core/src/settings.rs.h"
  #include "audio.hh"
- #include "rust/cxx.h"
-@@ -93,7 +95,13 @@
+ #include "unicode.hh"
+ 
+@@ -13,13 +15,14 @@
+ 	struct Device final: ::devices::NativeStream {
+ 		Device(Device const&) = delete;
+ 		Device& operator=(Device const&) = delete;
++		double rate;
+ 		std::size_t inputs;
+ 		std::size_t outputs;
+ 		std::optional<rust::Box<::devices::Callback>> callback;
+ 		PaStream* stream = nullptr;
+ 
+ 		explicit Device(::devices::StreamSpec const& request):
+-		  inputs(static_cast<std::size_t>(request.inputs)), outputs(static_cast<std::size_t>(request.outputs)) {
++		  rate(request.rate), inputs(static_cast<std::size_t>(request.inputs)), outputs(static_cast<std::size_t>(request.outputs)) {
+ 			PaStreamParameters in{request.index, request.inputs, paFloat32, request.latency, nullptr};
+ 			PaStreamParameters out{request.index, request.outputs, paFloat32, request.latency, nullptr};
+ 			check(Pa_OpenStream(&stream, request.inputs > 0 ? &in : nullptr,
+@@ -47,7 +50,13 @@
  			// End the capture borrow before lending out the output buffer.
  			auto const& callback = **device.callback;
  			if (inbuf) callback.receive({static_cast<float const*>(inbuf), frames * device.inputs});

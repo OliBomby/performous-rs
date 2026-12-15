@@ -202,7 +202,7 @@ namespace {
 			std::int32_t api_count() const noexcept override { return 1; }
 			devices::Lookup lookup(std::int32_t) const noexcept override { return {0, false}; }
 			encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-			devices::Api describe(std::int32_t, bool) const override { return {8, devices::name_bytes("\xef\xbb\xbf" "ALSA"), 1}; }
+			devices::Api describe(std::int32_t) const override { return {8, devices::name_bytes("\xef\xbb\xbf" "ALSA"), 1, true}; }
 			devices::DeviceInfo device(std::int32_t, std::int32_t) const override {
 				return {0, devices::name_bytes("Test device"), 2, 2};
 			}
@@ -210,7 +210,7 @@ namespace {
 				ADD_FAILURE() << "Audio overrides must not be used by --audiohelp";
 				return {};
 			}
-			settings::BackendName backend(std::int32_t) const override { return {0, true, "ALSA"}; }
+			devices::Discovery const& audio_apis() const override { return *this; }
 			rust::Vec<std::uint8_t> translate(Bytes) const override { return {}; }
 			rust::String item_count(std::size_t) const override { return {}; }
 		} probe;
@@ -859,7 +859,7 @@ TEST(Launch, SettingsRestoreStereoOnShaderFailureAndPassSystemShortcuts) {
 			return text;
 		}
 		rust::String item_count(std::size_t) const override { return {}; }
-		settings::BackendName backend(std::int32_t) const override { return {}; }
+		devices::Discovery const& audio_apis() const override { throw std::logic_error("unexpected audio lookup"); }
 		std::unique_ptr<settings::LocaleHost> catalog() override { calls += "language "; return std::make_unique<Catalog>(); }
 		void reset_shaders() override {
 			EXPECT_TRUE(stereo().value.current.flag);

@@ -18,13 +18,17 @@ struct Backend {
 // last enum value understood by the PortAudio headers used for the build.
 const AUTO: i32 = 1337;
 const AUDIO_SCIENCE_HPI: i32 = 14;
+// Checked against the linked headers in the PortAudio adapter.
+const HOST_API_NOT_FOUND: i32 = -9979;
 
 pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, String> {
-    let lookup = host.lookup(backend);
-    if lookup.missing && backend > AUDIO_SCIENCE_HPI && backend != AUTO {
+    if (0..=AUDIO_SCIENCE_HPI).contains(&backend) {
+        return Ok(host.lookup(backend));
+    }
+    if backend > AUDIO_SCIENCE_HPI && backend != AUTO {
         for index in 0..host.api_count() {
-            let api = host.describe(index, false).map_err(|e| e.to_string())?;
-            if api.kind == backend {
+            let api = host.describe(index).map_err(|e| e.to_string())?;
+            if api.available && api.kind == backend {
                 return Ok(Lookup {
                     index,
                     missing: false,
@@ -32,7 +36,26 @@ pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, Stri
             }
         }
     }
-    Ok(lookup)
+    Ok(Lookup {
+        index: HOST_API_NOT_FOUND,
+        missing: true,
+    })
+}
+
+pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<&str>), String> {
+    let index = resolve_api(host, id)?.index;
+    if index < 0 {
+        return Ok((index, None));
+    }
+    let api = host.describe(index).map_err(|e| e.to_string())?;
+    // Settings use the original UTF-8 name even for a driver with no
+    // devices. The diagnostic report separately decodes the host encoding.
+    let name = api
+        .available
+        .then(|| std::str::from_utf8(api.name))
+        .transpose()
+        .map_err(|_| "data for rust::String is not utf-8")?;
+    Ok((index, name))
 }
 
 pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, String> {
@@ -42,10 +65,7 @@ pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, Stri
     if api.missing {
         api = resolve_api(host, preferred)?;
     }
-    let count = host
-        .describe(api.index, false)
-        .map_err(|e| e.to_string())?
-        .count;
+    let count = host.describe(api.index).map_err(|e| e.to_string())?.count;
     let mut devices = Vec::new();
     for local in 0..count {
         let info = host.device(api.index, local).map_err(|e| e.to_string())?;
@@ -72,7 +92,7 @@ fn discover(host: &Discovery, include_devices: bool) -> Result<Vec<Backend>, Str
     }
     let mut rows = Vec::new();
     for index in 0..count {
-        let api = host.describe(index, true).map_err(|e| e.to_string())?;
+        let api = host.describe(index).map_err(|e| e.to_string())?;
         if api.count < 1 {
             continue;
         }

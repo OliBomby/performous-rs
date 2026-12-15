@@ -112,12 +112,6 @@ mod native {
         labels: Vec<String>,
         selection: u16,
     }
-    #[derive(Debug, Default)]
-    struct BackendName {
-        index: i32,
-        available: bool,
-        name: String,
-    }
     #[derive(Clone, Debug, Default)]
     struct Item {
         name: String,
@@ -166,14 +160,14 @@ mod native {
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
     }
-    // SAFETY: Translations and device names are copied into owned values
-    // before returning. The adapter does not retain the supplied key.
+    // SAFETY: The adapter copies translations without retaining the key.
+    // The device catalog outlives the labels that expose it.
     unsafe extern "C++" {
         include!("settingshost.hh");
         type Labels;
         fn translate(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
         fn item_count(self: &Labels, count: usize) -> Result<String>;
-        fn backend(self: &Labels, id: i32) -> Result<BackendName>;
+        fn audio_apis(self: &Labels) -> Result<&Discovery>;
     }
     // SAFETY: the desktop owns the locale generator and ICU handles.
     // These calls copy strings and never keep references to settings.

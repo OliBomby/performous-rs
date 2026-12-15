@@ -11,7 +11,6 @@ file(GLOB HEADER_FILES
 	"*.hh"
 	"graphic/*.hh"
 	"utils/*.hh"
-	"libda/*.hpp"
 )
 
 if(WIN32)

@@ -68,7 +68,7 @@ impl BackendChoice {
         Ok(self.id)
     }
 
-    pub fn backend_label(&self, index: i32, available: bool, name: &str) -> String {
+    pub fn backend_label(&self, index: i32, name: Option<&str>) -> String {
         let auto = self.id == 1337;
         if auto {
             record(System::AUDIO, Level::Info, b"Trying the selected Portaudio backend... not found; but this is normal if 'Auto' is selected.");
@@ -80,11 +80,11 @@ impl BackendChoice {
                     .as_bytes(),
             );
         }
-        if !auto && !available {
+        if !auto && name.is_none() {
             record(System::AUDIO, Level::Warning, b"Currently selected audio backend is unavailable on this system, will default to Auto.");
             return "Auto".to_owned();
         }
-        let label = if auto { "Auto" } else { name };
+        let label = if auto { "Auto" } else { name.unwrap_or("Auto") };
         record(
             System::AUDIO,
             Level::Info,
@@ -135,16 +135,16 @@ mod tests {
         item.add_backends(&["MME".into(), "Windows WASAPI".into()]);
         let mut choice = BackendChoice::default();
         assert_eq!(choice.resolve(&item), Ok(13));
-        item.select_initial(&choice.backend_label(4, true, "Windows WASAPI"))
+        item.select_initial(&choice.backend_label(4, Some("Windows WASAPI")))
             .unwrap();
         assert_eq!(item.value.current.count, 2);
         assert_eq!(choice.resolve(&item), Ok(13));
         item.change(-1);
         assert_eq!(choice.resolve(&item), Ok(2));
-        assert_eq!(choice.backend_label(-1, false, ""), "Auto");
+        assert_eq!(choice.backend_label(-1, None), "Auto");
         item.change(-1);
         assert_eq!(choice.resolve(&item), Ok(1337));
-        assert_eq!(choice.backend_label(-1, false, ""), "Auto");
+        assert_eq!(choice.backend_label(-1, None), "Auto");
         assert_eq!(item.previous, "Windows WASAPI");
     }
 }

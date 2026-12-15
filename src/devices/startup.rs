@@ -128,7 +128,9 @@ impl Drop for Session {
             if let Err(e) = stream.pin_mut().stop_stream() {
                 report(
                     Level::Error,
-                    format!("Error stopping audio device={index}, exception={e}"),
+                    format!(
+                        "Error stopping audio device={index}, exception=Pa_AbortStream failed: {e}"
+                    ),
                 );
             }
         }
@@ -157,6 +159,14 @@ impl Callback {
         bus.render_block(output, self.rate);
         true
     }
+}
+
+pub(super) fn close_error(stream: usize, message: &[u8]) {
+    let mut error =
+        format!("Stream id={stream:#x} failed to close. Exception=Pa_CloseStream failed: ")
+            .into_bytes();
+    error.extend_from_slice(message);
+    record(System::AUDIO, Level::Error, &error);
 }
 
 fn report(level: Level, message: String) {
@@ -237,7 +247,9 @@ fn start_one(
         // opening each stream. A restart can change it without a new rule.
         latency: settings.read("audio/latency", Item::decimal)?,
     };
-    let stream = host.open_stream(&spec).map_err(|e| e.to_string())?;
+    let stream = host
+        .open_stream(&spec)
+        .map_err(|e| format!("Pa_OpenStream failed: {e}"))?;
     if stream.is_null() {
         return Err("Audio stream unavailable".into());
     }
@@ -261,7 +273,7 @@ fn start_one(
     stream
         .pin_mut()
         .start_stream(callback)
-        .map_err(|e| e.to_string())
+        .map_err(|e| format!("Pa_StartStream: {e}"))
 }
 
 pub(crate) fn open_audio(

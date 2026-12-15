@@ -22,6 +22,7 @@
 
 #include "performous-core/src/cli.rs.h"
 #include "performous-core/src/cli/desktop.rs.h"
+#include <portaudio.h>
 #include <boost/predef/os/windows.h>
 #include <fmt/format.h>
 #include <SDL_main.h>

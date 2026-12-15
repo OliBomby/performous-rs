@@ -50,8 +50,8 @@ namespace {
 			return {0, false};
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-		devices::Api describe(std::int32_t, bool with_name) const override {
-			return {8, devices::name_bytes(with_name ? "ALSA" : ""), 1};
+		devices::Api describe(std::int32_t) const override {
+			return {8, devices::name_bytes("ALSA"), 1, true};
 		}
 		devices::DeviceInfo device(std::int32_t, std::int32_t local) const override {
 			calls.emplace_back("enumerate");
@@ -121,15 +121,15 @@ TEST(DeviceSetup, discoveryFallsBackOnlyForMissingApisAndPreservesNativeIds) {
 		devices::Lookup lookup(std::int32_t type) const noexcept override {
 			requested.push_back(type);
 			if (type == 77 || type == 16 || type == 1337) return {-1, true};
-			if (type == 78) return {-2, false};
+			if (type == 13) return {-2, false};
 			return {2, false};
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-		devices::Api describe(std::int32_t index, bool with_name) const override {
-			if (index == 0) return {1337, {}, 0};
-			if (index == 1) return {16, {}, 0};
+		devices::Api describe(std::int32_t index) const override {
+			if (index == 0) return {1337, {}, 0, true};
+			if (index == 1) return {16, devices::name_bytes("Future"), 0, true};
 			if (index != 2) return {};
-			return {8, devices::name_bytes(with_name ? "ALSA" : ""), 3};
+			return {8, devices::name_bytes("ALSA"), 3, true};
 		}
 		devices::DeviceInfo device(std::int32_t index, std::int32_t local) const override {
 			EXPECT_EQ(index, 2);
@@ -145,21 +145,23 @@ TEST(DeviceSetup, discoveryFallsBackOnlyForMissingApisAndPreservesNativeIds) {
 	EXPECT_FALSE(newer.missing);
 	EXPECT_EQ(newer.index, 1);
 	EXPECT_TRUE(devices::resolve_api(host, 1337).missing);
+	EXPECT_TRUE(devices::resolve_api(host, -1).missing);
+	EXPECT_TRUE(host.requested.empty());
 	host.requested.clear();
 	auto rows = devices::detect(host, 77);
 	ASSERT_EQ(rows.size(), 1u);
 	EXPECT_EQ(rows[0].id, 2);
 	EXPECT_EQ(rows[0].index, 12);
 	EXPECT_EQ(std::string(rows[0].name), "Studio");
-	ASSERT_EQ(host.requested.size(), 2u);
+	ASSERT_EQ(host.requested.size(), 1u);
 	auto preferred = host.requested.back();
 	EXPECT_NE(preferred, 77);
 	host.requested.clear();
 	devices::detect(host, 1337);
 	EXPECT_THAT(host.requested, ElementsAre(preferred));
 	host.requested.clear();
-	EXPECT_TRUE(devices::detect(host, 78).empty());
-	EXPECT_THAT(host.requested, ElementsAre(78));
+	EXPECT_TRUE(devices::detect(host, 13).empty());
+	EXPECT_THAT(host.requested, ElementsAre(13));
 	auto report = std::string(devices::discover_report(host));
 	EXPECT_NE(report.find("#2: ALSA (3 devices)"), std::string::npos);
 	EXPECT_NE(report.find("#2: Studio"), std::string::npos);
@@ -169,10 +171,11 @@ TEST(DeviceSetup, discoveryFallsBackOnlyForMissingApisAndPreservesNativeIds) {
 
 TEST(DeviceSetup, configuresBackendLabelsAndRereadsRoutesBeforeRestart) {
 	struct Labels final: settings::Labels {
-		mutable std::vector<std::int32_t> seen;
-		settings::BackendName backend(std::int32_t id) const override {
-			seen.push_back(id);
-			return {0, true, "ALSA"};
+		DeviceSetup catalog;
+		mutable int queries = 0;
+		devices::Discovery const& audio_apis() const override {
+			++queries;
+			return catalog;
 		}
 		rust::Vec<std::uint8_t> translate(rust::Slice<std::uint8_t const>) const override { return {}; }
 		rust::String item_count(std::size_t) const override { return {}; }
@@ -189,7 +192,7 @@ TEST(DeviceSetup, configuresBackendLabelsAndRereadsRoutesBeforeRestart) {
 	std::string line = "dev=USB out=2";
 	rules.value.append({reinterpret_cast<std::uint8_t const*>(line.data()), line.size()});
 	auto session = devices::open_audio(host, labels, *registry);
-	EXPECT_THAT(labels.seen, ElementsAre(8, 8));
+	EXPECT_THAT(labels.catalog.requested, ElementsAre(8, 8));
 	EXPECT_EQ(std::string(backend.previous), "ALSA");
 	EXPECT_EQ(backend.value.current.count, 1u);
 	ASSERT_TRUE(session->is_open());
@@ -201,7 +204,8 @@ TEST(DeviceSetup, configuresBackendLabelsAndRereadsRoutesBeforeRestart) {
 	rules.value.text.clear();
 	session->restart_audio(host, labels, *registry);
 	EXPECT_FALSE(session->is_open());
-	EXPECT_THAT(labels.seen, ElementsAre(8, 8, 1337, 1337));
+	EXPECT_EQ(labels.queries, 4);
+	EXPECT_THAT(labels.catalog.requested, ElementsAre(8, 8));
 }
 
 TEST(DeviceSetup, restartReleasesOldDevicesBeforeEnumerationAndResetsPlayback) {

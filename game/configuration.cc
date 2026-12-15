@@ -27,11 +27,7 @@ settings::Labels const& configLabels() {
 		rust::String item_count(std::size_t count) const override {
 			return fmt::format(_("{:d} items"), count);
 		}
-		settings::BackendName backend(std::int32_t id) const override {
-			int index = devices::resolve_api(portaudio::apis(), id).index;
-			auto info = index >= 0 ? Pa_GetHostApiInfo(index) : nullptr;
-			return {index, info != nullptr, info ? info->name : ""};
-		}
+		devices::Discovery const& audio_apis() const override { return portaudio::apis(); }
 	};
 	static Host const host;
 	return host;

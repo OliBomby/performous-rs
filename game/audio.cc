@@ -1,49 +1,43 @@
-#include "performous-core/src/settings.rs.h"
 #include "audio.hh"
-#include "rust/cxx.h"
-
-#include "configuration.hh"
-#include "libda/portaudio.hpp"
-#include "log.hh"
-#include "game.hh"
 #include "unicode.hh"
-#include "util.hh"
 
-#include <algorithm>
+#include <portaudio.h>
 #include <optional>
+#include <stdexcept>
 
 namespace {
+	void check(PaError code) {
+		if (code != paNoError) throw std::runtime_error(Pa_GetErrorText(code));
+	}
+
 	struct Device final: ::devices::NativeStream {
 		Device(Device const&) = delete;
 		Device& operator=(Device const&) = delete;
-		double rate;
 		std::size_t inputs;
 		std::size_t outputs;
 		std::optional<rust::Box<::devices::Callback>> callback;
 		PaStream* stream = nullptr;
 
 		explicit Device(::devices::StreamSpec const& request):
-		  rate(request.rate), inputs(static_cast<std::size_t>(request.inputs)), outputs(static_cast<std::size_t>(request.outputs)) {
+		  inputs(static_cast<std::size_t>(request.inputs)), outputs(static_cast<std::size_t>(request.outputs)) {
 			PaStreamParameters in{request.index, request.inputs, paFloat32, request.latency, nullptr};
 			PaStreamParameters out{request.index, request.outputs, paFloat32, request.latency, nullptr};
-			PORTAUDIO_CHECKED(Pa_OpenStream, (&stream, request.inputs > 0 ? &in : nullptr,
-				request.outputs > 0 ? &out : nullptr, rate, paFramesPerBufferUnspecified,
+			check(Pa_OpenStream(&stream, request.inputs > 0 ? &in : nullptr,
+				request.outputs > 0 ? &out : nullptr, request.rate, paFramesPerBufferUnspecified,
 				request.outputs > 0 ? paPrimeOutputBuffersUsingStreamCallback : paNoFlag, process, this));
 		}
 
 		~Device() override {
-			try { PORTAUDIO_CHECKED(Pa_CloseStream, (stream)); }
-			catch (std::exception const& e) {
-				SpdLogger::error(LogSystem::AUDIO, "Stream id={} failed to close. Exception={}", fmt::ptr(stream), e.what());
-			}
+			auto id = reinterpret_cast<std::uintptr_t>(stream);
+			auto code = Pa_CloseStream(stream);
+			if (code != paNoError) ::devices::close_error(id, devices::name_bytes(Pa_GetErrorText(code)));
 		}
 
 		void start_stream(rust::Box<::devices::Callback> state) override {
 			callback.emplace(std::move(state));
-			PaError err = Pa_StartStream(stream);
-			if (err != paNoError) throw std::runtime_error(std::string("Pa_StartStream: ") + Pa_GetErrorText(err));
+			check(Pa_StartStream(stream));
 		}
-		void stop_stream() override { PORTAUDIO_CHECKED(Pa_AbortStream, (stream)); }
+		void stop_stream() override { check(Pa_AbortStream(stream)); }
 
 		static int process(void const* inbuf, void* outbuf, unsigned long frames, PaStreamCallbackTimeInfo const*,
 			PaStreamCallbackFlags, void* context) {
@@ -63,18 +57,16 @@ namespace {
 		std::int32_t api_count() const noexcept override { return Pa_GetHostApiCount(); }
 
 		devices::Lookup lookup(std::int32_t type) const noexcept override {
-			static_assert(paAudioScienceHPI == 14);
+			static_assert(paAudioScienceHPI == 14 && paHostApiNotFound == -9979);
 			if (type < 0 || type > paAudioScienceHPI) return {paHostApiNotFound, true};
 			auto index = Pa_HostApiTypeIdToHostApiIndex(PaHostApiTypeId(type));
 			return {index, index == paHostApiNotFound};
 		}
 
-		devices::Api describe(std::int32_t index, bool with_name) const override {
+		devices::Api describe(std::int32_t index) const override {
 			auto info = Pa_GetHostApiInfo(index);
 			if (!info) return {};
-			devices::Api api{info->type, {}, info->deviceCount};
-			if (with_name && info->deviceCount > 0) api.name = devices::name_bytes(info->name);
-			return api;
+			return {info->type, devices::name_bytes(info->name), info->deviceCount, true};
 		}
 
 		devices::DeviceInfo device(std::int32_t api, std::int32_t local) const override {

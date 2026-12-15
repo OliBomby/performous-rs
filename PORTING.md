@@ -3595,3 +3595,8 @@ in that run. Native Windows hardware still needs a playback check.
   Both launch tests and five Rust frame and transition tests passed.
   A live Songs → Practice → Songs run matched the previous screen log
   and saved settings. Standalone Cargo tests link without a GPU renderer.
+- Settings and startup share Rust host API resolution, including newer
+  driver IDs and the Auto sentinel. Rust borrows the driver name directly
+  and owns the PortAudio stream error messages. Removed the libda wrapper.
+  Eight desktop and five Rust checks passed. The Linux audio help device
+  list and eight audio log messages matched with a virtual output.

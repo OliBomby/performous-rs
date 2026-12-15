@@ -37,10 +37,9 @@ impl Item {
                 let mut choice = BACKEND.lock().unwrap_or_else(|e| e.into_inner());
                 (choice.resolve(self)?, *choice)
             };
-            let api = labels.backend(id).map_err(|e| e.to_string())?;
-            return Ok(choice
-                .backend_label(api.index, api.available, &api.name)
-                .into_bytes());
+            let host = labels.audio_apis().map_err(|e| e.to_string())?;
+            let (index, name) = crate::devices::backend_name(host, id)?;
+            return Ok(choice.backend_label(index, name).into_bytes());
         }
         self.localized(
             |key| labels.translate(key).map_err(|e| e.to_string()),

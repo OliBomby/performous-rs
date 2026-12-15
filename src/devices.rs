@@ -4,14 +4,14 @@ mod art;
 mod backends;
 mod panel;
 pub use art::{DeviceScreen, device_screen};
-pub(crate) use backends::discover_report;
+pub(crate) use backends::{backend_name, discover_report};
 use backends::{detect, discover_names, resolve_api};
 mod startup;
 use crate::input::ffi::NavButton;
 use ffi::{Action, Channel, Device, Grid, Route};
 pub(crate) use startup::open_audio;
 pub use startup::{Callback, Session};
-use startup::{idle_session, start_streams};
+use startup::{close_error, idle_session, start_streams};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "devices")]
@@ -33,7 +33,7 @@ pub mod ffi {
         fn codecs(self: &Discovery) -> &Codecs;
         fn api_count(self: &Discovery) -> i32;
         fn lookup(self: &Discovery, api: i32) -> Lookup;
-        fn describe(self: &Discovery, index: i32, with_name: bool) -> Result<Api<'_>>;
+        fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;
         fn device(self: &Discovery, api: i32, local: i32) -> Result<DeviceInfo<'_>>;
         fn open_stream(self: &Discovery, spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
         type NativeStream;
@@ -87,6 +87,7 @@ pub mod ffi {
         kind: i32,
         name: &'a [u8],
         count: i32,
+        available: bool,
     }
     struct Lookup {
         index: i32,
@@ -145,6 +146,7 @@ pub mod ffi {
         mics: Vec<Mic>,
     }
     extern "Rust" {
+        fn close_error(stream: usize, message: &[u8]);
         fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup>;
         fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>>;
         fn discover_names(host: &Discovery) -> Result<Vec<String>>;
