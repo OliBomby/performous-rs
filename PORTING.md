@@ -3635,3 +3635,8 @@ in that run. Native Windows hardware still needs a playback check.
   the vocal scoring, timer and mix inputs. Both startup tests passed.
   Gameplay and playlist runs with the generated audio fixture matched
   the saved settings and screen traces from the previous builds.
+- MinGW uses whole Unix seconds before converting to the libstdc++
+  epoch and maps dates before 1970 to the Unix epoch. A Windows probe
+  originally disagreed with the Rust clock for fractional times. The
+  corrected code matched all eleven MinGW file and directory inputs
+  under Wine, including times before 1970 and after 2038.

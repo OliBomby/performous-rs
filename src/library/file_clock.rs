@@ -7,43 +7,47 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const NANOS: i128 = 1_000_000_000;
 
 #[derive(Clone, Copy)]
-struct FileClock {
-    epoch: i128,
-    nanos_per_tick: i128,
+enum FileClock {
+    Gnu,
+    MinGw,
+    Apple,
+    Msvc,
 }
 
-const GNU: FileClock = FileClock {
-    epoch: 6_437_664_000,
-    nanos_per_tick: 1,
-}; // 2174
-const APPLE: FileClock = FileClock {
-    epoch: 0,
-    nanos_per_tick: 1,
-};
-const MSVC: FileClock = FileClock {
-    epoch: -11_644_473_600,
-    nanos_per_tick: 100,
-}; // 1601
-
 const CLOCK: FileClock = if cfg!(target_vendor = "apple") {
-    APPLE
+    FileClock::Apple
 } else if cfg!(target_env = "msvc") {
-    MSVC
+    FileClock::Msvc
+} else if cfg!(windows) {
+    FileClock::MinGw
 } else {
-    GNU
+    FileClock::Gnu
 };
 
 impl FileClock {
     fn ticks(self, time: SystemTime) -> i128 {
+        // libstdc++ counts nanoseconds from 2174. Its MinGW stat
+        // supplies whole Unix seconds and reports zero before 1970.
+        const GNU_EPOCH: i128 = 6_437_664_000;
         let unix = match time.duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_nanos() as i128,
             Err(e) => -(e.duration().as_nanos() as i128),
         };
-        (unix - self.epoch * NANOS) / self.nanos_per_tick
+        match self {
+            Self::Gnu => unix - GNU_EPOCH * NANOS,
+            Self::MinGw => (unix.max(0) / NANOS - GNU_EPOCH) * NANOS,
+            Self::Apple => unix,
+            Self::Msvc => (unix + 11_644_473_600 * NANOS) / 100,
+        }
     }
 
     fn seconds(self, time: SystemTime) -> i64 {
-        (self.ticks(time) / (NANOS / self.nanos_per_tick)) as i64
+        let frequency = if matches!(self, Self::Msvc) {
+            10_000_000
+        } else {
+            NANOS
+        };
+        (self.ticks(time) / frequency) as i64
     }
 }
 
@@ -124,16 +128,32 @@ mod tests {
     #[test]
     fn date_sort_truncates_after_converting_to_the_file_epoch() {
         let date = UNIX_EPOCH + Duration::new(1_590_000_000, 123_456_700);
-        assert_eq!(GNU.ticks(date), -4_847_663_999_876_543_300);
-        assert_eq!(GNU.seconds(date), -4_847_663_999);
-        assert_eq!(APPLE.ticks(date), 1_590_000_000_123_456_700);
-        assert_eq!(APPLE.seconds(date), 1_590_000_000);
-        assert_eq!(MSVC.ticks(date), 132_344_736_001_234_567);
-        assert_eq!(MSVC.seconds(date), 13_234_473_600);
+        assert_eq!(FileClock::Gnu.ticks(date), -4_847_663_999_876_543_300);
+        assert_eq!(FileClock::Gnu.seconds(date), -4_847_663_999);
+        assert_eq!(FileClock::Apple.ticks(date), 1_590_000_000_123_456_700);
+        assert_eq!(FileClock::Apple.seconds(date), 1_590_000_000);
+        assert_eq!(FileClock::Msvc.ticks(date), 132_344_736_001_234_567);
+        assert_eq!(FileClock::Msvc.seconds(date), 13_234_473_600);
         let before = UNIX_EPOCH - Duration::from_millis(800);
-        assert_eq!(GNU.seconds(before), -6_437_664_000);
-        assert_eq!(APPLE.seconds(before), 0);
-        assert_eq!(MSVC.seconds(before), 11_644_473_599);
+        assert_eq!(FileClock::Gnu.seconds(before), -6_437_664_000);
+        assert_eq!(FileClock::Apple.seconds(before), 0);
+        assert_eq!(FileClock::Msvc.seconds(before), 11_644_473_599);
+    }
+
+    #[test]
+    fn mingw_coarsens_file_and_folder_dates_before_epoch_conversion() {
+        let clock = FileClock::MinGw;
+        let date = UNIX_EPOCH + Duration::new(1_590_000_000, 123_456_700);
+        assert_eq!(clock.ticks(date), -4_847_664_000_000_000_000);
+        assert_eq!(clock.seconds(date), -4_847_664_000);
+        assert_eq!(
+            clock.seconds(date),
+            clock.seconds(date - Duration::from_millis(100))
+        );
+        assert_eq!(
+            clock.ticks(UNIX_EPOCH - Duration::from_secs(3)),
+            clock.ticks(UNIX_EPOCH)
+        );
     }
 
     #[test]
