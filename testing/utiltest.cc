@@ -25,6 +25,14 @@ TEST(UnitTest_Utils, timeFormat) {
 	EXPECT_EQ("02:01:00 1970-01-01", timeFormat(time, "%X %Y-%m-%d", true));
 }
 
+TEST(UnitTest_Utils, numericUtcScoreDatesMatchTheNativeCalendar) {
+	for (std::int64_t seconds : {0LL, 951782400LL, 2147483647LL, 4107542399LL, 4107542400LL, 9223372036LL}) {
+		if (sizeof(std::time_t) < 8 && seconds > 2147483647LL) continue;
+		auto reference = fmt::format("{:%F %T}", fmt::gmtime(static_cast<std::time_t>(seconds)));
+		EXPECT_EQ(reference, std::string(catalog::format_date(chartLocale(), seconds, "%F %T", true)));
+	}
+}
+
 TEST(UnitTest_Utils, scoreDatesMatchTheNativeLocale) {
 	for (std::time_t seconds : {7260, 951782400, 1711846800, 1730613600, 2147483647}) {
 		for (auto pattern : {"%H:%M %d.%m.%Y", "%H:%M %m/%d/%Y ", "%Y-%m-%d %H:%M", "%c", "%%  Date"}) {

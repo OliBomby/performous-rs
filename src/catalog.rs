@@ -3,6 +3,7 @@
 //! no catalog row can escape the read guard on a live index.
 mod date;
 mod matching;
+pub(crate) use date::DateColumn;
 pub use date::format_date;
 mod prefixes;
 mod score;

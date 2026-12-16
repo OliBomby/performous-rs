@@ -5874,3 +5874,17 @@ All six SongText cases passed, including an added legacy-title comparison
 and concurrent and failed opens. Linux startup loaded the same twelve
 fonts in order and selected the same Pango map. The vocal-stage lyric
 capture matched all 96,000 reference values.
+
+Score date columns
+------------------
+
+Rust computes numeric UTC fields from Unix seconds in the common range
+of the desktop clocks. Local time and localized formats still use the
+platform locale and time zone. Keep the system conversion for negative
+and out-of-range values. A score panel now classifies the pattern once
+and reuses its numeric date buffer across the displayed scores.
+
+Three Rust tests and four native date and score panel cases passed.
+Native comparisons cover local formats, epoch zero, February 2000, the
+2038 boundary, February 2100 and the last whole second representable
+by a signed 64-bit nanosecond clock.

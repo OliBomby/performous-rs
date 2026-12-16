@@ -187,13 +187,14 @@ impl Book {
         }
         let grouping = locale.grouping()?;
         let mut score = String::with_capacity(19);
+        let mut dates = crate::catalog::DateColumn::new(format);
         for line in rows {
             let entry = &self.history.entries()[line.index];
             let player = self.players.find(entry.player).first();
             let date = if entry.timestamp == 0 {
-                String::new()
+                ""
             } else {
-                crate::catalog::format_date(locale, entry.timestamp, format, false)?
+                dates.display(locale, entry.timestamp, false)?
             };
             grouping.score_column(&mut score, entry.score);
             line.append(
@@ -202,7 +203,7 @@ impl Book {
                 &score,
                 player.is_some(),
                 player.map_or("", |p| &p.name),
-                &date,
+                date,
             );
         }
         Ok(())
