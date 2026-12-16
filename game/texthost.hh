@@ -40,6 +40,13 @@ namespace notegraph {
 	struct Ink;
 	struct Font;
 
+	struct GlyphCanvas {
+		virtual ~GlyphCanvas() = default;
+		virtual void path(float inset) noexcept = 0;
+		virtual void fill(std::array<float, 4> const&) noexcept = 0;
+		virtual void stroke(Ink const&) noexcept = 0;
+	};
+
 	struct TextLayout {
 		virtual ~TextLayout() = default;
 		virtual void paint(Ink const&, textures::Raster&) = 0;

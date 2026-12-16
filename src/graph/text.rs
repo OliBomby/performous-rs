@@ -123,6 +123,20 @@ pub fn tab_stops(cells: &[Cell], scale: f32, spacer: f32) -> TabStops {
     columns.stops(spacer)
 }
 
+impl Ink {
+    pub(super) fn draw(&self, mut canvas: std::pin::Pin<&mut super::ffi::GlyphCanvas>) {
+        // Keep the glyph path even for an outline-only run. Cairo fills
+        // without consuming the path so the stroke follows the same edges.
+        canvas.as_mut().path(self.inset);
+        if self.fill_enabled {
+            canvas.as_mut().fill(&self.fill);
+        }
+        if self.stroke_enabled {
+            canvas.stroke(self);
+        }
+    }
+}
+
 impl TextTheme {
     fn ink(&self, font: Font) -> Ink {
         Ink {

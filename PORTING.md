@@ -6624,3 +6624,12 @@ Four platform tests passed. The Linux desktop linked, and both Apple
 Rust cores, entry objects and the isolated setenv adapter compiled for
 arm64 and x86_64. The universal slices matched. Actual bundle resource
 lookup still needs a macOS run.
+
+Rust now directs Pango path placement, optional preserved fill and
+optional outline on a canvas borrowed for one synchronous draw. The
+Cairo adapter keeps the surface and drawing context local. The Linux
+desktop linked. Four layout checks passed. Twenty Pango rasterizations
+covering five tab configurations and all four fill and stroke combinations
+matched the previous renderer in all 1,147,424 bytes. Three paired
+runs put the median outlined two-line score at about 343 microseconds
+before and 344 after, within run-to-run variation.

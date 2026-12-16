@@ -16,6 +16,30 @@ namespace {
 	static_assert(PANGO_ALIGN_LEFT == 0 && PANGO_ALIGN_CENTER == 1 && PANGO_ALIGN_RIGHT == 2);
 	static_assert(PANGO_STYLE_NORMAL == 0 && PANGO_STYLE_OBLIQUE == 1 && PANGO_STYLE_ITALIC == 2);
 
+	struct Canvas final: notegraph::GlyphCanvas {
+		cairo_t* dc;
+		PangoLayout* layout;
+
+		Canvas(cairo_t* context, PangoLayout* text): dc(context), layout(text) {}
+		void path(float inset) noexcept override {
+			cairo_move_to(dc, inset, inset);
+			pango_cairo_update_layout(dc, layout);
+			pango_cairo_layout_path(dc, layout);
+		}
+		void fill(std::array<float, 4> const& color) noexcept override {
+			cairo_set_source_rgba(dc, color[0], color[1], color[2], color[3]);
+			cairo_fill_preserve(dc);
+		}
+		void stroke(notegraph::Ink const& ink) noexcept override {
+			cairo_set_line_join(dc, static_cast<cairo_line_join_t>(ink.join));
+			cairo_set_line_cap(dc, static_cast<cairo_line_cap_t>(ink.cap));
+			cairo_set_miter_limit(dc, ink.miter_limit);
+			cairo_set_line_width(dc, ink.border);
+			cairo_set_source_rgba(dc, ink.stroke[0], ink.stroke[1], ink.stroke[2], ink.stroke[3]);
+			cairo_stroke(dc);
+		}
+	};
+
 	struct Layout final: notegraph::TextLayout {
 		std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layout{nullptr, g_object_unref};
 
@@ -74,25 +98,8 @@ void Layout::paint(notegraph::Ink const& ink, textures::Raster& bitmap) {
 	cairo_set_antialias(dc.get(), CAIRO_ANTIALIAS_FAST);
 	// Rust lends us a cleared ARGB surface for this glyph run.
 	cairo_set_operator(dc.get(),CAIRO_OPERATOR_SOURCE);
-	// Add Pango line and path to proper position on the DC
-	cairo_move_to(dc.get(), ink.inset, ink.inset);  // Margins needed for border stroke to fit in
-	pango_cairo_update_layout(dc.get(), layout.get());
-	pango_cairo_layout_path(dc.get(), layout.get());
-	// Render text
-	if (ink.fill_enabled) {
-		cairo_set_source_rgba(dc.get(), ink.fill[0], ink.fill[1], ink.fill[2], ink.fill[3]);
-		cairo_fill_preserve(dc.get());
-	}
-	// Render text border
-	if (ink.stroke_enabled) {
-		// Use proper line-joins and caps.
-		cairo_set_line_join (dc.get(), static_cast<cairo_line_join_t>(ink.join));
-		cairo_set_line_cap (dc.get(), static_cast<cairo_line_cap_t>(ink.cap));
-		cairo_set_miter_limit(dc.get(), ink.miter_limit);
-		cairo_set_line_width(dc.get(), ink.border);
-		cairo_set_source_rgba(dc.get(), ink.stroke[0], ink.stroke[1], ink.stroke[2], ink.stroke[3]);
-		cairo_stroke(dc.get());
-	}
+	Canvas canvas(dc.get(), layout.get());
+	ink.draw(canvas);
 	if (cairo_status(dc.get()) != CAIRO_STATUS_SUCCESS)
 		throw std::runtime_error(cairo_status_to_string(cairo_status(dc.get())));
 	cairo_surface_flush(surface.get());

@@ -90,6 +90,10 @@ mod backend {
         stroke_enabled: bool,
     }
 
+    extern "Rust" {
+        fn draw(self: &Ink, canvas: Pin<&mut GlyphCanvas>);
+    }
+
     extern "C++" {
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
@@ -147,6 +151,11 @@ mod backend {
         -> Result<UniquePtr<TextLayout>>;
         // Pango copies the family, text and stops. Cairo releases its surface
         // before returning the exclusive bitmap borrow to Rust.
+        // The layout lends this canvas only for the synchronous draw call.
+        type GlyphCanvas;
+        fn path(self: Pin<&mut GlyphCanvas>, inset: f32);
+        fn fill(self: Pin<&mut GlyphCanvas>, color: &[f32; 4]);
+        fn stroke(self: Pin<&mut GlyphCanvas>, ink: &Ink);
         type TextLayout;
         fn paint(self: Pin<&mut TextLayout>, ink: &Ink, bitmap: &mut Raster) -> Result<()>;
         fn clear_tabs(self: Pin<&mut TextLayout>);
