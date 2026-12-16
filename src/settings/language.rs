@@ -303,8 +303,6 @@ mod tests {
     #[test]
     fn catalog_paths_preserve_native_bytes_empty_roots_and_lookup_order() {
         let list = |root: Option<&[u8]>, locale: &[u8]| {
-            #[cfg(feature = "native-tests")]
-            let mut host = host;
             let mut paths = Vec::new();
             catalog_paths(root, locale, |path| {
                 paths.push(path.to_vec());
