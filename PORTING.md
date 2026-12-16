@@ -6164,3 +6164,9 @@ two-word lines now need four uploads total over 60 more alternating frames.
 Eight renderer checks and three theme checks passed. The visible second
 line of a generated Linux AVI song matched the earlier renderer across
 all 96,000 RGB bytes in the lyric strip.
+
+The release playback bridge no longer exposes microphone inputs or an
+output handle. The song picker uses the Rust output, settings and input
+types directly. Only the device fixture borrows the microphone routes and
+count. Three Rust control checks and nine native device and preview checks
+passed, and the Linux release executable linked.

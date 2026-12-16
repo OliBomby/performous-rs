@@ -1,5 +1,6 @@
 #include "common.hh"
 #include "game/unicode.hh"
+#include "performous-core/src/devices.rs.h"
 #include "performous-core/src/playback.rs.h"
 #include "performous-core/src/platform.rs.h"
 #include <optional>

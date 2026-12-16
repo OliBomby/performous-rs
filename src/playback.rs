@@ -181,18 +181,6 @@ mod native {
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
-        include!("performous-core/src/devices.rs.h");
-        #[namespace = "devices"]
-        type Route = crate::devices::ffi::Route;
-    }
-    #[namespace = "microphone"]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Inputs;
-        fn playback(self: &Inputs) -> bool;
-        fn count(self: &Inputs) -> usize;
-        fn routes(self: &Inputs) -> &[Route];
-        fn name(self: &Inputs, index: usize) -> &str;
     }
     struct MixKey<'a> {
         name: &'a str,
@@ -211,12 +199,10 @@ mod native {
         fn insert(self: Pin<&mut SampleOrder>, name: &str) -> Result<Vec<String>>;
         fn erase(self: Pin<&mut SampleOrder>, name: &str) -> Result<()>;
     }
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         #[derive(ExternType)]
         type Output;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
         type AudioReader;
         type VideoReader;
         fn audio_reader(filename: &[u8], capacity: usize, rate: u32) -> Result<Box<AudioReader>>;

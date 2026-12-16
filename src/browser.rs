@@ -54,15 +54,18 @@ mod native {
         text: &'a [u8],
     }
     extern "C++" {
+        include!("performous-core/src/library.rs.h");
+        #[namespace = "library"]
+        type ChartText = crate::library::ffi::ChartText;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "C++" {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
         include!("performous-core/src/playback.rs.h");
         #[namespace = "playback"]
         type Output = crate::playback::Output;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type ChartText = crate::library::ffi::ChartText;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         include!("performous-core/src/game.rs.h");
@@ -73,9 +76,6 @@ mod native {
         type NavButton = crate::input::ffi::NavButton;
         #[namespace = "input"]
         type NavMenu = crate::input::ffi::NavMenu;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
         include!("performous-core/src/scores.rs.h");
         #[namespace = "library"]
         type Music = crate::library::ffi::Music;
@@ -239,9 +239,13 @@ pub mod ffi {
     pub use crate::library::ffi::{Chart, Music};
     #[cfg(not(feature = "native-tests"))]
     pub use crate::{
-        catalog::SongIndex,
+        catalog::{SongIndex, ffi::Text},
+        game::ffi::ScreenInput,
+        input::ffi::{NavButton, NavMenu},
         library::{Live, Song, Store},
+        playback::Output,
         scores::Book,
+        settings::Registry,
     };
     // An operation borrows the live library and score book. Only test
     // fixtures construct this view outside Rust.

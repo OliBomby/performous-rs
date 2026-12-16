@@ -3,6 +3,7 @@
 #include "game/ffmpeg.hh"
 #include "game/assets.hh"
 
+#include "performous-core/src/devices.rs.h"
 #include "performous-core/src/playback.rs.h"
 #include "performous-core/src/browser.rs.h"
 

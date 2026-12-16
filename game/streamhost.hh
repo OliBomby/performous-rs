@@ -7,9 +7,6 @@
 
 namespace encoding { struct Codecs; }
 
-namespace playback { struct Output; }
-namespace microphone { struct Inputs; }
-
 namespace devices {
 	struct DeviceInfo;
 	struct Api;

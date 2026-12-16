@@ -10,6 +10,8 @@ pub(crate) use backends::{backend_name, discover_report};
 use backends::{detect, discover_names};
 mod startup;
 use crate::input::ffi::NavButton;
+#[cfg(feature = "native-tests")]
+use crate::playback::Inputs;
 use ffi::{Action, Channel, Device, Grid, Route};
 use startup::close_error;
 pub(crate) use startup::open_audio;
@@ -26,10 +28,6 @@ mod native {
     // only shared access to its callback until the stream is closed.
     unsafe extern "C++" {
         include!("streamhost.hh");
-        #[namespace = "playback"]
-        type Output = crate::playback::Output;
-        #[namespace = "microphone"]
-        type Inputs = crate::playback::Inputs;
         include!("performous-core/src/encoding.rs.h");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
@@ -45,14 +43,16 @@ mod native {
         fn stop_stream(self: Pin<&mut NativeStream>) -> Result<()>;
     }
 
+    #[cfg(feature = "native-tests")]
     extern "C++" {
+        include!("performous-core/src/playback.rs.h");
+        #[namespace = "playback"]
+        type Output = crate::playback::Output;
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Field = crate::settings::ffi::Field;
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
     }
@@ -141,6 +141,9 @@ mod native {
             limit: usize,
             settings: &Registry,
         ) -> Result<()>;
+        type Inputs;
+        fn count(self: &Inputs) -> usize;
+        fn routes(self: &Inputs) -> &[Route];
         fn inputs(self: &Session) -> &Inputs;
         fn output(self: &Session) -> &Output;
         fn toggle_pause(self: &Session);
@@ -154,6 +157,8 @@ mod native {
 // boundary. The routing plan and settings screen stay with the game.
 pub mod ffi {
     pub use super::native::*;
+    #[cfg(not(feature = "native-tests"))]
+    pub use crate::settings::ffi::{Field, Labels};
     pub use crate::{input::ffi::NavButton, textures::ffi::Layout};
 
     #[derive(Debug, PartialEq, Eq)]
