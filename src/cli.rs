@@ -49,9 +49,7 @@ pub mod ffi {
         include!("performous-core/src/logging.rs.h");
         #[namespace = "logging"]
         type Level = crate::logging::ffi::Level;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
+        include!("performous-core/src/settings/locale.rs.h");
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;

@@ -43,11 +43,6 @@ pub(crate) use render::StereoBuffer;
 #[cxx::bridge(namespace = "display")]
 mod backend {
     extern "C++" {
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type BlendState = crate::textures::ffi::BlendState;
@@ -226,6 +221,7 @@ pub mod ffi {
         uniforms::{Attribute, Diagnostic, VertexLayout},
     };
     pub use crate::game::ffi::Layer as SceneLayer;
+    pub use crate::settings::{Registry, ffi::Item};
 }
 
 pub use transforms::{Layer, Transforms};

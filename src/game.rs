@@ -27,7 +27,8 @@ mod scripted;
 #[cxx::bridge(namespace = "desktop")]
 mod native {
     extern "C++" {
-        include!("performous-core/src/settings.rs.h");
+        include!("performous-core/src/settings/locale.rs.h");
+        include!("framehost.hh");
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
@@ -80,7 +81,6 @@ mod native {
     // before entering another callback.
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     unsafe extern "C++" {
-        include!("framehost.hh");
         #[namespace = "library"]
         type Progress = crate::library::Progress;
         type FrameHost;

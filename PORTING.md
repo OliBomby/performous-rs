@@ -6235,3 +6235,11 @@ link. Ninja dependencies and the compiled bridge archive confirmed
 that no old asset or database header or object was used. Eight Rust
 database and catalog checks, nine resource checks and the native
 score, profile, catalog, shader and texture checks passed.
+
+The release settings interface now contains the locale and translation
+adapters and the associated device discovery handle. The settings
+document, live registry, menu values and their C++ accessors are only
+exported in fixture builds. The release executable linked with the old
+settings header removed. Its bridge archive and dependencies omitted
+the old interface. Five Rust settings checks, thirteen native startup
+and device checks and the core-only compile passed.

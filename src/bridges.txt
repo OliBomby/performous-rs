@@ -11,7 +11,7 @@ src/input.rs
 src/image.rs
 src/playback.rs
 src/platform.rs
-src/settings.rs
+src/settings/locale.rs
 src/textures.rs
 src/devices.rs
 src/catalog.rs

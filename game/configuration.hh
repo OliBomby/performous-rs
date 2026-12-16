@@ -1,9 +1,12 @@
 #pragma once
 
-#include "performous-core/src/settings.rs.h"
+#include "performous-core/src/settings/locale.rs.h"
 
 #include <utility>
 #include <string>
+
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+#include "performous-core/src/settings.rs.h"
 
 // The native fixtures can replace their registry between cases. The
 // desktop borrows the one installed by Rust after startup validation.
@@ -21,6 +24,7 @@ struct Config {
 	settings::Item operator[](rust::Str name) const { return get().snapshot(name); }
 };
 inline Config config;
+#endif
 
 inline std::string nativeText(rust::Slice<std::uint8_t const> bytes) {
 	return {bytes.begin(), bytes.end()};

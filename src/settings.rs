@@ -5,7 +5,10 @@ mod control;
 mod item;
 mod labels;
 mod language;
-use language::{current_language, open_catalog};
+mod locale;
+use language::current_language;
+#[cfg(feature = "native-tests")]
+use language::open_catalog;
 pub(crate) use language::{open_desktop_catalog, set_language};
 mod live;
 mod pending;
@@ -31,7 +34,9 @@ use std::io::{self, Write};
 
 pub mod ffi {
     pub use super::control::{Change, Edit};
+    pub use super::locale::ffi::*;
     pub use super::native::*;
+    pub use crate::encoding::ffi::Codecs;
 }
 
 #[allow(unsafe_code)]
@@ -155,52 +160,18 @@ mod native {
         apply: bool,
     }
 
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    extern "Rust" {
+        #[derive(ExternType)]
+        type Registry;
+    }
+    #[cfg(feature = "native-tests")]
     extern "C++" {
-        include!("encodinghost.hh");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
+        include!("performous-core/src/settings/locale.rs.h");
+        #[cxx_name = "LocaleHost"]
+        type FixtureLocale = super::locale::ffi::LocaleHost;
     }
-    // SAFETY: The adapter copies translations without retaining the key.
-    // The device catalog outlives the labels that expose it.
-    unsafe extern "C++" {
-        include!("settingshost.hh");
-        type Labels;
-        #[cfg(feature = "webserver")]
-        #[namespace = ""]
-        #[cxx_name = "configLabels"]
-        fn config_labels() -> Result<&'static Labels>;
-        fn translate(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
-        fn extended_count(self: &Labels, pattern: &str, count: usize) -> Result<String>;
-        fn audio_apis(self: &Labels) -> Result<&Discovery>;
-    }
-    // SAFETY: the desktop owns the locale generator and ICU handles.
-    // These calls copy strings and never keep references to settings.
-    unsafe extern "C++" {
-        type LocaleHost;
-        #[namespace = "i18n"]
-        fn catalog() -> Result<UniquePtr<LocaleHost>>;
-        #[cfg(windows)]
-        #[namespace = "i18n"]
-        fn catalog_root() -> Result<UniquePtr<CxxString>>;
-        fn add_path(self: Pin<&mut LocaleHost>, path: &[u8]) -> Result<()>;
-        fn start_catalog(self: Pin<&mut LocaleHost>) -> Result<()>;
-        fn preload(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn system_locale(self: &LocaleHost) -> Result<String>;
-        fn select_locale(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn standard_order(self: Pin<&mut LocaleHost>) -> Result<()>;
-        fn search_order(self: Pin<&mut LocaleHost>) -> Result<()>;
-        fn install_messages(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn publish_collators(self: Pin<&mut LocaleHost>) -> Result<()>;
-    }
-
-    impl UniquePtr<LocaleHost> {}
-
-    extern "C++" {
-        include!("streamhost.hh");
-        #[namespace = "devices"]
-        type Discovery = crate::devices::ffi::Discovery;
-    }
-
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn publish(name: &str, value: f64);
         fn music_volume(preview: bool) -> u32;
@@ -210,13 +181,9 @@ mod native {
         fn normalize_songs() -> bool;
         fn svg_lod() -> f32;
 
-        #[derive(ExternType)]
-        type Registry;
         fn desktop_settings() -> &'static Registry;
-        #[cfg(feature = "native-tests")]
         fn registry() -> Box<Registry>;
         fn menus(self: &Registry) -> &[Menu];
-        #[cfg(feature = "native-tests")]
         fn setup_item(self: &mut Registry, name: String) -> &mut Item;
         fn snapshot(self: &Registry, name: &str) -> Item;
         fn blank_item(kind: &str) -> Item;
@@ -242,14 +209,17 @@ mod native {
         fn contains(self: &Control, bytes: &[u8]) -> bool;
         fn append(self: &mut Control, bytes: &[u8]);
         fn open_catalog(
-            host: Pin<&mut LocaleHost>,
+            host: Pin<&mut FixtureLocale>,
             setting: &mut Item,
             has_root: bool,
             root: &[u8],
             locale: &[u8],
         ) -> Result<()>;
-        fn set_language(host: Pin<&mut LocaleHost>, value: &str, from_settings: bool)
-        -> Result<()>;
+        fn set_language(
+            host: Pin<&mut FixtureLocale>,
+            value: &str,
+            from_settings: bool,
+        ) -> Result<()>;
         fn current_language() -> String;
     }
 }

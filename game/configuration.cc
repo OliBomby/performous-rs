@@ -3,7 +3,6 @@
 #include "audio.hh"
 #include "i18n.hh"
 #include "performous-core/src/encoding.rs.h"
-#include "performous-core/src/settings.rs.h"
 
 #include <fmt/format.h>
 #include <string>
