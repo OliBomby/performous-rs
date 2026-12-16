@@ -15,7 +15,6 @@ src/input.rs
 src/image.rs
 src/playback.rs
 src/platform.rs
-src/scores.rs
 src/settings.rs
 src/textures.rs
 src/devices.rs

@@ -2,7 +2,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let bridges = include_str!("src/bridges.txt").lines();
     #[cfg(feature = "native-tests")]
-    let bridges = bridges.chain(["src/fixtures.rs"]);
+    let bridges = bridges.chain(["src/scores.rs", "src/fixtures.rs"]);
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     let mut build = cxx_build::bridges(bridges.clone());

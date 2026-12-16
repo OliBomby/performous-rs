@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 pub use store::{Store, open_history, open_store};
 
+#[cfg(feature = "native-tests")]
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "highscores")]
 mod native {
@@ -26,7 +27,6 @@ mod native {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
-        #[cfg(feature = "native-tests")]
         #[namespace = "library"]
         type Song = crate::library::Song;
         #[namespace = "catalog"]
@@ -36,9 +36,6 @@ mod native {
     extern "Rust" {
         #[derive(ExternType)]
         type Book;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
         #[derive(ExternType)]
         type Store;
         fn open_store(filename: &[u8], text: &Text) -> Box<Store>;
@@ -60,8 +57,12 @@ mod native {
 
 /// Score queries and results are local to the game.
 pub mod ffi {
-    pub use super::native::*;
     pub use crate::vocals::ffi::StarColor;
+    pub use crate::{
+        catalog::{SongIndex, ffi::Text},
+        database::ffi::Score as Entry,
+        library::{Song, ffi::Chart},
+    };
     #[derive(Copy, Clone, Default)]
     pub struct Filter {
         pub level: u16,

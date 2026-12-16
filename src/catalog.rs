@@ -70,12 +70,10 @@ pub mod ffi {
         lower: [u8; 256],
         space: [bool; 256],
     }
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         #[derive(ExternType)]
         type SongIndex;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
         fn format_date(locale: &Text, timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
         fn song_index() -> Box<SongIndex>;
         fn count(self: &SongIndex) -> usize;

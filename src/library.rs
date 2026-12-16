@@ -260,13 +260,16 @@ pub mod ffi {
         fn collate(self: &mut Chart, artist: &[u8], title: &[u8], filename: &[u8]);
         fn cache_header(self: &Chart) -> Result<Header>;
         fn drop_notes(self: &mut Chart);
+    }
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    extern "Rust" {
         #[derive(ExternType)]
         type Progress;
-        #[derive(ExternType)]
-        type Store;
     }
     #[cfg(feature = "native-tests")]
     extern "Rust" {
+        #[derive(ExternType)]
+        type Store;
         fn progress() -> Box<Progress>;
         fn done(self: &Progress) -> bool;
         fn songs(self: &Progress) -> &Store;

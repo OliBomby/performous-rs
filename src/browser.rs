@@ -65,21 +65,8 @@ mod native {
         type Music = crate::library::ffi::Music;
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
-        #[cfg(feature = "native-tests")]
-        #[namespace = "library"]
-        type Song = crate::library::Song;
         #[namespace = "library"]
         type ChartText = crate::library::ffi::ChartText;
-        #[cfg(feature = "native-tests")]
-        #[namespace = "library"]
-        type Live = crate::library::Live;
-        #[namespace = "library"]
-        type Store = crate::library::Store;
-        #[namespace = "catalog"]
-        type SongIndex = crate::catalog::SongIndex;
-        include!("performous-core/src/scores.rs.h");
-        #[namespace = "highscores"]
-        type Book = crate::scores::Book;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         include!("performous-core/src/game.rs.h");
@@ -91,8 +78,21 @@ mod native {
         #[namespace = "input"]
         type NavMenu = crate::input::ffi::NavMenu;
     }
-    // One operation borrows the live library and score book directly.
-    // The locale owns no song, queue or screen state.
+    #[cfg(feature = "native-tests")]
+    extern "C++" {
+        include!("performous-core/src/scores.rs.h");
+        #[namespace = "library"]
+        type Song = crate::library::Song;
+        #[namespace = "library"]
+        type Live = crate::library::Live;
+        #[namespace = "library"]
+        type Store = crate::library::Store;
+        #[namespace = "catalog"]
+        type SongIndex = crate::catalog::SongIndex;
+        #[namespace = "highscores"]
+        type Book = crate::scores::Book;
+    }
+    #[cfg(feature = "native-tests")]
     struct SongAccess<'a> {
         store: &'a Store,
         book: &'a Book,
@@ -236,7 +236,19 @@ mod native {
 pub mod ffi {
     pub use super::{native::*, presentation::*};
     #[cfg(not(feature = "native-tests"))]
-    pub use crate::library::{Live, Song};
+    pub use crate::{
+        catalog::SongIndex,
+        library::{Live, Song, Store},
+        scores::Book,
+    };
+    // An operation borrows the live library and score book. Only test
+    // fixtures construct this view outside Rust.
+    #[cfg(not(feature = "native-tests"))]
+    pub struct SongAccess<'a> {
+        pub store: &'a Store,
+        pub book: &'a Book,
+        pub charts: &'a ChartText,
+    }
     pub(crate) use crate::menu::ffi::PanelHost;
     pub use crate::{
         display::ffi::Matrix,

@@ -6075,3 +6075,11 @@ longer need a desktop C++ interface. The native collection fixture only
 checks startup and drops the Rust collection. Seven catalog cases and
 three Rust tests covered validation, cancellation, snapshot lifetimes,
 replacement, ranking and scan order.
+
+High-score bindings
+-------------------
+
+Only the native fixtures build the score bridge. Retail browser
+operations borrow the Rust scorebook, song index and publication
+store directly. Both Linux configurations linked. All four score
+history tests and three focused catalog tests passed.
