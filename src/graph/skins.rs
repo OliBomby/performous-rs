@@ -115,19 +115,79 @@ fn score_text(painter: &Painter) -> AssetResult<Box<Text>> {
     Ok(super::text(painter.style("sing_score_text.svg")?, factor))
 }
 
-pub(super) struct SingerLabels {
+// Only fixed game captions belong here. Numeric streaks and arbitrary
+// popup messages keep their own reusable, single-label texture.
+pub(crate) struct FeedbackLabels {
     style: TextTheme,
     factor: f32,
+    catalog: usize,
+    labels: std::collections::BTreeMap<(&'static str, bool), (String, Box<Text>)>,
+}
+
+impl FeedbackLabels {
+    pub(super) fn new(style: TextTheme, factor: f32) -> Self {
+        Self {
+            style,
+            factor,
+            catalog: crate::settings::message_revision(),
+            labels: Default::default(),
+        }
+    }
+
+    pub(crate) fn new_text(&self) -> Box<Text> {
+        super::text(self.style.clone(), self.factor)
+    }
+
+    pub(super) fn entry<E>(
+        &mut self,
+        key: &'static str,
+        twice: bool,
+        catalog: usize,
+        mut translate: impl FnMut(&str) -> Result<String, E>,
+    ) -> Result<&mut (String, Box<Text>), E> {
+        use std::collections::btree_map::Entry;
+        if self.catalog != catalog {
+            self.labels.clear();
+            self.catalog = catalog;
+        }
+        Ok(match self.labels.entry((key, twice)) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let mut caption = translate(key)?;
+                if twice {
+                    caption = translate(&caption)?;
+                }
+                entry.insert((caption, super::text(self.style.clone(), self.factor)))
+            }
+        })
+    }
+
+    pub(crate) fn prepare(
+        &mut self,
+        painter: &Painter,
+        key: &'static str,
+        twice: bool,
+    ) -> AssetResult<&mut Text> {
+        let (caption, label) =
+            self.entry(key, twice, crate::settings::message_revision(), |s| {
+                painter.translate(s)
+            })?;
+        // Always call prepare so a failed texture upload can be retried.
+        label.prepare(painter, caption.as_bytes())?;
+        Ok(label)
+    }
+}
+
+pub(super) struct SingerLabels {
     scores: Vec<Option<Box<Text>>>,
-    ranks: std::collections::BTreeMap<&'static str, Box<Text>>,
+    pub ranks: FeedbackLabels,
 }
 
 pub(super) fn singer_labels(painter: &Painter) -> AssetResult<SingerLabels> {
+    let factor = painter.text_lod()?;
     Ok(SingerLabels {
-        factor: painter.text_lod()?,
-        style: painter.style("sing_score_text.svg")?,
         scores: Vec::new(),
-        ranks: Default::default(),
+        ranks: FeedbackLabels::new(painter.style("sing_score_text.svg")?, factor),
     })
 }
 
@@ -136,15 +196,7 @@ impl SingerLabels {
         if self.scores.len() <= slot {
             self.scores.resize_with(slot + 1, || None);
         }
-        self.scores[slot].get_or_insert_with(|| super::text(self.style.clone(), self.factor))
-    }
-
-    // Ranks share the same ink. Each draw places and tints its own copy
-    // of the geometry, so the pixels can be reused across singers.
-    pub fn rank(&mut self, key: &'static str) -> &mut Text {
-        self.ranks
-            .entry(key)
-            .or_insert_with(|| super::text(self.style.clone(), self.factor))
+        self.scores[slot].get_or_insert_with(|| self.ranks.new_text())
     }
 }
 
@@ -155,9 +207,12 @@ pub(crate) fn counters(painter: &Painter) -> AssetResult<Counters> {
     })
 }
 
-pub(crate) fn popup_text(painter: &Painter) -> AssetResult<Box<Text>> {
+pub(crate) fn popup_text(painter: &Painter) -> AssetResult<FeedbackLabels> {
     let factor = painter.text_lod()?;
-    Ok(super::text(painter.style("sing_popup_text.svg")?, factor))
+    Ok(FeedbackLabels::new(
+        painter.style("sing_popup_text.svg")?,
+        factor,
+    ))
 }
 
 pub(crate) fn result_text(painter: &Painter) -> AssetResult<Box<Text>> {
@@ -289,10 +344,8 @@ pub(crate) fn playlist_screen_theme(painter: &Painter) -> AssetResult<PlaylistSc
 #[test]
 fn score_labels_are_per_microphone_and_ranks_are_per_caption() {
     let mut labels = SingerLabels {
-        style: TextTheme::default(),
-        factor: 1.,
         scores: Vec::new(),
-        ranks: Default::default(),
+        ranks: FeedbackLabels::new(TextTheme::default(), 1.),
     };
     for slot in 0..crate::playback::MAX_ANALYZERS {
         labels.score(slot).area().x = slot as f32;
@@ -300,8 +353,15 @@ fn score_labels_are_per_microphone_and_ranks_are_per_caption() {
     for slot in 0..crate::playback::MAX_ANALYZERS {
         assert_eq!(labels.score(slot).area().x, slot as f32);
     }
-    labels.rank("Good").area().x = 0.25;
-    labels.rank("Perfect").area().x = -0.5;
-    assert_eq!(labels.rank("Good").area().x, 0.25);
-    assert_eq!(labels.ranks.len(), 2);
+    fn rank<'a>(labels: &'a mut SingerLabels, key: &'static str) -> &'a mut Text {
+        &mut labels
+            .ranks
+            .entry(key, false, 1, |s| Ok::<_, ()>(s.to_owned()))
+            .unwrap()
+            .1
+    }
+    rank(&mut labels, "Good").area().x = 0.25;
+    rank(&mut labels, "Perfect").area().x = -0.5;
+    assert_eq!(rank(&mut labels, "Good").area().x, 0.25);
+    assert_eq!(labels.ranks.labels.len(), 2);
 }

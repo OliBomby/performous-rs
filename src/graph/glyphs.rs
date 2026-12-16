@@ -643,3 +643,31 @@ mod menu_tests {
         assert!(menu.get(b"Join\0", |_| Err("different")).is_err());
     }
 }
+
+#[test]
+fn overlapping_ratings_reuse_each_caption_across_frames() {
+    let mut ratings = super::FeedbackLabels::new(TextTheme::default(), 1.);
+    let mut translations = 0;
+    let mut changes = 0;
+    for _ in 0..60 {
+        for (key, twice) in [("HOLD", false), ("Perfect!", true), ("FAIL!", false)] {
+            let (caption, popup) = ratings
+                .entry(key, twice, 0, |s| {
+                    translations += 1;
+                    Ok::<_, ()>(format!("{s}!"))
+                })
+                .unwrap();
+            assert_eq!(caption, &format!("{key}{}", if twice { "!!" } else { "!" }));
+            changes += usize::from(popup.run.update_label(caption.as_bytes()));
+        }
+    }
+    assert_eq!(changes, 3);
+    assert_eq!(translations, 4);
+    let failed = ratings.entry("HOLD", false, 1, |_| Err("missing"));
+    assert!(failed.is_err());
+    let (caption, popup) = ratings
+        .entry("HOLD", false, 1, |_| Ok::<_, ()>("Halten".into()))
+        .unwrap();
+    assert_eq!(caption, "Halten");
+    assert!(popup.run.update_label(caption.as_bytes()));
+}

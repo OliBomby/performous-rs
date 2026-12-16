@@ -9,7 +9,7 @@ mod locale;
 use language::current_language;
 #[cfg(feature = "native-tests")]
 use language::open_catalog;
-pub(crate) use language::{open_desktop_catalog, set_language};
+pub(crate) use language::{message_revision, open_desktop_catalog, set_language};
 mod live;
 mod pending;
 mod registry;

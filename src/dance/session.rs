@@ -256,18 +256,13 @@ impl Feedback {
         let depth = display::translation(0., 0., self.depth);
         painter.transformed(window, Layer::Model, &depth, |window| {
             painter.alpha(window, self.alpha, |window| {
-                // A step rating passes through translation twice. A numeric
-                // streak goes through the final caption lookup only.
-                let caption = translate
-                    .then(|| painter.translate(self.label))
-                    .transpose()?;
-                let text = painter.translate(caption.as_deref().unwrap_or(self.label))?;
-                art.popup.prepare(painter, text.as_bytes())?;
-                art.popup
+                // The original step rating passes through translation twice.
+                let rating = art.ratings.prepare(painter, self.label, translate)?;
+                rating
                     .area()
                     .centered(x, y)
                     .stretch(self.width, self.height);
-                art.popup.draw_simple(painter, window)?;
+                rating.draw_simple(painter, window)?;
                 Ok(())
             })
         })

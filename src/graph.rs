@@ -10,8 +10,8 @@ pub use skins::Image;
 mod meter;
 pub(crate) use meter::{score_progress, song_progress};
 pub(crate) use skins::{
-    IntroTheme, audio_devices_theme, counters, instrument_menu_theme, intro_theme, load_label,
-    playlist_screen_theme, popup_text, result_text, sing_theme, songs_theme,
+    FeedbackLabels, IntroTheme, audio_devices_theme, counters, instrument_menu_theme, intro_theme,
+    load_label, playlist_screen_theme, popup_text, result_text, sing_theme, songs_theme,
 };
 pub(crate) type AssetResult<T> = Result<T, Box<dyn std::error::Error>>;
 mod glyphs;

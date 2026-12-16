@@ -17,6 +17,7 @@ pub(crate) type DrawResult = Result<(), Box<dyn std::error::Error>>;
 pub struct Artwork {
     pub(super) theme: InstrumentMenuTheme,
     pub(crate) popup: Box<Text>,
+    pub(crate) ratings: graph::FeedbackLabels,
     pub(crate) detail: Label,
     pub(super) button: Image,
     pub(super) arrows: [Image; 4],
@@ -32,13 +33,15 @@ pub fn controls(painter: &Painter, output: &Output) -> crate::graph::AssetResult
     ];
     let detail = painter.themed("sing_timetxt.svg")?;
     let player = participate(output.position());
-    let popup = graph::popup_text(painter)?;
+    let ratings = graph::popup_text(painter)?;
+    let popup = ratings.new_text();
     let theme = graph::instrument_menu_theme(painter)?;
     Ok(Controls {
         player,
         art: Box::new(Artwork {
             theme,
             popup,
+            ratings,
             detail,
             arrows,
             button,

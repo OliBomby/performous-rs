@@ -6,6 +6,7 @@ use crate::logging::{
     record,
 };
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
 
 const AUTO: u16 = 1337;
@@ -96,6 +97,14 @@ pub fn language_setting(current: &str, selected: &str, initialized: bool) -> Lan
         id: if apply { next } else { current },
         apply,
     }
+}
+
+// A fallback can change the active messages without changing the saved
+// language. Invalidate display-thread captions after either installation.
+static MESSAGE_REVISION: AtomicUsize = AtomicUsize::new(0);
+
+pub(crate) fn message_revision() -> usize {
+    MESSAGE_REVISION.load(Ordering::Relaxed)
 }
 
 static CURRENT: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new("English".into()));
@@ -232,6 +241,7 @@ pub(crate) fn set_language(
             host.as_mut().install_messages("en_US.UTF-8")?;
         }
     }
+    MESSAGE_REVISION.fetch_add(1, Ordering::Relaxed);
     // A fallback only changes the catalog. Keep the requested collation
     // and case mapping for the browser and the chart loader.
     host.publish_collators()

@@ -6420,3 +6420,12 @@ A Wine Windows 11 game opened drive-relative media filenames with accented,
 CJK and supplementary characters. The same Ogg was selected for preview
 and gameplay, all seven bars of the generated H.264 AVI were visible on
 stage, the previous log rotated byte for byte and the game exited normally.
+
+Dance ratings and singer ranks now keep a texture per fixed caption and
+translation mode. Successful steps still translate twice. Installing a
+message catalog invalidates captions, and a failed lookup or upload can
+be retried. Dynamic popup text stays separate. With three overlapping
+ratings over 60 frames the number of text changes fell from 180 to three,
+with four lookups. Five targeted Rust tests and five locale/catalog checks
+passed. A Linux StepMania run displayed the rating alongside the 222 score
+and held arrows and exited normally.

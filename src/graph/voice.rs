@@ -134,8 +134,7 @@ impl VocalArt {
                 score.draw_simple(painter, window)
             })?;
             if let Some(key) = rank_text(layout.rank) {
-                let rank = self.labels.rank(key);
-                rank.prepare(painter, painter.translate(key)?.as_bytes())?;
+                let rank = self.labels.ranks.prepare(painter, key, false)?;
                 layout.place_rank(rank.area());
                 let mut tint = color;
                 tint.a = layout.rank_alpha;
