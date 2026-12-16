@@ -121,6 +121,35 @@ impl TextTheme {
     }
 }
 
+#[derive(Default)]
+struct LatestStyle(Option<(String, TextTheme)>);
+
+impl LatestStyle {
+    fn parse(
+        &mut self,
+        xml: String,
+        parse: impl FnOnce(&str) -> Result<TextTheme, String>,
+    ) -> Result<TextTheme, String> {
+        if let Some((source, style)) = &self.0
+            && source == &xml
+        {
+            return Ok(style.clone());
+        }
+        let style = parse(&xml)?;
+        self.0 = Some((xml, style.clone()));
+        Ok(style)
+    }
+}
+
+// Unselected menu rows and paired counters often share a template. Compare
+// the decoded document so edits and theme changes are visible immediately.
+pub(super) fn label_style(xml: String) -> Result<TextTheme, String> {
+    thread_local! {
+        static LAST: std::cell::RefCell<LatestStyle> = const { std::cell::RefCell::new(LatestStyle(None)) };
+    }
+    LAST.with_borrow_mut(|last| last.parse(xml, text_theme))
+}
+
 pub fn text_theme(xml: &str) -> Result<TextTheme, String> {
     let doc = Document::parse_with_options(
         xml,
@@ -252,4 +281,26 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
         }
     }
     Ok(())
+}
+
+#[test]
+fn consecutive_option_styles_follow_the_exact_svg_and_retry_errors() {
+    let mut latest = LatestStyle::default();
+    let source = include_str!("../../data/themes/default/mainmenu_option.svg");
+    let mut calls = 0;
+    for _ in 0..24 {
+        let mut style = latest
+            .parse(source.into(), |xml| {
+                calls += 1;
+                text_theme(xml)
+            })
+            .unwrap();
+        assert!(!style.font_family.is_empty());
+        style.font_family.clear();
+    }
+    assert_eq!(calls, 1);
+    let other = include_str!("../../data/themes/default/sing_score_text.svg");
+    assert!(latest.parse(other.into(), |_| Err("retry".into())).is_err());
+    let replaced = latest.parse(other.into(), text_theme).unwrap();
+    assert_eq!(replaced.x, text_theme(other).unwrap().x);
 }

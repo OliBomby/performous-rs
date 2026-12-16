@@ -6462,3 +6462,9 @@ BGR, RGBA and Cairo buffers reached the submitter before the change, then
 rejected all four and accepted each complete image without final padding.
 Six focused unit tests and two movie/camera tests passed. A Linux game
 displayed video and matched the 96,000-byte lyric strip exactly.
+
+Successive menu rows can reuse the parsed text template when the decoded
+SVG is byte-identical. File lookup, decoding, warnings, independent label
+styles and retry after errors are preserved. The 24-row test now parses
+once, previously 24 times. Three focused label checks and two SVG checks
+passed.
