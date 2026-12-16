@@ -167,9 +167,18 @@ impl Program {
             ("lyricColors", 9, blocks.lyrics, size_of::<LyricColors>()),
             ("danceNote", 10, blocks.dance, size_of::<DanceNote>()),
         ] {
-            driver
-                .bind_block(self.id, buffer, name, slot, offset, size)
+            let index = driver
+                .block_index(self.id, name)
                 .map_err(|e| e.to_string())?;
+            // A linked program can omit a block or optimize it away.
+            if index == u32::MAX {
+                continue;
+            }
+            let check = Check::enter(driver, "Shader::bindUniformBlocks");
+            check.at("glBindBufferRange()");
+            driver.bind_range(buffer, slot, offset, size);
+            check.at("glUniformBlockBinding()");
+            driver.bind_block(self.id, index, slot);
         }
         Ok(())
     }

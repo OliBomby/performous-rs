@@ -76,15 +76,9 @@ pub mod ffi {
         fn read_info(self: &Driver, id: u32, stage: bool, bytes: &mut [u8]) -> i32;
         fn activate(self: &Driver, program: u32);
         fn bind_uniforms(self: &Driver, buffer: u32);
-        fn bind_block(
-            self: &Driver,
-            program: u32,
-            buffer: u32,
-            name: &str,
-            slot: u32,
-            offset: usize,
-            size: usize,
-        ) -> Result<()>;
+        fn block_index(self: &Driver, program: u32, name: &str) -> Result<u32>;
+        fn bind_range(self: &Driver, buffer: u32, slot: u32, offset: usize, size: usize);
+        fn bind_block(self: &Driver, program: u32, index: u32, slot: u32);
         fn location(self: &Driver, program: u32, name: &str) -> Result<i32>;
         fn delete_stage(self: &Driver, id: u32);
         fn delete_program(self: &Driver, id: u32);

@@ -4297,3 +4297,11 @@ checks and four desktop decoder tests passed. In eleven synthetic runs
 with twenty 1080p frames returned 2 ms apart, median total render-thread
 queue time fell from 6.35 to 0.47 ms and the median slowest return fell
 from 5.93 to 0.033 ms. The timing excludes conversion and GL upload.
+
+### Shader block setup
+
+Rust looks up each linked program's block index and skips missing
+blocks without changing the slots or offsets of later blocks. It also
+owns the range and binding diagnostic checkpoints. The missing-block
+and stereo rebuild tests passed. A live Linux red/cyan singing frame
+matched the reference across all 96,000 sampled lyric channels.

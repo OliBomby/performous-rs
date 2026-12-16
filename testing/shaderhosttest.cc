@@ -21,6 +21,8 @@ namespace {
 		unsigned created = 0, released = 0;
 		bool compile = true;
 		bool link = true;
+		bool omitStereo = false;
+		std::vector<unsigned> ranges;
 		unsigned stage = 0, program = 100, queries = 0;
 		std::vector<unsigned> attached, detached, stages, programs, bindings;
 	};
@@ -70,11 +72,22 @@ namespace {
 		}
 		void activate(unsigned) const noexcept override {}
 		void bind_uniforms(unsigned buffer) const noexcept override { EXPECT_EQ(buffer, 33u); }
-		void bind_block(unsigned, unsigned buffer, rust::Str, unsigned slot, std::size_t offset, std::size_t size) const override {
+		unsigned block_index(unsigned program, rust::Str name) const override {
+			if (calls.omitStereo && name == "stereoParams") return UINT32_MAX;
+			unsigned slot = name == "shaderMatrices" ? 7 : name == "stereoParams" ? 8 : name == "lyricColors" ? 9 : 10;
+			if (slot == 10) EXPECT_EQ(name, "danceNote");
+			return program * 10 + slot;
+		}
+		void bind_range(unsigned buffer, unsigned slot, std::size_t offset, std::size_t size) const noexcept override {
 			EXPECT_EQ(buffer, 33u);
-			calls.bindings.push_back(slot);
+			calls.ranges.push_back(slot);
 			EXPECT_EQ(offset, (slot - 7) * 256u);
 			EXPECT_GT(size, 0u);
+		}
+		void bind_block(unsigned program, unsigned index, unsigned slot) const noexcept override {
+			EXPECT_EQ(calls.ranges.size(), calls.bindings.size() + 1);
+			EXPECT_EQ(index, program * 10 + slot);
+			calls.bindings.push_back(slot);
 		}
 		int location(unsigned, rust::Str name) const override {
 			++calls.queries;
@@ -110,6 +123,15 @@ TEST(ShaderPrograms, FailedLinkDetachesEveryStageBeforeCleanup) {
 	EXPECT_EQ(calls.stages, calls.attached);
 	EXPECT_EQ(calls.programs, std::vector<unsigned>{101});
 	EXPECT_EQ(calls.logs, calls.programs);
+}
+
+TEST(ShaderPrograms, MissingStereoBlockLeavesItsSlotUnused) {
+	Calls calls;
+	calls.omitStereo = true;
+	auto programs = shaders::programs(std::make_unique<TestDriver>(calls));
+	programs->build(false, display::uniforms(256), resources(), "default");
+	EXPECT_EQ(calls.ranges, (std::vector<unsigned>{7,9,10,7,9,10,7,9,10,7,9,10}));
+	EXPECT_EQ(calls.bindings, calls.ranges);
 }
 
 TEST(ShaderPrograms, StereoResetRebuildsProgramsAndDropsCachedLocations) {

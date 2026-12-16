@@ -73,13 +73,14 @@ namespace {
 		}
 		void activate(GLuint program) const noexcept override { glUseProgram(program); }
 		void bind_uniforms(GLuint buffer) const noexcept override { glBindBuffer(GL_UNIFORM_BUFFER, buffer); }
-		void bind_block(GLuint program, GLuint buffer, rust::Str name, GLuint slot, std::size_t offset, std::size_t size) const override {
-			auto index = glGetUniformBlockIndex(program, std::string(name).c_str());
-			if (index == GL_INVALID_INDEX) return;
-			glutil::DirectCheck ec("Shader::bindUniformBlocks");
-			ec.check("glBindBufferRange()");
+		GLuint block_index(GLuint program, rust::Str name) const override {
+			static_assert(GL_INVALID_INDEX == UINT32_MAX);
+			return glGetUniformBlockIndex(program, std::string(name).c_str());
+		}
+		void bind_range(GLuint buffer, GLuint slot, std::size_t offset, std::size_t size) const noexcept override {
 			glBindBufferRange(GL_UNIFORM_BUFFER, slot, buffer, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(size));
-			ec.check("glUniformBlockBinding()");
+		}
+		void bind_block(GLuint program, GLuint index, GLuint slot) const noexcept override {
 			glUniformBlockBinding(program, index, slot);
 		}
 		GLint location(GLuint program, rust::Str name) const override {
