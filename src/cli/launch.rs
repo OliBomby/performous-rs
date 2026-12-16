@@ -70,6 +70,7 @@ pub(super) struct Startup {
     // A fatal startup error must reach the reporter with the game alive.
     // In particular, do not save a partially loaded database on that path.
     game: cxx::UniquePtr<FrameHost>,
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     platform: cxx::UniquePtr<Resource>,
     logger: cxx::UniquePtr<Resource>,
     audio: Option<AudioLibrary>,
@@ -82,6 +83,7 @@ impl Default for Startup {
     fn default() -> Self {
         Self {
             game: cxx::UniquePtr::null(),
+            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
             platform: cxx::UniquePtr::null(),
             logger: cxx::UniquePtr::null(),
             audio: None,
@@ -140,12 +142,26 @@ fn initialize(
             return Ok(false);
         }
     }
-    let roaming = app.as_mut().roaming_folder()?;
     if let Some(paths) = &startup.directories {
+        #[cfg(all(performous_desktop, windows))]
+        let roaming = super::desktop::roaming_folder()?;
+        #[cfg(not(all(performous_desktop, windows)))]
+        let roaming = "";
         crate::assets::bootstrap(&paths.shared, &paths.locale, roaming.as_bytes())?;
+    } else {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        app.as_mut().scripted_paths()?;
     }
     startup.logger = app.as_mut().start_logging(console);
-    startup.platform = app.finish_platform();
+    // macOS resolves the bundle after the logger has claimed stderr.
+    #[cfg(all(performous_desktop, target_os = "macos"))]
+    if startup.directories.is_some() {
+        super::desktop::configure_bundle()?;
+    }
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    if startup.directories.is_none() {
+        startup.platform = app.scripted_platform();
+    }
     Ok(true)
 }
 

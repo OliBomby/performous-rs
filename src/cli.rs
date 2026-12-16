@@ -86,9 +86,11 @@ pub mod ffi {
         fn initialize(self: &AudioDriver) -> i32;
         fn error_text(self: &AudioDriver, code: i32) -> &str;
         fn terminate(self: &AudioDriver);
-        fn roaming_folder(self: Pin<&mut Application>) -> Result<String>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn scripted_paths(self: Pin<&mut Application>) -> Result<()>;
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
-        fn finish_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn scripted_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
         fn features(self: &Application) -> Features;
         fn configure_embedded(self: Pin<&mut Application>) -> Result<()>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]

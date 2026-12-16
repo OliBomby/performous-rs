@@ -5652,3 +5652,12 @@ termination after the last stream and logger are gone. The host exposes
 the three library calls. Five launch tests passed, including a failure
 while resolving folders before logging starts. Linux --version and
 --audiohelp also passed with an isolated home and virtual audio output.
+
+Rust now chooses the Windows roaming folder call and performs the macOS
+bundle checks and setup at the correct points around log startup.
+Linux has no platform resource to construct or destroy. Scripted hosts
+retain their ordering checks. Three platform tests and five launch
+tests passed. A Linux retail build opened the isolated configuration
+and enumerated audio. The Apple arm64 and x86_64 Rust cores built and
+matched their slices in the combined archive. This excludes the native
+CoreFoundation adapter and running on macOS.

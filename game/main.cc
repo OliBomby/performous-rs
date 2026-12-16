@@ -142,19 +142,9 @@ public:
 	std::unique_ptr<cli::AudioDriver> audio_driver() noexcept override {
 		return std::make_unique<Audio>();
 	}
-	rust::String roaming_folder() override { return Platform::roaming_folder(); }
 	std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {
 		return std::make_unique<Log>(level);
 	}
-	std::unique_ptr<cli::Resource> finish_platform() noexcept override {
-#if BOOST_OS_WINDOWS
-		return {};
-#else
-		struct Environment final: cli::Resource { Platform platform; };
-		return std::make_unique<Environment>();
-#endif
-	}
-
 	cli::Features features() const noexcept override {
 		cli::Features available{false, Webcam::enabled(), WebServer::enabled()};
 #ifdef USE_PORTMIDI

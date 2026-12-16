@@ -31,16 +31,9 @@
 #endif
 
 struct Platform {
+#if (BOOST_OS_WINDOWS)
 	Platform();
 	~Platform();
-	static rust::String roaming_folder();
-
-	static platform::Defaults const& defaults() {
-		static auto const host = platform::defaults();
-		return host;
-	}
-
-#if (BOOST_OS_WINDOWS)
 	static int stderr_fd;
 #else
 	static constexpr int stderr_fd = STDERR_FILENO;

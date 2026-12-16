@@ -23,7 +23,29 @@ mod ffi {
         include!("application.hh");
         type Application = crate::cli::ffi::Application;
         fn start_desktop(build: &mut Build) -> UniquePtr<Application>;
+        #[cfg(windows)]
+        fn roaming_folder() -> Result<String>;
+        #[cfg(target_os = "macos")]
+        #[namespace = "platform"]
+        type Bundle = crate::platform::ffi::Bundle;
+        #[cfg(target_os = "macos")]
+        fn bundle_resources() -> String;
+        #[cfg(target_os = "macos")]
+        fn preferred_language() -> String;
+        #[cfg(target_os = "macos")]
+        fn apply_bundle(environment: &mut Bundle);
     }
+}
+
+#[cfg(windows)]
+pub(super) use ffi::roaming_folder;
+
+#[cfg(target_os = "macos")]
+pub(super) fn configure_bundle() -> Result<(), &'static str> {
+    let mut environment =
+        crate::platform::desktop_bundle(&ffi::bundle_resources(), ffi::preferred_language)?;
+    ffi::apply_bundle(&mut environment);
+    Ok(())
 }
 
 pub fn desktop() -> ExitCode {

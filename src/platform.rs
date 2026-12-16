@@ -43,7 +43,6 @@ pub mod ffi {
 
     extern "Rust" {
         fn defaults() -> Defaults;
-        fn bundle(resources: &str, preferred: &str) -> Bundle;
     }
 }
 
@@ -65,6 +64,17 @@ fn for_system(system: &str) -> Defaults {
             _ => 8,          // ALSA
         },
     }
+}
+
+#[cfg(any(test, all(performous_desktop, target_os = "macos")))]
+pub(crate) fn desktop_bundle(
+    resources: &str,
+    preferred: impl FnOnce() -> String,
+) -> Result<Bundle, &'static str> {
+    if resources.is_empty() {
+        return Err("Failed to get a path for the app bundle.");
+    }
+    Ok(bundle(resources, &preferred()))
 }
 
 pub fn bundle(resources: &str, preferred: &str) -> Bundle {
@@ -110,6 +120,15 @@ mod tests {
             );
         }
         assert_eq!(defaults(), for_system(std::env::consts::OS));
+    }
+
+    #[test]
+    fn missing_bundle_fails_before_reading_preferences() {
+        let result = desktop_bundle("", || panic!("unexpected preference lookup"));
+        assert_eq!(
+            result.err(),
+            Some("Failed to get a path for the app bundle.")
+        );
     }
 
     #[test]

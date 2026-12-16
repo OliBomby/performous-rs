@@ -1,4 +1,5 @@
 #include "platform.hh"
+#include "application.hh"
 
 #include <clocale>
 #include <cstdlib>
@@ -64,43 +65,36 @@ namespace {
 
 static_assert(KMOD_CTRL == 0xc0 && KMOD_GUI == 0xc00);
 
-Platform::Platform() {
-#if (BOOST_OS_WINDOWS) 
-	// set the locale to UTF-8 on windows
-	_putenv_s("FONTCONFIG_PATH",".\\");
-	setlocale(LC_ALL, ".UTF8");
-	initWindowsConsole();
-#elif (BOOST_OS_MACOS)
-	auto root = resources();
-	if (root.empty()) throw std::logic_error("Failed to get a path for the app bundle.");
-	auto env = platform::bundle(root, preferredLanguage());
+#if BOOST_OS_MACOS
+rust::String cli::bundle_resources() noexcept { return resources(); }
+rust::String cli::preferred_language() noexcept { return preferredLanguage(); }
+
+void cli::apply_bundle(platform::Bundle& env) noexcept {
 	setenv("LANG", env.language.c_str(), 1);
 	setenv("FONTCONFIG_PATH", env.fonts.c_str(), 1);
 	setenv("PANGO_LIBDIR", env.library.c_str(), 1);
 	setenv("PANGO_SYSCONFDIR", env.config.c_str(), 1);
 	setenv("GDK_PIXBUF_MODULE_FILE", "", 1);
-#endif
+}
+#elif BOOST_OS_WINDOWS
+Platform::Platform() {
+	_putenv_s("FONTCONFIG_PATH",".\\");
+	setlocale(LC_ALL, ".UTF8");
+	initWindowsConsole();
 }
 
-rust::String Platform::roaming_folder() {
-#if BOOST_OS_WINDOWS
+rust::String cli::roaming_folder() {
 	PWSTR folder = nullptr;
 	auto result = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &folder);
 	std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> cleanup(folder, CoTaskMemFree);
 	if (FAILED(result) || !folder) throw std::runtime_error("Unable to determine where Application Data is stored");
 	return std::filesystem::path(folder).u8string();
-#else
-	return {};
-#endif
 }
 
 Platform::~Platform() {
-#if (BOOST_OS_WINDOWS)
 	FreeConsole();
-#endif
 }
 
-#if (BOOST_OS_WINDOWS)
 int Platform::stderr_fd = 2;
 
 void Platform::initWindowsConsole() {

@@ -191,17 +191,16 @@ namespace {
 		std::unique_ptr<cli::AudioDriver> audio_driver() noexcept override {
 			return std::make_unique<Audio>(*this);
 		}
-		rust::String roaming_folder() override {
+		void scripted_paths() override {
 			calls.emplace_back("paths");
 			if (failPaths) throw std::runtime_error("path error");
-			return {};
 		}
 		std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {
 			EXPECT_EQ(level, logging::Level::Info);
 			calls.emplace_back("log");
 			return std::make_unique<Resource>(*this, "log");
 		}
-		std::unique_ptr<cli::Resource> finish_platform() noexcept override {
+		std::unique_ptr<cli::Resource> scripted_platform() noexcept override {
 			calls.emplace_back("platform");
 			return std::make_unique<Resource>(*this, "platform");
 		}

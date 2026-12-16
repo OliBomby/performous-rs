@@ -11,7 +11,16 @@ namespace logging { enum class Level: std::uint8_t; }
 
 namespace desktop { struct EventSource; struct DesktopSession; struct GameSetup; }
 
+namespace platform { struct Bundle; }
+
 namespace cli {
+#ifdef _WIN32
+	rust::String roaming_folder();
+#elif defined(__APPLE__)
+	rust::String bundle_resources() noexcept;
+	rust::String preferred_language() noexcept;
+	void apply_bundle(platform::Bundle&) noexcept;
+#endif
 	struct Build;
 	struct Application;
 	std::unique_ptr<Application> start_desktop(Build&) noexcept;
@@ -42,13 +51,13 @@ namespace cli {
 		virtual void print(bool error, rust::Slice<std::uint8_t const> bytes) noexcept = 0;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::unique_ptr<AudioDriver> audio_driver() noexcept = 0;
-		virtual rust::String roaming_folder() = 0;
 		virtual std::unique_ptr<Resource> start_logging(logging::Level level) noexcept = 0;
-		virtual std::unique_ptr<Resource> finish_platform() noexcept = 0;
 		virtual Features features() const noexcept = 0;
 		virtual void configure_embedded() {}
 		virtual AudioProbe audio_probe() noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual void scripted_paths() {}
+		virtual std::unique_ptr<Resource> scripted_platform() noexcept { return {}; }
 		virtual std::unique_ptr<settings::LocaleHost> scripted_catalog() { return {}; }
 		virtual settings::Registry const& settings() const noexcept = 0;
 #endif
