@@ -1,5 +1,7 @@
 //! Companion-file lookup in the same order as the desktop parser.
 use super::ffi::{Music, Stem};
+use super::scan::native_path;
+#[cfg(not(all(windows, target_env = "gnu")))]
 use super::scan::path;
 use std::fs;
 use std::io;
@@ -16,6 +18,8 @@ pub struct Asset {
 pub struct Discovery {
     pub scanned: bool,
     pub found: Vec<Asset>,
+    // The parser reports every match, but only the last fills a field.
+    pub(super) earlier: Vec<Asset>,
     pub missing: Vec<Asset>,
 }
 
@@ -125,28 +129,34 @@ pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> 
         return Err(io::Error::other("Invalid media field count"));
     }
     let mut result = Discovery::default();
-    let mut chosen: Vec<_> = fields
-        .iter()
-        .map(|field| path(field.bytes))
-        .collect::<io::Result<_>>()?;
-    for &(slot, _) in MATCHES {
-        let file = &chosen[slot];
-        if file.as_os_str().is_empty() {
+    let mut explicit = [None; 17];
+    let mut missing = [false; 17];
+    for (slot, field) in fields.iter().enumerate() {
+        if field.bytes.is_empty() {
             result.scanned = true;
-        } else if !file.is_file() {
-            result.scanned = true;
-            result.missing.push(Asset {
-                slot,
-                file: fields[slot].bytes.to_vec(),
-            });
+        } else {
+            let file = native_path(field.bytes)?;
+            explicit[slot] = Some(file);
+            missing[slot] = !file.is_file();
+            result.scanned |= missing[slot];
         }
     }
     if !result.scanned {
         return Ok(result);
     }
 
+    // Repeated rules log a missing explicit file in each position.
+    for &(slot, _) in MATCHES {
+        if missing[slot] {
+            result.missing.push(Asset {
+                slot,
+                file: fields[slot].bytes.to_vec(),
+            });
+        }
+    }
+
     let mut files = Vec::new();
-    for entry in fs::read_dir(path(root)?)? {
+    for entry in fs::read_dir(native_path(root)?)? {
         if let Some(file) = Candidate::from_entry(entry?) {
             files.push(file);
         }
@@ -163,21 +173,36 @@ pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> 
     }
     #[cfg(not(windows))]
     files.sort_unstable_by(|a, b| a.file.cmp(&b.file));
-    for (slot, rule) in MATCHES {
-        let field = &mut chosen[*slot];
-        if field.as_os_str().is_empty() {
-            // The original loop overwrites on every match, so the last
-            // matching basename wins and earlier ones remain available.
-            if let Some(i) = files.iter().rposition(|file| file.matches(rule)) {
-                *field = files.remove(i).file;
-                result.found.push(Asset {
-                    slot: *slot,
-                    file: field.as_os_str().as_encoded_bytes().to_vec(),
+    let mut assigned = [false; 17];
+    for &(slot, ref rule) in MATCHES {
+        if files.is_empty() {
+            break;
+        }
+        if assigned[slot] {
+            continue;
+        }
+        if let Some(path) = explicit[slot] {
+            if let Some(i) = files.iter().position(|f| f.file == path) {
+                files.remove(i);
+            }
+        } else {
+            let Some(i) = files.iter().rposition(|file| file.matches(rule)) else {
+                continue;
+            };
+            // Earlier candidates appear in the diagnostic and remain
+            // available to the following rules, including generic covers.
+            for file in files[..i].iter().filter(|file| file.matches(rule)) {
+                result.earlier.push(Asset {
+                    slot,
+                    file: file.file.as_os_str().as_encoded_bytes().to_vec(),
                 });
             }
-        } else if let Some(i) = files.iter().position(|f| f.file == *field) {
-            files.remove(i);
+            result.found.push(Asset {
+                slot,
+                file: files.remove(i).file.into_os_string().into_encoded_bytes(),
+            });
         }
+        assigned[slot] = true;
     }
     Ok(result)
 }

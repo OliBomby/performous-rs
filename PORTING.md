@@ -6595,3 +6595,13 @@ The Linux desktop linked. For an isolated release comparison of the strip
 builder at 990.52 seconds, the submitted vertex count went from 7,940 to
 32. Median CPU time fell from 161 to 1.52 microseconds on guitar and from
 161 to 1.53 on drums. These timings exclude the rest of the frame.
+
+Companion media discovery now lists every matching candidate in the
+original rule and filename order. Only the last match is assigned and
+removed. Older matches remain available for the next field. Explicit
+paths are borrowed and checked once, with repeated missing-file entries
+retained for repeated rules. The regression case previously logged five
+names instead of nine. Three diagnostics and four media checks passed.
+The Linux desktop linked. Three paired release runs on tmpfs took
+6.33–6.44 microseconds for seven files, previously 6.89–7.06. With
+150 unrelated files this took 23.17–23.25 versus 23.95–24.65.

@@ -107,16 +107,26 @@ impl Diagnostics {
             log(Level::Error, &line);
         }
         if self.files.scanned {
-            for (files, caption, level) in [
-                (&self.files.missing, "Missing files", Level::Notice),
-                (&self.files.found, "Autodetected files", Level::Debug),
+            for (files, earlier, caption, level) in [
+                (&self.files.missing, &[][..], "Missing files", Level::Notice),
+                (
+                    &self.files.found,
+                    self.files.earlier.as_slice(),
+                    "Autodetected files",
+                    Level::Debug,
+                ),
             ] {
                 if files.is_empty() {
                     continue;
                 }
                 let mut line = heading();
                 write!(line, "\n  {CONTINUE}{caption}:").unwrap();
-                for entry in files {
+                for entry in files.iter().flat_map(|winner| {
+                    earlier
+                        .iter()
+                        .filter(|a| a.slot == winner.slot)
+                        .chain([winner])
+                }) {
                     write!(line, "\n    {CONTINUE}").unwrap();
                     line.extend_from_slice(&asset(&entry.file, true));
                 }
@@ -238,6 +248,58 @@ mod tests {
             || panic!(),
             |_, _| panic!(),
             |_, _| panic!(),
+        );
+    }
+
+    #[test]
+    fn autodetection_lists_every_match_and_leaves_earlier_files_for_fallbacks() {
+        use crate::library::{discover, ffi::MediaPath};
+        let root =
+            std::env::temp_dir().join(format!("performous-candidates-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        for file in ["album.png", "banner.jpg", "z-cover.png", "a.avi", "b.mp4"] {
+            std::fs::write(root.join(file), []).unwrap();
+        }
+        let mut fields = std::array::from_fn::<_, 17, _>(|_| MediaPath { bytes: &[] });
+        let missing = root.join("missing.mid");
+        fields[3].bytes = missing.as_os_str().as_encoded_bytes();
+        let files = discover(root.as_os_str().as_encoded_bytes(), &fields).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(files.found.len(), 3);
+        assert!(files.found[0].file.ends_with(b"z-cover.png"));
+        assert!(files.found[1].file.ends_with(b"banner.jpg"));
+        assert!(files.found[2].file.ends_with(b"b.mp4"));
+        let report = Diagnostics {
+            files,
+            ..Default::default()
+        };
+        let mut names = Vec::new();
+        report.emit(
+            &empty_chart(0),
+            Vec::new,
+            |p, _| basename_bytes(p).to_vec(),
+            |_, line| {
+                let text = std::str::from_utf8(line).unwrap();
+                names.extend(
+                    text.lines()
+                        .skip(2)
+                        .map(|name| name.trim_start().strip_prefix("└---").unwrap().to_owned()),
+                );
+            },
+        );
+        assert_eq!(
+            names,
+            [
+                "missing.mid",
+                "missing.mid",
+                "album.png",
+                "banner.jpg",
+                "z-cover.png",
+                "album.png",
+                "banner.jpg",
+                "a.avi",
+                "b.mp4"
+            ]
         );
     }
 
