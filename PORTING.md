@@ -3826,3 +3826,17 @@ deletions and resizes. Mixing distinct signals for all 12 effects at 73%
 volume matched every bit of 256 output samples. Reversing the traversal
 changed the result. A standalone MinGW comparison under Wine matched the
 GNU traversal for another 221 sets.
+
+### Device identity and polling
+
+Rust uses the SDL instance ID at open and on first input. Both paths
+preserve the name bytes and use the unknown-device label only for a
+missing name. The MIDI selector uses the same small-table insertion rules
+as the mixer with unsigned device IDs. The stage and playlist read camera
+support from the launcher's feature report.
+
+Eight Rust checks and three launch checks passed. MIDI priority matched
+the linked standard library for 90 sets of device IDs. A Linux SDL test
+attached and detached three virtual joysticks at slot zero with distinct
+instance IDs, including non-ASCII and invalid UTF-8 bytes. The adapter
+returned the SDL bytes for every open handle and no name after close.

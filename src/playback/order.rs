@@ -5,12 +5,7 @@ use super::ffi;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
 
-const BUCKETS: usize = 13;
-
-fn gnu() -> bool {
-    cfg!(all(target_endian = "little", target_pointer_width = "64"))
-        && crate::platform::ffi::gnu_order()
-}
+use crate::platform::buckets::{BUCKETS, gnu, position};
 
 // std::hash<string> in the 64-bit GNU builds, including MinGW. Names
 // are UTF-8 bytes and may span several full words.
@@ -33,22 +28,6 @@ fn bucket(name: &str) -> u64 {
     (hash ^ (hash >> 47)) % BUCKETS as u64
 }
 
-// A new bucket goes to the front of the list. A collision goes to the
-// front of that bucket's contiguous group. The first duplicate wins.
-fn position<'a>(keys: impl Iterator<Item = &'a str>, name: &str) -> Option<usize> {
-    let wanted = bucket(name);
-    let mut head = None;
-    for (i, key) in keys.enumerate() {
-        if key == name {
-            return None;
-        }
-        if head.is_none() && bucket(key) == wanted {
-            head = Some(i);
-        }
-    }
-    Some(head.unwrap_or(0))
-}
-
 pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
     if !gnu() || files.stems.len() > BUCKETS {
         return ffi::native_order(files);
@@ -59,7 +38,7 @@ pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
             continue;
         }
         let names = indices.iter().map(|&j| files.stems[j].name.as_str());
-        if let Some(pos) = position(names, &track.name) {
+        if let Some(pos) = position(names, track.name.as_str(), bucket) {
             indices.insert(pos, i);
         }
     }
@@ -72,7 +51,7 @@ pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, cxx::
     }
     let mut order = Vec::with_capacity(keys.len());
     for key in keys {
-        if let Some(pos) = position(order.iter().map(String::as_str), &key) {
+        if let Some(pos) = position(order.iter().map(String::as_str), key.as_str(), bucket) {
             order.insert(pos, key);
         }
     }
@@ -96,7 +75,7 @@ impl Default for Effects {
 impl Effects {
     pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, cxx::Exception> {
         if self.native.is_null() && gnu() {
-            let Some(pos) = position(self.names.iter().map(String::as_str), name) else {
+            let Some(pos) = position(self.names.iter().map(String::as_str), name, bucket) else {
                 return Ok(Cow::Borrowed(&[]));
             };
             if self.names.len() < BUCKETS {

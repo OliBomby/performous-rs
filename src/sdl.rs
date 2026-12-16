@@ -185,7 +185,9 @@ impl System {
     }
 }
 
-pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
+pub(crate) fn open_joysticks(
+    ports: &crate::input::ffi::ControllerHost,
+) -> Result<Vec<Joystick>, String> {
     // The Rust SDL binding shares the window's initialized subsystem and
     // releases each joystick with the controller state that opened it.
     let subsystem = sdl2::init()?.joystick()?;
@@ -194,17 +196,16 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
     while id < subsystem.num_joysticks().unwrap_or(0) {
         match subsystem.open(id) {
             Ok(joystick) => {
-                let name = joystick.name();
-                let label = if name.is_empty() {
-                    "Unknown joystick"
-                } else {
-                    &name
-                };
-                record(
-                    Log::CONTROLLERS,
-                    Level::Info,
+                // SDL's event ID differs from the enumeration slot after hotplug.
+                let label = ports
+                    .joystick_name(joystick.instance_id() as i32)
+                    .map_err(|error| error.to_string())?
+                    .label();
+                let mut message = format!("Joystick {id} opened: ").into_bytes();
+                message.extend_from_slice(&label);
+                message.extend_from_slice(
                     format!(
-                        "Joystick {id} opened: {label} ({} buttons, {} axes, {} hats, {} balls.)",
+                        " ({} buttons, {} axes, {} hats, {} balls.)",
                         joystick.num_buttons(),
                         joystick.num_axes(),
                         joystick.num_hats(),
@@ -212,6 +213,7 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
                     )
                     .as_bytes(),
                 );
+                record(Log::CONTROLLERS, Level::Info, &message);
                 handles.push(joystick);
             }
             Err(error) => {

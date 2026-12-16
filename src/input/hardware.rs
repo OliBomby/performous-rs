@@ -55,6 +55,29 @@ pub fn joystick_hat(instance: i32, index: u8, value: u8, time: i64) -> InputEven
     joystick(instance).raw(HAT + u32::from(index), f64::from(value), time)
 }
 
+impl JoystickName {
+    // A non-null empty name is meaningful to the profile matcher.
+    // Keep the original bytes for diagnostics as well as dispatch.
+    pub(crate) fn label(self) -> Vec<u8> {
+        if self.present {
+            self.bytes
+        } else {
+            b"Unknown joystick".to_vec()
+        }
+    }
+}
+
+#[test]
+fn joystick_labels_only_substitute_for_missing_instances() {
+    let named = |bytes: &[u8]| JoystickName {
+        present: true,
+        bytes: bytes.to_vec(),
+    };
+    assert_eq!(named(b"Gamepad\xff").label(), b"Gamepad\xff");
+    assert_eq!(named(b"").label(), b"");
+    assert_eq!(JoystickName::default().label(), b"Unknown joystick");
+}
+
 impl JoyEvent {
     pub fn input(&self, time: i64) -> Option<InputEvent> {
         Some(match self.kind {
@@ -128,6 +151,23 @@ impl PortInfo {
     }
 }
 
+// If two ports post notes together, this is the order in which the
+// controller sees them. GNU uses the unsigned device ID itself as the hash.
+fn port_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
+    use crate::platform::buckets::{BUCKETS, gnu, position};
+    if !gnu() || streams.len() > BUCKETS {
+        return midi_order(streams);
+    }
+    let mut order: Vec<usize> = Vec::with_capacity(streams.len());
+    for (i, port) in streams.iter().enumerate() {
+        let keys = order.iter().map(|&j| streams[j].device);
+        if let Some(pos) = position(keys, port.device, |id| u64::from(id) % BUCKETS as u64) {
+            order.insert(pos, i);
+        }
+    }
+    Ok(order)
+}
+
 pub(super) fn open_midi(
     mut host: Pin<&mut ControllerHost>,
     settings: &Registry,
@@ -142,7 +182,7 @@ pub(super) fn open_midi(
     if streams.len() < 2 {
         return Ok(streams);
     }
-    let order = midi_order(&streams).map_err(|e| e.to_string())?;
+    let order = port_order(&streams).map_err(|e| e.to_string())?;
     Ok(order
         .into_iter()
         .map(|slot| {
@@ -311,6 +351,21 @@ mod midi_poll {
 #[cfg(test)]
 mod midi_selection {
     use super::*;
+
+    #[test]
+    fn port_priority_matches_native_polling_for_gaps_and_collisions() {
+        for step in [1, 2, 7, 13, 26, 31] {
+            for len in 2..=16 {
+                let ports: Vec<_> = (0..len)
+                    .map(|i| MidiStream {
+                        device: i * step + i / 3,
+                        stream: cxx::UniquePtr::null(),
+                    })
+                    .collect();
+                assert_eq!(port_order(&ports).unwrap(), midi_order(&ports).unwrap());
+            }
+        }
+    }
 
     #[derive(Default)]
     struct Ports(Vec<i32>);

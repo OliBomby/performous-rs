@@ -95,7 +95,6 @@ pub mod ffi {
         fn playing(self: Pin<&mut PanelHost>) -> &mut NowPlaying;
         fn views(self: &PanelHost) -> &Desktop;
         fn render_loading(self: Pin<&mut PanelHost>) -> Result<()>;
-        fn camera_enabled(self: &PanelHost) -> bool;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
         fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;
         fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;

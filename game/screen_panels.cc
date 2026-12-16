@@ -11,7 +11,6 @@
 #include "opengl_text.hh"
 #include "songs.hh"
 #include "performous-core/src/browser.rs.h"
-#include "webcam.hh"
 #include "performous-core/src/playlist.rs.h"
 #include <SDL_timer.h>
 
@@ -142,7 +141,6 @@ class ScreenPanels final: public menus::PanelHost {
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void render_loading() override { game.getWindow().render(game, desktop::Layer::Loading); }
-	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
 	profiles::EntryFrame entry_frame() override {

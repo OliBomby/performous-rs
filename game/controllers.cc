@@ -25,11 +25,11 @@ namespace input {
 #endif
 
 		struct Ports final : ControllerHost {
-			rust::Vec<std::uint8_t> joystick_name(std::int32_t instance) const override {
+			JoystickName joystick_name(std::int32_t instance) const override {
 				// Look up the current instance after hotplug without decoding profile bytes.
 				auto joy = SDL_JoystickFromInstanceID(instance);
 				auto name = joy ? SDL_JoystickName(joy) : nullptr;
-				return bytes(name ? name : "Unknown joystick");
+				return {name != nullptr, bytes(name)};
 			}
 #ifdef USE_PORTMIDI
 			bool started = false;

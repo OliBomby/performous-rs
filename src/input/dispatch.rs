@@ -66,7 +66,7 @@ pub(crate) fn controllers(
     }
     #[cfg(feature = "desktop-sdl")]
     {
-        state.joysticks = crate::sdl::open_joysticks()?;
+        state.joysticks = crate::sdl::open_joysticks(&state.ports)?;
     }
     state.streams = super::hardware::open_midi(state.ports.pin_mut(), settings)?;
     Ok(state)
@@ -83,7 +83,10 @@ impl ControllerState {
             let name = if input.source.kind == SourceType::MIDI {
                 self.ports.info(id).map_err(|e| e.to_string())?.label(id)
             } else {
-                self.ports.joystick_name(id).map_err(|e| e.to_string())?
+                self.ports
+                    .joystick_name(id)
+                    .map_err(|e| e.to_string())?
+                    .label()
             };
             self.router
                 .identify_device(input, &mut self.bindings, &name)?;

@@ -57,7 +57,7 @@ impl Host for Pin<&mut PanelHost> {
         Ok(self.as_mut().progress(&message, value)?)
     }
     fn camera_enabled(&self) -> bool {
-        self.as_ref().get_ref().camera_enabled()
+        self.views().camera_enabled
     }
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult {
         art.apply(change, self.painter())

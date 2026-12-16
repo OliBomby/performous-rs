@@ -1,4 +1,5 @@
 //! Host defaults and platform services.
+pub(crate) mod buckets;
 pub(crate) mod order;
 pub(crate) mod random;
 #[allow(unsafe_code)]

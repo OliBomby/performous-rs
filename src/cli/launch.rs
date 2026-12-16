@@ -178,7 +178,7 @@ pub(super) fn run(
                 catalog.root.as_ref().map(cxx::CxxString::as_bytes),
             )?;
         }
-        crate::game::run(app.open_game(&options.songlist.bytes))?;
+        crate::game::run(app.open_game(&options.songlist.bytes), features.webcam)?;
     }
     logging::record(System::LOGGER, Level::Info, b"Exiting normally.");
     Ok(true)

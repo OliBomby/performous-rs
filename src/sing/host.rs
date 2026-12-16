@@ -83,7 +83,7 @@ impl Host for PanelHost {
         Ok(self.progress(message, fraction)?)
     }
     fn camera_enabled(&self) -> bool {
-        self.camera_enabled()
+        self.views().camera_enabled
     }
     fn load(self: Pin<&mut Self>, pass: LoadPass) -> Result<(), String> {
         let load = self.resources();

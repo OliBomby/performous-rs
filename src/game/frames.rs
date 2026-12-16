@@ -191,12 +191,16 @@ impl Timer {
 
 /// Keep the entire native session alive across callbacks. Dropping it after
 /// the save releases screens and audio before their window and library.
-pub(crate) fn run(mut owner: cxx::UniquePtr<FrameHost>) -> crate::graph::AssetResult<()> {
+pub(crate) fn run(
+    mut owner: cxx::UniquePtr<FrameHost>,
+    camera_enabled: bool,
+) -> crate::graph::AssetResult<()> {
     use crate::logging::{
         self,
         ffi::{Level, System},
     };
     let mut host = owner.pin_mut();
+    host.as_mut().runtime().camera_enabled = camera_enabled;
     loading(host.as_mut(), "Loading audio samples...", 0.5)?;
     for sample in super::samples() {
         host.as_mut().load_sample(&sample.name, &sample.filename);

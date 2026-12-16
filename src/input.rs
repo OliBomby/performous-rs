@@ -105,6 +105,11 @@ mod native {
         repeat: u32,
     }
     #[derive(Default)]
+    struct JoystickName {
+        present: bool,
+        bytes: Vec<u8>,
+    }
+    #[derive(Default)]
     struct PortInfo {
         valid: bool,
         named: bool,
@@ -121,7 +126,7 @@ mod native {
     unsafe extern "C++" {
         include!("controllerhost.hh");
         type ControllerHost;
-        fn joystick_name(self: &ControllerHost, instance: i32) -> Result<Vec<u8>>;
+        fn joystick_name(self: &ControllerHost, instance: i32) -> Result<JoystickName>;
         fn start_midi(self: Pin<&mut ControllerHost>) -> bool;
         fn count(self: &ControllerHost) -> i32;
         fn info(self: &ControllerHost, id: i32) -> Result<PortInfo>;

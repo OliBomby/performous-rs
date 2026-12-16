@@ -171,6 +171,7 @@ enum Transition {
 }
 
 pub struct Desktop {
+    pub(crate) camera_enabled: bool,
     screens: Vec<RegisteredScreen>,
     // Drop all screen state before the native resources it uses.
     panels: RefCell<cxx::UniquePtr<PanelHost>>,
@@ -182,6 +183,7 @@ pub struct Desktop {
 
 pub fn desktop() -> Box<Desktop> {
     Box::new(Desktop {
+        camera_enabled: false,
         screens: Vec::new(),
         panels: RefCell::new(cxx::UniquePtr::null()),
         pending: Cell::new(None),

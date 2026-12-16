@@ -8,6 +8,7 @@
 
 namespace input {
 	struct PortInfo;
+	struct JoystickName;
 	// Only the index permutation depends on the platform STL. The stream
 	// handles stay with the Rust controller for their entire lifetime.
 	template<class Port>
@@ -28,7 +29,7 @@ namespace input {
 	// Only the SDL thread uses these handles.
 	struct ControllerHost {
 		virtual ~ControllerHost() = default;
-		virtual rust::Vec<std::uint8_t> joystick_name(std::int32_t instance) const = 0;
+		virtual JoystickName joystick_name(std::int32_t instance) const = 0;
 		virtual bool start_midi() noexcept = 0;
 		virtual std::int32_t count() const noexcept = 0;
 		virtual PortInfo info(std::int32_t id) const = 0;
