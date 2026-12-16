@@ -95,11 +95,7 @@ pub fn initialize(
             drawing: Default::default(),
             settings: DisplaySettings::new(crate::settings::desktop_settings()),
             stereo: Cell::new(None),
-            buffer: RefCell::new(StereoBuffer {
-                resource: cxx::UniquePtr::null(),
-                sampler: Default::default(),
-                size: Default::default(),
-            }),
+            buffer: RefCell::default(),
             programs: RefCell::new(crate::shader::programs(driver)?),
             context: None,
             viewport_array: false,

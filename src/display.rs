@@ -37,11 +37,7 @@ pub struct Eye {
 }
 
 #[cfg(feature = "desktop-sdl")]
-pub(crate) struct StereoBuffer {
-    pub(crate) resource: cxx::UniquePtr<ffi::Framebuffer>,
-    pub(crate) sampler: crate::textures::Sampler,
-    pub(crate) size: Extent,
-}
+pub(crate) use render::StereoBuffer;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "display")]
@@ -69,17 +65,16 @@ mod backend {
         #[namespace = "desktop"]
         #[cxx_name = "Layer"]
         type SceneLayer = crate::game::ffi::Layer;
-        type Framebuffer;
-        fn bind(self: &Framebuffer);
-        fn bind_color(self: &Framebuffer);
-        fn wrap_color(self: &Framebuffer, mode: Wrap, changed: bool) -> WrapErrors;
-        fn unbind(self: &Framebuffer);
-        fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
-        fn attach(self: &Framebuffer, part: Attachment);
         type Surface;
         fn setup(self: &Surface, offset: usize, params: &StereoParams);
         fn view(self: &Surface, view: &DrawView) -> ViewErrors;
-        fn make_buffer(self: &Surface) -> Result<UniquePtr<Framebuffer>>;
+        fn create_buffer(self: &Surface) -> BufferNames;
+        fn delete_buffer(self: &Surface, names: BufferNames);
+        fn bind_framebuffer(self: &Surface, id: u32);
+        fn bind_attachment(self: &Surface, texture: u32);
+        fn wrap_attachment(self: &Surface, mode: Wrap, changed: bool) -> WrapErrors;
+        fn allocate_attachment(self: &Surface, texture: u32, part: Attachment, size: Extent);
+        fn attach(self: &Surface, texture: u32, target: u32);
         fn enable_blend(self: &Surface, enabled: bool);
         fn blank(self: &Surface);
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
@@ -160,6 +155,14 @@ mod backend {
         origin_x: i32,
         origin_y: i32,
     }
+    // A set of GL names moves into the owning window and back to the
+    // driver on release. No other owner can duplicate it.
+    struct BufferNames {
+        color: u32,
+        depth: u32,
+        framebuffer: u32,
+    }
+
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     struct Attachment {
         target: u32,

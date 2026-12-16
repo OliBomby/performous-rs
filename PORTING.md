@@ -5619,3 +5619,13 @@ The new recording case detected a skipped frame before the change.
 All three scripted capture cases and two Rust camera checks passed.
 The Windows OpenCV adapter compiled with and without recording.
 No physical camera was available.
+
+The Rust stereo target owns its framebuffer, color and depth names.
+It chooses each attachment, handles resize and releases all three
+before the GL context closes. The C++ framebuffer class and its heap
+allocation are gone. The driver still issues batched OpenGL calls.
+
+All four focused render tests passed, including separate color and
+depth selection, failure recovery and nested loading. The Linux game
+rendered red/cyan vocal gameplay with no GL errors. All 96,000 bytes
+of the reference lyric strip matched.

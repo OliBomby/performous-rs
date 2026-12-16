@@ -6,7 +6,7 @@
 
 #include "config.hh"
 #include "game.hh"
-#include "fbo.hh"
+#include "texture.hh"
 #include "log.hh"
 
 #include <cstring>
@@ -24,6 +24,8 @@ namespace {
 	static_assert(SDL_WINDOW_OPENGL == 2 && SDL_WINDOW_HIDDEN == 8 && SDL_WINDOW_RESIZABLE == 32);
 	static_assert(SDL_WINDOW_ALLOW_HIGHDPI == 0x2000 && SDL_WINDOWPOS_UNDEFINED == 0x1fff0000);
 
+	static_assert(GL_COLOR_ATTACHMENT0 == 0x8ce0 && GL_RGBA == 0x1908 && GL_FLOAT == 0x1406);
+	static_assert(GL_DEPTH_ATTACHMENT == 0x8d00 && GL_DEPTH_COMPONENT == 0x1902 && GL_UNSIGNED_INT == 0x1405);
 	static_assert(GL_VENDOR == 0x1f00 && GL_RENDERER == 0x1f01 && GL_VERSION == 0x1f02);
 
 }
@@ -35,8 +37,32 @@ struct WindowSurface final: display::Surface {
 		glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
 	}
 	display::ViewErrors view(display::DrawView const& view) const noexcept override;
-	std::unique_ptr<display::Framebuffer> make_buffer() const override {
-		return std::make_unique<FBO>();
+	display::BufferNames create_buffer() const noexcept override {
+		display::BufferNames names{};
+		glGenTextures(1, &names.color);
+		glGenTextures(1, &names.depth);
+		glGenFramebuffers(1, &names.framebuffer);
+		return names;
+	}
+	void delete_buffer(display::BufferNames names) const noexcept override {
+		if (glIsFramebuffer(names.framebuffer)) glDeleteFramebuffers(1, &names.framebuffer);
+		glDeleteTextures(1, &names.depth);
+		glDeleteTextures(1, &names.color);
+	}
+	void bind_framebuffer(std::uint32_t id) const noexcept override { glBindFramebuffer(GL_FRAMEBUFFER, id); }
+	void bind_attachment(std::uint32_t texture) const noexcept override { glBindTexture(GL_TEXTURE_2D, texture); }
+	textures::WrapErrors wrap_attachment(textures::Wrap mode, bool changed) const noexcept override {
+		return Texture::setWrap(mode, changed);
+	}
+	void allocate_attachment(std::uint32_t texture, display::Attachment part, display::Extent size) const noexcept override {
+		bind_attachment(texture);
+		glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(part.format),
+		             static_cast<GLsizei>(size.width), static_cast<GLsizei>(size.height),
+		             0, part.format, part.element, nullptr);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+	}
+	void attach(std::uint32_t texture, std::uint32_t target) const noexcept override {
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, target, GL_TEXTURE_2D, texture, 0);
 	}
 	void enable_blend(bool enabled) const noexcept override {
 		if (enabled) glEnable(GL_BLEND);

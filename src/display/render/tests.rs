@@ -382,3 +382,14 @@ fn nested_loading_frame_releases_drawing_borrows_and_restores_outer_projection()
     );
     Ok(())
 }
+
+#[test]
+fn stereo_storage_uses_distinct_color_and_depth_textures() {
+    let names = BufferNames {
+        color: 13,
+        depth: 31,
+        framebuffer: 7,
+    };
+    assert_eq!(names.image(Attachment::COLOR), 13);
+    assert_eq!(names.image(Attachment::DEPTH), 31);
+}

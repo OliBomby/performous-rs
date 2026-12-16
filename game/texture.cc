@@ -54,3 +54,13 @@ textures::WrapErrors Texture::draw_glyph(std::int32_t first, textures::Wrap mode
 	glDrawArrays(GL_TRIANGLE_STRIP, first, 4);
 	return errors;
 }
+
+textures::WrapErrors Texture::setWrap(textures::Wrap mode, bool changed) noexcept {
+	textures::WrapErrors errors{glGetError(), 0};
+	if (changed) {
+		glTexParameteri(type(), GL_TEXTURE_WRAP_S, static_cast<GLint>(mode));
+		glTexParameteri(type(), GL_TEXTURE_WRAP_T, static_cast<GLint>(mode));
+		errors.wrap = glGetError();
+	}
+	return errors;
+}
