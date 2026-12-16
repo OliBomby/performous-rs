@@ -99,8 +99,8 @@ impl PanelScreen {
                 Ok(())
             }
             Self::Practice(panel) => {
-                let access = host.practice_access();
-                panel.start(access.audio, painter, access.router)
+                let session = host.performance_mut();
+                panel.start(&session.audio, painter, session.controllers.router())
             }
             Self::Playlist { list, art } => list.start(&mut host, art),
             Self::Songs(picker) => picker.enter(host, painter),
@@ -113,7 +113,7 @@ impl PanelScreen {
     pub fn leave(&mut self, mut host: Pin<&mut PanelHost>) -> AssetResult<()> {
         match self {
             Self::Intro(intro) => intro.unbind(),
-            Self::Practice(panel) => panel.leave(host.practice_access().router),
+            Self::Practice(panel) => panel.leave(host.performance_mut().controllers.router()),
             Self::Playlist { list, art } => list.leave(&mut host, art)?,
             Self::Songs(picker) => picker.close(),
             Self::Players(players) => players.leave(host),
@@ -150,10 +150,13 @@ impl PanelScreen {
         match self {
             Self::Intro(intro) => intro.dispatch(&mut host, event.button)?,
             Self::Practice(_) => {
-                let access = host.practice_access();
-                access
-                    .desktop
-                    .practice(access.router, access.audio.output(), event)?;
+                let state = host.stage_state();
+                let session = state.performance;
+                state.desktop.practice(
+                    session.controllers.router(),
+                    session.audio.output(),
+                    event,
+                )?;
             }
             Self::Audio(screen) => screen.active().dispatch(&mut host, event.button)?,
             Self::Playlist { list, .. } => list.dispatch(&mut host, event.button, event.menu)?,

@@ -144,7 +144,6 @@ mod native {
         type ControllerState;
         #[derive(ExternType)]
         type Router;
-        fn router(self: &mut ControllerState) -> &mut Router;
         fn idle_controllers() -> Box<ControllerState>;
         #[cxx_name = "empty_router"]
         fn router() -> Box<Router>;

@@ -35,7 +35,7 @@ impl StagePass<'_> {
                 stage.draw_voices(
                     painter,
                     window,
-                    &state.playing.stage_chart()?.vocals,
+                    &state.performance.playing.stage_chart()?.vocals,
                     state.store.singers(),
                     frame,
                 )
@@ -90,9 +90,9 @@ impl StageUpdate {
                 let choose = matches!(self, Self::ChooseVoices);
                 stage.open_vocals(
                     state.painter,
-                    state.audio,
+                    &state.performance.audio,
                     state.queue,
-                    &state.playing.stage_chart()?.vocals,
+                    &state.performance.playing.stage_chart()?.vocals,
                     state.store,
                     choose,
                 )?;

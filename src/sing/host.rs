@@ -105,7 +105,7 @@ impl Host for PanelHost {
         })
     }
     fn router(self: Pin<&mut Self>) -> &mut Router {
-        self.practice_access().router
+        self.performance_mut().controllers.router()
     }
     fn join_hint(self: Pin<&mut Self>, message: &str) -> StageResult {
         self.banners().join_hint(message);
@@ -121,8 +121,8 @@ impl Host for PanelHost {
             window: frame.window,
             frame: BandFrame {
                 painter: frame.painter,
-                output: state.audio.output(),
-                chart: state.playing.stage_chart()?,
+                output: state.performance.audio.output(),
+                chart: state.performance.playing.stage_chart()?,
                 desktop: state.desktop,
                 banners: state.banners,
                 version: state.version,

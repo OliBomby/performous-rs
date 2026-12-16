@@ -4835,3 +4835,16 @@ capture matched all 96,000 reference channels after removing the cache.
 The final binding and diagnostic benchmark measured 47 ns for repeated
 draws and 50 ns for alternating textures, within 1 ns of the earlier
 medians rounded to whole nanoseconds.
+
+### Practice and performance state
+
+One Rust Performance owns the selected and graded songs, controller state
+and audio session. The input batch releases its borrow before entering a
+panel. Practice, singing and score entry now split the state in Rust. The
+adapter only lends the mutable shared chart while a stage edit is active.
+Menu commands, navigation state and row geometry are ordinary Rust types.
+
+Five menu integration tests, the targeted practice, navigation and grading
+cases and three desktop launch and history tests passed. The Linux desktop
+entered Practice, played its music, returned to the menu, rescanned a
+filtered list, played the second song and exited normally.

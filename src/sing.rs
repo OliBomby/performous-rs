@@ -43,6 +43,7 @@ use std::collections::HashMap;
 pub use views::{PlayerScore, VocalViews, player_score};
 
 pub mod ffi {
+    pub(crate) use crate::menu::ffi::PanelHost;
     pub use crate::{
         assets::Backgrounds,
         devices::Session,
@@ -53,7 +54,7 @@ pub mod ffi {
             ffi::{Action, Claim, DevType, NavButton},
         },
         library::ffi::Chart,
-        menu::ffi::{Caption as MenuCaption, PanelHost},
+        menu::ffi::Caption as MenuCaption,
         playback::{Inputs, Output},
         playlist::{NowPlaying, Queue},
         scores::{Board, Store},

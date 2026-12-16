@@ -27,17 +27,15 @@ class Game {
 	/// Show performous logo
 	desktop::Banners& banners() noexcept { return *m_session->banners; }
 	desktop::BannerArt& bannerArt() noexcept { return *m_session->art; }
-	///global playlist access
-	playlist::NowPlaying& playing() noexcept { return *m_session->playing; }
+	menus::Performance& performance() noexcept { return *m_session->performance; }
+	playlist::NowPlaying& playing() noexcept { return performance().playing(); }
 	playlist::Queue const& getCurrentPlayList() const { return *m_session->queue; }
 #ifdef USE_WEBSERVER
 	void notificationFromWebserver(std::string message) { m_webserverMessage = message; }
 	std::string subscribeWebserverMessages() { return m_webserverMessage; }
 #endif
 
-	input::ControllerState& controllers() noexcept { return *m_session->controllers; }
 	Window& getWindow() { return m_window; }
-	devices::Session& getAudio() { return *m_session->audio; }
 
 private:
 	Window& m_window;

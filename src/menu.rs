@@ -10,14 +10,13 @@ mod popup;
 pub use popup::Popup;
 mod preferences;
 use preferences::paths_key;
+use std::pin::Pin;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "menus")]
-pub mod ffi {
+mod native {
     extern "C++" {
         include!("performous-core/src/game.rs.h");
-        #[namespace = "desktop"]
-        type ScreenInput<'a> = crate::game::ffi::ScreenInput<'a>;
         #[namespace = "desktop"]
         type Desktop = crate::game::Desktop;
         #[namespace = "desktop"]
@@ -27,23 +26,12 @@ pub mod ffi {
         type Banners = crate::game::Banners;
         include!("performous-core/src/input.rs.h");
         #[namespace = "input"]
-        type Router = crate::input::Router;
-        #[namespace = "input"]
-        #[cxx_name = "Action"]
-        type Navigation = crate::input::ffi::Action;
-        #[namespace = "input"]
-        type NavButton = crate::input::ffi::NavButton;
+        type ControllerState = crate::input::ControllerState;
         include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Menu = crate::settings::ffi::Menu;
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
         #[namespace = "settings"]
         type LocaleHost = crate::settings::ffi::LocaleHost;
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
         include!("performous-core/src/devices.rs.h");
         #[namespace = "devices"]
         type Session = crate::devices::Session;
@@ -60,32 +48,14 @@ pub mod ffi {
     // when the results screen advanced, even if a new song is queued.
     struct StageState<'a> {
         painter: &'a Painter,
-        playing: &'a NowPlaying,
+        performance: &'a mut Performance,
         locale: &'a ChartText,
-        audio: &'a Session,
         store: &'a mut Store,
         queue: &'a Queue,
         banners: &'a mut Banners,
         labels: &'a Labels,
         desktop: &'a Desktop,
         version: &'a str,
-    }
-
-    // Only the loader, mix (missing stem insertion) and note teardown
-    // change the active song. Release the borrow before the next callback.
-    struct SongEdit<'a> {
-        painter: &'a Painter,
-        chart: &'a mut Chart,
-        audio: &'a Session,
-        store: &'a mut Store,
-        banners: &'a mut Banners,
-        locale: &'a ChartText,
-    }
-
-    struct PracticeAccess<'a> {
-        desktop: &'a Desktop,
-        router: &'a mut Router,
-        audio: &'a Session,
     }
 
     struct PanelSetup<'a> {
@@ -102,13 +72,14 @@ pub mod ffi {
         labels: &'a Labels,
     }
     impl UniquePtr<PanelHost> {}
+    impl Box<Performance> {}
 
     // SAFETY: The stateless painter and window, backgrounds, discovery and
     // labels outlive each call and are separate from the panel adapter.
-    // PanelHost lends the disjoint desktop, input and audio state
-    // only for a practice call. The other panels request fresh settings or
-    // device access for each operation. A binding addresses one live item. Its
-    // mutable borrow ends before any operation that can reload settings.
+    // The host releases its input batch before calling a screen. Only
+    // the panel editing the active song can mutate its chart. The selected
+    // shared pointer keeps it alive until the borrow ends, before any
+    // further render, input or screen transition.
     unsafe extern "C++" {
         include!("introhost.hh");
         #[namespace = "assets"]
@@ -126,20 +97,17 @@ pub mod ffi {
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
         type PanelHost;
-        fn selection(self: &PanelHost) -> &NowPlaying;
+        fn performance(self: &PanelHost) -> &Performance;
+        fn performance_mut(self: Pin<&mut PanelHost>) -> &mut Performance;
         fn stage_state(self: Pin<&mut PanelHost>) -> StageState<'_>;
-        fn song_edit(self: Pin<&mut PanelHost>) -> Result<SongEdit<'_>>;
+        fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
         fn painter(self: &PanelHost) -> &Painter;
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
         fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
         fn queue(self: &PanelHost) -> &Queue;
-        fn playing(self: Pin<&mut PanelHost>) -> &mut NowPlaying;
         fn views(self: &PanelHost) -> &Desktop;
         fn render(self: Pin<&mut PanelHost>, layer: SceneLayer) -> Result<()>;
-        fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
-        fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;
         fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;
-        fn audio(self: &PanelHost) -> &Session;
         fn ticks(self: &PanelHost) -> u32;
         #[cfg(feature = "webserver")]
         fn status_text(self: Pin<&mut PanelHost>) -> Result<Vec<u8>>;
@@ -148,119 +116,26 @@ pub mod ffi {
         fn reset_shaders(self: Pin<&mut PanelHost>) -> Result<()>;
     }
 
-    #[derive(Clone, Debug, Default)]
-    struct Caption {
-        name: String,
-        comment: String,
-    }
-    impl Vec<Caption> {}
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum ItemKind {
-        Group,
-        Screen,
-        Setting,
-    }
-    #[derive(Debug)]
-    struct IntroItem {
-        caption: Caption,
-        kind: ItemKind,
-        image: usize,
-        binding: usize,
-        screen: String,
-        enabled: bool,
-    }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum IntroAction {
-        Idle,
-        Pause,
-        Enter,
-        Activate,
-        Change,
-        Quit,
-    }
-    #[derive(Debug)]
-    struct IntroCommand {
-        action: IntroAction,
-        name: String,
-        binding: usize,
-        direction: i32,
-    }
-
-    #[derive(Debug, PartialEq, Eq)]
-    enum Action {
-        Idle,
-        Activate,
-        Decrease,
-        Pause,
-        ReturnHome,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Shortcut {
-        Ignore,
-        Save,
-        Reset,
-    }
-    #[derive(Debug)]
-    struct SettingsKey {
-        action: Shortcut,
-        system: bool,
-    }
-    #[derive(Debug)]
-    struct State {
-        open: bool,
-        parents: Vec<u32>,
-        selected: u32,
-    }
-    #[derive(Copy, Clone, PartialEq, Eq)]
-    enum Style {
-        Intro,
-        Playlist,
-        Paths,
-        Audio,
-    }
-    #[derive(Copy, Clone, Default, Debug)]
-    struct Row {
-        index: usize,
-        selected: bool,
-        y: f32,
-    }
-    #[derive(Default, Debug)]
-    struct Layout {
-        rows: [Row; 13],
-        count: usize,
-        x: f32,
-        margin: f32,
-        alpha: f32,
-        highlight: f32,
-        value_y: f32,
-    }
-
-    struct Overlay {
-        x: f32,
-        y: f32,
-        step: f32,
-        height: f32,
-        next_width: f32,
-    }
-
     extern "Rust" {
-        fn navigate(self: &mut State, style: Style, button: NavButton, count: usize) -> Action;
-        fn state() -> State;
-        fn reset(self: &mut State);
-        fn step(self: &mut State, direction: i32, count: usize);
-        fn select(self: &mut State, index: u32, count: usize);
-        fn last(self: &mut State, count: usize);
-        fn enter(self: &mut State, children: usize);
-        fn back(self: &mut State);
-        fn layout(
-            self: &State,
-            style: Style,
-            count: usize,
-            show_value: bool,
-            depth_animation: f64,
-            selection_animation: f64,
-        ) -> Layout;
+        #[derive(ExternType)]
+        type Performance;
+        fn controls(self: &mut Performance) -> &mut ControllerState;
+        fn audio(self: &Performance) -> &Session;
+        fn playing(self: &mut Performance) -> &mut NowPlaying;
     }
+}
+
+mod model;
+
+pub mod ffi {
+    pub use super::model::*;
+    pub(crate) use super::native::{
+        Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelFrame, PanelHost,
+        Session, Store, Window,
+    };
+    pub use crate::game::ffi::ScreenInput;
+    pub use crate::input::ffi::{Action as Navigation, NavButton};
+    pub use crate::settings::ffi::{Item, Menu};
 }
 
 use crate::{animation::Animation, input::ffi::NavButton};
@@ -592,24 +467,81 @@ mod tests {
     }
 }
 
+// Keep the selected chart and input devices alive until the last screen
+// exits, then release them before shutting down the audio streams.
+pub struct Performance {
+    pub(crate) playing: crate::playlist::NowPlaying,
+    pub(crate) controllers: crate::input::ControllerState,
+    pub(crate) audio: crate::devices::Session,
+}
+
+impl Performance {
+    pub(crate) fn controls(&mut self) -> &mut crate::input::ControllerState {
+        &mut self.controllers
+    }
+
+    pub(crate) fn audio(&self) -> &crate::devices::Session {
+        &self.audio
+    }
+
+    pub(crate) fn playing(&mut self) -> &mut crate::playlist::NowPlaying {
+        &mut self.playing
+    }
+}
+
+pub(crate) struct SongEdit<'a> {
+    pub painter: &'a ffi::Painter,
+    pub chart: &'a mut ffi::Chart,
+    pub audio: &'a ffi::Session,
+    pub store: &'a mut ffi::Store,
+    pub banners: &'a mut ffi::Banners,
+    pub locale: &'a ffi::ChartText,
+}
+
 impl ffi::PanelHost {
+    pub(crate) fn audio(&self) -> &ffi::Session {
+        self.performance().audio()
+    }
+
+    pub(crate) fn audio_mut(self: Pin<&mut Self>) -> &mut ffi::Session {
+        &mut self.performance_mut().audio
+    }
+
+    pub(crate) fn playing(self: Pin<&mut Self>) -> &mut ffi::NowPlaying {
+        self.performance_mut().playing()
+    }
+
+    pub(crate) fn song_edit(
+        self: Pin<&mut Self>,
+    ) -> Result<SongEdit<'_>, cxx::Exception> {
+        let state = self.stage_state();
+        Ok(SongEdit {
+            painter: state.painter,
+            chart: native::edit_chart(&mut state.performance.playing)?,
+            audio: &state.performance.audio,
+            store: state.store,
+            banners: state.banners,
+            locale: state.locale,
+        })
+    }
+
     pub(crate) fn chart(&self) -> Result<&ffi::Chart, &'static str> {
-        self.selection().stage_chart()
+        self.performance().playing.stage_chart()
     }
 
     pub(crate) fn song_scores(
-        self: std::pin::Pin<&mut Self>,
+        self: Pin<&mut Self>,
     ) -> crate::profiles::ffi::SongScores<'_> {
         let state = self.stage_state();
         crate::profiles::ffi::SongScores {
             store: state.store,
-            playing: state.playing,
+            playing: &state.performance.playing,
             text: state.locale.locale(),
         }
     }
 
     pub(crate) fn save_config(
-        mut self: std::pin::Pin<&mut Self>,
+        mut self: Pin<&mut Self>,
         system: bool,
     ) -> crate::graph::AssetResult<()> {
         let mut catalog = self.as_mut().catalog()?;
@@ -624,7 +556,7 @@ impl ffi::PanelHost {
     }
 
     pub(crate) fn progress(
-        mut self: std::pin::Pin<&mut Self>,
+        mut self: Pin<&mut Self>,
         message: &str,
         value: f32,
     ) -> Result<(), cxx::Exception> {

@@ -15,10 +15,9 @@ mod ffi {
         include!("performous-core/src/browser.rs.h");
         #[namespace = "browser"]
         type Library = crate::browser::ffi::Library;
-        #[namespace = "input"]
-        type ControllerState = crate::input::ControllerState;
-        #[namespace = "devices"]
-        type Session = crate::devices::Session;
+        include!("performous-core/src/menu.rs.h");
+        #[namespace = "menus"]
+        type Performance = crate::menu::Performance;
         include!("performous-core/src/game.rs.h");
         type Banners = crate::game::Banners;
         type BannerArt = crate::game::BannerArt;
@@ -28,8 +27,6 @@ mod ffi {
         include!("performous-core/src/playlist.rs.h");
         #[namespace = "playlist"]
         type Queue = crate::playlist::Queue;
-        #[namespace = "playlist"]
-        type NowPlaying = crate::playlist::NowPlaying;
         include!("performous-core/src/sdl.rs.h");
         #[namespace = "desktop_sdl"]
         type System = crate::sdl::System;
@@ -53,9 +50,7 @@ mod ffi {
         art: Box<BannerArt>,
         queue: Box<Queue>,
         runtime: Box<Desktop>,
-        playing: Box<NowPlaying>,
-        controllers: Box<ControllerState>,
-        audio: Box<Session>,
+        performance: Box<Performance>,
         // Stop the scanner, save the database and drain artwork last.
         library: Box<Library>,
     }
@@ -99,9 +94,11 @@ fn open_session(
         art,
         queue,
         runtime,
-        playing,
-        controllers,
-        audio,
+        performance: Box::new(crate::menu::Performance {
+            playing: *playing,
+            controllers: *controllers,
+            audio: *audio,
+        }),
         library,
     }))
 }

@@ -176,7 +176,6 @@ impl Intro {
                         self.nav.reset();
                         self.nav.open = false;
                     }
-                    _ => {}
                 }
             }
             _ => {}

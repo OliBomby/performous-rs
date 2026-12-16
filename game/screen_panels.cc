@@ -103,14 +103,10 @@ class ScreenPanels final: public menus::PanelHost {
 	Game& game;
 	browser::Library& library;
 	inline static TextRenderer const renderer{};
-	playlist::NowPlaying const& selection() const noexcept override { return game.playing(); }
+	menus::Performance const& performance() const noexcept override { return game.performance(); }
+	menus::Performance& performance_mut() noexcept override { return game.performance(); }
 	menus::StageState stage_state() noexcept override {
-		return {renderer, selection(), chartLocale(), audio(), *library.history, queue(), banners(), labels(), views(), VERSION};
-	}
-	menus::SongEdit song_edit() override {
-		auto const& song = selection().stage_song();
-		if (!song) throw std::logic_error("Missing song for gameplay");
-		return {renderer, *song, audio(), *library.history, banners(), chartLocale()};
+		return {renderer, performance_mut(), chartLocale(), *library.history, queue(), banners(), labels(), views(), VERSION};
 	}
 	menus::PanelSetup panel_setup() noexcept override {
 		return {*this, renderer, portaudio::apis(), configLabels()};
@@ -122,13 +118,8 @@ class ScreenPanels final: public menus::PanelHost {
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
 	void reset_shaders() override { game.getWindow().resetShaders(); }
-	devices::Session& audio_mut() noexcept override { return game.getAudio(); }
-	menus::PracticeAccess practice_access() noexcept override {
-		return {game.runtime(), game.controllers().router(), game.getAudio()};
-	}
 	browser::Loader const& loader() const noexcept override { return *library.loader; }
 	desktop::Banners& banners() noexcept override { return game.banners(); }
-	devices::Session const& audio() const noexcept override { return game.getAudio(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
 	rust::Vec<std::uint8_t> status_text() override {
 		rust::Vec<std::uint8_t> bytes;
@@ -142,13 +133,12 @@ class ScreenPanels final: public menus::PanelHost {
 	}
 
 	browser::PickerFrame browse() noexcept override {
-		return {{*library.view, *library.loader, *library.history, chartLocale()}, queue(), game.getAudio()};
+		return {{*library.view, *library.loader, *library.history, chartLocale()}, queue(), performance().audio()};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void render(desktop::Layer layer) override { game.getWindow().render(game, layer); }
-	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
 public:
 	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}
