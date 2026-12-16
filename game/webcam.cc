@@ -37,12 +37,12 @@ namespace {
 			return writer.open(file.string(), codec, options.fps, cv::Size(options.width, options.height));
 		}
 #endif
-		textures::Captured read_image() override {
+		textures::Captured read_image([[maybe_unused]] bool record) override {
 			capture >> image;
 			if (image.empty() || image.type() != CV_8UC3)
 				throw std::runtime_error("Invalid BGR webcam frame");
 #ifdef SAVE_WEBCAM_VIDEO
-			if (writer.isOpened()) writer << image;
+			if (record) writer << image;
 #endif
 			// Do not expose uninitialized padding from a strided camera image.
 			if (!image.isContinuous()) image = image.clone();

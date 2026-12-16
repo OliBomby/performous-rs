@@ -15,7 +15,7 @@ namespace textures {
 		virtual bool start_recording(Recording const&) { return false; }
 		// Each read replaces the previous image. Its data remains
 		// borrowed only until the renderer's mailbox has copied it.
-		virtual Captured read_image() = 0;
+		virtual Captured read_image(bool record) = 0;
 	};
 #ifdef PERFORMOUS_CORE_ONLY
 	inline std::unique_ptr<FrameSource> open_device(std::int32_t) { return {}; }

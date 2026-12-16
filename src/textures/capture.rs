@@ -56,7 +56,7 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
     let worker = thread::Builder::new()
         .name("webcam".into())
         .spawn(move || {
-            let mut source = match connect(id) {
+            let (mut source, record) = match connect(id) {
                 Ok(source) => source,
                 Err(error) => {
                     let _ = sender.send(Err(error));
@@ -71,7 +71,7 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
                 if let Some(generation) = queue.capture_generation() {
                     let capture = source
                         .pin_mut()
-                        .read_image()
+                        .read_image(record)
                         .map_err(|e| e.to_string())
                         .and_then(|image| {
                             queue
@@ -79,7 +79,7 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
                                 .map_err(String::from)
                         });
                     if let Err(error) = capture {
-                        warn(&format!("Error capturing frame. Exception={error}"));
+                        warn(format!("Error capturing frame. Exception={error}"));
                     }
                 }
                 if !queue.sleep() {
@@ -96,15 +96,15 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
     Ok(capture)
 }
 
-fn warn(message: &str) {
-    logging::record(System::WEBCAM, Level::Warning, message.as_bytes());
+fn warn(message: impl Into<Vec<u8>>) {
+    logging::record_message(System::WEBCAM, Level::Warning, message);
 }
 
-fn connect(id: i32) -> Result<cxx::UniquePtr<ffi::FrameSource>, String> {
+fn connect(id: i32) -> Result<(cxx::UniquePtr<ffi::FrameSource>, bool), String> {
     let open = |id| ffi::open_device(id).map_err(|e| e.to_string());
     let mut device = open(id)?;
     if device.is_null() && id != 0 {
-        warn(&format!(
+        warn(format!(
             "Failed opening webcam id={id}. Trying autoddection..."
         ));
         device = open(0)?;
@@ -112,32 +112,36 @@ fn connect(id: i32) -> Result<cxx::UniquePtr<ffi::FrameSource>, String> {
     if device.is_null() {
         return Err("Could not initialize webcam capturing!".into());
     }
-    configure(&mut device).map_err(|e| e.to_string())?;
-    Ok(device)
+    let record = configure(&mut device).map_err(|e| e.to_string())?;
+    Ok((device, record))
 }
 
+// The original camera keeps its writer only if opening it succeeded.
+// A failed writer must leave live capture running.
 fn configure(
     device: &mut cxx::UniquePtr<ffi::FrameSource>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<bool, Box<dyn std::error::Error>> {
     if device.width()? < 640. || device.height()? < 480. {
         device.pin_mut().set_size(640, 480)?;
     }
     let size = format!("Frame dimensions={}x{}", device.width()?, device.height()?);
-    logging::record(System::WEBCAM, Level::Info, size.as_bytes());
+    logging::record_message(System::WEBCAM, Level::Info, size);
     let mut fps = 0.;
-    if device.recording_rate(&mut fps)? {
-        // Query the actual dimensions again after the driver negotiated the mode.
-        let recording = recording(
-            &crate::assets::locations().home.bytes,
-            fps,
-            device.width()?,
-            device.height()?,
-        )?;
-        if !device.pin_mut().start_recording(&recording)? {
-            warn("Could not initialize saving of webcam video.");
-        }
+    if !device.recording_rate(&mut fps)? {
+        return Ok(false);
     }
-    Ok(())
+    // Query the actual dimensions again after the driver negotiated the mode.
+    let recording = recording(
+        &crate::assets::locations().home.bytes,
+        fps,
+        device.width()?,
+        device.height()?,
+    )?;
+    let opened = device.pin_mut().start_recording(&recording)?;
+    if !opened {
+        warn("Could not initialize saving of webcam video.");
+    }
+    Ok(opened)
 }
 
 fn recording(home: &[u8], rate: f64, width: f64, height: f64) -> std::io::Result<ffi::Recording> {

@@ -142,7 +142,7 @@ mod backend {
         fn set_size(self: Pin<&mut FrameSource>, width: i32, height: i32) -> Result<()>;
         fn recording_rate(self: &FrameSource, fps: &mut f64) -> Result<bool>;
         fn start_recording(self: Pin<&mut FrameSource>, recording: &Recording) -> Result<bool>;
-        fn read_image(self: Pin<&mut FrameSource>) -> Result<Captured<'_>>;
+        fn read_image(self: Pin<&mut FrameSource>, record: bool) -> Result<Captured<'_>>;
     }
 
     #[derive(Default)]

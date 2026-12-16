@@ -14,6 +14,8 @@ namespace {
 		int width = 639;
 		int height = 720;
 		bool recording = false;
+		bool writerOpened = false;
+		unsigned recorded = 0;
 		double fps = 0.;
 		float recordedRate = 0.;
 		int recordedWidth = 0, recordedHeight = 0;
@@ -45,11 +47,12 @@ namespace {
 			trace->recordedHeight = options.height;
 			trace->recordedRate = options.fps;
 			trace->recording = true;
-			return false;
+			return trace->writerOpened;
 		}
-		textures::Captured read_image() override {
+		textures::Captured read_image(bool record) override {
 			trace->captured = std::this_thread::get_id();
 			if (++trace->images == 1) throw std::runtime_error("bad camera image");
+			if (record) ++trace->recorded;
 			return {1, 1, 3, {pixel, 3}};
 		}
 	};
@@ -90,6 +93,7 @@ TEST(CameraCapture, retriesDefaultDeviceAndRecoversAfterAnInvalidImage) {
 	EXPECT_EQ(trace->recordedHeight, 480);
 	EXPECT_THAT(trace->file, ::testing::EndsWith("performous-webcam_out.mpg"));
 	EXPECT_GE(trace->images, 2u);
+	EXPECT_EQ(trace->recorded, 0u);
 	EXPECT_EQ(trace->width, 640);
 	EXPECT_EQ(trace->height, 480);
 	EXPECT_NE(trace->opened, std::this_thread::get_id());
@@ -110,5 +114,19 @@ TEST(CameraCapture, leavesLargerFramesAtTheirNativeResolution) {
 	EXPECT_EQ(trace->recordedWidth, 1280);
 	EXPECT_EQ(trace->recordedHeight, 720);
 	EXPECT_EQ(trace->opened, trace->closed);
+	trace.reset();
+}
+
+TEST(CameraCapture, writesValidFramesAfterSuccessfulRecorderStartup) {
+	trace = std::make_shared<CaptureTrace>();
+	trace->writerOpened = true;
+	{
+		auto capture = textures::open_camera(0, true);
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (!capture->frames().take().width && std::chrono::steady_clock::now() < deadline)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	ASSERT_GE(trace->images, 2u);
+	EXPECT_EQ(trace->recorded, trace->images - 1);
 	trace.reset();
 }

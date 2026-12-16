@@ -5609,3 +5609,13 @@ Six Rust settings and launch checks and four native launch cases
 passed. A live Linux launch selected Dutch, found both search paths
 under a root containing spaces, accented text and Japanese characters,
 saved configuration and exited normally.
+
+The Rust capture worker remembers whether the optional video writer
+opened successfully. The original game kept that writer for the full
+session. OpenCV no longer queries recording state on each frame. A
+failed writer still leaves live capture enabled.
+
+The new recording case detected a skipped frame before the change.
+All three scripted capture cases and two Rust camera checks passed.
+The Windows OpenCV adapter compiled with and without recording.
+No physical camera was available.
