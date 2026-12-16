@@ -189,6 +189,7 @@ pub mod ffi {
     }
     #[derive(Debug, Default)]
     struct DrawView {
+        initialize: bool,
         screen: Rect,
         // Two contiguous XYWH rectangles for the viewport array.
         eyes: [f32; 8],

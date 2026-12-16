@@ -68,6 +68,7 @@ pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
     buffer: ffi::StereoBuffer,
+    pub(crate) stereo: Option<[u32; 4]>,
     pub(crate) programs: Box<crate::shader::Programs>,
     pub(crate) context: Option<GLContext>,
     pub(crate) window: Option<Window>,
@@ -87,6 +88,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
                 source: crate::game::Source::Live(sdl.event_pump()?),
                 window: crate::display::window_state(),
             },
+            stereo: None,
             buffer: ffi::StereoBuffer {
                 resource: cxx::UniquePtr::null(),
                 size: Default::default(),
@@ -121,6 +123,7 @@ impl System {
         // Draw calls keep a compact copy. Never leave deleted IDs there
         // when a theme fails to compile or link.
         *handles = ffi::Handles::default();
+        self.stereo = None;
         self.programs.reset();
         let enabled = crate::display::shader_stereo(
             &mut surface.settings().setting("graphic/stereo3d").edit(),
@@ -134,7 +137,7 @@ impl System {
                 .build(enabled, surface.uniform_blocks(), assets, theme.enum_name())?;
         // Compute the loading viewport here. The native GL calls must not
         // borrow this System again while a shader reset is in progress.
-        let views = self.draw_view(Pass::Direct);
+        let views = self.draw_view(Pass::Initialize);
         surface.initialize_view(&views, handles.color)?;
         Ok(())
     }

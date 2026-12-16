@@ -121,8 +121,18 @@ impl Target for Pin<&mut RenderTarget> {
         self.as_ref().get_ref().viewport_array()
     }
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()> {
-        self.as_mut().setup(params)?;
-        super::report_gl(Diagnostic::Checkpoint, "setup", self.gl_error());
+        // A persistent uniform buffer serves every program. Invalidate
+        // on a driver error so the next draw can retry the upload.
+        let bits = params.bits();
+        let changed = self.as_mut().system().stereo != Some(bits);
+        if changed {
+            self.as_mut().setup(params)?;
+        }
+        let error = self.gl_error();
+        if changed || error != 0 {
+            self.as_mut().system().stereo = (error == 0).then_some(bits);
+        }
+        super::report_gl(Diagnostic::Checkpoint, "setup", error);
         if composite {
             super::report_gl(Diagnostic::Checkpoint, "FBO", self.gl_error());
         }
@@ -167,7 +177,11 @@ impl Target for Pin<&mut RenderTarget> {
     }
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
         super::report_gl(Diagnostic::Checkpoint, "Render to FBO", self.gl_error());
-        let view = self.as_mut().system().draw_view(Pass::Direct);
+        // Combining the eyes installs mono parameters, including after
+        // a nested loading screen has changed the cached separation.
+        let system = self.as_mut().system();
+        system.stereo = None;
+        let view = system.draw_view(Pass::Direct);
         self.as_mut().composite(&view, params)?;
         super::report_gl(Diagnostic::Checkpoint, "FBO->FB setup", self.gl_error());
         Ok(())

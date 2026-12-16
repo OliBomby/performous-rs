@@ -63,6 +63,14 @@ pub fn no_highlight() -> LyricColors {
     }
 }
 
+#[cfg(any(feature = "desktop-sdl", test))]
+impl StereoParams {
+    pub(super) fn bits(&self) -> [u32; 4] {
+        let [a, b] = self.padding;
+        [self.separation, self.depth, a, b].map(f32::to_bits)
+    }
+}
+
 pub fn stereo_params(separation: f32) -> StereoParams {
     StereoParams {
         separation,
@@ -281,6 +289,25 @@ mod tests {
         assert_eq!(
             trace.step("VertexArray::draw", D::Checkpoint, "draw arrays", 0x0502),
             "GuitarGraph::draw: OpenGLTexture::draw() after repeat mode: VertexArray::draw draw arrays: Invalid operation"
+        );
+    }
+
+    #[test]
+    fn stereo_updates_compare_the_entire_shader_block_by_bits() {
+        let original = stereo_params(0.).bits();
+        assert_ne!(original, stereo_params(-0.).bits());
+        let mut next = stereo_params(0.);
+        next.depth += 1.;
+        assert_ne!(original, next.bits());
+        next = stereo_params(f32::from_bits(0x7fc00003));
+        assert_eq!(
+            next.bits(),
+            stereo_params(f32::from_bits(0x7fc00003)).bits()
+        );
+        next.padding[1] = -1.;
+        assert_ne!(
+            next.bits(),
+            stereo_params(f32::from_bits(0x7fc00003)).bits()
         );
     }
 

@@ -187,13 +187,15 @@ void Window::render(Game& game, desktop::Layer layer) {
 
 void Window::applyView(display::DrawView const& view, GLuint program) {
 	glutil::GLErrorChecker glerror(display::Marker::View);
-	// Set flags
-	glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+	// These context defaults never change during a frame.
+	if (view.initialize) {
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glDisable(GL_CULL_FACE);
+		if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_CULL_FACE);
 	blend(textures::Blend::Alpha);
 	glEnable(GL_BLEND);
-	if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
 	glerror.check(display::Marker::Setup);
 	bindShader(*m_binding, program);
 	auto const& rect = view.screen;

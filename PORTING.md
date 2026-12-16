@@ -4305,3 +4305,12 @@ blocks without changing the slots or offsets of later blocks. It also
 owns the range and binding diagnostic checkpoints. The missing-block
 and stereo rebuild tests passed. A live Linux red/cyan singing frame
 matched the reference across all 96,000 sampled lyric channels.
+
+### Steady view setup
+
+Rust tracks the exact stereo uniform bytes per GL context. Shader
+rebuilds, eye compositing and GL errors invalidate the cached value.
+Clear color, culling and framebuffer sRGB are set during initialization.
+Each pass still restores blending, depth and the indexed viewports.
+Three focused checks passed. Live mono and red/cyan singing each matched
+all 96,000 reference lyric channels without GL errors on Linux.

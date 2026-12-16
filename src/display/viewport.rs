@@ -68,6 +68,7 @@ pub(crate) fn select_viewports(width: i32, height: i32, split: bool) -> super::V
 
 #[cfg(any(feature = "desktop-sdl", test))]
 pub(crate) enum Pass {
+    Initialize,
     Direct,
     Split,
     Buffer(Extent),
@@ -86,11 +87,12 @@ pub(crate) fn draw_view(width: i32, height: i32, pass: Pass) -> super::ffi::Draw
             width: views.eye.width as i32,
             height: views.eye.height as i32,
         },
+        initialize: matches!(pass, Pass::Initialize),
         set_screen: !split,
         ..Default::default()
     };
     let (x, y, eye) = match pass {
-        Pass::Direct => return draw,
+        Pass::Direct | Pass::Initialize => return draw,
         Pass::Split => (views.x, views.y, views.eye),
         // The FBO may predate a resize of the drawable.
         Pass::Buffer(eye) => (0., eye.height, eye),
@@ -113,6 +115,9 @@ mod canvas_tests {
     fn drawable_and_eye_viewports_keep_distinct_rounding_and_offsets() {
         set_canvas(super::super::drawable(2561, 720));
         let direct = draw_view(2561, 720, Pass::Direct);
+        let initial = draw_view(2561, 720, Pass::Initialize);
+        assert!(initial.initialize && !direct.initialize);
+        assert_eq!(initial.screen, direct.screen);
         assert!(direct.set_screen && !direct.set_eyes);
         assert_eq!((direct.screen.x, direct.screen.width), (637, 1286));
         let eye = Extent {
