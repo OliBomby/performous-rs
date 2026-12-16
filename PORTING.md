@@ -4633,3 +4633,17 @@ supported contexts when configuring a texture. Repeated movie uploads
 use the existing filter. This removes a driver query from each new glyph
 and image. All seven upload checks passed and the reference Linux lyric
 capture matched all 96,000 RGB bytes.
+
+### MIDI input ownership
+
+The Rust controller keeps the opened MIDI streams and their device IDs
+in polling order. Only IDs cross the compatibility sort boundary.
+Permutation cycles move the handles in place and also serve the native
+shuffle fallback. The adapter returns PortMidi's read count alongside
+the message. Rust accepts exactly one event, advances after an empty
+read or error and restarts at the first port after a note.
+
+Six MIDI tests, the shared shuffle permutation check and a desktop
+startup test passed. The input adapter also compiled without PortMidi.
+The desktop joystick diagnostic matched all seven expected keyboard
+lines and exited normally. No physical MIDI device was available.

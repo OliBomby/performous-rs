@@ -31,17 +31,7 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), cxx::Exc
     if matches!(scheme, Scheme::Native) || len > u32::MAX as usize {
         let mut order: Vec<_> = (0..len).collect();
         ffi::native_shuffle(&mut order, seed)?;
-        // order[destination] gives its source. Follow each cycle while
-        // marking its completed destinations, without cloning entries.
-        for start in 0..len {
-            let mut slot = start;
-            while order[slot] != start {
-                let from = std::mem::replace(&mut order[slot], slot);
-                values.swap(slot, from);
-                slot = from;
-            }
-            order[slot] = slot;
-        }
+        super::order::apply(values, order);
         return Ok(());
     }
 

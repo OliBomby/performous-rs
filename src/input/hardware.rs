@@ -92,13 +92,18 @@ impl JoyEvent {
     }
 }
 
+pub(super) struct MidiStream {
+    pub device: u32,
+    pub stream: cxx::UniquePtr<MidiInput>,
+}
+
 trait PortList {
     fn count(&self) -> i32;
     fn info(&self, id: i32) -> Result<PortInfo, String>;
     fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String>;
 }
 
-impl PortList for Pin<&mut ControllerHost> {
+impl PortList for Pin<&mut MidiHost> {
     fn count(&self) -> i32 {
         self.as_ref().get_ref().count()
     }
@@ -152,45 +157,42 @@ impl PortInfo {
     }
 }
 
+fn native_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
+    let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
+    midi_order(&ids)
+}
+
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
-fn port_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
-    use crate::platform::buckets;
-    let Some(table) = buckets::host().filter(|order| order.supports(streams.len())) else {
-        return midi_order(streams);
+fn order_ports(streams: &mut [MidiStream]) -> Result<(), cxx::Exception> {
+    use crate::platform::{buckets, order};
+    if streams.len() < 2 {
+        return Ok(());
+    }
+    let indices = if let Some(table) = buckets::host().filter(|order| order.supports(streams.len()))
+    {
+        table.arrange(
+            0..streams.len(),
+            |&i| u64::from(streams[i].device),
+            |&a, &b| streams[a].device == streams[b].device,
+        )
+    } else {
+        native_order(streams)?
     };
-    Ok(table.arrange(
-        0..streams.len(),
-        |&i| u64::from(streams[i].device),
-        |&a, &b| streams[a].device == streams[b].device,
-    ))
+    order::apply(streams, indices);
+    Ok(())
 }
 
 pub(super) fn open_midi(
-    mut host: Pin<&mut ControllerHost>,
+    mut host: Pin<&mut MidiHost>,
     settings: &Registry,
 ) -> Result<Vec<MidiStream>, String> {
-    if !host.as_mut().start_midi() {
-        return Ok(Vec::new());
-    }
     let input = settings.setting("game/midi_input");
     let input = input.get();
     let expression = std::str::from_utf8(input.text()?).map_err(|error| error.to_string())?;
     let mut streams = connect_midi(&mut host, expression)?;
-    if streams.len() < 2 {
-        return Ok(streams);
-    }
-    let order = port_order(&streams).map_err(|e| e.to_string())?;
-    Ok(order
-        .into_iter()
-        .map(|slot| {
-            let port = &mut streams[slot];
-            MidiStream {
-                device: port.device,
-                stream: std::mem::replace(&mut port.stream, cxx::UniquePtr::null()),
-            }
-        })
-        .collect())
+    order_ports(&mut streams).map_err(|e| e.to_string())?;
+    Ok(streams)
 }
 
 fn connect_midi(ports: &mut impl PortList, expression: &str) -> Result<Vec<MidiStream>, String> {
@@ -228,12 +230,16 @@ fn connect_midi(ports: &mut impl PortList, expression: &str) -> Result<Vec<MidiS
 /// reads advance to the next port, leaving later messages for another pass.
 pub(super) fn next_midi(
     time: i64,
-    mut read: impl FnMut(usize) -> Option<(u32, u32)>,
+    mut read: impl FnMut(usize) -> Option<(u32, MidiRead)>,
 ) -> Option<InputEvent> {
     let mut slot = 0;
     loop {
-        let (device, message) = read(slot)?;
-        let note = super::midi_note(message);
+        let (device, event) = read(slot)?;
+        slot += 1;
+        if event.count != 1 {
+            continue;
+        }
+        let note = super::midi_note(event.message);
         if note.channel != 0 {
             report(
                 Level::Info,
@@ -244,7 +250,6 @@ pub(super) fn next_midi(
             );
             return Some(note.event(device, time));
         }
-        slot += 1;
     }
 }
 
@@ -302,18 +307,47 @@ mod midi_poll {
     use std::collections::VecDeque;
 
     #[test]
+    fn failed_and_empty_reads_skip_the_port_even_with_note_bytes() {
+        for count in [-1, 0, 2] {
+            let note = next_midi(37, |slot| match slot {
+                0 => Some((
+                    3,
+                    MidiRead {
+                        count,
+                        message: 0x7f_24_99,
+                    },
+                )),
+                1 => Some((
+                    4,
+                    MidiRead {
+                        count: 1,
+                        message: 0x7f_25_99,
+                    },
+                )),
+                _ => None,
+            })
+            .unwrap();
+            assert_eq!((note.source.device, note.hw, note.time), (4, 37, 37));
+        }
+    }
+
+    #[test]
     fn one_read_per_port_until_a_note_then_restart_at_first_port() {
         let mut a = VecDeque::from([0x40_24_a0, 0x7f_24_99, 0x20_24_89, 0x10_24_b0, 0x5a_24_99]);
         let mut b = VecDeque::from([0x12_25_91, 0x55_25_a1]);
         let mut reads = Vec::new();
+        let event = |value: Option<u32>| MidiRead {
+            count: i32::from(value.is_some()),
+            message: value.unwrap_or_default(),
+        };
         let mut read = |slot| match slot {
             0 => {
                 reads.push(8);
-                Some((8, a.pop_front().unwrap_or_default()))
+                Some((8, event(a.pop_front())))
             }
             1 => {
                 reads.push(4);
-                Some((4, b.pop_front().unwrap_or_default()))
+                Some((4, event(b.pop_front())))
             }
             _ => None,
         };
@@ -357,13 +391,16 @@ mod midi_selection {
                 23, 24, 29, 30, 47, 48, 59, 60, 97, 98, 127, 128, 258, 542, 1110, 2358, 5088,
                 10273, 10274, 12853, 12854,
             ]) {
-                let ports: Vec<_> = (0..len)
+                let mut ports: Vec<_> = (0..len)
                     .map(|i| MidiStream {
                         device: i * step + i / 3,
                         stream: cxx::UniquePtr::null(),
                     })
                     .collect();
-                assert_eq!(port_order(&ports).unwrap(), midi_order(&ports).unwrap());
+                let order = native_order(&ports).unwrap();
+                let expected: Vec<_> = order.iter().map(|&i| ports[i].device).collect();
+                order_ports(&mut ports).unwrap();
+                assert!(ports.iter().map(|p| p.device).eq(expected));
             }
         }
     }

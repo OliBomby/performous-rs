@@ -189,9 +189,7 @@ impl System {
     }
 }
 
-pub(crate) fn open_joysticks(
-    ports: &crate::input::ffi::ControllerHost,
-) -> Result<Vec<Joystick>, String> {
+pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
     // The Rust SDL binding shares the window's initialized subsystem and
     // releases each joystick with the controller state that opened it.
     let subsystem = sdl2::init()?.joystick()?;
@@ -201,8 +199,7 @@ pub(crate) fn open_joysticks(
         match subsystem.open(id) {
             Ok(joystick) => {
                 // SDL's event ID differs from the enumeration slot after hotplug.
-                let label = ports
-                    .joystick_name(joystick.instance_id() as i32)
+                let label = crate::input::ffi::joystick_name(joystick.instance_id() as i32)
                     .map_err(|error| error.to_string())?
                     .label();
                 let mut message = format!("Joystick {id} opened: ").into_bytes();

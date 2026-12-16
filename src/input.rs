@@ -118,28 +118,23 @@ mod native {
         opened: bool,
         name: Vec<u8>,
     }
-    struct MidiStream {
-        device: u32,
-        stream: UniquePtr<MidiInput>,
+    struct MidiRead {
+        count: i32,
+        message: u32,
     }
     // SAFETY: Rust owns each handle and only calls it on the SDL thread.
     // The host returns owned values and never retains a Rust reference.
     unsafe extern "C++" {
         include!("controllerhost.hh");
-        type ControllerHost;
-        fn ports() -> Result<UniquePtr<ControllerHost>>;
-        fn joystick_name(self: &ControllerHost, instance: i32) -> Result<JoystickName>;
-        fn start_midi(self: Pin<&mut ControllerHost>) -> bool;
-        fn count(self: &ControllerHost) -> i32;
-        fn info(self: &ControllerHost, id: i32) -> Result<PortInfo>;
-        fn open(
-            self: Pin<&mut ControllerHost>,
-            id: i32,
-            capacity: i32,
-        ) -> Result<UniquePtr<MidiInput>>;
-        fn midi_order(ports: &[MidiStream]) -> Result<Vec<usize>>;
+        fn joystick_name(instance: i32) -> Result<JoystickName>;
+        type MidiHost;
+        fn start_midi() -> Result<UniquePtr<MidiHost>>;
+        fn count(self: &MidiHost) -> i32;
+        fn info(self: &MidiHost, id: i32) -> Result<PortInfo>;
+        fn open(self: Pin<&mut MidiHost>, id: i32, capacity: i32) -> Result<UniquePtr<MidiInput>>;
+        fn midi_order(ports: &[u32]) -> Result<Vec<usize>>;
         type MidiInput;
-        fn read(self: Pin<&mut MidiInput>) -> u32;
+        fn read(self: Pin<&mut MidiInput>) -> MidiRead;
         type NativePattern;
         fn compile_pattern(expression: &str) -> Result<UniquePtr<NativePattern>>;
         fn matches(self: &NativePattern, name: &[u8]) -> Result<bool>;

@@ -1,6 +1,7 @@
 //! Keep button delivery and the diagnostic for that delivery together.
 //! The platform only looks up the device name on first contact.
-use super::ffi::{ControllerHost, JoyEvent, MidiStream, SourceType};
+use super::ffi::{self, JoyEvent, MidiHost, SourceType};
+use super::hardware::MidiStream;
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
 use crate::encoding::ffi::Codecs;
 use crate::logging::{
@@ -25,7 +26,7 @@ pub struct ControllerState {
     // Fields drop in declaration order. Close the streams before PortMidi
     // terminates and release joystick references last.
     streams: Vec<MidiStream>,
-    ports: UniquePtr<ControllerHost>,
+    midi: UniquePtr<MidiHost>,
     router: Router,
     bindings: Bindings,
     #[cfg(feature = "desktop-sdl")]
@@ -35,7 +36,7 @@ pub struct ControllerState {
 // A keyboard-only session has no SDL joystick handles or MIDI ports.
 pub(crate) fn idle_controllers() -> Box<ControllerState> {
     Box::new(ControllerState {
-        ports: UniquePtr::null(),
+        midi: UniquePtr::null(),
         streams: Vec::new(),
         router: Router::default(),
         bindings: Bindings::default(),
@@ -48,13 +49,8 @@ pub(crate) fn controllers(
     codecs: &Codecs,
     settings: &crate::settings::Registry,
 ) -> Result<Box<ControllerState>, String> {
-    let ports = super::ffi::ports().map_err(|error| error.to_string())?;
-    if ports.is_null() {
-        return Err("Missing controller ports".into());
-    }
     let paths = crate::assets::locations();
     let mut state = idle_controllers();
-    state.ports = ports;
     for (root, name) in [
         (&paths.share, "config/controllers.xml"),
         (&paths.config, "controllers.xml"),
@@ -70,9 +66,12 @@ pub(crate) fn controllers(
     }
     #[cfg(feature = "desktop-sdl")]
     {
-        state.joysticks = crate::sdl::open_joysticks(&state.ports)?;
+        state.joysticks = crate::sdl::open_joysticks()?;
     }
-    state.streams = super::hardware::open_midi(state.ports.pin_mut(), settings)?;
+    state.midi = ffi::start_midi().map_err(|error| error.to_string())?;
+    if let Some(host) = state.midi.as_mut() {
+        state.streams = super::hardware::open_midi(host, settings)?;
+    }
     Ok(state)
 }
 
@@ -85,12 +84,14 @@ impl ControllerState {
         if !self.router.dispatch_device(input, &self.bindings)? {
             let id = input.source.device as i32;
             let name = if input.source.kind == SourceType::MIDI {
-                self.ports.info(id).map_err(|e| e.to_string())?.label(id)
-            } else {
-                self.ports
-                    .joystick_name(id)
+                self.midi
+                    .as_ref()
+                    .ok_or("Missing MIDI host")?
+                    .info(id)
                     .map_err(|e| e.to_string())?
-                    .label()
+                    .label(id)
+            } else {
+                ffi::joystick_name(id).map_err(|e| e.to_string())?.label()
             };
             self.router
                 .identify_device(input, &mut self.bindings, &name)?;

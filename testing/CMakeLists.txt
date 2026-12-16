@@ -25,7 +25,10 @@ set(SOURCE_FILES
 	"main.cc"
 	"stubs.cc"
 )
+# Exercise the same no-device adapter as Cargo's recorded input tests.
+set_source_files_properties("../game/controllers.cc" PROPERTIES COMPILE_DEFINITIONS PERFORMOUS_CORE_ONLY)
 set(GAME_SOURCES
+	"../game/controllers.cc"
 	"../game/tempo.cc"
 	"../game/ffmpeg.cc"
 	"../game/fonts.cc"

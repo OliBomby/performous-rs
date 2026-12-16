@@ -12,38 +12,40 @@ namespace input {
 	struct JoystickName;
 	// Only the index permutation depends on the platform STL. The stream
 	// handles stay with the Rust controller for their entire lifetime.
-	template<class Port>
-	rust::Vec<std::size_t> midi_order(rust::Slice<Port> ports) {
+	inline rust::Vec<std::size_t> midi_order(rust::Slice<std::uint32_t const> ports) {
 		std::unordered_map<unsigned, std::size_t> slots;
-		for (std::size_t i = 0; i < ports.size(); ++i) slots.emplace(ports[i].device, i);
+		for (std::size_t i = 0; i < ports.size(); ++i) slots.emplace(ports[i], i);
 		rust::Vec<std::size_t> order;
 		order.reserve(slots.size());
 		for (auto const& slot: slots) order.push_back(slot.second);
 		return order;
 	}
 
-	struct MidiInput {
-		virtual ~MidiInput() = default;
-		virtual std::uint32_t read() noexcept = 0;
+	struct MidiRead;
+	struct MidiInput final {
+		MidiInput() = default;
+		MidiInput(MidiInput const&) = delete;
+		MidiInput& operator=(MidiInput const&) = delete;
+		~MidiInput();
+		MidiRead read() noexcept;
+	private:
+		friend struct MidiHost;
+		void* stream = nullptr;
 	};
 
-	// Only the SDL thread uses these handles.
-	struct ControllerHost {
-		virtual ~ControllerHost() = default;
-		virtual JoystickName joystick_name(std::int32_t instance) const = 0;
-		virtual bool start_midi() noexcept = 0;
-		virtual std::int32_t count() const noexcept = 0;
-		virtual PortInfo info(std::int32_t id) const = 0;
-		virtual std::unique_ptr<MidiInput> open(std::int32_t id, std::int32_t capacity) = 0;
+	// Rust closes the individual inputs before releasing the MIDI library.
+	struct MidiHost final {
+		MidiHost() = default;
+		MidiHost(MidiHost const&) = delete;
+		MidiHost& operator=(MidiHost const&) = delete;
+		~MidiHost();
+		std::int32_t count() const noexcept;
+		PortInfo info(std::int32_t id) const;
+		std::unique_ptr<MidiInput> open(std::int32_t id, std::int32_t capacity);
 	};
 
-#ifdef PERFORMOUS_CORE_ONLY
-	inline std::unique_ptr<ControllerHost> ports() {
-		throw std::logic_error("Controller ports require the Performous desktop build");
-	}
-#else
-	std::unique_ptr<ControllerHost> ports();
-#endif
+	JoystickName joystick_name(std::int32_t instance);
+	std::unique_ptr<MidiHost> start_midi();
 
 	// Only custom expressions outside the portable byte regex subset.
 	struct NativePattern {

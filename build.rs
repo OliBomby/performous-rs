@@ -8,7 +8,10 @@ fn main() {
     let mut build = cxx_build::bridges(bridges.clone());
     println!("cargo:rustc-check-cfg=cfg(performous_desktop)");
     if std::env::var_os("PERFORMOUS_DESKTOP").is_none() {
-        build.define("PERFORMOUS_CORE_ONLY", None);
+        build
+            .define("PERFORMOUS_CORE_ONLY", None)
+            .file("game/controllers.cc");
+        println!("cargo:rerun-if-changed=game/controllers.cc");
     } else {
         println!("cargo:rustc-cfg=performous_desktop");
     }
