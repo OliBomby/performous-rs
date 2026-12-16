@@ -30,12 +30,18 @@ struct ScanState {
 #[derive(Clone)]
 pub struct Progress(Arc<ScanState>);
 
+impl Default for Progress {
+    fn default() -> Self {
+        Self(Arc::new(ScanState {
+            status: AtomicU8::new(IDLE),
+            songs: Store::default(),
+            browser: Mutex::default(),
+        }))
+    }
+}
+
 pub fn progress() -> Box<Progress> {
-    Box::new(Progress(Arc::new(ScanState {
-        status: AtomicU8::new(IDLE),
-        songs: Store::default(),
-        browser: Mutex::default(),
-    })))
+    Box::default()
 }
 
 impl Progress {

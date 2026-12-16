@@ -24,6 +24,7 @@ pub mod ffi {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
+        #[cfg(feature = "native-tests")]
         #[namespace = "library"]
         type Song = crate::library::Song;
     }
@@ -70,14 +71,16 @@ pub mod ffi {
         space: [bool; 256],
     }
     extern "Rust" {
-        fn format_date(locale: &Text, timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
         #[derive(ExternType)]
         type SongIndex;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
+        fn format_date(locale: &Text, timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
         fn song_index() -> Box<SongIndex>;
         fn count(self: &SongIndex) -> usize;
         fn saved_songs(self: &SongIndex) -> Vec<SavedSong>;
         fn set_broken(self: &SongIndex, song: &Song, broken: bool);
-        #[cfg(feature = "native-tests")]
         #[cxx_name = "live"]
         fn live_copy(self: &SongIndex, id: u32) -> Box<Song>;
         fn label(self: &SongIndex, id: u32) -> String;
@@ -91,7 +94,6 @@ pub mod ffi {
             requested: u32,
             text: &Text,
         ) -> Result<u32>;
-        #[cfg(feature = "native-tests")]
         #[cxx_name = "link"]
         fn link_copy(self: &SongIndex, song: &Song, text: &Text) -> Result<()>;
         fn identify(self: &SongIndex, song: &Song) -> Result<u32>;

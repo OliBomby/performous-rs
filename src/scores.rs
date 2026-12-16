@@ -26,6 +26,7 @@ mod native {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
+        #[cfg(feature = "native-tests")]
         #[namespace = "library"]
         type Song = crate::library::Song;
         #[namespace = "catalog"]
@@ -34,13 +35,16 @@ mod native {
     }
     extern "Rust" {
         #[derive(ExternType)]
+        type Book;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
+        #[derive(ExternType)]
         type Store;
         fn open_store(filename: &[u8], text: &Text) -> Box<Store>;
         fn save(self: &Store);
         fn index(self: &Store) -> &SongIndex;
         fn history(self: &Store) -> &Book;
-        #[derive(ExternType)]
-        type Book;
         fn book(filename: &[u8]) -> Box<Book>;
         fn live_count(self: &Book, song: &Song, level: u16) -> Result<usize>;
         fn live_top(self: &Book, song: &Song, level: u16) -> Result<u32>;

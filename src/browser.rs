@@ -42,11 +42,6 @@ mod native {
         FileTime,
         Creator,
     }
-    struct Collection {
-        view: Box<Browser>,
-        loader: Box<Loader>,
-    }
-
     struct WebOrder {
         valid: bool,
         order: Order,
@@ -70,10 +65,12 @@ mod native {
         type Music = crate::library::ffi::Music;
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
+        #[cfg(feature = "native-tests")]
         #[namespace = "library"]
         type Song = crate::library::Song;
         #[namespace = "library"]
         type ChartText = crate::library::ffi::ChartText;
+        #[cfg(feature = "native-tests")]
         #[namespace = "library"]
         type Live = crate::library::Live;
         #[namespace = "library"]
@@ -158,27 +155,18 @@ mod native {
         action: Action,
         amount: i32,
     }
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
-        #[derive(ExternType)]
-        type Loader;
-        #[derive(ExternType)]
         type Browser;
         fn order(self: &Browser) -> Order;
         fn kind(self: &Browser) -> u16;
         fn rows(self: &Browser) -> &[Live];
-        #[cfg(feature = "native-tests")]
         #[cxx_name = "selected"]
         fn selected_copy(self: &Browser) -> Box<Song>;
         fn visible(self: &Browser) -> &[usize];
         fn target(self: &Browser) -> usize;
-    }
-
-    // Only native browser tests drive the picker directly.
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
         type BrowserArt;
         fn browser_art() -> Box<BrowserArt>;
-        #[cfg(feature = "native-tests")]
         #[cxx_name = "replace_preview"]
         fn replace_copy(self: &mut BrowserArt, song: Box<Song>);
         fn close(self: &mut BrowserArt, picker: &mut Screen);
@@ -195,15 +183,11 @@ mod native {
             suppress: bool,
         ) -> Result<()>;
 
-        #[cfg(feature = "native-tests")]
         type Library;
-        #[cfg(feature = "native-tests")]
         fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
-        fn collection(
-            settings: &Registry,
-            index: &SongIndex,
-            directory: &[u8],
-        ) -> Result<Collection>;
+        #[cxx_name = "collection"]
+        fn check_collection(settings: &Registry, index: &SongIndex, directory: &[u8])
+        -> Result<()>;
         fn new_browser(order: u16) -> Box<Browser>;
         fn search(self: &mut Browser, access: &SongAccess<'_>, query: &str) -> Result<()>;
         fn filter_kind(self: &mut Browser, access: &SongAccess<'_>, direction: i32) -> Result<()>;
@@ -236,7 +220,6 @@ mod native {
             descending: bool,
         ) -> Result<()>;
         fn update(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
-        #[cfg(feature = "native-tests")]
         #[cxx_name = "preview"]
         fn preview_copy(
             self: &mut Browser,
@@ -252,6 +235,8 @@ mod native {
 
 pub mod ffi {
     pub use super::{native::*, presentation::*};
+    #[cfg(not(feature = "native-tests"))]
+    pub use crate::library::{Live, Song};
     pub(crate) use crate::menu::ffi::PanelHost;
     pub use crate::{
         display::ffi::Matrix,
@@ -339,7 +324,7 @@ impl ffi::SongAccess<'_> {
 // Stop the scanner before saving the scorebook. Release image tickets
 // before joining the display worker, with the GL context still alive.
 pub(crate) struct Library {
-    pub loader: Box<Loader>,
+    pub loader: Loader,
     pub catalog: Arc<std::sync::Mutex<Catalog>>,
     pub backgrounds: Box<crate::assets::Backgrounds>,
     _artwork: Box<crate::textures::DisplayLoader>,
@@ -361,7 +346,7 @@ pub(crate) fn open_library(
     let artwork = crate::textures::display_loader()?;
     let backgrounds = crate::assets::installation()?.backgrounds()?;
     let history = crate::scores::open_history(text)?;
-    let ffi::Collection { loader, view } = collection(text.settings(), history.index(), directory)?;
+    let Collection { view, loader } = collection(text.settings(), history.index(), directory)?;
     Ok(Box::new(Library {
         loader,
         catalog: Arc::new(std::sync::Mutex::new(Catalog {
@@ -375,16 +360,30 @@ pub(crate) fn open_library(
     }))
 }
 
+#[cfg(feature = "native-tests")]
+fn check_collection(
+    settings: &ffi::Registry,
+    index: &ffi::SongIndex,
+    directory: &[u8],
+) -> Result<(), Box<dyn std::error::Error>> {
+    collection(settings, index, directory).map(drop)
+}
+
+struct Collection {
+    view: Box<Browser>,
+    loader: Loader,
+}
+
 fn collection(
     settings: &ffi::Registry,
     index: &ffi::SongIndex,
     directory: &[u8],
-) -> Result<ffi::Collection, Box<dyn std::error::Error>> {
+) -> Result<Collection, Box<dyn std::error::Error>> {
     let order = settings.read("songs/sort-order", crate::settings::ffi::Item::count)?;
     let view = new_browser(order);
     let loader = crate::library::loader(index, directory);
     loader.reload_configured(settings)?;
-    Ok(ffi::Collection { view, loader })
+    Ok(Collection { view, loader })
 }
 
 pub fn new_browser(order: u16) -> Box<Browser> {

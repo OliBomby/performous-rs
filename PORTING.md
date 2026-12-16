@@ -6065,3 +6065,13 @@ buffer. The reader formats open and playback failures directly in
 Rust. This removes the callback into Rust through a throwing C++
 adapter. Nine error scenarios checked the code, operation and path,
 including missing files, seek failure and conversion failures.
+
+Song library ownership
+----------------------
+
+The Rust library now owns the scanner and progress handle inline.
+Collection creation, browser selection, live songs and snapshots no
+longer need a desktop C++ interface. The native collection fixture only
+checks startup and drops the Rust collection. Seven catalog cases and
+three Rust tests covered validation, cancellation, snapshot lifetimes,
+replacement, ranking and scan order.

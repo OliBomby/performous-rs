@@ -80,6 +80,7 @@ pub struct Live {
     pub song: Song,
 }
 
+#[cfg(feature = "native-tests")]
 impl Live {
     pub(super) fn song(&self) -> &Song {
         &self.song

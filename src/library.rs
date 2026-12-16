@@ -205,34 +205,28 @@ pub mod ffi {
         warn: bool,
     }
 
+    #[cfg(feature = "native-tests")]
     impl Box<Song> {}
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
-
-        type ChartCache;
         #[derive(ExternType)]
         type Song;
         #[derive(ExternType)]
         type Live;
         fn song(self: &Live) -> &Song;
         fn is_null(self: &Song) -> bool;
-        #[cfg(feature = "native-tests")]
         fn same(self: &Song, other: &Song) -> bool;
-        #[cfg(feature = "native-tests")]
         fn share_chart(chart: Chart) -> Box<Song>;
-        #[cfg(feature = "native-tests")]
         fn draft(self: &mut Song) -> &mut Chart;
-        #[cfg(feature = "native-tests")]
         fn is_broken(self: &Song) -> bool;
-        #[cfg(feature = "native-tests")]
         fn title(self: &Song) -> String;
-        #[cfg(feature = "native-tests")]
         type WeakSong;
-        #[cfg(feature = "native-tests")]
         fn weak(self: &Song) -> Box<WeakSong>;
-        #[cfg(feature = "native-tests")]
         fn expired(self: &WeakSong) -> bool;
-        #[cfg(feature = "native-tests")]
         fn matches(self: &WeakSong, song: &Song) -> bool;
+    }
+    extern "Rust" {
+        type ChartCache;
         type Part;
         fn is_broken(self: &Chart) -> bool;
         fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
@@ -268,23 +262,22 @@ pub mod ffi {
         fn drop_notes(self: &mut Chart);
         #[derive(ExternType)]
         type Progress;
-        fn progress() -> Box<Progress>;
-        fn done(self: &Progress) -> bool;
-
         #[derive(ExternType)]
         type Store;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
+        fn progress() -> Box<Progress>;
+        fn done(self: &Progress) -> bool;
         fn songs(self: &Progress) -> &Store;
         fn store() -> Box<Store>;
         fn clear(self: &Store);
-        #[cfg(feature = "native-tests")]
         #[cxx_name = "publish"]
         fn publish_copy(self: &Store, song: &Song);
         fn count(self: &Store) -> usize;
         fn changed(self: &Store) -> bool;
-        #[cfg(feature = "native-tests")]
         #[rust_name = "copy_snapshot"]
         fn snapshot(self: &Store) -> Vec<Live>;
-        #[cfg(feature = "native-tests")]
         #[rust_name = "copy_changes"]
         fn read_changes(self: &Store) -> Vec<Live>;
     }

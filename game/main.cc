@@ -3,7 +3,6 @@
 #include "audio.hh"
 #include "configuration.hh"
 #include "config.hh"
-#include "performous-core/src/scores.rs.h"
 #include "i18n.hh"
 #include "platform.hh"
 #include "graphic/window.hh"

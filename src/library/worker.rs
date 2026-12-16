@@ -1,26 +1,26 @@
 //! The song scanner owns its inputs and its native locale adapter. Only the
 //! song handles and the persistent ID index are shared with the UI.
 
-use super::{Progress, Reload, progress};
-use crate::{catalog::SongIndex, settings::ffi::Field};
+use super::{Progress, Reload};
+use crate::catalog::SongIndex;
 use std::io;
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
 
 pub struct Loader {
-    progress: Box<Progress>,
+    progress: Progress,
     songs: SongIndex,
     export: Vec<u8>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
-pub(crate) fn loader(songs: &SongIndex, export: &[u8]) -> Box<Loader> {
-    Box::new(Loader {
-        progress: progress(),
+pub(crate) fn loader(songs: &SongIndex, export: &[u8]) -> Loader {
+    Loader {
+        progress: Progress::default(),
         songs: songs.clone(),
         export: export.to_vec(),
         worker: Mutex::default(),
-    })
+    }
 }
 
 impl Loader {
@@ -50,10 +50,6 @@ impl Loader {
         let user = user.get();
         user.check_list()?;
         Ok(self.progress.begin(&system.value.text, &user.value.text))
-    }
-
-    pub fn reload(&self, system: &[Field], user: &[Field]) -> io::Result<()> {
-        self.launch(self.progress.begin(system, user), super::loader::run_scan)
     }
 
     fn launch(
@@ -98,6 +94,7 @@ impl Drop for Loader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::ffi::Field;
     use std::sync::mpsc::channel;
 
     #[test]
