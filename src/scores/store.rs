@@ -97,7 +97,7 @@ impl crate::profiles::ffi::SongScores<'_> {
         self.store.index().link(song.clone(), self.text)?;
         self.store
             .book
-            .qualifies(&self.store.board, song, self.text, self.settings)
+            .qualifies(&self.store.board, song, self.text, self.text.settings())
     }
 
     pub fn qualifies(&self) -> Result<bool, String> {
@@ -105,7 +105,7 @@ impl crate::profiles::ffi::SongScores<'_> {
             &self.store.board,
             self.playing.score_song(),
             self.text,
-            self.settings,
+            self.text.settings(),
         )
     }
 
@@ -115,7 +115,7 @@ impl crate::profiles::ffi::SongScores<'_> {
             entry,
             self.playing.score_song(),
             self.text,
-            self.settings,
+            self.text.settings(),
         )
     }
 }

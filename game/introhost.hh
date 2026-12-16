@@ -15,7 +15,8 @@ namespace assets { struct Backgrounds; }
 namespace playlist { struct Queue; struct NowPlaying; }
 namespace devices { struct Session; }
 namespace desktop { struct Banners; struct Desktop; }
-namespace profiles { struct EntryFrame; struct SongScores; }
+namespace charts { struct VocalParts; }
+namespace profiles { struct SongScores; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
 
 namespace menus {
@@ -39,7 +40,7 @@ namespace menus {
 		virtual desktop::Desktop const& views() const noexcept = 0;
 		virtual void render_loading() = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
-		virtual profiles::EntryFrame entry_frame() = 0;
+		virtual charts::VocalParts& entry_parts() = 0;
 		virtual profiles::SongScores song_scores() noexcept = 0;
 		virtual PracticeAccess practice_access() noexcept = 0;
 		virtual browser::Loader const& loader() const noexcept = 0;

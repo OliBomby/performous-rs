@@ -3903,3 +3903,10 @@ occurrence still has its own zoom, position and highlight. Four lyric
 checks passed including an interrupted upload and a repeated final part.
 A five-part phrase with accented and repeated text matched all 96,000 RGB
 channels in the stationary lyric strip on Linux.
+
+Player entry now asks for mutable vocal parts only during the initial
+staff setup. Rust reads the retained graded chart for subsequent input
+and drawing, including after the next playlist selection. The panel
+supplies the translator, and score operations read the registry from
+the chart locale. Two score-history checks and two player and stage tests
+cover submission, next-song selection, and the missing graded chart.

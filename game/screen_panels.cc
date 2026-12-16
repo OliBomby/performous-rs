@@ -108,7 +108,7 @@ class ScreenPanels final: public menus::PanelHost {
 		return {*this, renderer, portaudio::apis(), configLabels()};
 	}
 	menus::PanelFrame panel_frame() noexcept override {
-		return {*this, renderer, game.getWindow(), songs.backgrounds()};
+		return {*this, renderer, game.getWindow(), songs.backgrounds(), configLabels()};
 	}
 
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
@@ -143,13 +143,13 @@ class ScreenPanels final: public menus::PanelHost {
 	void render_loading() override { game.getWindow().render(game, desktop::Layer::Loading); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
-	profiles::EntryFrame entry_frame() override {
+	charts::VocalParts& entry_parts() override {
 		auto const& song = game.playing().score_song();
 		if (!song) throw std::logic_error("Missing song for player selection");
-		return {songs.database(), chartLocale(), configLabels(), song->vocals, game.getAudio()};
+		return song->vocals;
 	}
 	profiles::SongScores song_scores() noexcept override {
-		return {songs.database(), game.playing(), chartLocale(), *config.live};
+		return {songs.database(), game.playing(), chartLocale()};
 	}
 
 public:

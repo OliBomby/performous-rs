@@ -1,7 +1,7 @@
 //! Score entry uses the same cached portrait for its front and reflection.
 use super::{
     Action, NavButton, ScoreEntry,
-    ffi::{EntryFrame, Painter, PanelHost, VocalParts, Window},
+    ffi::{Painter, PanelHost, SongScores, VocalParts, Window},
 };
 use std::pin::Pin;
 
@@ -48,9 +48,9 @@ impl PlayerScreen {
         use crate::settings::ffi::Item;
         let settings = painter.settings();
         let mode = settings.read("game/notegraphscalingmode", Item::count)?;
-        let frame = host.as_mut().entry_frame()?;
-        self.art = Some(player_art(painter, frame.parts, mode.into())?);
-        frame.audio.fade_music(settings)?;
+        let parts = host.as_mut().entry_parts()?;
+        self.art = Some(player_art(painter, parts, mode.into())?);
+        host.audio().fade_music(settings)?;
         self.entry.localize(super::ffi::Labels {
             empty: painter.translate("No Players found!")?,
             hint: painter.translate("Enter a name to create a new player.")?,
@@ -62,8 +62,9 @@ impl PlayerScreen {
             query: painter.translate("Search Text:")?,
         });
         let timeout = settings.read("game/highscore_timeout", Item::count)?;
-        self.entry.start(timeout.into(), frame.store.players());
-        if !host.as_mut().song_scores().qualifies()? {
+        let scores = host.as_mut().song_scores();
+        self.entry.start(timeout.into(), scores.store.players());
+        if !scores.qualifies()? {
             host.views().activate("Playlist")?;
         }
         Ok(())
@@ -78,11 +79,12 @@ impl PlayerScreen {
         &mut self,
         host: Pin<&mut PanelHost>,
         input: &crate::game::ffi::ScreenInput<'_>,
-    ) -> Result<(), cxx::Exception> {
-        let frame = host.entry_frame()?;
+    ) -> DrawResult<()> {
+        let frame = host.song_scores();
+        frame.playing.score_parts()?;
         self.entry.type_name(
             frame.store.players(),
-            frame.locale,
+            frame.text,
             input.text,
             input.backspace,
         );
@@ -94,17 +96,16 @@ impl PlayerScreen {
         mut host: Pin<&mut PanelHost>,
         button: NavButton,
     ) -> DrawResult<()> {
-        let frame = host.as_mut().entry_frame()?;
+        let mut frame = host.as_mut().song_scores();
+        frame.playing.score_parts()?;
         let has_scores = !frame.store.scores().rows().is_empty();
         let action = self
             .entry
-            .control(button, frame.store.players(), frame.locale, has_scores);
+            .control(button, frame.store.players(), frame.text, has_scores);
         match action {
             Action::Songs => host.views().activate("Songs")?,
             Action::Pause => host.audio().toggle_pause(),
-            Action::Create | Action::Save
-                if !host.as_mut().song_scores().submit(&mut self.entry)? =>
-            {
+            Action::Create | Action::Save if !frame.submit(&mut self.entry)? => {
                 host.views().activate("Playlist")?;
             }
             _ => (),
@@ -117,13 +118,15 @@ impl PlayerScreen {
         mut host: Pin<&mut PanelHost>,
         painter: &Painter,
         window: Pin<&mut Window>,
+        labels: &crate::settings::ffi::Labels,
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
         if art.draw(
             painter,
             window,
             &mut self.entry,
-            host.as_mut().entry_frame()?,
+            host.as_mut().song_scores(),
+            labels,
         )? {
             host.views().activate("Playlist")?;
         }
@@ -171,18 +174,16 @@ impl PlayerArt {
         painter: &Painter,
         mut window: Pin<&mut Window>,
         entry: &mut ScoreEntry,
-        frame: EntryFrame<'_>,
+        frame: SongScores<'_>,
+        labels: &crate::settings::ffi::Labels,
     ) -> DrawResult<bool> {
+        let parts = frame.playing.score_parts()?;
         let theme = &mut self.theme;
         painter.image_at(window.as_mut(), &theme.bg, &painter.area(&theme.bg))?;
         let view = entry.view(
             frame.store.history().profiles(),
             frame.store.scores().rows().first(),
-            |score| {
-                frame
-                    .translator
-                    .count_message("You reached {0} points!", score as usize)
-            },
+            |score| labels.count_message("You reached {0} points!", score as usize),
         )?;
         for avatar in &view.avatars.items[..view.avatars.count] {
             let path = frame.store.players().picture(avatar.index);
@@ -215,7 +216,7 @@ impl PlayerArt {
             return Ok(true);
         }
         self.score
-            .draw(painter, window, frame.store.singers(), frame.parts)?;
+            .draw(painter, window, frame.store.singers(), parts)?;
         Ok(false)
     }
 }

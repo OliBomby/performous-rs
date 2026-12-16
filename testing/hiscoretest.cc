@@ -55,7 +55,7 @@ TEST_F(ScoreHistory, BrowserPanelKeepsTrackHeadingsTiesAndTimeColumns) {
 		song->collate(assets::bytes("Band"), assets::bytes("Title"), {});
 		auto playing = playlist::now_playing();
 		playing->select_song(song);
-		profiles::SongScores scores{*database, *playing, chartLocale(), *config.live};
+		profiles::SongScores scores{*database, *playing, chartLocale()};
 		EXPECT_FALSE(scores.post_scores());
 		EXPECT_EQ(database->history().live_panel(song, chartLocale(), 0, "%%  Date"),
 			"Bass:\n      2500\tRiver\n\nVocals:\n      5000\tRiver \t%\t\tDate\n"
@@ -115,7 +115,7 @@ TEST_F(ScoreHistory, NewDatabasePersistsLiveCatalogAndBrokenState) {
 		song->collate(assets::bytes("Band"), assets::bytes("Title"), {});
 		auto playing = playlist::now_playing();
 		playing->select_song(song);
-		profiles::SongScores scores{*database, *playing, chartLocale(), *config.live};
+		profiles::SongScores scores{*database, *playing, chartLocale()};
 		EXPECT_FALSE(scores.post_scores());
 		scores.mark_broken(true);
 	}

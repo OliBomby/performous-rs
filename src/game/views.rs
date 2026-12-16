@@ -34,10 +34,7 @@ impl Request<'_> {
             }
             Self::Leave => screen.leave(host),
             Self::Prepare => screen.prepare(host.audio(), host.painter()),
-            Self::Draw => {
-                let frame = host.panel_frame();
-                screen.draw(frame.host, frame.painter, frame.window, frame.backgrounds)
-            }
+            Self::Draw => screen.draw(host.panel_frame()),
             Self::Input(event) => screen.key(host, event),
             Self::Navigate(event) => screen.navigate(host, event),
         }

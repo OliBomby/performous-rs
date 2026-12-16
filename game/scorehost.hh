@@ -7,5 +7,4 @@ namespace vocals { struct Singers; }
 namespace profiles {
 	struct SongScores;
 	struct Profiles;
-	struct EntryFrame;
 }

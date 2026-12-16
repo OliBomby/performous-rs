@@ -35,6 +35,13 @@ impl NowPlaying {
         &self.stage
     }
 
+    pub(crate) fn score_parts(&self) -> Result<&crate::charts::ffi::VocalParts, &'static str> {
+        self.score_song()
+            .as_ref()
+            .map(|song| &song.vocals)
+            .ok_or("Missing song for player selection")
+    }
+
     pub fn score_song(&self) -> &SharedPtr<Chart> {
         &self.scores
     }

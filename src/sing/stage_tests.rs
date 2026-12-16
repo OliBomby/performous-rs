@@ -371,6 +371,7 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     stage_action(&mut stage, host.pin(), state, &start(), 5)?;
     host.check(&[]);
     assert!(host.current.score_song().is_null());
+    assert!(host.current.score_parts().is_err());
     stage_action(&mut stage, host.pin(), state, &start(), 5)?;
     assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
     host.check(&["scores", "Playlist", "player song", "Players"]);
@@ -386,6 +387,7 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     stage_action(&mut stage, host.pin(), state, &start(), 5)?;
     host.check(&["scores", "Playlist"]);
     assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
+    assert!(std::ptr::eq(host.current.score_parts()?, &graded.vocals));
     Ok(())
 }
 

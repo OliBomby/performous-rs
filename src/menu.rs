@@ -70,6 +70,7 @@ pub mod ffi {
         painter: &'a Painter,
         window: Pin<&'a mut Window>,
         backgrounds: &'a mut Backgrounds,
+        labels: &'a Labels,
     }
     impl UniquePtr<PanelHost> {}
 

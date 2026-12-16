@@ -1,7 +1,7 @@
 //! Each panel keeps its state between visits. Reloading graphics must
 //! preserve practice playback, the current intro menu and its notice timer.
 use super::{
-    ffi::{Discovery, Labels, Navigation, Painter, PanelHost, ScreenInput, Window},
+    ffi::{Discovery, Labels, Navigation, Painter, PanelFrame, PanelHost, ScreenInput},
     folders::{FolderPicker, folder_picker},
     paths_key,
 };
@@ -175,17 +175,18 @@ impl PanelScreen {
         Ok(())
     }
 
-    pub fn draw(
-        &mut self,
-        host: Pin<&mut PanelHost>,
-        painter: &Painter,
-        mut window: Pin<&mut Window>,
-        backgrounds: &mut crate::assets::Backgrounds,
-    ) -> AssetResult<()> {
+    pub fn draw(&mut self, frame: PanelFrame<'_>) -> AssetResult<()> {
+        let PanelFrame {
+            host,
+            painter,
+            mut window,
+            backgrounds,
+            labels,
+        } = frame;
         match self {
             Self::Intro(intro) => {
                 let ticks = host.ticks();
-                intro.paint(painter, window.as_mut(), host.labels(), ticks)?;
+                intro.paint(painter, window.as_mut(), labels, ticks)?;
                 #[cfg(feature = "webserver")]
                 if intro.notice(intro.notice_access) {
                     intro.draw_notice(painter, window, &host.status_text()?)?;
@@ -195,7 +196,7 @@ impl PanelScreen {
             Self::Practice(panel) => panel.draw(host.audio().inputs(), window, painter),
             Self::Playlist { list, art } => list.draw(host, art, painter, window, backgrounds),
             Self::Songs(picker) => picker.draw(host, painter, window),
-            Self::Players(players) => players.draw(host, painter, window),
+            Self::Players(players) => players.draw(host, painter, window, labels),
             Self::Audio(screen) => screen.paint(painter, window),
             Self::Folders(picker) => picker.paint(painter, window),
         }

@@ -22,9 +22,6 @@ pub mod ffi {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[namespace = "settings"]
-        #[cxx_name = "Labels"]
-        type Translator = crate::settings::ffi::Labels;
     }
     struct Lookup {
         found: bool,
@@ -38,9 +35,6 @@ pub mod ffi {
     }
 
     extern "C++" {
-        include!("performous-core/src/devices.rs.h");
-        #[namespace = "devices"]
-        type Session = crate::devices::Session;
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
@@ -88,13 +82,13 @@ pub mod ffi {
         type_hint: String,
         query: String,
     }
-    // SAFETY: the screen borrows its profile book and texture cache
-    // synchronously. End the players borrow before submitting a score.
+    // SAFETY: only the initial staff setup clears the retained chart's
+    // stars. Release that exclusive borrow before accessing the score book.
     unsafe extern "C++" {
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
-        fn entry_frame(self: Pin<&mut PanelHost>) -> Result<EntryFrame<'_>>;
+        fn entry_parts(self: Pin<&mut PanelHost>) -> Result<&mut VocalParts>;
         fn song_scores(self: Pin<&mut PanelHost>) -> SongScores<'_>;
     }
 
@@ -104,15 +98,6 @@ pub mod ffi {
         store: &'a mut Store,
         playing: &'a NowPlaying,
         text: &'a Text,
-        settings: &'a Registry,
-    }
-
-    struct EntryFrame<'a> {
-        store: &'a mut Store,
-        locale: &'a Text,
-        translator: &'a Translator,
-        parts: &'a mut VocalParts,
-        audio: &'a Session,
     }
 
     extern "Rust" {
