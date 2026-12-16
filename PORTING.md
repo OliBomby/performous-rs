@@ -4782,3 +4782,14 @@ stale records reached the main loop at a high-water mark of 215,928 KiB,
 down from 260,712 KiB. Rewritten files matched. A second check refreshed
 two matching cache rows with obsolete keys, compared the exported song
 list and started the selected song while the search filter was active.
+
+### Installed settings lookup
+
+The registry publishes the installed name table once at setup. Normal reads
+borrow bindings directly. Late names still get persistent defaults on first
+access and appear in sorted restart snapshots. Group reads skip missing
+names without adding them. The late-name lock is released before reading
+individual values.
+
+Seven registry tests and five desktop launch, device and sort cases passed.
+The five-value snapshot check with 115 keys stayed near 60 ns per call.

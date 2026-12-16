@@ -5,6 +5,7 @@ use crate::logging::{
     ffi::{Level, System},
     record,
 };
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 use std::pin::Pin;
@@ -29,7 +30,10 @@ impl Binding {
 
 #[derive(Default)]
 pub struct Registry {
-    items: RwLock<BTreeMap<String, Binding>>,
+    // Schema names are fixed once startup hands out the registry. Only
+    // names first encountered at runtime ever need a table write lock.
+    items: BTreeMap<String, Binding>,
+    late: RwLock<BTreeMap<String, Binding>>,
     menus: Vec<Menu>,
 }
 
@@ -57,10 +61,11 @@ impl Registry {
         assets.configure(self)?;
         theme.count()?;
         theme.theme_choices(assets.themes()?)?;
-        self.items
+        self.late
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(THEME.into(), Binding::new(theme));
+            .remove(THEME);
+        self.items.insert(THEME.into(), Binding::new(theme));
         Ok(())
     }
 
@@ -68,36 +73,47 @@ impl Registry {
     // handle until teardown, including default entries for unknown keys.
     fn install(&mut self, data: DocumentData) {
         self.menus = data.menus;
-        let items = self.items.get_mut().unwrap_or_else(|e| e.into_inner());
+        self.items
+            .append(self.late.get_mut().unwrap_or_else(|e| e.into_inner()));
         for entry in data.items {
-            items.insert(entry.name.clone(), Binding::new(item(entry)));
+            self.items
+                .insert(entry.name.clone(), Binding::new(item(entry)));
         }
     }
 
-    /// Scalar reads on the frame path need no shared pointer clone.
-    /// The callback must only inspect the item while the table is locked.
+    // A late setting needs its own handle so the name table can be released
+    // before acquiring a value lock or invoking any reader.
+    fn lookup(&self, name: &str) -> Option<Cow<'_, Binding>> {
+        if let Some(binding) = self.items.get(name) {
+            return Some(Cow::Borrowed(binding));
+        }
+        self.late
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .cloned()
+            .map(Cow::Owned)
+    }
+
     pub(crate) fn read<T>(
         &self,
         key: &str,
         access: fn(&Item) -> Result<T, String>,
     ) -> Result<T, String> {
-        let items = self.items.read().unwrap_or_else(|e| e.into_inner());
-        if let Some(item) = items.get(key) {
-            return access(&item.get());
-        }
-        drop(items);
-        access(&self.setting(key).get())
+        access(&self.binding(key).get())
     }
 
-    /// Resolve related controls under one table lock. Each read guard
-    /// expires before the caller can edit a setting or start a new frame.
+    /// Group reads never insert defaults. Release all value guards before
+    /// the caller edits any setting or starts another frame.
     pub(crate) fn read_group<const N: usize, T>(
         &self,
         names: [&str; N],
         inspect: impl FnOnce([&Item; N]) -> Result<T, String>,
     ) -> Result<T, String> {
-        let items = self.items.read().unwrap_or_else(|e| e.into_inner());
-        let values = names.map(|key| items.get(key).map(Binding::get));
+        let bindings = names.map(|key| self.lookup(key));
+        let values = bindings
+            .each_ref()
+            .map(|binding| binding.as_deref().map(Binding::get));
         let fallback = std::cell::OnceCell::new();
         inspect(std::array::from_fn(|i| {
             values[i]
@@ -163,26 +179,27 @@ impl Registry {
     }
 
     pub(crate) fn setting(&self, name: &str) -> Binding {
-        if let Some(value) = self
-            .items
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(name)
-        {
-            return value.clone();
-        }
-        let mut items = self.items.write().unwrap_or_else(|e| e.into_inner());
-        items.entry(name.to_owned()).or_default().clone()
+        self.binding(name).into_owned()
+    }
+
+    fn binding(&self, name: &str) -> Cow<'_, Binding> {
+        self.lookup(name).unwrap_or_else(|| {
+            let mut items = self.late.write().unwrap_or_else(|e| e.into_inner());
+            Cow::Owned(items.entry(name.to_owned()).or_default().clone())
+        })
     }
 
     /// Initialize standalone native fixtures before handing out bindings.
     pub fn setup_item(&mut self, name: String) -> &mut Item {
-        let binding = self
-            .items
+        let existing = self
+            .late
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
+            .remove(&name);
+        let binding = self
+            .items
             .entry(name)
-            .or_default();
+            .or_insert_with(|| existing.unwrap_or_default());
         Arc::get_mut(&mut binding.0)
             .expect("setting already bound")
             .get_mut()
@@ -190,7 +207,7 @@ impl Registry {
     }
 
     pub fn snapshot(&self, name: &str) -> Item {
-        self.setting(name).get().clone()
+        self.binding(name).get().clone()
     }
 
     // Resume after the last key just as a map iterator would. Releasing
@@ -198,9 +215,15 @@ impl Registry {
     fn names(&self) -> impl Iterator<Item = String> + '_ {
         let mut previous: Option<String> = None;
         std::iter::from_fn(move || {
-            let items = self.items.read().unwrap_or_else(|e| e.into_inner());
+            let late = self.late.read().unwrap_or_else(|e| e.into_inner());
             let start = previous.as_deref().map_or(Unbounded, Excluded);
-            let (key, _) = items.range::<str, _>((start, Unbounded)).next()?;
+            let fixed = self.items.range::<str, _>((start, Unbounded)).next();
+            let dynamic = late.range::<str, _>((start, Unbounded)).next();
+            let key = match (fixed, dynamic) {
+                (Some((a, _)), Some((b, _))) => a.min(b),
+                (Some((a, _)), None) | (None, Some((a, _))) => a,
+                (None, None) => return None,
+            };
             previous = Some(key.clone());
             previous.clone()
         })
@@ -373,10 +396,36 @@ mod tests {
     }
 
     #[test]
+    fn frame_reads_mix_schema_and_late_keys_without_creating_defaults() {
+        let mut config = Registry::default();
+        *config.setup_item("graphic/fps".into()) = crate::settings::blank_item("bool");
+        let dynamic = config.setting("graphic/late");
+        *dynamic.edit() = crate::settings::blank_item("bool");
+        dynamic.edit().set_flag(true).unwrap();
+        let flags = config
+            .read_group(
+                ["graphic/fps", "graphic/late", "missing"],
+                |[fps, late, absent]| {
+                    assert!(absent.flag().is_err());
+                    Ok((fps.flag()?, late.flag()?))
+                },
+            )
+            .unwrap();
+        assert_eq!(flags, (false, true));
+        assert_eq!(
+            config.names().collect::<Vec<_>>(),
+            ["graphic/fps", "graphic/late"]
+        );
+        drop(dynamic);
+        assert!(config.setup_item("graphic/late".into()).flag().unwrap());
+        assert_eq!(config.names().count(), 2);
+    }
+
+    #[test]
     fn save_visits_new_later_bindings_after_restart() {
-        let config = Registry::default();
-        config.setting("audio/backend");
-        config.setting("game/language");
+        let mut config = Registry::default();
+        config.setup_item("audio/backend".into());
+        config.setup_item("game/language".into());
         let mut order = config.names();
         assert_eq!(order.next().as_deref(), Some("audio/backend"));
         config.setting("audio/devices");
