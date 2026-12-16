@@ -4208,3 +4208,15 @@ The ICU adapter returns the paragraph direction or the native error code
 and name. Rust applies the original mixed-direction rule, logs the raw
 text on failure and falls back to left-to-right. The live ICU test for
 Latin, Hebrew and mixed text and a Rust error-path test passed.
+
+### Paired drawing transforms
+
+Rust changes both model and tint before uploading the shared matrix
+block for a cover, its reflection, or a fret model. A change to both
+now takes two uploads including restoration, previously four. The
+color-only and unchanged cases still avoid full uploads. Three focused
+tests passed, including bitwise comparison of all four matrices during
+nested cover and mirror draws and after both pops. Linux captures of the
+ten-song browser matched outside the selected cover and its reflection.
+That cover pulses with the preview clock. Its channel values differed by
+up to two between these two live runs.

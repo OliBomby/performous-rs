@@ -217,17 +217,12 @@ impl Pass<'_> {
         scale: f32,
         color: Tint,
     ) -> Result<(), cxx::Exception> {
-        self.painter.transformed(
+        let transform = display::positioned(x, y, 0., scale);
+        self.painter.tinted_model(
             self.window.as_mut(),
-            Layer::Color,
+            &transform,
             &color.tint_matrix(),
-            |window| {
-                let transform = display::positioned(x, y, 0., scale);
-                self.painter
-                    .transformed(window, Layer::Model, &transform, |window| {
-                        self.gpu.object(window, vertices)
-                    })
-            },
+            |window| self.gpu.object(window, vertices),
         )
     }
 }

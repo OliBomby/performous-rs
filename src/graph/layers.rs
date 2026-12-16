@@ -1,21 +1,63 @@
 //! Keep nested color and model transforms balanced across drawing errors.
 use super::ffi::{Painter, Texture, Window};
-use crate::display::ffi::{Layer, Matrix};
+use crate::display::ffi::{Layer, Matrix, Transforms};
 use crate::textures::ffi::{Layout, Uv};
 use std::pin::Pin;
 
-struct Scope<'a> {
-    painter: &'a Painter,
-    window: Pin<&'a mut Window>,
-    layer: Layer,
+// A model and its tint share the same uniform block. No draw can observe
+// an intermediate value between pushes or during restoration.
+#[derive(Debug, Default, PartialEq, Eq)]
+enum Upload {
+    #[default]
+    None,
+    Color,
+    All,
 }
 
-impl Drop for Scope<'_> {
-    fn drop(&mut self) {
-        if self.painter.layers(self.window.as_mut()).pop(self.layer) {
-            self.painter
-                .sync_layers(self.window.as_mut(), self.layer == Layer::Color);
+impl Upload {
+    fn include(&mut self, layer: Layer, changed: bool) {
+        if changed && *self != Self::All {
+            *self = if layer == Layer::Color {
+                Self::Color
+            } else {
+                Self::All
+            };
         }
+    }
+
+    fn send(self, painter: &Painter, window: Pin<&mut Window>) {
+        if self != Self::None {
+            painter.sync_layers(window, self == Self::Color);
+        }
+    }
+}
+
+fn push<const N: usize>(stack: &mut Transforms, layers: [(Layer, &Matrix); N]) -> Upload {
+    let mut upload = Upload::None;
+    for (layer, matrix) in layers {
+        upload.include(layer, stack.push(layer, matrix));
+    }
+    upload
+}
+
+fn pop<const N: usize>(stack: &mut Transforms, layers: [Layer; N]) -> Upload {
+    let mut upload = Upload::None;
+    for layer in layers.into_iter().rev() {
+        upload.include(layer, stack.pop(layer));
+    }
+    upload
+}
+
+struct Scope<'a, const N: usize> {
+    painter: &'a Painter,
+    window: Pin<&'a mut Window>,
+    layers: [Layer; N],
+}
+
+impl<const N: usize> Drop for Scope<'_, N> {
+    fn drop(&mut self) {
+        let stack = self.painter.layers(self.window.as_mut());
+        pop(stack, self.layers).send(self.painter, self.window.as_mut());
     }
 }
 
@@ -56,18 +98,35 @@ impl Painter {
 
     pub(crate) fn transformed<R>(
         &self,
-        mut window: Pin<&mut Window>,
+        window: Pin<&mut Window>,
         layer: Layer,
         matrix: &Matrix,
         draw: impl FnOnce(Pin<&mut Window>) -> R,
     ) -> R {
-        if self.layers(window.as_mut()).push(layer, matrix) {
-            self.sync_layers(window.as_mut(), layer == Layer::Color);
-        }
+        self.with_layers(window, [(layer, matrix)], draw)
+    }
+
+    pub(crate) fn tinted_model<R>(
+        &self,
+        window: Pin<&mut Window>,
+        model: &Matrix,
+        tint: &Matrix,
+        draw: impl FnOnce(Pin<&mut Window>) -> R,
+    ) -> R {
+        self.with_layers(window, [(Layer::Model, model), (Layer::Color, tint)], draw)
+    }
+
+    fn with_layers<const N: usize, R>(
+        &self,
+        mut window: Pin<&mut Window>,
+        layers: [(Layer, &Matrix); N],
+        draw: impl FnOnce(Pin<&mut Window>) -> R,
+    ) -> R {
+        push(self.layers(window.as_mut()), layers).send(self, window.as_mut());
         let mut scope = Scope {
             painter: self,
             window,
-            layer,
+            layers: layers.map(|(layer, _)| layer),
         };
         draw(scope.window.as_mut())
     }
@@ -97,5 +156,61 @@ impl Painter {
         let a = color.a;
         let tint = crate::display::diagonal(a * color.r, a * color.g, a * color.b, a);
         self.transformed(window, Layer::Color, &tint, draw)
+    }
+}
+
+#[test]
+fn cover_and_mirror_upload_once_each_and_restore_the_parent_model() {
+    use crate::display::{diagonal, scale, transforms, translation};
+    let mut combined = transforms();
+    let mut separate = transforms();
+    let placement = translation(0.25, 0.125, -0.5);
+    let tint = diagonal(0.7, 0.7, 0.7, 1.);
+    let mirror = scale(1., -1., 1.);
+    let alpha = diagonal(0.4, 0.4, 0.4, 0.4);
+    let same = |a: &Transforms, b: &Transforms| {
+        let a = &a.current;
+        let b = &b.current;
+        for (x, y) in [
+            (&a.model_view, &b.model_view),
+            (&a.normal, &b.normal),
+            (&a.color, &b.color),
+            (&a.projection, &b.projection),
+        ] {
+            assert_eq!(x.values.map(f32::to_bits), y.values.map(f32::to_bits));
+        }
+    };
+    for (model, color) in [(&placement, &tint), (&mirror, &alpha)] {
+        separate.push(Layer::Model, model);
+        separate.push(Layer::Color, color);
+        assert_eq!(
+            push(
+                &mut combined,
+                [(Layer::Model, model), (Layer::Color, color)]
+            ),
+            Upload::All
+        );
+        same(&combined, &separate);
+    }
+    for _ in 0..2 {
+        separate.pop(Layer::Color);
+        separate.pop(Layer::Model);
+        assert_eq!(
+            pop(&mut combined, [Layer::Model, Layer::Color]),
+            Upload::All
+        );
+        same(&combined, &separate);
+    }
+    let identity = combined.current.color;
+    for (color, expected) in [(&tint, Upload::Color), (&identity, Upload::None)] {
+        assert_eq!(
+            push(
+                &mut combined,
+                [(Layer::Model, &identity), (Layer::Color, color)]
+            ),
+            expected
+        );
+        assert_eq!(pop(&mut combined, [Layer::Model, Layer::Color]), expected);
+        same(&combined, &separate);
     }
 }

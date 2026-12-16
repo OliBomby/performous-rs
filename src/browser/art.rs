@@ -181,14 +181,13 @@ impl CoverCache {
     ) -> Result<()> {
         let image = self.image(painter, song)?;
         let tint = display::diagonal(brightness, brightness, brightness, 1.);
-        painter.transformed(window, Layer::Model, matrix, |window| {
-            painter.transformed(window, Layer::Color, &tint, |mut window| {
-                let area = carousel_area(painter.area(image));
-                painter.place_image(window.as_mut(), image, &area)?;
-                let mirror = display::scale(1., -1., 1.);
-                painter.transformed(window, Layer::Model, &mirror, |window| {
-                    painter.alpha(window, 0.4, |window| painter.image_at(window, image, &area))
-                })
+        painter.tinted_model(window, matrix, &tint, |mut window| {
+            let area = carousel_area(painter.area(image));
+            painter.place_image(window.as_mut(), image, &area)?;
+            let mirror = display::scale(1., -1., 1.);
+            let fade = display::diagonal(0.4, 0.4, 0.4, 0.4);
+            painter.tinted_model(window, &mirror, &fade, |window| {
+                painter.image_at(window, image, &area)
             })
         })?;
         Ok(())
