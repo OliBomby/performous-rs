@@ -1,4 +1,5 @@
 //! Discovery and header caching for the song library.
+use crate::guitar::ffi::Part;
 mod cache;
 mod file_clock;
 pub(crate) use file_clock::sort_time;
@@ -43,9 +44,6 @@ pub mod ffi {
         type VocalParts = crate::charts::ffi::VocalParts;
         #[namespace = "charts"]
         type DanceTracks = crate::charts::ffi::DanceTracks;
-        include!("performous-core/src/guitar.rs.h");
-        #[namespace = "instrument"]
-        type Band = crate::guitar::ffi::Band;
     }
     // SAFETY: chartLocale returns the process-wide stateless adapter.
     // The scanner owns the ICU clone until all export keys are complete.
@@ -104,6 +102,12 @@ pub mod ffi {
         Header = 1,
         Full = 2,
     }
+    // The chart owns one vector. Frets and note spans stay opaque to C++.
+    #[derive(Clone, Default)]
+    struct Band {
+        parts: Vec<Part>,
+    }
+
     struct Chart {
         folder: Vec<u8>,
         filename: Vec<u8>,
@@ -210,6 +214,7 @@ pub mod ffi {
 
     extern "Rust" {
         type ChartCache;
+        type Part;
         fn is_broken(self: &Chart) -> bool;
         fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
         fn read_source(

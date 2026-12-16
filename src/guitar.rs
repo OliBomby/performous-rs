@@ -10,37 +10,24 @@ pub use effects::{Effects, bar, fret_color, fret_x, new_effects, tail_strip};
 pub(crate) use neck::shake;
 pub use neck::{Fret, TailRow, fill_strip, fret_alpha, fret_y, head, neck_beats, tail};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "instrument")]
-mod native {
+pub mod ffi {
+    pub use crate::library::ffi::Band;
+
     #[derive(Clone, Copy, Default)]
-    struct Span {
-        begin: f64,
-        end: f64,
+    pub struct Span {
+        pub begin: f64,
+        pub end: f64,
     }
     #[derive(Clone, Default)]
-    struct Band {
-        parts: Vec<Part>,
-    }
-    #[derive(Clone, Default)]
-    struct Part {
-        name: String,
-        frets: Vec<Lane>,
+    pub struct Part {
+        pub name: String,
+        pub frets: Vec<Lane>,
     }
     #[derive(Clone)]
-    struct Lane {
-        pitch: u32,
-        notes: Vec<Span>,
+    pub struct Lane {
+        pub pitch: u32,
+        pub notes: Vec<Span>,
     }
-
-    extern "Rust" {
-        fn has(self: &Band, name: &str) -> bool;
-        fn has_guitars(self: &Band) -> bool;
-    }
-}
-
-pub mod ffi {
-    pub use super::native::{Band, Lane, Part, Span};
 
     #[derive(Clone, Copy, Default)]
     pub struct Settings {

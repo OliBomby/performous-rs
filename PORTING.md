@@ -4664,3 +4664,11 @@ to Rust. Tempo, lyric, track and arrangement records no longer have a
 C++ layout. The six old tests passed before removal. All twelve focused
 Rust cases passed, including the translated fixtures and the browser to
 gameplay reopen test.
+
+### Instrument parts
+
+Removed the guitar CXX bridge. The shared song retains its vector of
+parts, with each part, fret lane and note span opaque to the native host.
+The desktop cache test now checks the guitar, drums and keyboard flags
+regenerated from the restored parts. It passed together with six Rust
+checks covering cached charts, guitar holds, drum fills and chords.

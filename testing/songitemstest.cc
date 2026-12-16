@@ -116,11 +116,11 @@ TEST_F(SongCatalog, CachedHeaderRestoresTracksAndRebuildsCollation) {
 	ASSERT_NE(cymbals, stems.end());
 	EXPECT_EQ(assets::path({cymbals->file.data(), cymbals->file.size()}), fs::path("cymbal.ogg"));
 	EXPECT_TRUE(song.vocals.tracks.size() > 1);
-	EXPECT_TRUE(song.band.has_guitars());
 	EXPECT_TRUE(!song.dance.tracks.empty());
-	EXPECT_TRUE(song.band.has("Drums"));
-	EXPECT_TRUE(song.band.has("Keyboard"));
 	auto copy = song.cache_header();
+	EXPECT_TRUE(copy.guitars);
+	EXPECT_TRUE(copy.drums);
+	EXPECT_TRUE(copy.keyboard);
 	EXPECT_DOUBLE_EQ(copy.bpm, 120.0);
 	EXPECT_EQ(copy.vocals, 2u);
 	EXPECT_EQ(std::string(copy.music[9]), "cymbal.ogg");
