@@ -444,55 +444,86 @@ impl Stream {
     }
 
     pub fn read(&self, output: &mut [f32], position: i64, volume: f32) -> bool {
+        self.read_block::<false>(output, position, volume).is_some()
+    }
+
+    fn mix_effect(&self, output: &mut [f32], position: i64, volume: f32) -> bool {
+        debug_assert!(position >= 0);
+        let mixed = self.read_block::<true>(output, position, volume);
+        // A seek or the last partial block contributed a buffer of zeros.
+        for value in &mut output[mixed.unwrap_or(0)..] {
+            *value += 0.;
+        }
+        mixed.is_some()
+    }
+
+    fn read_block<const EFFECT: bool>(
+        &self,
+        output: &mut [f32],
+        position: i64,
+        volume: f32,
+    ) -> Option<usize> {
         let mut count = output.len();
         if position < 0 {
             let skipped = position.unsigned_abs().min(count as u64) as usize;
             output[..skipped].fill(0.0);
             count -= skipped;
             if count == 0 {
-                return true;
+                return Some(0);
             }
             // The original mixes a block crossing zero at offset zero.
         }
         let pos = position.max(0);
-        let Some(end) = pos.checked_add(count as i64) else {
-            return false;
-        };
+        let end = pos.checked_add(count as i64)?;
         let mut b = self.lock();
         if b.quit
             || b.eof.is_some_and(|p| end >= p)
             || end as f64 / self.samples_per_second >= self.duration()
         {
-            return false;
+            return None;
         }
         let size = b.data.len();
         if size == 0 {
-            return false;
+            return None;
         }
         count = count.min(size);
+        let next = pos + count as i64;
         let output = &mut output[..count];
         if pos < b.read || pos - b.read >= (size - count) as i64 {
-            output.fill(0.0);
+            if EFFECT {
+                count = 0;
+            } else {
+                output.fill(0.0);
+            }
             b.seek = true;
             b.data.fill(0);
         } else {
             let start = (b.read % size as i64) as usize;
             let (before, after) = b.data.split_at(start);
             let gain = volume * self.gain;
+            let mix = |dest: &mut f32, src: &i16| {
+                *dest += if EFFECT {
+                    // Preserve both roundings and the sign of a silent sample
+                    // from the original zeroed intermediate mix.
+                    (0.0 + self.gain * sample(*src)) * volume
+                } else {
+                    gain * sample(*src)
+                };
+            };
             let (first, rest) = output.split_at_mut(count.min(after.len()));
             for (dest, src) in first.iter_mut().zip(after) {
-                *dest += gain * sample(*src);
+                mix(dest, src);
             }
             for (dest, src) in rest.iter_mut().zip(before) {
-                *dest += gain * sample(*src);
+                mix(dest, src);
             }
         }
-        let wake = b.consume_to(pos + count as i64);
+        let wake = b.consume_to(next);
         drop(b);
         if wake {
             self.shared.changed.notify_all();
         }
-        true
+        Some(count)
     }
 
     pub fn preview(&self, output: &mut [f32], volume: f32) {

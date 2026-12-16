@@ -1,6 +1,6 @@
 //! A playing song has one callback-owned mixer and a transport shared
 //! with the renderer and scoring thread. A seek never borrows the mixer.
-use super::{AudioClock, Stream, add, audio_clock, fade};
+use super::{AudioClock, Stream, audio_clock, fade};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 
@@ -155,7 +155,6 @@ impl Mixer {
 #[derive(Default)]
 pub struct Effect {
     position: Option<i64>,
-    samples: Vec<f32>,
 }
 
 pub fn effect() -> Box<Effect> {
@@ -174,11 +173,72 @@ impl Effect {
         if output.is_empty() {
             return;
         }
-        self.samples.clear();
-        self.samples.resize(output.len(), 0.0);
-        if source.read(&mut self.samples, position, 1.0) {
+        if source.mix_effect(output, position, volume as f32 / 100.0) {
             self.position = position.checked_add(output.len() as i64);
         }
-        add(output, &self.samples, volume as f32 / 100.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::playback::stream;
+
+    #[test]
+    fn effects_mix_without_per_hit_storage() {
+        assert_eq!(
+            std::mem::size_of::<Effect>(),
+            std::mem::size_of::<Option<i64>>()
+        );
+    }
+
+    #[test]
+    fn effect_matches_two_pass_sum_across_wrap_retrigger_and_eof() {
+        // The second multiply must round separately from the stream gain.
+        for gain in [0.0, 0.673, 1.0, 1.5848932] {
+            for volume in [0, 19, 53, 100, 147] {
+                let make = || {
+                    let mut source = stream(257, 512);
+                    source.configure(0.55, gain);
+                    let pcm = (0..257)
+                        .map(|i| (i * 11909 + 32768) as i16)
+                        .collect::<Vec<_>>();
+                    source.write(&pcm, 0);
+                    source
+                };
+                let (reference, source) = (make(), make());
+                let mut hit = Effect::default();
+                let mut position = None;
+                for (i, n) in [30, 196, 74, 16, 110, 142, 128, 128, 64, 330, 16]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if i == 0 || i == 3 || i == 9 {
+                        hit.trigger();
+                        position = Some(0);
+                    }
+                    let mut expected = (0..n)
+                        .map(|j| [-0.0, 0., -0.07, 0.241][j % 4])
+                        .collect::<Vec<_>>();
+                    let mut actual = expected.clone();
+                    if let Some(at) = position.take() {
+                        let mut scratch = vec![0.; n];
+                        if reference.read(&mut scratch, at, 1.) {
+                            position = Some(at + n as i64);
+                        }
+                        super::super::add(&mut expected, &scratch, volume as f32 / 100.);
+                    }
+                    hit.render_effect(&source, &mut actual, volume);
+                    assert_eq!(hit.position, position);
+                    assert!(
+                        actual
+                            .iter()
+                            .zip(expected)
+                            .all(|(a, b)| a.to_bits() == b.to_bits()),
+                        "block {i}, gain {gain}, volume {volume}"
+                    );
+                }
+            }
+        }
     }
 }

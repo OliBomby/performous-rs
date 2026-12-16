@@ -4116,3 +4116,13 @@ Both Rust paths matched 246 seeded native orders including the pairing
 boundary and multiple engine cycles. Linux and the Windows MinGW reference
 under Wine agreed on all 1,686,342 indices. Playlist snapshot and background
 handoff tests passed. The Linux release target linked successfully.
+
+### Direct effect mixing
+
+Effect playback now sums decoded samples straight into the output block.
+It preserves the intermediate rounding after the stream gain, signed
+zero, seek behavior and the ring cursor. An effect keeps only its position.
+Nine focused mixer, callback and stream checks passed, including a sample
+bit comparison with the previous two-pass mix. Median Linux release time
+for one active effect at 128, 512 and 2048 samples went from 57, 215 and
+779 ns to 33, 117 and 424 ns over eleven runs of 20,000 blocks each.
