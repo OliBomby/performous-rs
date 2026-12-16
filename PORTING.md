@@ -6178,3 +6178,10 @@ lock before GL calls. The old path timed out with the decoder lock held.
 The new path passed that test, seven other queue and worker tests and
 six native upload checks. The release idle poll in the Rust queue harness
 took about 11 ns compared with 15 ns previously.
+
+Rust controller and MIDI name filters now handle bracketed whitespace,
+word and digit classes, backspace, control characters and hexadecimal
+escapes. Ranges involving high bytes retain the host matcher because
+GNU and libc++ disagree on signed endpoints. Each library agreed with
+the portable matcher in 10,240 byte comparisons. The device name and
+invalid expression checks passed on both libraries.

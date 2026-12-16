@@ -35,6 +35,31 @@ impl Filter {
     }
 }
 
+// These classes operate on device name bytes on both sides of a
+// bracket. Spell out whitespace to include the vertical tab.
+fn escape(c: char, input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<()> {
+    match c {
+        'v' => pattern.push_str(r"\x0b"),
+        's' => pattern.push_str(r"[\x09-\x0d ]"),
+        'S' => pattern.push_str(r"[^\x09-\x0d ]"),
+        'x' => {
+            let hex = input.as_str().get(..2)?;
+            if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
+            pattern.push_str(r"\x");
+            pattern.push_str(hex);
+            *input = input.as_str()[2..].chars();
+        }
+        'd' | 'D' | 'w' | 'W' | 'n' | 'r' | 't' | 'f' => {
+            pattern.push('\\');
+            pattern.push(c);
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
 // Quote punctuation explicitly so a pair of separators such as && or
 // ~~ remains two literal bytes, never a set operation in the Rust regex.
 fn byte_class(input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<()> {
@@ -44,6 +69,7 @@ fn byte_class(input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<(
         pattern.push(input.next()?);
     }
     let mut empty = true;
+    let mut range = false;
     loop {
         match input.next()? {
             ']' if !empty => {
@@ -56,19 +82,37 @@ fn byte_class(input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<(
                     return None;
                 }
                 pattern.push('-');
+                range = !empty;
+                empty = false;
+                continue;
             }
             '\\' => {
-                let literal = input.next()?;
-                if !r"\[]^-".contains(literal) {
-                    return None;
+                let c = input.next()?;
+                if c == 'b' {
+                    // In a bracket this is backspace, outside it is a boundary.
+                    pattern.push_str(r"\x08");
+                } else if r"\[]^-".contains(c) {
+                    write!(pattern, "\\x{:02x}", c as u8).ok()?;
+                } else {
+                    // A class cannot be a range endpoint. Native libraries
+                    // also disagree on signed ordering for high bytes.
+                    let high_byte = c == 'x' && input.as_str().chars().next()?.to_digit(16)? >= 8;
+                    escape(c, input, pattern)?;
+                    let starts_range = input
+                        .as_str()
+                        .strip_prefix('-')
+                        .is_some_and(|tail| !tail.starts_with(']'));
+                    if (range || starts_range) && (high_byte || "dDwWsS".contains(c)) {
+                        return None;
+                    }
                 }
-                write!(pattern, "\\x{:02x}", literal as u8).ok()?;
             }
             c if c.is_ascii_alphanumeric() || c == ' ' => pattern.push(c),
             c if c.is_ascii_punctuation() => write!(pattern, "\\x{:02x}", c as u8).ok()?,
             _ => return None,
         }
         empty = false;
+        range = false;
     }
 }
 
@@ -124,23 +168,11 @@ fn compile(expression: &str) -> Option<Regex> {
                     pattern.push('\\');
                     pattern.push(c);
                 }
-                'v' => pattern.push_str(r"\x0b"),
-                's' => pattern.push_str(r"[\x09-\x0d ]"),
-                'S' => pattern.push_str(r"[^\x09-\x0d ]"),
-                'x' => {
-                    let hex = input.as_str().get(..2)?;
-                    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                        return None;
-                    }
-                    pattern.push_str(r"\x");
-                    pattern.push_str(hex);
-                    input = input.as_str()[2..].chars();
-                }
-                c if r"dDwWnrtf\^$.|?*+()[]{}".contains(c) => {
+                c if r"\^$.|?*+()[]{}".contains(c) => {
                     pattern.push('\\');
                     pattern.push(c);
                 }
-                _ => return None,
+                c => escape(c, &mut input, &mut pattern)?,
             },
             '[' => byte_class(&mut input, &mut pattern)?,
             ']' | '}' => return None,
@@ -236,6 +268,17 @@ mod tests {
             r"^USB[\[\]\\]1$",
             r"^USB[0-9A-Fa-f\-\^]1$",
             r"^USB[&&~~]1$",
+            r"^USB[\s\d]1$",
+            r"^USB[^\w./]1$",
+            r"^USB[\S_]1$",
+            r"^USB[\D]1$",
+            r"^USB[\W]1$",
+            r"^USB[-\w]1$",
+            r"^USB[\w-]1$",
+            r"^USB[\n\t\v\r\f]1$",
+            r"^USB[\x20-\x7e]1$",
+            r"^USB[\x80\xff]1$",
+            r"^USB[\b]1$",
             r"^USB\v1$",
             r"\bUSB\b",
             r"\BUSB\B",
@@ -264,6 +307,11 @@ mod tests {
             r"^Pad(?=1)",
             r"[a--z]",
             r"[A-\w]",
+            r"[\s-Z]",
+            r"[\d-\w]",
+            r"[\x3]",
+            r"[\x00-\xff]",
+            r"[\x80-\x7f]",
             r"[unclosed",
             r"[\]",
             r"\b*",
