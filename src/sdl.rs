@@ -1,7 +1,7 @@
 //! SDL and its window belong to the display thread. Drop the OpenGL context
 //! before the native window, then release the subsystem references.
 pub(crate) mod events;
-use crate::display::ffi::Viewports;
+use crate::display::{ffi::Viewports, render_window};
 use crate::logging::{
     ffi::{Level, System as Log},
     record,
@@ -29,7 +29,10 @@ mod ffi {
         #[namespace = "display"]
         type StereoBuffer = crate::display::ffi::StereoBuffer;
         #[namespace = "display"]
-        type Viewports = crate::display::ffi::Viewports;
+        type RenderTarget = crate::display::ffi::RenderTarget;
+        #[namespace = "desktop"]
+        #[cxx_name = "Layer"]
+        type SceneLayer = crate::game::ffi::Layer;
         include!("performous-core/src/cli.rs.h");
         #[namespace = "cli"]
         type TestEvent = crate::cli::ffi::TestEvent;
@@ -37,8 +40,14 @@ mod ffi {
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
     }
+    // SAFETY: the target only lends its window system on the GL thread.
+    // The borrow ends before drawing a screen or calling back into the target.
+    unsafe extern "C++" {
+        fn system(self: Pin<&mut RenderTarget>) -> &mut System;
+    }
     extern "Rust" {
         type System;
+        fn render_window(target: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<()>;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
         fn build_shaders(self: &mut System, surface: &Surface, handles: &mut Handles)
@@ -52,10 +61,8 @@ mod ffi {
         fn apply_mode(self: &mut System, settings: &Registry) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
         fn poll_test(self: &mut System) -> TestEvent;
-        fn fullscreen(self: &System) -> bool;
         fn buffer(self: &mut System) -> &mut StereoBuffer;
         fn swap(self: &System);
-        fn viewports(self: &System, split: bool) -> Viewports;
         fn screenshot(self: &System, surface: &Surface) -> Result<()>;
     }
 }
@@ -166,7 +173,7 @@ impl System {
         (size.0 as i32, size.1 as i32)
     }
 
-    fn viewports(&self, split: bool) -> Viewports {
+    pub(crate) fn viewports(&self, split: bool) -> Viewports {
         let (width, height) = self.native_size();
         crate::display::select_viewports(width, height, split)
     }

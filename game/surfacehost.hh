@@ -12,6 +12,7 @@ namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 namespace images { struct Screenshot; }
 namespace settings { struct Item; struct Registry; }
 namespace desktop { enum class Layer: std::uint8_t; }
+namespace desktop_sdl { struct System; }
 namespace display {
 	struct Rect;
 	struct Extent;
@@ -36,8 +37,8 @@ namespace display {
 	// binding until both eyes have been drawn or drawing unwinds.
 	struct RenderTarget {
 		virtual ~RenderTarget() = default;
-		virtual bool begin_draw() = 0;
-		virtual void present() = 0;
+		virtual void clear() noexcept = 0;
+		virtual desktop_sdl::System& system() noexcept = 0;
 		virtual Transforms& layers() noexcept = 0;
 		virtual void sync_layers(bool colorOnly) noexcept = 0;
 		virtual void release_texture() noexcept = 0;
@@ -46,11 +47,11 @@ namespace display {
 		virtual std::uint32_t gl_error() const noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual bool viewport_array() const noexcept = 0;
-		virtual void setup(StereoParams const& params, bool composite) = 0;
-		virtual void direct(bool split) = 0;
-		virtual StereoBuffer& buffer() noexcept = 0;
-		virtual StereoBuffer make_buffer(Extent size) = 0;
-		virtual void render_buffer(Extent eye) = 0;
+		virtual void setup(StereoParams const& params) = 0;
+		virtual void view(Viewports const&, bool split) = 0;
+		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;
+		virtual void eye_views(Extent eye) = 0;
+		virtual void bind_texture() = 0;
 		virtual void composite(StereoParams const& params) = 0;
 		virtual void draw_eye(Eye const&) = 0;
 	};

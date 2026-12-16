@@ -1,14 +1,18 @@
 //! Window placement, drawable bounds, stereo eye selection and projection.
 //! Matrix elements follow GLM's column-major order and single-precision arithmetic.
 mod context;
+#[cfg(any(feature = "desktop-sdl", test))]
 mod render;
-pub(crate) use render::canvas;
+mod viewport;
 #[cfg(feature = "desktop-sdl")]
-pub(crate) use render::select_viewports;
+pub(crate) use render::render_window;
+pub(crate) use viewport::canvas;
+#[cfg(feature = "desktop-sdl")]
+pub(crate) use viewport::select_viewports;
 #[cfg(any(feature = "desktop-sdl", test))]
 mod surface;
 pub use context::{composite_eye, context, window_placement};
-pub use render::{configured_background, render_window, shader_stereo};
+pub use viewport::{configured_background, shader_stereo};
 mod window;
 pub use window::window_state;
 mod transforms;
@@ -69,8 +73,7 @@ pub mod ffi {
         #[namespace = ""]
         type Window = crate::graph::ffi::Window;
         type RenderTarget;
-        fn begin_draw(self: Pin<&mut RenderTarget>) -> Result<bool>;
-        fn present(self: Pin<&mut RenderTarget>) -> Result<()>;
+        fn clear(self: Pin<&mut RenderTarget>);
         // Only borrow the stack for one push or pop. A draw callback may
         // render another frame on the same window and transform stack.
         fn layers(self: Pin<&mut RenderTarget>) -> &mut Transforms;
@@ -81,15 +84,11 @@ pub mod ffi {
         fn gl_error(self: &RenderTarget) -> u32;
         fn settings(self: &RenderTarget) -> &Registry;
         fn viewport_array(self: &RenderTarget) -> bool;
-        fn setup(
-            self: Pin<&mut RenderTarget>,
-            params: &StereoParams,
-            composite: bool,
-        ) -> Result<()>;
-        fn direct(self: Pin<&mut RenderTarget>, split: bool) -> Result<()>;
-        fn buffer(self: Pin<&mut RenderTarget>) -> &mut StereoBuffer;
-        fn make_buffer(self: Pin<&mut RenderTarget>, size: Extent) -> Result<StereoBuffer>;
-        fn render_buffer(self: Pin<&mut RenderTarget>, eye: Extent) -> Result<()>;
+        fn setup(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
+        fn view(self: Pin<&mut RenderTarget>, views: &Viewports, split: bool) -> Result<()>;
+        fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
+        fn eye_views(self: Pin<&mut RenderTarget>, eye: Extent) -> Result<()>;
+        fn bind_texture(self: Pin<&mut RenderTarget>) -> Result<()>;
         fn composite(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
         fn draw_eye(self: Pin<&mut RenderTarget>, eye: &Eye) -> Result<()>;
         type Surface;
@@ -275,7 +274,6 @@ pub mod ffi {
         fn uniforms(alignment: u32) -> Uniforms;
         fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote;
         fn report_gl(action: Diagnostic, label: &str, error: u32);
-        fn render_window(target: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<()>;
         fn configured_background(settings: &Registry) -> Result<Matrix>;
         fn background(separation: f32) -> Matrix;
         fn stereo_depth() -> f32;

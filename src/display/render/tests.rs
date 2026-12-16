@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    display::transforms,
+    display::{transforms, viewport::set_canvas},
     settings::{blank_item, registry},
 };
 use std::cell::RefCell;
@@ -54,6 +54,7 @@ struct Draw {
     config: Box<Registry>,
     supported: bool,
     fullscreen: bool,
+    drawing: bool,
     slot: Buffer,
     allocations: usize,
     released: usize,
@@ -82,6 +83,7 @@ impl Draw {
             config,
             supported: true,
             fullscreen: false,
+            drawing: false,
             slot: Buffer::default(),
             allocations: 0,
             released: 0,
@@ -109,6 +111,7 @@ impl Draw {
         result
     }
     fn check_restored(&self) {
+        assert!(!self.drawing);
         assert!(self.stack.projections.is_empty());
         assert!(self.stack.colors.is_empty());
         assert!(!self.slot.bound.get());
@@ -118,8 +121,15 @@ impl Draw {
 impl Target for Draw {
     type Buffer = Buffer;
     fn begin_draw(&mut self) -> AssetResult<bool> {
+        assert!(!self.drawing);
+        self.drawing = true;
         self.steps.push("clear");
         Ok(self.fullscreen)
+    }
+    fn end_draw(&mut self) {
+        assert!(self.drawing);
+        self.drawing = false;
+        self.check_restored();
     }
     fn present(&mut self) -> AssetResult<()> {
         self.check_restored();

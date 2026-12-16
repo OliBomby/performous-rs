@@ -260,7 +260,7 @@ impl crate::sdl::System {
         let (nw, nh) = self.native_size();
         let canvas = drawable(nw, nh);
         log(Level::Info, dimensions((width, height), (nw, nh), canvas));
-        super::render::set_canvas(canvas);
+        super::viewport::set_canvas(canvas);
         let buffer = self.buffer();
         if !buffer.resource.is_null() {
             buffer.size = canvas.stereo_buffer();

@@ -111,20 +111,12 @@ void Window::updateTransforms() {
 struct Window::Painter final: display::RenderTarget {
 	Window& window;
 	Game& game;
-	std::optional<glutil::GLErrorChecker> glerror;
 	std::optional<UseTexture> texture;
 
 	Painter(Window& w, Game& g): window(w), game(g) {}
 
-	bool begin_draw() override {
-		window.blank();
-		glerror.emplace("Window::render");
-		return window.m_system->fullscreen();
-	}
-	void present() override {
-		glerror.reset();
-		window.swap();
-	}
+	void clear() noexcept override { window.blank(); }
+	desktop_sdl::System& system() noexcept override { return *window.m_system; }
 
 	display::Transforms& layers() noexcept override { return window.m_transforms; }
 	void sync_layers(bool colorOnly) noexcept override {
@@ -142,34 +134,23 @@ struct Window::Painter final: display::RenderTarget {
 
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 	bool viewport_array() const noexcept override { return Backend(window).viewport_array(); }
-	void setup(display::StereoParams const& params, bool composite) override {
+	void setup(display::StereoParams const& params) override {
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		window.updateStereo(params);
-		glerror->check("setup");
-		if (composite) glerror->check("FBO");
 	}
-
-	void direct(bool split) override { window.view(split); }
-
-	display::StereoBuffer& buffer() noexcept override { return window.m_system->buffer(); }
-	display::StereoBuffer make_buffer(display::Extent size) override {
-		return {std::make_unique<FBO>(), size, window.programs().texture};
+	void view(display::Viewports const& views, bool split) override {
+		window.applyView(views, split, window.programs().color);
 	}
-
-	void render_buffer(display::Extent eye) override {
-		window.blank();
-		window.view(false);
+	std::unique_ptr<display::Framebuffer> make_buffer() override { return std::make_unique<FBO>(); }
+	void eye_views(display::Extent eye) override {
 		glViewportIndexedf(1, 0, eye.height, eye.width, eye.height);
 		glViewportIndexedf(2, 0, 0, eye.width, eye.height);
 	}
-
+	OpenGLTexture& color() { return system().buffer().resource->color(); }
+	void bind_texture() override { texture.emplace(window, color()); }
 	void composite(display::StereoParams const& params) override {
-		glerror->check("Render to FBO");
-		texture.emplace(game.getWindow(), buffer().resource->color());
-		window.view(false);
 		glDisable(GL_BLEND);
 		window.updateStereo(params);
-		glerror->check("FBO->FB setup");
 	}
 
 	void draw_eye(display::Eye const& eye) override {
@@ -177,21 +158,17 @@ struct Window::Painter final: display::RenderTarget {
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE);
 		}
-		buffer().resource->color().drawQuad(game.getWindow(), eye.quad);
+		color().drawQuad(window, eye.quad);
 	}
 };
 
 void Window::render(Game& game, desktop::Layer layer) {
 	Painter painter(*this, game);
 	try {
-		display::render_window(painter, layer);
+		desktop_sdl::render_window(painter, layer);
 	} catch (rust::Error const& error) {
 		throw std::runtime_error(error.what());
 	}
-}
-
-void Window::view(bool split) {
-	applyView(m_system->viewports(split), split, m_handles.color);
 }
 
 void Window::applyView(display::Viewports const& views, bool split, GLuint program) {

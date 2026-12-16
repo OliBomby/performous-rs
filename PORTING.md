@@ -3840,3 +3840,15 @@ the linked standard library for 90 sets of device IDs. A Linux SDL test
 attached and detached three virtual joysticks at slot zero with distinct
 instance IDs, including non-ASCII and invalid UTF-8 bytes. The adapter
 returned the SDL bytes for every open handle and no name after close.
+
+### SDL frame presentation
+
+The Rust renderer selects viewports, reads fullscreen state, initializes
+stereo buffers with the current shader handle, and presents loading
+frames directly through the SDL system. It also closes the GL diagnostic
+scope on failed draws before returning the error. The native adapter
+retains the GL calls and the active texture binding.
+
+Five focused tests passed. A Linux green and magenta stereo view resized
+from 640 by 360 to 800 by 450 matched the previous release build byte for
+byte across all 1,080,000 RGB channels.
