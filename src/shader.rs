@@ -36,12 +36,6 @@ pub mod ffi {
         active: u32,
         generation: u32,
     }
-    struct Change {
-        previous: u32,
-        generation: u32,
-        changed: bool,
-    }
-
     struct Buffers {
         array: u32,
         vertices: u32,
@@ -53,6 +47,7 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("shaderhost.hh");
         include!("performous-core/src/display.rs.h");
+        type Change = crate::display::ffi::Change;
         #[namespace = "display"]
         type Uniforms = crate::display::ffi::Uniforms;
         #[namespace = "display"]

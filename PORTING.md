@@ -4526,3 +4526,15 @@ x86_64-apple-darwin with Rust 1.88, Zig 0.14.1 and the macOS 11 deployment
 target, with the web server disabled. Both LLVM 22 universal archive
 slices matched their corresponding individual builds byte for byte.
 This did not link or run the macOS application.
+
+### Stereo texture lifetime
+
+The Rust stereo scope now saves the color program change after a
+successful bind. It restores that change after the last eye or on a
+setup or eye failure. The window owns the binding directly. Immediate
+driver calls borrow it without reference counting.
+
+Four focused tests passed, including failures before binding, during
+setup and on the second eye. Linux Mesa matched both the red/cyan
+gameplay crop (96,000 RGB bytes) and the existing 230,400-byte
+instrument reference.

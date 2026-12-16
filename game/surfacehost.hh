@@ -13,6 +13,7 @@ namespace images { struct Screenshot; }
 namespace settings { struct Item; struct Registry; }
 namespace desktop { enum class Layer: std::uint8_t; }
 namespace desktop_sdl { struct System; }
+namespace shaders { struct Change; }
 namespace display {
 	struct Rect;
 	struct Extent;
@@ -32,15 +33,15 @@ namespace display {
 		virtual OpenGLTexture& color() = 0;
 	};
 
-	// One draw on the GL thread. The adapter holds the active texture
-	// binding until both eyes have been drawn or drawing unwinds.
+	// The Rust draw scope owns the program change across both eyes.
 	struct RenderTarget {
 		virtual ~RenderTarget() = default;
 		virtual void clear() noexcept = 0;
 		virtual desktop_sdl::System& system() noexcept = 0;
 		virtual Transforms& layers() noexcept = 0;
 		virtual void sync_layers(bool colorOnly) noexcept = 0;
-		virtual void release_texture() noexcept = 0;
+		virtual shaders::Change bind_color() = 0;
+		virtual void restore_program(shaders::Change const& saved) noexcept = 0;
 		virtual desktop::Desktop const& desktop() const noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
 		virtual std::uint32_t gl_error() const noexcept = 0;

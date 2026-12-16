@@ -39,7 +39,7 @@ namespace {
 	}
 }
 void TextRenderer::fill_background(Window& window, textures::Quad const& quad) const {
-	bindShader(*window.binding(), window.programs().texture);
+	bindShader(window.binding(), window.programs().texture);
 	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
 }
 std::uint32_t TextRenderer::draw_error() const noexcept { return glGetError(); }
@@ -49,12 +49,10 @@ void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
 	else glDisable(GL_DEPTH_TEST);
 }
 shaders::Change TextRenderer::bind_image(Window& window, Texture const& texture) const {
-	glutil::GLErrorChecker glerror(display::Marker::Texture);
-	texture.bind();
-	return bindShader(*window.binding(), window.programs().texture);
+	return texture.bindProgram(window, window.programs().texture);
 }
 void TextRenderer::restore_program(Window& window, shaders::Change const& change) const noexcept {
-	restoreShader(*window.binding(), change);
+	restoreShader(window.binding(), change);
 }
 void TextRenderer::bound_strip(rust::Slice<textures::Vertex const> vertices) const {
 	if (vertices.size() > std::numeric_limits<GLsizei>::max()) throw std::out_of_range("Invalid strip length");

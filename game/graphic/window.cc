@@ -10,8 +10,6 @@
 #include "fbo.hh"
 #include "log.hh"
 
-#include <optional>
-
 #include <SDL.h>
 #include <SDL_video.h>
 
@@ -50,7 +48,7 @@ struct Window::Backend final: display::Surface {
 		owner.updateTransforms();
 		owner.clearLyricHighlight();
 		// Linking changes GL_CURRENT_PROGRAM even when IDs are reused.
-		owner.binding()->initialized(0);
+		owner.binding().initialized(0);
 		owner.m_blend = {};
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
@@ -122,7 +120,6 @@ void Window::updateTransforms() {
 struct Window::Painter final: display::RenderTarget {
 	Window& window;
 	Game& game;
-	std::optional<UseTexture> texture;
 
 	Painter(Window& w, Game& g): window(w), game(g) {}
 
@@ -134,7 +131,12 @@ struct Window::Painter final: display::RenderTarget {
 		if (colorOnly) window.updateColor();
 		else window.updateTransforms();
 	}
-	void release_texture() noexcept override { texture.reset(); }
+	shaders::Change bind_color() override {
+		return color().bindProgram(window, window.programs().texture);
+	}
+	void restore_program(shaders::Change const& saved) noexcept override {
+		restoreShader(window.binding(), saved);
+	}
 
 	desktop::Desktop const& desktop() const noexcept override { return game.runtime(); }
 	display::Overlay overlay() noexcept override {
@@ -155,8 +157,6 @@ struct Window::Painter final: display::RenderTarget {
 	std::unique_ptr<display::Framebuffer> make_buffer() override { return std::make_unique<FBO>(); }
 	OpenGLTexture& color() { return system().buffer().resource->color(); }
 	void composite(display::DrawView const& view, display::StereoParams const& params) override {
-		// Keep the color attachment and texture program for both eyes.
-		texture.emplace(window, color());
 		window.applyView(view, window.programs().texture);
 		glDisable(GL_BLEND);
 		window.updateStereo(params);
@@ -196,7 +196,7 @@ void Window::applyView(display::DrawView const& view, GLuint program) {
 	blend(textures::Blend::Alpha);
 	glEnable(GL_BLEND);
 	glerror.check(display::Marker::Setup);
-	bindShader(*m_binding, program);
+	bindShader(m_binding, program);
 	auto const& rect = view.screen;
 	if (view.set_screen) glViewport(rect.x, rect.y, rect.width, rect.height);
 	if (view.set_eyes) glViewportArrayv(1, 2, view.eyes.data());

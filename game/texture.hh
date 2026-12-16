@@ -25,6 +25,11 @@ class OpenGLTexture {
 	void bind() const {
 		glBindTexture(type(), id());
 	}
+	shaders::Change bindProgram(Window& window, GLuint program) const {
+		glutil::GLErrorChecker glerror(display::Marker::Texture);
+		bind();
+		return bindShader(window.binding(), program);
+	}
 	void drawQuad(Window& window, textures::Quad const& quad) const;
 	void setWrap(textures::Wrap mode, glutil::GLErrorChecker& glerror) const;
 	void drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const;
@@ -42,14 +47,9 @@ class UseTexture {
 	UseTexture(Window& window, OpenGLTexture const& tex):
 	  UseTexture(window, window.programs().texture, tex) {}
 	UseTexture(Window& window, GLuint program, OpenGLTexture const& tex):
-	  m_shader(bind(window, program, tex)) {}
+	  m_shader(window.binding(), tex.bindProgram(window, program)) {}
 
   private:
-	static UseShader bind(Window& window, GLuint program, OpenGLTexture const& tex) {
-		glutil::GLErrorChecker glerror(display::Marker::Texture);
-		tex.bind();
-		return UseShader(window.binding(), program);
-	}
 	UseShader m_shader;
 };
 

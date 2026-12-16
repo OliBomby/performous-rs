@@ -32,7 +32,7 @@ class Window final: public cli::TestWindow {
 	void screenshot();
 
 	shaders::Handles const& programs() const { return m_handles; }
-	std::shared_ptr<shaders::Binding> const& binding() const { return m_binding; }
+	shaders::Binding& binding() noexcept { return m_binding; }
 	void resetShaders();
 	void blend(textures::Blend mode) {
 		if (m_blend.blend(mode)) glBlendFunc(m_blend.source, m_blend.destination);
@@ -55,7 +55,5 @@ class Window final: public cli::TestWindow {
 	rust::Box<desktop_sdl::System> m_system;
 	shaders::Handles m_handles{};
 	textures::BlendState m_blend{};
-	// Batch guards can span several primitive calls. They share only this
-	// context's binding state and never retain the window itself.
-	std::shared_ptr<shaders::Binding> m_binding = std::make_shared<shaders::Binding>();
+	shaders::Binding m_binding{};
 };

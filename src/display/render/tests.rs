@@ -150,7 +150,22 @@ impl Target for Draw {
         &mut self.stack
     }
     fn sync_layers(&mut self, _: bool) {}
-    fn release_texture(&mut self) {
+    fn bind_color(&mut self) -> AssetResult<Change> {
+        assert!(!self.slot.bound.get());
+        if self.failure == "bind" {
+            return Err("Color texture binding failed".into());
+        }
+        Ok(Change {
+            previous: 13,
+            generation: 7,
+            changed: true,
+        })
+    }
+    fn restore_program(&mut self, saved: &Change) {
+        assert_eq!(
+            (saved.previous, saved.generation, saved.changed),
+            (13, 7, true)
+        );
         assert!(self.stack.colors.is_empty());
         assert_eq!(self.stack.projections.len(), 1);
         self.released += 1;
@@ -219,6 +234,9 @@ impl Target for Draw {
         assert_eq!(params.separation, 0.);
         assert!(!self.slot.bound.get());
         self.steps.push("composite");
+        if self.failure == "setup" {
+            return Err("Stereo setup failed".into());
+        }
         Ok(())
     }
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
@@ -306,12 +324,20 @@ fn restores_bindings_and_recovers_after_failed_draws() -> AssetResult<()> {
             .is_err()
     );
     assert_eq!(draw.released, 0);
+    for (failure, released) in [("bind", 0), ("setup", 1)] {
+        draw.failure = failure;
+        assert!(
+            draw.frame(SceneLayer::Screen, true, true, 1, false)
+                .is_err()
+        );
+        assert_eq!(draw.released, released);
+    }
     draw.failure = "right";
     for layer in [SceneLayer::Screen, SceneLayer::Loading] {
         assert!(draw.frame(layer, true, true, 1, false).is_err());
         assert_eq!(draw.steps.last(), Some(&"right"));
     }
-    assert_eq!(draw.released, 2);
+    assert_eq!(draw.released, 3);
     draw.frame(SceneLayer::Screen, false, false, 0, false)?;
     assert_eq!(draw.steps.last(), Some(&"banners"));
     draw.slot = Buffer::default();

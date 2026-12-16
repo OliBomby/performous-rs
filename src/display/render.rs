@@ -3,7 +3,7 @@
 use super::{
     canvas, composite_eye,
     ffi::{
-        Attachment, Extent, Eye, Item, Layer, Matrix, Registry, SceneLayer, StereoParams,
+        Attachment, Change, Extent, Eye, Item, Layer, Matrix, Registry, SceneLayer, StereoParams,
         Transforms,
     },
     stereo,
@@ -87,7 +87,8 @@ trait Target {
     fn present(&mut self) -> AssetResult<()>;
     fn layers(&mut self) -> &mut Transforms;
     fn sync_layers(&mut self, color_only: bool);
-    fn release_texture(&mut self);
+    fn bind_color(&mut self) -> AssetResult<Change>;
+    fn restore_program(&mut self, saved: &Change);
     fn notice(&mut self, message: &str);
     fn settings(&self) -> &Registry;
     fn viewport_array(&self) -> bool;
@@ -123,8 +124,12 @@ impl Target for Pin<&mut RenderTarget> {
     fn sync_layers(&mut self, color_only: bool) {
         self.as_mut().sync_layers(color_only)
     }
-    fn release_texture(&mut self) {
-        self.as_mut().release_texture()
+    fn bind_color(&mut self) -> AssetResult<Change> {
+        super::report_gl(Diagnostic::Checkpoint, "Render to FBO", self.gl_error());
+        Ok(self.as_mut().bind_color()?)
+    }
+    fn restore_program(&mut self, saved: &Change) {
+        self.as_mut().restore_program(saved)
     }
     fn notice(&mut self, message: &str) {
         self.as_mut().overlay().banners.notice_text(message)
@@ -191,7 +196,6 @@ impl Target for Pin<&mut RenderTarget> {
         Ok(self.as_mut().view(&view)?)
     }
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
-        super::report_gl(Diagnostic::Checkpoint, "Render to FBO", self.gl_error());
         // Combining the eyes installs mono parameters, including after
         // a nested loading screen has changed the cached separation.
         let system = self.as_mut().system();
@@ -218,7 +222,7 @@ impl Extent {
 enum Binding {
     None,
     Framebuffer,
-    Texture,
+    Texture(Change),
 }
 
 struct Scope<'a, T: Target> {
@@ -244,9 +248,9 @@ impl<T: Target> Drop for Scope<'_, T> {
     fn drop(&mut self) {
         // Release the framebuffer texture after the last eye's color has
         // been restored and before restoring the outer projection.
-        match self.binding {
+        match &self.binding {
             Binding::Framebuffer => self.target.buffer().unbind(),
-            Binding::Texture => self.target.release_texture(),
+            Binding::Texture(saved) => self.target.restore_program(saved),
             Binding::None => (),
         }
         if self.target.layers().pop(self.layer) {
@@ -341,7 +345,8 @@ fn render_scene(target: &mut impl Target, layer: SceneLayer, fullscreen: bool) -
     target.render_buffer(eye)?;
     draw_scene(target, layer)?;
     target.buffer().unbind();
-    frame.binding = Binding::Texture;
+    frame.binding = Binding::None;
+    frame.binding = Binding::Texture(target.bind_color()?);
     // A nested loading draw may have resized the canvas. Read its current
     // extent from the framebuffer again before positioning the two eyes.
     target.composite(&super::stereo_params(0.))?;
