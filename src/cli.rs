@@ -47,6 +47,7 @@ pub mod ffi {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Item = crate::settings::ffi::Item;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
         #[namespace = "settings"]
@@ -62,6 +63,7 @@ pub mod ffi {
     struct AudioProbe<'a> {
         devices: &'a Discovery,
         labels: &'a Labels,
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         config: &'a Registry,
     }
     struct CatalogSetup {
@@ -96,6 +98,7 @@ pub mod ffi {
         fn configure_embedded(self: Pin<&mut Application>) -> Result<()>;
         fn catalog(self: Pin<&mut Application>) -> Result<CatalogSetup>;
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn settings(self: &Application) -> &Registry;
         type TestWindow;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
@@ -123,6 +126,22 @@ pub mod ffi {
             version: &str,
         ) -> Result<bool>;
         fn argument(value: &[u8]) -> Argument;
+    }
+}
+
+#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+impl ffi::Application {
+    fn settings(&self) -> &'static crate::settings::Registry {
+        crate::settings::desktop_settings()
+    }
+}
+
+impl<'a> ffi::AudioProbe<'a> {
+    pub(crate) fn settings(&self) -> &'a crate::settings::Registry {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        return self.config;
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        crate::settings::desktop_settings()
     }
 }
 

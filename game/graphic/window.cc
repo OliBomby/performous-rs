@@ -4,7 +4,6 @@
 #include "rust/cxx.h"
 
 #include "config.hh"
-#include "configuration.hh"
 #include "game.hh"
 #include "fbo.hh"
 #include "log.hh"
@@ -60,7 +59,7 @@ struct Window::Backend final: display::Surface {
 
 rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t const> songlist) {
 	return desktop::open_session(
-	    {portaudio::apis(), configLabels(), config.get()},
+	    portaudio::probe(),
 	    window_setup(), songlist, TextRenderer{});
 }
 

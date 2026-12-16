@@ -62,10 +62,11 @@ fn open_session(
 ) -> crate::graph::AssetResult<Box<ffi::GameSession>> {
     let text = crate::library::ffi::chart_locale()?.locale();
     let library = browser::open_library(text, directory)?;
-    crate::graph::load_fonts(probe.config)?;
+    let config = probe.settings();
+    crate::graph::load_fonts(config)?;
     window.start()?;
-    let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
-    let controllers = input::controllers(text.codecs(), probe.config)?;
+    let audio = devices::open_audio(probe.devices, probe.labels, config)?;
+    let controllers = input::controllers(text.codecs(), config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
     let queue = playlist::new_queue();

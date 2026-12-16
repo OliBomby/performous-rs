@@ -71,7 +71,9 @@ namespace {
 			        fields.tm_hour, fields.tm_min, fields.tm_sec, std::move(localized)};
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		settings::Registry const& settings() const noexcept override { return config.get(); }
+#endif
 
 		rust::String together() const override { return _("Together"); }
 		rust::String language() const override { return i18n::locale()->getLanguage(); }

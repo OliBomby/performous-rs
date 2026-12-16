@@ -123,14 +123,17 @@ impl EventHost for Pin<&mut FrameHost> {
             #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
             events: &mut input.system.events,
             controllers: &mut input.performance.controllers,
+            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
             settings: input.settings,
+            #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+            settings: crate::settings::desktop_settings(),
             desktop: input.desktop,
         }
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {
         let ui = self.as_mut().feedback();
-        Ok(ui.banners.flash_option(ui.settings, key, ui.labels)?)
+        Ok(ui.banners.flash_option(ui.settings(), key, ui.labels)?)
     }
 
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {

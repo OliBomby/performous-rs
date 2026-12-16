@@ -228,7 +228,7 @@ impl Overlay {
 impl Banners {
     pub fn flash_option(
         &mut self,
-        settings: &Registry,
+        settings: &crate::settings::Registry,
         name: &str,
         labels: &Labels,
     ) -> Result<(), String> {

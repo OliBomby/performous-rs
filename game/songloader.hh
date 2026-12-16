@@ -36,7 +36,9 @@ namespace catalog {
 	struct Text {
 		virtual ~Text() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual settings::Registry const& settings() const noexcept = 0;
+#endif
 		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
 		virtual Grouping grouping() const = 0;
 		virtual Calendar calendar(std::int64_t timestamp, bool utc, rust::Str pattern) const = 0;

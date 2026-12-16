@@ -50,9 +50,11 @@ pub mod ffi {
         type Text;
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
         fn codecs(self: &Text) -> &Codecs;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn settings(self: &Text) -> &Registry;
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
@@ -105,6 +107,11 @@ pub fn song_index() -> Box<SongIndex> {
 }
 
 impl Text {
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    pub(crate) fn settings(&self) -> &'static crate::settings::Registry {
+        crate::settings::desktop_settings()
+    }
+
     pub(crate) fn keys<'a>(
         &self,
         artist: &'a str,

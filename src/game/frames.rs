@@ -294,7 +294,7 @@ fn run_frames(
 ) -> crate::graph::AssetResult<()> {
     let mut timer = Timer::new(start);
     let mut profile = Profile::default();
-    let fps = host.as_mut().feedback().settings.setting("graphic/fps");
+    let fps = host.as_mut().feedback().settings().setting("graphic/fps");
     while !host.views().finished() {
         profile.begin_frame(steady_ticks());
         let mut drawing = Some(progress.lock_browser());

@@ -5418,3 +5418,16 @@ retrieve it. The core-only panel bridge still accepts a drawing state.
 The two render tests covered stereo pass order and recovery from a
 failed draw. The core-only check passed. A Linux release entered Songs
 and vocal gameplay, matched the 96,000-byte lyric strip and quit normally.
+
+### Desktop configuration reads
+
+The retail launcher, chart locale, audio probe, input batch and banner
+feedback now use the Rust registry installed during startup. The
+scripted host keeps replaceable registries for isolated settings and
+input fixtures. The two desktop audio probe callers share one adapter.
+
+Six Rust launch and input tests and six Linux launch and song catalog
+cases passed. The release executable handled an early version exit and
+loaded an isolated configuration for audio help. The joystick diagnostic
+matched all seven keyboard lines with Ctrl, Alt and Shift modifiers.
+The replay patch still applies.

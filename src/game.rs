@@ -30,6 +30,7 @@ pub mod ffi {
         #[namespace = "menus"]
         type Performance = crate::menu::Performance;
         include!("performous-core/src/settings.rs.h");
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
         #[namespace = "settings"]
@@ -51,6 +52,7 @@ pub mod ffi {
     }
     struct Feedback<'a> {
         banners: &'a mut Banners,
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         settings: &'a Registry,
         labels: &'a Labels,
     }
@@ -60,6 +62,7 @@ pub mod ffi {
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         system: &'a mut System,
         performance: &'a mut Performance,
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         settings: &'a Registry,
         desktop: &'a Desktop,
     }
@@ -182,6 +185,15 @@ pub mod ffi {
     }
 }
 use ffi::*;
+
+impl<'a> Feedback<'a> {
+    fn settings(&self) -> &'a crate::settings::Registry {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        return self.settings;
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        crate::settings::desktop_settings()
+    }
+}
 
 mod banners;
 pub use banners::{BannerArt, Banners, Notification, banners, notification};

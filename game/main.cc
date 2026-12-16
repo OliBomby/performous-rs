@@ -52,7 +52,11 @@ public:
 	explicit DesktopHost(rust::Slice<std::uint8_t const> songlist): gm(window, songlist) {}
 
 	desktop::Feedback feedback() noexcept override {
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		return {gm.banners(), config.get(), configLabels()};
+#else
+		return {gm.banners(), configLabels()};
+#endif
 	}
 	desktop::Drawing drawing() noexcept override { return target.drawing(); }
 
@@ -77,7 +81,7 @@ public:
 	void resize() override { window.system().apply_mode(); }
 #else
 	desktop::InputBatch input_batch() noexcept override {
-		return {window.system(), gm.performance(), config.get(), gm.runtime()};
+		return {window.system(), gm.performance(), gm.runtime()};
 	}
 	desktop_sdl::System& window_system() noexcept override { return window.system(); }
 #endif
@@ -165,9 +169,11 @@ public:
 		return {i18n::catalog(), root ? std::make_unique<std::string>(root) : nullptr};
 	}
 
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	settings::Registry const& settings() const noexcept override { return config.get(); }
+#endif
 	cli::AudioProbe audio_probe() noexcept override {
-		return {portaudio::apis(), configLabels(), config.get()};
+		return portaudio::probe();
 	}
 
 
