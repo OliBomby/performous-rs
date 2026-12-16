@@ -4,8 +4,9 @@ mod redirect;
 mod terminal;
 mod worker;
 pub use file::{LogFile, open_log};
-use redirect::{DesktopLog, StderrPipe};
+use redirect::{DesktopCapture, StderrPipe};
 pub use redirect::{Redirect, redirect};
+use std::sync::Mutex;
 pub(crate) use worker::record_message;
 pub use worker::{active, fatal, finish, level, profile, record, start, stop, writing_file};
 
@@ -18,7 +19,7 @@ pub enum ProfileAction {
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "logging")]
-pub mod ffi {
+mod native {
     #[repr(u8)]
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     enum System {
@@ -74,26 +75,32 @@ pub mod ffi {
         fn windows_console(error: bool, color: u16, line: &[u8], begin: usize, end: usize);
     }
 
-    // SAFETY: installation only duplicates the borrowed pipe handle. Dropping
-    // this unique owner restores the desktop stream and closes its duplicate.
+    // SAFETY: only the process-wide capture owner can call these
+    // functions. Installation duplicates the pipe before it returns.
+    // Restoration closes that duplicate before Rust joins its reader.
     unsafe extern "C++" {
-        type NativeStderr;
-        fn install(self: Pin<&mut NativeStderr>, pipe: &StderrPipe) -> bool;
+        fn has_stderr() -> bool;
+        fn install_stderr(pipe: &StderrPipe) -> bool;
+        fn restore_stderr();
+        fn observe_exit();
     }
 
     extern "Rust" {
         type StderrPipe;
         fn endpoint(self: &StderrPipe) -> usize;
+        #[cfg(feature = "native-tests")]
         type DesktopLog;
-        fn start_desktop(
-            package: &str,
-            version: &str,
-            level: Level,
-            sink: UniquePtr<NativeStderr>,
-        ) -> Result<Box<DesktopLog>>;
-        fn end_desktop(log: Box<DesktopLog>, unexpected: bool);
+        #[cfg(feature = "native-tests")]
+        fn start_test_log(package: &str, version: &str, level: Level) -> Result<Box<DesktopLog>>;
+        fn library_exit() -> bool;
         fn record(system: System, level: Level, message: &[u8]);
     }
+}
+
+pub mod ffi {
+    pub use super::native::{Level, System, local_clock};
+    #[cfg(windows)]
+    pub use super::native::{narrow_path, native_path, parent_path, windows_console};
 }
 
 fn banner_time(clock: &[u8; 20]) -> String {
@@ -101,12 +108,21 @@ fn banner_time(clock: &[u8; 20]) -> String {
     text.replace('-', "/").replace(' ', " @ ")
 }
 
-fn start_desktop(
+// A library can call exit() on a different thread. Keep the capture
+// reachable until the launch guard or the exit handler takes it.
+static CAPTURE: Mutex<Option<DesktopCapture>> = Mutex::new(None);
+
+pub(crate) struct DesktopLog(());
+
+pub(crate) fn start_desktop(
     package: &str,
     version: &str,
     level: ffi::Level,
-    sink: cxx::UniquePtr<ffi::NativeStderr>,
-) -> std::io::Result<Box<DesktopLog>> {
+) -> std::io::Result<DesktopLog> {
+    let mut capture = CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
+    if capture.is_some() {
+        return Err(std::io::Error::other("Logger already running"));
+    }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
@@ -121,11 +137,36 @@ fn start_desktop(
         &banner_time(&clock),
         level,
     )?;
-    Ok(DesktopLog::new(sink))
+    *capture = Some(DesktopCapture::new());
+    native::observe_exit();
+    Ok(DesktopLog(()))
 }
 
-fn end_desktop(log: Box<DesktopLog>, unexpected: bool) {
-    drop(log);
+#[cfg(feature = "native-tests")]
+fn start_test_log(
+    package: &str,
+    version: &str,
+    level: ffi::Level,
+) -> std::io::Result<Box<DesktopLog>> {
+    start_desktop(package, version, level).map(Box::new)
+}
+
+impl Drop for DesktopLog {
+    fn drop(&mut self) {
+        end_desktop(false);
+    }
+}
+
+fn library_exit() -> bool {
+    end_desktop(true)
+}
+
+fn end_desktop(unexpected: bool) -> bool {
+    let mut capture = CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(stderr) = capture.take() else {
+        return false;
+    };
+    drop(stderr);
     if unexpected {
         record(
             ffi::System::STDERR,
@@ -134,6 +175,7 @@ fn end_desktop(log: Box<DesktopLog>, unexpected: bool) {
         );
     }
     finish();
+    true
 }
 
 pub(crate) fn toggle_profile(enabled: bool) -> std::io::Result<()> {

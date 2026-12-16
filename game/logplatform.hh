@@ -10,10 +10,17 @@
 
 namespace logging {
 	struct StderrPipe;
-	struct NativeStderr {
-		virtual ~NativeStderr() = default;
-		virtual bool install(StderrPipe const&) noexcept = 0;
-	};
+#ifdef PERFORMOUS_CORE_ONLY
+	inline bool has_stderr() noexcept { return false; }
+	inline bool install_stderr(StderrPipe const&) noexcept { return false; }
+	inline void restore_stderr() noexcept {}
+	inline void observe_exit() noexcept {}
+#else
+	bool has_stderr() noexcept;
+	bool install_stderr(StderrPipe const&) noexcept;
+	void restore_stderr() noexcept;
+	void observe_exit() noexcept;
+#endif
 #ifdef _WIN32
 	// Configuration and database strings use the desktop narrow encoding.
 	inline rust::Vec<std::uint8_t> native_path(rust::Slice<std::uint8_t const> name) {

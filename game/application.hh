@@ -53,11 +53,11 @@ namespace cli {
 		virtual void print(bool error, rust::Slice<std::uint8_t const> bytes) noexcept = 0;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::unique_ptr<AudioDriver> audio_driver() noexcept = 0;
-		virtual std::unique_ptr<Resource> start_logging(logging::Level level) noexcept = 0;
 		virtual Features features() const noexcept = 0;
 		virtual void configure_embedded() {}
 		virtual AudioProbe audio_probe() noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual std::unique_ptr<Resource> start_logging(logging::Level) noexcept { return {}; }
 		virtual void scripted_paths() {}
 		virtual std::unique_ptr<Resource> scripted_platform() noexcept { return {}; }
 		virtual std::unique_ptr<settings::LocaleHost> scripted_catalog() { return {}; }

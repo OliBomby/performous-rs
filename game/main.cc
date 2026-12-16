@@ -98,10 +98,6 @@ class NativeApplication final : public cli::Application {
 		rust::Str error_text(std::int32_t code) const noexcept override { return Pa_GetErrorText(code); }
 		void terminate() const noexcept override { Pa_Terminate(); }
 	};
-	struct Log final: cli::Resource {
-		explicit Log(logging::Level level): logger(level) {}
-		SpdLogger logger;
-	};
 
 public:
 	void print(bool error, rust::Slice<std::uint8_t const> bytes) noexcept override {
@@ -113,9 +109,6 @@ public:
 	encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 	std::unique_ptr<cli::AudioDriver> audio_driver() noexcept override {
 		return std::make_unique<Audio>();
-	}
-	std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {
-		return std::make_unique<Log>(level);
 	}
 	cli::Features features() const noexcept override {
 		cli::Features available{false, Webcam::enabled(), WebServer::enabled()};

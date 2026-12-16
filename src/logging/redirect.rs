@@ -61,19 +61,25 @@ impl<H> Drop for Capture<H> {
     }
 }
 
-type Sink = cxx::UniquePtr<super::ffi::NativeStderr>;
+struct InstalledStderr;
 
-pub struct DesktopLog {
-    _stderr: Option<Capture<Sink>>,
+impl Drop for InstalledStderr {
+    fn drop(&mut self) {
+        super::native::restore_stderr();
+    }
 }
 
-impl DesktopLog {
-    pub(super) fn new(mut sink: Sink) -> Box<Self> {
-        let mut log = Box::new(Self { _stderr: None });
-        if sink.is_null() {
+pub(super) struct DesktopCapture {
+    _stderr: Option<Capture<InstalledStderr>>,
+}
+
+impl DesktopCapture {
+    pub(super) fn new() -> Self {
+        let mut log = Self { _stderr: None };
+        if !super::native::has_stderr() {
             return log;
         }
-        match capture(|pipe| sink.pin_mut().install(pipe).then_some(sink)) {
+        match capture(|pipe| super::native::install_stderr(pipe).then(|| InstalledStderr)) {
             Ok(capture) if capture.installed.is_some() => {
                 log._stderr = Some(capture);
                 record(

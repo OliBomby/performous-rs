@@ -48,7 +48,7 @@ namespace {
 
 	// Keep C++ diagnostics on the original console while native libraries
 	// write into the pipe. Only the CRT may replace its stderr descriptor.
-	class Console final: public logging::NativeStderr, private std::streambuf {
+	class Console final: private std::streambuf {
 		int saved = -1;
 		std::streambuf* previous = nullptr;
 
@@ -76,7 +76,7 @@ namespace {
 		}
 
 	public:
-		bool install(logging::StderrPipe const& pipe) noexcept override {
+		bool install(logging::StderrPipe const& pipe) noexcept {
 			saved = dup(Platform::stderr_fd);
 			if (saved < 0 || !connectStderr(pipe.endpoint())) return false;
 			previous = std::cerr.rdbuf(this);
@@ -91,32 +91,26 @@ namespace {
 		}
 	};
 
-	std::optional<rust::Box<logging::DesktopLog>> desktopLog;
-
-	void stopLogging(bool unexpected) {
-		auto log = std::move(*desktopLog);
-		desktopLog.reset();
-		logging::end_desktop(std::move(log), unexpected);
-	}
+	// Only the process-wide CRT stream buffer stays here. Rust serializes
+	// installation and restoration through the desktop capture lock.
+	std::optional<Console> console;
 }
 
-SpdLogger::SpdLogger(LogLevel consoleLevel) {
-	std::unique_ptr<logging::NativeStderr> sink;
-	if (Platform::stderr_fd >= 0) sink = std::make_unique<Console>();
-	desktopLog.emplace(logging::start_desktop(PACKAGE, VERSION, consoleLevel, std::move(sink)));
-	std::atexit(onExit);
+bool logging::has_stderr() noexcept { return Platform::stderr_fd >= 0; }
+
+bool logging::install_stderr(StderrPipe const& pipe) noexcept {
+	if (console.emplace().install(pipe)) return true;
+	console.reset();
+	return false;
 }
 
-SpdLogger::~SpdLogger() {
-	stopLogging(false);
-}
+void logging::restore_stderr() noexcept { console.reset(); }
 
-void SpdLogger::onExit() {
-	if (!desktopLog) return;
-	// A library called exit() with other threads still running. Avoid
-	// destroying statics under them after flushing the final messages.
-	stopLogging(true);
-	std::_Exit(EXIT_FAILURE);
+void logging::observe_exit() noexcept {
+	std::atexit([] {
+		// Avoid running static destructors under still-active game threads.
+		if (logging::library_exit()) std::_Exit(EXIT_FAILURE);
+	});
 }
 
 void SpdLogger::vlog(LogSystem subsystem, LogLevel level, fmt::string_view format, fmt::format_args args) {

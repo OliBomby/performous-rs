@@ -5725,3 +5725,11 @@ not replace the requested sorting locale. Five launch and date tests
 covered a missing catalog, failed sort setup and failed fallback.
 Linux opened the Dutch UI from a path containing Zoë 日本 and exited
 normally.
+
+The Rust launcher owns the log guard. Rust serializes capture, restores
+stderr, drains the reader and finishes the log on drop or a library exit.
+Only the CRT descriptor, C++ stream buffer and exit hook stay native.
+Five launch checks, four pipe tests and the binary log shutdown test
+passed. A Linux probe matched the previous log and console output on
+ordinary return and on std::exit from a library, including the latter's
+failure status. The production version and audio help paths also passed.

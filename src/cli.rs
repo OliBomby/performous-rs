@@ -75,6 +75,7 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("application.hh");
         type Application;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         type Resource;
         fn print(self: Pin<&mut Application>, error: bool, bytes: &[u8]);
         include!("performous-core/src/encoding.rs.h");
@@ -88,6 +89,7 @@ pub mod ffi {
         fn terminate(self: &AudioDriver);
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_paths(self: Pin<&mut Application>) -> Result<()>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;

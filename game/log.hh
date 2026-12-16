@@ -11,8 +11,7 @@ using LogLevel = logging::Level;
 
 class SpdLogger {
   public:
-	SpdLogger(LogLevel consoleLevel = LogLevel::Info);
-	~SpdLogger();
+	SpdLogger() = delete;
 
 	// A format string and its arguments, checked at compile time.
 	template <typename... Args>
@@ -40,7 +39,5 @@ class SpdLogger {
 
   private:
 	static void vlog(LogSystem subsystem, LogLevel level, fmt::string_view format, fmt::format_args args);
-	/// At exit(), when ~SpdLogger has not run: a library ended the program (Xlib does on an X error)
-	static void onExit();
 
 };

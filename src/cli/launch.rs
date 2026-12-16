@@ -1,6 +1,6 @@
 use super::{
     audio_usage,
-    ffi::{Application, Argument, AudioDriver, Options, Resource},
+    ffi::{Application, Argument, AudioDriver, Options},
     parse, usage,
 };
 use crate::logging::{
@@ -8,6 +8,8 @@ use crate::logging::{
     ffi::{Level, System},
 };
 
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+use super::ffi::Resource;
 use std::pin::Pin;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -72,7 +74,9 @@ pub(super) struct Startup {
     game: Option<crate::game::Running>,
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     platform: cxx::UniquePtr<Resource>,
-    logger: cxx::UniquePtr<Resource>,
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    scripted_logger: cxx::UniquePtr<Resource>,
+    logger: Option<logging::DesktopLog>,
     audio: Option<AudioLibrary>,
     // The standalone desktop discovers its files from the build directories.
     // Embedded hosts prepare their own registry at the same point.
@@ -85,7 +89,9 @@ impl Default for Startup {
             game: None,
             #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
             platform: cxx::UniquePtr::null(),
-            logger: cxx::UniquePtr::null(),
+            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+            scripted_logger: cxx::UniquePtr::null(),
+            logger: None,
             audio: None,
             directories: None,
         }
@@ -131,6 +137,8 @@ fn initialize(
     startup: &mut Startup,
     mut app: Pin<&mut Application>,
     level: &[u8],
+    package: &str,
+    version: &str,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     let upper =
         crate::encoding::map_case(app.codecs(), level, crate::encoding::ffi::Mapping::Upper)?;
@@ -148,19 +156,19 @@ fn initialize(
         #[cfg(not(all(performous_desktop, windows)))]
         let roaming = "";
         crate::assets::bootstrap(&paths.shared, &paths.locale, roaming.as_bytes())?;
+        startup.logger = Some(logging::start_desktop(package, version, console)?);
     } else {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        app.as_mut().scripted_paths()?;
+        {
+            app.as_mut().scripted_paths()?;
+            startup.scripted_logger = app.as_mut().start_logging(console);
+            startup.platform = app.scripted_platform();
+        }
     }
-    startup.logger = app.as_mut().start_logging(console);
     // macOS resolves the bundle after the logger has claimed stderr.
     #[cfg(all(performous_desktop, target_os = "macos"))]
     if startup.directories.is_some() {
         super::desktop::configure_bundle()?;
-    }
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-    if startup.directories.is_none() {
-        startup.platform = app.scripted_platform();
     }
     Ok(true)
 }
@@ -194,7 +202,7 @@ pub(super) fn run(
             }
         });
     }
-    if !initialize(startup, app.as_mut(), &options.log.bytes)? {
+    if !initialize(startup, app.as_mut(), &options.log.bytes, package, version)? {
         return Ok(false);
     }
     let features = app.features();
