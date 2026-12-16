@@ -18,9 +18,10 @@ struct TextRenderer final: notegraph::Painter {
 	void bound_quad(Texture const&, textures::Quad const&) const override;
 	void bound_strip(rust::Slice<textures::Vertex const>) const override;
 	void bound_triangles(rust::Slice<textures::Vertex const>) const override;
-	void bound_glyphs(Window&, rust::Slice<notegraph::GlyphImage const>, rust::Slice<textures::Vertex const>) const override;
+	void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept override;
+	void draw_glyph(Texture const&, std::int32_t) const noexcept override;
+	void draw_sprite(Window const&, notegraph::SpriteDraw const&) const noexcept override;
 	void bound_strips(rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const override;
-	void bound_sprites(Window&, rust::Slice<notegraph::SpriteDraw const>, rust::Slice<textures::Vertex const>) const override;
 	display::Transforms& layers(Window&) const noexcept override;
 	void sync_layers(Window&, bool colorOnly) const noexcept override;
 	rust::String translate(rust::Str) const override;

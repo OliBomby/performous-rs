@@ -1,7 +1,7 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, GlyphImage, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize,
-    TextTheme, VocalLine, Window,
+    Align, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize, TextTheme,
+    Texture, VocalLine, Window,
 };
 use crate::textures::{
     ffi::{Uv, Vertex},
@@ -68,7 +68,7 @@ pub struct Text {
     colors: LyricColors,
     area: Layout,
     run: TextRun,
-    images: Vec<GlyphImage>,
+    images: Vec<cxx::SharedPtr<Texture>>,
     label_layout: Option<cxx::UniquePtr<TextLayout>>,
     vertices: Vec<Vertex>,
 }
@@ -227,7 +227,7 @@ impl Text {
             };
             let (size, bitmap) = renderer.rasterize(bytes).map_err(|e| e.to_string())?;
             let image = match previous.take() {
-                Some(image) => image.texture,
+                Some(image) => image,
                 None => painter.blank_texture().map_err(|e| e.to_string())?,
             };
             if image.is_null() {
@@ -236,7 +236,7 @@ impl Text {
             painter
                 .upload_image(&image, bitmap, true, 0)
                 .map_err(|e| e.to_string())?;
-            Ok((GlyphImage { texture: image }, size))
+            Ok((image, size))
         })?;
         // Static menu labels need no persistent layout. Keep only the
         // configured Pango layout of a changing label, never its pixels.
@@ -246,7 +246,7 @@ impl Text {
         // The last part can reuse an earlier image. In that case the
         // scratch bitmap belongs to a different part.
         if uploaded && let Some(image) = self.images.last() {
-            self.area = painter.storage(&image.texture).area;
+            self.area = painter.storage(image).area;
         }
         Ok(())
     }
@@ -262,7 +262,7 @@ impl Text {
         window: Pin<&mut Window>,
     ) -> Result<(), cxx::Exception> {
         if let Some(image) = self.images.first() {
-            painter.image_at(window, &image.texture, &self.area)?;
+            painter.image_at(window, image, &self.area)?;
         }
         Ok(())
     }
@@ -312,17 +312,14 @@ impl Text {
                 |window, colors| painter.lyric_colors(window.as_mut(), colors),
                 |window| {
                     if let [image] = images {
-                        return painter.image_at(
-                            window.as_mut(),
-                            &image.texture,
-                            &bounds(&parts[0], y),
-                        );
+                        return painter
+                            .image_at(window.as_mut(), image, &bounds(&parts[0], y))
+                            .map_err(|error| error.to_string());
                     }
                     quads(&mut self.vertices, parts, y, painter.screen_height());
                     painter.glyph_quads(window.as_mut(), images, &self.vertices)
                 },
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
         }
         Ok(size)
     }

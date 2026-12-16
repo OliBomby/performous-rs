@@ -5063,3 +5063,16 @@ diagnostic buffer while the window context is current.
 Five surface and rendering tests passed, including live mode changes
 and recovery. A red/cyan Linux song run matched 96,000 reference bytes,
 reported the GL vendor, version and renderer and exited normally.
+
+### Glyph and dance batches
+
+Rust submits the texture and sprite draws after a shared vertex upload.
+Skipped textures still consume four vertices and the shader is restored
+on exit. The glyph images stay in a Rust vector without a C++ record for
+each element. Native GL calls bind the image or submit the dance uniform
+and draw the appropriate strips.
+
+Eleven draw, glyph and dance tests passed. The five-syllable Linux sample
+matched all 96,000 reference bytes. In a local StepMania fixture, keyboard
+Up joined and Right started the chart. The captured frame showed moving
+arrows and the blue hold tail. Neither run logged an OpenGL error.

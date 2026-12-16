@@ -60,10 +60,6 @@ mod backend {
         counts: [i32; 2],
     }
 
-    #[derive(Clone)]
-    struct GlyphImage {
-        texture: SharedPtr<Texture>,
-    }
     #[derive(Debug, Default)]
     struct TextSize {
         width: f32,
@@ -158,18 +154,9 @@ mod backend {
         fn bound_quad(self: &Painter, image: &Texture, quad: &Quad) -> Result<()>;
         fn bound_strip(self: &Painter, vertices: &[Vertex]) -> Result<()>;
         fn bound_triangles(self: &Painter, vertices: &[Vertex]) -> Result<()>;
-        fn bound_sprites(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            draws: &[SpriteDraw],
-            vertices: &[Vertex],
-        ) -> Result<()>;
-        fn bound_glyphs(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            images: &[GlyphImage],
-            vertices: &[Vertex],
-        ) -> Result<()>;
+        fn upload_vertices(self: &Painter, vertices: &[Vertex]);
+        fn draw_glyph(self: &Painter, image: &Texture, first: i32);
+        fn draw_sprite(self: &Painter, window: &Window, draw: &SpriteDraw);
         fn bound_strips(
             self: &Painter,
             vertices: &[Vertex],

@@ -1,8 +1,11 @@
 //! Draw with the current window's shader handles. Texture binding persists,
 //! while program changes are scoped to a draw or an instrument pass.
-use super::ffi::{GlyphImage, Painter, Quad, SpriteDraw, Texture, Vertex, Window};
+use super::ffi::{Painter, Quad, SpriteDraw, Texture, Vertex, Window};
 use crate::{
-    display::{ffi::Marker, report_marker},
+    display::{
+        ffi::{Diagnostic, Marker},
+        report_marker, report_step,
+    },
     shader::{Change, Program},
 };
 use std::pin::Pin;
@@ -63,13 +66,13 @@ impl Painter {
         }
     }
 
-    fn draw_with(
+    fn draw_with<R>(
         &self,
         mut window: Pin<&mut Window>,
         program: Program,
         image: Option<&Texture>,
-        draw: impl FnOnce(Pin<&mut Window>) -> Draw,
-    ) -> Draw {
+        draw: impl FnOnce(Pin<&mut Window>) -> R,
+    ) -> R {
         let saved = self.select(window.as_mut(), program, image);
         // These calls only submit geometry. They cannot change shaders
         // inside a draw, so repeated texture draws need no restore.
@@ -121,14 +124,42 @@ impl Painter {
         })
     }
 
+    // One upload per adjacent run. Nested texture checks must not inherit
+    // the upload label, so only report it when a driver error is present.
+    fn vertex_batch(&self, vertices: &[Vertex], draw: impl FnOnce()) {
+        let check = |action, label| {
+            let error = self.draw_error();
+            if error != 0 {
+                report_step("VertexArray::draw", action, label, error);
+            }
+        };
+        check(Diagnostic::Enter, "");
+        self.upload_vertices(vertices);
+        check(Diagnostic::Checkpoint, "draw arrays");
+        draw();
+        check(Diagnostic::Leave, "");
+    }
+
     pub(crate) fn glyph_quads(
         &self,
         window: Pin<&mut Window>,
-        images: &[GlyphImage],
+        images: &[cxx::SharedPtr<Texture>],
         vertices: &[Vertex],
-    ) -> Draw {
-        self.draw_with(window, Program::Texture, None, |window| {
-            self.bound_glyphs(window, images, vertices)
+    ) -> Result<(), String> {
+        self.draw_with(window, Program::Texture, None, |mut window| {
+            let offsets = glyph_offsets(images.len(), vertices.len())?;
+            self.vertex_batch(vertices, || {
+                for (image, first) in images.iter().zip(offsets) {
+                    let Some(texture) = image.as_ref() else {
+                        continue;
+                    };
+                    if self.blend_image(window.as_mut(), texture) {
+                        let _check = self.check(Marker::Quad);
+                        self.draw_glyph(texture, first);
+                    }
+                }
+            });
+            Ok(())
         })
     }
 
@@ -168,7 +199,29 @@ impl Painter {
             return Ok(());
         }
         self.draw_with(window, Program::Dance, Some(image), |window| {
-            self.bound_sprites(window, draws, vertices)
+            self.vertex_batch(vertices, || {
+                for draw in draws {
+                    self.draw_sprite(&window, draw);
+                }
+            });
+            Ok(())
         })
     }
+}
+
+// Every texture owns four consecutive vertices, including skipped images.
+fn glyph_offsets(images: usize, vertices: usize) -> Result<impl Iterator<Item = i32>, String> {
+    if images > i32::MAX as usize / 4 || vertices != images * 4 {
+        return Err("Invalid glyph vertex count".into());
+    }
+    Ok((0..vertices as i32).step_by(4))
+}
+
+#[test]
+fn glyph_offsets_preserve_gaps_and_reject_invalid_vertex_counts() {
+    assert_eq!(glyph_offsets(3, 12).unwrap().collect::<Vec<_>>(), [0, 4, 8]);
+    assert_eq!(glyph_offsets(0, 0).unwrap().next(), None);
+    assert!(glyph_offsets(2, 7).is_err());
+    assert!(glyph_offsets(2, 9).is_err());
+    assert!(glyph_offsets(usize::MAX, 0).is_err());
 }

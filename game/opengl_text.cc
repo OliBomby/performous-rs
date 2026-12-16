@@ -57,23 +57,15 @@ void TextRenderer::bound_strip(rust::Slice<textures::Vertex const> vertices) con
 	glutil::drawVertices(GL_TRIANGLE_STRIP, vertices.data(), static_cast<GLsizei>(vertices.size()));
 }
 static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA == 0x0303);
-void TextRenderer::bound_glyphs(Window& window, rust::Slice<notegraph::GlyphImage const> images,
-        rust::Slice<textures::Vertex const> vertices) const {
-	if (images.size() > std::numeric_limits<GLint>::max() / 4 || vertices.size() != images.size() * 4)
-		throw std::out_of_range("Invalid glyph vertex count");
-	glutil::DirectCheck upload("VertexArray::draw");
+void TextRenderer::upload_vertices(rust::Slice<textures::Vertex const> vertices) const noexcept {
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);
-	upload.check("draw arrays");
-	for (std::size_t i = 0; i < images.size(); ++i) {
-		auto const& image = images[i].texture;
-		if (!image || image->storage.blend == textures::Blend::Empty) continue;
-		window.blend(image->storage.blend);
-		glutil::GLErrorChecker glerror(display::Marker::Quad);
-		image->bind();
-		image->setWrap(textures::Wrap::Clamp);
-		glDrawArrays(GL_TRIANGLE_STRIP, static_cast<GLint>(4 * i), 4);
-	}
+}
+
+void TextRenderer::draw_glyph(Texture const& image, std::int32_t first) const noexcept {
+	image.bind();
+	image.setWrap(textures::Wrap::Clamp);
+	glDrawArrays(GL_TRIANGLE_STRIP, first, 4);
 }
 
 void TextRenderer::bound_strips(rust::Slice<textures::Vertex const> vertices,
@@ -91,17 +83,10 @@ void TextRenderer::bound_strips(rust::Slice<textures::Vertex const> vertices,
 	glerror.check("draw arrays");
 	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(counts.size()));
 }
-void TextRenderer::bound_sprites(Window& window, rust::Slice<notegraph::SpriteDraw const> draws,
-		rust::Slice<textures::Vertex const> vertices) const {
-	glutil::DirectCheck glerror("VertexArray::draw");
-	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
-	             vertices.data(), GL_DYNAMIC_DRAW);
-	glerror.check("draw arrays");
-	for (auto const& draw: draws) {
-		glBufferSubData(GL_UNIFORM_BUFFER, window.programs().blocks.dance, sizeof(draw.block), &draw.block);
-		if (draw.counts[1]) glMultiDrawArrays(GL_TRIANGLE_STRIP, draw.first.data(), draw.counts.data(), 2);
-		else glDrawArrays(GL_TRIANGLE_STRIP, draw.first[0], draw.counts[0]);
-	}
+void TextRenderer::draw_sprite(Window const& window, notegraph::SpriteDraw const& draw) const noexcept {
+	glBufferSubData(GL_UNIFORM_BUFFER, window.programs().blocks.dance, sizeof(draw.block), &draw.block);
+	if (draw.counts[1]) glMultiDrawArrays(GL_TRIANGLE_STRIP, draw.first.data(), draw.counts.data(), 2);
+	else glDrawArrays(GL_TRIANGLE_STRIP, draw.first[0], draw.counts[0]);
 }
 
 display::Transforms& TextRenderer::layers(Window& window) const noexcept { return window.m_transforms; }

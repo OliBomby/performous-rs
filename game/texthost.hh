@@ -13,7 +13,6 @@ namespace textures { struct ImageTarget; struct Raster; struct Storage; struct L
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
-	struct GlyphImage;
 	struct SpriteDraw;
 	using FontConfig = _FcConfig;
 	std::shared_ptr<FontConfig> font_config();
@@ -54,9 +53,10 @@ namespace notegraph {
 		virtual void bound_quad(Texture const&, textures::Quad const&) const = 0;
 		virtual void bound_strip(rust::Slice<textures::Vertex const>) const = 0;
 		virtual void bound_triangles(rust::Slice<textures::Vertex const>) const = 0;
-		virtual void bound_glyphs(Window&, rust::Slice<notegraph::GlyphImage const>, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept = 0;
+		virtual void draw_glyph(Texture const&, std::int32_t) const noexcept = 0;
+		virtual void draw_sprite(Window const&, notegraph::SpriteDraw const&) const noexcept = 0;
 		virtual void bound_strips(rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
-		virtual void bound_sprites(Window&, rust::Slice<notegraph::SpriteDraw const>, rust::Slice<textures::Vertex const>) const = 0;
 		virtual display::Transforms& layers(Window&) const noexcept = 0;
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;
 		virtual rust::String translate(rust::Str) const = 0;

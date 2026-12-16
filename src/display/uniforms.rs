@@ -209,7 +209,7 @@ pub fn report_gl(action: Diagnostic, label: &'static str, error: u32) {
     log_error(diagnostic(action, label, error));
 }
 
-pub(super) fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32) {
+pub(crate) fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32) {
     log_error(TRACE.with_borrow(|trace| trace.step(operation, action, label, error)));
 }
 
