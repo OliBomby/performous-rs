@@ -1,5 +1,3 @@
-#include "webcam.hh"
-
 #include "assets.hh"
 #include "performous-core/src/textures.rs.h"
 

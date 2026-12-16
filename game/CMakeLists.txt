@@ -168,7 +168,9 @@ else()
 	message(STATUS "MIDI I/O support: Disabled (explicitly disabled)")
 endif()
 
+set(rust_midi false)
 if(PortMidi_FOUND)
+	set(rust_midi true)
 	include_directories(${PortMidi_INCLUDE_DIRS})
 	list(APPEND LIBS ${PortMidi_LIBRARIES})
 	add_definitions("-DUSE_PORTMIDI")
@@ -194,7 +196,9 @@ else()
 	message(STATUS "Webcam support: Disabled (explicitly disabled)")
 endif()
 
+set(rust_webcam false)
 if(OPENCV_VIDEOIO_FOUND)
+	set(rust_webcam true)
 	target_include_directories(performous SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
 	target_link_libraries(performous PRIVATE ${OpenCV_LIBS})
 	add_definitions("-DUSE_OPENCV")
@@ -265,6 +269,8 @@ endif()
 if(PERFORMOUS_WERROR)
 	target_compile_options(performous PUBLIC ${PERFORMOUS_WERROR_FLAG})
 endif()
+
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/desktop.cmake.rs" "${rust_settings}" @ONLY)
 
 # Generate config.hh
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.cmake.hh" "${CMAKE_CURRENT_BINARY_DIR}/config.hh" @ONLY)

@@ -1,4 +1,8 @@
-#if 0 // Translation keys used in the Rust panels
+#if 0 // Translation keys used in the Rust panels and startup
+_("Loading audio samples...") _("Creating screens...")
+_("Entering main menu...") _("Loading complete!")
+_("Done Loading!\n Loaded {0} songs.")
+_("Screenshot taken!") _("Screenshot failed!")
 _("You reached {0} points!")
 _("Settings saved as system defaults.") _("Settings saved.")
 _("Song load status is error. Please check what's wrong with it.")

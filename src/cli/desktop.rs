@@ -24,20 +24,19 @@ fn desktop_probe() -> AssetResult<AudioProbe<'static>> {
     })
 }
 
+/// Installation layout and drivers selected for this executable by CMake.
+pub struct DesktopBuild {
+    pub package: &'static str,
+    pub version: &'static str,
+    pub shared: &'static str,
+    pub locale: &'static str,
+    pub midi: bool,
+    pub webcam: bool,
+}
+
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
-    struct Build {
-        package: &'static str,
-        version: &'static str,
-        shared: &'static str,
-        locale: &'static str,
-        midi: bool,
-        webcam: bool,
-        #[cfg(windows)]
-        console: UniquePtr<Console>,
-    }
-
     // SAFETY: Called on the SDL main thread. The descriptors, codecs and
     // PortAudio messages are static. Console output is consumed synchronously.
     unsafe extern "C++" {
@@ -45,7 +44,11 @@ mod ffi {
         include!("performous-core/src/encoding.rs.h");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
-        fn start_desktop() -> Build;
+        fn install_terminate();
+        fn main_ready();
+        #[cfg(windows)]
+        fn open_console() -> UniquePtr<Console>;
+        fn seed_random();
         fn desktop_codecs() -> &'static Codecs;
         fn initialize_audio() -> i32;
         fn audio_error(code: i32) -> &'static str;
@@ -106,7 +109,7 @@ impl Driver for PortAudio {
 }
 
 struct Desktop<'a> {
-    build: &'a ffi::Build,
+    build: &'a DesktopBuild,
     logger: Option<logging::DesktopLog>,
 }
 
@@ -178,8 +181,12 @@ impl Host for Desktop<'_> {
 // Standalone SDL builds type-check the same launch path. Only the
 // desktop executable links the native adapters and calls this entry.
 #[cfg_attr(not(performous_desktop), expect(dead_code))]
-pub fn desktop() -> ExitCode {
-    let build = ffi::start_desktop();
+pub fn desktop(build: DesktopBuild) -> ExitCode {
+    ffi::install_terminate();
+    ffi::main_ready();
+    #[cfg(windows)]
+    let _console = ffi::open_console();
+    ffi::seed_random();
     let args = std::env::args_os().skip(1).map(native_argument).collect();
     let mut startup = Startup::new(Desktop {
         build: &build,

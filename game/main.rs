@@ -2,6 +2,8 @@
 //! supplies its own main and shares the same Rust library.
 #![forbid(unsafe_code)]
 
+include!(env!("PERFORMOUS_BUILD"));
+
 fn main() -> std::process::ExitCode {
-    performous_core::cli::desktop()
+    performous_core::cli::desktop(BUILD)
 }

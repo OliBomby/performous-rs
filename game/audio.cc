@@ -1,9 +1,14 @@
 #include "audio.hh"
+#include "application.hh"
 #include "unicode.hh"
 
 #include <portaudio.h>
 #include <optional>
 #include <stdexcept>
+
+std::int32_t cli::initialize_audio() noexcept { return Pa_Initialize(); }
+rust::Str cli::audio_error(std::int32_t code) noexcept { return Pa_GetErrorText(code); }
+void cli::terminate_audio() noexcept { Pa_Terminate(); }
 
 namespace {
 	static_assert(paPrimeOutputBuffersUsingStreamCallback == 0x08 && paNoFlag == 0);

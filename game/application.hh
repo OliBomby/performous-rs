@@ -23,8 +23,9 @@ namespace cli {
 #endif
 	struct NativeException;
 	NativeException active_exception() noexcept;
-	struct Build;
-	Build start_desktop() noexcept;
+	void install_terminate() noexcept;
+	void main_ready() noexcept;
+	void seed_random() noexcept;
 	encoding::Codecs const& desktop_codecs() noexcept;
 	std::int32_t initialize_audio() noexcept;
 	rust::Str audio_error(std::int32_t) noexcept;
@@ -34,6 +35,7 @@ namespace cli {
 		Console();
 		~Console();
 	};
+	std::unique_ptr<Console> open_console() noexcept;
 	void console_write(bool, rust::Slice<std::uint8_t const>) noexcept;
 #endif
 

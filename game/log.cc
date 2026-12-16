@@ -106,6 +106,8 @@ bool logging::install_stderr(StderrPipe const& pipe) noexcept {
 
 void logging::restore_stderr() noexcept { console.reset(); }
 
+void cli::install_terminate() noexcept { std::set_terminate(terminate_native); }
+
 // Rethrow only the local copy. The original throw site and its frames
 // stay intact while Rust reports the failure on this thread.
 cli::NativeException cli::active_exception() noexcept {

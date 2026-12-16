@@ -6306,3 +6306,18 @@ original repeat threshold. The scripted browser now sends the same
 generic controller names as the XML profiles. Nine focused Rust
 mapping, repeat, navigation and controller checks passed, as did
 the native live-selection and sort persistence test.
+
+CMake writes the package, version, resource and locale paths and actual
+MIDI and camera build choices into the Rust entry object. The launcher
+keeps the Windows console through teardown and orders the termination
+hook, SDL readiness, console and CRT seed calls. The C++ main source and
+webcam feature header have been removed. The native adapters expose those
+library calls, the ICU codec and the PortAudio lifecycle.
+
+Both Linux configurations linked and printed the configured version.
+Eleven launch tests passed. The desktop joystick tester matched that
+version, reported MIDI enabled and camera disabled, accepted modified
+keys and exited normally. Audio help enumerated PulseAudio. Both Apple
+architectures cross-compiled. The universal core and entry object each
+matched both inputs after extraction. This checks Rust compilation and
+packaging only. The Apple desktop still needs an SDK link and live run.

@@ -1,4 +1,5 @@
 #include "unicode.hh"
+#include "application.hh"
 
 #include "i18n.hh"
 
@@ -88,6 +89,8 @@ namespace {
 #endif
 	};
 }
+
+encoding::Codecs const& cli::desktop_codecs() noexcept { return UnicodeUtil::codecs(); }
 
 encoding::Codecs const& UnicodeUtil::codecs() noexcept {
 	static Icu const icu;

@@ -1,5 +1,9 @@
+#define SDL_MAIN_HANDLED
 #include "platform.hh"
 #include "application.hh"
+
+#include <SDL_main.h>
+#include <ctime>
 
 #include <clocale>
 #include <cstdlib>
@@ -63,6 +67,9 @@ namespace {
 }
 #endif
 
+void cli::main_ready() noexcept { SDL_SetMainReady(); }
+void cli::seed_random() noexcept { std::srand(static_cast<unsigned>(std::time(nullptr))); }
+
 static_assert(KMOD_CTRL == 0xc0 && KMOD_GUI == 0xc00);
 
 #if BOOST_OS_MACOS
@@ -77,6 +84,8 @@ void cli::apply_bundle(platform::Bundle& env) noexcept {
 	setenv("GDK_PIXBUF_MODULE_FILE", "", 1);
 }
 #elif BOOST_OS_WINDOWS
+std::unique_ptr<cli::Console> cli::open_console() noexcept { return std::make_unique<Console>(); }
+
 cli::Console::Console() {
 	_putenv_s("FONTCONFIG_PATH",".\\");
 	setlocale(LC_ALL, ".UTF8");

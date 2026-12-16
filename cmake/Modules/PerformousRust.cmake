@@ -67,6 +67,7 @@ set(rust_lib "${rust_output}/${rust_name}")
 set(rust_main "${rust_output}/performous-main.o")
 set(main_script "${CMAKE_CURRENT_LIST_DIR}/PerformousMain.cmake")
 set(main_source "${CMAKE_SOURCE_DIR}/game/main.rs")
+set(rust_settings "${CMAKE_BINARY_DIR}/game/desktop.rs")
 file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs")
 # Ninja must know which headers Cargo may replace before checking the
 # C++ dependency files. Otherwise it can link objects built for an older ABI.
@@ -90,12 +91,12 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
     COMMAND "${CMAKE_COMMAND}" -E env ${rust_env} "${CARGO_EXECUTABLE}"
         build --lib --locked --release --target-dir "${rust_dir}" ${rust_args}
     ${rust_merge}
-    COMMAND "${CMAKE_COMMAND}" -E env ${rust_env} "${CMAKE_COMMAND}"
+    COMMAND "${CMAKE_COMMAND}" -E env ${rust_env} "PERFORMOUS_BUILD=${rust_settings}" "${CMAKE_COMMAND}"
         "-Dcompiler=${RUSTC_EXECUTABLE}" "-Dsource=${main_source}" "-Dmain=${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh game/controllerfilter.cc game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/tempo.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh game/controllerfilter.cc game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/tempo.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")

@@ -6,7 +6,7 @@ mod desktop;
 #[cfg(performous_desktop)]
 mod exception;
 #[cfg(performous_desktop)]
-pub use desktop::desktop;
+pub use desktop::{DesktopBuild, desktop};
 mod joystick;
 pub(crate) use joystick::Diagnostic;
 mod launch;

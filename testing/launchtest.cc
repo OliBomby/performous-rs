@@ -4,7 +4,7 @@
 #include "performous-core/src/display.rs.h"
 #include "performous-core/src/sdl.rs.h"
 #include "performous-core/src/cli.rs.h"
-#include "performous-core/src/cli/desktop.rs.h"
+#include "config.hh"
 #include "performous-core/src/cli/exception.rs.h"
 #include "performous-core/src/game.rs.h"
 
@@ -313,26 +313,17 @@ bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>
 std::int32_t cli::initialize_audio() noexcept { ADD_FAILURE(); return -1; }
 rust::Str cli::audio_error(std::int32_t) noexcept { ADD_FAILURE(); return ""; }
 void cli::terminate_audio() noexcept { ADD_FAILURE(); }
-encoding::Codecs const& cli::desktop_codecs() noexcept { return UnicodeUtil::codecs(); }
 settings::Labels const& configLabels() {
 	throw std::logic_error("Scripted startup requested live desktop settings");
 }
 
-cli::Build cli::start_desktop() noexcept {
-	Build build{};
-	build.package = "Game";
-	build.version = "test";
-	return build;
-}
-
 TEST(Launch, DesktopVersionUsesTheHostBuildBeforeOpeningAnyDevices) {
-	auto build = cli::start_desktop();
 	TestApplication app;
 	rust::Vec<cli::Argument> args;
 	std::string flag("--version");
 	args.push_back(cli::argument({reinterpret_cast<std::uint8_t const*>(flag.data()), flag.size()}));
-	ASSERT_TRUE(cli::launch(app, std::move(args), build.package, build.version));
-	EXPECT_EQ(app.calls, std::vector<std::string>{"out Game test\n"});
+	ASSERT_TRUE(cli::launch(app, std::move(args), PACKAGE, VERSION));
+	EXPECT_EQ(app.calls, std::vector<std::string>{"out " PACKAGE " " VERSION "\n"});
 }
 
 TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
