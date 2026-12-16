@@ -24,7 +24,7 @@ fn filter_keeps_the_first_matching_name_or_returns_to_the_start() {
 fn selection_uses_first_id_for_a_duplicate_name_and_wraps_avatar_positions() {
     let mut players = new_profiles();
     assert!(players.current_name().is_empty());
-    assert!(!players.selected_id().found);
+    assert!(players.selected_id().is_none());
     players.advance(-1);
     players.add("Bob".into(), String::new(), true, 4);
     players.add("Chris".into(), String::new(), true, 7);
@@ -38,13 +38,13 @@ fn selection_uses_first_id_for_a_duplicate_name_and_wraps_avatar_positions() {
     assert_eq!(players.current_name(), "Chris");
     assert_eq!(players.selection(), 2);
     assert_eq!(players.count(), 4);
-    assert_eq!(players.named("Bob").id, 4);
+    assert_eq!(players.named("Bob"), Some(4));
     assert_eq!(players.find(8)[0].name, "Bob");
     assert_eq!(players.at(-3)[0].id, 4);
     assert_eq!(players.at(8)[0].name, "Alice");
     players.resolve_picture(8, b"\xff/Image.png");
     players.advance(1);
-    assert_eq!(players.selected_id().id, 4);
+    assert_eq!(players.selected_id(), Some(4));
     assert_eq!(players.picture(3), b"\xff/Image.png");
     assert!(players.picture(1).is_empty());
     assert_eq!(players.avatars().count, 4);
@@ -63,7 +63,7 @@ fn zero_id_allocator_and_picture_names_survive_saves() {
     players.show_all();
     assert_eq!(players.count(), 1);
     assert_eq!(players.find(0)[0].name, "First");
-    assert!(!players.named("Second").found);
+    assert!(players.named("Second").is_none());
     let mut players = new_profiles();
     players.add("A & B".into(), "profile.png".into(), true, 2);
     players.add("Summer 夏".into(), String::new(), true, 4);
@@ -102,4 +102,15 @@ fn player_portrait_and_reflection_keep_the_image_aspect_ratio() {
         assert_eq!(image.y, avatar.top);
         assert_eq!((uv.left, uv.top, uv.right, uv.bottom), (0., 1., 1., 0.));
     }
+}
+
+#[test]
+fn empty_picture_and_zero_player_id_survive_database_loading() {
+    use performous_core::{database::decode, settings::Registry};
+    let mut players = new_profiles();
+    let rows = decode(r#"<performous><players><player name="Singer" id="0"><picture/></player></players></performous>"#).unwrap();
+    players.load(rows.players, &Registry::default()).unwrap();
+    assert_eq!(players.current_name(), "Singer");
+    assert!(players.picture(0).is_empty());
+    assert_eq!(players.selected_id(), Some(0));
 }

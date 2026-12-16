@@ -44,10 +44,12 @@ TEST_F(SongCatalog, DuplicateIdsAndMatchingOrder) {
 	EXPECT_EQ(items->add("Band,the", "Title", false, true, 2, chartLocale()), 2u);
 	EXPECT_EQ(items->add("Other", "Track", false, true, 9, chartLocale()), 10u);
 	EXPECT_EQ(items->add("Third", "Track", false, false, 0, chartLocale()), 11u);
-	EXPECT_EQ(items->lookup(*example(), chartLocale()).id, 2u);
 	EXPECT_EQ(items->label(9u), "Band,The - TITLE");
 	EXPECT_TRUE(items->label(0u).empty());
 	EXPECT_FALSE(items->live(2u));
+	auto song = example();
+	items->link(song, chartLocale());
+	EXPECT_EQ(items->identify(song), 2u);
 }
 
 TEST_F(SongCatalog, LiveSongAndBrokenStateSurviveRescan) {
@@ -525,7 +527,6 @@ TEST_F(SongCatalog, RestoredUnicodeKeysUseWholeFieldsAndLowestMatchingId) {
 	song->info.artist = "The é__cho";
 	song->info.title = "AB__c";
 	song->collate(assets::bytes("é__cho,The"), assets::bytes("AB__c"), assets::bytes("test.txt"));
-	ASSERT_EQ(items->lookup(*song, chartLocale()).id, 3u);
 	items->link(song, chartLocale());
 	EXPECT_EQ(items->identify(song), 3u);
 	EXPECT_TRUE(song->is_broken());

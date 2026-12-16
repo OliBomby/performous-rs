@@ -23,16 +23,20 @@ pub struct Book {
 }
 
 pub fn book(filename: &[u8]) -> Box<Book> {
-    Box::new(Book {
-        filename: filename.to_vec(),
-        failed: false,
-        players: Profiles::default(),
-        history: History::default(),
-        songs: SongIndex::default(),
-    })
+    Box::new(Book::new(filename))
 }
 
 impl Book {
+    pub(super) fn new(filename: &[u8]) -> Self {
+        Self {
+            filename: filename.to_vec(),
+            failed: false,
+            players: Profiles::default(),
+            history: History::default(),
+            songs: SongIndex::default(),
+        }
+    }
+
     pub fn song_index(&self) -> Box<SongIndex> {
         Box::new(self.songs.clone())
     }
@@ -127,11 +131,10 @@ impl Book {
         let Some(row) = board.rows().first() else {
             return Ok(false);
         };
-        let player = self.players.selected_id();
-        if !player.found {
+        let Some(player) = self.players.selected_id() else {
             return Ok(false);
-        }
-        row.record(&mut self.history, player.id, song, level, minimum)?;
+        };
+        row.record(&mut self.history, player, song, level, minimum)?;
         Ok(true)
     }
 
@@ -266,12 +269,11 @@ impl Book {
         if board.rows().is_empty() {
             return Ok(false);
         }
-        let found = self.songs.lookup(chart, text)?;
-        if !found.found {
+        let Some(id) = self.songs.lookup(chart, text)? else {
             invalid_song(chart, None);
             return Ok(false);
-        }
-        self.reached(board, found.id, level, minimum)
+        };
+        self.reached(board, id, level, minimum)
     }
 
     pub fn award(
@@ -290,11 +292,10 @@ impl Book {
             board.advance();
             return Ok(false);
         };
-        let found = self.songs.lookup(chart, text)?;
-        if found.found {
-            return self.submit(board, entry, found.id, level, minimum);
+        if let Some(id) = self.songs.lookup(chart, text)? {
+            return self.submit(board, entry, id, level, minimum);
         }
-        if self.players.selected_id().found {
+        if self.players.selected_id().is_some() {
             invalid_song(chart, None);
         } else {
             self.missing_player();
@@ -325,11 +326,10 @@ impl Book {
         let Some(chart) = song.as_ref() else {
             return Ok(String::new());
         };
-        let found = self.songs.lookup(chart, text)?;
-        if !found.found {
+        let Some(id) = self.songs.lookup(chart, text)? else {
             return Ok(String::new());
-        }
-        self.panel(text, found.id, level, format)
+        };
+        self.panel(text, id, level, format)
             .map_err(|e| e.to_string())
     }
 }

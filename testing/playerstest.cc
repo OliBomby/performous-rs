@@ -4,13 +4,6 @@
 #include "game/unicode.hh"
 #include <gtest/gtest.h>
 
-TEST(Profiles, EmptyPictureIsOptional) {
-	auto players = profiles::new_profiles();
-	players->load(saved::decode(R"(<performous><players><player name="Singer" id="3"><picture/></player></players></performous>)").players, *config.live);
-	EXPECT_EQ(std::string(players->current_name()), "Singer");
-	EXPECT_TRUE(players->picture(0).empty());
-}
-
 TEST(Profiles, FilterMatchesAccentsAndRestoresSelection) {
 	icu::ErrorCode error;
 	std::unique_ptr<icu::RuleBasedCollator> collator(
@@ -25,15 +18,15 @@ TEST(Profiles, FilterMatchesAccentsAndRestoresSelection) {
 	people.push_back({6, true, "Andrea", ""});
 	players->load(std::move(people), *config.live);
 	auto entry = profiles::score_entry();
-	entry->control(input::NavButton::RIGHT, *players, chartLocale(), true);
+	players->advance(1);
 	const std::uint8_t name[] = {'A', 'N', 'D', 'R', 'E'};
 	entry->type_name(*players, chartLocale(), {name, sizeof(name)}, false);
 	EXPECT_EQ(players->count(), 2u);
-	EXPECT_EQ(players->selected_id().id, 5u);
-	entry->control(input::NavButton::LEFT, *players, chartLocale(), true);
+	EXPECT_EQ(std::string(players->current_name()), "André");
+	players->advance(-1);
 	for (std::size_t i = 0; i < sizeof(name); ++i)
 		entry->type_name(*players, chartLocale(), {}, true);
 	EXPECT_EQ(players->count(), 3u);
-	EXPECT_EQ(players->selected_id().id, 6u);
+	EXPECT_EQ(std::string(players->current_name()), "Andrea");
 	collator.swap(UnicodeUtil::m_searchCollator);
 }

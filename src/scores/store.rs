@@ -1,7 +1,7 @@
 //! Own the scorebook and the results shared across the singing and player screens.
 //! Only the live game saves on drop. Temporary books used for queries never write.
 use super::ffi::{SongIndex, Text};
-use super::{Board, Book, book};
+use super::{Board, Book};
 use crate::logging::{
     ffi::{Level, System},
     record,
@@ -10,7 +10,7 @@ use crate::playback::Singers;
 use crate::profiles::ScoreEntry;
 
 pub struct Store {
-    book: Box<Book>,
+    book: Book,
     board: Board,
     singers: Singers,
 }
@@ -23,7 +23,7 @@ pub fn open_history(text: &Text) -> std::io::Result<Box<Store>> {
 
 pub fn open_store(filename: &[u8], text: &Text) -> Box<Store> {
     let mut store = Box::new(Store {
-        book: book(filename),
+        book: Book::new(filename),
         board: Board::default(),
         singers: Singers::default(),
     });

@@ -40,10 +40,6 @@ pub mod ffi {
         sizes: Vec<u8>,
         separator: String,
     }
-    struct SongMatch {
-        found: bool,
-        id: u32,
-    }
     // SAFETY: both resources outlive every chart and catalog operation.
     // The configuration is read through the registry lock. Each ICU
     // search owns its term and stays on the calling thread. Native
@@ -88,7 +84,6 @@ pub mod ffi {
             requested: u32,
             text: &Text,
         ) -> Result<u32>;
-        fn lookup(self: &SongIndex, chart: &Chart, text: &Text) -> Result<SongMatch>;
         fn link(self: &SongIndex, song: SharedPtr<Chart>, text: &Text) -> Result<()>;
         fn identify(self: &SongIndex, song: &SharedPtr<Chart>) -> Result<u32>;
     }
@@ -163,8 +158,9 @@ impl SongIndex {
             .add(artist, title, broken, has_id, requested, text)
     }
 
-    pub fn lookup(&self, chart: &Chart, text: &Text) -> Result<ffi::SongMatch, String> {
-        self.read().lookup(chart, text)
+    pub fn lookup(&self, chart: &Chart, text: &Text) -> Result<Option<u32>, String> {
+        self.read()
+            .matching_id(chart, |key, value| text.equal(key, value))
     }
 
     pub fn link(&self, song: SharedPtr<Chart>, text: &Text) -> Result<(), String> {
@@ -301,14 +297,6 @@ impl Catalog {
             }
         }
         Ok(ascii)
-    }
-
-    pub fn lookup(&self, chart: &Chart, text: &Text) -> Result<ffi::SongMatch, String> {
-        let id = self.matching_id(chart, |key, value| text.equal(key, value))?;
-        Ok(ffi::SongMatch {
-            found: id.is_some(),
-            id: id.unwrap_or_default(),
-        })
     }
 
     /// Attach the live chart and restore its flag under the same write lock.

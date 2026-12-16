@@ -4721,3 +4721,15 @@ bytes. Normal and red/cyan karaoke matched 96,000 bytes each. In three
 paired runs of 15 batches of 12,000 quads on Mesa the median of the
 run medians was 643 ns per draw before and 633 ns after. The ranges
 overlap, so this is a check for regressions rather than a speed claim.
+
+### Player and song identity during score entry
+
+The profile rows, prompts, actions and localized strings are Rust types.
+Song and player lookups return optional IDs, including zero as a valid
+match. The live score store owns the book directly. Selection still
+credits the first matching ID when the same name occurs more than once.
+
+Twenty selected Rust cases and seven desktop tests passed. The empty
+picture fixture moved to Rust and now exercises an explicit zero ID.
+The desktop tests cover accented names, duplicate and restored catalog
+entries, retained selections, score ordering and database recovery.

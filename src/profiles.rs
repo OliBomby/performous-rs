@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "profiles")]
-pub mod ffi {
+mod native {
     extern "C++" {
         include!("scorehost.hh");
         #[namespace = "highscores"]
@@ -23,62 +23,12 @@ pub mod ffi {
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
     }
-    struct Lookup {
-        found: bool,
-        id: u32,
-    }
-    struct Profile {
-        id: u32,
-        name: String,
-        picture: String,
-        path: Vec<u8>,
-    }
-
     extern "C++" {
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Layout = crate::textures::ffi::Layout;
-        #[namespace = "textures"]
-        type Uv = crate::textures::ffi::Uv;
         include!("performous-core/src/database.rs.h");
         #[namespace = "saved"]
         type Player = crate::database::ffi::Player;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type NavButton = crate::input::ffi::NavButton;
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum Action {
-        Idle,
-        Songs,
-        Save,
-        Create,
-        Pause,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Prompt {
-        Empty,
-        NewPlayer,
-        NoScore,
-        Player,
-    }
-    #[derive(Default)]
-    struct Labels {
-        empty: String,
-        hint: String,
-        create: String,
-        no_score: String,
-        change: String,
-        name: String,
-        type_hint: String,
-        query: String,
-    }
     // SAFETY: the score book and retained selection are disjoint.
     // The host keeps both alive for each player-screen operation.
     unsafe extern "C++" {
@@ -111,22 +61,54 @@ pub mod ffi {
             text: &[u8],
             backspace: bool,
         );
-        fn control(
-            self: &mut ScoreEntry,
-            button: NavButton,
-            players: &mut Profiles,
-            locale: &Text,
-            score: bool,
-        ) -> Action;
-        fn selected_id(self: &Profiles) -> Lookup;
+        fn advance(self: &mut Profiles, delta: isize) -> usize;
         fn current_name(self: &Profiles) -> &str;
-        fn picture(self: &Profiles, position: isize) -> &[u8];
 
         #[derive(ExternType)]
         type Profiles;
         fn new_profiles() -> Box<Profiles>;
         fn load(self: &mut Profiles, players: Vec<Player>, settings: &Registry) -> Result<()>;
         fn count(self: &Profiles) -> usize;
+    }
+}
+
+pub mod ffi {
+    pub use super::native::*;
+    pub use crate::graph::ffi::{Painter, Window};
+    pub use crate::textures::ffi::{Layout, Uv};
+
+    pub struct Profile {
+        pub id: u32,
+        pub name: String,
+        pub picture: String,
+        pub path: Vec<u8>,
+    }
+
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Action {
+        Idle,
+        Songs,
+        Save,
+        Create,
+        Pause,
+    }
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Prompt {
+        Empty,
+        NewPlayer,
+        NoScore,
+        Player,
+    }
+    #[derive(Default)]
+    pub struct Labels {
+        pub empty: String,
+        pub hint: String,
+        pub create: String,
+        pub no_score: String,
+        pub change: String,
+        pub name: String,
+        pub type_hint: String,
+        pub query: String,
     }
 }
 
@@ -267,7 +249,7 @@ impl Profiles {
 
     /// The game credits the first ID with this name even if another
     /// profile with the same name was highlighted.
-    pub fn selected_id(&self) -> ffi::Lookup {
+    pub fn selected_id(&self) -> Option<u32> {
         self.named(self.current_name())
     }
 
@@ -321,16 +303,10 @@ impl Profiles {
         self.by_id.values().copied().collect()
     }
 
-    pub fn named(&self, name: &str) -> ffi::Lookup {
-        let found = self
-            .by_id
-            .values()
-            .map(|&i| &self.entries[i])
-            .find(|p| p.name == name);
-        ffi::Lookup {
-            found: found.is_some(),
-            id: found.map_or(0, |p| p.id),
-        }
+    pub fn named(&self, name: &str) -> Option<u32> {
+        self.by_id
+            .iter()
+            .find_map(|(&id, &index)| (self.entries[index].name == name).then_some(id))
     }
 
     pub fn find(&self, id: u32) -> &[Profile] {
@@ -742,13 +718,13 @@ mod tests {
             (B::UP, 1),
         ] {
             assert_eq!(entry.navigate(button, &mut players, true), Action::Idle);
-            assert_eq!(players.selected_id().id, id);
+            assert_eq!(players.selected_id(), Some(id));
         }
         entry.edit(b"2", false);
         players.apply_filter(&[1, 11]);
         assert_eq!(entry.navigate(B::CANCEL, &mut players, true), Action::Idle);
         assert_eq!(players.count(), 12);
-        assert_eq!(players.selected_id().id, 2);
+        assert_eq!(players.selected_id(), Some(2));
     }
 
     #[test]
