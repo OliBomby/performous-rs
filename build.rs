@@ -5,6 +5,7 @@ fn main() {
     let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain([
+        "src/image.rs",
         "src/settings.rs",
         "src/assets.rs",
         "src/database.rs",

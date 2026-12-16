@@ -7,7 +7,6 @@ src/shader.rs
 src/logging.rs
 src/graph.rs
 src/input.rs
-src/image.rs
 src/playback.rs
 src/platform.rs
 src/settings/locale.rs

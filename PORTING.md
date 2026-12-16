@@ -6280,3 +6280,9 @@ duplicate IDs, rescan, and score panel formatting. Across 8,192
 comparisons of accented names with logging inactive, the median cost
 per pair fell from 1,631 ns to 159 ns for a repeated pair and from
 1,631 ns to 922 ns with 128 different right-hand titles.
+
+Raster identification reads a twelve-byte header before allocating
+the SVG scan buffer. An interrupted read now retries without losing
+a split opening tag. Two Rust unit checks, the cross-buffer signature
+integration test and seven native image cases passed. The release
+linked without the image fixture header or archive member.

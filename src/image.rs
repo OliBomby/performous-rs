@@ -71,9 +71,8 @@ pub(crate) fn probe<R: Read + io::Seek>(reader: &mut BufReader<R>) -> io::Result
 }
 
 fn detect(mut file: impl Read) -> io::Result<Kind> {
-    let mut buffer = [0; 8192];
-    let head = &mut buffer[..HEADER];
-    file.read_exact(head)?;
+    let mut head = [0; HEADER];
+    file.read_exact(&mut head)?;
     if head.starts_with(&[0xff, 0xd8]) {
         return Ok(Kind::Jpeg);
     }
@@ -93,6 +92,12 @@ fn detect(mut file: impl Read) -> io::Result<Kind> {
         return Ok(Kind::Bmp);
     }
 
+    scan_svg(head, file)
+}
+
+fn scan_svg(head: [u8; HEADER], mut file: impl Read) -> io::Result<Kind> {
+    let mut buffer = [0; 8192];
+    buffer[..HEADER].copy_from_slice(&head);
     // SVG may start after comments or a doctype. Carry the last three
     // bytes across reads instead of storing an entire unbounded text line.
     let mut len = HEADER;
@@ -101,11 +106,13 @@ fn detect(mut file: impl Read) -> io::Result<Kind> {
             return Ok(Kind::Svg);
         }
         buffer.copy_within(len - 3..len, 0);
-        let n = file.read(&mut buffer[3..])?;
-        if n == 0 {
-            return Ok(Kind::Unknown);
-        }
-        len = n + 3;
+        len = loop {
+            match file.read(&mut buffer[3..]) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Ok(0) => return Ok(Kind::Unknown),
+                read => break read? + 3,
+            }
+        };
     }
 }
 
@@ -376,4 +383,24 @@ pub fn svg_cache_path(
         .join(filename)
         .into_os_string()
         .into_encoded_bytes())
+}
+
+#[test]
+fn svg_signature_survives_an_interrupted_read_after_the_header() {
+    struct Interruption(bool);
+    impl Read for Interruption {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.0) {
+                Err(io::ErrorKind::Interrupted.into())
+            } else {
+                Ok(0)
+            }
+        }
+    }
+
+    let input = b"         <sv"
+        .as_slice()
+        .chain(Interruption(true))
+        .chain(b"g/>".as_slice());
+    assert_eq!(detect(input).unwrap(), Kind::Svg);
 }
