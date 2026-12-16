@@ -112,6 +112,8 @@ display::ViewErrors WindowSurface::view(display::DrawView const& view) const noe
 	return errors;
 }
 
+std::uint32_t desktop_sdl::ticks() noexcept { return SDL_GetTicks(); }
+
 bool desktop_sdl::read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept {
 	if (width <= 0 || height <= 0) return false;
 	// GL_PACK_ALIGNMENT defaults to four bytes for each row.

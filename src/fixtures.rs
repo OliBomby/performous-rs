@@ -1,6 +1,7 @@
 //! Entry points for native integration tests that need real ICU and Song instances.
 use crate::{
     animation::{replay_time, resume_time},
+    playlist::{NowPlaying, now_playing},
     profiles::{Profiles, ScoreEntry, ffi::SongScores},
 };
 use native::ScoreFixture;
@@ -12,8 +13,9 @@ mod native {
         include!("scorehost.hh");
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
-        #[namespace = "playlist"]
-        type NowPlaying = crate::playlist::NowPlaying;
+        include!("performous-core/src/library.rs.h");
+        #[namespace = "library"]
+        type Song = crate::library::Song;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         include!("performous-core/src/settings.rs.h");
@@ -30,6 +32,15 @@ mod native {
         store: &'a mut Store,
         playing: &'a NowPlaying,
         text: &'a Text,
+    }
+
+    #[namespace = "playlist"]
+    extern "Rust" {
+        type NowPlaying;
+        fn now_playing() -> Box<NowPlaying>;
+        #[cxx_name = "select_song"]
+        fn select_copy(self: &mut NowPlaying, song: &Song);
+        fn begin_entry(self: &mut NowPlaying);
     }
 
     extern "Rust" {

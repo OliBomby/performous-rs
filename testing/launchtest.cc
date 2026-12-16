@@ -10,9 +10,7 @@
 #include "performous-core/src/game/session.rs.h"
 
 #include "performous-core/src/playback.rs.h"
-#include "performous-core/src/playlist.rs.h"
 #include "performous-core/src/browser.rs.h"
-#include "performous-core/src/menu.rs.h"
 #include "performous-core/src/devices.rs.h"
 #include <algorithm>
 #include <stdexcept>
@@ -38,7 +36,6 @@ namespace {
 			return desktop::queued_input(std::move(batch));
 		}
 		rust::Box<desktop::EventSource> events = recordedInput();
-		rust::Box<menus::Performance> performance = menus::idle_performance();
 		bool polling = false;
 		unsigned frames = 0;
 		rust::Box<library::Progress> progress = library::progress();
@@ -105,7 +102,7 @@ namespace {
 		desktop::Desktop& runtime() noexcept override { return *state; }
 		desktop::InputBatch input_batch() noexcept override {
 			if (!std::exchange(polling, true)) calls.emplace_back("controllers");
-			return {*events, *performance, *config, *state};
+			return {*events, *config, *state};
 		}
 		void resize() override {
 			EXPECT_TRUE(config->snapshot("graphic/fullscreen").b());
@@ -306,6 +303,8 @@ namespace {
 desktop::GameSetup desktop::game_setup() {
 	throw std::logic_error("Scripted startup requested a live device");
 }
+
+std::uint32_t desktop_sdl::ticks() noexcept { return 0; }
 
 bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept {
 	ADD_FAILURE() << "Scripted windows must not read an OpenGL framebuffer";

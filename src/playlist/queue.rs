@@ -19,7 +19,7 @@ pub fn now_playing() -> Box<NowPlaying> {
 
 impl NowPlaying {
     #[cfg(feature = "native-tests")]
-    pub(super) fn select_copy(&mut self, song: &Song) {
+    pub(crate) fn select_copy(&mut self, song: &Song) {
         self.select_song(song.clone());
     }
 

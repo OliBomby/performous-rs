@@ -5903,3 +5903,18 @@ decoder selects stream 3 to expose accidental assumptions about stream 0.
 The stereo/mono transition fixture matched 600,000 PCM bytes at 32, 44.1
 and 48 kHz. Both passes of the generated reordered AVI matched 460,800 RGB
 bytes including delayed pictures after the rewind.
+
+Menu and playlist boundaries
+----------------------------
+
+The live frame and the scripted driver lend the Rust event router only
+the controller state, event source, settings and desktop. The scripted
+driver owns its controller state for the frame loop. Native score tests
+access the selection through the fixtures bridge. Menu and playlist
+code no longer need bridges of their own. SDL_GetTicks still drives
+the intro via the SDL window adapter, without adding a timer thread.
+
+Five focused Rust cases and six native launch and score cases passed.
+A Linux keyboard run reached the dance chart, registered Up and Right,
+displayed the arrows and exited normally. The panel extraction keys
+matched byte for byte and the autoplay fixture still applies.

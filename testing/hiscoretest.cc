@@ -2,7 +2,6 @@
 #include "game/configuration.hh"
 #include "game/song.hh"
 #include "game/unicode.hh"
-#include "performous-core/src/playlist.rs.h"
 #include "performous-core/src/fixtures.rs.h"
 #include "performous-core/src/scores.rs.h"
 #include <gtest/gtest.h>

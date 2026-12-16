@@ -31,6 +31,7 @@ mod ffi {
     // The RGB driver checks the full aligned extent before writing and
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
+        fn ticks() -> u32;
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
     }
 }
@@ -54,6 +55,14 @@ pub struct System {
     pub(crate) joysticks: JoystickSubsystem,
     pub(crate) video: VideoSubsystem,
     pub(crate) logical_pixels: bool,
+}
+
+impl System {
+    // Match SDL_GetTicks' wrapping 32-bit clock. Starting a separate
+    // timer subsystem would add a thread to the desktop session.
+    pub(crate) fn ticks(&self) -> u32 {
+        ffi::ticks()
+    }
 }
 
 pub fn initialize(

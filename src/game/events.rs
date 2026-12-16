@@ -32,11 +32,11 @@ pub(crate) fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource> {
     })
 }
 
-struct Batch<'a> {
-    events: &'a mut EventSource,
-    controllers: &'a mut crate::input::ControllerState,
-    settings: &'a crate::settings::Registry,
-    desktop: &'a Desktop,
+pub(super) struct Batch<'a> {
+    pub(super) events: &'a mut EventSource,
+    pub(super) controllers: &'a mut crate::input::ControllerState,
+    pub(super) settings: &'a crate::settings::Registry,
+    pub(super) desktop: &'a Desktop,
 }
 
 impl Batch<'_> {
@@ -116,16 +116,7 @@ trait EventHost {
 
 impl<T: Frame> EventHost for T {
     fn batch(&mut self) -> Batch<'_> {
-        let input = self.input_batch();
-        Batch {
-            events: input.events,
-            controllers: &mut input.performance.controllers,
-            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-            settings: input.settings,
-            #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-            settings: crate::settings::desktop_settings(),
-            desktop: input.desktop,
-        }
+        self.input_batch()
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {

@@ -8,8 +8,10 @@ namespace notegraph { struct Painter; }
 
 namespace desktop_sdl {
 #ifdef PERFORMOUS_CORE_ONLY
+	inline std::uint32_t ticks() noexcept { return 0; }
 	inline bool read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept { return false; }
 #else
+	std::uint32_t ticks() noexcept;
 	bool read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept;
 #endif
 }

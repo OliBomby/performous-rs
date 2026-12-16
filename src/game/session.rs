@@ -4,7 +4,8 @@
 
 use super::{
     BannerArt, Banners, Desktop, banners, desktop,
-    ffi::{Feedback, InputBatch, Layer},
+    events::Batch,
+    ffi::{Feedback, Layer},
     frames::Frame,
 };
 use crate::graph::AssetResult;
@@ -77,11 +78,10 @@ impl Frame for Live {
             labels: self.labels,
         }
     }
-    fn input_batch(&mut self) -> InputBatch<'_> {
-        InputBatch {
+    fn input_batch(&mut self) -> Batch<'_> {
+        Batch {
             events: &mut self.system.events,
-            performance: &mut self.performance,
-            #[cfg(feature = "native-tests")]
+            controllers: &mut self.performance.controllers,
             settings: crate::settings::desktop_settings(),
             desktop: &self.runtime,
         }

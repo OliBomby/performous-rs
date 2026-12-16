@@ -2,7 +2,8 @@
 //! Screen callbacks can change that Desktop, even during a draw or an event.
 use super::{
     Desktop, View,
-    ffi::{Feedback, InputBatch, Layer},
+    events::Batch,
+    ffi::{Feedback, Layer},
 };
 use crate::animation::steady_ticks;
 use crate::graph::AssetResult;
@@ -25,7 +26,10 @@ impl Running {
             #[cfg(feature = "desktop-sdl")]
             Self::Live(game) => run(game.as_mut(), camera_enabled),
             #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-            Self::Scripted(driver) => run(driver, camera_enabled),
+            Self::Scripted(driver) => {
+                let mut frame = super::scripted::Scripted::new(driver);
+                run(&mut frame, camera_enabled)
+            }
         }
     }
 }
@@ -125,7 +129,7 @@ pub(super) trait Frame {
     fn views(&self) -> &Desktop;
     fn runtime(&mut self) -> &mut Desktop;
     fn feedback(&mut self) -> Feedback<'_>;
-    fn input_batch(&mut self) -> InputBatch<'_>;
+    fn input_batch(&mut self) -> Batch<'_>;
     fn render(&mut self, layer: Layer) -> AssetResult<()>;
     fn screenshot(&mut self) -> AssetResult<()>;
     fn resize(&mut self) -> AssetResult<()>;

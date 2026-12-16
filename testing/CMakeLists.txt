@@ -33,7 +33,6 @@ set(GAME_SOURCES
 	"../game/platform.cc"
 
 	"../game/i18n.cc"
-	"../game/screen_panels.cc"
 	"../game/songparser.cc"
 	"../game/unicode.cc"
 )

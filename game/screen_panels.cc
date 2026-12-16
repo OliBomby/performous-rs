@@ -1,6 +1,3 @@
-#include "introhost.hh"
-#include <SDL_timer.h>
-
 #if 0 // Translation keys used in the Rust panels
 _("You reached {0} points!")
 _("Settings saved as system defaults.") _("Settings saved.")
@@ -132,5 +129,3 @@ translate_noop("Failed adding song to the playlist!")
 translate_noop("No songs found with current filter.")
 translate_noop("Has error")
 #endif
-
-std::uint32_t menus::ticks() noexcept { return SDL_GetTicks(); }

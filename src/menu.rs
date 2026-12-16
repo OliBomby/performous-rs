@@ -11,49 +11,16 @@ pub use popup::Popup;
 mod preferences;
 use preferences::paths_key;
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "menus")]
-mod native {
-    extern "C++" {
-        include!("performous-core/src/game.rs.h");
-        include!("performous-core/src/devices.rs.h");
-        include!("performous-core/src/graph.rs.h");
-    }
-
-    impl Box<Performance> {}
-    // SAFETY: SDL returns a scalar timestamp and retains no references.
-    unsafe extern "C++" {
-        include!("introhost.hh");
-        fn ticks() -> u32;
-    }
-    extern "C++" {
-        #[namespace = "playlist"]
-        type NowPlaying = crate::playlist::NowPlaying;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        #[namespace = "library"]
-        type ChartText = crate::library::ffi::ChartText;
-        include!("scorehost.hh");
-        #[namespace = "highscores"]
-        type Store = crate::scores::Store;
-    }
-
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Performance;
-        #[cfg(feature = "native-tests")]
-        fn idle_performance() -> Box<Performance>;
-        fn playing(self: &mut Performance) -> &mut NowPlaying;
-    }
-}
-
 mod model;
 
 pub mod ffi {
     pub use super::model::*;
-    pub(crate) use super::native::{Chart, ChartText, NowPlaying, Store};
     pub(crate) use crate::{game::Banners, graph::ffi::Painter, settings::ffi::Labels};
+    pub(crate) use crate::{
+        library::ffi::{Chart, ChartText},
+        playlist::NowPlaying,
+        scores::Store,
+    };
 
     /// One screen action borrows these fields together. The library
     /// releases its mutable chart and browser borrows before the next
@@ -425,11 +392,6 @@ pub struct Performance {
     pub(crate) audio: crate::devices::Session,
 }
 
-#[cfg(feature = "native-tests")]
-fn idle_performance() -> Box<Performance> {
-    Box::default()
-}
-
 impl Performance {
     pub(crate) fn audio(&self) -> &crate::devices::Session {
         &self.audio
@@ -482,7 +444,10 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     fn ticks(&self) -> u32 {
-        native::ticks()
+        #[cfg(feature = "desktop-sdl")]
+        return self.system.ticks();
+        #[cfg(not(feature = "desktop-sdl"))]
+        0
     }
     #[cfg(feature = "webserver")]
     fn status_text(&mut self) -> Result<Vec<u8>, cxx::Exception> {

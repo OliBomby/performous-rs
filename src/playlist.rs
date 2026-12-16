@@ -9,27 +9,6 @@ mod screen;
 mod view;
 pub use view::{List, list};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "playlist")]
-pub mod ffi {
-    extern "C++" {
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Song = crate::library::Song;
-    }
-
-    extern "Rust" {
-        #[derive(ExternType)]
-        type NowPlaying;
-        #[cfg(feature = "native-tests")]
-        fn now_playing() -> Box<NowPlaying>;
-        #[cfg(feature = "native-tests")]
-        #[cxx_name = "select_song"]
-        fn select_copy(self: &mut NowPlaying, song: &Song);
-        fn begin_entry(self: &mut NowPlaying);
-    }
-}
-
 use crate::input::ffi::{NavButton, NavMenu};
 use crate::library::Song;
 use crate::menu::ffi::{Caption, Layout};

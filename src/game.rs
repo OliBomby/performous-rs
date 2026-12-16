@@ -28,9 +28,6 @@ mod scripted;
 pub mod ffi {
     extern "C++" {
         include!("performous-core/src/graph.rs.h");
-        include!("introhost.hh");
-        #[namespace = "menus"]
-        type Performance = crate::menu::Performance;
         include!("performous-core/src/settings.rs.h");
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
@@ -52,10 +49,9 @@ pub mod ffi {
         settings: &'a Registry,
         labels: &'a Labels,
     }
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     struct InputBatch<'a> {
         events: &'a mut EventSource,
-        performance: &'a mut Performance,
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         settings: &'a Registry,
         desktop: &'a Desktop,
     }

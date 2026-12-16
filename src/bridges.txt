@@ -15,13 +15,11 @@ src/input.rs
 src/image.rs
 src/playback.rs
 src/platform.rs
-src/playlist.rs
 src/scores.rs
 src/settings.rs
 src/textures.rs
 src/devices.rs
 src/browser.rs
 src/library.rs
-src/menu.rs
 src/catalog.rs
 src/charts.rs
