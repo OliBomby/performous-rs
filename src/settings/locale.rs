@@ -13,7 +13,6 @@ pub(super) mod ffi {
         #[cxx_name = "configLabels"]
         fn config_labels() -> Result<&'static Labels>;
         fn translate(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
-        fn extended_count(self: &Labels, pattern: &str, count: usize) -> Result<String>;
         fn audio_apis(self: &Labels) -> Result<&Discovery>;
     }
     // SAFETY: the desktop owns the locale generator and ICU handles.

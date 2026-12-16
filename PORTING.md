@@ -6750,3 +6750,14 @@ stream discovery and parameter transfer and inside the codec-open lock.
 The injected late-success fixture reached codec activation before the
 fix. It now exits each stage without further startup or an error message.
 Six targeted decoder startup, cancellation and seek tests passed.
+
+### Translated counters without a C++ formatter
+
+The Rust formatter handles the unsigned replacement fields used by
+translated item counts, load messages and scores. It handles repeated
+index zero, escaped braces, dynamic width, alignment, fill, alternate
+bases and locale grouping. The locale facet uses decimal digits even
+when a base was specified. The C++ Labels interface no longer has a
+formatting callback. Three label and grouping tests passed. A comparison
+with fmt 10.1 matched 4,606 templates and values including formatting
+errors, Unicode fill and the maximum unsigned 64-bit count.

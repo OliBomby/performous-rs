@@ -13,6 +13,7 @@ pub mod database;
 pub mod devices;
 pub mod display;
 pub mod encoding;
+mod fields;
 #[cfg(feature = "native-tests")]
 mod fixtures;
 pub mod game;

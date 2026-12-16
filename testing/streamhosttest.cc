@@ -213,7 +213,6 @@ TEST(DeviceSetup, configuresBackendLabelsAndRereadsRoutesBeforeRestart) {
 			return catalog;
 		}
 		rust::Vec<std::uint8_t> translate(rust::Slice<std::uint8_t const>) const override { return {}; }
-		rust::String extended_count(rust::Str, std::size_t) const override { return {}; }
 	} labels;
 	DeviceSetup host;
 	auto& registry = host.config;

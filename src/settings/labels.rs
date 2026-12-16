@@ -4,47 +4,12 @@ use super::{
     choices::BackendChoice,
     ffi::{DisplayMode, Item, Labels},
 };
+use crate::fields::substitute_count;
 use std::sync::{LazyLock, Mutex};
 
 // First lookup uses the saved host type. The menu then stores indices.
 // Retain that conversion state for subsequent menu and audio restarts.
 static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
-
-// Shipped translations use decimal fields, explicit argument zero or
-// literal text. Older percent markers are literals to the native formatter.
-// Leave custom field specifications and errors to the same fmt library.
-fn substitute_count(mut template: &str, count: usize) -> Option<String> {
-    use std::fmt::Write;
-    let mut result = String::with_capacity(template.len());
-    let mut automatic = None;
-    while let Some(index) = template.find(['{', '}']) {
-        result.push_str(&template[..index]);
-        template = &template[index..];
-        if let Some(tail) = template.strip_prefix("{{") {
-            result.push('{');
-            template = tail;
-        } else if let Some(tail) = template.strip_prefix("}}") {
-            result.push('}');
-            template = tail;
-        } else {
-            let (field, tail) = template.strip_prefix('{')?.split_once('}')?;
-            let auto = match field {
-                "" | ":d" => true,
-                "0" | "0:d" => false,
-                _ => return None,
-            };
-            // Only index zero is available. Repeats must use explicit indices.
-            if automatic.is_some_and(|previous| previous || auto) {
-                return None;
-            }
-            automatic = Some(auto);
-            write!(result, "{count}").unwrap();
-            template = tail;
-        }
-    }
-    result.push_str(template);
-    Some(result)
-}
 
 impl Labels {
     pub(crate) fn count_message(&self, key: &str, count: usize) -> Result<String, String> {
@@ -53,12 +18,7 @@ impl Labels {
         if !template.contains(['{', '}']) {
             return Ok(template);
         }
-        match substitute_count(&template, count) {
-            Some(text) => Ok(text),
-            None => self
-                .extended_count(&template, count)
-                .map_err(|e| e.to_string()),
-        }
+        substitute_count(&template, count)
     }
 }
 
@@ -129,6 +89,13 @@ mod tests {
     fn translated_counts_use_the_catalogs_field_spelling() {
         for (template, expected) in [
             ("{:d} items", "23 items"),
+            ("{0:>8d}", "      23"),
+            ("{:06d}", "000023"),
+            ("{0:*>7d}", "*****23"),
+            ("{0:*^7}!", "**23***!"),
+            ("{0:#06X} {0:#o} {0:b}", "0X0017 027 10111"),
+            ("{0:0{0}d}", "00000000000000000000023"),
+            ("{0:🟩<4}", "23🟩🟩"),
             (
                 "Du hast {0} Punkte erreicht!",
                 "Du hast 23 Punkte erreicht!",
@@ -146,10 +113,10 @@ mod tests {
             ),
             ("%1%点をとりました", "%1%点をとりました"),
         ] {
-            assert_eq!(substitute_count(template, 23).as_deref(), Some(expected));
+            assert_eq!(substitute_count(template, 23).as_deref(), Ok(expected));
         }
-        for extended in ["{0:>8d}", "{0} {}", "{1}", "{", "unmatched }", "{} {}"] {
-            assert!(substitute_count(extended, 23).is_none());
+        for extended in ["{0} {}", "{1}", "{", "unmatched }", "{} {}"] {
+            assert!(substitute_count(extended, 23).is_err());
         }
     }
 

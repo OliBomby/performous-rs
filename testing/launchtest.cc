@@ -249,7 +249,6 @@ namespace {
 				for (auto ch: text) result.push_back(ch);
 				return result;
 			}
-			rust::String extended_count(rust::Str, std::size_t) const override { return {}; }
 		} probe;
 		cli::AudioProbe audio_probe() noexcept override {
 			calls.emplace_back("devices");

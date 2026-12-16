@@ -5,6 +5,12 @@ impl Grouping {
     pub(crate) fn score_column(&self, out: &mut String, points: u32) {
         out.clear();
         write!(out, "{points}").unwrap();
+        self.group_digits(out);
+        let padding = 10_usize.saturating_sub(out.len());
+        out.insert_str(0, &"          "[..padding]);
+    }
+
+    pub(crate) fn group_digits(&self, out: &mut String) {
         // numpunct lists sizes from the units digit. The final group
         // repeats, unless it ends in zero or CHAR_MAX.
         if let Some(last) = self.sizes.last() {
@@ -18,8 +24,6 @@ impl Grouping {
                 out.insert_str(end, &self.separator);
             }
         }
-        let padding = 10_usize.saturating_sub(out.len());
-        out.insert_str(0, &"          "[..padding]);
     }
 }
 
