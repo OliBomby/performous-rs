@@ -17,30 +17,10 @@ use scripted::launch;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
-pub mod ffi {
+mod native {
     #[derive(Debug, Default, PartialEq, Eq)]
     struct Argument {
         bytes: Vec<u8>,
-    }
-    #[derive(Debug, Default)]
-    struct Options {
-        help: bool,
-        version: bool,
-        audiohelp: bool,
-        jstest: bool,
-        failed: bool,
-        diagnostic: Vec<u8>,
-        log: Argument,
-        songlist: Argument,
-        devices: Vec<Argument>,
-        folders: Vec<Argument>,
-    }
-    #[derive(Debug, Default)]
-    struct JoystickTest {
-        previous: bool,
-        device: i32,
-        axis: u8,
-        value: i16,
     }
     extern "C++" {
         include!("performous-core/src/devices.rs.h");
@@ -120,6 +100,30 @@ pub mod ffi {
             version: &str,
         ) -> Result<bool>;
         fn argument(value: &[u8]) -> Argument;
+    }
+}
+
+pub mod ffi {
+    pub use super::native::*;
+    #[derive(Debug, Default)]
+    pub struct Options {
+        pub help: bool,
+        pub version: bool,
+        pub audiohelp: bool,
+        pub jstest: bool,
+        pub failed: bool,
+        pub diagnostic: Vec<u8>,
+        pub log: Argument,
+        pub songlist: Argument,
+        pub devices: Vec<Argument>,
+        pub folders: Vec<Argument>,
+    }
+    #[derive(Debug, Default)]
+    pub struct JoystickTest {
+        pub previous: bool,
+        pub device: i32,
+        pub axis: u8,
+        pub value: i16,
     }
 }
 

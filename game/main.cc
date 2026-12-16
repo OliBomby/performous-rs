@@ -1,13 +1,10 @@
 #define SDL_MAIN_HANDLED
 #include "unicode.hh"
-#include "audio.hh"
-#include "configuration.hh"
 #include "config.hh"
 #include "i18n.hh"
 #include "platform.hh"
 #include "webcam.hh"
 
-#include "performous-core/src/cli.rs.h"
 #include "performous-core/src/cli/desktop.rs.h"
 #include "performous-core/src/cli/exception.rs.h"
 #include <portaudio.h>
@@ -32,13 +29,6 @@ std::int32_t cli::initialize_audio() noexcept { return Pa_Initialize(); }
 rust::Str cli::audio_error(std::int32_t code) noexcept { return Pa_GetErrorText(code); }
 void cli::terminate_audio() noexcept { Pa_Terminate(); }
 encoding::Codecs const& cli::desktop_codecs() noexcept { return UnicodeUtil::codecs(); }
-cli::AudioProbe cli::desktop_probe() noexcept {
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-	return {portaudio::apis(), configLabels(), config.get()};
-#else
-	return {portaudio::apis(), configLabels()};
-#endif
-}
 
 cli::Build cli::start_desktop() noexcept {
 	Build build{};

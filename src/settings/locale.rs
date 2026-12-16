@@ -8,7 +8,7 @@ pub(super) mod ffi {
     unsafe extern "C++" {
         include!("settingshost.hh");
         type Labels;
-        #[cfg(feature = "webserver")]
+        #[cfg(any(feature = "webserver", feature = "desktop-sdl"))]
         #[namespace = ""]
         #[cxx_name = "configLabels"]
         fn config_labels() -> Result<&'static Labels>;

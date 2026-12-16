@@ -24,11 +24,8 @@ namespace cli {
 	struct NativeException;
 	NativeException active_exception() noexcept;
 	struct Build;
-	struct AudioProbe;
-	struct Features;
 	Build start_desktop() noexcept;
 	encoding::Codecs const& desktop_codecs() noexcept;
-	AudioProbe desktop_probe() noexcept;
 	std::int32_t initialize_audio() noexcept;
 	rust::Str audio_error(std::int32_t) noexcept;
 	void terminate_audio() noexcept;
@@ -41,6 +38,8 @@ namespace cli {
 #endif
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+	struct AudioProbe;
+	struct Features;
 	struct Resource { virtual ~Resource() = default; };
 	struct AudioDriver {
 		virtual ~AudioDriver() = default;

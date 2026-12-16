@@ -314,10 +314,8 @@ std::int32_t cli::initialize_audio() noexcept { ADD_FAILURE(); return -1; }
 rust::Str cli::audio_error(std::int32_t) noexcept { ADD_FAILURE(); return ""; }
 void cli::terminate_audio() noexcept { ADD_FAILURE(); }
 encoding::Codecs const& cli::desktop_codecs() noexcept { return UnicodeUtil::codecs(); }
-cli::AudioProbe cli::desktop_probe() noexcept {
-	ADD_FAILURE() << "Scripted startup requested a live audio device";
-	static TestApplication fallback;
-	return fallback.audio_probe();
+settings::Labels const& configLabels() {
+	throw std::logic_error("Scripted startup requested live desktop settings");
 }
 
 cli::Build cli::start_desktop() noexcept {

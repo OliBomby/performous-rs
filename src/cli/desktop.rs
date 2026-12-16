@@ -14,6 +14,16 @@ use crate::{
 };
 use std::process::ExitCode;
 
+fn desktop_probe() -> AssetResult<AudioProbe<'static>> {
+    let labels = crate::settings::ffi::config_labels()?;
+    Ok(AudioProbe {
+        devices: labels.audio_apis()?,
+        labels,
+        #[cfg(feature = "native-tests")]
+        config: crate::settings::desktop_settings(),
+    })
+}
+
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
@@ -32,14 +42,11 @@ mod ffi {
     // PortAudio messages are static. Console output is consumed synchronously.
     unsafe extern "C++" {
         include!("application.hh");
-        include!("performous-core/src/cli.rs.h");
         include!("performous-core/src/encoding.rs.h");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
-        type AudioProbe<'a> = crate::cli::ffi::AudioProbe<'a>;
         fn start_desktop() -> Build;
         fn desktop_codecs() -> &'static Codecs;
-        fn desktop_probe() -> AudioProbe<'static>;
         fn initialize_audio() -> i32;
         fn audio_error(code: i32) -> &'static str;
         fn terminate_audio();
@@ -156,14 +163,14 @@ impl Host for Desktop<'_> {
     fn settings(&self) -> &Registry {
         crate::settings::desktop_settings()
     }
-    fn audio_probe(&mut self) -> AudioProbe<'_> {
-        ffi::desktop_probe()
+    fn audio_probe(&mut self) -> AssetResult<AudioProbe<'_>> {
+        desktop_probe()
     }
     fn joystick(&mut self, title: &str) -> AssetResult<()> {
         super::joystick::live(self, title)
     }
     fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running> {
-        crate::game::open_game(directory, title, self.build.version, ffi::desktop_probe())
+        crate::game::open_game(directory, title, self.build.version, desktop_probe()?)
             .map(Running::Live)
     }
 }

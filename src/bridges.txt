@@ -1,4 +1,3 @@
-src/cli.rs
 src/cli/desktop.rs
 src/cli/exception.rs
 src/display.rs

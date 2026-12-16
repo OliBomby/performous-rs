@@ -6249,3 +6249,10 @@ context attributes are plain Rust values. Context setup borrows a
 fixed attribute table. Eleven Rust window and SDL checks and four
 display integration checks passed. The Linux joystick tester reported
 the expected title and keyboard modifiers and exited normally.
+
+Desktop startup now gets audio discovery from the same settings labels
+used by the device menu. Rust owns the options and joystick diagnostic
+state. Only the scripted launcher needs the CLI bridge. The Linux
+release linked without the old CLI header or archive member. Four Rust
+startup tests, five command-line tests and eleven scripted launch tests
+passed. The desktop audio help listed the PulseAudio inputs and outputs.

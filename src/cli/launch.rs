@@ -87,7 +87,7 @@ pub(super) trait Host {
     fn features(&self) -> Features;
     fn configure(&mut self) -> AssetResult<()>;
     fn settings(&self) -> &Registry;
-    fn audio_probe(&mut self) -> AudioProbe<'_>;
+    fn audio_probe(&mut self) -> AssetResult<AudioProbe<'_>>;
     fn joystick(&mut self, title: &str) -> AssetResult<()>;
     fn catalog(&mut self) -> AssetResult<Option<cxx::UniquePtr<LocaleHost>>> {
         Ok(None)
@@ -172,7 +172,7 @@ pub(super) fn run(
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
         logging::record(System::LOGGER, Level::Notice, message);
         // Keep the probed streams open until stdout has flushed.
-        let probe = app.audio_probe();
+        let probe = app.audio_probe()?;
         let _session = crate::devices::open_audio(probe.devices, probe.labels, probe.settings())?;
         let mut report = crate::devices::discover_report(probe.devices)?;
         report.push_str(audio_usage());

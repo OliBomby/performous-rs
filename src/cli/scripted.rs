@@ -54,8 +54,8 @@ impl Host for Scripted<'_> {
     fn settings(&self) -> &Registry {
         self.app.settings()
     }
-    fn audio_probe(&mut self) -> AudioProbe<'_> {
-        self.app.as_mut().audio_probe()
+    fn audio_probe(&mut self) -> AssetResult<AudioProbe<'_>> {
+        Ok(self.app.as_mut().audio_probe())
     }
     fn joystick(&mut self, _title: &str) -> AssetResult<()> {
         if let Some(mut window) = self.app.as_mut().joystick_test()?.as_mut() {
