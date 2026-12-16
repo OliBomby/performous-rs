@@ -41,6 +41,7 @@ namespace encoding {
 	};
 	inline std::unique_ptr<SortLocale> sort_locale() { return std::make_unique<SortLocale>(); }
 
+	struct Paragraph;
 	struct Codecs;
 	struct Search {
 		virtual ~Search() = default;
@@ -58,6 +59,6 @@ namespace encoding {
 		virtual rust::String decode(Bytes, Converter const&) const = 0;
 		virtual rust::String mapped(Bytes, Decoder const&, Mapping) const = 0;
 		virtual bool equal(Bytes, Decoder const&, Bytes, Decoder const&) const = 0;
-		virtual bool rtl(Bytes, Converter const&) const = 0;
+		virtual Paragraph paragraph(Bytes, Converter const&) const = 0;
 	};
 }

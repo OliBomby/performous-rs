@@ -21,6 +21,12 @@ pub mod ffi {
         Upper,
         Title,
     }
+    struct Paragraph {
+        direction: i32,
+        error: i32,
+        name: String,
+    }
+
     // SAFETY: The locale and its compiled expression are owned by one
     // thread. Native operations retain no references to the buffers.
     // A converter is created on the calling thread. Its shared pointers
@@ -61,7 +67,7 @@ pub mod ffi {
             right: &[u8],
             right_decoder: &SharedPtr<Converter>,
         ) -> Result<bool>;
-        fn rtl(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<bool>;
+        fn paragraph(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<Paragraph>;
     }
     impl UniquePtr<Search> {}
 
@@ -284,11 +290,39 @@ pub(crate) fn case_equal(
 fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {
     let (text, charset) = source(host, bytes)?;
     let source = converter(host, &charset)?;
-    host.rtl(text, &source)
+    let result = host.paragraph(text, &source)?;
+    Ok(paragraph_rtl(text, result, |message| {
+        record(System::I18N, Level::Warning, message)
+    }))
 }
+
+fn paragraph_rtl(text: &[u8], result: ffi::Paragraph, warn: impl FnOnce(&[u8])) -> bool {
+    if result.error == 0 {
+        // Performous treats mixed paragraphs like right-to-left text.
+        return result.direction != 0;
+    }
+    let mut message = b"Error determining text direction. Will assume LTR. Text='".to_vec();
+    message.extend_from_slice(text);
+    message.extend_from_slice(format!("', error={}: {}", result.error, result.name).as_bytes());
+    warn(&message);
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn direction_failure_reports_the_original_bytes_and_assumes_ltr() {
+        let failure = ffi::Paragraph {
+            direction: 1,
+            error: 1,
+            name: "U_ILLEGAL_ARGUMENT_ERROR".into(),
+        };
+        let mut warning = Vec::new();
+        assert!(!paragraph_rtl(b"a\0\xff", failure, |msg| warning.extend_from_slice(msg)));
+        assert_eq!(warning, b"Error determining text direction. Will assume LTR. Text='a\0\xff', error=1: U_ILLEGAL_ARGUMENT_ERROR");
+    }
+
     #[test]
     fn only_a_complete_initial_signature_bypasses_detection() {
         let (bytes, charset) = detect(b"\xef\xbb\xbf\xef\xbb\xbf\x80", |_| {

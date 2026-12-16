@@ -1,7 +1,6 @@
 #include "unicode.hh"
 
 #include "i18n.hh"
-#include "log.hh"
 
 #include "performous-core/src/encoding.rs.h"
 #include <stdexcept>
@@ -81,14 +80,14 @@ namespace {
 			return lhs.caseCompare(unicode(right, b), U_FOLD_CASE_DEFAULT) == 0;
 		}
 
-		bool rtl(Bytes bytes, Converter const& decoder) const override {
+		encoding::Paragraph paragraph(Bytes bytes, Converter const& decoder) const override {
 			auto text = decoder.convert(view(bytes));
 			icu::ErrorCode error;
 			std::unique_ptr<UBiDi, decltype(&ubidi_close)> bidi(ubidi_open(), &ubidi_close);
 			ubidi_setPara(bidi.get(), text.getBuffer(), text.length(), UBIDI_DEFAULT_LTR, nullptr, error);
-			if (error.isSuccess()) return ubidi_getDirection(bidi.get()) != UBIDI_LTR;
-			SpdLogger::warning(LogSystem::I18N, "Error determining text direction. Will assume LTR. Text='{}', error={}: {}", view(bytes), static_cast<int>(error.get()), error.errorName());
-			return false;
+			static_assert(UBIDI_LTR == 0);
+			if (error.isFailure()) return {0, static_cast<std::int32_t>(error.get()), error.errorName()};
+			return {static_cast<std::int32_t>(ubidi_getDirection(bidi.get())), 0, {}};
 		}
 	};
 

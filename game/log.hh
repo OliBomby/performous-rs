@@ -31,24 +31,12 @@ class SpdLogger {
 
 	template <typename... Args>
 	static void error(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Error, std::forward<Args>(args)...); }
-	
-	// For convenience, let's use both.
-	template <typename... Args>
-	static void warn(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Warning, std::forward<Args>(args)...); }
-	template <typename... Args>
-	static void warning(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Warning, std::forward<Args>(args)...); }
 
 	template <typename... Args>
 	static void notice(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Notice, std::forward<Args>(args)...); }
-	
-	template <typename... Args>
-	static void info(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Info, std::forward<Args>(args)...); }
 
 	template <typename... Args>
 	static void debug(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Debug, std::forward<Args>(args)...); }
-	
-	template <typename... Args>
-	static void trace(LogSystem subsystem, Args &&...args) { log(subsystem, LogLevel::Trace, std::forward<Args>(args)...); }
 
   private:
 	static void vlog(LogSystem subsystem, LogLevel level, fmt::string_view format, fmt::format_args args);

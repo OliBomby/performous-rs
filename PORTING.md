@@ -4201,3 +4201,10 @@ Rust-owned buffers. Restored records reuse owned bytes when validating
 UTF-8. The C++ test helper now reads the actual saved catalog. Six Rust
 and seven desktop checks passed, including a marked UTF-8 pair with
 embedded NULs, locale changes, custom patterns and cache rebuilding.
+
+### Paragraph direction
+
+The ICU adapter returns the paragraph direction or the native error code
+and name. Rust applies the original mixed-direction rule, logs the raw
+text on failure and falls back to left-to-right. The live ICU test for
+Latin, Hebrew and mixed text and a Rust error-path test passed.
