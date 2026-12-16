@@ -14,7 +14,41 @@ use crate::{
 
 pub(crate) type DrawResult = Result<(), Box<dyn std::error::Error>>;
 
+#[derive(Default)]
+pub(super) struct BandLabel {
+    key: String,
+    value: String,
+    catalog: Option<usize>,
+}
+
+impl BandLabel {
+    fn lookup<E>(
+        &mut self,
+        key: &str,
+        catalog: usize,
+        translate: impl FnOnce(&str) -> Result<String, E>,
+    ) -> Result<&str, E> {
+        if self.catalog != Some(catalog) || self.key != key {
+            self.value = translate(key)?;
+            key.clone_into(&mut self.key);
+            self.catalog = Some(catalog);
+        }
+        Ok(&self.value)
+    }
+
+    pub(super) fn translate(
+        &mut self,
+        painter: &Painter,
+        key: &str,
+    ) -> Result<&str, cxx::Exception> {
+        self.lookup(key, crate::settings::message_revision(), |s| {
+            painter.translate(s)
+        })
+    }
+}
+
 pub struct Artwork {
+    hint: BandLabel,
     pub(super) theme: InstrumentMenuTheme,
     pub(crate) popup: Box<Text>,
     pub(crate) ratings: graph::FeedbackLabels,
@@ -39,6 +73,7 @@ pub fn controls(painter: &Painter, output: &Output) -> crate::graph::AssetResult
     Ok(Controls {
         player,
         art: Box::new(Artwork {
+            hint: BandLabel::default(),
             theme,
             popup,
             ratings,
@@ -89,7 +124,7 @@ impl Artwork {
                 self.detail.draw_bytes(
                     painter,
                     window,
-                    painter.translate(hint.label)?.as_bytes(),
+                    self.hint.translate(painter, hint.label)?.as_bytes(),
                 )?;
             }
             Ok(())
@@ -98,4 +133,27 @@ impl Artwork {
         session.record_draw(frame.time);
         Ok(())
     }
+}
+
+#[test]
+fn band_translation_follows_the_selected_track_and_catalog() {
+    let mut caption = BandLabel::default();
+    let mut calls = 0;
+    for _ in 0..60 {
+        let label = caption.lookup("Guitar", 0, |_| {
+            calls += 1;
+            Ok::<_, ()>("Gitarre".into())
+        });
+        assert_eq!(label, Ok("Gitarre"));
+    }
+    assert_eq!(calls, 1);
+    assert_eq!(
+        caption.lookup("Bass", 0, |s| Ok::<_, ()>(s.into())),
+        Ok("Bass")
+    );
+    assert_eq!(caption.lookup("Bass", 1, |_| Err(())), Err(()));
+    assert_eq!(
+        caption.lookup("Bass", 1, |_| Ok::<_, ()>("Basse".into())),
+        Ok("Basse")
+    );
 }

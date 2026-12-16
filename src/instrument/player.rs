@@ -37,6 +37,7 @@ pub(crate) struct Player {
     controller_delay: Binding,
     ui: Controls,
     tracks: Box<Tracks>,
+    mix_label: super::art::BandLabel,
     menu: Panel,
     overlay: Box<Overlay>,
     device: Claim,
@@ -79,6 +80,7 @@ impl Player {
             controller_delay: painter.settings().setting("audio/controller_delay"),
             ui,
             tracks,
+            mix_label: Default::default(),
             menu,
             overlay,
             device,
@@ -112,6 +114,9 @@ impl Player {
     }
     pub fn track(&self) -> &str {
         self.tracks.current()
+    }
+    pub fn mix_track(&mut self, painter: &Painter) -> Result<&str> {
+        Ok(self.mix_label.translate(painter, self.tracks.current())?)
     }
     pub fn mode_name(&self) -> String {
         self.tracks.mode_name(self.level(), self.keyboard())

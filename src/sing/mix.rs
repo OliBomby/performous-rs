@@ -42,6 +42,21 @@ impl<'a> MixPlan<'a> {
     }
 }
 
+pub(super) fn accumulate(
+    levels: &mut std::collections::HashMap<String, Level>,
+    name: &str,
+    correctness: f64,
+    whammy: f64,
+) {
+    let level = match levels.get_mut(name) {
+        Some(level) => level,
+        None => levels.entry(name.into()).or_default(),
+    };
+    level.count += 1;
+    level.volume += correctness;
+    level.bend += whammy;
+}
+
 impl Stage {
     pub fn begin_mix(&mut self) {
         for level in self.levels.values_mut() {
@@ -50,13 +65,7 @@ impl Stage {
     }
 
     pub fn instrument(&mut self, name: &str, correctness: f64, whammy: f64) {
-        let level = match self.levels.get_mut(name) {
-            Some(level) => level,
-            None => self.levels.entry(name.into()).or_default(),
-        };
-        level.count += 1;
-        level.volume += correctness;
-        level.bend += whammy;
+        accumulate(&mut self.levels, name, correctness, whammy);
     }
 
     pub fn translate_stem(&mut self, name: &str, label: String) {

@@ -6429,3 +6429,11 @@ ratings over 60 frames the number of text changes fell from 180 to three,
 with four lookups. Five targeted Rust tests and five locale/catalog checks
 passed. A Linux StepMania run displayed the rating alongside the 222 score
 and held arrows and exited normally.
+
+Each joined player keeps the last translated mix key and instrument hint.
+The key is still sampled after drawing, so a change made during the same
+frame takes effect immediately. In a 60-frame check the stable track went
+from 60 lookups to one. Four focused Rust checks and three stream/output
+checks passed, covering catalog changes, retry, shared-stem correctness,
+bends and active playback commands. Refreshed the replay patch for the
+application header and checked application and Rust compilation.
