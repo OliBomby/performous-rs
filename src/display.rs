@@ -21,10 +21,11 @@ pub use transforms::{
     transforms, translation,
 };
 mod uniforms;
+pub(crate) use uniforms::report_marker;
+use uniforms::report_step;
 pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
-use uniforms::{report_marker, report_step};
 
 use ffi::{Extent, Matrix, Placement, Rect, Stereo, Viewports};
 

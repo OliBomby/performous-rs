@@ -10,13 +10,13 @@ use crate::guitar::{
 use crate::{
     display::{
         self,
-        ffi::{Layer, Matrix},
+        ffi::{Layer, Marker, Matrix},
     },
     graph::ffi::Counters,
     instrument::{
         Artwork, Overlay, Tracks,
         art::DrawResult,
-        ffi::{Band, BandInfo, NeckScene, Painter, Primitives, Texture, Vertex, Window},
+        ffi::{Band, BandInfo, NeckScene, Painter, Texture, Vertex, Window},
     },
 };
 use cxx::SharedPtr;
@@ -107,7 +107,6 @@ impl Neck {
 
     pub fn draw(
         &mut self,
-        mut gpu: Pin<&mut Primitives>,
         window: Pin<&mut Window>,
         session: &mut BandSession,
         art: &mut Artwork,
@@ -115,6 +114,8 @@ impl Neck {
         frame: NeckScene<'_>,
     ) -> DrawResult {
         let painter = frame.painter;
+        display::report_marker(Marker::Guitar, painter.draw_error());
+        let _check = DrawCheck(painter);
         let height = painter.screen_height();
         let view = display::projection(height, overlay.center(), 0., 0.75);
         painter.transformed(window, Layer::Frustum, &view, |mut window| {
@@ -128,7 +129,8 @@ impl Neck {
                 let mut pass = Pass {
                     painter,
                     window,
-                    gpu: gpu.as_mut(),
+                    bound: None,
+                    depth: false,
                     skin: self,
                 };
                 session.draw_neck(&frame, &art.button, &mut pass)
@@ -164,25 +166,52 @@ impl Neck {
     }
 }
 
+struct DrawCheck<'a>(&'a Painter);
+
+impl Drop for DrawCheck<'_> {
+    fn drop(&mut self) {
+        display::report_marker(Marker::End, self.0.draw_error());
+    }
+}
+
 struct Pass<'a> {
     painter: &'a Painter,
     window: Pin<&'a mut Window>,
-    gpu: Pin<&'a mut Primitives>,
+    bound: Option<crate::shader::ffi::Change>,
+    depth: bool,
     skin: &'a Neck,
 }
 
+// The board and each sustain borrow the texture program. A failed
+// upload or model draw must unwind it before leaving depth mode.
+impl Drop for Pass<'_> {
+    fn drop(&mut self) {
+        self.release();
+        if self.depth {
+            self.painter.depth_test(false, false);
+        }
+    }
+}
+
 impl Pass<'_> {
+    fn bind(&mut self, image: &Texture) -> Result<(), cxx::Exception> {
+        debug_assert!(self.bound.is_none());
+        self.bound = Some(self.painter.bind_image(self.window.as_mut(), image)?);
+        Ok(())
+    }
+
+    fn release(&mut self) {
+        if let Some(saved) = self.bound.take() {
+            self.painter.restore_program(self.window.as_mut(), &saved);
+        }
+    }
+
     fn bar(&mut self, color: Tint, vertices: &[Vertex]) -> Result<(), cxx::Exception> {
         self.painter.transformed(
             self.window.as_mut(),
             Layer::Color,
             &color.tint_matrix(),
-            |window| {
-                self.gpu.as_mut().solid(window)?;
-                self.gpu.strip(vertices, false)?;
-                self.gpu.as_mut().release();
-                Ok(())
-            },
+            |window| self.painter.solid_strip(window, vertices),
         )
     }
 
@@ -222,7 +251,7 @@ impl Pass<'_> {
             self.window.as_mut(),
             &transform,
             &color.tint_matrix(),
-            |window| self.gpu.object(window, vertices),
+            |window| self.painter.object(window, vertices),
         )
     }
 }
@@ -274,10 +303,10 @@ impl BandSession {
             strip,
             vertices,
         } = &mut self.buffers;
-        pass.gpu.as_mut().bind(pass.window.as_mut(), &skin.board)?;
+        pass.bind(&skin.board)?;
         self.game.neck_strip(time, frame.beats, vertices);
-        pass.gpu.strip(vertices, false)?;
-        pass.gpu.as_mut().release();
+        pass.painter.bound_strip(vertices)?;
+        pass.release();
 
         if !menu {
             let level = self.effects.brightness(0);
@@ -296,7 +325,8 @@ impl BandSession {
             }
         }
 
-        pass.gpu.as_mut().depth(true)?;
+        pass.painter.depth_test(true, true);
+        pass.depth = true;
         let fill = self
             .effects
             .prepare_notes(&self.game, time, joining, visible);
@@ -327,12 +357,14 @@ impl BandSession {
                 } else {
                     &skin.tail
                 };
-                pass.gpu.as_mut().bind(pass.window.as_mut(), image)?;
+                pass.bind(image)?;
                 let now = frame.output.position();
                 tail(head, note.glow, now, note.whammy, strip);
                 shake(strip, || crate::platform::random::draw().centered());
                 tail_strip(x, strip, note.color, note.whammy, vertices);
-                pass.gpu.strip(vertices, true)?;
+                pass.painter.depth_test(false, false);
+                pass.painter.bound_strip(vertices)?;
+                pass.painter.depth_test(true, false);
                 1.
             } else {
                 head.scale
@@ -340,7 +372,7 @@ impl BandSession {
             // A sustain keeps its texture bound through the fret model.
             pass.model(&skin.fret, x, head.y, scale, note.color)?;
             if head.sustain {
-                pass.gpu.as_mut().release();
+                pass.release();
             }
             if note.cap > 0. {
                 let tint = Tint {
@@ -349,7 +381,8 @@ impl BandSession {
                 pass.model(&skin.cap, x, head.cap, note.cap_scale, tint)?;
             }
         }
-        pass.gpu.as_mut().depth(false)?;
+        pass.painter.depth_test(false, false);
+        pass.depth = false;
 
         self.effects.draw_flames(
             drums,
@@ -362,17 +395,11 @@ impl BandSession {
                 } else {
                     &skin.flame
                 };
-                pass.gpu.as_mut().bind(pass.window.as_mut(), image)?;
-                pass.gpu.triangles(batch)?;
-                pass.gpu.as_mut().release();
-                Ok::<_, cxx::Exception>(())
+                pass.painter.triangles(pass.window.as_mut(), image, batch)
             },
         )?;
-        pass.gpu.as_mut().solid(pass.window.as_mut())?;
         self.effects.meter(vertices);
-        pass.gpu.triangles(vertices)?;
-        pass.gpu.as_mut().release();
-        Ok(())
+        pass.painter.solid_triangles(pass.window.as_mut(), vertices)
     }
 }
 

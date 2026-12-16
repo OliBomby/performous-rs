@@ -217,6 +217,9 @@ pub mod ffi {
     // before uploading uniforms or letting another layer draw.
     unsafe extern "C++" {
         include!("texthost.hh");
+        include!("performous-core/src/shader.rs.h");
+        #[namespace = "shaders"]
+        type Change = crate::shader::ffi::Change;
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type LyricColors = crate::display::ffi::LyricColors;
@@ -252,6 +255,14 @@ pub mod ffi {
         fn settings(self: &Painter) -> &Registry;
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;
         fn fill_background(self: &Painter, window: Pin<&mut Window>, quad: &Quad) -> Result<()>;
+        fn draw_error(self: &Painter) -> u32;
+        fn depth_test(self: &Painter, enabled: bool, clear: bool);
+        fn bind_image(self: &Painter, window: Pin<&mut Window>, image: &Texture) -> Result<Change>;
+        fn restore_program(self: &Painter, window: Pin<&mut Window>, change: &Change);
+        fn bound_strip(self: &Painter, vertices: &[Vertex]) -> Result<()>;
+        fn solid_strip(self: &Painter, window: Pin<&mut Window>, vertices: &[Vertex])
+        -> Result<()>;
+        fn object(self: &Painter, window: Pin<&mut Window>, vertices: &[Vertex]) -> Result<()>;
         fn solid_triangles(
             self: &Painter,
             window: Pin<&mut Window>,

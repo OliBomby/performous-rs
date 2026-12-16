@@ -17,53 +17,16 @@ pub use tracks::{Tracks, level_name, tracks};
 mod player;
 pub(crate) use player::Player;
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "instrument")]
-mod native {
-    extern "C++" {
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = ""]
-        type Texture = crate::graph::ffi::Texture;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
-    }
-    // SAFETY: the painter borrows window and theme resources on the
-    // drawing thread. It never keeps a label or layout after the call.
-    unsafe extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Vertex = crate::textures::ffi::Vertex;
-        include!("instruments.hh");
-        // SAFETY: draw calls consume the slices synchronously. A binding
-        // stores GL state only. Dropping the batch unwinds outstanding guards.
-        type Primitives;
-        fn primitives() -> Result<UniquePtr<Primitives>>;
-        fn check_draw(self: Pin<&mut Primitives>, drawing: bool) -> Result<()>;
-        fn bind(
-            self: Pin<&mut Primitives>,
-            window: Pin<&mut Window>,
-            image: &Texture,
-        ) -> Result<()>;
-        fn solid(self: Pin<&mut Primitives>, window: Pin<&mut Window>) -> Result<()>;
-        fn release(self: Pin<&mut Primitives>);
-        fn depth(self: Pin<&mut Primitives>, enabled: bool) -> Result<()>;
-        fn strip(self: &Primitives, vertices: &[Vertex], flat: bool) -> Result<()>;
-        fn triangles(self: &Primitives, vertices: &[Vertex]) -> Result<()>;
-        fn object(self: &Primitives, window: Pin<&mut Window>, vertices: &[Vertex]) -> Result<()>;
-    }
-}
-
 /// Player state and drawing parameters shared across the instrument views.
 pub mod ffi {
     pub use super::Artwork;
-    pub(crate) use super::native::primitives;
-    pub use super::native::{Primitives, Texture, Vertex, Window};
     pub use crate::{
-        graph::ffi::Painter,
+        graph::ffi::{Painter, Texture, Window},
         guitar::ffi::{Band, Tint},
         input::ffi::{Claim, DevType, NavButton, SourceType},
         menu::ffi::{Caption, State},
         playback::Output,
+        textures::ffi::Vertex,
     };
     pub struct Controls {
         pub player: Participation,

@@ -40,7 +40,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/scorehost.hh");
     println!("cargo:rerun-if-changed=game/introhost.hh");
     println!("cargo:rerun-if-changed=game/settingshost.hh");
-    println!("cargo:rerun-if-changed=game/instruments.hh");
     println!("cargo:rerun-if-changed=game/songview.hh");
     println!("cargo:rerun-if-changed=game/webhost.hh");
     println!("cargo:rerun-if-changed=game/song_fwd.hh");

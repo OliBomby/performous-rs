@@ -14,18 +14,6 @@ namespace glutil {
 	// Rust produces the interleaved vertices for every draw.
 	void drawVertices(GLint mode, VertexInfo const* vertices, GLsizei count);
 
-	/// Wrapper struct for RAII
-	struct UseDepthTest {
-		/// enable depth test (for 3d objects)
-		UseDepthTest() {
-			glClear(GL_DEPTH_BUFFER_BIT);
-			glEnable(GL_DEPTH_TEST);
-		}
-		~UseDepthTest() {
-			glDisable(GL_DEPTH_TEST);
-		}
-	};
-
 	// For operations with no nested draws. Keep the driver checks at
 	// each boundary, passing the literal labels to Rust only on error.
 	class DirectCheck {

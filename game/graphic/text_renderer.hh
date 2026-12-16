@@ -12,6 +12,13 @@ struct TextRenderer final: notegraph::Painter {
 	settings::Registry const& settings() const noexcept override;
 	void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const override;
 	void fill_background(Window&, textures::Quad const&) const override;
+	std::uint32_t draw_error() const noexcept override;
+	void depth_test(bool, bool) const noexcept override;
+	shaders::Change bind_image(Window&, Texture const&) const override;
+	void restore_program(Window&, shaders::Change const&) const noexcept override;
+	void bound_strip(rust::Slice<textures::Vertex const>) const override;
+	void solid_strip(Window&, rust::Slice<textures::Vertex const>) const override;
+	void object(Window&, rust::Slice<textures::Vertex const>) const override;
 	void solid_triangles(Window&, rust::Slice<textures::Vertex const>) const override;
 	void triangles(Window&, Texture const&, rust::Slice<textures::Vertex const>) const override;
 	void glyph_quads(Window&, rust::Slice<notegraph::GlyphImage const>, rust::Slice<textures::Vertex const>) const override;

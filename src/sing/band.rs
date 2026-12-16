@@ -4,17 +4,13 @@ use super::{
     ffi::{BandAction, BandCanvas, Chart, Claim, Output, Painter, Window},
     lane,
 };
-use crate::instrument::{
-    Player,
-    ffi::{Primitives, primitives},
-};
+use crate::instrument::Player;
 use std::pin::Pin;
 type DrawResult = Result<(), Box<dyn std::error::Error>>;
 
 #[derive(Default)]
 pub struct Band {
     pub(crate) views: Vec<Player>,
-    gpu: Option<cxx::UniquePtr<Primitives>>,
 }
 
 /// Read mute before running any graph. Graph callbacks can change the
@@ -115,24 +111,17 @@ impl Stage {
         }: BandCanvas<'_>,
         time: f64,
     ) -> DrawResult {
-        // Only a completed pass may reuse the batch. On an error its
-        // destructor restores shader, texture and depth state immediately.
-        let mut gpu = match self.instruments.gpu.take() {
-            Some(batch) => batch,
-            None => primitives()?,
-        };
         let count = self.instruments.size();
         for index in 0..count {
             let view = &mut self.instruments.views[index];
             view.engine(&mut frame)?;
             let lane = lane(index, count);
             view.position(lane.center, lane.width);
-            view.draw(&frame, window.as_mut(), gpu.pin_mut(), time)?;
+            view.draw(&frame, window.as_mut(), time)?;
             let track = frame.painter.translate(view.track())?;
             let (correctness, whammy) = view.mix();
             self.instrument(&track, correctness, whammy);
         }
-        self.instruments.gpu = Some(gpu);
         Ok(())
     }
 }

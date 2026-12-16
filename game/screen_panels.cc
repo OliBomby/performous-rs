@@ -85,6 +85,22 @@ _("Press UP to join dance!") _("Step UP to join!") _("Press 1 to join guitar!")
 _("Press GREEN to join!") _("Press SPACE to join drums!") _("KICK to join!")
 #endif
 
+#if 0 // Translation keys selected by the Rust instrument menus.
+_("Saved for a bug report:") _("Could not save the game for a bug report")
+_("Ready!") _("Start performing!") _("Select track") _("Select difficulty")
+_("Lefty-mode") _("Toggle lefty-mode") _("ON") _("OFF")
+_("Quit") _("Exit to song browser") _("Resume") _("Back to performing!")
+_("Save for a bug report") _("Save this game so that it\ncan be attached to a bug report")
+_("Rejoin") _("Change selections") _("Restart") _("Start the song\nfrom the beginning")
+_("Streak!") _("STOP!")
+_("Kids") _("Easy") _("Medium") _("Hard") _("Expert")
+_("God Mode\nActivated!") _("Mistakes ignored!")
+_("God Mode Ready!") _("Drum Fill!") _("Solo!")
+_("Beginner") _("Easy") _("Medium") _("Hard") _("Challenge")
+_("Perfect!") _("Excellent!-") _("Great!-") _(" Good!- ") _("  OK!-  ") _("Late!-")
+_("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way off!")
+#endif
+
 class ScreenPanels final: public menus::PanelHost {
 	Game& game;
 	browser::Library& library;

@@ -7,6 +7,7 @@
 struct _FcConfig;
 class Window;
 class Texture;
+namespace shaders { struct Change; }
 namespace encoding { struct Codecs; }
 namespace dance { struct SpriteDraw; }
 namespace settings { struct Registry; }
@@ -48,6 +49,13 @@ namespace notegraph {
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const = 0;
 		virtual void fill_background(Window&, textures::Quad const&) const = 0;
+		virtual std::uint32_t draw_error() const noexcept = 0;
+		virtual void depth_test(bool, bool) const noexcept = 0;
+		virtual shaders::Change bind_image(Window&, Texture const&) const = 0;
+		virtual void restore_program(Window&, shaders::Change const&) const noexcept = 0;
+		virtual void bound_strip(rust::Slice<textures::Vertex const>) const = 0;
+		virtual void solid_strip(Window&, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void object(Window&, rust::Slice<textures::Vertex const>) const = 0;
 		virtual void solid_triangles(Window&, rust::Slice<textures::Vertex const>) const = 0;
 		virtual void triangles(Window&, Texture const&, rust::Slice<textures::Vertex const>) const = 0;
 		virtual void glyph_quads(Window&, rust::Slice<GlyphImage const>, rust::Slice<textures::Vertex const>) const = 0;

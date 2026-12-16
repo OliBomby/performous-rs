@@ -390,13 +390,7 @@ impl Player {
         self.overlay.position(center, width);
     }
 
-    pub fn draw(
-        &mut self,
-        frame: &BandFrame,
-        window: Pin<&mut Window>,
-        mut gpu: Pin<&mut Primitives>,
-        time: f64,
-    ) -> Result<()> {
+    pub fn draw(&mut self, frame: &BandFrame, window: Pin<&mut Window>, time: f64) -> Result<()> {
         let beats = &frame.chart.timeline.beats;
         let menu = self.menu_open();
         match &mut self.performance {
@@ -408,27 +402,21 @@ impl Player {
                 &mut self.overlay,
                 dance::ffi::LaneFrame { time, beats, menu },
             ),
-            Performance::Band { session, neck } => {
-                gpu.as_mut().check_draw(true)?;
-                neck.draw(
-                    gpu.as_mut(),
-                    window,
-                    session,
-                    &mut self.ui.art,
-                    &mut self.overlay,
-                    NeckScene {
-                        painter: frame.painter,
-                        output: frame.output,
-                        beats,
-                        time,
-                        joining: self.ui.player.joining(time),
-                        menu,
-                        lefty: self.menu.lefty,
-                    },
-                )?;
-                gpu.check_draw(false)?;
-                Ok(())
-            }
+            Performance::Band { session, neck } => neck.draw(
+                window,
+                session,
+                &mut self.ui.art,
+                &mut self.overlay,
+                NeckScene {
+                    painter: frame.painter,
+                    output: frame.output,
+                    beats,
+                    time,
+                    joining: self.ui.player.joining(time),
+                    menu,
+                    lefty: self.menu.lefty,
+                },
+            ),
         }
     }
 }

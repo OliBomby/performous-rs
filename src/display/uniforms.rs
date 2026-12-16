@@ -183,7 +183,7 @@ pub fn diagnostic(action: Diagnostic, label: &'static str, error: u32) -> String
     TRACE.with_borrow_mut(|trace| trace.check(action, label, error))
 }
 
-pub(super) fn report_marker(marker: Marker, error: u32) {
+pub(crate) fn report_marker(marker: Marker, error: u32) {
     let (action, label) = marker.label();
     report_gl(action, label, error);
 }

@@ -4417,3 +4417,17 @@ entered vocal gameplay, displayed generated H.264 AVI color bars,
 saved the song database and exited normally. All 722 runtime files in
 the portable folder and root ZIP matched staging. No user video is in
 the package. Physical Windows audio, video and input devices are untested.
+
+### Instrument drawing lifetime
+
+Rust now owns the fretboard and sustain program bindings, depth pass and
+outer GL error checkpoint. The same renderer handles strips, fret models,
+flames and the meter. Removed the C++ instrument batch and its per-stage
+allocation. The Rust pass restores the saved program before disabling depth
+on an early return.
+
+Five focused tests passed. A 320 × 240 Mesa comparison with the old batch
+matched all 230,400 RGB bytes across board, bar, tail, model and triangle
+draws. A temporary Rust harness exercised the pass with a recording painter
+and forced errors after an explicit release and during a sustain. It restored
+each binding once and left depth mode last.

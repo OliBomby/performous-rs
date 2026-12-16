@@ -15,6 +15,10 @@ inline shaders::Change bindShader(shaders::Binding& binding, GLuint program) {
 	return change;
 }
 
+inline void restoreShader(shaders::Binding& binding, shaders::Change const& saved) noexcept {
+	if (binding.restore(saved)) glUseProgram(binding.active);
+}
+
 /// Restore the previous program after drawing a textured or colored object.
 struct UseShader {
 	UseShader(std::shared_ptr<shaders::Binding> const& binding, GLuint program):
@@ -22,7 +26,7 @@ struct UseShader {
 	UseShader(UseShader const&) = delete;
 	UseShader& operator=(UseShader const&) = delete;
 	~UseShader() {
-		if (m_binding->restore(m_saved)) glUseProgram(m_binding->active);
+		restoreShader(*m_binding, m_saved);
 	}
 
 private:
