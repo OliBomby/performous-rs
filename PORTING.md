@@ -6408,3 +6408,15 @@ browser read starting 10 microseconds into each of 151 appends, median
 read time fell from 41.8 microseconds to 70 ns. The 95th percentile
 fell from 68.8 microseconds to 220 ns. Publishing 12,000 songs with
 snapshots every 512 rows stayed near 1.09 ms.
+
+CMake now links iconv on macOS and dbghelp on Windows as requested
+by rustc --print native-static-libs. Checked arm64, x86_64 and universal
+output paths and dependencies. Both Apple Rust archives and entry objects
+matched their extracted slices. A linked Mac application still needs an
+Apple SDK and native dependencies.
+
+The root Windows package from 63355a408 matched all 722 staging files.
+A Wine Windows 11 game opened drive-relative media filenames with accented,
+CJK and supplementary characters. The same Ogg was selected for preview
+and gameplay, all seven bars of the generated H.264 AVI were visible on
+stage, the previous log rotated byte for byte and the game exited normally.
