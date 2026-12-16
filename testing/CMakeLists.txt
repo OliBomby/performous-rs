@@ -20,7 +20,6 @@ set(SOURCE_FILES
 	"texturejobqueuetest.cc"
 
 	"main.cc"
-	"stubs.cc"
 )
 # Exercise the same no-device adapter as Cargo's recorded input tests.
 set_source_files_properties("../game/controllers.cc" PROPERTIES COMPILE_DEFINITIONS PERFORMOUS_CORE_ONLY)
@@ -54,7 +53,7 @@ if(GTest_FOUND)
 
 	add_executable(performous_test ${SOURCES})
 	target_link_libraries(performous_test PRIVATE performous_core)
-	target_compile_definitions(performous_test PRIVATE REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
+	target_compile_definitions(performous_test PRIVATE PERFORMOUS_TEST_HOST REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
 
 	find_package(Boost 1.70 CONFIG REQUIRED COMPONENTS locale)
 	target_link_libraries(performous_test PRIVATE Boost::boost Boost::locale)

@@ -88,7 +88,7 @@ diff --git a/game/main.cc b/game/main.cc
 +			}
 +			if (!found) { SpdLogger::error(LogSystem::LOGGER, "AUTOPLAY: song not found"); std::_Exit(3); }
 +		}
- 		return *config.live;
+ 		return config.get();
  	}
 diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs

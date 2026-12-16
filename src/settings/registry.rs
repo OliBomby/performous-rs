@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 use std::pin::Pin;
-use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 /// A menu can keep a binding while the scanner or another screen looks
 /// up the same option. Hold guards only while reading or editing its value.
@@ -35,6 +35,24 @@ pub struct Registry {
     items: BTreeMap<String, Binding>,
     late: RwLock<BTreeMap<String, Binding>>,
     menus: Vec<Menu>,
+}
+
+// Readers, including the scanner and the audio device setup, only see
+// the fully installed schema. Runtime edits go through the item bindings.
+static DESKTOP: OnceLock<Registry> = OnceLock::new();
+
+pub(super) fn load_desktop(codecs: &Codecs) -> Result<(), Box<dyn std::error::Error>> {
+    let mut registry = Registry::default();
+    registry.load(codecs)?;
+    DESKTOP
+        .set(registry)
+        .map_err(|_| "Desktop settings already installed".into())
+}
+
+pub(super) fn desktop_settings() -> &'static Registry {
+    DESKTOP
+        .get()
+        .expect("Desktop settings must be loaded before opening devices or screens")
 }
 
 pub fn registry() -> Box<Registry> {

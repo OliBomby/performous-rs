@@ -11,8 +11,6 @@
 _("Enabled") _("Disabled") _("{:d} items")
 #endif
 
-Config config;
-
 settings::Labels const& configLabels() {
 	struct Host final : settings::Labels {
 		rust::Vec<std::uint8_t> translate(rust::Slice<std::uint8_t const> key) const override {

@@ -51,7 +51,7 @@ public:
 	explicit DesktopHost(rust::Slice<std::uint8_t const> songlist): gm(window, songlist) {}
 
 	desktop::Feedback feedback() noexcept override {
-		return {gm.banners(), *config.live, configLabels()};
+		return {gm.banners(), config.get(), configLabels()};
 	}
 	void render(desktop::Layer layer) override { window.render(gm, layer); }
 
@@ -66,14 +66,14 @@ public:
 
 	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
 	settings::Registry const& begin_frame() noexcept override {
-		return *config.live;
+		return config.get();
 	}
 
 	void sync_gpu() noexcept override { glFinish(); }
 	void swap() noexcept override { window.swap(); }
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
 	desktop::InputBatch input_batch() noexcept override {
-		return {window.events(), gm.performance().controls(), *config.live, gm.runtime()};
+		return {window.events(), gm.performance().controls(), config.get(), gm.runtime()};
 	}
 	void resize() override { window.resize(); }
 };
@@ -155,18 +155,16 @@ public:
 		return available;
 	}
 
-	cli::InitialSettings initial_settings() noexcept override {
-		return {*config.live, UnicodeUtil::codecs()};
-	}
+	void configure() override { settings::load_desktop(codecs()); }
 
 	cli::CatalogSetup catalog() override {
 		auto const* root = std::getenv("PERFORMOUS_ROOT");
 		return {i18n::catalog(), root ? std::make_unique<std::string>(root) : nullptr};
 	}
 
-	settings::Registry const& settings() const noexcept override { return *config.live; }
+	settings::Registry const& settings() const noexcept override { return config.get(); }
 	cli::AudioProbe audio_probe() noexcept override {
-		return {portaudio::apis(), configLabels(), *config.live};
+		return {portaudio::apis(), configLabels(), config.get()};
 	}
 
 

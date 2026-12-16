@@ -59,10 +59,6 @@ pub mod ffi {
         message: String,
         resource: UniquePtr<Resource>,
     }
-    struct InitialSettings<'a> {
-        registry: &'a mut Registry,
-        codecs: &'a Codecs,
-    }
     struct AudioProbe<'a> {
         devices: &'a Discovery,
         labels: &'a Labels,
@@ -97,7 +93,7 @@ pub mod ffi {
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
         fn finish_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
         fn features(self: &Application) -> Features;
-        fn initial_settings(self: Pin<&mut Application>) -> InitialSettings<'_>;
+        fn configure(self: Pin<&mut Application>) -> Result<()>;
         fn catalog(self: Pin<&mut Application>) -> Result<CatalogSetup>;
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         fn settings(self: &Application) -> &Registry;

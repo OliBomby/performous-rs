@@ -190,7 +190,7 @@ namespace {
 			return std::make_unique<Resource>(*this, "platform");
 		}
 		cli::Features features() const noexcept override { return {true, false, false}; }
-		cli::InitialSettings initial_settings() noexcept override {
+		void configure() override {
 			calls.emplace_back("read");
 			auto& language = config->setup_item("game/language");
 			language = settings::blank_item("uint");
@@ -205,7 +205,6 @@ namespace {
 			fullscreen.set_flag(true);
 			for (auto key: {"graphic/window_width", "graphic/window_height"})
 				config->setup_item(key) = settings::blank_item("int");
-			return {*config, codecs()};
 		}
 		struct Probe final: devices::Discovery, settings::Labels {
 			std::int32_t api_count() const noexcept override { return 1; }

@@ -25,6 +25,7 @@ pub use live::{
 pub use pending::{PendingSave, pending_save};
 pub(crate) use registry::Binding;
 pub use registry::{Registry, registry};
+use registry::{desktop_settings, load_desktop};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -201,8 +202,12 @@ mod native {
 
         #[derive(ExternType)]
         type Registry;
+        fn load_desktop(codecs: &Codecs) -> Result<()>;
+        fn desktop_settings() -> &'static Registry;
+        #[cfg(feature = "native-tests")]
         fn registry() -> Box<Registry>;
         fn menus(self: &Registry) -> &[Menu];
+        #[cfg(feature = "native-tests")]
         fn setup_item(self: &mut Registry, name: String) -> &mut Item;
         fn snapshot(self: &Registry, name: &str) -> Item;
         fn blank_item(kind: &str) -> Item;

@@ -41,7 +41,7 @@ struct Window::Backend final: display::Surface {
 	bool get_attribute(std::uint32_t id, int& value) const noexcept override {
 		return SDL_GL_GetAttribute(static_cast<SDL_GLattr>(id), &value) == 0;
 	}
-	settings::Registry const& settings() const noexcept override { return *config.live; }
+	settings::Registry const& settings() const noexcept override { return config.get(); }
 	display::Extensions extensions() const noexcept override {
 		return {epoxy_has_gl_extension("GL_ARB_viewport_array"),
 		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
@@ -69,7 +69,7 @@ struct Window::Backend final: display::Surface {
 
 rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t const> songlist) {
 	return desktop::open_session(
-	    {portaudio::apis(), configLabels(), *config.live},
+	    {portaudio::apis(), configLabels(), config.get()},
 	    {*m_system, Backend(*this), m_binding, PACKAGE " " VERSION},
 	    songlist, TextRenderer{});
 }
@@ -139,7 +139,7 @@ struct Window::Painter final: display::RenderTarget {
 	}
 	std::uint32_t gl_error() const noexcept override { return glGetError(); }
 
-	settings::Registry const& settings() const noexcept override { return *config.live; }
+	settings::Registry const& settings() const noexcept override { return config.get(); }
 	void setup(display::StereoParams const& params) override {
 		window.blend(textures::Blend::Alpha);
 		window.updateStereo(params);
@@ -195,7 +195,7 @@ void Window::swap() {
 }
 
 void Window::resize() {
-	m_system->apply_mode(*config.live);
+	m_system->apply_mode(config.get());
 }
 
 void Window::screenshot() {

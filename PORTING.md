@@ -4989,3 +4989,16 @@ On Linux, taking an unchanged 12,000-song snapshot fell from 90.4 µs to
 7 ns at the median. Publishing those handles with a refresh after every
 512 songs took 1.24 ms versus 1.46 ms. This measures list ownership and
 publication separately from disk reads, filtering and sorting.
+
+### Desktop settings lifetime
+
+Rust loads the schema and user overrides in a private registry and publishes
+it once the paths, theme choices and profiler are ready. Native screens
+borrow that registry. They no longer own a mutable global box. The
+headless host maintains independent fixture settings for individual tests.
+The replay patch still applies with the new lookup.
+
+Nine Rust tests and five native cases passed. Linux startup with an
+isolated configuration exercised the version and audio-help exits.
+A normal desktop session then completed the filtered rescan, song list
+export and vocal gameplay checks with no errors logged.

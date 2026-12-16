@@ -152,10 +152,7 @@ pub(super) fn run(
         features.server,
     );
     logging::record(System::LOGGER, Level::Notice, report.as_bytes());
-    let configuration = app.as_mut().initial_settings();
-    if startup.directories.is_some() {
-        configuration.registry.load(configuration.codecs)?;
-    }
+    app.as_mut().configure()?;
     if options.audiohelp {
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
         logging::record(System::LOGGER, Level::Notice, message);
