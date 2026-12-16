@@ -28,8 +28,6 @@ pub mod ffi {
         include!("performous-core/src/graph.rs.h");
         include!("introhost.hh");
         #[namespace = "menus"]
-        type PanelAdapter = crate::menu::ffi::PanelAdapter;
-        #[namespace = "menus"]
         type Performance = crate::menu::Performance;
         include!("performous-core/src/settings.rs.h");
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
@@ -45,14 +43,6 @@ pub mod ffi {
         Forward,
         Fullscreen,
         Handled,
-    }
-    #[cfg(feature = "desktop-sdl")]
-    struct Drawing<'a> {
-        banners: &'a Banners,
-        art: &'a BannerArt,
-        system: &'a System,
-        desktop: &'a Desktop,
-        painter: &'a Painter,
     }
     struct Feedback<'a> {
         banners: &'a Banners,
@@ -122,19 +112,15 @@ pub mod ffi {
         #[namespace = "library"]
         type Progress = crate::library::Progress;
         type FrameHost;
-        #[cfg(feature = "desktop-sdl")]
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[cfg(feature = "desktop-sdl")]
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop_sdl"]
         type System = crate::sdl::System;
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
-        #[cfg(feature = "desktop-sdl")]
-        fn drawing(self: Pin<&mut FrameHost>) -> Drawing<'_>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn has_panels(self: &FrameHost) -> bool;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_draw(self: Pin<&mut FrameHost>, layer: Layer) -> Result<bool>;
-        fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelAdapter>;
         fn views(self: &FrameHost) -> &Desktop;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
@@ -213,8 +199,6 @@ enum Transition {
 pub struct Desktop {
     pub(crate) camera_enabled: bool,
     screens: Vec<RegisteredScreen>,
-    // Drop all screen state before the native resources it uses.
-    panels: RefCell<cxx::UniquePtr<PanelAdapter>>,
     pending: Cell<Option<usize>>,
     active: Cell<Option<usize>>,
     finished: Cell<bool>,
@@ -225,7 +209,6 @@ pub fn desktop() -> Box<Desktop> {
     Box::new(Desktop {
         camera_enabled: false,
         screens: Vec::new(),
-        panels: RefCell::new(cxx::UniquePtr::null()),
         pending: Cell::new(None),
         active: Cell::new(None),
         finished: Cell::new(false),
@@ -312,11 +295,10 @@ impl Desktop {
         Ok(())
     }
 
+    // Scripted desktops register names without attaching live views.
+    #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
     fn update_screen(&self) -> crate::graph::AssetResult<()> {
-        self.transition(|state, change| match change {
-            Transition::Leave(index) => state.leave_screen(index),
-            Transition::Enter(index) => state.enter_screen(index),
-        })
+        self.transition(|_, _| Ok(()))
     }
 
     pub fn finish(&self) {

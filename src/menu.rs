@@ -42,7 +42,7 @@ mod native {
     // Grading uses the live song. Player entry uses the song retained
     // when the results screen advanced, even if a new song is queued.
     struct PanelHost<'a> {
-        adapter: Pin<&'a mut PanelAdapter>,
+        services: &'a PanelServices,
         painter: &'a Painter,
         performance: &'a mut Performance,
         locale: &'a ChartText,
@@ -61,10 +61,9 @@ mod native {
         art: &'a BannerArt,
         backgrounds: &'a mut Backgrounds,
     }
-    impl UniquePtr<PanelAdapter> {}
     impl Box<Performance> {}
 
-    // SAFETY: dispatch borrows the adapter exclusively for one action.
+    // SAFETY: dispatch borrows the pinned host exclusively for one action.
     // Runtime actions borrow the song list under the browser lock. Startup
     // and teardown run outside the lifetime of the other list consumer.
     // The host releases its input batch before calling a screen. Only
@@ -91,14 +90,15 @@ mod native {
         include!("scorehost.hh");
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
-        type PanelAdapter;
-        fn access(self: Pin<&mut PanelAdapter>) -> PanelHost<'_>;
+        type PanelServices;
+        #[namespace = "desktop"]
+        type FrameHost = crate::game::ffi::FrameHost;
+        fn panels(self: Pin<&mut FrameHost>) -> PanelHost<'_>;
         fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
-        fn painter(self: &PanelAdapter) -> &Painter;
-        fn ticks(self: &PanelAdapter) -> u32;
+        fn ticks(self: &PanelServices) -> u32;
         #[cfg(feature = "webserver")]
-        fn status_text(self: Pin<&mut PanelAdapter>) -> Result<Vec<u8>>;
-        fn catalog(self: Pin<&mut PanelAdapter>) -> Result<UniquePtr<LocaleHost>>;
+        fn status_text(self: &PanelServices) -> Result<Vec<u8>>;
+        fn catalog(self: &PanelServices) -> Result<UniquePtr<LocaleHost>>;
     }
 
     extern "Rust" {
@@ -115,7 +115,7 @@ mod model;
 pub mod ffi {
     pub use super::model::*;
     pub(crate) use super::native::{
-        Banners, Chart, ChartText, Labels, NowPlaying, Painter, PanelAdapter, PanelHost, Store,
+        Banners, Chart, ChartText, Labels, NowPlaying, Painter, PanelHost, Store,
     };
     pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;
@@ -519,14 +519,14 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     fn ticks(&self) -> u32 {
-        self.adapter.ticks()
+        self.services.ticks()
     }
     #[cfg(feature = "webserver")]
     fn status_text(&mut self) -> Result<Vec<u8>, cxx::Exception> {
-        self.adapter.as_mut().status_text()
+        self.services.status_text()
     }
     fn catalog(&mut self) -> Result<cxx::UniquePtr<native::LocaleHost>, cxx::Exception> {
-        self.adapter.as_mut().catalog()
+        self.services.catalog()
     }
 
     pub(crate) fn audio(&self) -> &ffi::Session {
@@ -578,14 +578,7 @@ impl<'host> ffi::PanelHost<'host> {
     pub(crate) fn progress(&mut self, message: &str, value: f32) -> crate::graph::AssetResult<()> {
         self.banners().load_message(message, value);
         #[cfg(feature = "desktop-sdl")]
-        return crate::game::ffi::Drawing {
-            banners: self.banners,
-            art: self.art,
-            system: self.system,
-            desktop: self.desktop,
-            painter: self.painter,
-        }
-        .render(crate::game::ffi::Layer::Loading);
+        return self.render(crate::game::ffi::Layer::Loading);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Loading screens require an SDL display".into())
     }

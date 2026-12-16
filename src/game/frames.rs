@@ -6,7 +6,7 @@ use super::{
 };
 use crate::animation::steady_ticks;
 use crate::library::Progress;
-use crate::menu::{PanelKind, panel_screen};
+use crate::menu::{PanelKind, ffi::PanelHost, panel_screen};
 use crate::profiler::Profile;
 use std::pin::Pin;
 
@@ -49,8 +49,7 @@ fn begin_frame(
     host.as_mut().begin_frame();
     let benchmark = fps.get().flag().expect("graphic/fps");
     if progress.take_notice() {
-        let mut panels = host.views().panels.try_borrow_mut()?;
-        let panel = panels.as_mut().ok_or("Missing desktop panels")?.access();
+        let panel = host.as_mut().panel().ok_or("Missing desktop panels")?;
         let text = panel.labels().count_message(
             "Done Loading!\n Loaded {0} songs.",
             progress.songs().count(),
@@ -82,7 +81,7 @@ fn begin_frame(
         let ui = host.as_mut().feedback();
         ui.banners.notice(&ui.labels.translate(key.as_bytes())?);
     }
-    host.views().update_screen()?;
+    host.as_mut().update_screen()?;
     Ok(benchmark)
 }
 
@@ -122,13 +121,42 @@ impl FrameHost {
 }
 
 impl FrameHost {
+    fn panel(self: Pin<&mut Self>) -> Option<PanelHost<'_>> {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        if !self.has_panels() {
+            return None;
+        }
+        Some(self.panels())
+    }
+
+    pub(super) fn with_panel(
+        self: Pin<&mut Self>,
+        action: impl FnOnce(&mut PanelHost<'_>) -> crate::graph::AssetResult<()>,
+    ) -> crate::graph::AssetResult<()> {
+        if let Some(mut panel) = self.panel() {
+            action(&mut panel)?;
+        }
+        Ok(())
+    }
+
+    fn update_screen(self: Pin<&mut Self>) -> crate::graph::AssetResult<()> {
+        if self.views().pending.get().is_none() {
+            return Ok(());
+        }
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        if !self.has_panels() {
+            return self.views().update_screen();
+        }
+        self.panels().update_screen()
+    }
+
     fn render(mut self: Pin<&mut Self>, layer: Layer) -> crate::graph::AssetResult<()> {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         if self.as_mut().scripted_draw(layer)? {
             return Ok(());
         }
         #[cfg(feature = "desktop-sdl")]
-        return self.as_mut().drawing().render(layer);
+        return self.as_mut().panels().render(layer);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Missing scripted draw".into())
     }
@@ -141,7 +169,7 @@ impl FrameOp {
             Self::Swap => host.swap(),
             Self::Sync => host.sync_gpu(),
             Self::Upload => crate::textures::upload_frame()?,
-            Self::Prepare => host.views().prepare()?,
+            Self::Prepare => host.with_panel(|panel| panel.prepare())?,
             Self::ShowFps(fps) => host.feedback().banners.notice_text(&format!("{fps} FPS")),
             Self::WaitUntil(deadline) => wait_until(deadline, steady_ticks(), std::thread::sleep),
             Self::Events => super::events::pump(host, steady_ticks())?,
@@ -228,33 +256,30 @@ pub(crate) fn run(
     };
     host.as_mut().runtime().camera_enabled = camera_enabled;
     loading(host.as_mut(), "Loading audio samples...", 0.5)?;
-    // The adapter only lends the live resources. Create the screen state
-    // after the sample bank is ready, as indicated by the next banner.
-    let mut panels = host.as_mut().make_panels();
-    if let Some(panel) = panels.as_mut() {
-        let mut panel = panel.access();
+    host.as_mut().with_panel(|panel| {
         let settings = panel.painter().settings();
         panel.audio_mut().load_theme_effects(settings)?;
-    }
+        Ok(())
+    })?;
     loading(host.as_mut(), "Creating screens...", 0.7)?;
     for (kind, name) in SCREENS {
-        let view = match kind {
-            Screen::Stage => panels.as_ref().map(|_| View::Stage(crate::sing::stage())),
-            Screen::Panel(panel) => panels
-                .as_ref()
-                .map(|host| panel_screen(panel, host.painter()).map(View::Panel))
-                .transpose()?,
-        };
+        let view = host
+            .as_mut()
+            .panel()
+            .map(|panel| match kind {
+                Screen::Stage => Ok(View::Stage(crate::sing::stage())),
+                Screen::Panel(kind) => panel_screen(kind, panel.painter).map(View::Panel),
+            })
+            .transpose()?;
         host.as_mut()
             .runtime()
             .register_screen(name.to_owned(), view);
     }
-    *host.as_mut().runtime().panels.get_mut() = panels;
     host.views()
         .activate("Intro")
         .expect("registered intro screen");
     loading(host.as_mut(), "Entering main menu...", 0.8)?;
-    host.views().update_screen()?;
+    host.as_mut().update_screen()?;
     loading(host.as_mut(), "Loading complete!", 1.)?;
     host.as_mut().ready();
     let start = steady_ticks();
@@ -271,14 +296,12 @@ pub(crate) fn run(
         // Keep the scanner out until registry changes and any device restart
         // have finished. Headless launch probes do not create a panel host.
         let _saving = progress.lock_browser();
-        if let Some(panels) = host.views().panels.try_borrow_mut()?.as_mut() {
-            panels.access().save_config(false)?;
-        }
+        host.as_mut().with_panel(|panel| panel.save_config(false))?;
     }
     // Release the browser lock before joining the list consumer. The final
     // screen can still use the live scanner, audio devices and GL context.
     host.as_mut().stop();
-    host.views().close_screen()
+    host.with_panel(|panel| panel.close_screen())
 }
 
 fn run_frames(

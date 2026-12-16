@@ -1,5 +1,5 @@
-//! Panel state survives a visit to another screen. The panel adapter is
-//! borrowed only while dispatching, so callbacks can still queue transitions.
+//! Panel state survives a visit to another screen. Each callback gets the
+//! frame host’s current resources and can still queue another transition.
 use super::{Action, Desktop, ffi::*};
 use crate::menu::ffi::PanelHost;
 use crate::{graph::AssetResult, menu::PanelScreen, sing};
@@ -45,57 +45,58 @@ impl Request<'_> {
 }
 
 impl Desktop {
-    fn dispatch(&self, index: Option<usize>, request: Request<'_>) -> AssetResult<()> {
-        let Some(view) = index
-            .and_then(|i| self.screen(i))
-            .and_then(|screen| screen.view.as_ref())
-        else {
-            return Ok(());
-        };
-        let mut panels = self.panels.try_borrow_mut()?;
-        let mut host = panels.pin_mut().access();
-        match &mut *view.try_borrow_mut()? {
-            View::Stage(stage) => request.stage(stage, &mut host),
-            View::Panel(screen) => request.panel(screen, &mut host),
-        }
-    }
-
-    pub fn enter_screen(&self, index: usize) -> AssetResult<()> {
-        self.dispatch(Some(index), Request::Enter)
-    }
-
-    pub fn leave_screen(&self, index: usize) -> AssetResult<()> {
-        self.dispatch(Some(index), Request::Leave)
-    }
-
-    pub(super) fn close_screen(&self) -> AssetResult<()> {
-        self.dispatch(self.active.get(), Request::Leave)
-    }
-
-    pub fn reload_screen(&self) -> AssetResult<()> {
-        self.dispatch(self.active.get(), Request::Reload)
-    }
-
-    pub fn prepare(&self) -> AssetResult<()> {
-        self.dispatch(self.active.get(), Request::Prepare)
-    }
-
-    pub fn draw(&self) -> AssetResult<()> {
-        self.dispatch(self.active.get(), Request::Draw)
-    }
-
     pub fn is_intro(&self) -> bool {
         self.current_screen()
             .and_then(|slot| slot.view.as_ref())
             .and_then(|view| view.try_borrow().ok())
             .is_some_and(|view| matches!(&*view, View::Panel(screen) if screen.is_intro()))
     }
+}
 
-    pub fn input(&self, event: &ScreenInput<'_>) -> AssetResult<()> {
-        self.dispatch(self.active.get(), Request::Input(event))
+impl PanelHost<'_> {
+    fn dispatch(&mut self, index: Option<usize>, request: Request<'_>) -> AssetResult<()> {
+        let desktop = self.desktop;
+        let Some(view) = index
+            .and_then(|i| desktop.screen(i))
+            .and_then(|screen| screen.view.as_ref())
+        else {
+            return Ok(());
+        };
+        match &mut *view.try_borrow_mut()? {
+            View::Stage(stage) => request.stage(stage, self),
+            View::Panel(screen) => request.panel(screen, self),
+        }
     }
 
-    pub fn navigate(&self, event: &Action) -> AssetResult<()> {
-        self.dispatch(self.active.get(), Request::Navigate(event))
+    pub(super) fn update_screen(&mut self) -> AssetResult<()> {
+        let desktop = self.desktop;
+        desktop.transition(|_, change| match change {
+            super::Transition::Leave(index) => self.dispatch(Some(index), Request::Leave),
+            super::Transition::Enter(index) => self.dispatch(Some(index), Request::Enter),
+        })
+    }
+
+    pub(super) fn close_screen(&mut self) -> AssetResult<()> {
+        self.dispatch(self.desktop.active.get(), Request::Leave)
+    }
+
+    pub fn reload_screen(&mut self) -> AssetResult<()> {
+        self.dispatch(self.desktop.active.get(), Request::Reload)
+    }
+
+    pub(super) fn prepare(&mut self) -> AssetResult<()> {
+        self.dispatch(self.desktop.active.get(), Request::Prepare)
+    }
+
+    pub fn draw(&mut self) -> AssetResult<()> {
+        self.dispatch(self.desktop.active.get(), Request::Draw)
+    }
+
+    pub(super) fn input(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {
+        self.dispatch(self.desktop.active.get(), Request::Input(event))
+    }
+
+    pub(super) fn navigate(&mut self, event: &Action) -> AssetResult<()> {
+        self.dispatch(self.desktop.active.get(), Request::Navigate(event))
     }
 }

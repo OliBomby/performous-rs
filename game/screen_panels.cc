@@ -100,35 +100,14 @@ _("Perfect!") _("Excellent!-") _("Great!-") _(" Good!- ") _("  OK!-  ") _("Late!
 _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way off!")
 #endif
 
-class ScreenPanels final: public menus::PanelAdapter {
-	Game& game;
-	browser::Library& library;
-	notegraph::Painter const& renderer{game.painter()};
-	menus::PanelHost access() noexcept override {
-		return {*this, renderer, game.performance(), chartLocale(), *library.history,
-		        *library.view, *library.loader, game.getCurrentPlayList(), game.banners(),
-		        configLabels(), game.runtime(),
-		        VERSION, portaudio::apis(), game.system(), game.bannerArt(), *library.backgrounds};
-	}
-
-	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
-	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
-	rust::Vec<std::uint8_t> status_text() override {
+std::unique_ptr<settings::LocaleHost> menus::PanelServices::catalog() const { return i18n::catalog(); }
+std::uint32_t menus::PanelServices::ticks() const noexcept { return SDL_GetTicks(); }
+rust::Vec<std::uint8_t> menus::PanelServices::status_text() const {
 #ifdef USE_WEBSERVER
-		auto message = game.subscribeWebserverMessages();
-		auto text = std::string(_("Webserver active!\n connect to this computer\nusing: ")) + message;
-		return encoding::owned_bytes(text);
+	auto message = game.subscribeWebserverMessages();
+	auto text = std::string(_("Webserver active!\n connect to this computer\nusing: ")) + message;
+	return encoding::owned_bytes(text);
 #else
-		return {};
+	return {};
 #endif
-	}
-
-	notegraph::Painter const& painter() const noexcept override { return renderer; }
-
-public:
-	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}
-};
-
-std::unique_ptr<menus::PanelAdapter> makePanels(Game& game) {
-	return std::make_unique<ScreenPanels>(game);
 }

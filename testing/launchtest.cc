@@ -73,10 +73,8 @@ namespace {
 		}
 		~TestDesktop() override { calls.emplace_back("drop"); }
 		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
-		std::unique_ptr<menus::PanelAdapter> make_panels() noexcept override {
-			calls.emplace_back("panels");
-			return {};
-		}
+		bool has_panels() const noexcept override { return false; }
+		menus::PanelHost panels() noexcept override { std::terminate(); }
 		desktop::Desktop const& views() const noexcept override { return *state; }
 		void screenshot() override {
 			calls.emplace_back("capture");
@@ -92,7 +90,6 @@ namespace {
 			calls.emplace_back("begin");
 			polling = false;
 		}
-		desktop::Drawing drawing() noexcept override { std::terminate(); }
 		bool scripted_draw(desktop::Layer layer) override {
 			observeMessage();
 			if (layer == desktop::Layer::Loading) {
@@ -315,7 +312,7 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("a", "b"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre("line"));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game out",
-		"Loading audio samples... 50%", "panels", "Creating screens... 70%",
+		"Loading audio samples... 50%", "Creating screens... 70%",
 		"Entering main menu... 80%", "Loading complete! 100%", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume: 65", "resize",
 		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "stop", "drop"));

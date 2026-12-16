@@ -129,12 +129,12 @@ trait Target {
 }
 
 #[cfg(feature = "desktop-sdl")]
-use crate::game::ffi::Drawing;
+use crate::menu::ffi::PanelHost;
 
 #[cfg(feature = "desktop-sdl")]
-impl Drawing<'_> {
-    pub(crate) fn render(mut self, layer: SceneLayer) -> AssetResult<()> {
-        render(&mut self, layer)
+impl PanelHost<'_> {
+    pub(crate) fn render(&mut self, layer: SceneLayer) -> AssetResult<()> {
+        render(self, layer)
     }
 
     fn report(&self, action: Diagnostic, label: &'static str) {
@@ -158,7 +158,7 @@ impl Drawing<'_> {
 }
 
 #[cfg(feature = "desktop-sdl")]
-impl Target for Drawing<'_> {
+impl Target for PanelHost<'_> {
     type Buffer = StereoBuffer;
     fn begin_draw(&mut self) -> DisplayMode {
         let system = self.system;
@@ -236,12 +236,11 @@ impl Target for Drawing<'_> {
         self.scene_view(pass)
     }
     fn draw_screen(&mut self) -> AssetResult<()> {
-        let desktop = self.desktop;
-        if !desktop.is_intro() {
-            return desktop.draw();
+        if !self.desktop.is_intro() {
+            return self.draw();
         }
         self.report(Diagnostic::Enter, "ScreenIntro::draw()");
-        let result = desktop.draw();
+        let result = self.draw();
         self.report(Diagnostic::Leave, "");
         result
     }

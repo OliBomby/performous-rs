@@ -41,6 +41,7 @@ _("Screenshot taken!") _("Screenshot failed!")
 
 class DesktopHost final: public desktop::FrameHost {
 	Game gm;
+	menus::PanelServices services{gm};
 	Songs songs{gm.library()};
 	std::optional<WebServer> server;
 
@@ -54,10 +55,12 @@ public:
 		return {gm.banners(), configLabels()};
 #endif
 	}
-	desktop::Drawing drawing() noexcept override { return gm.drawing(); }
-
-	std::unique_ptr<menus::PanelAdapter> make_panels() noexcept override {
-		return makePanels(gm);
+	menus::PanelHost panels() noexcept override {
+		auto& library = gm.library();
+		return {services, gm.painter(), gm.performance(), chartLocale(), *library.history,
+		        *library.view, *library.loader, gm.getCurrentPlayList(), gm.banners(),
+		        configLabels(), gm.runtime(), VERSION, portaudio::apis(), gm.system(),
+		        gm.bannerArt(), *library.backgrounds};
 	}
 
 	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }

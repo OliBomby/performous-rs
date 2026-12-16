@@ -137,12 +137,12 @@ impl EventHost for Pin<&mut FrameHost> {
     }
 
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {
-        self.views().input(event)
+        self.as_mut().with_panel(|panel| panel.input(event))
     }
 
     fn navigate(&mut self, action: &Action) -> AssetResult<()> {
         self.as_mut().feedback().banners.close_dialog();
-        self.views().navigate(action)
+        self.as_mut().with_panel(|panel| panel.navigate(action))
     }
 
     fn resize_window(&mut self) -> AssetResult<()> {

@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace notegraph { struct Painter; }
+class Game;
 namespace browser { struct Loader; struct Browser; }
 namespace assets { struct Backgrounds; }
 namespace desktop { struct Banners; struct Desktop; }
@@ -25,12 +25,10 @@ namespace menus {
 	struct Performance;
 	struct PanelHost;
 
-	struct PanelAdapter {
-		virtual ~PanelAdapter() = default;
-		virtual notegraph::Painter const& painter() const noexcept = 0;
-		virtual PanelHost access() noexcept = 0;
-		virtual std::uint32_t ticks() const noexcept = 0;
-		virtual rust::Vec<std::uint8_t> status_text() = 0;
-		virtual std::unique_ptr<settings::LocaleHost> catalog() = 0;
+	struct PanelServices {
+		Game& game;
+		std::uint32_t ticks() const noexcept;
+		rust::Vec<std::uint8_t> status_text() const;
+		std::unique_ptr<settings::LocaleHost> catalog() const;
 	};
 }

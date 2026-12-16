@@ -5563,3 +5563,15 @@ under the existing frame lock. This removes two virtual calls and the
 temporary browser view. Four Rust browser checks and five launch and
 catalog cases passed. A Linux run through song selection into vocal
 play matched the reference lyric strip and shut down normally.
+
+Screen dispatch now borrows its resources from the current frame.
+The Rust panel host implements the render target itself, so drawing,
+nested progress, preparation, events and transitions share one path.
+The desktop no longer retains a native adapter that points back into
+the game. The scripted fixture supplies names and a draw recorder
+without allocating live screens. Native tests link the same locale and
+clock callbacks as the game.
+
+Fourteen Rust frame, render, input and transition checks and five
+native launch and catalog cases passed. The Linux game rendered a
+dance chart, received both keyboard arrows and shut down normally.
