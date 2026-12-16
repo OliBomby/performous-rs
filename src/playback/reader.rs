@@ -128,7 +128,6 @@ impl Pcm {
 
 struct AudioFrame {
     input: i32,
-    rate: i32,
     time_base: f64,
 }
 
@@ -165,7 +164,10 @@ impl Stream {
             return Err("Incomplete stereo frame");
         }
         let count = i32::try_from(samples.len() / 2).map_err(|_| "Audio block too large")?;
-        let received = time.audio_block(frame.rate, frame.input, count, frame.time_base)?;
+        // Input timestamps follow the source, but the queue counts
+        // interleaved samples at the stream's fixed output rate.
+        let rate = i32::try_from(self.rate).map_err(|_| "Invalid audio buffer")?;
+        let received = time.audio_block(rate, frame.input, count, frame.time_base)?;
         if received < 0 {
             return Ok(Some(AudioIssue::Negative(received)));
         }
@@ -196,7 +198,6 @@ impl Sink for Stream {
     ) -> DecodeResult<()> {
         let frame = AudioFrame {
             input: frame.input,
-            rate: frame.rate,
             time_base,
         };
         let mut retry = false;
@@ -723,12 +724,35 @@ mod tests {
     }
 
     #[test]
+    fn resampled_seek_uses_the_output_stream_rate_and_source_time_base() {
+        let stream = stream(4096, 32000);
+        let mut clock = timeline();
+        clock.after_seek(TimestampMode::Normal);
+        clock.timestamp(441, 0, 1. / 44100.);
+        let frame = AudioFrame {
+            input: 441,
+            time_base: 1. / 44100.,
+        };
+        let block = [0; 640];
+        assert_eq!(
+            stream.publish_pcm(&mut clock, &frame, &block),
+            Ok(Some(AudioIssue::Gap {
+                expected: 0,
+                received: 640
+            }))
+        );
+        assert_eq!(clock.frames, 640);
+        assert_eq!(stream.lock().write, 1280);
+        assert_eq!(stream.publish_pcm(&mut clock, &frame, &block), Ok(None));
+        assert_eq!(clock.frames, 960);
+    }
+
+    #[test]
     fn only_converted_stereo_pairs_reach_the_ring_and_advance_the_output_clock() {
         let stream = stream(128, 48000);
         let frame = AudioFrame {
             input: 6,
             time_base: 1. / 44100.,
-            rate: 48000,
         };
         let mut clock = timeline();
         assert!(stream.publish_pcm(&mut clock, &frame, &[1]).is_err());

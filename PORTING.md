@@ -5369,3 +5369,17 @@ builds. Compilation order and resource destruction order are unchanged.
 Eighteen targeted unit checks, three source expansion tests and four
 native shader cases passed. A Linux release rebuilt shaders on both
 stereo transitions and exited normally.
+
+### Audio output rate and seek timestamps
+
+The Rust stream supplies the rate used for interleaved output positions.
+The decoder still advances source time using the input sample count and
+time base. DecodedFrame no longer sends the output rate back on each
+audio and video frame. FFmpeg prepares the output descriptor with the
+resampler and reuses it across input changes. Duration probes skip both.
+
+A new 44.1 to 32 kHz seek check puts the first stereo sample at index
+640 after 10 ms. Six Rust checks and seven focused native cases passed.
+Using the same channel-change.aac file and the previous and current
+Linux release test objects, 50,000 downmixed floats per rate at 32,
+44.1 and 48 kHz matched byte for byte, including the zero tails.

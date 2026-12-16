@@ -68,7 +68,6 @@ class FFmpeg final: public playback::Codec {
 	decltype(m_frame) m_converted{nullptr, m_frame.get_deleter()};
 	std::unique_ptr<SwrContext, void(*)(SwrContext*)> m_resampleContext{nullptr, [](auto p) { swr_close(p); swr_free(&p); }};
 	std::unique_ptr<SwsContext, void(*)(SwsContext*)> m_swsContext{nullptr, sws_freeContext};
-	int m_rate = 0;
 };
 
 #if !defined(__PRETTY_FUNCTION__) && defined(_MSC_VER)

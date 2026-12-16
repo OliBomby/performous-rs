@@ -122,31 +122,38 @@ playback::GainTags FFmpeg::gain_tags() const {
 
 void FFmpeg::openAudio(int rate) {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
-	m_rate = rate;
 	m_resampleContext.reset(swr_alloc());
 	if (!m_resampleContext) throw std::runtime_error("Cannot create resampling context");
+	// Keep the output descriptor across input format changes. PCM storage
+	// is borrowed from the Rust reader only while converting a frame.
+	m_converted.reset(av_frame_alloc());
+	if (!m_converted) throw std::bad_alloc();
+	m_converted->format = AV_SAMPLE_FMT_S16;
+	m_converted->sample_rate = rate;
 
 #if (LIBAVUTIL_VERSION_INT) >= (AV_VERSION_INT(57,28,100)) // ffmpeg 5.1
 	struct Layout: AVChannelLayout {
 		Layout(): AVChannelLayout{} {}
 		~Layout() { av_channel_layout_uninit(this); }
 	};
-	Layout inLayout, outLayout;
+	Layout inLayout;
 	if (m_codecContext->ch_layout.order != AV_CHANNEL_ORDER_UNSPEC) {
 		check(av_channel_layout_copy(&inLayout, &m_codecContext->ch_layout), __PRETTY_FUNCTION__);
 	}
 	else {
 		av_channel_layout_default(&inLayout, m_codecContext->ch_layout.nb_channels);
 	}
-	av_channel_layout_default(&outLayout, AUDIO_CHANNELS);
+	av_channel_layout_default(&m_converted->ch_layout, AUDIO_CHANNELS);
 	check(av_opt_set_chlayout(m_resampleContext.get(), "in_chlayout", &inLayout, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_chlayout(m_resampleContext.get(), "out_chlayout", &outLayout, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_chlayout(m_resampleContext.get(), "out_chlayout", &m_converted->ch_layout, 0), __PRETTY_FUNCTION__);
 #else
 	check(av_opt_set_int(m_resampleContext.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_int(m_resampleContext.get(), "out_channel_layout", av_get_default_channel_layout(AUDIO_CHANNELS), 0), __PRETTY_FUNCTION__);
+	m_converted->channel_layout = AV_CH_LAYOUT_STEREO;
+	m_converted->channels = AUDIO_CHANNELS;
+	check(av_opt_set_int(m_resampleContext.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0), __PRETTY_FUNCTION__);
 #endif
 	check(av_opt_set_int(m_resampleContext.get(), "in_sample_rate", m_codecContext->sample_rate, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_int(m_resampleContext.get(), "out_sample_rate", static_cast<int>(m_rate), 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(m_resampleContext.get(), "out_sample_rate", rate, 0), __PRETTY_FUNCTION__);
 	check(av_opt_set_sample_fmt(m_resampleContext.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0), __PRETTY_FUNCTION__);
 	check(av_opt_set_sample_fmt(m_resampleContext.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0), __PRETTY_FUNCTION__);
 	check(swr_init(m_resampleContext.get()), __PRETTY_FUNCTION__);
@@ -201,10 +208,10 @@ playback::DecodedFrame FFmpeg::receive_frame(bool video) {
 	if (!m_frame) m_frame.reset(av_frame_alloc());
 	if (!m_frame) throw std::bad_alloc();
 	auto ret = avcodec_receive_frame(m_codecContext.get(), m_frame.get());
-	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, 0, ret};
+	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, ret};
 	auto const& stream = *m_formatContext->streams[m_streamId];
 	return {m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
-	        m_frame->width, m_frame->height, m_frame->nb_samples, m_rate, ret};
+	        m_frame->width, m_frame->height, m_frame->nb_samples, ret};
 }
 
 std::int32_t FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) {
@@ -265,21 +272,9 @@ std::int32_t FFmpeg::audio_capacity() {
 }
 
 std::int32_t FFmpeg::convert_audio(rust::Slice<std::int16_t> stereo) {
-	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
+	if (!m_resampleContext || !m_frame || !m_converted) throw std::logic_error("Missing audio frame");
 	if (stereo.empty() || stereo.size() % AUDIO_CHANNELS || stereo.size() > INT_MAX / sizeof(std::int16_t))
 		throw std::runtime_error("Invalid converted audio frame");
-	if (!m_converted) {
-		m_converted.reset(av_frame_alloc());
-		if (!m_converted) throw std::bad_alloc();
-		m_converted->format = AV_SAMPLE_FMT_S16;
-		m_converted->sample_rate = m_rate;
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57,28,100)
-		av_channel_layout_default(&m_converted->ch_layout, AUDIO_CHANNELS);
-#else
-		m_converted->channel_layout = AV_CH_LAYOUT_STEREO;
-		m_converted->channels = AUDIO_CHANNELS;
-#endif
-	}
 	// av_frame_alloc aliases extended_data to data for packed audio.
 	// Keep only the format descriptor between calls to swr_convert_frame.
 	auto& out = *m_converted;

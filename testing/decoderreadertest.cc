@@ -182,19 +182,19 @@ namespace {
 		playback::DecodedFrame receive_frame(bool video) override {
 			if (!video) {
 				m_trace->calls += 'a';
-				return {0, 0, 1, 48000, 0, 0, 1, 48000, ++m_frames % 2 ? 0 : again};
+				return {0, 0, 1, 48000, 0, 0, 1, ++m_frames % 2 ? 0 : again};
 			}
 			m_trace->calls += 'v';
 			if (m_scenario == Scenario::Scale && !m_frames++)
-				return {INT64_MIN, 0, 1, 25, 1, 2, 0, 0, 0};
+				return {INT64_MIN, 0, 1, 25, 1, 2, 0, 0};
 			if (m_scenario == Scenario::Reject && m_packets > 2) {
-				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0, 0};
+				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0};
 				m_trace->done.set_value();
-				return {0, 0, 0, 0, 0, 0, 0, 0, end};
+				return {0, 0, 0, 0, 0, 0, 0, end};
 			}
-			if (m_scenario != Scenario::Full) return {0, 0, 0, 0, 0, 0, 0, 0, again};
+			if (m_scenario != Scenario::Full) return {0, 0, 0, 0, 0, 0, 0, again};
 			if (++m_frames == 21) m_trace->ready.set_value();
-			return {0, 0, 1, 1, 1, 1, 0, 0, 0};
+			return {0, 0, 1, 1, 1, 1, 0, 0};
 		}
 		std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override {
 			if (m_scenario != Scenario::Scale) return 1;

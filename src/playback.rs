@@ -68,7 +68,6 @@ mod native {
         width: i32,
         height: i32,
         input: i32,
-        rate: i32,
         result: i32,
     }
     #[derive(Default)]
@@ -286,7 +285,7 @@ struct Shared {
 #[derive(Clone)]
 pub struct Stream {
     shared: Arc<Shared>,
-    samples_per_second: f64,
+    rate: u32,
     container_duration: f64,
     duration: Arc<AtomicU64>,
     gain: f32,
@@ -306,7 +305,7 @@ pub fn stream(capacity: usize, rate: u32) -> Stream {
             }),
             changed: Condvar::new(),
         }),
-        samples_per_second: f64::from(rate) * 2.0,
+        rate,
         container_duration: f64::INFINITY,
         duration: Arc::new(AtomicU64::new(f64::INFINITY.to_bits())),
         gain: 1.0,
@@ -318,6 +317,10 @@ fn sample(value: i16) -> f32 {
 }
 
 impl Stream {
+    fn samples_per_second(&self) -> f64 {
+        f64::from(self.rate) * 2.0
+    }
+
     pub fn configure(&mut self, duration: f64, gain: f32) {
         self.container_duration = duration;
         self.duration.store(duration.to_bits(), Ordering::Relaxed);
@@ -366,7 +369,7 @@ impl Stream {
         };
         Request {
             action,
-            seconds: b.read as f64 / self.samples_per_second,
+            seconds: b.read as f64 / self.samples_per_second(),
         }
     }
 
@@ -397,7 +400,7 @@ impl Stream {
         }
         b.write = position.saturating_add(samples.len() as i64);
         if b.format_changed {
-            let decoded = b.write as f64 / self.samples_per_second;
+            let decoded = b.write as f64 / self.samples_per_second();
             if decoded.is_finite() && decoded > self.duration() {
                 self.duration.store(decoded.to_bits(), Ordering::Relaxed);
             }
@@ -452,7 +455,7 @@ impl Stream {
         let mut b = self.lock();
         if b.quit
             || b.eof.is_some_and(|p| end >= p)
-            || end as f64 / self.samples_per_second >= self.duration()
+            || end as f64 / self.samples_per_second() >= self.duration()
         {
             return None;
         }
