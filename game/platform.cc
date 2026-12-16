@@ -76,12 +76,9 @@ static_assert(KMOD_CTRL == 0xc0 && KMOD_GUI == 0xc00);
 rust::String cli::bundle_resources() noexcept { return resources(); }
 rust::String cli::preferred_language() noexcept { return preferredLanguage(); }
 
-void cli::apply_bundle(platform::Bundle& env) noexcept {
-	setenv("LANG", env.language.c_str(), 1);
-	setenv("FONTCONFIG_PATH", env.fonts.c_str(), 1);
-	setenv("PANGO_LIBDIR", env.library.c_str(), 1);
-	setenv("PANGO_SYSCONFDIR", env.config.c_str(), 1);
-	setenv("GDK_PIXBUF_MODULE_FILE", "", 1);
+void cli::set_bundle_value(rust::Slice<std::uint8_t const> key, rust::String value) noexcept {
+	if (key.empty() || key[key.size() - 1] != 0) return;
+	setenv(reinterpret_cast<char const*>(key.data()), value.c_str(), 1);
 }
 #elif BOOST_OS_WINDOWS
 std::unique_ptr<cli::Console> cli::open_console() noexcept { return std::make_unique<Console>(); }

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "performous-core/src/platform.rs.h"
-
 #include <array>
 #include <cstdint>
 #include <fstream>

@@ -60,22 +60,19 @@ mod ffi {
         #[cfg(windows)]
         fn roaming_folder() -> Result<String>;
         #[cfg(target_os = "macos")]
-        #[namespace = "platform"]
-        type Bundle = crate::platform::ffi::Bundle;
-        #[cfg(target_os = "macos")]
         fn bundle_resources() -> String;
         #[cfg(target_os = "macos")]
         fn preferred_language() -> String;
         #[cfg(target_os = "macos")]
-        fn apply_bundle(environment: &mut Bundle);
+        fn set_bundle_value(key: &[u8], value: String);
     }
 }
 
 #[cfg(target_os = "macos")]
 fn configure_bundle() -> Result<(), &'static str> {
-    let mut environment =
+    let environment =
         crate::platform::desktop_bundle(&ffi::bundle_resources(), ffi::preferred_language)?;
-    ffi::apply_bundle(&mut environment);
+    environment.apply(|key, value| ffi::set_bundle_value(key.to_bytes_with_nul(), value));
     Ok(())
 }
 

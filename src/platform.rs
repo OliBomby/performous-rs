@@ -8,7 +8,7 @@ mod shuffle;
 pub(crate) use shuffle::shuffle;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "platform")]
-pub mod ffi {
+mod native {
     struct SortKey {
         bytes: Vec<u8>,
     }
@@ -35,19 +35,34 @@ pub mod ffi {
         backend: i32,
     }
 
-    struct Bundle {
-        language: String,
-        fonts: String,
-        library: String,
-        config: String,
-    }
-
     extern "Rust" {
         fn defaults() -> Defaults;
     }
 }
 
-use ffi::{Bundle, Defaults};
+pub mod ffi {
+    pub use super::{Bundle, native::*};
+}
+
+use ffi::Defaults;
+
+pub struct Bundle {
+    pub language: String,
+    pub fonts: String,
+    pub library: String,
+    pub config: String,
+}
+
+#[cfg(any(test, all(feature = "desktop-sdl", target_os = "macos")))]
+impl Bundle {
+    pub(crate) fn apply(self, mut set: impl FnMut(&'static std::ffi::CStr, String)) {
+        set(c"LANG", self.language);
+        set(c"FONTCONFIG_PATH", self.fonts);
+        set(c"PANGO_LIBDIR", self.library);
+        set(c"PANGO_SYSCONFDIR", self.config);
+        set(c"GDK_PIXBUF_MODULE_FILE", String::new());
+    }
+}
 
 pub fn defaults() -> Defaults {
     for_system(std::env::consts::OS)
@@ -129,6 +144,26 @@ mod tests {
         assert_eq!(
             result.err(),
             Some("Failed to get a path for the app bundle.")
+        );
+    }
+
+    #[test]
+    fn bundle_installs_all_desktop_paths_in_order_and_resets_the_pixbuf_override() {
+        let env = desktop_bundle("/Applications/歌/Resources/", || "nl-NL".into()).unwrap();
+        let mut calls = Vec::new();
+        env.apply(|name, value| calls.push((name, value)));
+        assert_eq!(
+            calls,
+            [
+                (c"LANG", "nl_NL.UTF-8".into()),
+                (
+                    c"FONTCONFIG_PATH",
+                    "/Applications/歌/Resources/etc/fonts".into()
+                ),
+                (c"PANGO_LIBDIR", "/Applications/歌/Resources/lib".into()),
+                (c"PANGO_SYSCONFDIR", "/Applications/歌/Resources/etc".into()),
+                (c"GDK_PIXBUF_MODULE_FILE", String::new()),
+            ]
         );
     }
 

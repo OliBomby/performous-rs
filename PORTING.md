@@ -6616,3 +6616,11 @@ with 12,000 headers, cancelling after the temporary file appeared kept
 the original two-byte cache. The previous build replaced it with a
 5,388,892-byte file. Median time to join fell from 14.96 to 0.36 ms.
 The check cannot interrupt an operating system call already in progress.
+
+The macOS bundle stays in Rust. Startup passes the language, font,
+Pango and empty pixbuf settings in the same order as the original.
+The native environment adapter takes a single name and owned value.
+Four platform tests passed. The Linux desktop linked, and both Apple
+Rust cores, entry objects and the isolated setenv adapter compiled for
+arm64 and x86_64. The universal slices matched. Actual bundle resource
+lookup still needs a macOS run.

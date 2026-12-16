@@ -11,15 +11,13 @@ namespace logging { enum class Level: std::uint8_t; }
 
 namespace desktop { struct EventSource; }
 
-namespace platform { struct Bundle; }
-
 namespace cli {
 #ifdef _WIN32
 	rust::String roaming_folder();
 #elif defined(__APPLE__)
 	rust::String bundle_resources() noexcept;
 	rust::String preferred_language() noexcept;
-	void apply_bundle(platform::Bundle&) noexcept;
+	void set_bundle_value(rust::Slice<std::uint8_t const>, rust::String) noexcept;
 #endif
 	struct NativeException;
 	NativeException active_exception() noexcept;
