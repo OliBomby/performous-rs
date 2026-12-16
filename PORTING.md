@@ -3877,3 +3877,9 @@ Seven focused checks passed. In a Linux karaoke capture, only the
 time-scaled active word differed within the lyric strip. Capturing the
 same five-part phrase during a rest matched the preceding build in all
 96,000 RGB channels in the 640 by 50 lyric strip.
+
+High-score dates now use Rust for numeric patterns and the local-to-UTC
+fallback. The platform supplies calendar fields and locale-specific
+directives. The old C++ utility module has been removed. Two Rust tests
+cover formatting and fallback, and the score panel and clock tests passed
+in UTC and America/New_York, including 25 comparisons with native formatting.

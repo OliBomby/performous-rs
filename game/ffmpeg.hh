@@ -2,7 +2,6 @@
 
 #include "performous-core/src/playback.rs.h"
 #include "texture.hh"
-#include "util.hh"
 
 #include <cstdint>
 #include <memory>

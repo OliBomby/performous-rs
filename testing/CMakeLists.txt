@@ -33,7 +33,6 @@ set(GAME_SOURCES
 	"../game/image.cc"
 	"../game/log.cc"
 	"../game/platform.cc"
-	"../game/util.cc"
 
 	"../game/i18n.cc"
 	"../game/songloader.cc"

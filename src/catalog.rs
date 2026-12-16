@@ -1,6 +1,8 @@
 //! Persistent song IDs. Collation and case comparisons use the same ICU
 //! routines as the browser. The scan and scorebook share the index, but
 //! no catalog row can escape the read guard on a live index.
+mod date;
+pub use date::format_date;
 mod prefixes;
 use cxx::SharedPtr;
 use ffi::{Chart, Text};
@@ -19,6 +21,17 @@ pub mod ffi {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
+    }
+    #[derive(Default)]
+    struct Calendar {
+        valid: bool,
+        year: i32,
+        month: i32,
+        day: i32,
+        hour: i32,
+        minute: i32,
+        second: i32,
+        localized: String,
     }
     struct SongMatch {
         found: bool,
@@ -42,13 +55,14 @@ pub mod ffi {
         type Search = crate::encoding::ffi::Search;
         fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
         fn number(self: &Text, value: u32, width: usize) -> Result<String>;
-        fn date(self: &Text, timestamp: i64, format: &str) -> Result<String>;
+        fn calendar(self: &Text, timestamp: i64, utc: bool, pattern: &str) -> Result<Calendar>;
     }
     struct Alphabet {
         lower: [u8; 256],
         space: [bool; 256],
     }
     extern "Rust" {
+        fn format_date(locale: &Text, timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
         #[derive(ExternType)]
         type SongIndex;
         fn song_index() -> Box<SongIndex>;

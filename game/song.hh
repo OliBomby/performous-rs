@@ -6,7 +6,6 @@
 #include "log.hh"
 #include "notes.hh"
 #include "performous-core/src/library.rs.h"
-#include "util.hh"
 
 #include <cstdint>
 #include <memory>

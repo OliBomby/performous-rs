@@ -28,13 +28,14 @@ namespace encoding { struct Codecs; struct Search; }
 namespace settings { struct Registry; }
 
 namespace catalog {
+	struct Calendar;
 	struct Text {
 		virtual ~Text() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
 		virtual rust::String number(std::uint32_t value, std::size_t width) const = 0;
-		virtual rust::String date(std::int64_t timestamp, rust::Str format) const = 0;
+		virtual Calendar calendar(std::int64_t timestamp, bool utc, rust::Str pattern) const = 0;
 	};
 }
 

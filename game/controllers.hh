@@ -2,7 +2,6 @@
 
 #include "configuration.hh"
 #include "log.hh"
-#include "util.hh"
 
 #include <climits>
 #include <cstdint>

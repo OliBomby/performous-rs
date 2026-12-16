@@ -181,7 +181,7 @@ impl Book {
             let date = if entry.timestamp == 0 {
                 String::new()
             } else {
-                locale.date(entry.timestamp, format)?
+                crate::catalog::format_date(locale, entry.timestamp, format, false)?
             };
             line.append(
                 &mut text,

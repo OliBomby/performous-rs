@@ -7,7 +7,6 @@
 #include "fontconfig/fontconfig.h"
 #include "performous-core/src/graph.rs.h"
 #include "performous-core/src/dance.rs.h"
-#include "util.hh"
 
 #include <array>
 #include <cstdint>

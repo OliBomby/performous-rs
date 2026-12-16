@@ -65,7 +65,7 @@ void Songs::setFilter(rust::Str query) {
 
 void Songs::typeChange(SortChange diff) {
 	SongAccess access(*this);
-	m_library->view->filter_kind(access, to_underlying(diff));
+	m_library->view->filter_kind(access, static_cast<int>(diff));
 }
 
 void Songs::sortSpecificChange(unsigned short sortOrder, bool descending) {

@@ -1,7 +1,6 @@
 #include "ffmpeg.hh"
 
 #include "log.hh"
-#include "util.hh"
 
 #include <array>
 #include <climits>
