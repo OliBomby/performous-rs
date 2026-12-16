@@ -1,7 +1,7 @@
 //! Each panel keeps its state between visits. Reloading graphics must
 //! preserve practice playback, the current intro menu and its notice timer.
 use super::{
-    ffi::{Discovery, Labels, Navigation, Painter, PanelFrame, PanelHost, ScreenInput},
+    ffi::{Navigation, Painter, PanelHost, ScreenInput},
     folders::{FolderPicker, folder_picker},
     paths_key,
 };
@@ -59,14 +59,8 @@ impl PanelScreen {
         matches!(self, Self::Intro(_))
     }
 
-    pub fn enter(
-        &mut self,
-        host: &mut PanelHost<'_>,
-        painter: &Painter,
-        discovery: &Discovery,
-        labels: &Labels,
-        reload: bool,
-    ) -> AssetResult<()> {
+    pub fn enter(&mut self, host: &mut PanelHost<'_>, reload: bool) -> AssetResult<()> {
+        let painter = host.painter;
         if reload {
             if let Self::Songs(picker) = self {
                 return picker.art.reload(painter);
@@ -86,8 +80,13 @@ impl PanelScreen {
             Self::Intro(intro) => {
                 host.banners().show_logo(true);
                 if intro.open(host.audio(), painter)? {
-                    let mut text = labels.translate(b"No playback devices could be used.\n")?;
-                    text.extend(labels.translate(b"\nPlease configure some before playing.")?);
+                    let mut text = host
+                        .labels
+                        .translate(b"No playback devices could be used.\n")?;
+                    text.extend(
+                        host.labels
+                            .translate(b"\nPlease configure some before playing.")?,
+                    );
                     host.banners().open_dialog(painter, &text)?;
                 }
                 intro.reload(painter)?;
@@ -105,7 +104,7 @@ impl PanelScreen {
             Self::Playlist { list, art } => list.start(host, art),
             Self::Songs(picker) => picker.enter(host, painter),
             Self::Players(players) => players.enter(host, painter),
-            Self::Audio(screen) => screen.open(painter, host, discovery, labels),
+            Self::Audio(screen) => screen.open(painter, host, host.discovery, host.labels),
             Self::Folders(picker) => picker.open(painter, host),
         }
     }
@@ -142,9 +141,8 @@ impl PanelScreen {
         match self {
             Self::Intro(intro) => intro.dispatch(host, event.button)?,
             Self::Practice(_) => {
-                let state = host.stage_state();
-                let session = state.performance;
-                state.desktop.practice(
+                let session = &mut *host.performance;
+                host.desktop.practice(
                     session.controllers.router(),
                     session.audio.output(),
                     event,
@@ -170,15 +168,10 @@ impl PanelScreen {
         Ok(())
     }
 
-    pub fn draw(&mut self, frame: PanelFrame<'_>) -> AssetResult<()> {
-        let PanelFrame {
-            mut host,
-            painter,
-            mut window,
-            backgrounds,
-            labels,
-        } = frame;
-        let host = &mut host;
+    pub fn draw(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
+        let painter = host.painter;
+        let labels = host.labels;
+        let mut window = host.window()?;
         let window = window.deref_mut();
         match self {
             Self::Intro(intro) => {
@@ -191,7 +184,7 @@ impl PanelScreen {
                 Ok(())
             }
             Self::Practice(panel) => panel.draw(host.audio().inputs(), window, painter),
-            Self::Playlist { list, art } => list.draw(host, art, painter, window, backgrounds),
+            Self::Playlist { list, art } => list.draw(host, art, painter, window),
             Self::Songs(picker) => picker.draw(host, painter, window),
             Self::Players(players) => players.draw(host, painter, window, labels),
             Self::Audio(screen) => screen.paint(painter, window),

@@ -4,7 +4,6 @@ use super::{
     StageResult,
     ffi::{Hud, PanelHost, VocalFrame},
 };
-use crate::menu::ffi::PanelFrame;
 use std::ops::DerefMut;
 
 pub enum StagePass<'a> {
@@ -19,29 +18,20 @@ pub enum StagePass<'a> {
 }
 
 impl StagePass<'_> {
-    pub fn render(&self, stage: &mut super::Stage, frame: PanelFrame<'_>) -> StageResult {
-        let PanelFrame {
-            mut host,
-            painter,
-            mut window,
-            backgrounds,
-            ..
-        } = frame;
-        let host = &mut host;
+    pub fn render(&self, stage: &mut super::Stage, host: &mut PanelHost<'_>) -> StageResult {
+        let painter = host.painter;
+        let mut window = host.window()?;
         let window = window.deref_mut();
         match *self {
-            Self::Backdrop(time) => stage.draw_backdrop(painter, window, backgrounds, time),
+            Self::Backdrop(time) => stage.draw_backdrop(painter, window, host.backgrounds, time),
             Self::Help(alpha) => stage.draw_help(painter, window, alpha),
-            Self::Singers(frame) => {
-                let state = host.stage_state();
-                stage.draw_voices(
-                    painter,
-                    window,
-                    &state.performance.playing.stage_chart()?.vocals,
-                    state.store.singers(),
-                    frame,
-                )
-            }
+            Self::Singers(frame) => stage.draw_voices(
+                painter,
+                window,
+                &host.performance.playing.stage_chart()?.vocals,
+                host.store.singers(),
+                frame,
+            ),
             Self::Timer(hud) => stage.draw_clock(painter, window, host.chart()?, hud),
             Self::Results => stage.draw_results(painter, window, host.song_scores().store.scores()),
             Self::InstrumentMenus => stage.instruments.draw_menus(painter, window),
@@ -88,18 +78,17 @@ impl StageUpdate {
             Self::Graphics => stage.reload_screen(host.painter(), host.chart()?),
             Self::Prepare(time) => stage.media.prepare(host.painter(), time),
             Self::ChooseVoices | Self::StartVoices => {
-                let state = host.stage_state();
                 let choose = matches!(self, Self::ChooseVoices);
                 stage.open_vocals(
-                    state.painter,
-                    &state.performance.audio,
-                    state.queue,
-                    &state.performance.playing.stage_chart()?.vocals,
-                    state.store,
+                    host.painter,
+                    &host.performance.audio,
+                    host.queue,
+                    &host.performance.playing.stage_chart()?.vocals,
+                    host.store,
                     choose,
                 )?;
                 if choose {
-                    state.banners.show_logo(false);
+                    host.banners.show_logo(false);
                 }
                 Ok(())
             }
@@ -113,10 +102,7 @@ impl StageUpdate {
                     edit.banners,
                 )
             }
-            Self::Grade => {
-                let state = host.stage_state();
-                stage.grade_song(state.painter, state.store, state.banners)
-            }
+            Self::Grade => stage.grade_song(host.painter, host.store, host.banners),
             Self::ResetLyrics => {
                 stage.reset_lyrics();
                 Ok(())

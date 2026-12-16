@@ -193,14 +193,12 @@ impl List {
         art: &mut super::Art,
         painter: &Painter,
         window: &mut DrawState,
-        choices: &mut crate::assets::Backgrounds,
     ) -> ScreenResult {
         self.present(&mut Canvas {
             host,
             art,
             painter,
             window,
-            choices,
         })
     }
 
@@ -270,7 +268,6 @@ struct Canvas<'a, 'host> {
     art: &'a mut super::Art,
     painter: &'a Painter,
     window: &'a mut DrawState,
-    choices: &'a mut crate::assets::Backgrounds,
 }
 
 impl Presentation for Canvas<'_, '_> {
@@ -288,7 +285,7 @@ impl Presentation for Canvas<'_, '_> {
         let window = &mut *self.window;
         let painter = self.painter;
         match layer {
-            Layer::Background => self.art.background(painter, window, self.choices),
+            Layer::Background => self.art.background(painter, window, self.host.backgrounds),
             Layer::Camera => self.art.webcam(painter, window),
             Layer::Menu(menu) => self.art.menu(painter, window, menu),
             Layer::Covers(songs, positions) => self.art.covers(painter, window, songs, &positions),

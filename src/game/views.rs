@@ -22,19 +22,10 @@ enum Request<'a> {
 impl Request<'_> {
     fn panel(self, screen: &mut PanelScreen, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
-            Self::Enter | Self::Reload => {
-                let setup = host.panel_setup();
-                screen.enter(
-                    setup.host,
-                    setup.painter,
-                    setup.discovery,
-                    setup.labels,
-                    matches!(self, Self::Reload),
-                )
-            }
+            Self::Enter | Self::Reload => screen.enter(host, matches!(self, Self::Reload)),
             Self::Leave => screen.leave(host),
             Self::Prepare => screen.prepare(host.audio(), host.painter()),
-            Self::Draw => screen.draw(host.panel_frame()),
+            Self::Draw => screen.draw(host),
             Self::Input(event) => screen.key(host, event),
             Self::Navigate(event) => screen.navigate(host, event),
         }

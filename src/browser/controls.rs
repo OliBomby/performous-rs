@@ -39,12 +39,8 @@ impl Controls for PanelHost<'_> {
         Ok(self.views().activate(name)?)
     }
     fn notice(&mut self, message: &str) -> AssetResult<()> {
-        let setup = self.panel_setup();
-        let label = setup.painter.translate(message)?;
-        setup
-            .host
-            .banners()
-            .open_dialog(setup.painter, label.as_bytes())
+        let label = self.painter.translate(message)?;
+        self.banners.open_dialog(self.painter, label.as_bytes())
     }
     fn save(&mut self) -> AssetResult<()> {
         self.save_config(false)

@@ -39,7 +39,7 @@ impl Preferences for PanelHost<'_> {
     }
     fn rebuild_shaders(&mut self) -> AssetResult<()> {
         #[cfg(feature = "desktop-sdl")]
-        return self.adapter.as_mut().system().build_shaders();
+        return self.system.build_shaders();
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Shader changes require an SDL display".into())
     }

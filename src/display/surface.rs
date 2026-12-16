@@ -161,7 +161,7 @@ impl crate::sdl::System {
         let extensions = surface.extensions();
         self.viewport_array = extensions.viewport_array;
         crate::textures::set_anisotropy(extensions.anisotropic);
-        self.programs.init_buffers()?;
+        self.programs.get_mut().init_buffers()?;
         Ok(())
     }
 

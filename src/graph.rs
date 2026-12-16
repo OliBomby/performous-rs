@@ -41,10 +41,7 @@ pub struct DrawState {
     pub(crate) binding: crate::shader::Binding,
 }
 
-#[cfg(feature = "desktop-sdl")]
 pub type DrawGuard<'a> = std::cell::RefMut<'a, DrawState>;
-#[cfg(not(feature = "desktop-sdl"))]
-pub type DrawGuard<'a> = &'a mut DrawState;
 
 impl Default for DrawState {
     fn default() -> Self {
@@ -58,12 +55,6 @@ impl Default for DrawState {
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "notegraph")]
 mod backend {
-    #[cfg(not(feature = "desktop-sdl"))]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type DrawState;
-    }
-
     #[derive(Debug, Default, Copy, Clone)]
     struct Font {
         alignment: i32,

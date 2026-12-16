@@ -5546,3 +5546,14 @@ the adapter itself needs pinning at the native boundary. Twelve focused
 transition, stage, device and settings tests passed. The Linux game
 accepted Up and Right on a keyboard dance pad, drew a generated dance
 chart and exited normally. The replay generator patch still applies.
+
+The same Rust panel host now spans setup, updates and rendering. Menus
+and stage passes borrow drawing state directly from SDL, including the
+background chooser and loading banners. Shader replacement is exclusive
+to the display thread and invalidates the binding before deleting programs.
+The native frame-resource, system and loading-draw callbacks are gone.
+
+Twelve focused panel and stage tests passed and the core-only build
+checked. Linux vocal play over a generated AVI matched all 96,000 bytes
+of the reference lyric strip. Both live stereo settings changes reset
+shaders and both runs exited normally.

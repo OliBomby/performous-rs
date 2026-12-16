@@ -28,12 +28,8 @@ pub(crate) trait Panel {
 
 impl Panel for PanelHost<'_> {
     fn notice(&mut self, message: &str) -> AssetResult<()> {
-        let setup = self.panel_setup();
-        let text = setup.painter.translate(message)?;
-        setup
-            .host
-            .banners()
-            .open_dialog(setup.painter, text.as_bytes())
+        let text = self.painter.translate(message)?;
+        self.banners.open_dialog(self.painter, text.as_bytes())
     }
     fn intro(&mut self) -> AssetResult<()> {
         Ok(self.views().activate("Intro")?)
@@ -48,12 +44,9 @@ impl Panel for PanelHost<'_> {
         self.save_config(false)
     }
     fn restart(&mut self) -> AssetResult<()> {
-        let setup = self.panel_setup();
-        setup.host.audio_mut().restart_audio(
-            setup.discovery,
-            setup.labels,
-            setup.painter.settings(),
-        )
+        self.performance
+            .audio
+            .restart_audio(self.discovery, self.labels, self.painter.settings())
     }
     fn music(&mut self) -> AssetResult<()> {
         self.audio().menu_music(self.painter().settings())

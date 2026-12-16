@@ -62,7 +62,7 @@ impl Host for PanelHost<'_> {
         request.apply(stage, self)
     }
     fn paint(&mut self, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult {
-        pass.render(stage, self.panel_frame())
+        pass.render(stage, self)
     }
     fn scoring(&mut self) -> &mut Singers {
         self.song_scores().store.singers()
@@ -89,8 +89,7 @@ impl Host for PanelHost<'_> {
         Ok(self.views().activate(name)?)
     }
     fn warning(&mut self, message: &str) -> StageResult {
-        let frame = self.stage_state();
-        frame.banners.open_dialog(frame.painter, message.as_bytes())
+        self.banners.open_dialog(self.painter, message.as_bytes())
     }
     fn label(&self, name: &str) -> StageResult<String> {
         Ok(self.painter().translate(name)?)
@@ -119,17 +118,15 @@ impl Host for PanelHost<'_> {
         Ok(self.painter())
     }
     fn band_canvas(&mut self) -> StageResult<BandCanvas<'_>> {
-        let frame = self.panel_frame();
-        let state = frame.host.stage;
         Ok(BandCanvas {
-            window: frame.window,
+            window: self.window()?,
             frame: BandFrame {
-                painter: frame.painter,
-                output: state.performance.audio.output(),
-                chart: state.performance.playing.stage_chart()?,
-                desktop: state.desktop,
-                banners: state.banners,
-                version: state.version,
+                painter: self.painter,
+                output: self.performance.audio.output(),
+                chart: self.performance.playing.stage_chart()?,
+                desktop: self.desktop,
+                banners: self.banners,
+                version: self.version,
             },
         })
     }
@@ -146,9 +143,8 @@ impl Host for PanelHost<'_> {
         self.playing()
     }
     fn flash(&mut self, key: &str) -> StageResult {
-        let frame = self.stage_state();
-        Ok(frame
+        Ok(self
             .banners
-            .flash_option(frame.painter.settings(), key, frame.labels)?)
+            .flash_option(self.painter.settings(), key, self.labels)?)
     }
 }

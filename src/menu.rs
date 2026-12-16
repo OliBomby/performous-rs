@@ -20,7 +20,7 @@ mod native {
         type Desktop = crate::game::Desktop;
         #[namespace = "desktop"]
         #[cfg(feature = "desktop-sdl")]
-        type Drawing<'a> = crate::game::ffi::Drawing<'a>;
+        type BannerArt = crate::game::BannerArt;
         #[namespace = "desktop"]
         type Banners = crate::game::Banners;
         include!("performous-core/src/settings.rs.h");
@@ -34,9 +34,6 @@ mod native {
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
-        #[cfg(not(feature = "desktop-sdl"))]
-        #[namespace = "notegraph"]
-        type DrawState = crate::graph::DrawState;
         #[cfg(feature = "desktop-sdl")]
         #[namespace = "desktop_sdl"]
         type System = crate::sdl::System;
@@ -44,7 +41,8 @@ mod native {
 
     // Grading uses the live song. Player entry uses the song retained
     // when the results screen advanced, even if a new song is queued.
-    struct StageState<'a> {
+    struct PanelHost<'a> {
+        adapter: Pin<&'a mut PanelAdapter>,
         painter: &'a Painter,
         performance: &'a mut Performance,
         locale: &'a ChartText,
@@ -54,28 +52,19 @@ mod native {
         labels: &'a Labels,
         desktop: &'a Desktop,
         version: &'a str,
-    }
-
-    struct PanelHost<'a> {
-        adapter: Pin<&'a mut PanelAdapter>,
-        stage: StageState<'a>,
         discovery: &'a Discovery,
-    }
-
-    struct FrameResources<'a> {
-        adapter: Pin<&'a mut PanelAdapter>,
         #[cfg(feature = "desktop-sdl")]
         system: &'a System,
-        #[cfg(not(feature = "desktop-sdl"))]
-        window: &'a mut DrawState,
+        #[cfg(feature = "desktop-sdl")]
+        art: &'a BannerArt,
         backgrounds: &'a mut Backgrounds,
     }
     impl UniquePtr<PanelAdapter> {}
     impl Box<Performance> {}
 
     // SAFETY: dispatch borrows the adapter exclusively for one action.
-    // Its subsequent calls only lend separate fields (browser, SDL and
-    // backgrounds), never the performance or history held by PanelHost.
+    // The adapter's browser view is disjoint from the stage and graphics
+    // resources already held by the panel. SDL state stays on the GL thread.
     // The host releases its input batch before calling a screen. Only
     // the panel editing the active song can mutate its chart. The selected
     // shared pointer keeps it alive until the borrow ends, before any
@@ -100,10 +89,6 @@ mod native {
         fn access(self: Pin<&mut PanelAdapter>) -> PanelHost<'_>;
         fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
         fn painter(self: &PanelAdapter) -> &Painter;
-        #[cxx_name = "panel_frame"]
-        fn frame_resources(self: Pin<&mut PanelAdapter>) -> FrameResources<'_>;
-        #[cfg(feature = "desktop-sdl")]
-        fn drawing(self: Pin<&mut PanelAdapter>) -> Drawing<'_>;
         fn ticks(self: &PanelAdapter) -> u32;
         #[cfg(feature = "webserver")]
         fn status_text(self: Pin<&mut PanelAdapter>) -> Result<Vec<u8>>;
@@ -122,11 +107,9 @@ mod native {
 mod model;
 
 pub mod ffi {
-    pub(crate) use super::PanelFrame;
     pub use super::model::*;
     pub(crate) use super::native::{
-        Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelAdapter, PanelHost,
-        Store,
+        Banners, Chart, ChartText, Labels, NowPlaying, Painter, PanelAdapter, PanelHost, Store,
     };
     pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;
@@ -497,90 +480,36 @@ pub(crate) struct SongEdit<'a> {
     pub locale: &'a ffi::ChartText,
 }
 
-pub(crate) struct PanelFrame<'a> {
-    pub host: ffi::PanelHost<'a>,
-    pub painter: &'a ffi::Painter,
-    pub window: crate::graph::DrawGuard<'a>,
-    pub backgrounds: &'a mut crate::assets::Backgrounds,
-    pub labels: &'a ffi::Labels,
-}
-
-pub(crate) struct PanelSetup<'a, 'host> {
-    pub host: &'a mut ffi::PanelHost<'host>,
-    pub painter: &'a ffi::Painter,
-    pub discovery: &'a ffi::Discovery,
-    pub labels: &'a ffi::Labels,
-}
-
-impl native::StageState<'_> {
-    fn reborrow(&mut self) -> native::StageState<'_> {
-        native::StageState {
-            painter: self.painter,
-            performance: self.performance,
-            locale: self.locale,
-            store: self.store,
-            queue: self.queue,
-            banners: self.banners,
-            labels: self.labels,
-            desktop: self.desktop,
-            version: self.version,
-        }
-    }
-}
-
 impl<'host> ffi::PanelHost<'host> {
-    pub(crate) fn panel_setup(&mut self) -> PanelSetup<'_, 'host> {
-        PanelSetup {
-            painter: self.stage.painter,
-            discovery: self.discovery,
-            labels: self.stage.labels,
-            host: self,
-        }
-    }
-
-    pub(crate) fn panel_frame(&mut self) -> PanelFrame<'_> {
-        let data = self;
-        let frame = data.adapter.as_mut().frame_resources();
-        PanelFrame {
-            painter: data.stage.painter,
-            labels: data.stage.labels,
-            host: native::PanelHost {
-                adapter: frame.adapter,
-                stage: data.stage.reborrow(),
-                discovery: data.discovery,
-            },
-            #[cfg(feature = "desktop-sdl")]
-            window: frame.system.drawing.borrow_mut(),
-            #[cfg(not(feature = "desktop-sdl"))]
-            window: frame.window,
-            backgrounds: frame.backgrounds,
-        }
-    }
-
-    pub(crate) fn stage_state(&mut self) -> native::StageState<'_> {
-        self.stage.reborrow()
+    // All draw passes finish before another callback can render. Borrow the
+    // display independently of the song, playlist and background chooser.
+    pub(crate) fn window(&self) -> crate::graph::AssetResult<crate::graph::DrawGuard<'host>> {
+        #[cfg(feature = "desktop-sdl")]
+        return Ok(self.system.drawing.try_borrow_mut()?);
+        #[cfg(not(feature = "desktop-sdl"))]
+        Err("Drawing requires an SDL display".into())
     }
 
     pub(crate) fn painter(&self) -> &ffi::Painter {
-        self.stage.painter
+        self.painter
     }
     pub(crate) fn labels(&self) -> &ffi::Labels {
-        self.stage.labels
+        self.labels
     }
     pub(crate) fn banners(&self) -> &ffi::Banners {
-        self.stage.banners
+        self.banners
     }
     pub(crate) fn views(&self) -> &crate::game::Desktop {
-        self.stage.desktop
+        self.desktop
     }
     pub(crate) fn queue(&self) -> &crate::playlist::Queue {
-        self.stage.queue
+        self.queue
     }
     pub(crate) fn performance(&self) -> &Performance {
-        self.stage.performance
+        self.performance
     }
     pub(crate) fn performance_mut(&mut self) -> &mut Performance {
-        self.stage.performance
+        self.performance
     }
 
     fn ticks(&self) -> u32 {
@@ -607,14 +536,13 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     pub(crate) fn song_edit(&mut self) -> Result<SongEdit<'_>, cxx::Exception> {
-        let state = self.stage_state();
         Ok(SongEdit {
-            painter: state.painter,
-            chart: native::edit_chart(&mut state.performance.playing)?,
-            audio: &state.performance.audio,
-            store: state.store,
-            banners: state.banners,
-            locale: state.locale,
+            painter: self.painter,
+            chart: native::edit_chart(&mut self.performance.playing)?,
+            audio: &self.performance.audio,
+            store: self.store,
+            banners: self.banners,
+            locale: self.locale,
         })
     }
 
@@ -623,22 +551,20 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     pub(crate) fn song_scores(&mut self) -> crate::profiles::ffi::SongScores<'_> {
-        let state = self.stage_state();
         crate::profiles::ffi::SongScores {
-            store: state.store,
-            playing: &state.performance.playing,
-            text: state.locale.locale(),
+            store: self.store,
+            playing: &self.performance.playing,
+            text: self.locale.locale(),
         }
     }
 
     pub(crate) fn save_config(&mut self, system: bool) -> crate::graph::AssetResult<()> {
         let mut catalog = self.catalog()?;
-        let setup = self.panel_setup();
-        setup.painter.settings().store(
+        self.painter.settings().store(
             system,
-            setup.host.audio_mut(),
-            setup.discovery,
-            setup.labels,
+            &mut self.performance.audio,
+            self.discovery,
+            self.labels,
             catalog.pin_mut(),
         )
     }
@@ -646,11 +572,14 @@ impl<'host> ffi::PanelHost<'host> {
     pub(crate) fn progress(&mut self, message: &str, value: f32) -> crate::graph::AssetResult<()> {
         self.banners().load_message(message, value);
         #[cfg(feature = "desktop-sdl")]
-        return self
-            .adapter
-            .as_mut()
-            .drawing()
-            .render(crate::game::ffi::Layer::Loading);
+        return crate::game::ffi::Drawing {
+            banners: self.banners,
+            art: self.art,
+            system: self.system,
+            desktop: self.desktop,
+            painter: self.painter,
+        }
+        .render(crate::game::ffi::Layer::Loading);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Loading screens require an SDL display".into())
     }

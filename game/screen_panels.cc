@@ -105,15 +105,12 @@ class ScreenPanels final: public menus::PanelAdapter {
 	browser::Library& library;
 	notegraph::Painter const& renderer{game.painter()};
 	menus::PanelHost access() noexcept override {
-		return {*this, {renderer, game.performance(), chartLocale(), *library.history,
-		        game.getCurrentPlayList(), game.banners(), configLabels(), game.runtime(), VERSION}, portaudio::apis()};
-	}
-	menus::FrameResources panel_frame() noexcept override {
-		return {*this, game.system(), *library.backgrounds};
+		return {*this, renderer, game.performance(), chartLocale(), *library.history,
+		        game.getCurrentPlayList(), game.banners(), configLabels(), game.runtime(),
+		        VERSION, portaudio::apis(), game.system(), game.bannerArt(), *library.backgrounds};
 	}
 
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
-	desktop_sdl::System& system() noexcept override { return game.system(); }
 	browser::Loader const& loader() const noexcept override { return *library.loader; }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
 	rust::Vec<std::uint8_t> status_text() override {
@@ -130,7 +127,6 @@ class ScreenPanels final: public menus::PanelAdapter {
 		return {*library.view, *library.loader};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
-	desktop::Drawing drawing() noexcept override { return game.drawing(); }
 
 public:
 	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}

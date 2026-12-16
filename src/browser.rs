@@ -321,11 +321,11 @@ impl ffi::PanelHost<'_> {
             list: ffi::CatalogView {
                 songs: view.songs,
                 loader: view.loader,
-                history: data.stage.store,
-                charts: data.stage.locale,
+                history: data.store,
+                charts: data.locale,
             },
-            queue: data.stage.queue,
-            performance: data.stage.performance,
+            queue: data.queue,
+            performance: data.performance,
         }
     }
 }

@@ -20,8 +20,9 @@ class Game {
 	desktop::Desktop const& runtime() const { return *m_session->game.runtime; }
 	desktop::Desktop& runtime() { return *m_session->game.runtime; }
 	desktop::Banners const& banners() const noexcept { return *m_session->game.banners; }
+	desktop::BannerArt const& bannerArt() const noexcept { return *m_session->game.art; }
 	desktop::Drawing drawing() noexcept {
-		return {banners(), *m_session->game.art, system(), runtime(), painter()};
+		return {banners(), bannerArt(), system(), runtime(), painter()};
 	}
 	menus::Performance& performance() noexcept { return *m_session->game.performance; }
 	playlist::NowPlaying& playing() noexcept { return performance().playing(); } // Replay generator

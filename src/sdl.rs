@@ -28,8 +28,6 @@ mod ffi {
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
         include!("performous-core/src/cli.rs.h");
-        #[namespace = "menus"]
-        type PanelAdapter = crate::menu::ffi::PanelAdapter;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
@@ -41,7 +39,6 @@ mod ffi {
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
-        fn system(self: Pin<&mut PanelAdapter>) -> &mut System;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
     }
@@ -71,7 +68,7 @@ pub struct System {
     pub(crate) settings: DisplaySettings,
     pub(crate) buffer: RefCell<StereoBuffer>,
     pub(crate) stereo: Cell<Option<[u32; 4]>>,
-    pub(crate) programs: Box<crate::shader::Programs>,
+    pub(crate) programs: RefCell<Box<crate::shader::Programs>>,
     pub(crate) context: Option<GLContext>,
     pub(crate) viewport_array: bool,
     pub(crate) window: Option<Window>,
@@ -103,7 +100,7 @@ pub fn initialize(
                 sampler: Default::default(),
                 size: Default::default(),
             }),
-            programs: crate::shader::programs(driver)?,
+            programs: RefCell::new(crate::shader::programs(driver)?),
             context: None,
             viewport_array: false,
             window: None,
@@ -125,12 +122,13 @@ impl System {
         self.events.window.fullscreen
     }
 
-    pub(crate) fn build_shaders(&mut self) -> crate::graph::AssetResult<()> {
+    pub(crate) fn build_shaders(&self) -> crate::graph::AssetResult<()> {
         // Invalidate pending draws before deleting any GL object, including
         // on a theme change that fails partway through compilation.
-        self.drawing.get_mut().binding.reset();
+        self.drawing.try_borrow_mut()?.binding.reset();
         self.stereo.set(None);
-        self.programs.reset();
+        let mut programs = self.programs.try_borrow_mut()?;
+        programs.reset();
         let enabled = crate::display::shader_stereo(
             &mut crate::settings::desktop_settings()
                 .setting("graphic/stereo3d")
@@ -140,9 +138,9 @@ impl System {
         let assets = crate::assets::installation()?;
         let theme = crate::settings::desktop_settings().setting("game/theme");
         let theme = theme.get();
-        let handles = self.programs.build(enabled, assets, theme.enum_name())?;
+        let handles = programs.build(enabled, assets, theme.enum_name())?;
         let mut view = self.draw_view(Pass::Initialize);
-        let drawing = self.drawing.get_mut();
+        let drawing = &mut *self.drawing.try_borrow_mut()?;
         let binding = &mut drawing.binding;
         binding.handles = handles;
         binding.prepare(&mut view, crate::shader::Program::Color);
