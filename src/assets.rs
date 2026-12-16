@@ -77,10 +77,14 @@ pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
 
 pub(crate) fn narrow(name: Name) -> io::Result<Vec<u8>> {
     #[cfg(windows)]
-    return crate::logging::ffi::narrow_path(&name.bytes)
-        .map_err(|error| io::Error::other(error.to_string()));
+    return narrow_bytes(&name.bytes);
     #[cfg(not(windows))]
     Ok(name.bytes)
+}
+
+#[cfg(windows)]
+fn narrow_bytes(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    crate::logging::ffi::narrow_path(bytes).map_err(|error| io::Error::other(error.to_string()))
 }
 
 impl From<PathBuf> for Name {

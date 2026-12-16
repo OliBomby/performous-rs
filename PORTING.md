@@ -3727,3 +3727,16 @@ two-song search and reload reached gameplay. A local comparison of
 10,000 synthetic candidates returned the same 3,334 matches with median
 matching times of 20 ms before and 8 ms after. This excludes folder
 resolution, sorting and rendering.
+
+### Folder lookup during search and sorting
+
+The search and file-time sort share a reusable path buffer for each
+operation. Existing directories can now borrow the resolved bytes before
+the next row. Missing paths and symlink leaves still use full resolution,
+and Windows still converts the label to its native narrow encoding.
+Two focused Rust checks and both file-time label integration tests passed.
+
+The Windows package from `21ccc059d` includes the renderer, loader and
+ICU changes. Its 722 staged files matched the ZIP and portable directory.
+The Wine run searched a local song, reloaded the library, entered singing
+and exited normally. This package predates the path buffer change.
