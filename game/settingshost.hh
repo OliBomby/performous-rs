@@ -10,7 +10,7 @@ namespace settings {
 	struct Labels {
 		virtual ~Labels() = default;
 		virtual rust::Vec<std::uint8_t> translate(rust::Slice<std::uint8_t const> key) const = 0;
-		virtual rust::String count_message(rust::Str, std::size_t count) const = 0;
+		virtual rust::String extended_count(rust::Str, std::size_t count) const = 0;
 		virtual devices::Discovery const& audio_apis() const = 0;
 	};
 	struct LocaleHost {

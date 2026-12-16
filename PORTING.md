@@ -4013,3 +4013,11 @@ binding and shader guard now cover both compositing draws, including
 cleanup after a failed eye. Four viewport and rendering tests passed.
 Direct and red/cyan Linux gameplay each matched all 96,000 channels in
 the same stationary lyric region, with no OpenGL errors logged.
+
+### Translated counts
+
+Rust substitutes the count fields used in the shipped song-load, player
+score and list-size messages. Percent placeholders in older catalogs
+stay literal, as with the native formatter. Custom format specifications
+and format errors still go through fmt. Three label and player-view tests
+and the native startup and score panel checks passed.

@@ -10,6 +10,58 @@ use std::sync::{LazyLock, Mutex};
 // Retain that conversion state for subsequent menu and audio restarts.
 static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
+// Shipped translations use decimal fields, explicit argument zero or
+// literal text. Older percent markers are literals to the native formatter.
+// Leave custom field specifications and errors to the same fmt library.
+fn substitute_count(mut template: &str, count: usize) -> Option<String> {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(template.len());
+    let mut automatic = None;
+    while let Some(index) = template.find(['{', '}']) {
+        result.push_str(&template[..index]);
+        template = &template[index..];
+        if let Some(tail) = template.strip_prefix("{{") {
+            result.push('{');
+            template = tail;
+        } else if let Some(tail) = template.strip_prefix("}}") {
+            result.push('}');
+            template = tail;
+        } else {
+            let (field, tail) = template.strip_prefix('{')?.split_once('}')?;
+            let auto = match field {
+                "" | ":d" => true,
+                "0" | "0:d" => false,
+                _ => return None,
+            };
+            // Only index zero is available. Repeats must use explicit indices.
+            if automatic.is_some_and(|previous| previous || auto) {
+                return None;
+            }
+            automatic = Some(auto);
+            write!(result, "{count}").unwrap();
+            template = tail;
+        }
+    }
+    result.push_str(template);
+    Some(result)
+}
+
+impl Labels {
+    pub(crate) fn count_message(&self, key: &str, count: usize) -> Result<String, String> {
+        let bytes = self.translate(key.as_bytes()).map_err(|e| e.to_string())?;
+        let template = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+        if !template.contains(['{', '}']) {
+            return Ok(template);
+        }
+        match substitute_count(&template, count) {
+            Some(text) => Ok(text),
+            None => self
+                .extended_count(&template, count)
+                .map_err(|e| e.to_string()),
+        }
+    }
+}
+
 impl Item {
     pub(crate) fn localized(
         &self,
@@ -47,7 +99,6 @@ impl Item {
                 labels
                     .count_message("{:d} items", n)
                     .map(String::into_bytes)
-                    .map_err(|e| e.to_string())
             },
         )
     }
@@ -72,6 +123,34 @@ mod tests {
             |n| Ok(format!("N={n}").into_bytes()),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn translated_counts_use_the_catalogs_field_spelling() {
+        for (template, expected) in [
+            ("{:d} items", "23 items"),
+            (
+                "Du hast {0} Punkte erreicht!",
+                "Du hast 23 Punkte erreicht!",
+            ),
+            (
+                "Laden beendet!\n{0} Songs geladen.",
+                "Laden beendet!\n23 Songs geladen.",
+            ),
+            ("{0} of {0:d}", "23 of 23"),
+            ("{} songs", "23 songs"),
+            ("{{{0}}}", "{23}"),
+            (
+                "Klaar met laden!\n %d nummers geladen.",
+                "Klaar met laden!\n %d nummers geladen.",
+            ),
+            ("%1%点をとりました", "%1%点をとりました"),
+        ] {
+            assert_eq!(substitute_count(template, 23).as_deref(), Some(expected));
+        }
+        for extended in ["{0:>8d}", "{0} {}", "{1}", "{", "unmatched }", "{} {}"] {
+            assert!(substitute_count(extended, 23).is_none());
+        }
     }
 
     #[test]

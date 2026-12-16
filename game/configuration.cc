@@ -22,8 +22,8 @@ settings::Labels const& configLabels() {
 			for (auto c: value) bytes.push_back(static_cast<std::uint8_t>(c));
 			return bytes;
 		}
-		rust::String count_message(rust::Str key, std::size_t count) const override {
-			return fmt::format(_(std::string(key)), count);
+		rust::String extended_count(rust::Str pattern, std::size_t count) const override {
+			return fmt::format(fmt::runtime(std::string(pattern)), count);
 		}
 		devices::Discovery const& audio_apis() const override { return portaudio::apis(); }
 	};
