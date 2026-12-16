@@ -14,6 +14,8 @@
 #endif
 #include <windows.h>  // Before the other Windows headers, which need its types
 #include <errhandlingapi.h>
+#include <filesystem>
+#include <shlobj.h>
 #include <fcntl.h>
 #include <intsafe.h>
 #include <processenv.h>
@@ -77,6 +79,18 @@ Platform::Platform() {
 	setenv("PANGO_LIBDIR", env.library.c_str(), 1);
 	setenv("PANGO_SYSCONFDIR", env.config.c_str(), 1);
 	setenv("GDK_PIXBUF_MODULE_FILE", "", 1);
+#endif
+}
+
+rust::String Platform::roaming_folder() {
+#if BOOST_OS_WINDOWS
+	PWSTR folder = nullptr;
+	auto result = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &folder);
+	std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> cleanup(folder, CoTaskMemFree);
+	if (FAILED(result) || !folder) throw std::runtime_error("Unable to determine where Application Data is stored");
+	return std::filesystem::path(folder).u8string();
+#else
+	return {};
 #endif
 }
 

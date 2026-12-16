@@ -49,6 +49,9 @@ pub(super) struct Startup {
     platform: cxx::UniquePtr<Resource>,
     logger: cxx::UniquePtr<Resource>,
     audio: cxx::UniquePtr<Resource>,
+    // The standalone desktop discovers its files from the build directories.
+    // Embedded launchers supply an already populated registry.
+    directories: Option<Directories>,
 }
 
 impl Default for Startup {
@@ -57,6 +60,22 @@ impl Default for Startup {
             platform: cxx::UniquePtr::null(),
             logger: cxx::UniquePtr::null(),
             audio: cxx::UniquePtr::null(),
+            directories: None,
+        }
+    }
+}
+
+struct Directories {
+    shared: String,
+    locale: String,
+}
+
+#[cfg(performous_desktop)]
+impl Startup {
+    pub(super) fn desktop(shared: String, locale: String) -> Self {
+        Self {
+            directories: Some(Directories { shared, locale }),
+            ..Self::default()
         }
     }
 }
@@ -68,7 +87,7 @@ fn initialize(
     startup: &mut Startup,
     mut app: Pin<&mut Application>,
     level: &[u8],
-) -> Result<bool, cxx::Exception> {
+) -> Result<bool, Box<dyn std::error::Error>> {
     let upper =
         crate::encoding::map_case(app.codecs(), level, crate::encoding::ffi::Mapping::Upper)?;
     let console = logging::level(&upper);
@@ -79,7 +98,10 @@ fn initialize(
         return Ok(false);
     }
     startup.audio = audio.resource;
-    app.as_mut().bootstrap_paths();
+    let roaming = app.as_mut().roaming_folder()?;
+    if let Some(paths) = &startup.directories {
+        crate::assets::bootstrap(&paths.shared, &paths.locale, roaming.as_bytes())?;
+    }
     startup.logger = app.as_mut().start_logging(console);
     startup.platform = app.finish_platform();
     Ok(true)
@@ -126,7 +148,10 @@ pub(super) fn run(
         features.server,
     );
     logging::record(System::LOGGER, Level::Notice, report.as_bytes());
-    app.as_mut().configure();
+    let configuration = app.as_mut().initial_settings();
+    if startup.directories.is_some() {
+        configuration.registry.load(configuration.codecs)?;
+    }
     if options.audiohelp {
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
         logging::record(System::LOGGER, Level::Notice, message);

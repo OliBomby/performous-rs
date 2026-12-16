@@ -202,7 +202,6 @@ mod native {
         #[derive(ExternType)]
         type Registry;
         fn registry() -> Box<Registry>;
-        fn load(self: &mut Registry, codecs: &Codecs) -> Result<()>;
         fn menus(self: &Registry) -> &[Menu];
         fn setup_item(self: &mut Registry, name: String) -> &mut Item;
         fn snapshot(self: &Registry, name: &str) -> Item;

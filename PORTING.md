@@ -4031,3 +4031,15 @@ signed 16-bit integers and 2,019 other inputs. The gain selection,
 resampling and stem tests passed. A generated Ogg tagged -256 logged
 4.00 dB and a linear gain of 1.58 in both preview and singing, matching
 the previous desktop.
+
+### Installation and settings startup
+
+The Rust launcher initializes installation paths after PortAudio and
+before logging. After platform setup it loads the live registry before
+processing overrides. The embedded host can provide its preloaded
+registry. Windows still supplies the roaming directory through the
+known-folder API. Removed PathCache and both setup round trips. Four
+Rust and three startup host checks passed. On Linux, --version ignored
+a missing root, and --audiohelp loaded the schema and the same isolated
+settings before and after the change. The Windows main, platform and
+decoder adapters passed MinGW syntax checks.

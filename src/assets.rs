@@ -53,7 +53,6 @@ pub mod ffi {
     }
 
     extern "Rust" {
-        fn bootstrap(shared: &str, installed_locale: &str, roaming: &[u8]) -> Result<bool>;
         #[derive(ExternType)]
         type Installation;
         fn open_installation(paths: SystemPaths) -> Result<Box<Installation>>;

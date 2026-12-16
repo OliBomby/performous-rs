@@ -62,6 +62,10 @@ pub mod ffi {
         message: String,
         resource: UniquePtr<Resource>,
     }
+    struct InitialSettings<'a> {
+        registry: &'a mut Registry,
+        codecs: &'a Codecs,
+    }
     struct AudioProbe<'a> {
         devices: &'a Discovery,
         labels: &'a Labels,
@@ -92,11 +96,11 @@ pub mod ffi {
         type Codecs = crate::encoding::ffi::Codecs;
         fn codecs(self: &Application) -> &Codecs;
         fn initialize_audio(self: Pin<&mut Application>) -> AudioInit;
-        fn bootstrap_paths(self: Pin<&mut Application>);
+        fn roaming_folder(self: Pin<&mut Application>) -> Result<String>;
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
         fn finish_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
         fn features(self: &Application) -> Features;
-        fn configure(self: Pin<&mut Application>);
+        fn initial_settings(self: Pin<&mut Application>) -> InitialSettings<'_>;
         fn catalog(self: Pin<&mut Application>) -> Result<CatalogSetup>;
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         fn settings(self: &Application) -> &Registry;

@@ -33,6 +33,7 @@
 struct Platform {
 	Platform();
 	~Platform();
+	static rust::String roaming_folder();
 
 	static platform::Defaults const& defaults() {
 		static auto const host = platform::defaults();

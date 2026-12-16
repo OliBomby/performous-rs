@@ -13,6 +13,8 @@ mod ffi {
     struct Build {
         package: String,
         version: String,
+        shared: String,
+        locale: String,
     }
 
     // SAFETY: constructed once on the SDL main thread. The application
@@ -28,7 +30,7 @@ pub fn desktop() -> ExitCode {
     let mut build = ffi::Build::default();
     let mut app = ffi::start_desktop(&mut build);
     let args = std::env::args_os().skip(1).map(native_argument).collect();
-    let mut startup = Startup::default();
+    let mut startup = Startup::desktop(build.shared, build.locale);
     match run(
         &mut startup,
         app.pin_mut(),

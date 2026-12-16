@@ -174,7 +174,7 @@ namespace {
 			if (!audioAvailable) return {-9985, "Device unavailable", {}};
 			return {0, {}, std::make_unique<Resource>(*this, "audio")};
 		}
-		void bootstrap_paths() noexcept override { calls.emplace_back("paths"); }
+		rust::String roaming_folder() override { calls.emplace_back("paths"); return {}; }
 		std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {
 			EXPECT_EQ(level, logging::Level::Info);
 			calls.emplace_back("log");
@@ -185,7 +185,7 @@ namespace {
 			return std::make_unique<Resource>(*this, "platform");
 		}
 		cli::Features features() const noexcept override { return {true, false, false}; }
-		void configure() noexcept override {
+		cli::InitialSettings initial_settings() noexcept override {
 			calls.emplace_back("read");
 			auto& language = config->setup_item("game/language");
 			language = settings::blank_item("uint");
@@ -200,6 +200,7 @@ namespace {
 			fullscreen.set_flag(true);
 			for (auto key: {"graphic/window_width", "graphic/window_height"})
 				config->setup_item(key) = settings::blank_item("int");
+			return {*config, codecs()};
 		}
 		struct Probe final: devices::Discovery, settings::Labels {
 			std::int32_t api_count() const noexcept override { return 1; }

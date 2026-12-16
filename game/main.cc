@@ -5,7 +5,6 @@
 #include "config.hh"
 #include "controllers.hh"
 #include "performous-core/src/scores.rs.h"
-#include "fs.hh"
 #include "graphic/glutil.hh"
 #include "i18n.hh"
 #include "log.hh"
@@ -171,7 +170,7 @@ public:
 		if (code != paNoError) return {code, Pa_GetErrorText(code), {}};
 		return {0, {}, std::make_unique<Audio>()};
 	}
-	void bootstrap_paths() noexcept override { PathCache::pathBootstrap(); }
+	rust::String roaming_folder() override { return Platform::roaming_folder(); }
 	std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {
 		return std::make_unique<Log>(level);
 	}
@@ -188,8 +187,8 @@ public:
 		return {input::midiEnabled, Webcam::enabled(), WebServer::enabled()};
 	}
 
-	void configure() noexcept override {
-		config.live->load(UnicodeUtil::codecs());
+	cli::InitialSettings initial_settings() noexcept override {
+		return {*config.live, UnicodeUtil::codecs()};
 	}
 
 	cli::CatalogSetup catalog() override {
@@ -218,5 +217,7 @@ std::unique_ptr<cli::Application> cli::start_desktop(cli::Build& build) noexcept
 	std::srand(static_cast<unsigned>(std::time(nullptr)));
 	build.package = PACKAGE;
 	build.version = VERSION;
+	build.shared = SHARED_DATA_DIR;
+	build.locale = LOCALE_DIR;
 	return app;
 }
