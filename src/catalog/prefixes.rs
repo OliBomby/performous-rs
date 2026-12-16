@@ -184,20 +184,32 @@ fn variable(terms: &[String], alphabet: &Alphabet) -> Option<regex::bytes::Regex
     let source = terms.join("|");
     let mut rest = source.as_bytes();
     let mut pattern = String::from(r"\A(");
-    let mut groups = 0usize;
+    // The original regex wraps the whole match in an extra capture. Its
+    // "$3,$2" therefore selects the first user capture (or the song title
+    // if there isn't one), followed by the complete matched article.
+    let mut captured = false;
+    let mut groups = Vec::new();
     while !rest.is_empty() {
-        // Captures would change the numbering in the original "$3,$2"
-        // replacement. Only non-capturing groups leave those fields intact.
-        if let Some(tail) = rest.strip_prefix(b"(?:") {
-            groups += 1;
-            pattern.push_str("(?:");
-            rest = tail;
+        if let Some(tail) = rest.strip_prefix(b"(") {
+            groups.push(!captured);
+            if let Some(tail) = tail.strip_prefix(b"?:") {
+                pattern.push_str("(?:");
+                rest = tail;
+            } else {
+                pattern.push_str(if captured { "(?:" } else { "(" });
+                captured = true;
+                rest = tail;
+            }
         } else if let Some(tail) = rest.strip_prefix(b"|") {
             pattern.push('|');
             rest = tail;
         } else {
             if let Some(tail) = rest.strip_prefix(b")") {
-                groups = groups.checked_sub(1)?;
+                // Native libraries can disagree on whether a repeated
+                // group keeps an earlier iteration's nested capture.
+                if groups.pop()? && captured && matches!(tail.first(), Some(b'+' | b'*' | b'{')) {
+                    return None;
+                }
                 pattern.push(')');
                 rest = tail;
             } else {
@@ -210,12 +222,16 @@ fn variable(terms: &[String], alphabet: &Alphabet) -> Option<regex::bytes::Regex
             return None;
         }
     }
-    if groups != 0 {
+    if !groups.is_empty() {
         return None;
     }
     pattern.push(')');
     Atom::Space { negated: false }.append_class(&mut pattern, alphabet);
-    pattern.push_str(r"[^\r\n]+\z");
+    pattern.push_str(if captured {
+        r"[^\r\n]+\z"
+    } else {
+        r"([^\r\n]+)\z"
+    });
     regex::bytes::RegexBuilder::new(&pattern)
         .unicode(false)
         .build()
@@ -275,18 +291,28 @@ impl Prefixes {
 
     /// An empty result means the existing bytes can be retained as-is.
     pub fn reorder(&self, value: &[u8]) -> Vec<u8> {
-        let n = match &self.matcher {
-            Matcher::Native(_) => None,
-            Matcher::Variable(pattern) => pattern
-                .captures(value)
-                .and_then(|caps| caps.get(1).map(|m| m.end())),
-            Matcher::Fixed(terms) => self.fixed_prefix(terms, value),
+        let (article, title) = match &self.matcher {
+            Matcher::Native(_) => return Vec::new(),
+            Matcher::Variable(pattern) => {
+                let Some(groups) = pattern.captures(value) else {
+                    return Vec::new();
+                };
+                (
+                    groups.get(1).unwrap().as_bytes(),
+                    groups.get(2).map_or(&[][..], |m| m.as_bytes()),
+                )
+            }
+            Matcher::Fixed(terms) => {
+                let Some(n) = self.fixed_prefix(terms, value) else {
+                    return Vec::new();
+                };
+                (&value[..n], &value[n + 1..])
+            }
         };
-        let Some(n) = n else { return Vec::new() };
-        let mut out = Vec::with_capacity(value.len());
-        out.extend_from_slice(&value[n + 1..]);
+        let mut out = Vec::with_capacity(article.len() + title.len() + 1);
+        out.extend_from_slice(title);
         out.push(b',');
-        out.extend_from_slice(&value[..n]);
+        out.extend_from_slice(article);
         out
     }
 
@@ -404,7 +430,16 @@ mod tests {
             assert!(p.reorder(input.as_bytes()).is_empty());
         }
         for native in [
-            "(A+)", "A++", "?abc", "[A-z]+", "a{,2}", "a{4,2}", "(?:x", "x)", r"\1", "xy**",
+            "(?:The|(A))+",
+            "A++",
+            "?abc",
+            "[A-z]+",
+            "a{,2}",
+            "a{4,2}",
+            "(?:x",
+            "x)",
+            r"\1",
+            "xy**",
         ] {
             assert!(!matcher(&[native]).pattern().is_empty(), "{native}");
         }
@@ -431,6 +466,57 @@ mod tests {
         }
         for input in ["DJ   Mix Title", "La Tune", "S Song", "Ab Band"] {
             assert!(p.reorder(input.as_bytes()).is_empty());
+        }
+    }
+
+    #[test]
+    fn captured_articles_keep_the_original_replacement_groups() {
+        let terms = [r"The", r"D(J|jazz)", r"(MC)", "A+"];
+        let rules = matcher(&terms);
+        let mut host = crate::encoding::ffi::sort_locale().unwrap();
+        host.pin_mut()
+            .compile(&format!(r"^(({})\s(.+))$", terms.join("|")))
+            .unwrap();
+        for (input, expected) in [
+            ("The Band", ",The"),
+            ("Dj Band", "j,Dj"),
+            ("DJAZZ Band", "JAZZ,DJAZZ"),
+            ("mc Band", ",mc"),
+        ] {
+            assert_eq!(
+                host.replace(input.as_bytes(), "$3,$2").unwrap(),
+                expected.as_bytes()
+            );
+            assert_eq!(rules.reorder(input.as_bytes()), expected.as_bytes());
+        }
+        assert!(rules.pattern().is_empty());
+        for terms in [
+            &terms[..],
+            &[r"(A+)", "The"],
+            &[r"(?:(Th)e|An)?D", "MC"],
+            &[r"D(.*?)(?:X|Y)", "The"],
+            &[r"((?:Th|A).?)", "MC"],
+        ] {
+            let rules = matcher(terms);
+            assert!(rules.pattern().is_empty());
+            host.pin_mut()
+                .compile(&format!(r"^(({})\s(.+))$", terms.join("|")))
+                .unwrap();
+            for stem in [
+                "The", "D", "Dj", "DJAZZ", "MC", "TheD", "AnD", "AAA", "D Mix", "A",
+            ] {
+                for byte in 0..=u8::MAX {
+                    let mut input = stem.as_bytes().to_vec();
+                    input.push(byte);
+                    if stem == "D Mix" {
+                        input.extend_from_slice(b"X");
+                    }
+                    input.extend_from_slice(b" Song");
+                    let expected = host.replace(&input, "$3,$2").unwrap();
+                    let actual = rules.reorder(&input);
+                    assert_eq!(if actual.is_empty() { &input } else { &actual }, &expected);
+                }
+            }
         }
     }
 

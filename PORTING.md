@@ -6490,3 +6490,11 @@ driver text on failure and releases the callback before the next close.
 The native destructor remains a fallback for an unclaimed handle. Five
 focused setup, restart and failure tests passed, including an injected
 first-device close failure. The replay patch still applies.
+
+Rust handles capturing groups in custom artist and song title article
+rules. The first user capture takes the original third replacement slot,
+even when a different alternative matches and leaves it empty. Repeated
+groups that can retain an earlier capture stay with the native matcher.
+Five focused tests passed with both libstdc++ and libc++ on Linux. Each
+library matched all 12,800 captured-group inputs and 3,840 ordinary
+variable article keys.
