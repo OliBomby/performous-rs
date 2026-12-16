@@ -6203,3 +6203,11 @@ the SDL adapter. Eleven native launch tests passed, the scripted replay
 patch compiled and the standalone library checked. The Linux joystick
 window title matched --version and the song stage matched the 96,000-byte
 visible lyric strip over a generated AVI. Both runs exited normally.
+
+Desktop checkpoint d75d6f5d4 produced the Windows 11 x64 portable
+folder and ZIP in the project root. Both matched the 722 staged files.
+Wine 10 reached vocal gameplay with a generated H.264 AVI, rotated the
+previous log intact and exited normally. Rust 1.88 built the arm64 and
+x86_64 macOS cores, and both extracted slices matched the original
+archives. A native Mac application run still requires the Apple SDK
+and desktop libraries.

@@ -23,6 +23,14 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
+The Rust launcher passes the title and audio probe to the session. SDL
+receives only graphics drivers (d75d6f5d4). Desktop playback and mic
+handles stay in Rust (d8e848ed0). A steady single backing track mixes
+directly into the output buffer (bd9769dc7). Each singer retains the
+textures for their current and next lines (4197f4be4), and idle display
+updates skip the decoder lock (a44b94a10). The scanner and live folder
+picker use Rust records (0882ac31f). Companion file filtering runs before
+sorting (8a7b52acd).
 Rust selects the packet stream (bf157f1f4), owns menus, playlists and
 scripted controller input (f94635060) and matches libc++ mixer order
 (9a4208dc1). Log labels and controller messages moved to Rust
@@ -646,7 +654,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `b0c86a877`. All 722 runtime files matched staging.
+root are from `d75d6f5d4`. All 722 runtime files matched staging.
 With a previous log in place, the game rotated it to infolog.1.txt
 without changing a byte.
 Boost links statically in this build. The package reached the vocal
