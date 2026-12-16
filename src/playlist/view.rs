@@ -1,9 +1,6 @@
 //! Navigation and countdown for the screen between songs. A remote edit
 //! resets the list underneath an open popup, but the popup keeps its index.
-use super::{
-    Command, Effect,
-    ffi::{Action, Choice, Viewer},
-};
+use super::{Action, Choice, Command, Effect, Viewer};
 use crate::{
     animation::Animation,
     input::ffi::{NavButton, NavMenu},
@@ -19,7 +16,7 @@ pub struct List {
     titles: Vec<String>,
     list: State,
     choices: Vec<Choice>,
-    pub(super) captions: Vec<super::ffi::Caption>,
+    pub(super) captions: Vec<crate::menu::ffi::Caption>,
     popup: State,
     song: u32,
 }
@@ -129,7 +126,7 @@ impl List {
                 other += 1;
                 Effect::Swap
             }
-            _ => Effect::Idle,
+            Choice::Back => Effect::Idle,
         };
         // A stale play request can fail if a remote client removed the
         // entry. Leave the menu open in that case, as the desktop did.
@@ -165,7 +162,7 @@ impl List {
                     self.list.step(delta, self.titles.len());
                 }
             }
-            _ => (),
+            Action::Idle => (),
         }
         Command {
             effect,

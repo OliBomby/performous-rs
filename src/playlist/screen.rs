@@ -1,14 +1,10 @@
 //! Between-song screen. Menu labels describe a single queue snapshot.
 //! Deferred edits take effect after drawing the old menu and before covers.
-use super::{
-    List,
-    art::ArtUpdate,
-    covers,
-    ffi::{Caption, Choice, Schedule, Update},
-};
+use super::{Choice, List, MenuFrame, Schedule, Snapshot, Update, art::ArtUpdate, covers};
 use crate::{
+    graph::ffi::{Painter, Window},
     input::ffi::{NavButton, NavMenu},
-    menu::ffi::PanelHost,
+    menu::ffi::{Caption, PanelHost},
     settings::ffi::Item,
 };
 type Song = cxx::SharedPtr<super::ffi::Chart>;
@@ -102,7 +98,6 @@ fn labels(choice: Choice) -> (&'static str, &'static str) {
         Choice::MoveUp => ("Move up", "Move this song up the list"),
         Choice::MoveDown => ("Move down", "Move this song down the list"),
         Choice::Back => ("Back", "Back to playlist viewer"),
-        _ => ("", ""),
     }
 }
 
@@ -188,7 +183,7 @@ impl List {
                 self.refresh(host)?;
             }
             Update::Browse => host.activate("Songs")?,
-            _ => {}
+            Update::Idle => {}
         }
         Ok(())
     }
@@ -197,8 +192,8 @@ impl List {
         &mut self,
         host: Pin<&mut PanelHost>,
         art: &mut super::Art,
-        painter: &super::ffi::Painter,
-        window: Pin<&mut super::ffi::Window>,
+        painter: &Painter,
+        window: Pin<&mut Window>,
         choices: &mut crate::assets::Backgrounds,
     ) -> ScreenResult {
         self.present(&mut Canvas {
@@ -217,7 +212,7 @@ impl List {
             return Ok(());
         }
         scene.paint(Layer::Camera)?;
-        scene.paint(Layer::Menu(&super::ffi::MenuFrame {
+        scene.paint(Layer::Menu(&MenuFrame {
             layout: self.layout(),
             titles: self.titles(),
             captions: if self.choices().is_empty() {
@@ -231,7 +226,7 @@ impl List {
             self.rebuild(scene.titles()?);
         }
         let songs = scene.queue().snapshot();
-        scene.paint(Layer::Covers(&songs, covers(songs.items.len())))
+        scene.paint(Layer::Covers(&songs, covers(songs.items().len())))
     }
 }
 
@@ -242,8 +237,8 @@ fn titles(
 ) -> ScreenResult<Vec<String>> {
     let songs = queue.snapshot();
     let mut schedule = Schedule::default();
-    let mut titles = Vec::with_capacity(songs.items.len() + 1);
-    for (i, entry) in songs.items.iter().enumerate() {
+    let mut titles = Vec::with_capacity(songs.items().len() + 1);
+    for (i, entry) in songs.items().iter().enumerate() {
         let duration = entry.song.duration_seconds();
         let info = &entry.song.info;
         let caption = schedule.caption(i as u32 + 1, &info.artist, &info.title, duration, timeout);
@@ -260,8 +255,8 @@ fn screen_titles(host: &impl Host) -> ScreenResult<Vec<String>> {
 enum Layer<'a> {
     Background,
     Camera,
-    Menu(&'a super::ffi::MenuFrame<'a>),
-    Covers(&'a super::ffi::Snapshot, super::Covers),
+    Menu(&'a MenuFrame<'a>),
+    Covers(&'a Snapshot, super::Covers),
 }
 
 trait Presentation {
@@ -274,8 +269,8 @@ trait Presentation {
 struct Canvas<'a> {
     host: Pin<&'a mut PanelHost>,
     art: &'a mut super::Art,
-    painter: &'a super::ffi::Painter,
-    window: Pin<&'a mut super::ffi::Window>,
+    painter: &'a Painter,
+    window: Pin<&'a mut Window>,
     choices: &'a mut crate::assets::Backgrounds,
 }
 
@@ -356,7 +351,7 @@ fn edits_change_covers_one_frame_before_the_titles() {
                     }
                 }
                 Layer::Covers(songs, positions) => {
-                    assert_eq!(positions.count, songs.items.len());
+                    assert_eq!(positions.count, songs.items().len());
                     self.log.push(format!("covers {}", positions.count));
                 }
             }

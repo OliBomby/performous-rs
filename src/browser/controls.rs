@@ -250,7 +250,7 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     press(&mut h, &song, B::NONE, M::B_NEXT)?;
     press(&mut h, &song, B::START, M::NONE)?;
     assert_eq!(h.queued.size(), 1);
-    assert_eq!(h.queued.snapshot().items[0].song.as_ptr(), song.as_ptr());
+    assert_eq!(h.queued.snapshot().items()[0].song.as_ptr(), song.as_ptr());
     assert_eq!(h.starts, 0);
 
     press(&mut h, &broken, B::START, M::NONE)?;
@@ -272,7 +272,10 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     assert_eq!(h.selected.stage_song().as_ptr(), earlier.as_ptr());
     assert_eq!(h.selected.score_song().as_ptr(), song.as_ptr());
     assert_eq!(h.queued.size(), 1);
-    assert_eq!(h.queued.snapshot().items[0].song.as_ptr(), broken.as_ptr());
+    assert_eq!(
+        h.queued.snapshot().items()[0].song.as_ptr(),
+        broken.as_ptr()
+    );
 
     press(&mut h, &broken, B::NONE, M::B_PREV)?;
     press(&mut h, &broken, B::NONE, M::A_NEXT)?;

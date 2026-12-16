@@ -44,8 +44,9 @@ rust::Vec<remote::Song> WebServer::browse(rust::Str query, bool refresh, browser
 rust::Vec<remote::Song> WebServer::playlist() const {
 	auto queue = m_game.getCurrentPlayList().snapshot();
 	rust::Vec<remote::Song> items;
-	items.reserve(queue->items.size());
-	for (auto const& row: queue->items) {
+	auto entries = queue->items();
+	items.reserve(entries.size());
+	for (auto const& row: entries) {
 		auto const& song = row.song;
 		auto lock = m_songs.lockBrowser();
 		items.push_back(snapshot(*song, song->duration_seconds()));

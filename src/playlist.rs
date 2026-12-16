@@ -4,7 +4,7 @@
 mod art;
 pub use art::{Art, art};
 mod queue;
-pub use queue::{NowPlaying, Queue, new_queue, now_playing};
+pub use queue::{NowPlaying, Queue, Snapshot, new_queue, now_playing};
 mod screen;
 mod view;
 pub use view::{List, list};
@@ -13,23 +13,9 @@ pub use view::{List, list};
 #[cxx::bridge(namespace = "playlist")]
 pub mod ffi {
     extern "C++" {
-        include!("performous-core/src/menu.rs.h");
-        #[namespace = "menus"]
-        type Layout = crate::menu::ffi::Layout;
-        #[namespace = "menus"]
-        type Caption = crate::menu::ffi::Caption;
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
-    }
-
-    struct Snapshot {
-        items: Vec<Entry>,
     }
 
     #[derive(Clone)]
@@ -37,66 +23,7 @@ pub mod ffi {
         song: SharedPtr<Chart>,
     }
 
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    enum Action {
-        Idle,
-        Close,
-        Options,
-        Pause,
-        Activate,
-        Previous,
-        Next,
-    }
-    #[derive(Default)]
-    struct Viewer {
-        interrupted: bool,
-    }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Choice {
-        Continue,
-        Add,
-        Shuffle,
-        Clear,
-        Start,
-        PlayFirst,
-        Remove,
-        MoveUp,
-        MoveDown,
-        Back,
-    }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Update {
-        Idle,
-        Show,
-        Pause,
-        Browse,
-        Shuffle,
-        PlayNext,
-        Play,
-        Rebuild,
-    }
-
-    struct Selection {
-        update: Update,
-        changed: bool,
-        song: SharedPtr<Chart>,
-    }
-    #[derive(Default)]
-    struct Schedule {
-        seconds: f32,
-    }
-    #[derive(Default)]
-    struct Covers {
-        x: [f32; 9],
-        count: usize,
-    }
-
-    struct MenuFrame<'a> {
-        layout: Layout,
-        titles: &'a [String],
-        captions: &'a [Caption],
-        selected: usize,
-    }
+    impl Box<Queue> {}
 
     extern "Rust" {
         #[derive(ExternType)]
@@ -107,22 +34,83 @@ pub mod ffi {
         fn stage_song(self: &NowPlaying) -> &SharedPtr<Chart>;
         #[derive(ExternType)]
         type Queue;
-        fn new_queue() -> Box<Queue>;
+        type Snapshot;
+        fn items(self: &Snapshot) -> &[Entry];
         fn push(self: &Queue, song: SharedPtr<Chart>);
         fn size(self: &Queue) -> usize;
-        fn empty(self: &Queue) -> bool;
-        fn snapshot(self: &Queue) -> SharedPtr<Snapshot>;
+        #[cxx_name = "snapshot"]
+        fn native_snapshot(self: &Queue) -> Box<Snapshot>;
         fn notify_edit(self: &Queue);
-        fn take(self: &Queue, index: usize) -> SharedPtr<Chart>;
         fn remove(self: &Queue, index: usize) -> bool;
-        fn swap(self: &Queue, from: usize, to: usize);
         fn move_song(self: &Queue, from: usize, to: usize);
-        fn clear(self: &Queue);
     }
 }
 
 use crate::input::ffi::{NavButton, NavMenu};
-use ffi::{Action, Covers, Schedule, Viewer};
+use crate::menu::ffi::{Caption, Layout};
+use cxx::SharedPtr;
+use ffi::Chart;
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Action {
+    Idle,
+    Close,
+    Options,
+    Pause,
+    Activate,
+    Previous,
+    Next,
+}
+#[derive(Default)]
+pub struct Viewer {
+    interrupted: bool,
+}
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Choice {
+    Continue,
+    Add,
+    Shuffle,
+    Clear,
+    Start,
+    PlayFirst,
+    Remove,
+    MoveUp,
+    MoveDown,
+    Back,
+}
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Update {
+    Idle,
+    Show,
+    Pause,
+    Browse,
+    Shuffle,
+    PlayNext,
+    Play,
+    Rebuild,
+}
+
+pub struct Selection {
+    pub update: Update,
+    pub changed: bool,
+    pub song: SharedPtr<Chart>,
+}
+#[derive(Default)]
+pub struct Schedule {
+    seconds: f32,
+}
+#[derive(Default)]
+pub struct Covers {
+    pub x: [f32; 9],
+    pub count: usize,
+}
+
+struct MenuFrame<'a> {
+    layout: Layout,
+    titles: &'a [String],
+    captions: &'a [Caption],
+    selected: usize,
+}
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Effect {

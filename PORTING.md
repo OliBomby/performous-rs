@@ -4580,3 +4580,18 @@ plane checks and allocation still protect the borrowed sample buffer.
 Four decoder tests passed, including a failed size query followed by a
 zero capacity and a good packet, repeated format changes, packet retry
 and stereo/mono transitions at two sample rates.
+
+### Playlist edits during drawing
+
+Playlist navigation, popup commands, layout and countdown are ordinary
+Rust types. The queue and snapshots share an Arc of chart handles. Edits
+copy the vector only when another reader still needs the old order.
+An invalid index leaves the snapshot alone. The native consumer borrows
+a slice for the lifetime of its snapshot.
+
+Twelve playlist tests and seven screen and browser checks passed,
+including concurrent edits, stale choices and playback selection.
+On Linux a swap and snapshot with no older frame held took 11 ns for
+both 256 and 4,096 entries, down from 999 ns and 26 microseconds.
+With an older frame still held, 4,096 entries took about 26 microseconds
+in both versions. Reading an unchanged snapshot went from 10 to 6 ns.

@@ -1,6 +1,6 @@
 //! Artwork for the between-song screen. Keep the last popup width and the
 //! cover cache across visits. Font textures belong to the current theme.
-use super::ffi::{Covers, MenuFrame, Snapshot};
+use super::{Covers, MenuFrame, Snapshot};
 
 pub(crate) enum ArtUpdate {
     Camera,
@@ -112,7 +112,7 @@ impl Art {
     ) -> Result<()> {
         for (index, x) in positions.layers() {
             let matrix = display::cover_transform(x, 0.045, 0., -0.);
-            let entry = songs.items.get(index).ok_or("Missing playlist song")?;
+            let entry = songs.items().get(index).ok_or("Missing playlist song")?;
             self.cache
                 .queued(painter, window.as_mut(), &entry.song, &matrix)?;
         }

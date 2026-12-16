@@ -147,8 +147,8 @@ impl Screen {
         let c = covers.queue_brightness;
         let tint = display::diagonal(c, c, c, 1.);
         painter.transformed(window, Layer::Color, &tint, |mut window| {
-            let count = playlist.items.len();
-            for (index, entry) in playlist.items.iter().enumerate().rev() {
+            let count = playlist.items().len();
+            for (index, entry) in playlist.items().iter().enumerate().rev() {
                 let item = queued_cover(index, count);
                 art.covers
                     .queued(painter, window.as_mut(), &entry.song, &transform(&item))?;
