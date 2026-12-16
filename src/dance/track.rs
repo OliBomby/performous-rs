@@ -1,10 +1,7 @@
 //! Dance lane resources, camera and layer order. The shader receives the
 //! entire cursor batch, then one arrow and its optional tail per draw.
 use super::{Session, ffi::*, layout, playable};
-use crate::{
-    display::{self, ffi::Layer},
-    graph::ffi::Strip,
-};
+use crate::display::{self, ffi::Layer};
 use cxx::SharedPtr;
 use std::pin::Pin;
 
@@ -93,11 +90,7 @@ impl Lane {
         art: &mut Artwork,
     ) -> Result<()> {
         let scene = &session.scene;
-        let strip = Strip {
-            first: 0,
-            count: scene.beats.len(),
-        };
-        painter.strips(window.as_mut(), &self.beat, &scene.beats, &[strip])?;
+        painter.strip(window.as_mut(), &self.beat, &scene.beats)?;
         painter.sprites(window.as_mut(), &self.cursor, &scene.cursors, &[])?;
         for note in &scene.notes {
             let block = &note.sprite.block;

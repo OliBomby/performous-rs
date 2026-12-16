@@ -273,7 +273,8 @@ pub mod ffi {
             window: Pin<&mut Window>,
             image: &Texture,
             vertices: &[Vertex],
-            strips: &[Strip],
+            first: &[i32],
+            counts: &[i32],
         ) -> Result<()>;
         fn layers<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Transforms;
         fn sync_layers(self: &Painter, window: Pin<&mut Window>, color_only: bool);

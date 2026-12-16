@@ -2,7 +2,10 @@
 //! microphones on the same part.
 use super::{
     Graph,
-    ffi::{Painter, Rank, SingerPosition, StaffFrame, Strip, Style, Texture, WaveMesh, Window},
+    ffi::{
+        PaintedBar, Painter, Rank, SingerPosition, StaffFrame, Strip, Style, Texture, WaveMesh,
+        Window,
+    },
     graph,
     skins::{SingerLabels, singer_labels},
 };
@@ -12,7 +15,7 @@ use crate::{
     playback::Singers,
     sing::ffi::VocalFrame,
     textures::{
-        ffi::{Layout, Uv},
+        ffi::{Layout, Uv, Vertex},
         rectangle,
     },
 };
@@ -25,7 +28,7 @@ pub(crate) struct VocalArt {
     labels: SingerLabels,
     icon: SharedPtr<Texture>,
     graph: Box<Graph>,
-    mesh: WaveMesh,
+    batch: StripBatch,
     art: StaffArt,
 }
 
@@ -63,7 +66,7 @@ impl VocalArt {
         Ok(Self {
             art,
             graph: graph(part, mode),
-            mesh: WaveMesh::default(),
+            batch: StripBatch::default(),
             labels: singer_labels(painter)?,
             icon: painter.image("sing_pbox.svg")?,
         })
@@ -90,11 +93,10 @@ impl VocalArt {
             return Ok(());
         }
         painter.alpha(window, staff.alpha, |mut window| {
-            self.art.notes(painter, window.as_mut(), staff)?;
+            self.art
+                .notes(painter, window.as_mut(), staff, &mut self.batch)?;
             if frame.pitch && !part.line.notes.is_empty() {
-                let mesh = &mut self.mesh;
-                mesh.vertices.clear();
-                mesh.strips.clear();
+                let mesh = self.batch.clear();
                 for &index in singers.wave_order() {
                     let wave = singers.wave(index);
                     if wave.name == part.name {
@@ -108,14 +110,10 @@ impl VocalArt {
                         );
                     }
                 }
-                painter.strips(
-                    window.as_mut(),
-                    &self.art.wave,
-                    &mesh.vertices,
-                    &mesh.strips,
-                )?;
+                self.batch.draw(painter, window.as_mut(), &self.art.wave)?;
             }
-            self.art.stars(painter, window, staff)
+            self.art.stars(painter, window, staff)?;
+            Ok::<_, Box<dyn std::error::Error>>(())
         })?;
         Ok(())
     }
@@ -167,7 +165,84 @@ fn rank_text(rank: Rank) -> Option<&'static str> {
     }
 }
 
+// Each range starts a fresh triangle strip. Joining strips would draw
+// extra triangles across rests, pitch jumps, microphones and note caps.
+#[derive(Default)]
+struct StripBatch {
+    mesh: WaveMesh,
+    first: Vec<i32>,
+    counts: Vec<i32>,
+}
+
+impl StripBatch {
+    fn clear(&mut self) -> &mut WaveMesh {
+        self.mesh.vertices.clear();
+        self.mesh.strips.clear();
+        &mut self.mesh
+    }
+
+    fn bars(&mut self, notes: &[PaintedBar]) {
+        let mesh = self.clear();
+        for note in notes {
+            let vertices = &note.bar.vertices;
+            mesh.strips.push(Strip {
+                first: mesh.vertices.len(),
+                count: vertices.len(),
+            });
+            mesh.vertices.extend_from_slice(vertices);
+        }
+    }
+
+    fn ranges(&mut self) -> DrawResult {
+        self.first.clear();
+        self.counts.clear();
+        i32::try_from(self.mesh.vertices.len())?;
+        for strip in &self.mesh.strips {
+            if strip.first > self.mesh.vertices.len()
+                || strip.count > self.mesh.vertices.len() - strip.first
+            {
+                return Err("Triangle strip outside vertex buffer".into());
+            }
+            self.first.push(strip.first as i32);
+            self.counts.push(strip.count as i32);
+        }
+        Ok(())
+    }
+
+    fn draw(&mut self, painter: &Painter, window: Pin<&mut Window>, image: &Texture) -> DrawResult {
+        self.ranges()?;
+        Ok(painter.strips(
+            window,
+            image,
+            &self.mesh.vertices,
+            &self.first,
+            &self.counts,
+        )?)
+    }
+}
+
+// A highlight must be painted immediately after its base. Freestyle
+// notes have individual UV offsets and consume the shared random stream.
+fn same_run(a: &PaintedBar, b: &PaintedBar) -> bool {
+    a.style == b.style && a.style != Style::Freestyle && a.power <= 0.
+}
+
 impl Painter {
+    pub(crate) fn strip(
+        &self,
+        window: Pin<&mut Window>,
+        image: &Texture,
+        vertices: &[Vertex],
+    ) -> DrawResult {
+        Ok(self.strips(
+            window,
+            image,
+            vertices,
+            &[0],
+            &[i32::try_from(vertices.len())?],
+        )?)
+    }
+
     fn quad(
         &self,
         window: Pin<&mut Window>,
@@ -189,7 +264,8 @@ impl StaffArt {
         painter: &Painter,
         mut window: Pin<&mut Window>,
         frame: &StaffFrame,
-    ) -> Result<(), cxx::Exception> {
+        batch: &mut StripBatch,
+    ) -> DrawResult {
         painter.quad(
             window.as_mut(),
             &self.lines,
@@ -200,7 +276,8 @@ impl StaffArt {
                 ..Uv::FULL
             },
         )?;
-        for item in &frame.bars {
+        for run in frame.bars.chunk_by(same_run) {
+            let item = &run[run.len() - 1];
             if item.style == Style::Freestyle {
                 let strip = &item.strip;
                 let area = rectangle(strip.x, strip.y, strip.width, strip.height);
@@ -232,14 +309,15 @@ impl StaffArt {
                 (&self.note, &self.highlight)
             };
             let vertices = &item.bar.vertices;
-            let strip = [Strip {
-                first: 0,
-                count: vertices.len(),
-            }];
-            painter.strips(window.as_mut(), base, vertices, &strip)?;
+            if run.len() == 1 {
+                painter.strip(window.as_mut(), base, vertices)?;
+            } else {
+                batch.bars(run);
+                batch.draw(painter, window.as_mut(), base)?;
+            }
             if item.power > 0. {
                 painter.alpha(window.as_mut(), item.power, |window| {
-                    painter.strips(window, highlight, vertices, &strip)
+                    painter.strip(window, highlight, vertices)
                 })?;
             }
         }
@@ -282,6 +360,74 @@ mod tests {
         },
         vocals::ffi::StarColor,
     };
+
+    use super::{PaintedBar, Strip, StripBatch, Style, same_run};
+
+    #[test]
+    fn texture_changes_highlights_and_freestyle_end_a_note_batch() {
+        let bar = |style, power, x| {
+            let mut item = PaintedBar {
+                style,
+                power,
+                bar: Default::default(),
+                strip: Default::default(),
+            };
+            item.bar.vertices[0].position[0] = x;
+            item
+        };
+        let notes = [
+            bar(Style::Normal, 0., 1.),
+            bar(Style::Normal, 0.6, 2.),
+            bar(Style::Normal, 0., 3.),
+            bar(Style::Golden, 0., 4.),
+            bar(Style::Golden, 0., 5.),
+            bar(Style::Freestyle, 0., 6.),
+            bar(Style::Freestyle, 1., 7.),
+        ];
+        let groups: Vec<_> = notes.chunk_by(same_run).collect();
+        assert_eq!(
+            groups.iter().map(|g| g.len()).collect::<Vec<_>>(),
+            [2, 1, 2, 1, 1]
+        );
+        let mut batch = StripBatch::default();
+        for group in groups {
+            batch.bars(group);
+            batch.ranges().unwrap();
+            assert_eq!(batch.first.len(), group.len());
+            assert_eq!(batch.counts.len(), group.len());
+            for (i, note) in group.iter().enumerate() {
+                let start = batch.first[i] as usize;
+                assert_eq!(start, i * 8);
+                assert_eq!(batch.counts[i], 8);
+                assert_eq!(
+                    batch.mesh.vertices[start].position,
+                    note.bar.vertices[0].position
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pitch_gaps_keep_their_offsets_and_invalid_ranges_never_reach_gl() {
+        let mut batch = StripBatch::default();
+        let mesh = batch.clear();
+        mesh.vertices.resize(17, Default::default());
+        mesh.strips.push(Strip { first: 1, count: 6 });
+        mesh.strips.push(Strip {
+            first: 10,
+            count: 7,
+        });
+        batch.ranges().unwrap();
+        assert_eq!(batch.first, [1, 10]);
+        assert_eq!(batch.counts, [6, 7]);
+        batch.mesh.strips[1].count = usize::MAX;
+        assert!(batch.ranges().is_err());
+        batch.mesh.strips[1].first = usize::MAX;
+        assert!(batch.ranges().is_err());
+        batch.clear();
+        batch.ranges().unwrap();
+        assert!(batch.first.is_empty() && batch.counts.is_empty());
+    }
 
     #[test]
     fn pitch_strips_do_not_join_across_microphones() {

@@ -22,7 +22,6 @@ namespace notegraph {
 	bool uses_freetype() noexcept;
 	rust::String switch_to_freetype();
 
-	struct Strip;
 	struct TextSize;
 	struct Ink;
 	struct Font;
@@ -53,7 +52,7 @@ namespace notegraph {
 		virtual void triangles(Window&, Texture const&, rust::Slice<textures::Vertex const>) const = 0;
 		virtual void blended_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void paint_quad(Window&, Texture const&, textures::Quad const&) const = 0;
-		virtual void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<Strip const>) const = 0;
+		virtual void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
 		virtual void sprites(Window&, Texture const&, rust::Slice<dance::Sprite const>, rust::Slice<textures::Vertex const>) const = 0;
 		virtual display::Transforms& layers(Window&) const noexcept = 0;
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;

@@ -3671,3 +3671,19 @@ Eleven focused Rust tests and three launch cases passed, including a
 failed capture and a failed draw. A Linux Print Screen run wrote a
 640 by 360 PNG. The local song and playlist checks matched the earlier
 screen, playback and configuration traces.
+
+### Vocal strip submission
+
+Rust groups consecutive normal or golden bars by texture and ends each
+group at a highlight. Freestyle draws retain their independent texture
+coordinates and random draws. Pitch ranges preserve gaps and microphone
+boundaries. Each group uses one vertex upload and one OpenGL multi-draw.
+Single complete strips, including the dance beat lane, retain the original
+draw call.
+
+Four focused staff and wave tests and the local singing run passed.
+A software OpenGL comparison using the game vertex and fragment shaders
+matched every RGBA pixel for 1, 2, 6, 24 and 80 overlapping strips.
+With rasterization restricted to a small scissor, 80 strips took about
+40 microseconds per group versus 120 in the old loop. Two strips tied
+at the timer resolution. This measures the drawing calls alone.
