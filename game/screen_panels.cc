@@ -133,7 +133,7 @@ class ScreenPanels final: public menus::PanelHost {
 	}
 
 	browser::PickerFrame browse() noexcept override {
-		return {{*library.view, *library.loader, *library.history, chartLocale()}, queue(), performance().audio()};
+		return {{*library.view, *library.loader, *library.history, chartLocale()}, queue(), performance()};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }

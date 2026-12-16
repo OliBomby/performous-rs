@@ -21,13 +21,17 @@ pub struct Screen {
 }
 
 pub fn screen() -> Box<Screen> {
-    Box::new(Screen {
-        menu: 1,
-        ..Default::default()
-    })
+    Box::new(Screen::new())
 }
 
 impl Screen {
+    pub(super) fn new() -> Self {
+        Self {
+            menu: 1,
+            ..Default::default()
+        }
+    }
+
     pub fn open(
         &mut self,
         audio: &crate::devices::Session,

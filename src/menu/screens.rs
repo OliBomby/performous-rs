@@ -32,7 +32,7 @@ pub enum PanelScreen {
     Audio(Box<DeviceScreen>),
     Folders(Box<FolderPicker>),
     Players(PlayerScreen),
-    Songs(Picker),
+    Songs(Box<Picker>),
     Playlist {
         list: Box<playlist::List>,
         art: Box<playlist::Art>,

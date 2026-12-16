@@ -1,16 +1,15 @@
 //! The song screen keeps its search and carousel across visits. Replace an
 //! expired preview before collecting the cover, progress and score data.
 use super::{
-    BrowserArt, Screen, browser_art,
+    BrowserArt, Screen,
     ffi::{Frame, Painter, PanelHost, ScreenInput, Shortcut, Window},
-    screen,
 };
 use crate::{graph::AssetResult, input::ffi::Action};
 use std::pin::Pin;
 
 pub(crate) struct Picker {
-    screen: Box<Screen>,
-    pub(crate) art: Box<BrowserArt>,
+    screen: Screen,
+    pub(crate) art: BrowserArt,
 }
 
 impl PanelHost {
@@ -20,11 +19,11 @@ impl PanelHost {
 }
 
 impl Picker {
-    pub(crate) fn new() -> Self {
-        Self {
-            screen: screen(),
-            art: browser_art(),
-        }
+    pub(crate) fn new() -> Box<Self> {
+        Box::new(Self {
+            screen: Screen::new(),
+            art: BrowserArt::default(),
+        })
     }
 
     pub(crate) fn enter(
@@ -34,7 +33,8 @@ impl Picker {
     ) -> AssetResult<()> {
         let mut f = host.browse();
         f.list.search(self.screen.search())?;
-        self.screen.open(f.audio, painter, &mut self.art)
+        self.screen
+            .open(f.performance.audio(), painter, &mut self.art)
     }
 
     pub(crate) fn close(&mut self) {
@@ -91,7 +91,7 @@ impl Picker {
     ) -> AssetResult<()> {
         host.as_mut().banners().show_logo(!self.screen.jukebox());
         let f = host.browse();
-        let output = f.audio.output();
+        let output = f.performance.audio().output();
         let access = f.list.access();
         if f.list
             .songs

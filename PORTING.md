@@ -4895,3 +4895,14 @@ tests passed. A Linux comparison at 8, 44.1, 48 and 96 kHz matched all
 3,312,397 bytes of FFT bins, peak levels and tone records across 256 windows.
 After the one-time setup, median microphone creation fell from 10.7 µs to
 0.25 µs and a 200-sample analysis step from 11.1 µs to 10.0 µs.
+
+### Song browser presentation
+
+Rust owns the picker, cover cache, carousel geometry, captions and drawing
+state together. A frame borrows the active performance directly for audio
+and controller access. The host no longer constructs the browser layout
+or initializes its menu position.
+
+Seven Rust checks and four native browser cases passed. In a Linux desktop
+run, filtering to the second song, rescanning and starting gameplay kept
+the selected audio and produced the same exported song list.

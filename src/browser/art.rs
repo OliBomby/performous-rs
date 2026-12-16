@@ -26,17 +26,23 @@ pub struct BrowserArt {
     pub(super) instruments: Image,
 }
 
+impl Default for BrowserArt {
+    fn default() -> Self {
+        Self {
+            preview: SharedPtr::null(),
+            media: graph::Media::default(),
+            theme: None,
+            popup: Popup::default(),
+            default: Image::default(),
+            ground: Image::default(),
+            covers: CoverCache::default(),
+            instruments: Image::default(),
+        }
+    }
+}
+
 pub fn browser_art() -> Box<BrowserArt> {
-    Box::new(BrowserArt {
-        preview: SharedPtr::null(),
-        media: graph::Media::default(),
-        theme: None,
-        popup: Popup::default(),
-        default: Image::default(),
-        ground: Image::default(),
-        covers: CoverCache::default(),
-        instruments: Image::default(),
-    })
+    Box::default()
 }
 
 impl BrowserArt {
@@ -137,7 +143,7 @@ impl CoverCache {
             CoverArt::Dance => &self.dance,
             CoverArt::Band => &self.band,
             CoverArt::Instrument => &self.instrument,
-            _ => &self.singing,
+            CoverArt::Singing => &self.singing,
         };
         if image.is_null() {
             return Err("Missing fallback cover".into());

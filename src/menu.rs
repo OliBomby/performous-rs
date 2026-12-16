@@ -34,8 +34,6 @@ mod native {
         type LocaleHost = crate::settings::ffi::LocaleHost;
         include!("performous-core/src/devices.rs.h");
         #[namespace = "devices"]
-        type Session = crate::devices::Session;
-        #[namespace = "devices"]
         type Discovery = crate::devices::ffi::Discovery;
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
@@ -120,7 +118,6 @@ mod native {
         #[derive(ExternType)]
         type Performance;
         fn controls(self: &mut Performance) -> &mut ControllerState;
-        fn audio(self: &Performance) -> &Session;
         fn playing(self: &mut Performance) -> &mut NowPlaying;
     }
 }
@@ -131,8 +128,9 @@ pub mod ffi {
     pub use super::model::*;
     pub(crate) use super::native::{
         Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelFrame, PanelHost,
-        Session, Store, Window,
+        Store, Window,
     };
+    pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;
     pub use crate::input::ffi::{Action as Navigation, NavButton};
     pub use crate::settings::ffi::{Item, Menu};
@@ -511,9 +509,7 @@ impl ffi::PanelHost {
         self.performance_mut().playing()
     }
 
-    pub(crate) fn song_edit(
-        self: Pin<&mut Self>,
-    ) -> Result<SongEdit<'_>, cxx::Exception> {
+    pub(crate) fn song_edit(self: Pin<&mut Self>) -> Result<SongEdit<'_>, cxx::Exception> {
         let state = self.stage_state();
         Ok(SongEdit {
             painter: state.painter,
@@ -529,9 +525,7 @@ impl ffi::PanelHost {
         self.performance().playing.stage_chart()
     }
 
-    pub(crate) fn song_scores(
-        self: Pin<&mut Self>,
-    ) -> crate::profiles::ffi::SongScores<'_> {
+    pub(crate) fn song_scores(self: Pin<&mut Self>) -> crate::profiles::ffi::SongScores<'_> {
         let state = self.stage_state();
         crate::profiles::ffi::SongScores {
             store: state.store,

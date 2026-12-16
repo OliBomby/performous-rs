@@ -9,6 +9,7 @@ mod layout;
 mod paint;
 mod picker;
 pub(crate) use picker::Picker;
+mod presentation;
 mod preview;
 mod prompts;
 mod view;
@@ -24,7 +25,7 @@ use std::cmp::Reverse;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "browser")]
-pub mod ffi {
+mod native {
     #[repr(u16)]
     #[derive(Copy, Clone, PartialEq, Eq, Debug)]
     enum Order {
@@ -67,88 +68,16 @@ pub mod ffi {
         number: i64,
         text: &'a [u8],
     }
-    #[derive(Copy, Clone, Default, Debug)]
-    struct Cover {
-        index: usize,
-        x: f32,
-        y: f32,
-        z: f32,
-        angle: f32,
-        brightness: f32,
-    }
-    #[derive(Default)]
-    struct Carousel {
-        current: usize,
-        total: usize,
-        height: f32,
-        seconds: f64,
-        controllers: bool,
-        quarter: f64,
-    }
-    #[derive(Default)]
-    struct Covers {
-        entries: [Cover; 8],
-        count: usize,
-        queue_brightness: f32,
-    }
-    #[derive(Copy, Clone, Default, Debug)]
-    struct Icon {
-        sprite: u8,
-        x: f32,
-    }
-    #[derive(Default)]
-    struct Icons {
-        entries: [Icon; 8],
-        count: usize,
-    }
-    #[derive(Default, Debug)]
-    struct Labels {
-        no_search: String,
-        no_filter: String,
-        no_songs: String,
-        website: String,
-        search: String,
-        songs: String,
-        options: String,
-        sort: String,
-        filter: String,
-        scores: String,
-        jukebox: String,
-        start: String,
-        open: String,
-        kinds: [String; 7],
-        orders: [String; 11],
-        playlist: [String; 5],
-    }
     extern "C++" {
-        include!("performous-core/src/devices.rs.h");
-        #[namespace = "devices"]
-        type Session = crate::devices::Session;
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
-        #[namespace = ""]
-        type Texture = crate::graph::ffi::Texture;
+        include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
         include!("performous-core/src/playlist.rs.h");
         #[namespace = "playlist"]
         type Queue = crate::playlist::Queue;
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Vertex = crate::textures::ffi::Vertex;
-        #[namespace = "textures"]
-        type Layout = crate::textures::ffi::Layout;
         include!("performous-core/src/playback.rs.h");
         #[namespace = "playback"]
         type Output = crate::playback::Output;
-        include!("performous-core/src/display.rs.h");
-        #[namespace = "display"]
-        type Matrix = crate::display::ffi::Matrix;
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Music = crate::library::ffi::Music;
@@ -225,27 +154,6 @@ pub mod ffi {
         notes: bool,
         song: SharedPtr<Chart>,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum CoverArt {
-        Cover,
-        Background,
-        Dance,
-        Band,
-        Instrument,
-        Singing,
-    }
-    struct Background {
-        zoom: bool,
-        scale: f32,
-        left: f32,
-        right: f32,
-    }
-    #[derive(Copy, Clone, Debug, Default)]
-    struct Context {
-        empty: bool,
-        filtered: bool,
-        playlist_empty: bool,
-    }
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
     enum Action {
         Idle,
@@ -279,16 +187,7 @@ pub mod ffi {
     struct PickerFrame<'a> {
         list: CatalogView<'a>,
         queue: &'a Queue,
-        audio: &'a Session,
-    }
-    // The browser lock pins these sources for the entire draw. Holding
-    // references avoids making a native call for each cover or beat.
-    struct Frame<'a> {
-        songs: &'a Browser,
-        output: &'a Output,
-        queue: &'a Queue,
-        book: &'a Book,
-        locale: &'a Text,
+        performance: &'a Performance,
     }
     // SAFETY: The browser lock pins the disjoint view, matcher and queue.
     // Only update_player borrows the chart mutably. Its shared owner stays
@@ -297,6 +196,8 @@ pub mod ffi {
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
+        #[namespace = "menus"]
+        type Performance = crate::menu::Performance;
         fn loader(self: &PanelHost) -> &Loader;
         fn browse(self: Pin<&mut PanelHost>) -> PickerFrame<'_>;
         fn preview_chart<'a>(
@@ -313,7 +214,6 @@ pub mod ffi {
         fn close(self: &mut BrowserArt, picker: &mut Screen);
         type Screen;
         fn screen() -> Box<Screen>;
-        fn enter(self: &mut Screen, labels: Labels);
         fn select_preview(self: &mut Screen, action: Preview, files: &Music) -> bool;
         fn playing(self: &Screen) -> &Music;
         fn stop_preview(self: &mut Screen);
@@ -386,6 +286,15 @@ pub mod ffi {
         fn target(self: &Browser) -> usize;
         fn navigate(self: &mut Browser, amount: i32, relative: bool);
     }
+}
+
+pub mod ffi {
+    pub use super::{native::*, presentation::*};
+    pub use crate::{
+        display::ffi::Matrix,
+        graph::ffi::{Painter, Window},
+        textures::ffi::Layout,
+    };
 }
 
 const CATEGORIES: [u16; 7] = [0, 1, 2, 2, 3, 3, 4];

@@ -2,8 +2,9 @@
 //! snapshot must use the previous on-screen order to break ties.
 use super::{
     Browser, Chart, Key, Order,
-    ffi::{Item, Live, SongAccess},
+    ffi::{Live, SongAccess},
 };
+use crate::settings::ffi::Item;
 
 impl Order {
     fn tag(self, chart: &Chart) -> &[u8] {
