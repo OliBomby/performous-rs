@@ -5704,3 +5704,10 @@ Rust cache key allocation. Five shader driver tests passed, including
 the four vertex offsets, reset reuse and cleanup after failed compile.
 Toggling stereo on and off in the Linux game rebuilt shaders twice
 without errors and exited normally.
+
+The SDL system now keeps its program set inline and borrows a static
+GL driver. Only recording tests need an owned driver. Rust initializes
+matrices and lyric colors through the same painter used during gameplay.
+The surface still selects texture unit zero before checking the entry
+error. The five driver cases passed and a live stereo toggle rebuilt
+the shaders twice and closed normally.

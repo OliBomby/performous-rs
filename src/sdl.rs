@@ -41,6 +41,7 @@ mod ffi {
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
+    pub(crate) painter: &'static crate::graph::ffi::Painter,
     pub(crate) surface: &'static ffi::Surface,
     // A screen can draw a nested loading frame. Release each short
     // drawing or framebuffer borrow before entering a screen callback.
@@ -48,7 +49,7 @@ pub struct System {
     pub(crate) settings: DisplaySettings,
     pub(crate) buffer: RefCell<StereoBuffer>,
     pub(crate) stereo: Cell<Option<[u32; 4]>>,
-    pub(crate) programs: RefCell<Box<crate::shader::Programs>>,
+    pub(crate) programs: RefCell<crate::shader::Programs<&'static ffi::Driver>>,
     pub(crate) context: Option<GLContext>,
     pub(crate) viewport_array: bool,
     pub(crate) window: Option<Window>,
@@ -59,8 +60,9 @@ pub struct System {
 }
 
 pub fn initialize(
-    driver: cxx::UniquePtr<ffi::Driver>,
+    driver: &'static ffi::Driver,
     surface: &'static ffi::Surface,
+    painter: &'static crate::graph::ffi::Painter,
 ) -> Result<Box<System>, String> {
     let open = || -> Result<_, String> {
         let sdl = sdl2::init()?;
@@ -68,6 +70,7 @@ pub fn initialize(
         let joysticks = sdl.joystick()?;
         Ok(Box::new(System {
             surface,
+            painter,
             events: crate::game::EventSource {
                 source: crate::game::Source::Live(sdl.event_pump()?),
                 window: crate::display::window_state(),
@@ -76,7 +79,7 @@ pub fn initialize(
             settings: DisplaySettings::new(crate::settings::desktop_settings()),
             stereo: Cell::new(None),
             buffer: RefCell::default(),
-            programs: RefCell::new(crate::shader::programs(driver)?),
+            programs: RefCell::new(crate::shader::Programs::new(driver)),
             context: None,
             viewport_array: false,
             window: None,
@@ -115,14 +118,12 @@ impl System {
         let binding = &mut drawing.binding;
         binding.handles = handles;
         binding.prepare(&mut view, crate::shader::Program::Color);
-        self.surface
-            .initialize_view(
-                &view,
-                &drawing.layers.current,
-                binding.handles.blocks.lyrics,
-                &crate::display::no_highlight(),
-            )
-            .report();
+        self.painter.upload_matrices(&drawing.layers.current);
+        self.painter.lyric_colors(
+            binding.handles.blocks.lyrics,
+            &crate::display::no_highlight(),
+        );
+        self.surface.view(&view).report();
         Ok(())
     }
 

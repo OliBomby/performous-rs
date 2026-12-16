@@ -76,13 +76,6 @@ mod backend {
         fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;
         fn extensions(self: &Surface) -> Extensions;
         fn gl_version(self: &Surface) -> i32;
-        fn initialize_view(
-            self: &Surface,
-            view: &DrawView,
-            matrices: &Matrices,
-            lyrics_offset: usize,
-            colors: &LyricColors,
-        ) -> ViewErrors;
         fn gl_info(self: &Surface, field: u32) -> &[u8];
     }
 

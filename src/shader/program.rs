@@ -16,7 +16,7 @@ use crate::{
         record,
     },
 };
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{borrow::Cow, collections::BTreeMap, ops::Deref};
 
 struct Buffers {
     array: u32,
@@ -57,8 +57,10 @@ impl Buffers {
     }
 }
 
-pub struct Programs {
-    driver: cxx::UniquePtr<Driver>,
+// The desktop borrows the stateless GL adapter. Test programs own the
+// driver that records their operations. Both release objects identically.
+pub struct Programs<D: Deref<Target = Driver> = cxx::UniquePtr<Driver>> {
+    driver: D,
     buffers: Option<(Buffers, Uniforms)>,
     entries: BTreeMap<Cow<'static, str>, Program>,
 }
@@ -74,11 +76,7 @@ pub fn programs(driver: cxx::UniquePtr<Driver>) -> Result<Box<Programs>, &'stati
     if driver.is_null() {
         return Err("Missing OpenGL driver.");
     }
-    Ok(Box::new(Programs {
-        driver,
-        buffers: None,
-        entries: BTreeMap::new(),
-    }))
+    Ok(Box::new(Programs::new(driver)))
 }
 
 fn error(message: String) {
@@ -222,7 +220,15 @@ impl Program {
     }
 }
 
-impl Programs {
+impl<D: Deref<Target = Driver>> Programs<D> {
+    pub(crate) fn new(driver: D) -> Self {
+        Self {
+            driver,
+            buffers: None,
+            entries: BTreeMap::new(),
+        }
+    }
+
     // All programs in this context share the vertex layout and uniform
     // buffer. Resetting shaders must not invalidate either binding.
     pub(crate) fn init_buffers(&mut self) -> (u32, Uniforms) {
@@ -310,7 +316,7 @@ impl Programs {
     }
 }
 
-impl Drop for Programs {
+impl<D: Deref<Target = Driver>> Drop for Programs<D> {
     fn drop(&mut self) {
         if let Some((buffers, _)) = self.buffers.take() {
             buffers.release(&self.driver);

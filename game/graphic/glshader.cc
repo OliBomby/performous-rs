@@ -97,6 +97,7 @@ namespace {
 	};
 }
 
-std::unique_ptr<shaders::Driver> shaderDriver() {
-	return std::make_unique<OpenGL>();
+shaders::Driver const& shaderDriver() noexcept {
+	static OpenGL const driver;
+	return driver;
 }

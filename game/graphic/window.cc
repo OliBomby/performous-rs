@@ -72,14 +72,6 @@ struct WindowSurface final: display::Surface {
 		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
 	}
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
-	display::ViewErrors initialize_view(display::DrawView const& view,
-	                                    display::Matrices const& matrices, std::size_t lyricsOffset, display::LyricColors const& colors) const noexcept override {
-		glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(matrices), &matrices);
-		glBufferSubData(GL_UNIFORM_BUFFER, lyricsOffset, sizeof(colors), &colors);
-		// All draws, framebuffers and texture uploads use the same unit.
-		glActiveTexture(GL_TEXTURE0);
-		return this->view(view);
-	}
 	rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept override {
 		auto text = glGetString(field);
 		if (!text) return {};
@@ -94,6 +86,8 @@ desktop::GameSetup display::game_setup() {
 }
 
 display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {
+	// Select the shared texture unit before sampling the entry error.
+	if (view.initialize) glActiveTexture(GL_TEXTURE0);
 	display::ViewErrors errors{};
 	errors.entry = glGetError();
 	// These context defaults never change during a frame.

@@ -16,7 +16,7 @@ mod backend {
         blocks: Uniforms,
     }
 
-    // SAFETY: the renderer owns this driver and uses it on the GL thread.
+    // SAFETY: the renderer uses the driver on the current GL thread.
     // Uploads copy bytes before returning. Driver calls retain no borrows.
     unsafe extern "C++" {
         include!("shaderhost.hh");

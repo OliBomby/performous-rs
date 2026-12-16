@@ -40,7 +40,7 @@ mod ffi {
     }
 
     struct GameSetup {
-        driver: UniquePtr<Driver>,
+        driver: &'static Driver,
         surface: &'static Surface,
         title: &'static str,
         painter: &'static Painter,
@@ -48,7 +48,7 @@ mod ffi {
         version: &'static str,
     }
 
-    // SAFETY: the surface, painter, labels, version and title are static.
+    // SAFETY: the driver, surface, painter, labels and build strings are static.
     // The host owns the library and queue through the final screen
     // callback. The browser lock protects shared chart access.
     unsafe extern "C++" {
@@ -72,7 +72,6 @@ pub(crate) struct Live {
     performance: Performance,
     native: cxx::UniquePtr<ffi::LiveHost>,
     system: Box<crate::sdl::System>,
-    painter: &'static ffi::Painter,
     labels: &'static ffi::Labels,
     version: &'static str,
     locale: &'static crate::library::ffi::ChartText,
@@ -84,7 +83,7 @@ impl Live {
         let shared = self.native.pin_mut().shared_panel();
         PanelHost {
             services: shared.services,
-            painter: self.painter,
+            painter: self.system.painter,
             performance: &mut self.performance,
             locale: self.locale,
             store: shared.store,
@@ -173,14 +172,14 @@ pub(crate) fn diagnostic_window(
     app: &ffi::Application,
 ) -> crate::graph::AssetResult<Box<crate::sdl::System>> {
     let setup = app.game_setup()?;
-    let mut system = crate::sdl::initialize(setup.driver, setup.surface)?;
+    let mut system = crate::sdl::initialize(setup.driver, setup.surface, setup.painter)?;
     system.start(setup.title)?;
     Ok(system)
 }
 
 pub(crate) fn open_game(app: &ffi::Application, directory: &[u8]) -> AssetResult<Box<Live>> {
     let setup = app.game_setup()?;
-    let mut system = crate::sdl::initialize(setup.driver, setup.surface)?;
+    let mut system = crate::sdl::initialize(setup.driver, setup.surface, setup.painter)?;
     let discovery = setup.labels.audio_apis()?;
     let locale = crate::library::ffi::chart_locale()?;
     let text = locale.locale();
@@ -211,7 +210,6 @@ pub(crate) fn open_game(app: &ffi::Application, directory: &[u8]) -> AssetResult
         },
         native: app.attach_game(queue, library),
         system,
-        painter: setup.painter,
         labels: setup.labels,
         version: setup.version,
         locale,
