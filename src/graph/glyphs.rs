@@ -1,7 +1,7 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, Layout, Line, LyricColors, Painter, TextRun, TextSize, TextTheme, Texture, VocalLine,
-    Window,
+    Align, Layout, Line, LyricColors, Painter, Raster, TextRun, TextSize, TextTheme, Texture,
+    VocalLine, Window,
 };
 use crate::textures::{layout, rectangle};
 use std::collections::BTreeMap;
@@ -155,16 +155,25 @@ impl Text {
         // A cache hit needs no native layout. On a miss, use one layout
         // adapter for the phrase, configuring Pango anew for each glyph.
         let mut layout = cxx::UniquePtr::<super::ffi::TextLayout>::null();
+        // Upload is synchronous. Keep just the largest CPU bitmap in this
+        // phrase and release it before the screen retains the GL textures.
+        let mut bitmap = Raster::default();
         rebuild(&mut self.run, &mut self.images, changed, |bytes| {
             if layout.is_null() {
                 layout = painter.text_layout().map_err(|e| e.to_string())?;
             }
-            let (bitmap, size) = self
+            let size = self
                 .style
-                .rasterize(layout.pin_mut(), bytes, self.factor)
+                .rasterize(layout.pin_mut(), bytes, self.factor, &mut bitmap)
                 .map_err(|e| e.to_string())?;
-            let image = painter.upload_text(&bitmap).map_err(|e| e.to_string())?;
-            self.area = painter.area(image.as_ref().ok_or("Failed to render text")?);
+            let image = painter.blank_texture().map_err(|e| e.to_string())?;
+            if image.is_null() {
+                return Err("Failed to render text".into());
+            }
+            painter
+                .upload_image(&image, &bitmap, true, 0)
+                .map_err(|e| e.to_string())?;
+            self.area = bitmap.drawn_area();
             Ok((image, size))
         })
     }

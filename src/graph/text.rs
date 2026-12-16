@@ -116,7 +116,8 @@ impl TextTheme {
         mut layout: Pin<&mut TextLayout>,
         bytes: &[u8],
         factor: f32,
-    ) -> super::AssetResult<(Raster, TextSize)> {
+        bitmap: &mut Raster,
+    ) -> super::AssetResult<TextSize> {
         let font = self.raster_font(factor)?;
         let stops = if bytes.contains(&b'\t') {
             // Column measurement applies the quality multiplier twice.
@@ -139,13 +140,12 @@ impl TextTheme {
         let pixels = layout.as_mut().extents(bytes)?;
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
-        let mut bitmap = crate::textures::text_raster(width.into(), height.into())?;
-        layout.paint(&self.ink(font), &mut bitmap)?;
-        let size = TextSize {
+        bitmap.reset_text(width.into(), height.into())?;
+        layout.paint(&self.ink(font), bitmap)?;
+        Ok(TextSize {
             width: width / font.scale,
             height: height / font.scale,
-        };
-        Ok((bitmap, size))
+        })
     }
 }
 

@@ -3,6 +3,25 @@ use super::ffi::{Format, Raster, Storage, Transfer};
 use crate::image::MAX_DIMENSION;
 
 impl Raster {
+    /// Cairo paints over the destination. After a successful resize clear
+    /// the retained prefix too, including when two syllables have equal size.
+    pub(crate) fn reset_text(&mut self, width: f64, height: f64) -> Result<(), String> {
+        let valid = 0.0..f64::from(MAX_DIMENSION + 1);
+        if !valid.contains(&width) || !valid.contains(&height) {
+            return Err("Invalid text bitmap dimensions".into());
+        }
+        let previous = self.pixels.len();
+        self.resize(width as u32, height as u32)?;
+        let retained = previous.min(self.pixels.len());
+        self.pixels[..retained].fill(0);
+        self.format = Format::Argb;
+        Ok(())
+    }
+
+    pub(crate) fn drawn_area(&self) -> super::ffi::Layout {
+        *super::layout(self.aspect).fixed_width(1.)
+    }
+
     pub fn jpeg_rows(&mut self, width: u32, height: u32) -> Result<usize, String> {
         self.resize(width, height)?;
         self.format = Format::Rgb;
@@ -36,15 +55,8 @@ pub fn placeholder() -> Raster {
 }
 
 pub fn text_raster(width: f64, height: f64) -> Result<Raster, String> {
-    let valid = 0.0..f64::from(MAX_DIMENSION + 1);
-    if !valid.contains(&width) || !valid.contains(&height) {
-        return Err("Invalid text bitmap dimensions".into());
-    }
-    let mut image = Raster {
-        format: Format::Argb,
-        ..Default::default()
-    };
-    image.resize(width as u32, height as u32)?;
+    let mut image = Raster::default();
+    image.reset_text(width, height)?;
     Ok(image)
 }
 
@@ -96,7 +108,7 @@ impl Storage {
             premultiplied,
             levels,
         )?;
-        self.area = *super::layout(frame.aspect).fixed_width(1.);
+        self.area = frame.drawn_area();
         Ok(plan)
     }
 
@@ -205,6 +217,23 @@ mod tests {
         storage.transfer(&pixels, false, 1).unwrap();
         assert!(storage.empty());
         assert!(!storage.extend_levels(2));
+    }
+
+    #[test]
+    fn successive_syllables_reuse_clean_pixels_until_the_phrase_ends() {
+        let mut bitmap = text_raster(24., 9.).unwrap();
+        let allocation = bitmap.pixels.as_ptr();
+        for width in [24, 6, 18, 0, 23] {
+            bitmap.pixels.fill(0x71);
+            bitmap.reset_text(f64::from(width), 9.).unwrap();
+            assert_eq!(bitmap.pixels.len(), width as usize * 9 * 4);
+            assert_eq!(bitmap.pixels.as_ptr(), allocation);
+            assert!(bitmap.pixels.iter().all(|&b| b == 0));
+        }
+        bitmap.pixels.fill(0x35);
+        assert!(bitmap.reset_text(f64::INFINITY, 5.).is_err());
+        assert_eq!(bitmap.pixels.as_ptr(), allocation);
+        assert!(bitmap.pixels.iter().all(|&b| b == 0x35));
     }
 
     #[test]

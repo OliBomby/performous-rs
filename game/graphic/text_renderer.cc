@@ -1,5 +1,5 @@
 #include "text_renderer.hh"
-#include "texture.hh"
+#include "window.hh"
 #include "performous-core/src/graph.rs.h"
 #include "rust/cxx.h"
 
@@ -100,10 +100,4 @@ void Layout::paint(notegraph::Ink const& ink, textures::Raster& bitmap) {
 	if (cairo_status(dc.get()) != CAIRO_STATUS_SUCCESS)
 		throw std::runtime_error(cairo_status_to_string(cairo_status(dc.get())));
 	cairo_surface_flush(surface.get());
-}
-
-std::shared_ptr<Texture> TextRenderer::upload_text(textures::Raster const& bitmap) const {
-	auto image = std::make_shared<Texture>();
-	image->load(bitmap, true);
-	return image;
 }

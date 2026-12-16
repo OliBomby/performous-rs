@@ -3865,3 +3865,15 @@ generated 1274 by 720 H.264 color-bar video with reordered frames stayed
 visible in singing, after a paused resize and after resuming. The bar colors
 matched the preceding build. The independent captures had different
 playback times, so moving lyrics and menu fades were not pixel references.
+
+### Lyric raster memory
+
+During a phrase change Rust now reuses one cleared CPU pixel buffer for
+the syllables. Each synchronous upload still creates an independent GL
+texture. The temporary memory goes away at the end of the phrase upload.
+Cairo text and media use the same upload binding.
+
+Seven focused checks passed. In a Linux karaoke capture, only the
+time-scaled active word differed within the lyric strip. Capturing the
+same five-part phrase during a rest matched the preceding build in all
+96,000 RGB channels in the 640 by 50 lyric strip.

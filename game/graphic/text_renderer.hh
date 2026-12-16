@@ -7,7 +7,7 @@ struct TextRenderer final: notegraph::Painter {
 	std::shared_ptr<Texture> blank_texture() const override;
 	textures::Storage storage(Texture const&) const noexcept override;
 	std::shared_ptr<Texture> open_image(rust::Slice<std::uint8_t const>) const override;
-	void upload_image(std::shared_ptr<Texture> const&, textures::Raster const&, std::uint8_t) const override;
+	void upload_image(std::shared_ptr<Texture> const&, textures::Raster const&, bool premultiplied, std::uint8_t) const override;
 	void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const override;
 	settings::Registry const& settings() const noexcept override;
 	void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const override;
@@ -23,5 +23,4 @@ struct TextRenderer final: notegraph::Painter {
 	rust::String translate(rust::Str) const override;
 	void lyric_colors(Window&, display::LyricColors const&) const noexcept override;
 	std::unique_ptr<notegraph::TextLayout> text_layout() const override;
-	std::shared_ptr<Texture> upload_text(textures::Raster const&) const override;
 };

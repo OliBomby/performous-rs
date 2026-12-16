@@ -73,7 +73,7 @@ impl Media {
         };
         let frame = movie.reader.frames().take(time);
         if !frame.pixels.is_empty() {
-            painter.upload_image(&movie.image, &frame, levels(painter, frame.width)?)?;
+            painter.upload_image(&movie.image, &frame, false, levels(painter, frame.width)?)?;
             // Only a successful upload can affect the fade clock. Recycle the
             // pixel buffer after the last read by OpenGL.
             movie.reader.uploaded(frame);
@@ -142,7 +142,7 @@ impl Media {
         }
         let frame = frames.take();
         if frame.width != 0 {
-            painter.upload_image(&camera.image, &frame, 4)?;
+            painter.upload_image(&camera.image, &frame, false, 4)?;
             frames.recycle(frame.pixels);
         }
         let mirror = display::scale(-1., 1., 1.);

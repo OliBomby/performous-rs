@@ -239,6 +239,7 @@ pub mod ffi {
             self: &Painter,
             image: &SharedPtr<Texture>,
             frame: &Raster,
+            premultiplied: bool,
             levels: u8,
         ) -> Result<()>;
         fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
@@ -280,7 +281,6 @@ pub mod ffi {
         fn sync_layers(self: &Painter, window: Pin<&mut Window>, color_only: bool);
         fn translate(self: &Painter, key: &str) -> Result<String>;
         fn text_layout(self: &Painter) -> Result<UniquePtr<TextLayout>>;
-        fn upload_text(self: &Painter, bitmap: &Raster) -> Result<SharedPtr<Texture>>;
         // Pango copies the family, text and stops. Cairo releases its surface
         // before returning the exclusive bitmap borrow to Rust.
         type TextLayout;
