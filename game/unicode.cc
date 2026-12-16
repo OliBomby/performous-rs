@@ -12,21 +12,11 @@
 std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_searchCollator;
 std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_sortCollator;
 
-struct encoding::Converter {
-	std::unique_ptr<UConverter, decltype(&ucnv_close)> handle{nullptr, &ucnv_close};
-
-	explicit Converter(rust::Str name) {
-		icu::ErrorCode error;
-		handle.reset(ucnv_open(std::string(name).c_str(), error));
-		if (error.isFailure()) throw std::runtime_error("unicode/error: " + std::to_string(error.get()) + ": " + error.errorName());
-	}
-	icu::UnicodeString convert(std::string_view text) const {
-		icu::ErrorCode error;
-		icu::UnicodeString result(text.data(), static_cast<int>(text.size()), handle.get(), error);
-		if (error.isFailure()) throw std::runtime_error("Couldn't convert string: " + std::string(text) + " to UTF-8. Error: " + std::to_string(error.get()) + ": " + error.errorName());
-		return result;
-	}
-};
+encoding::Converter::Converter(rust::Str name): handle(nullptr, &ucnv_close) {
+	icu::ErrorCode error;
+	handle.reset(ucnv_open(std::string(name).c_str(), error));
+	if (error.isFailure()) throw std::runtime_error("unicode/error: " + std::to_string(error.get()) + ": " + error.errorName());
+}
 
 namespace {
 	using encoding::Bytes;
@@ -42,9 +32,16 @@ namespace {
 		return {reinterpret_cast<char const*>(bytes.data()), bytes.size()};
 	}
 
+	icu::UnicodeString convert(std::string_view text, Converter const& decoder) {
+		icu::ErrorCode error;
+		icu::UnicodeString result(text.data(), static_cast<int>(text.size()), decoder.handle.get(), error);
+		if (error.isFailure()) throw std::runtime_error("Couldn't convert string: " + std::string(text) + " to UTF-8. Error: " + std::to_string(error.get()) + ": " + error.errorName());
+		return result;
+	}
+
 	icu::UnicodeString unicode(Bytes bytes, Decoder const& decoder) {
 		if (!decoder) return icu::UnicodeString::fromUTF8(view(bytes));
-		return decoder->convert(view(bytes));
+		return convert(view(bytes), *decoder);
 	}
 
 	struct Icu final: encoding::Codecs {
@@ -56,10 +53,10 @@ namespace {
 			return MimeEncodingName(charset);
 		}
 
-		Decoder open(rust::Str name) const override { return std::make_shared<Converter>(name); }
+		Decoder open(rust::Str name) const override { return std::make_unique<Converter>(name); }
 		rust::String decode(Bytes bytes, Converter const& decoder) const override {
 			std::string out;
-			decoder.convert(view(bytes)).toUTF8String(out);
+			convert(view(bytes), decoder).toUTF8String(out);
 			return out;
 		}
 		rust::String mapped(Bytes bytes, Decoder const& decoder, Mapping mapping) const override {
@@ -81,7 +78,7 @@ namespace {
 		}
 
 		encoding::Paragraph paragraph(Bytes bytes, Converter const& decoder) const override {
-			auto text = decoder.convert(view(bytes));
+			auto text = convert(view(bytes), decoder);
 			icu::ErrorCode error;
 			std::unique_ptr<UBiDi, decltype(&ubidi_close)> bidi(ubidi_open(), &ubidi_close);
 			ubidi_setPara(bidi.get(), text.getBuffer(), text.length(), UBIDI_DEFAULT_LTR, nullptr, error);

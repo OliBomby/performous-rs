@@ -5859,3 +5859,18 @@ The message keys and order matched the previous C++ source. Four Rust
 asset and label tests and three native Unicode and startup tests passed.
 Both Linux feature configurations linked. The release executable reported
 the expected version. No network requests were made.
+
+Text resources
+--------------
+
+The per-thread Rust cache owns the ICU converters and lends them to
+mapping and comparison calls. Local Rc handles keep both sides of a
+comparison valid when a second charset enters the cache. Font startup
+owns a unique Fontconfig handle, mutably borrows it to add and build
+fonts, then leaves the current configuration with Fontconfig. The font
+map query returns both the map name and FreeType support.
+
+All six SongText cases passed, including an added legacy-title comparison
+and concurrent and failed opens. Linux startup loaded the same twelve
+fonts in order and selected the same Pango map. The vocal-stage lyric
+capture matched all 96,000 reference values.

@@ -10,6 +10,8 @@
 #include <regex>
 #include <string>
 
+struct UConverter;
+
 namespace encoding {
 	enum class Mapping: std::uint8_t;
 	using Bytes = rust::Slice<std::uint8_t const>;
@@ -50,8 +52,11 @@ namespace encoding {
 		virtual bool matches(Bytes text) = 0;
 	};
 
-	struct Converter;
-	using Decoder = std::shared_ptr<Converter>;
+	struct Converter {
+		std::unique_ptr<UConverter, void(*)(UConverter*)> handle;
+		explicit Converter(rust::Str name);
+	};
+	using Decoder = std::unique_ptr<Converter>;
 	struct Codecs {
 		virtual ~Codecs() = default;
 		virtual rust::String guess(Bytes, bool& reliable) const = 0;

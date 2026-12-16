@@ -7,9 +7,10 @@ use crate::logging::{
 };
 mod common;
 mod sort;
-use cxx::SharedPtr;
+use cxx::UniquePtr;
 use ffi::{Codecs, Mapping};
 pub(crate) use sort::{Keys, sort_keys};
+use std::rc::Rc;
 use std::{borrow::Cow, cell::RefCell, collections::HashMap, pin::Pin};
 
 #[allow(unsafe_code)]
@@ -30,8 +31,8 @@ pub mod ffi {
 
     // SAFETY: The locale and its compiled expression are owned by one
     // thread. Native operations retain no references to the buffers.
-    // A converter is created on the calling thread. Its shared pointers
-    // stay on that thread and are never retained by the stateless host.
+    // Each converter belongs to the calling thread. The stateless host
+    // borrows its handle only until the current operation returns.
     // ICU and CompactEncDet consume the byte ranges synchronously.
     // The host never retains the borrowed text, output or detection flag.
     unsafe extern "C++" {
@@ -52,21 +53,21 @@ pub mod ffi {
         fn matches(self: Pin<&mut Search>, text: &[u8]) -> Result<bool>;
         type Codecs;
         type Converter;
-        fn open(self: &Codecs, name: &str) -> Result<SharedPtr<Converter>>;
+        fn open(self: &Codecs, name: &str) -> Result<UniquePtr<Converter>>;
         fn decode(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<String>;
         fn guess(self: &Codecs, text: &[u8], reliable: &mut bool) -> Result<String>;
         fn mapped(
             self: &Codecs,
             text: &[u8],
-            decoder: &SharedPtr<Converter>,
+            decoder: &UniquePtr<Converter>,
             mapping: Mapping,
         ) -> Result<String>;
         fn equal(
             self: &Codecs,
             left: &[u8],
-            left_decoder: &SharedPtr<Converter>,
+            left_decoder: &UniquePtr<Converter>,
             right: &[u8],
-            right_decoder: &SharedPtr<Converter>,
+            right_decoder: &UniquePtr<Converter>,
         ) -> Result<bool>;
         fn paragraph(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<Paragraph>;
     }
@@ -131,17 +132,21 @@ fn source<'a>(
     })
 }
 
+// A comparison can use the same converter on both sides. Retain the
+// handle across the second cache lookup without holding a map borrow.
+type CachedConverter = Rc<UniquePtr<ffi::Converter>>;
+
 // ICU converters carry state. Give the scanner, UI and other readers
 // independent caches. An invalid charset must not poison a later open.
-fn converter(host: &Codecs, name: &str) -> Result<SharedPtr<ffi::Converter>, cxx::Exception> {
+fn converter(host: &Codecs, name: &str) -> Result<CachedConverter, cxx::Exception> {
     thread_local! {
-        static CACHE: RefCell<HashMap<String, SharedPtr<ffi::Converter>>> = RefCell::default();
+        static CACHE: RefCell<HashMap<String, CachedConverter>> = RefCell::default();
     }
     CACHE.with_borrow_mut(|cache| {
         if let Some(decoder) = cache.get(name) {
             return Ok(decoder.clone());
         }
-        let decoder = host.open(name)?;
+        let decoder = Rc::new(host.open(name)?);
         cache.insert(name.to_owned(), decoder.clone());
         Ok(decoder)
     })
@@ -149,12 +154,8 @@ fn converter(host: &Codecs, name: &str) -> Result<SharedPtr<ffi::Converter>, cxx
 
 // Mapping and comparison use ICU's direct UTF-8 constructor. Other charsets
 // need a converter when ICU performs these operations.
-fn decoder(host: &Codecs, name: &str) -> Result<SharedPtr<ffi::Converter>, cxx::Exception> {
-    if name == "UTF-8" {
-        Ok(SharedPtr::null())
-    } else {
-        converter(host, name)
-    }
+fn decoder(host: &Codecs, name: &str) -> Result<Option<CachedConverter>, cxx::Exception> {
+    (name != "UTF-8").then(|| converter(host, name)).transpose()
 }
 
 pub(crate) fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String, cxx::Exception> {
@@ -207,13 +208,10 @@ pub(crate) fn decode<'a>(
 
 /// One ICU iterator per filter operation. Drop it before the UI can
 /// replace its locale's collator or begin a different query.
-pub(crate) struct Matcher(cxx::UniquePtr<ffi::Search>);
+pub(crate) struct Matcher(UniquePtr<ffi::Search>);
 
 impl Matcher {
-    pub(crate) fn new(
-        mut search: cxx::UniquePtr<ffi::Search>,
-        query: &str,
-    ) -> Result<Self, String> {
+    pub(crate) fn new(mut search: UniquePtr<ffi::Search>, query: &str) -> Result<Self, String> {
         // Only the query is normalized. Candidates can include native folder bytes.
         let engine = search.as_mut().ok_or("Missing search adapter")?;
         let term = decode(engine.codecs(), query.as_bytes(), &[])?;
@@ -267,7 +265,9 @@ fn mapped_text<'a>(
     let mut mapped = if mapping == Mapping::Keep && charset != "UTF-8" {
         read_as(host, text, charset)?
     } else {
-        Cow::Owned(host.mapped(text, &decoder(host, charset)?, mapping)?)
+        let direct = UniquePtr::null();
+        let source = decoder(host, charset)?;
+        Cow::Owned(host.mapped(text, source.as_deref().unwrap_or(&direct), mapping)?)
     };
     // A legacy decoder may emit its own leading signature.
     if mapped.as_bytes().starts_with(BOM) {
@@ -298,12 +298,18 @@ pub(crate) fn case_equal(
     // assume-UTF8 mode. Only the decoder choice is overridden.
     let (a, ac) = source(host, left)?;
     let (b, bc) = source(host, right)?;
-    if assume_utf8 {
-        let direct = SharedPtr::null();
-        host.equal(a, &direct, b, &direct)
-    } else {
-        host.equal(a, &decoder(host, &ac)?, b, &decoder(host, &bc)?)
+    let direct = UniquePtr::null();
+    if assume_utf8 || (ac == "UTF-8" && bc == "UTF-8") {
+        return host.equal(a, &direct, b, &direct);
     }
+    let left = decoder(host, &ac)?;
+    let right = decoder(host, &bc)?;
+    host.equal(
+        a,
+        left.as_deref().unwrap_or(&direct),
+        b,
+        right.as_deref().unwrap_or(&direct),
+    )
 }
 
 fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {

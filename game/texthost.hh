@@ -12,24 +12,27 @@ namespace display { struct LyricColors; struct Matrix; struct Matrices; }
 
 namespace notegraph {
 	struct SpriteDraw;
-	using FontConfig = _FcConfig;
+	struct FontConfig {
+		std::unique_ptr<_FcConfig, void(*)(_FcConfig*)> handle;
 #ifdef PERFORMOUS_CORE_ONLY
-	// Standalone Cargo tests have no desktop font map. MinGW resolves
-	// every symbol in the drawing bridge, even for unused entry points.
-	inline std::shared_ptr<FontConfig> font_config() { return {}; }
-	inline bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>) noexcept { return false; }
-	inline bool build_fonts(std::shared_ptr<FontConfig> const&) noexcept { return false; }
-	inline void use_fonts(std::shared_ptr<FontConfig> const&) noexcept {}
-	inline rust::String font_map() { return {}; }
-	inline bool uses_freetype() noexcept { return false; }
+		bool add_font(rust::Slice<std::uint8_t const>) noexcept { return false; }
+		bool build_fonts() noexcept { return false; }
+		void use_fonts() const noexcept {}
+#else
+		FontConfig();
+		bool add_font(rust::Slice<std::uint8_t const>) noexcept;
+		bool build_fonts() noexcept;
+		void use_fonts() const noexcept;
+#endif
+	};
+#ifdef PERFORMOUS_CORE_ONLY
+	// Standalone Cargo tests have no desktop font map.
+	inline std::unique_ptr<FontConfig> font_config() { return {}; }
+	inline rust::String font_map(bool&) { return {}; }
 	inline rust::String switch_to_freetype() { return {}; }
 #else
-	std::shared_ptr<FontConfig> font_config();
-	bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>) noexcept;
-	bool build_fonts(std::shared_ptr<FontConfig> const&) noexcept;
-	void use_fonts(std::shared_ptr<FontConfig> const&) noexcept;
-	rust::String font_map();
-	bool uses_freetype() noexcept;
+	std::unique_ptr<FontConfig> font_config();
+	rust::String font_map(bool& freetype);
 	rust::String switch_to_freetype();
 #endif
 

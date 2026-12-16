@@ -219,10 +219,8 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
             record,
         },
     };
-    let db = ffi::font_config()?;
-    if db.is_null() {
-        return Err("Could not build font database.".into());
-    }
+    let mut config = ffi::font_config()?;
+    let mut db = config.as_mut().ok_or("Could not build font database.")?;
     let info = |text: &[u8]| record(System::TEXT, Level::Info, text);
     let theme = settings.setting("game/theme");
     let theme = theme.get();
@@ -230,16 +228,18 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
         let mut line = b"Loading font=".to_vec();
         line.extend(assets::locations().label(&font)?);
         let file = assets::graphics_file(font.bytes)?;
-        let added = ffi::add_font(&db, file.as_bytes_with_nul());
+        let added = db.as_mut().add_font(file.as_bytes_with_nul());
         line.extend_from_slice(if added { b" : OK)" } else { b" : Error)" });
         info(&line);
     }
-    if !ffi::build_fonts(&db) {
+    if !db.as_mut().build_fonts() {
         return Err("Could not build font database.".into());
     }
-    ffi::use_fonts(&db);
-    info(format!("PangoCairo using font map={}.", ffi::font_map()?).as_bytes());
-    if !ffi::uses_freetype() {
+    db.use_fonts();
+    let mut freetype = false;
+    let map = ffi::font_map(&mut freetype)?;
+    info(format!("PangoCairo using font map={map}.").as_bytes());
+    if !freetype {
         let map = ffi::switch_to_freetype()?;
         if map.is_empty() {
             record(

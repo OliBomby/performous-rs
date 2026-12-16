@@ -134,12 +134,11 @@ mod backend {
         // A non-null handle owns one reference on the startup thread.
         // Fontconfig retains a separate reference when it becomes current.
         type FontConfig;
-        fn font_config() -> Result<SharedPtr<FontConfig>>;
-        fn add_font(db: &SharedPtr<FontConfig>, file: &[u8]) -> bool;
-        fn build_fonts(db: &SharedPtr<FontConfig>) -> bool;
-        fn use_fonts(db: &SharedPtr<FontConfig>);
-        fn font_map() -> Result<String>;
-        fn uses_freetype() -> bool;
+        fn font_config() -> Result<UniquePtr<FontConfig>>;
+        fn add_font(self: Pin<&mut FontConfig>, file: &[u8]) -> bool;
+        fn build_fonts(self: Pin<&mut FontConfig>) -> bool;
+        fn use_fonts(self: &FontConfig);
+        fn font_map(freetype: &mut bool) -> Result<String>;
         fn switch_to_freetype() -> Result<String>;
         type Painter;
         fn codecs(self: &Painter) -> &Codecs;

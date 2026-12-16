@@ -35,6 +35,15 @@ TEST(SongText, IcuCaseAndDirection) {
 	EXPECT_TRUE(encoding::right_to_left(UnicodeUtil::codecs(), assets::bytes(bom + "a \xd7\x90")));
 }
 
+TEST(SongText, ComparesTwoLegacyTitlesOnTheSameThread) {
+	std::string lower("\xff\xfe" "a\0b\0c\0", 8);
+	std::string upper("\xff\xfe" "A\0B\0C\0", 8);
+	auto& host = UnicodeUtil::codecs();
+	EXPECT_TRUE(encoding::case_equal(host, assets::bytes(lower), assets::bytes(upper), false));
+	upper[6] = 'D';
+	EXPECT_FALSE(encoding::case_equal(host, assets::bytes(lower), assets::bytes(upper), false));
+}
+
 TEST(SongText, ConcurrentLegacyConversion) {
 	auto decode = [] {
 		std::string raw("\xff\xfe" "a\0b\0c\0", 8);
