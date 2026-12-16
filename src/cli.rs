@@ -1,7 +1,7 @@
 //! Desktop command line. Preserve Boost.Program_options short groups, unique
 //! long prefixes, composing device and path lists, and diagnostic precedence.
 use ffi::{Argument, Options};
-#[cfg(feature = "desktop-sdl")]
+#[cfg(performous_desktop)]
 mod desktop;
 #[cfg(performous_desktop)]
 mod exception;

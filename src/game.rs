@@ -9,7 +9,7 @@ use crate::{
 use std::cell::{Cell, RefCell};
 #[cfg(feature = "desktop-sdl")]
 mod session;
-#[cfg(feature = "desktop-sdl")]
+#[cfg(performous_desktop)]
 pub(crate) use session::open_game;
 mod views;
 use views::View;

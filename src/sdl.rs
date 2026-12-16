@@ -46,14 +46,14 @@ pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
     pub(crate) painter: &'static crate::graph::ffi::Painter,
-    pub(crate) surface: &'static ffi::Surface,
+    pub(crate) surface: &'static crate::display::ffi::Surface,
     // A screen can draw a nested loading frame. Release each short
     // drawing or framebuffer borrow before entering a screen callback.
     pub(crate) drawing: RefCell<crate::graph::DrawState>,
     pub(crate) settings: DisplaySettings,
     pub(crate) buffer: RefCell<StereoBuffer>,
     pub(crate) stereo: Cell<Option<[u32; 4]>>,
-    pub(crate) programs: RefCell<crate::shader::Programs<&'static ffi::Driver>>,
+    pub(crate) programs: RefCell<crate::shader::Programs<&'static crate::shader::ffi::Driver>>,
     pub(crate) context: Option<GLContext>,
     pub(crate) viewport_array: bool,
     pub(crate) window: Option<Window>,
@@ -67,10 +67,19 @@ impl System {
     // Match SDL_GetTicks' wrapping 32-bit clock. Starting a separate
     // timer subsystem would add a thread to the desktop session.
     pub(crate) fn ticks(&self) -> u32 {
-        ffi::ticks()
+        #[cfg(performous_desktop)]
+        return ffi::ticks();
+        #[cfg(not(performous_desktop))]
+        0
     }
 }
 
+#[cfg(not(performous_desktop))]
+pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
+    Err("Opening an SDL window requires the Performous desktop build".into())
+}
+
+#[cfg(performous_desktop)]
 pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
     let ffi::Drivers {
         driver,
@@ -173,6 +182,12 @@ impl System {
         crate::display::draw_view(width, height, pass)
     }
 
+    #[cfg(not(performous_desktop))]
+    pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
+        Err("Invalid screenshot buffer".into())
+    }
+
+    #[cfg(performous_desktop)]
     pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
         let (width, height) = self.native_size();
         let mut frame = crate::image::Screenshot::new(width, height)?;

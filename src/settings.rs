@@ -26,7 +26,9 @@ pub use live::{
     round_trip, svg_lod,
 };
 pub use pending::{PendingSave, pending_save};
-pub(crate) use registry::{Binding, desktop_settings, load_desktop};
+#[cfg(performous_desktop)]
+pub(crate) use registry::load_desktop;
+pub(crate) use registry::{Binding, desktop_settings};
 pub use registry::{Registry, registry};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::BTreeMap;

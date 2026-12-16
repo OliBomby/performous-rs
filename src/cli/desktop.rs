@@ -178,9 +178,6 @@ impl Host for Desktop<'_> {
     }
 }
 
-// Standalone SDL builds type-check the same launch path. Only the
-// desktop executable links the native adapters and calls this entry.
-#[cfg_attr(not(performous_desktop), expect(dead_code))]
 pub fn desktop(build: DesktopBuild) -> ExitCode {
     ffi::install_terminate();
     ffi::main_ready();

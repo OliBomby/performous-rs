@@ -6391,3 +6391,11 @@ behavior of interpreting a leading pair of separators relative to the
 current drive. The scanner preserves a configured trailing dot in the
 cached folder. Eight Windows unit checks passed, as did six targeted
 Linux checks for headers, media, diagnostics and the cache.
+
+Standalone MinGW Cargo integration tests no longer link desktop-only
+console, exception or GL driver bindings. Only CMake supplies those
+objects. Both Windows media integration checks now link and pass under
+Wine. The Linux CMake game linked, displayed the matching version in
+the joystick window, accepted keyboard input and exited normally.
+Standalone SDL builds can report unused desktop code because they no
+longer compile the application entry. Use CMake for the linked game.

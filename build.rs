@@ -1,6 +1,15 @@
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
-    let bridges = include_str!("src/bridges.txt").lines();
+    let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
+    // Only CMake links the desktop entry, console and GL drivers. MinGW
+    // also resolves unused hooks in a linked bridge translation unit.
+    let bridges = include_str!("src/bridges.txt").lines().filter(|file| {
+        desktop
+            || !matches!(
+                *file,
+                "src/cli/desktop.rs" | "src/cli/exception.rs" | "src/sdl.rs"
+            )
+    });
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
     #[cfg(feature = "native-tests")]
@@ -25,7 +34,7 @@ fn main() {
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
     println!("cargo:rustc-check-cfg=cfg(performous_desktop)");
-    if std::env::var_os("PERFORMOUS_DESKTOP").is_none() {
+    if !desktop {
         build
             .define("PERFORMOUS_CORE_ONLY", None)
             .file("game/controllers.cc");
