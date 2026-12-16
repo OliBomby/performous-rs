@@ -82,6 +82,18 @@ impl Codec {
         Ok(())
     }
 
+    fn reconfigure_audio(mut self: Pin<&mut Self>) -> DecodeResult<()> {
+        let code = self.as_mut().configure_audio()?;
+        if code < 0 {
+            return Err(self.failure(code, "swr_config_frame"));
+        }
+        let code = self.as_mut().init_audio()?;
+        if code < 0 {
+            return Err(self.failure(code, "swr_init"));
+        }
+        Ok(())
+    }
+
     #[cold]
     fn failure(&self, code: i32, operation: &str) -> Box<dyn std::error::Error> {
         match self.error_bytes(code, operation) {

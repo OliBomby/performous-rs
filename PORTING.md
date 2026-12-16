@@ -4696,3 +4696,14 @@ Seven focused tests passed. A comparison of 600 label updates matched
 19,497,468 GPU readback bytes. Median upload time dropped from 5.58 to
 3.02 microseconds on the local Mesa driver. Typing a song search in both
 builds produced identical 640 by 360 RGB captures.
+
+### Mid-song audio format changes
+
+The Rust decoder now checks both FFmpeg resampler calls when the input
+format changes. It initializes only after successful configuration and
+retries conversion only when both operations succeeded. Native code
+keeps the FFmpeg frame and context pointers.
+
+Five decoder tests passed, including a stereo to mono to stereo stream
+with two sample rates. New failure traces exercise each operation and
+verify the diagnostic, next packet and first sample after recovery.

@@ -48,7 +48,8 @@ class FFmpeg final: public playback::Codec {
 	std::int32_t send_packet(bool drain) override;
 	playback::DecodedFrame receive_frame(bool video) override;
 	playback::AudioBlock convert_audio() override;
-	void reconfigure_audio() override;
+	std::int32_t configure_audio() override;
+	std::int32_t init_audio() override;
 	std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
 	void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override;
 

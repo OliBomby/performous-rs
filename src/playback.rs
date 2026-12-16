@@ -123,7 +123,8 @@ pub mod ffi {
         fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;
         fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
         fn receive_frame(self: Pin<&mut Codec>, video: bool) -> Result<DecodedFrame>;
-        fn reconfigure_audio(self: Pin<&mut Codec>) -> Result<()>;
+        fn configure_audio(self: Pin<&mut Codec>) -> Result<i32>;
+        fn init_audio(self: Pin<&mut Codec>) -> Result<i32>;
         fn convert_audio(self: Pin<&mut Codec>) -> Result<AudioBlock<'_>>;
         fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<i32>;
         fn diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<()>;

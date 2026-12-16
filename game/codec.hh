@@ -33,7 +33,8 @@ namespace playback {
 		virtual DecodedFrame receive_frame(bool video) = 0;
 		// The output slice borrows the codec until its next mutable call.
 		virtual AudioBlock convert_audio() = 0;
-		virtual void reconfigure_audio() = 0;
+		virtual std::int32_t configure_audio() = 0;
+		virtual std::int32_t init_audio() = 0;
 		virtual std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
 		virtual void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const = 0;
 	};

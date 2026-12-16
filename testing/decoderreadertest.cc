@@ -39,7 +39,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, Capacity, Seek, SeekError, Corrupt, Full, OtherStream, OpenError };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, Seek, SeekError, Corrupt, Full, OtherStream, OpenError };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -110,6 +110,8 @@ namespace {
 					if (m_packets == 3) return {0, 0, true, true};
 					break;
 				case Scenario::Capacity:
+				case Scenario::ConfigError:
+				case Scenario::InitError:
 				case Scenario::ChangeTwice:
 					if (m_packets <= (m_scenario == Scenario::Capacity ? 3u : 2u)) {
 						m_frames = 0;
@@ -142,9 +144,15 @@ namespace {
 			if (m_scenario == Scenario::Busy || (m_scenario == Scenario::Retry && !retry)) return again;
 			return 0;
 		}
-		void reconfigure_audio() override {
+		std::int32_t configure_audio() override {
 			m_trace->calls += 'R';
+			return m_scenario == Scenario::ConfigError ? -8 : 0;
+		}
+		std::int32_t init_audio() override {
+			m_trace->calls += 'I';
+			if (m_scenario == Scenario::InitError) return -8;
 			m_reconfigured = true;
+			return 0;
 		}
 		playback::AudioBlock convert_audio() override {
 			if (m_scenario == Scenario::Clicks) {
@@ -158,7 +166,8 @@ namespace {
 			// A capacity failure can have the same code as a format change.
 			if (m_scenario == Scenario::Capacity && m_packets <= 2)
 				return {m_packets == 1 ? -8 : 0, true, {}};
-			if ((m_frames == 3 && !retry) || (m_scenario == Scenario::ChangeTwice && m_packets == 1))
+			if ((m_frames == 3 && !retry) || (m_packets == 1 &&
+			    (m_scenario == Scenario::ChangeTwice || m_scenario == Scenario::ConfigError || m_scenario == Scenario::InitError)))
 				return {-8, false, {}};
 			m_pair[0] = retry ? 32767 : -32767;
 			return {0, false, {m_pair, 2}};
@@ -258,7 +267,7 @@ TEST(DecoderReader, drainsFramesThenRetriesTheSamePacket) {
 	// Decode and convert before retrying the packet, then reconfigure once.
 	EXPECT_TRUE(trace->generatePts);
 	EXPECT_EQ(trace->rate, 48000);
-	EXPECT_EQ(trace->calls, "pacaracRca");
+	EXPECT_EQ(trace->calls, "pacaracRIca");
 	EXPECT_TRUE(trace->errors.empty());
 	EXPECT_NE(trace->destroyed, std::thread::id{});
 	EXPECT_NE(trace->destroyed, std::this_thread::get_id());
@@ -273,8 +282,24 @@ TEST(DecoderReader, repeatedFormatChangeSkipsOnlyTheRejectedFrame) {
 		reader->samples().preview({sample, 1}, 1.f);
 		EXPECT_EQ(sample[0], -0.5f);
 	}
-	EXPECT_EQ(trace->calls, "pacRcpaca");
+	EXPECT_EQ(trace->calls, "pacRIcpaca");
 	EXPECT_THAT(trace->errors, ElementsAre("Error=swr_convert_frame."));
+}
+
+TEST(DecoderReader, resamplerErrorsDiscardOneFrameAndResumeWithTheNextPacket) {
+	for (auto scenario: {Scenario::ConfigError, Scenario::InitError}) {
+		auto trace = prepare(scenario);
+		{
+			auto reader = playback::audio_reader({}, 256, 48000);
+			ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
+			float sample[1]{};
+			reader->samples().preview({sample, 1}, 1.f);
+			EXPECT_EQ(sample[0], -0.5f);
+		}
+		bool config = scenario == Scenario::ConfigError;
+		EXPECT_EQ(trace->calls, config ? "pacRpaca" : "pacRIpaca");
+		EXPECT_THAT(trace->errors, ElementsAre(config ? "Error=swr_config_frame." : "Error=swr_init."));
+	}
 }
 
 TEST(DecoderReader, failedCapacityAndEmptyFrameDoNotAdvanceAudioOrReconfigure) {

@@ -228,11 +228,14 @@ std::int32_t FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32
 		frame->height, planes.data(), strides.data());
 }
 
-void FFmpeg::reconfigure_audio() {
+std::int32_t FFmpeg::configure_audio() {
 	if (!m_resampleContext || !m_frame || !m_converted) throw std::logic_error("Missing audio frame");
-	auto* context = m_resampleContext.get();
-	check(swr_config_frame(context, m_converted.get(), m_frame.get()), "swr_config_frame");
-	check(swr_init(context), "swr_init");
+	return swr_config_frame(m_resampleContext.get(), m_converted.get(), m_frame.get());
+}
+
+std::int32_t FFmpeg::init_audio() {
+	if (!m_resampleContext) throw std::logic_error("Missing audio context");
+	return swr_init(m_resampleContext.get());
 }
 
 playback::AudioBlock FFmpeg::convert_audio() {
