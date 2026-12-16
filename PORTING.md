@@ -4278,3 +4278,12 @@ conversion leaves the timeline untouched, while a successful conversion
 with no output consumes its input. Two Rust tests and three desktop tests
 passed, including stereo to mono to stereo, two sample rates, and a
 second format-change error followed by a valid packet.
+
+### Windows 11 x64 build b94fbf6e6
+
+The release includes the new packet and resampling logic. The build
+caught a missing explicit configuration include after the controller
+header was removed. The corrected default-feature build reached the vocal
+stage and displayed the generated H.264 AVI bars under Wine 10 in Windows
+11 mode, then closed normally. All 722 files in the portable folder and
+ZIP matched staging. Native hardware playback still needs verification.

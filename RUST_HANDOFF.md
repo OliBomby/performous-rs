@@ -32,8 +32,12 @@ preview and score display share the chart locale (e87cd6a59). Rust
 shuffles playlists and backgrounds (3d55737ff), mixes effects directly
 (f82d25e20), optimizes steady song volume (5c0ed759f) and prepares mix
 buffers during preload (d6ca5943f).
-Keep the library as the last field of GameSession. The borrowed Songs
-object must be available through the final close_screen callback.
+Keep the library as the last field of GameSession. The screens borrow
+its fields until the final close_screen callback. As of 59565e031 the
+Songs wrapper only serves other list consumers. Rust handles catalog
+indexing, sort buffers, paired drawing transforms, nested OpenGL labels,
+direct text rasterization and controller startup. The decoder owns the
+packet and resampling retry decisions (8f4f6cf8a, e2987799f).
 For remaining native code see game/ and the CXX modules in src/bridges.txt.
 The historical entries below describe individual steps. Later steps
 supersede earlier boundaries.
@@ -578,7 +582,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `d6ca5943f`. All 722 runtime files matched staging.
+root are from `b94fbf6e6`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.
