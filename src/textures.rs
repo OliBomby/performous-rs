@@ -188,6 +188,7 @@ mod backend {
         fn max_level(self: &TextureDriver, level: u8);
         fn anisotropy(self: &TextureDriver, value: u8);
         fn unpack_swap(self: &TextureDriver, swap: bool);
+        fn define_empty(self: &TextureDriver, width: i32, height: i32, format: u32, element: u32);
         fn define_image(self: &TextureDriver, frame: &Raster, transfer: &Transfer);
         fn update_image(self: &TextureDriver, frame: &Raster, transfer: &Transfer);
         fn generate_mipmaps(self: &TextureDriver);

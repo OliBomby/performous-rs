@@ -57,13 +57,6 @@ struct WindowSurface final: display::Surface {
 		if (glIsFramebuffer(id)) glDeleteFramebuffers(1, &id);
 	}
 	void bind_framebuffer(std::uint32_t id) const noexcept override { glBindFramebuffer(GL_FRAMEBUFFER, id); }
-	void allocate_attachment(std::uint32_t texture, display::Attachment part, display::Extent size) const noexcept override {
-		glBindTexture(GL_TEXTURE_2D, texture);
-		glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(part.format),
-		             static_cast<GLsizei>(size.width), static_cast<GLsizei>(size.height),
-		             0, part.format, part.element, nullptr);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-	}
 	void attach(std::uint32_t texture, std::uint32_t target) const noexcept override {
 		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, target, GL_TEXTURE_2D, texture, 0);
 	}

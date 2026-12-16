@@ -2,7 +2,7 @@
 //! a shared buffer before combining them on the drawable surface.
 use super::{
     Eye, canvas, composite_eye,
-    ffi::{Attachment, Extent, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms},
+    ffi::{Extent, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms},
     stereo,
 };
 #[cfg(feature = "desktop-sdl")]
@@ -18,7 +18,13 @@ use std::ops::DerefMut;
 mod tests;
 
 // OpenGL attachment, unsized internal/external format and input type.
-// The driver receives the same tuple when creating and attaching an image.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) struct Attachment {
+    target: u32,
+    format: u32,
+    element: u32,
+}
+
 impl Attachment {
     const COLOR: Self = Self {
         target: 0x8ce0,  // GL_COLOR_ATTACHMENT0
@@ -111,9 +117,12 @@ impl Images for StereoBuffer {
     }
     fn allocate_image(&mut self, part: Attachment) -> AssetResult<()> {
         let buffer = self.allocated();
-        buffer
-            .surface
-            .allocate_attachment(buffer.images.image(part).name(), part, self.size);
+        buffer.images.image(part).allocate_base(
+            self.size.width as i32,
+            self.size.height as i32,
+            part.format,
+            part.element,
+        );
         Ok(())
     }
     fn bind(&self) {

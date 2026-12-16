@@ -73,7 +73,6 @@ mod backend {
         fn create_buffer(self: &Surface) -> u32;
         fn delete_buffer(self: &Surface, id: u32);
         fn bind_framebuffer(self: &Surface, id: u32);
-        fn allocate_attachment(self: &Surface, texture: u32, part: Attachment, size: Extent);
         fn attach(self: &Surface, texture: u32, target: u32);
         fn enable_blend(self: &Surface, enabled: bool);
         fn sync_gpu(self: &Surface);
@@ -97,13 +96,6 @@ mod backend {
         width: i32,
         height: i32,
     }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    struct Attachment {
-        target: u32,
-        format: u32,
-        element: u32,
-    }
-
     #[derive(Debug, Default, PartialEq, Clone, Copy)]
     struct Extent {
         width: f32,

@@ -95,6 +95,15 @@ impl GlTexture {
         self.driver.bind_texture(self.id);
     }
 
+    // Stereo targets have no initial pixels and only level zero. Keep the
+    // framebuffer's error checkpoints separate from regular image uploads.
+    #[cfg(feature = "desktop-sdl")]
+    pub(crate) fn allocate_base(&self, width: i32, height: i32, format: u32, element: u32) {
+        self.bind();
+        self.driver.define_empty(width, height, format, element);
+        self.driver.max_level(0);
+    }
+
     fn upload(&self, frame: &Raster, transfer: &Transfer, levels: u8) -> [u32; 4] {
         let gl = self.driver;
         let mut errors = [gl.texture_error(), 0, 0, 0];

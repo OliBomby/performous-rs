@@ -6674,3 +6674,13 @@ eleven runs. The writer took 15.22 ms and matched every prior byte. The
 had a deliberately non-finite end time stored as null and were skipped
 by both versions. Six loader unit tests and six integration tests passed,
 including duplicate keys, invalid types, cancellation and syntax errors.
+
+### Stereo attachment storage
+
+The color and depth attachment descriptions now stay in Rust. Each
+display-thread texture binds its name, defines empty storage and selects
+mip level zero before the framebuffer is bound. The GL adapter only
+receives the dimensions, format and element type for glTexImage2D. Four
+stereo/render checks passed. The stereo vocal gameplay run exited
+normally and all 96,000 RGB bytes in the lyric strip matched the earlier
+red/cyan capture.

@@ -36,6 +36,7 @@ namespace textures {
 		virtual void max_level(std::uint8_t level) const noexcept = 0;
 		virtual void anisotropy(std::uint8_t value) const noexcept = 0;
 		virtual void unpack_swap(bool swap) const noexcept = 0;
+		virtual void define_empty(std::int32_t width, std::int32_t height, std::uint32_t format, std::uint32_t element) const noexcept = 0;
 		virtual void define_image(Raster const&, Transfer const&) const noexcept = 0;
 		virtual void update_image(Raster const&, Transfer const&) const noexcept = 0;
 		virtual void generate_mipmaps() const noexcept = 0;

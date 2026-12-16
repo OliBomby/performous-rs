@@ -29,6 +29,9 @@ struct GLTextures final: textures::TextureDriver {
 	void max_level(std::uint8_t level) const noexcept override { glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, level); }
 	void anisotropy(std::uint8_t value) const noexcept override { glTexParameterf(type(), GL_TEXTURE_MAX_ANISOTROPY_EXT, value); }
 	void unpack_swap(bool swap) const noexcept override { glPixelStorei(GL_UNPACK_SWAP_BYTES, swap); }
+	void define_empty(std::int32_t width, std::int32_t height, std::uint32_t format, std::uint32_t element) const noexcept override {
+		glTexImage2D(type(), 0, static_cast<GLint>(format), width, height, 0, format, element, nullptr);
+	}
 	void define_image(textures::Raster const&, textures::Transfer const&) const noexcept override;
 	void update_image(textures::Raster const&, textures::Transfer const&) const noexcept override;
 	void generate_mipmaps() const noexcept override { glGenerateMipmap(type()); }
