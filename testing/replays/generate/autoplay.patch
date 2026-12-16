@@ -126,8 +126,8 @@ diff --git a/src/instrument/player.rs b/src/instrument/player.rs
 +            });
 +        }
          match &mut self.performance {
-             Performance::Dance { session, .. } => {
-                 let penalty = settings.read("game/instrument_miss_penalty", Setting::flag)?;
+             Performance::Dance {
+                 session, penalty, ..
 @@ -370,6 +407,12 @@
                      session.finish(&mut self.ui.player, &mut self.overlay, frame)?;
                  }

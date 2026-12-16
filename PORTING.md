@@ -6286,3 +6286,10 @@ the SVG scan buffer. An interrupted read now retries without losing
 a split opening tag. Two Rust unit checks, the cross-buffer signature
 integration test and seven native image cases passed. The release
 linked without the image fixture header or archive member.
+
+Each joined player keeps its live controller delay setting. Dance
+players also retain the miss penalty. Frame and recording reads use
+the same bindings and release their read guards before processing
+events. The binding, penalty and shortcut checks passed, the autoplay
+fixture compiled, and the Linux dance screen handled Up and Right on
+a generated StepMania chart and exited without GL errors.

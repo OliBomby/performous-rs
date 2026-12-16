@@ -14,7 +14,7 @@ use crate::{
         record,
     },
     recording::{Instrument, Options},
-    settings::ffi::Item as Setting,
+    settings::{Binding, ffi::Item as Setting},
     sing::ffi::BandFrame,
 };
 
@@ -24,6 +24,7 @@ enum Performance {
     Dance {
         session: Box<dance::Session>,
         lane: Box<dance::Lane>,
+        penalty: Binding,
     },
     Band {
         neck: Box<Neck>,
@@ -33,6 +34,7 @@ enum Performance {
 
 pub(crate) struct Player {
     performance: Performance,
+    controller_delay: Binding,
     ui: Controls,
     tracks: Box<Tracks>,
     menu: Panel,
@@ -57,6 +59,7 @@ impl Player {
             Performance::Dance {
                 session: dance::session(&chart.dance),
                 lane: dance::lane(painter, &chart.dance, &mut tracks)?,
+                penalty: painter.settings().setting("game/instrument_miss_penalty"),
             }
         } else {
             let drums = device.device == DevType::DRUMS;
@@ -73,6 +76,7 @@ impl Player {
         };
         let mut player = Self {
             performance,
+            controller_delay: painter.settings().setting("audio/controller_delay"),
             ui,
             tracks,
             menu,
@@ -227,18 +231,17 @@ impl Player {
         let mut options = Options {
             instrument: Instrument::Dance,
             source: self.device.source.kind,
-            delay: settings
-                .read("audio/controller_delay", Setting::decimal)?
-                .into(),
+            delay: self.controller_delay.get().decimal()?.into(),
             settings: Settings::default(),
             lefty: false,
             pro: false,
             bre: false,
         };
         let file = match &self.performance {
-            Performance::Dance { session, .. } => {
-                options.settings.miss_penalty =
-                    settings.read("game/instrument_miss_penalty", Setting::flag)?;
+            Performance::Dance {
+                session, penalty, ..
+            } => {
+                options.settings.miss_penalty = penalty.get().flag()?;
                 session.report().save_dance(
                     root,
                     &chart.filename,
@@ -308,14 +311,15 @@ impl Player {
 
     pub fn engine(&mut self, frame: &mut BandFrame) -> Result<()> {
         let settings = frame.painter.settings();
-        let time = frame.output.position()
-            - f64::from(settings.read("audio/controller_delay", Setting::decimal)?);
+        let time = frame.output.position() - f64::from(self.controller_delay.get().decimal()?);
         if self.ui.player.show_pause_menu(self.menu.nav.open) {
             self.menu.setup_pause(frame.painter, true)?;
         }
         match &mut self.performance {
-            Performance::Dance { session, .. } => {
-                let penalty = settings.read("game/instrument_miss_penalty", Setting::flag)?;
+            Performance::Dance {
+                session, penalty, ..
+            } => {
+                let penalty = penalty.get().flag()?;
                 let timing = session.start_frame(time, penalty, &mut self.ui.player);
                 if timing.stopped {
                     self.overlay.stopped(frame.painter.translate("STOP!")?);
@@ -393,7 +397,7 @@ impl Player {
         let beats = &frame.chart.timeline.beats;
         let menu = self.menu_open();
         match &mut self.performance {
-            Performance::Dance { session, lane } => lane.draw(
+            Performance::Dance { session, lane, .. } => lane.draw(
                 frame.painter,
                 window,
                 session,
