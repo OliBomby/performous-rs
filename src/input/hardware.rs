@@ -153,13 +153,13 @@ impl PortInfo {
 }
 
 // If two ports post notes together, this is the order in which the
-// controller sees them. GNU uses the unsigned device ID itself as the hash.
+// controller sees them. Both libraries hash an unsigned device ID as itself.
 fn port_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
     use crate::platform::buckets;
-    if !buckets::gnu() || streams.len() > buckets::LIMIT {
+    let Some(table) = buckets::host().filter(|order| order.supports(streams.len())) else {
         return midi_order(streams);
-    }
-    Ok(buckets::arrange(
+    };
+    Ok(table.arrange(
         0..streams.len(),
         |&i| u64::from(streams[i].device),
         |&a, &b| streams[a].device == streams[b].device,
@@ -354,7 +354,8 @@ mod midi_selection {
     fn port_priority_matches_native_polling_for_gaps_and_collisions() {
         for step in [1, 2, 7, 13, 26, 31] {
             for len in (2..=16).chain([
-                29, 30, 59, 60, 127, 128, 258, 542, 1110, 2358, 5088, 10273, 10274,
+                23, 24, 29, 30, 47, 48, 59, 60, 97, 98, 127, 128, 258, 542, 1110, 2358, 5088,
+                10273, 10274, 12853, 12854,
             ]) {
                 let ports: Vec<_> = (0..len)
                     .map(|i| MidiStream {

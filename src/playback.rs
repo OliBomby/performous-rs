@@ -184,6 +184,7 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("mixorder.hh");
         type SampleOrder;
+        fn name_hash(name: &str) -> u64;
         #[Self = "SampleOrder"]
         fn columns(keys: &[String]) -> Result<Vec<String>>;
         fn native_order(files: &SongFiles) -> Result<Vec<usize>>;

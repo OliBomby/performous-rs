@@ -1,15 +1,17 @@
-//! Preserve the original order of floating point additions. The built-in
-//! effects, microphone palette and ordinary charts fit in the first
-//! libstdc++ bucket array. No native map is needed for those banks.
+//! Preserve the original order of floating point additions, including
+//! growth and removal of effects on both GNU and libc++ desktops.
 use super::ffi;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
 
-use crate::platform::buckets::{self, BUCKETS, gnu, position};
+use crate::platform::buckets::{Table, host, position};
 
 // std::hash<string> in the 64-bit GNU builds, including MinGW. Names
 // are UTF-8 bytes and may span several full words.
-fn hash(name: &str) -> u64 {
+fn hash(table: Table, name: &str) -> u64 {
+    if table == Table::Libcxx {
+        return ffi::name_hash(name);
+    }
     const M: u64 = 0xc6a4_a793_5bd1_e995;
     let mut hash = 0xc70f_6907 ^ (name.len() as u64).wrapping_mul(M);
     let (words, tail) = name.as_bytes().as_chunks::<8>();
@@ -29,35 +31,38 @@ fn hash(name: &str) -> u64 {
 }
 
 pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
-    if !gnu() || files.stems.len() > buckets::LIMIT {
+    let Some(table) = host().filter(|order| order.supports(files.stems.len())) else {
         return ffi::native_order(files);
-    }
+    };
     let stems = &files.stems;
-    Ok(buckets::arrange(
+    Ok(table.arrange(
         (0..stems.len()).filter(|&i| !stems[i].file.is_empty()),
-        |&i| hash(&stems[i].name),
+        |&i| hash(table, &stems[i].name),
         |&a, &b| stems[a].name == stems[b].name,
     ))
 }
 
 pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, cxx::Exception> {
-    if !gnu() || keys.len() > buckets::LIMIT {
+    let Some(table) = host().filter(|order| order.supports(keys.len())) else {
         return ffi::SampleOrder::columns(&keys);
-    }
-    Ok(buckets::arrange(keys.into_iter(), |s| hash(s), String::eq))
+    };
+    Ok(table.arrange(keys.into_iter(), |s| hash(table, s), String::eq))
 }
 
 pub(crate) struct Effects {
     names: Vec<String>,
+    table: Option<Table>,
     capacity: usize,
     native: cxx::UniquePtr<ffi::SampleOrder>,
 }
 
 impl Default for Effects {
     fn default() -> Self {
+        let table = host();
         Self {
             names: Vec::new(),
-            capacity: BUCKETS,
+            table,
+            capacity: table.map_or(0, Table::initial),
             native: cxx::UniquePtr::null(),
         }
     }
@@ -65,8 +70,10 @@ impl Default for Effects {
 
 impl Effects {
     pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, cxx::Exception> {
-        if self.native.is_null() && gnu() {
-            let hash_to = |n: usize| move |key: &str| hash(key) % n as u64;
+        if self.native.is_null()
+            && let Some(table) = self.table
+        {
+            let hash_to = |n: usize| move |key: &str| hash(table, key) % n as u64;
             let Some(mut pos) = position(
                 self.names.iter().map(String::as_str),
                 name,
@@ -76,9 +83,9 @@ impl Effects {
                 return Ok(Cow::Borrowed(&[]));
             };
             if self.names.len() == self.capacity
-                && let Some(size) = buckets::next(self.capacity)
+                && let Some(size) = table.next(self.capacity)
             {
-                buckets::rehash(&mut self.names, size, |s| hash(s));
+                table.rehash(&mut self.names, size, |s| hash(table, s));
                 self.capacity = size;
                 let slot = hash_to(size);
                 let wanted = slot(name);
@@ -117,7 +124,7 @@ mod tests {
     fn song_stems_and_microphone_columns_match_native_traversal() {
         let mut keys = Vec::new();
         let mut count = 0;
-        for len in 0..=BUCKETS {
+        for len in 0..=13 {
             keys.resize_with(len, String::new);
             for shift in 0..17 {
                 for (i, name) in keys.iter_mut().enumerate() {
@@ -145,7 +152,8 @@ mod tests {
         // Exercise both sides of successive native rehash points. Empty
         // tracks and duplicate names must not count towards growth.
         for len in [
-            14, 29, 30, 60, 128, 258, 542, 1110, 2358, 5088, 10273, 10274,
+            14, 23, 24, 29, 30, 48, 60, 98, 128, 258, 542, 1110, 2358, 5088, 10273, 10274, 12853,
+            12854,
         ] {
             let keys: Vec<_> = (0..len)
                 .map(|i| format!("音声-{}", if i % 23 == 0 { 0 } else { i }))
@@ -187,7 +195,7 @@ mod tests {
             expected = native.pin_mut().insert(&sample.name).unwrap();
             actual = order.insert(&sample.name).unwrap().into_owned();
         }
-        assert_eq!(order.native.is_null(), gnu());
+        assert_eq!(order.native.is_null(), host().is_some());
         let mix = |keys: &[String]| {
             let mut pcm = [0.; 256];
             for key in keys {
@@ -213,12 +221,14 @@ mod tests {
 
     #[test]
     fn native_bank_restores_the_live_groups_before_growing() {
-        if !gnu() {
-            return;
-        }
+        let full = match host() {
+            Some(Table::Gnu) => 127,
+            Some(Table::Libcxx) => 97,
+            None => return,
+        };
         let mut effects = Effects::default();
         let mut native = ffi::sample_order(&[]).unwrap();
-        for n in 0..=127 {
+        for n in 0..=full {
             let name = format!("sound-{n}");
             if n == 11 {
                 effects.erase("sound-4").unwrap();
@@ -227,7 +237,7 @@ mod tests {
             effects.insert(&name).unwrap();
             native.pin_mut().insert(&name).unwrap();
         }
-        assert_eq!(effects.names.len(), 127);
+        assert_eq!(effects.names.len(), full);
         let mut restored = ffi::sample_order(&effects.names).unwrap();
         assert_eq!(
             native.pin_mut().insert("next").unwrap(),
@@ -254,6 +264,6 @@ mod tests {
                 native.pin_mut().erase(&names[i - 1]).unwrap();
             }
         }
-        assert_eq!(effects.native.is_null(), gnu());
+        assert_eq!(effects.native.is_null(), host().is_some());
     }
 }

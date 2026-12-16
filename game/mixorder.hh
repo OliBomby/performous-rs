@@ -4,10 +4,17 @@
 #include "performous-core/src/library.rs.h"
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace playback {
+	// Use the linked standard library's string hash, including its ABI
+	// choices on Apple platforms. A view hashes the same bytes as a string.
+	inline std::uint64_t name_hash(rust::Str name) noexcept {
+		return std::hash<std::string_view>{}({name.data(), name.size()});
+	}
+
 	// Floating point summation must follow the platform STL's traversal.
 	// Keep only the names here. All sources and lifetimes belong to Rust.
 	inline rust::Vec<std::size_t> native_order(library::Music const& files) {
@@ -32,7 +39,7 @@ namespace playback {
 		SampleOrder() = default;
 		explicit SampleOrder(rust::Slice<rust::String const> current) {
 			if (current.empty()) return;
-			// A full GNU table can move here before its next rehash.
+			// A full table can move here before its next rehash.
 			// Rebuild the current groups without any intermediate growth.
 			names.rehash(current.size());
 			for (auto i = current.size(); i > 0; --i) names.emplace(std::string(current[i - 1]));

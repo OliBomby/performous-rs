@@ -4491,3 +4491,17 @@ Both shuffle tests passed against libstdc++ and libc++ on Linux. An
 independent libc++ 21 reference matched all 462 permutations across six
 seeds and sizes through 65,537 entries. This checks the library convention
 used on macOS, with native macOS testing still outstanding.
+
+### Audio mix and controller order on libc++
+
+Rust now reproduces the libc++ bucket growth and iteration order for
+song stems, effects, microphone columns and MIDI ports. Names use the
+host's string hash, including the platform ABI. Unrecognized libraries
+and tables above the verified sizes retain the original fallback.
+
+A generated comparison exposed a collision that moved two ports out
+of order. The regression case now keeps the current group open when a
+collision is moved to an earlier bucket. All 30,848 generated port lists
+then matched libc++ 21. Six targeted tests passed on each of libstdc++
+and libc++ on Linux, including bitwise comparison of mixed samples,
+effect growth and removal, port priority and duplicate stem selection.
