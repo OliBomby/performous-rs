@@ -163,6 +163,7 @@ mod backend {
     }
 
     // SAFETY: the worker exclusively owns the raster during I/O. The
+    // SVG reader consumes the terminated filename during open. The
     // JPEG decoder borrows its compressed bytes until it is dropped.
     // read_rgb checks the writable extent and retains no pixel pointer.
     // The desktop holds the target alive during submit. Its GL driver

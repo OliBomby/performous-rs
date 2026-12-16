@@ -1,4 +1,3 @@
-#include "assets.hh"
 #include "texturedecode.hh"
 #include "performous-core/src/textures.rs.h"
 
@@ -48,12 +47,13 @@ namespace textures {
 #if !GLIB_CHECK_VERSION(2, 36, 0)
 		g_type_init();
 #endif
-		auto filename = assets::path(path).string();
+		if (path.empty() || path[path.size() - 1] != 0) return {};
+		auto filename = reinterpret_cast<char const*>(path.data());
 		GError* error = nullptr;
-		auto doc = std::make_unique<Document>(rsvg_handle_new_from_file(filename.c_str(), &error));
+		auto doc = std::make_unique<Document>(rsvg_handle_new_from_file(filename, &error));
 		if (error || !doc->handle) {
 			if (error) g_error_free(error);
-			throw std::runtime_error("Unable to load " + filename);
+			return {};
 		}
 #if LIBRSVG_MAJOR_VERSION >= 2 && LIBRSVG_MINOR_VERSION >= 52
 		bounds.modern = true;

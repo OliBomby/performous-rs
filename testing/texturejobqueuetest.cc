@@ -105,7 +105,8 @@ std::unique_ptr<textures::Svg> textures::open_svg(Bytes path, SvgBounds& bounds)
 	};
 	bounds = {1., 1., true, true};
 	auto document = std::make_unique<Document>();
-	document->name = assets::path(path);
+	if (path.empty() || path[path.size() - 1] != 0) throw std::logic_error("Missing SVG terminator");
+	document->name = fs::path(std::string(path.begin(), path.end() - 1));
 	return document;
 }
 

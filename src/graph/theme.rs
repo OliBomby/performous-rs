@@ -229,7 +229,8 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
     for font in assets::installation()?.files(theme.enum_name(), b"fonts")? {
         let mut line = b"Loading font=".to_vec();
         line.extend(assets::locations().label(&font)?);
-        let added = ffi::add_font(&db, &assets::narrow(font)?)?;
+        let file = assets::graphics_file(font.bytes)?;
+        let added = ffi::add_font(&db, file.as_bytes_with_nul());
         line.extend_from_slice(if added { b" : OK)" } else { b" : Error)" });
         info(&line);
     }

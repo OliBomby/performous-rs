@@ -5711,3 +5711,9 @@ matrices and lyric colors through the same painter used during gameplay.
 The surface still selects texture unit zero before checking the entry
 error. The five driver cases passed and a live stereo toggle rebuilt
 the shaders twice and closed normally.
+
+Fontconfig and librsvg borrow NUL-terminated filenames prepared in Rust
+using native Unix bytes or Windows narrow conversion. Rust also reports
+failed SVG opens. Three path and cache tests and two image and queue
+checks passed. The Linux game loaded 39 SVGs, registered ten font files,
+matched the lyric capture and exited without texture errors.

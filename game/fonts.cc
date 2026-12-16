@@ -2,7 +2,6 @@
 
 #include <fontconfig/fontconfig.h>
 #include <pango/pangocairo.h>
-#include <string>
 
 namespace notegraph {
 	std::shared_ptr<FontConfig> font_config() {
@@ -10,9 +9,9 @@ namespace notegraph {
 		if (!db) return {};
 		return {db, &FcConfigDestroy};
 	}
-	bool add_font(std::shared_ptr<FontConfig> const& db, rust::Slice<std::uint8_t const> file) {
-		std::string name(file.begin(), file.end());
-		return FcConfigAppFontAddFile(db.get(), reinterpret_cast<FcChar8 const*>(name.c_str())) == FcTrue;
+	bool add_font(std::shared_ptr<FontConfig> const& db, rust::Slice<std::uint8_t const> file) noexcept {
+		return db && !file.empty() && file[file.size() - 1] == 0 &&
+		       FcConfigAppFontAddFile(db.get(), file.data()) == FcTrue;
 	}
 	bool build_fonts(std::shared_ptr<FontConfig> const& db) noexcept { return FcConfigBuildFonts(db.get()); }
 	void use_fonts(std::shared_ptr<FontConfig> const& db) noexcept { FcConfigSetCurrent(db.get()); }

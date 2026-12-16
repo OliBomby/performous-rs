@@ -14,7 +14,7 @@ namespace notegraph {
 	struct SpriteDraw;
 	using FontConfig = _FcConfig;
 	std::shared_ptr<FontConfig> font_config();
-	bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>);
+	bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>) noexcept;
 	bool build_fonts(std::shared_ptr<FontConfig> const&) noexcept;
 	void use_fonts(std::shared_ptr<FontConfig> const&) noexcept;
 	rust::String font_map();

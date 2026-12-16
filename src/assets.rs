@@ -64,6 +64,17 @@ pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
     path(bytes)
 }
 
+// Fontconfig and librsvg use desktop narrow filenames on Windows.
+// Preserve raw Unix path bytes.
+pub(crate) fn graphics_file(
+    bytes: impl AsRef<[u8]> + Into<Vec<u8>>,
+) -> io::Result<std::ffi::CString> {
+    #[cfg(windows)]
+    let bytes = narrow_bytes(bytes.as_ref())?;
+    std::ffi::CString::new(bytes)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
 pub(crate) fn narrow(name: Name) -> io::Result<Vec<u8>> {
     #[cfg(windows)]
     return narrow_bytes(&name.bytes);
@@ -274,4 +285,31 @@ pub fn read_file(file: &[u8]) -> io::Result<Vec<u8>> {
         ));
     }
     fs::read(file)
+}
+
+#[test]
+fn native_graphics_files_have_one_terminator_and_preserve_path_bytes() {
+    #[cfg(unix)]
+    assert_eq!(
+        graphics_file(b"font-\xff.ttf".as_slice())
+            .unwrap()
+            .as_bytes(),
+        b"font-\xff.ttf"
+    );
+    #[cfg(not(windows))]
+    {
+        let path = "art/長い名前.svg";
+        assert_eq!(
+            graphics_file(path.as_bytes()).unwrap().as_bytes(),
+            path.as_bytes()
+        );
+    }
+    let font = graphics_file(b"font name.ttf".to_vec()).unwrap();
+    assert_eq!(font.as_bytes_with_nul(), b"font name.ttf\0");
+    assert_eq!(
+        graphics_file(b"broken\0.svg".as_slice())
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::InvalidInput
+    );
 }

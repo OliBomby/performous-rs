@@ -135,7 +135,7 @@ mod backend {
         // Fontconfig retains a separate reference when it becomes current.
         type FontConfig;
         fn font_config() -> Result<SharedPtr<FontConfig>>;
-        fn add_font(db: &SharedPtr<FontConfig>, file: &[u8]) -> Result<bool>;
+        fn add_font(db: &SharedPtr<FontConfig>, file: &[u8]) -> bool;
         fn build_fonts(db: &SharedPtr<FontConfig>) -> bool;
         fn use_fonts(db: &SharedPtr<FontConfig>);
         fn font_map() -> Result<String>;

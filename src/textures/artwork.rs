@@ -82,8 +82,12 @@ fn measure_svg(
 
 fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String> {
     let mut bounds = ffi::SvgBounds::default();
-    let document = ffi::open_svg(path, &mut bounds).map_err(|e| e.to_string())?;
-    let document = document.as_ref().ok_or("Missing SVG renderer")?;
+    let file = assets::graphics_file(path).map_err(|e| e.to_string())?;
+    let document =
+        ffi::open_svg(file.as_bytes_with_nul(), &mut bounds).map_err(|e| e.to_string())?;
+    let document = document
+        .as_ref()
+        .ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
     let size = measure_svg(path, &mut bounds, factor, |w, h| document.view_box(w, h))?;
     frame.resize(size.width, size.height)?;
     frame.format = Format::Argb;
