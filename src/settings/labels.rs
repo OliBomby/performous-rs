@@ -12,6 +12,14 @@ use std::sync::{LazyLock, Mutex};
 static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
 impl Labels {
+    pub(crate) fn translate(&self, key: &[u8]) -> Result<Vec<u8>, cxx::Exception> {
+        #[cfg(feature = "native-tests")]
+        if self.scripted_labels() {
+            return self.scripted_translation(key);
+        }
+        Ok(super::messages::bytes(key))
+    }
+
     pub(crate) fn count_message(&self, key: &str, count: usize) -> Result<String, String> {
         let bytes = self.translate(key.as_bytes()).map_err(|e| e.to_string())?;
         let template = String::from_utf8(bytes).map_err(|e| e.to_string())?;

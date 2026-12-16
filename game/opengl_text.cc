@@ -1,6 +1,5 @@
 #include "opengl_text.hh"
 
-#include "i18n.hh"
 #include "unicode.hh"
 #include "graphic/text_renderer.hh"
 #include "performous-core/src/graph.rs.h"
@@ -66,4 +65,3 @@ void TextRenderer::upload_color(std::size_t offset, display::Matrix const& color
 void TextRenderer::lyric_colors(std::size_t offset, display::LyricColors const& colors) const noexcept {
 	glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(colors), &colors);
 }
-rust::String TextRenderer::translate(rust::Str key) const { return _(std::string(key)); }

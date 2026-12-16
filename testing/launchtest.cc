@@ -241,6 +241,7 @@ namespace {
 				return {};
 			}
 			devices::Discovery const& audio_apis() const override { return *this; }
+			bool scripted_labels() const noexcept override { return true; }
 			rust::Vec<std::uint8_t> translate(Bytes key) const override {
 				std::string text(key.begin(), key.end());
 				if (text == "Screenshot taken!") text = "Translated screenshot";

@@ -6,6 +6,8 @@ mod item;
 mod labels;
 mod language;
 mod locale;
+mod messages;
+pub(crate) use messages::translate;
 use language::current_language;
 #[cfg(feature = "native-tests")]
 use language::open_catalog;

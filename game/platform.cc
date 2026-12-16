@@ -13,7 +13,7 @@
 #include <iostream>
 #include <string>
 
-#if (BOOST_OS_WINDOWS)
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -26,7 +26,7 @@
 #include <processenv.h>
 #include <wincon.h>
 
-#elif (BOOST_OS_MACOS)
+#elif defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
 
 namespace {
@@ -72,7 +72,7 @@ void cli::seed_random() noexcept { std::srand(static_cast<unsigned>(std::time(nu
 
 static_assert(KMOD_CTRL == 0xc0 && KMOD_GUI == 0xc00);
 
-#if BOOST_OS_MACOS
+#if defined(__APPLE__)
 rust::String cli::bundle_resources() noexcept { return resources(); }
 rust::String cli::preferred_language() noexcept { return preferredLanguage(); }
 
@@ -80,7 +80,7 @@ void cli::set_bundle_value(rust::Slice<std::uint8_t const> key, rust::String val
 	if (key.empty() || key[key.size() - 1] != 0) return;
 	setenv(reinterpret_cast<char const*>(key.data()), value.c_str(), 1);
 }
-#elif BOOST_OS_WINDOWS
+#elif defined(_WIN32)
 std::unique_ptr<cli::Console> cli::open_console() noexcept { return std::make_unique<Console>(); }
 
 cli::Console::Console() {

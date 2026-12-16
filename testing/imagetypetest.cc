@@ -10,12 +10,12 @@
 
 #include "platform.hh"
 
-#if (BOOST_OS_WINDOWS)
+#if defined(_WIN32)
 #include <io.h>
 #include <windows.h>
 #else
 #include <unistd.h>
-#endif //#if BOOST_OS_WINDOWS
+#endif //#if defined(_WIN32)
 
 #include "common.hh"
 #include "performous-core/src/image.rs.h"
@@ -37,7 +37,7 @@ const std::vector<uint8_t> EMPTY_FILE{ };
 
 std::string getSecureTmpFile()
 {
-#if (BOOST_OS_WINDOWS)
+#if defined(_WIN32)
     char tempPath[MAX_PATH];
     char tempFile[MAX_PATH];
     DWORD pathLen = GetTempPathA(MAX_PATH, tempPath);
@@ -65,7 +65,7 @@ std::string getSecureTmpFile()
             return name;
         }
     }
-#endif // #ifdef BOOST_OS_WINDOWS
+#endif // _WIN32
 
     return std::string();  // fail
 }

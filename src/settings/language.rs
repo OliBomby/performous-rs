@@ -1,6 +1,7 @@
 //! Stable settings IDs follow the original locale-key order. Auto has its
 //! own sentinel in config.xml, independent of the selected system locale.
 use super::ffi::{Item, Language, LanguageSetting, LocaleHost};
+use super::messages;
 use crate::logging::{
     ffi::{Level, System},
     record,
@@ -143,14 +144,12 @@ pub(crate) fn open_desktop_catalog(
     }
 
     // An explicitly empty root adds both the empty path and /lang.
-    #[cfg(not(windows))]
     let root = std::env::var_os("PERFORMOUS_ROOT").map(std::ffi::OsString::into_encoded_bytes);
-    #[cfg(not(windows))]
+    let root = root
+        .as_deref()
+        .map(crate::assets::narrow_bytes)
+        .transpose()?;
     let root = root.as_deref();
-    #[cfg(windows)]
-    let root = super::ffi::catalog_root()?;
-    #[cfg(windows)]
-    let root = root.as_ref().map(cxx::CxxString::as_bytes);
     let mut catalog = super::ffi::catalog()?;
     open_catalog(
         catalog.pin_mut(),
@@ -162,32 +161,48 @@ pub(crate) fn open_desktop_catalog(
 }
 
 pub(super) fn open_catalog(
-    mut host: Pin<&mut LocaleHost>,
+    host: Pin<&mut LocaleHost>,
     setting: &mut Item,
     has_root: bool,
     root: &[u8],
     locale: &[u8],
 ) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "native-tests")]
+    let mut host = host;
+    let mut paths = Vec::new();
     catalog_paths(has_root.then_some(root), locale, |path| {
         record(
             System::I18N,
             Level::Debug,
             &[b"Add locale path=".as_slice(), path].concat(),
         );
-        host.as_mut().add_path(path)
+        #[cfg(feature = "native-tests")]
+        host.as_mut().add_path(path)?;
+        // The original lookup concatenates "/<locale>" even for an
+        // explicitly empty root.
+        paths.push(crate::assets::from_narrow(if path.is_empty() {
+            b"/"
+        } else {
+            path
+        })?);
+        Ok::<_, Box<dyn std::error::Error>>(())
     })?;
+    messages::open(paths);
+    #[cfg(feature = "native-tests")]
     host.as_mut().start_catalog()?;
     let choices = languages();
     for locale in &choices {
         if locale.key != "None" {
+            #[cfg(feature = "native-tests")]
             host.as_mut().preload(&locale.key)?;
+            messages::preload(&locale.key)?;
         }
     }
     setting.count()?;
     setting.install_languages(&choices)?;
     let pref = setting.enum_name();
     let key = if pref == "Auto" {
-        host.system_locale()?
+        system_locale(&host)?
     } else {
         language_key(pref, "")
     };
@@ -200,20 +215,54 @@ pub(super) fn open_catalog(
     Ok(())
 }
 
+fn system_locale(_host: &LocaleHost) -> Result<String, cxx::Exception> {
+    #[cfg(feature = "native-tests")]
+    {
+        let scripted = _host.system_locale()?;
+        if !scripted.is_empty() {
+            return Ok(scripted);
+        }
+    }
+    for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
+        if let Ok(value) = std::env::var(key)
+            && !value.is_empty()
+        {
+            return Ok(value);
+        }
+    }
+    #[cfg(windows)]
+    return super::ffi::user_locale();
+    #[cfg(not(windows))]
+    Ok("C".into())
+}
+
+fn install_messages(
+    _host: Pin<&mut LocaleHost>,
+    key: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "native-tests")]
+    _host.install_messages(key)?;
+    messages::select(key)?;
+    Ok(())
+}
+
 // Prepare both ICU orders before changing the message catalog. On a
 // failure, keep the locale and any orders already prepared for this key.
-fn configure_language(mut host: Pin<&mut LocaleHost>, key: &str) -> Result<(), cxx::Exception> {
+fn configure_language(
+    mut host: Pin<&mut LocaleHost>,
+    key: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     host.as_mut().select_locale(key)?;
     host.as_mut().standard_order()?;
     host.as_mut().search_order()?;
-    host.install_messages(key)
+    install_messages(host, key)
 }
 
 pub(crate) fn set_language(
     mut host: Pin<&mut LocaleHost>,
     value: &str,
     from_settings: bool,
-) -> Result<(), cxx::Exception> {
+) -> Result<(), Box<dyn std::error::Error>> {
     record(
         System::I18N,
         Level::Notice,
@@ -221,7 +270,7 @@ pub(crate) fn set_language(
     );
     let automatic = if from_settings { "Auto" } else { "None" };
     let system = if value == automatic {
-        host.system_locale()?
+        system_locale(&host)?
     } else {
         String::new()
     };
@@ -238,13 +287,14 @@ pub(crate) fn set_language(
         ),
         Err(error) => {
             record(System::I18N, Level::Warning, format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}").as_bytes());
-            host.as_mut().install_messages("en_US.UTF-8")?;
+            install_messages(host.as_mut(), "en_US.UTF-8")?;
         }
     }
     MESSAGE_REVISION.fetch_add(1, Ordering::Relaxed);
     // A fallback only changes the catalog. Keep the requested collation
     // and case mapping for the browser and the chart loader.
-    host.publish_collators()
+    host.publish_collators()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -253,6 +303,8 @@ mod tests {
     #[test]
     fn catalog_paths_preserve_native_bytes_empty_roots_and_lookup_order() {
         let list = |root: Option<&[u8]>, locale: &[u8]| {
+            #[cfg(feature = "native-tests")]
+            let mut host = host;
             let mut paths = Vec::new();
             catalog_paths(root, locale, |path| {
                 paths.push(path.to_vec());

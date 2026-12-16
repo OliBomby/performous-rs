@@ -196,7 +196,7 @@ impl Chart {
             )?,
             Format::Sm => self.read_sm(text, root, &mut report.status.line)?,
             Format::Xml if full => self.read_xml_notes(text, &mut report.changes)?,
-            Format::Xml => self.read_xml_header(text, &host.together().map_err(message)?)?,
+            Format::Xml => self.read_xml_header(text, &crate::settings::translate("Together"))?,
             Format::Ini if full => self.midi_pass(host, report)?,
             Format::Ini => self.read_ini(text, root, &mut report.status.line)?,
             _ => return Err("Does not look like a song file (wrong header)".into()),

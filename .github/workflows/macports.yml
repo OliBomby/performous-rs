@@ -12,10 +12,6 @@ on:
         description: 'The output of the "create_release" job from the build_and_release.yml workflow'
         required: true
         type: string
-      boost_version:
-        required: false
-        type: string
-        default: "1.87"
       intel_target:
         description: 'Minimum supported macOS deployment target (compiled on min_runner_arm/min_runner_intel, which may be newer than this).'
         required: false
@@ -59,7 +55,6 @@ jobs:
     runs-on: '${{ matrix.os }}'
     env:
       MACOS_DEPS: >-
-        boost boost.version=${{ inputs.boost_version }}
         cairo
         cmake
         dylibbundler
@@ -103,7 +98,7 @@ jobs:
           #  echo universal_archs arm64 x86_64 | tee -a /opt/local/etc/macports/macports.conf
           #fi
           echo build_arch $(uname -m) | tee -a /opt/local/etc/macports/macports.conf
-          echo boost.version ${{ inputs.boost_version }} | tee -a /opt/local/etc/macports/macports.conf
+
 
           sudo portindex \
           /opt/local/var/macports/sources/rsync.macports.org/macports/release/tarballs/ports/
@@ -129,7 +124,7 @@ jobs:
           echo CPU Type: $(uname -m) | tee -a "${{ github.workspace }}/cache-key.txt"
           echo Deployment target: ${{ matrix.target }} | tee -a "${{ github.workspace }}/cache-key.txt"
 
-          port info --fullname ${MACOS_DEPS} boost.version=${{ inputs.boost_version }} | \
+          port info --fullname ${MACOS_DEPS} | \
           grep -v -e'^--$' | cut -w -f2-3 | \
           sed -E 's/@([[:digit:]]+)\.([[:digit:]]+)\.([[:digit:]]+){1}((\+|-)[a-zA-Z0-9_]+)*/@\1.\2/g' | \
           tee -a "${{ github.workspace }}/cache-key.txt"
@@ -184,7 +179,7 @@ jobs:
           if [[ "${{ steps.restore_cache.outputs.cache-hit }}" == "true" ]]; then
             echo "Installed but inactive ports: "
             sudo port -v installed inactive
-            sudo port activate -f installed boost.version=${{ inputs.boost_version }}
+            sudo port activate -f installed
           else
             sudo portindex /opt/custom_portfiles
           fi
@@ -258,11 +253,10 @@ jobs:
             vim \
             websocketpp \
             xmlto \
-            yasm \
-            boost.version=${{ inputs.boost_version }}
+            yasm
 
           set -x
-          sudo port -s install ${MACOS_DEPS} boost.version=${{ inputs.boost_version }}
+          sudo port -s install ${MACOS_DEPS}
 
           echo "Installed ports: "
           port installed
@@ -274,12 +268,12 @@ jobs:
           sudo port -N rev-upgrade
 
           # Try to prevent inactive dependencies
-          sudo port -N activate active boost.version=${{ inputs.boost_version }}
+          sudo port -N activate active
           sudo port setrequested gnutar
           sudo port -N uninstall leaves || true
           sudo port -N uninstall inactive || true
           sudo port deactivate -f installed
-          sudo port activate -f gnutar zstd boost.version=${{ inputs.boost_version }}
+          sudo port activate -f gnutar zstd
           # Remove broken symlinks
           # sudo find -L /opt/local -type d -path /opt/local/var/macports/software -prune -o -type l -exec ls -l {} \; -exec rm -fv {} \;
           # Delete these folders, as we don't want the cache restore overwriting them.
@@ -325,7 +319,7 @@ jobs:
 
       - name: Verify installed dependencies
         run: |
-          sudo port activate -f installed boost.version=${{ inputs.boost_version }}
+          sudo port activate -f installed
           sudo port -v contents ${MACOS_DEPS}
 
       - name: Build package

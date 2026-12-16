@@ -76,7 +76,6 @@ mod native {
         type ChartText;
         fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
         fn locale(self: &ChartText) -> &Text;
-        fn together(self: &ChartText) -> Result<String>;
         fn language(self: &ChartText) -> Result<String>;
 
         #[namespace = ""]

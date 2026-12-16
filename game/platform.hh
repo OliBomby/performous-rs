@@ -6,7 +6,6 @@
 #include <iostream>
 #include <memory>
 
-#include <boost/predef/os.h>
 #include <SDL_events.h>
 
 #if defined(_MSC_VER)
@@ -20,7 +19,7 @@
 #endif
 #endif
 
-#if (BOOST_OS_WINDOWS)
+#if defined(_WIN32)
 #include <handleapi.h>
 
 #include <cstdio>
@@ -29,7 +28,7 @@
 #endif
 
 struct Platform {
-#if (BOOST_OS_WINDOWS)
+#if defined(_WIN32)
 	static int stderr_fd;
 	static void initWindowsConsole();
 #else

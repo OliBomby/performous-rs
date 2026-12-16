@@ -146,7 +146,6 @@ mod backend {
         fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);
         fn upload_matrices(self: &Painter, matrices: &Matrices);
         fn upload_color(self: &Painter, offset: usize, color: &Matrix);
-        fn translate(self: &Painter, key: &str) -> Result<String>;
         fn text_layout(self: &Painter, font: &Font, family: &[u8])
         -> Result<UniquePtr<TextLayout>>;
         // Pango copies the family, text and stops. Cairo releases its surface

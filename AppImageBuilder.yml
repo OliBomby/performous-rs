@@ -26,7 +26,6 @@ AppDir:
       - libavcodec60
       - libavformat60
       - libavutil58
-      - libboost-locale1.83.0
       - libc6
       - libcairo2
       - libepoxy0

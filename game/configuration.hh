@@ -25,7 +25,3 @@ struct Config {
 };
 inline Config config;
 #endif
-
-inline std::string nativeText(rust::Slice<std::uint8_t const> bytes) {
-	return {bytes.begin(), bytes.end()};
-}

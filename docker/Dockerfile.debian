@@ -29,8 +29,7 @@ RUN <<EOR
 		gcc g++ gettext help2man libopenblas-dev libfftw3-dev libicu-dev libepoxy-dev \
 		libsdl2-dev libfreetype6-dev libpango1.0-dev librsvg2-dev \
 		libavcodec-dev libavformat-dev libswscale-dev libjpeg-dev \
-		portaudio19-dev libboost-filesystem-dev \
-		libboost-locale-dev libboost-system-dev \
+		portaudio19-dev \
 		libssl-dev \
 		libportmidi-dev libopencv-dev libaubio-dev \
 		ca-certificates file libgmock-dev libgtest-dev libwebp-dev

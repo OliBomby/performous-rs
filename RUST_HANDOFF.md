@@ -23,6 +23,18 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
+Prioritize removing C++ dependencies and preserving correctness. Defer
+discretionary performance work until the migration is complete. Focus
+checks on changed behavior and build Windows packages less frequently.
+
+Since the cache changes below, Rust owns stereo attachment storage
+(20a765202), recording decisions (095527f7a), overlapping track commands
+(6a050f8cc), more controller filters (12ffa5224), concurrent save names
+(fc5bf3e17), and video cancellation through shutdown (1775bbb3d,
+18eada161). The desktop and tests use Rust for translated counts and
+dates (0cbb5fb60, 5ee0e3689) and GNU message catalogs. The build no
+longer needs fmt or Boost. ICU still provides collation and case mapping,
+and CompactEncDet still identifies chart encodings.
 
 Since the Windows package, Rust clips offscreen dance and instrument
 beats (db0fe8414, 01ead2948), preserves companion media selection and

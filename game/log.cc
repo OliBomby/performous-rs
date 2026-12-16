@@ -12,7 +12,7 @@
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <unistd.h>
-#elif (BOOST_OS_WINDOWS)
+#elif defined(_WIN32)
 #include <windows.h>
 #include <fcntl.h>
 #include <io.h>
@@ -26,7 +26,7 @@
 
 namespace {
 	bool connectStderr(std::uintptr_t endpoint) {
-#if BOOST_OS_WINDOWS
+#if defined(_WIN32)
 		// Rust lends its writer. The CRT takes ownership of a different
 		// handle and closes it after duplicating it into the stderr slot.
 		auto process = GetCurrentProcess();
@@ -55,7 +55,7 @@ namespace {
 		std::streamsize xsputn(char const* data, std::streamsize size) override {
 			std::streamsize done = 0;
 			while (done < size) {
-#if BOOST_OS_WINDOWS
+#if defined(_WIN32)
 				DWORD count = 0;
 				auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(saved));
 				if (!WriteFile(handle, data + done, static_cast<DWORD>(size - done), &count, nullptr) || !count) break;

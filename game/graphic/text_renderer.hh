@@ -13,7 +13,6 @@ struct TextRenderer final: notegraph::Painter {
 	void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept override;
 	void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept override;
 	void draw_sprite(std::size_t, notegraph::SpriteDraw const&) const noexcept override;
-	rust::String translate(rust::Str) const override;
 	void upload_color(std::size_t, display::Matrix const&) const noexcept override;
 	void upload_matrices(display::Matrices const&) const noexcept override;
 	void lyric_colors(std::size_t, display::LyricColors const&) const noexcept override;

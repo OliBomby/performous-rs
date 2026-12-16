@@ -15,8 +15,6 @@ d54655a52d293f00fe118fc4cc29d43ee986d181dfd54bdb626ffe1f1c1ad9a8 https://deb.deb
 65a8c1261144617234f9b490d354e0a04f21649fe10c451a02fb0dc4d5db7b4d https://deb.debian.org/debian/pool/main/m/mingw-w64/mingw-w64-common_14.0.0-1_all.deb
 2802e3b2cc08c4732c1aae490457df5e8f2468ccb66d7974c8b4a76ea59ae449 https://deb.debian.org/debian/pool/main/m/mingw-w64/mingw-w64-x86-64-dev_14.0.0-1_all.deb
 58707d672f7ee2dfe259b4cc1e1fc4d1d00f7fbda659e01e76fb404ccc65b4c9 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-aom-3.15.3-1-any.pkg.tar.zst
-b8f63d98cfccddfdc6bce426440b545ce084ea46a61afb3eab5b1f0ec5b39762 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-boost-1.92.0-4-any.pkg.tar.zst
-4a7a4a23c741af281b8527d0a2a68bd2fe14b9a8d7c74c07adeb36d7b0813655 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-boost-libs-1.92.0-4-any.pkg.tar.zst
 3163fae24021624b49d3372a6a7fe05c0f3e01b301e65fcbcb3a95557019fb2d https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-brotli-1.2.1-1-any.pkg.tar.zst
 123768f30ae14ba654a6feb70f8526146a331bc85f831a91a549ffb3f6cbffc7 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-bzip2-1.0.8-4-any.pkg.tar.zst
 937a911b5efd6388b4ed8e6e268bbc4985db2f897648fb60de57ae4bc7fac7d6 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-cairo-1.18.6-2-any.pkg.tar.zst

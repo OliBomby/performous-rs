@@ -67,7 +67,6 @@ namespace notegraph {
 		virtual void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept = 0;
 		virtual void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept = 0;
 		virtual void draw_sprite(std::size_t, notegraph::SpriteDraw const&) const noexcept = 0;
-		virtual rust::String translate(rust::Str) const = 0;
 		virtual void upload_color(std::size_t, display::Matrix const&) const noexcept = 0;
 		virtual void upload_matrices(display::Matrices const&) const noexcept = 0;
 		virtual void lyric_colors(std::size_t, display::LyricColors const&) const noexcept = 0;

@@ -98,7 +98,7 @@ const LATIN9: Page = {
     page
 };
 
-pub(super) fn lookup(name: &str) -> Option<&'static Page> {
+pub(crate) fn lookup(name: &str) -> Option<&'static Page> {
     let name = name.as_bytes();
     if let Some((prefix, number)) = name.split_last_chunk::<4>()
         && (prefix.eq_ignore_ascii_case(b"windows-") || prefix.eq_ignore_ascii_case(b"cp"))

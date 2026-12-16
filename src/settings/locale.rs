@@ -1,9 +1,9 @@
-//! Only translation, ICU locale setup and device discovery require the host.
+//! Only ICU locale setup and device discovery require the host.
 //! Live settings, menu entries and the saved document remain Rust values.
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "settings")]
 pub(super) mod ffi {
-    // SAFETY: The adapter copies translations without retaining the key.
+    // SAFETY: Test labels copy translations without retaining the key.
     // The device catalog outlives the labels that expose it.
     unsafe extern "C++" {
         include!("settingshost.hh");
@@ -12,10 +12,14 @@ pub(super) mod ffi {
         #[namespace = ""]
         #[cxx_name = "configLabels"]
         fn config_labels() -> Result<&'static Labels>;
-        fn translate(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
+        #[cfg(feature = "native-tests")]
+        fn scripted_labels(self: &Labels) -> bool;
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "translate"]
+        fn scripted_translation(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
         fn audio_apis(self: &Labels) -> Result<&Discovery>;
     }
-    // SAFETY: the desktop owns the locale generator and ICU handles.
+    // SAFETY: the desktop owns the ICU handles.
     // These calls copy strings and never keep references to settings.
     unsafe extern "C++" {
         type LocaleHost;
@@ -23,14 +27,19 @@ pub(super) mod ffi {
         fn catalog() -> Result<UniquePtr<LocaleHost>>;
         #[cfg(windows)]
         #[namespace = "i18n"]
-        fn catalog_root() -> Result<UniquePtr<CxxString>>;
+        fn user_locale() -> Result<String>;
+        #[cfg(feature = "native-tests")]
         fn add_path(self: Pin<&mut LocaleHost>, path: &[u8]) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn start_catalog(self: Pin<&mut LocaleHost>) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn preload(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn system_locale(self: &LocaleHost) -> Result<String>;
         fn select_locale(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
         fn standard_order(self: Pin<&mut LocaleHost>) -> Result<()>;
         fn search_order(self: Pin<&mut LocaleHost>) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn install_messages(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
         fn publish_collators(self: Pin<&mut LocaleHost>) -> Result<()>;
     }

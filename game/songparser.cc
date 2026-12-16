@@ -52,7 +52,6 @@ namespace {
 		settings::Registry const& settings() const noexcept override { return config.get(); }
 #endif
 
-		rust::String together() const override { return _("Together"); }
 		rust::String language() const override { return i18n::locale()->getLanguage(); }
 	};
 }

@@ -306,7 +306,6 @@ namespace {
 		mutable unsigned settingsReads = 0;
 		encoding::Codecs const& codecs() const noexcept override { return chartLocale().codecs(); }
 		catalog::Grouping grouping() const override { return chartLocale().grouping(); }
-		rust::String together() const override { return chartLocale().together(); }
 		rust::String language() const override { return chartLocale().language(); }
 	};
 

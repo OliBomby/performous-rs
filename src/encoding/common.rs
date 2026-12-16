@@ -1,6 +1,7 @@
 //! Decoders for the common chart and theme encodings. An unrecognized
 //! name or ill-formed sequence uses the platform converter.
 mod pages;
+pub(crate) use pages::lookup as page;
 use std::borrow::Cow;
 
 pub(super) fn decode<'a>(bytes: &'a [u8], name: &str) -> Option<Cow<'a, str>> {

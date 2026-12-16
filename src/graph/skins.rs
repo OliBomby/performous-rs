@@ -39,6 +39,10 @@ pub(crate) fn load_label(painter: &Painter, file: &str, factor: f32) -> AssetRes
 }
 
 impl Painter {
+    pub(crate) fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
+        Ok(crate::settings::translate(key))
+    }
+
     pub(crate) fn settings(&self) -> &'static crate::settings::Registry {
         crate::settings::desktop_settings()
     }

@@ -6776,3 +6776,22 @@ native checks passed, followed by five checks without fmt using fixed
 reference strings and CRT fields. The Linux game and tests linked
 without fmt. The clock adapter compiled for MinGW, Apple Silicon and
 Intel macOS. No new Windows archive was produced.
+
+### Remove Boost.Locale and Boost.Predef
+
+Rust loads each GNU MO table from the first matching locale and path,
+caches the configured choices, and switches the active messages before
+publishing the ICU collators. Settings, chart parsing and screen text
+share this lookup. The scripted launch fixture still injects failures at
+each step. Windows supplies its default language and country when the
+locale environment variables are empty. The platform guards use compiler
+macros. The desktop, tests, installers and CI no longer request Boost.
+
+A local Boost.Locale reference and Rust matched for 14,472 lookups across
+the 16 shipped translations, fallback languages, regional overrides,
+modifiers and legacy French encodings. Nine focused Rust tests and 11
+launch checks passed. Both Linux desktops showed the same French menu
+text and layout under Xvfb. The animation phases differed. MinGW compiled
+the affected host sources. Catalog input assumes the UTF-8 encoding of
+the shipped files. Auto supports UTF-8 and the game's single-byte pages,
+with ASCII for an unspecified codeset.

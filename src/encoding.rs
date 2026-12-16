@@ -7,6 +7,7 @@ use crate::logging::{
 };
 mod catalog;
 mod common;
+pub(crate) use common::page;
 mod sort;
 use cxx::UniquePtr;
 use ffi::{Codecs, Mapping};

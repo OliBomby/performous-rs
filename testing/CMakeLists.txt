@@ -54,8 +54,6 @@ if(GTest_FOUND)
 	target_link_libraries(performous_test PRIVATE performous_core)
 	target_compile_definitions(performous_test PRIVATE PERFORMOUS_TEST_HOST REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
 
-	find_package(Boost 1.70 CONFIG REQUIRED COMPONENTS locale)
-	target_link_libraries(performous_test PRIVATE Boost::boost Boost::locale)
 
 	find_package(ICU 65 REQUIRED uc data i18n)
 	target_link_libraries(performous_test PRIVATE ICU::uc ICU::data ICU::i18n)

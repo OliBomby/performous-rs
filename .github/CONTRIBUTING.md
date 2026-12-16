@@ -19,7 +19,7 @@ Gettext (localization), Help2Man (UNIX manual pages), OpenCV (webcam support) an
 ```bash
 sudo apt-get install git-core cmake build-essential gettext help2man \
    libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev \
-   libboost-all-dev libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
+   libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
    libpng-dev libjpeg-dev portaudio19-dev \
    libopencv-dev libportmidi-dev \
    libwebp-dev
@@ -35,13 +35,11 @@ sudo apt-get build-dep performous
 
 which installs all the build dependencies for the version in the repositories. It might not be completely accurate for the current git version, but should get you pretty far.
 
-Note: when building the webserver-branch you need CPP-netlib version `0.11.2` which can be downloaded from here: https://github.com/cpp-netlib/cpp-netlib/archive/cpp-netlib-0.11.2-final.zip and unpack the folder named "boost" into /usr/include.
-if done correctly you should have the file: /usr/include/boost/network/protocol/http/server.hpp among some others.
 
 ### Gentoo
 
 ```bash
-sudo emerge boost git cmake help2man glew libsdl2 ffmpeg portaudio \
+sudo emerge git cmake help2man glew libsdl2 ffmpeg portaudio \
    opencv portmidi
 ```
 
@@ -57,7 +55,7 @@ sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfre
 #### Fedora 42 and earlier
 ```bash
 sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++20-devel \
-   glibmm24-devel boost-devel SDL2-devel libepoxy-devel ffmpeg-devel \
+   glibmm24-devel SDL2-devel libepoxy-devel ffmpeg-devel \
    portaudio-devel help2man redhat-lsb opencv-devel portmidi-devel libjpeg-turbo-devel \
    pango-devel jsoncpp-devel libwebp-devel
 ```
@@ -65,7 +63,7 @@ sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++2
 #### Fedora 43 and later
 ```bash
 sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++20-devel \
-glibmm24-devel boost-devel SDL2-devel libepoxy-devel ffmpeg-devel \
+glibmm24-devel SDL2-devel libepoxy-devel ffmpeg-devel \
 portaudio-devel help2man lsb-release opencv-devel portmidi-devel libjpeg-turbo-devel \
 pango-devel jsoncpp-devel openblas-devel fftw-devel \
 libwebp-devel
@@ -96,7 +94,7 @@ echo macosx_deployment_target 15.0 | sudo tee -a /opt/local/etc/macports/macport
 #### 2. Dependencies
 
 ```bash
-sudo port install boost cairo cmake dylibbundler ffmpeg8 \
+sudo port install cairo cmake dylibbundler ffmpeg8 \
    fftw-3-single fontconfig freetype help2man icu libepoxy \
    librsvg libsdl2 opencv4 openssl pango \
    portaudio portmidi
@@ -183,7 +181,7 @@ You'll most likely need to visit the audio configuration first in the in-game co
 MacPorts remains the recommended, CI-verified package manager. Homebrew is community-supported on a best-effort basis for dev builds only.
 
 ```bash
-brew install boost cairo cmake dylibbundler ffmpeg fftw fontconfig freetype \
+brew install cairo cmake dylibbundler ffmpeg fftw fontconfig freetype \
    googletest help2man icu4c libepoxy librsvg \
    opencv pango portaudio portmidi sdl2
 ```
@@ -221,7 +219,7 @@ Set up the settings.mk file (adjust JOBS to your number of CPU cores):
 ```bash
 JOBS := 4
 MXE_TARGETS :=  i686-w64-mingw32.shared
-LOCAL_PKG_LIST := gettext sdl2 boost portaudio ffmpeg portmidi pango \
+LOCAL_PKG_LIST := gettext sdl2 portaudio ffmpeg portmidi pango \
    gdk-pixbuf librsvg libsigc++ libepoxy
 .DEFAULT local-pkg-list:
 local-pkg-list: $(LOCAL_PKG_LIST)
@@ -236,7 +234,6 @@ MXE_PREFIX=/where/mxe/is/installed
 MXE_TARGET=i686-w64-mingw32.shared
 cmake .. -DPKG_CONFIG_EXECUTABLE=$MXE_PREFIX/usr/bin/$MXE_TARGET-pkg-config \
  -DCMAKE_TOOLCHAIN_FILE=$MXE_PREFIX/usr/$MXE_TARGET/share/cmake/mxe-conf.cmake \
- -DBoost_THREAD_LIBRARY_RELEASE=$MXE_PREFIX/usr/$MXE_TARGET/bin/libboost_thread_win32-mt.dll \
  -DENABLE_WEBCAM=OFF
 ```
 
@@ -274,7 +271,7 @@ sudo make install  # Install
 performous         # Start the game
 ```
 
-If you get errors (especially if they are from the cmake command), you are probably missing some libraries required by the game. Install the needed libraries (development versions, e.g. libboost-dev) and retry the failing step until all dependencies are sorted out.
+If you get errors (especially if they are from the cmake command), you are probably missing some libraries required by the game. Install the needed libraries (development versions, e.g. libicu-dev) and retry the failing step until all dependencies are sorted out.
 
 Optionally, if you want to change installation path or do other compile-time configuration, you can use ccmake command line tool in build directory, after running cmake:
 

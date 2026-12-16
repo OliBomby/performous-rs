@@ -1,16 +1,22 @@
 #include "i18n.hh"
 
-#include "config.hh"
 #include "configuration.hh"
 #include "unicode.hh"
 
-#include <boost/locale/generator.hpp>
-#include <boost/locale/util.hpp>
 #include <stdexcept>
+
+#ifdef _WIN32
+#include <windows.h>
+rust::String i18n::user_locale() {
+	char language[16]{}, country[16]{};
+	if (!GetLocaleInfoA(LOCALE_USER_DEFAULT, LOCALE_SISO639LANGNAME, language, sizeof language) ||
+		!GetLocaleInfoA(LOCALE_USER_DEFAULT, LOCALE_SISO3166CTRYNAME, country, sizeof country)) return "C";
+	return std::string(language) + "_" + country + ".UTF-8";
+}
+#endif
 
 namespace {
 	std::shared_ptr<icu::Locale const> active = std::make_shared<icu::Locale>(icu::Locale::getEnglish());
-	boost::locale::generator generator;
 
 	void check(icu::ErrorCode& error, std::string const& operation) {
 		if (error.isFailure())
@@ -31,14 +37,6 @@ namespace {
 		icu::Locale requested;
 		icu::Locale search;
 		icu::Locale sort;
-
-		void add_path(rust::Slice<std::uint8_t const> path) override { generator.add_messages_path(nativeText(path)); }
-		void start_catalog() override {
-			generator.add_messages_domain(PACKAGE);
-			generator.locale_cache_enabled(true);
-		}
-		void preload(rust::Str key) override { generator(std::string(key)); }
-		rust::String system_locale() const override { return boost::locale::util::get_system_locale(true); }
 
 		void select_locale(rust::Str key) override {
 			requested = icu::Locale::createCanonical(std::string(key).c_str());
@@ -64,7 +62,6 @@ namespace {
 #endif
 			check(error, "search");
 		}
-		void install_messages(rust::Str key) override { std::locale::global(generator(std::string(key))); }
 		void publish_collators() override {
 			auto primary = collator(search);
 			auto secondary = collator(sort);
