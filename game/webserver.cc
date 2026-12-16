@@ -1,6 +1,7 @@
 #include "webserver.hh"
 
 #ifdef USE_WEBSERVER
+#include "configuration.hh"
 #include "game.hh"
 #include "log.hh"
 #include "songs.hh"
