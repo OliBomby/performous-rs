@@ -50,7 +50,7 @@ pub(crate) trait Host {
 
 impl Host for PanelHost {
     fn settings(&self) -> &Registry {
-        self.painter().settings()
+        crate::settings::desktop_settings()
     }
     fn chart(&self) -> StageResult<&Chart> {
         Ok(self.chart()?)
@@ -72,7 +72,6 @@ impl Host for PanelHost {
         Ok(TimerInputs {
             chart: self.chart()?,
             output: self.output(),
-            settings: self.settings(),
             microphones: self.audio().inputs().count(),
         })
     }

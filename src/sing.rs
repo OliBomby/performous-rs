@@ -58,7 +58,7 @@ pub mod ffi {
         playback::{Inputs, Output},
         playlist::{NowPlaying, Queue},
         scores::{Board, Store},
-        settings::{Registry, ffi::Item},
+        settings::Registry,
     };
     use std::pin::Pin;
 
@@ -80,7 +80,6 @@ pub mod ffi {
     pub struct TimerInputs<'a> {
         pub chart: &'a Chart,
         pub output: &'a Output,
-        pub settings: &'a Registry,
         pub microphones: usize,
     }
 
@@ -327,6 +326,7 @@ use ffi::*;
 
 #[derive(Default)]
 pub struct Stage {
+    frame_settings: std::cell::OnceCell<frame::FrameSettings>,
     loading: Option<Loading>,
     menu: menu::StageMenu,
     timers: Timers,
@@ -365,6 +365,7 @@ impl Stage {
     }
 
     pub fn reset(&mut self) {
+        self.frame_settings.take();
         self.clear_views();
         self.visuals.release_theme();
         self.loading = None;

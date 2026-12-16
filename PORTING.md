@@ -5136,3 +5136,14 @@ typing a song filter and rescanning with Ctrl+R retained the second
 selection through playback. Both covers and the normalized song list
 matched the reference. Intel and arm64 macOS Rust cores built and matched
 their combined archive slices. The macOS application has not been run.
+
+### Singing controls
+
+The singing stage keeps live bindings for video delay, autoplay, karaoke,
+lyric style, pitch and difficulty until the next song or reset. Each pass
+samples the values at its original point in the frame and releases all
+guards before entering another pass.
+
+Twelve stage and frame tests passed, including a change to karaoke and
+autoplay between the singers and timer. During Linux playback Ctrl+K
+still produced a byte-identical 96,000-byte lyric sample.

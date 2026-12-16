@@ -98,6 +98,7 @@ impl Default for Timers {
 
 impl Stage {
     pub fn start(&mut self) {
+        self.frame_settings.take();
         self.loading = Some(Loading::Camera);
         self.interacted = false;
         self.timers.duet.value.set(10.0);

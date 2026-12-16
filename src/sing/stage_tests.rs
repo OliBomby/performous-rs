@@ -134,9 +134,17 @@ impl Host for Driver {
                 assert_eq!(frame.difficulty, 3);
                 assert!(frame.pitch && frame.scene.paused && frame.scene.progressive);
                 assert_eq!(frame.scene.karaoke, 2);
+                // Simulate a live edit between vocals and the timer.
+                self.config
+                    .setting("game/karaoke_mode")
+                    .edit()
+                    .set_count(0)?;
+                self.config.setting("game/autoplay").edit().set_flag(true)?;
             }
             StagePass::Timer(hud) => {
                 assert!(!hud.scene.playback.paused);
+                assert!(!hud.scene.karaoke);
+                assert!(hud.scene.playback.autoplay);
                 assert!(hud.scene.playback.playing && hud.scene.microphones);
             }
             StagePass::Help(alpha) => assert_eq!(*alpha, 1.),
@@ -153,7 +161,6 @@ impl Host for Driver {
         Ok(TimerInputs {
             chart: &self.song,
             output: &self.sound,
-            settings: &self.config,
             microphones: 1,
         })
     }

@@ -1,7 +1,7 @@
 //! Keep the audio and song state from the end of the instrument pass until
 //! the timer has been drawn. The results countdown advances during drawing.
 use super::{Stage, StagePass, StageUpdate, advance, ffi::*, select_menu, timer};
-use crate::textures::ffi::Layout;
+use crate::{settings::Binding, textures::ffi::Layout};
 use std::pin::Pin;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -42,10 +42,57 @@ impl Backdrop {
     }
 }
 
+// Retain the handles for one song, never a read guard across a stage pass.
+// An instrument or vocal callback can change the next pass's settings.
+pub(super) struct FrameSettings {
+    video_delay: Binding,
+    karaoke: Binding,
+    style: Binding,
+    difficulty: Binding,
+    pitch: Binding,
+    autoplay: Binding,
+}
+
+impl Stage {
+    fn frame_settings(&self, host: &impl super::Host) -> &FrameSettings {
+        self.frame_settings.get_or_init(|| {
+            let config = host.settings();
+            FrameSettings {
+                video_delay: config.setting("audio/video_delay"),
+                karaoke: config.setting("game/karaoke_mode"),
+                style: config.setting("game/Textstyle"),
+                difficulty: config.setting("game/difficulty"),
+                pitch: config.setting("game/pitch"),
+                autoplay: config.setting("game/autoplay"),
+            }
+        })
+    }
+}
+
+impl FrameSettings {
+    fn vocals(&self, time: f64, paused: bool, instruments: bool) -> Result<VocalFrame, String> {
+        let karaoke = self.karaoke.get();
+        let style = self.style.get();
+        let difficulty = self.difficulty.get();
+        let pitch = self.pitch.get();
+        Ok(VocalFrame {
+            scene: VocalScene {
+                time,
+                paused,
+                instruments,
+                karaoke: karaoke.count()?.into(),
+                progressive: style.count()? != 0,
+            },
+            difficulty: difficulty.count()?.into(),
+            pitch: pitch.flag()?,
+        })
+    }
+}
+
 fn playback(
     stage: &Stage,
     output: &Output,
-    settings: &Registry,
+    settings: &FrameSettings,
     time: f64,
 ) -> super::StageResult<Playback> {
     Ok(Playback {
@@ -54,7 +101,7 @@ fn playback(
         playing: output.playing(),
         results: stage.has_results(),
         menu: stage.menu_open(),
-        autoplay: settings.read("game/autoplay", Item::flag)?,
+        autoplay: settings.autoplay.get().flag()?,
     })
 }
 
@@ -67,7 +114,12 @@ pub(crate) fn stage_event(
         return Ok(());
     }
     let output = host.output();
-    let state = playback(stage, output, host.settings(), output.position())?;
+    let state = playback(
+        stage,
+        output,
+        stage.frame_settings(&*host),
+        output.position(),
+    )?;
     let timeout = host.results_timeout()?;
     super::stage_action(stage, host, state, event, timeout)
 }
@@ -128,7 +180,7 @@ pub(crate) fn render_stage(
     }
     let length = host.output().duration();
     let time = host.output().position()
-        - f64::from(host.settings().read("audio/video_delay", Item::decimal)?);
+        - f64::from(stage.frame_settings(&*host).video_delay.get().decimal()?);
     host.as_mut().paint(stage, &StagePass::Backdrop(time))?;
 
     // Instruments can toggle pause. Lyrics see the value before the
@@ -139,35 +191,18 @@ pub(crate) fn render_stage(
         host.as_mut().scoring().update_scoring(false);
     }
     let instruments = !stage.instruments.empty();
-    let frame = host.settings().read_group(
-        [
-            "game/karaoke_mode",
-            "game/Textstyle",
-            "game/difficulty",
-            "game/pitch",
-        ],
-        |[karaoke, style, difficulty, pitch]| {
-            Ok(VocalFrame {
-                scene: VocalScene {
-                    time,
-                    paused,
-                    instruments,
-                    karaoke: karaoke.count()?.into(),
-                    progressive: style.count()? != 0,
-                },
-                difficulty: difficulty.count()?.into(),
-                pitch: pitch.flag()?,
-            })
-        },
-    )?;
+    let frame = stage
+        .frame_settings(&*host)
+        .vocals(time, paused, instruments)?;
     host.as_mut().paint(stage, &StagePass::Singers(frame))?;
     // The vocal pass can change the stage. Borrow the current state once
     // and finish reading it before handing the timer to the renderer.
     let inputs = host.timer_inputs()?;
+    let settings = stage.frame_settings(&*host);
     let scene = Scene {
-        playback: playback(stage, inputs.output, inputs.settings, time)?,
+        playback: playback(stage, inputs.output, settings, time)?,
         length,
-        karaoke: inputs.settings.read("game/karaoke_mode", Item::count)? != 0,
+        karaoke: settings.karaoke.get().count()? != 0,
         instruments: !stage.instruments.empty(),
         singers: !stage.singers.empty(),
         microphones: inputs.microphones != 0,
