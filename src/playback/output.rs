@@ -210,7 +210,11 @@ impl Output {
     }
 
     pub(crate) fn load_sample(&self, name: String, reader: Box<AudioReader>, order: Vec<String>) {
-        self.insert_sample(name, Source::File(reader), &order);
+        self.insert_effect(name, reader, &order);
+    }
+
+    pub(super) fn insert_effect(&self, name: String, reader: Box<AudioReader>, order: &[String]) {
+        self.insert_sample(name, Source::File(reader), order);
     }
 
     fn insert_sample(&self, name: String, source: Source, order: &[String]) {

@@ -3811,3 +3811,18 @@ The same eight profile, history, date and library shutdown tests passed
 before and after this change. A Linux run filtered the song list, added a
 matching chart during the search, reloaded, entered singing on the new
 chart and exited normally.
+
+### Audio mix order
+
+For 64-bit little-endian libstdc++ builds Rust reproduces insertion and
+collision order for the initial 13 slots. This covers the 12 built-in
+effects and 11 microphone colors. The mixer borrows the current effect
+order during registration. Larger banks hand off to the native container
+before its first rehash. Other standard libraries retain native traversal.
+
+Seven focused Rust tests and three decoder tests passed. The order
+comparison used 238 sets of keys and a sequence of duplicate insertions,
+deletions and resizes. Mixing distinct signals for all 12 effects at 73%
+volume matched every bit of 256 output samples. Reversing the traversal
+changed the result. A standalone MinGW comparison under Wine matched the
+GNU traversal for another 221 sets.

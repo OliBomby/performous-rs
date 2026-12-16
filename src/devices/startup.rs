@@ -20,7 +20,7 @@ pub struct Session {
     devices: Vec<(i32, cxx::UniquePtr<NativeStream>)>,
     pub(crate) inputs: Inputs,
     pub(crate) output: Arc<Output>,
-    pub(crate) sample_order: cxx::UniquePtr<crate::playback::ffi::SampleOrder>,
+    pub(crate) sample_order: crate::playback::Effects,
 }
 
 impl Default for Session {
@@ -29,7 +29,7 @@ impl Default for Session {
             devices: Vec::new(),
             inputs: Inputs::default(),
             output: Arc::default(),
-            sample_order: cxx::UniquePtr::null(),
+            sample_order: Default::default(),
         }
     }
 }

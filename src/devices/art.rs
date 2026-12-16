@@ -43,7 +43,7 @@ impl DeviceScreen {
             ffi::{Level, System},
             record,
         };
-        use crate::playback::{ffi::SampleOrder, mic_names};
+        use crate::playback::{mic_names, microphone_columns};
         // The original screen remembers the label from its first visit.
         static SELECTED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let name = match SELECTED.get() {
@@ -67,7 +67,7 @@ impl DeviceScreen {
         self.theme = Some(graph::audio_devices_theme(painter)?);
         let devices = super::detect(discovery, backend)?;
         // Native hash iteration order determines the microphone columns.
-        let colors = SampleOrder::columns(&mic_names())?;
+        let colors = microphone_columns(mic_names())?;
         self.assignment = super::assignment(devices, colors);
         self.assignment.enter(&mut panel)?;
         self.size_icons(painter)

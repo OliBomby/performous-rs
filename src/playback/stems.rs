@@ -72,7 +72,7 @@ pub(crate) fn read_music(
     fade: f64,
     start: f64,
 ) -> io::Result<Box<Music>> {
-    let order = super::ffi::native_order(files).map_err(io::Error::other)?;
+    let order = super::order::stems(files).map_err(io::Error::other)?;
     let mut song = music(rate, preview, suppress, fade, start);
     for (name, reader) in open_stems(files, &order, |file| open_audio(file, rate))? {
         song.attach(name.to_owned(), reader);
@@ -126,26 +126,16 @@ impl crate::devices::Session {
         // Open first even for duplicates. In particular a bad replacement
         // still reports the decoder error without changing the existing bank.
         let reader = open_audio(path, super::MIX_RATE)?;
-        if self.sample_order.is_null() {
-            self.sample_order = super::ffi::sample_order().map_err(io::Error::other)?;
-        }
-        let order = self
-            .sample_order
-            .pin_mut()
-            .insert(name)
-            .map_err(io::Error::other)?;
+        let order = self.sample_order.insert(name).map_err(io::Error::other)?;
         if !order.is_empty() {
-            self.output.load_sample(name.into(), reader, order);
+            self.output.insert_effect(name.into(), reader, &order);
         }
         Ok(())
     }
 
     pub fn unload_effect(&mut self, name: &str) -> Result<(), cxx::Exception> {
         self.output.remove_sample(name);
-        if let Some(order) = self.sample_order.as_mut() {
-            order.erase(name)?;
-        }
-        Ok(())
+        self.sample_order.erase(name)
     }
 }
 
@@ -202,7 +192,7 @@ mod tests {
         for name in ["drums", "guitar", "vocals", "bass", "keyboard"] {
             files.set_track(name, name.as_bytes());
         }
-        let before = crate::playback::ffi::native_order(&files).unwrap();
+        let before = super::super::order::stems(&files).unwrap();
         let names = |files: &Files, indices: &[usize]| {
             indices
                 .iter()
@@ -218,17 +208,17 @@ mod tests {
                 file: Vec::new(),
             },
         );
-        let after = crate::playback::ffi::native_order(&files).unwrap();
+        let after = super::super::order::stems(&files).unwrap();
         assert_eq!(names(&files, &after), original);
     }
 
     #[test]
     fn sample_order_ignores_duplicate_loads_and_allows_reload_after_unload() {
-        let mut bank = crate::playback::ffi::sample_order().unwrap();
-        assert_eq!(bank.pin_mut().insert("kick").unwrap(), ["kick"]);
-        assert!(bank.pin_mut().insert("kick").unwrap().is_empty());
-        assert_eq!(bank.pin_mut().insert("hat").unwrap().len(), 2);
-        bank.pin_mut().erase("kick").unwrap();
-        assert_eq!(bank.pin_mut().insert("kick").unwrap().len(), 2);
+        let mut bank = crate::playback::Effects::default();
+        assert_eq!(bank.insert("kick").unwrap().as_ref(), ["kick"]);
+        assert!(bank.insert("kick").unwrap().is_empty());
+        assert_eq!(bank.insert("hat").unwrap().len(), 2);
+        bank.erase("kick").unwrap();
+        assert_eq!(bank.insert("kick").unwrap().len(), 2);
     }
 }
