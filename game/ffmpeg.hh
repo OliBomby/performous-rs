@@ -8,7 +8,6 @@
 
 // ffmpeg forward declarations
 extern "C" {
-  #include <libavutil/avutil.h> // For AVMediaType
 
   struct AVChannelLayout;
   struct AVCodecContext;
@@ -29,10 +28,9 @@ class FFmpeg final: public playback::Codec {
 	explicit FFmpeg(rust::Slice<std::uint8_t const> filename);
 
   private:
-	playback::StreamInfo probe(bool video) override {
-		return open(video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO);
-	}
-	playback::StreamInfo open(AVMediaType mediaType);
+	std::int32_t open_input() override;
+	std::int32_t discover_streams() override;
+	playback::StreamInfo probe(bool video) override;
 	std::int32_t copy_parameters() override;
 	playback::GainTags gain_tags() const override;
 	std::int32_t activate(bool generate_pts) override;
@@ -66,7 +64,3 @@ class FFmpeg final: public playback::Codec {
 	std::unique_ptr<AVPacket, void(*)(AVPacket*)> m_packet{nullptr, [](auto p) { av_packet_free(&p); }};
 	std::unique_ptr<AVFrame, void(*)(AVFrame*)> m_frame{nullptr, [](auto p) { av_frame_free(&p); }};
 };
-
-#if !defined(__PRETTY_FUNCTION__) && defined(_MSC_VER)
-#define __PRETTY_FUNCTION__ __FUNCSIG__
-#endif

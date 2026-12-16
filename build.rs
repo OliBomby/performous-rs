@@ -33,6 +33,10 @@ fn main() {
     } else {
         println!("cargo:rustc-cfg=performous_desktop");
     }
+    println!("cargo:rustc-check-cfg=cfg(performous_clang)");
+    if build.get_compiler().is_like_clang() {
+        println!("cargo:rustc-cfg=performous_clang");
+    }
     build
         .include("game")
         .file("game/logplatform.cc")

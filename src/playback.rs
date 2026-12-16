@@ -58,7 +58,6 @@ mod native {
         h264: bool,
         // A negative track index carries an FFmpeg probe failure.
         track: Track,
-        operation: &'static str,
     }
     struct EncodedPacket {
         dts: i64,
@@ -127,6 +126,8 @@ mod native {
         type Codec<'a>;
         fn make_codec<'a>(filename: &'a [u8]) -> Result<UniquePtr<Codec<'a>>>;
         fn library_versions(versions: &mut LibraryVersions);
+        fn open_input(self: Pin<&mut Codec>) -> Result<i32>;
+        fn discover_streams(self: Pin<&mut Codec>) -> Result<i32>;
         fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;
         fn copy_parameters(self: Pin<&mut Codec>) -> Result<i32>;
         fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;

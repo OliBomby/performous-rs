@@ -6344,3 +6344,12 @@ of a duet. Only the active prefix is drawn. Each row formats its digits
 again when its numeric value changes, while layout, tint and timing are
 updated on every draw. Four singer tests passed, including a transition
 from three singers to a silent part and back with a changed score.
+
+Rust now sequences opening the FFmpeg input, discovering streams, picking
+the track and activating the codec. A failure at any step stops startup.
+The input and resampler diagnostics again identify the original FFmpeg
+constructors. The original signature probes matched on Linux GCC, Windows
+MinGW and Apple-targeted Clang. MSVC formatting remains unverified.
+Seventeen targeted Linux checks passed. The channel-change fixture
+matched all 600,000 PCM bytes across three rates, and the reordered AVI
+matched 460,800 RGB bytes over the initial pass and rewind.

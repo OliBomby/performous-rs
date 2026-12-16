@@ -32,7 +32,7 @@ namespace {
 	struct Trace {
 		std::promise<void> ready;
 		std::promise<void> done;
-		std::string calls;
+		std::string calls, startup;
 		std::vector<std::string> errors;
 		std::vector<unsigned> scalerStarts;
 		std::thread::id created, opened, destroyed, resamplerReleased;
@@ -41,7 +41,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, InputError, DiscoveryError, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -61,14 +61,23 @@ namespace {
 	  public:
 		TestCodec(std::shared_ptr<Trace> trace, Scenario scenario): m_trace(std::move(trace)), m_scenario(scenario) { m_trace->created = std::this_thread::get_id(); }
 		~TestCodec() override { m_trace->destroyed = std::this_thread::get_id(); }
-		playback::StreamInfo probe(bool video) override {
+		std::int32_t open_input() override {
+			m_trace->startup += 'i';
 			m_trace->opened = std::this_thread::get_id();
 			if (m_scenario == Scenario::OpenError) throw std::runtime_error("audio open failed");
+			return m_scenario == Scenario::InputError ? -15 : 0;
+		}
+		std::int32_t discover_streams() override {
+			m_trace->startup += 'd';
+			return m_scenario == Scenario::DiscoveryError ? -16 : 1;
+		}
+		playback::StreamInfo probe(bool video) override {
+			m_trace->startup += 'p';
 			playback::Track track{3, end, again, -8};
 			if (m_scenario == Scenario::ProbeError) track.index = -17;
-			if (!video) return {"mpegts", false, track, "test open"};
+			if (!video) return {"mpegts", false, track};
 			m_trace->calls += 'o';
-			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track, "test open"};
+			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track};
 		}
 		std::int32_t copy_parameters() override {
 			return m_scenario == Scenario::ParameterError ? -19 : 0;
@@ -116,6 +125,8 @@ namespace {
 				case Scenario::Reject:
 					if (m_packets > 2) return {0, end, false};
 					return {m_packets == 1 ? 0 : 50, 3, true};
+				case Scenario::InputError:
+				case Scenario::DiscoveryError:
 				case Scenario::ProbeError:
 				case Scenario::ParameterError:
 				case Scenario::ActivationError:
@@ -295,7 +306,7 @@ TEST(DecoderReader, missingTrackRetainsTheNativeOpenDiagnostic) {
 		std::string message(error.what());
 		EXPECT_THAT(message, ::testing::StartsWith("Error processing file=missing-performous-test-track.ogg, error="));
 		EXPECT_THAT(message, ::testing::HasSubstr("), in function="));
-		EXPECT_THAT(message, ::testing::HasSubstr("FFmpeg::open("));
+		EXPECT_THAT(message, ::testing::HasSubstr("FFmpeg::FFmpeg("));
 		EXPECT_THAT(message, ::testing::EndsWith(")."));
 	}
 }
@@ -314,17 +325,24 @@ TEST(DecoderReader, startupFailureJoinsWorkerAndPreservesOpenError) {
 	EXPECT_TRUE(trace->calls.empty());
 }
 
-TEST(DecoderReader, rejectedStreamCannotReachResamplerOrPackets) {
-	for (auto scenario: {Scenario::ProbeError, Scenario::ActivationError}) {
+TEST(DecoderReader, inputFailureStopsAtTheFirstFailedOperation) {
+	struct Case { Scenario scenario; char const* steps; int error; };
+	for (auto [scenario, steps, code] : {
+		Case{Scenario::InputError, "i", -15},
+		Case{Scenario::DiscoveryError, "id", -16},
+		Case{Scenario::ProbeError, "idp", -17},
+		Case{Scenario::ActivationError, "idp", -18},
+	}) {
 		auto trace = prepare(scenario);
 		try {
 			auto reader = playback::audio_reader({}, 256, 48000);
 			FAIL() << "Audio started without a usable codec";
 		} catch (rust::Error const& error) {
-			EXPECT_EQ(std::string(error.what()), scenario == Scenario::ProbeError
-				? "Error processing file=<blank>, error=-17(rejected), in function=test open."
-				: "Error processing file=<blank>, error=-18(rejected), in function=test open.");
+			EXPECT_THAT(error.what(), ::testing::StartsWith(
+				"Error processing file=<blank>, error=" + std::to_string(code) + "(rejected), in function="));
+			EXPECT_THAT(error.what(), ::testing::HasSubstr("FFmpeg::FFmpeg("));
 		}
+		EXPECT_EQ(trace->startup, steps);
 		EXPECT_EQ(trace->generatePts, scenario == Scenario::ActivationError);
 		EXPECT_EQ(trace->rate, 0);
 		EXPECT_EQ(trace->created, trace->destroyed);
@@ -377,7 +395,7 @@ TEST(DecoderReader, failedInitialConversionSetupDropsTheConverterOnItsWorker) {
 			auto reader = playback::audio_reader({}, 256, 44100);
 			FAIL() << "Audio started without initializing the converter";
 		} catch (rust::Error const& error) {
-			EXPECT_THAT(error.what(), ::testing::HasSubstr("FFmpeg::openAudio(int)"));
+			EXPECT_THAT(error.what(), ::testing::HasSubstr("AudioFFmpeg::AudioFFmpeg("));
 		}
 		EXPECT_EQ(trace->rate, 44100);
 		EXPECT_EQ(trace->resamplerReleased, trace->created);

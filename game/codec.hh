@@ -40,6 +40,8 @@ namespace playback {
 	// NUL-terminated filename alive until the codec has been destroyed.
 	struct Codec {
 		virtual ~Codec() = default;
+		virtual std::int32_t open_input() = 0;
+		virtual std::int32_t discover_streams() = 0;
 		virtual StreamInfo probe(bool video) = 0;
 		virtual std::int32_t copy_parameters() = 0;
 		virtual GainTags gain_tags() const = 0;

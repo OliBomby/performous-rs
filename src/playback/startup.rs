@@ -31,18 +31,48 @@ pub(super) struct AudioInfo {
     pub gain: f32,
 }
 
+// These names are part of the original decoder diagnostics. GCC
+// expands the filesystem namespace while Clang preserves the alias.
+const OPERATIONS: (&str, &str) = if cfg!(target_env = "msvc") {
+    (
+        "public: __cdecl FFmpeg::FFmpeg(class std::filesystem::path const &,int)",
+        "public: __cdecl AudioFFmpeg::AudioFFmpeg(class std::filesystem::path const &,int,class std::function<void __cdecl(short const *,__int64,__int64)>)",
+    )
+} else if cfg!(performous_clang) {
+    (
+        "FFmpeg::FFmpeg(const fs::path &, int)",
+        "AudioFFmpeg::AudioFFmpeg(const fs::path &, int, AudioCb)",
+    )
+} else {
+    (
+        "FFmpeg::FFmpeg(const std::filesystem::__cxx11::path&, int)",
+        "AudioFFmpeg::AudioFFmpeg(const std::filesystem::__cxx11::path&, int, AudioCb)",
+    )
+};
+
+const OPEN_INPUT: &str = OPERATIONS.0;
+const OPEN_AUDIO: &str = OPERATIONS.1;
+
 impl Codec<'_> {
+    fn check_open(&self, code: i32) -> io::Result<()> {
+        if code < 0 {
+            return Err(self.codec_failure(code, OPEN_INPUT));
+        }
+        Ok(())
+    }
+
     fn start_decoder(
         mut self: Pin<&mut Self>,
         video: bool,
     ) -> io::Result<(Track, TimestampMode, f32)> {
+        let result = self.as_mut().open_input().map_err(Error::other)?;
+        self.check_open(result)?;
+        let result = self.as_mut().discover_streams().map_err(Error::other)?;
+        self.check_open(result)?;
         let stream = self.as_mut().probe(video).map_err(Error::other)?;
-        let operation = stream.operation;
         let track = stream.track;
-        if track.index < 0 {
-            return Err(self.codec_failure(track.index, operation));
-        }
         let mode = timestamp_mode(stream.format, video, stream.h264);
+        self.check_open(track.index)?;
         let result = self.as_mut().copy_parameters().map_err(Error::other)?;
         if result < 0 {
             return Err(self.codec_failure(result, "avcodec_parameters_to_context"));
@@ -63,9 +93,7 @@ impl Codec<'_> {
             self.as_mut().activate(mode != TimestampMode::AviH264)
         }
         .map_err(Error::other)?;
-        if result < 0 {
-            return Err(self.codec_failure(result, operation));
-        }
+        self.check_open(result)?;
         Ok((track, mode, gain))
     }
 
@@ -101,13 +129,7 @@ impl Codec<'_> {
                 .map_err(Error::other)?
         };
         if result < 0 {
-            // Keep the diagnostic from the former native setup function.
-            let operation = if cfg!(target_env = "msvc") {
-                "private: void __cdecl FFmpeg::openAudio(int)"
-            } else {
-                "void FFmpeg::openAudio(int)"
-            };
-            return Err(self.codec_failure(result, operation));
+            return Err(self.codec_failure(result, OPEN_AUDIO));
         }
         Ok(AudioInfo {
             track,

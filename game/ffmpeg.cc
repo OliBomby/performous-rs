@@ -49,35 +49,35 @@ playback::ErrorDetails FFmpeg::error_details(std::int32_t code) const noexcept {
 	return details;
 }
 
-playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
+std::int32_t FFmpeg::open_input() {
 	if (m_formatContext) throw std::logic_error("Decoder already open");
-	constexpr auto operation = __PRETTY_FUNCTION__;
-	auto failed = [](int code, char const* name) -> playback::StreamInfo {
-		return {"", false, {code, 0, 0, 0}, name};
-	};
-
 	av_log_set_level(AV_LOG_ERROR);
-	{
-		AVFormatContext *avfctx = nullptr;
-		auto code = avformat_open_input(&avfctx, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr);
-		if (code < 0) return failed(code, operation);
-		m_formatContext.reset(avfctx);
-	}
-	if (auto code = avformat_find_stream_info(m_formatContext.get(), nullptr); code < 0)
-		return failed(code, operation);
-	// Find a track and open the codec
+	AVFormatContext* context = nullptr;
+	auto code = avformat_open_input(&context, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr);
+	m_formatContext.reset(context);
+	return code;
+}
+
+std::int32_t FFmpeg::discover_streams() {
+	if (!m_formatContext) throw std::logic_error("Decoder is closed");
+	return avformat_find_stream_info(m_formatContext.get(), nullptr);
+}
+
+playback::StreamInfo FFmpeg::probe(bool video) {
+	if (!m_formatContext) throw std::logic_error("Decoder is closed");
+	auto const mediaType = video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO;
 #if (LIBAVFORMAT_VERSION_INT) >= (AV_VERSION_INT(59, 0, 100))
 	const
 #endif
 	AVCodec* codec = nullptr;
 	auto const index = av_find_best_stream(m_formatContext.get(), mediaType, -1, -1, &codec, 0);
-	if (index < 0) return failed(index, operation);
+	if (index < 0) return {"", false, {index, 0, 0, 0}};
 	m_stream = m_formatContext->streams[index];
 
 	m_codecContext.reset(avcodec_alloc_context3(codec));
 	if (!m_codecContext) throw std::bad_alloc();
 	return {m_formatContext->iformat->name, codec->id == AV_CODEC_ID_H264,
-	        {index, AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED}, operation};
+	        {index, AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED}};
 }
 
 std::int32_t FFmpeg::copy_parameters() {
