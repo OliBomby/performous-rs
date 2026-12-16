@@ -80,7 +80,7 @@ mod native {
     // slices. No buffers or OS handles are retained after returning.
     unsafe extern "C++" {
         include!("logplatform.hh");
-        fn local_clock(seconds: i64, text: &mut [u8]);
+        fn local_fields(seconds: i64, fields: &mut [i32; 6], fallback: &mut [u8]) -> bool;
         #[cfg(windows)]
         fn native_path(name: &[u8]) -> Result<Vec<u8>>;
         #[cfg(all(windows, not(target_env = "gnu")))]
@@ -114,11 +114,28 @@ mod native {
 
 pub mod ffi {
     pub use super::System;
-    pub use super::native::{Level, local_clock};
-    #[cfg(windows)]
-    pub use super::native::{narrow_path, native_path, windows_console};
+    pub use super::local_clock;
+    pub use super::native::Level;
     #[cfg(all(windows, not(target_env = "gnu")))]
     pub use super::native::parent_path;
+    #[cfg(windows)]
+    pub use super::native::{narrow_path, native_path, windows_console};
+}
+
+/// Write the cached desktop timestamp and its trailing NUL. The file and
+/// profiler sinks reuse different portions of these same 19 ASCII bytes.
+pub fn local_clock(seconds: i64, text: &mut [u8]) {
+    use std::io::Write;
+    let mut fields = [0; 6];
+    if text.len() < 20 || !native::local_fields(seconds, &mut fields, text) {
+        return;
+    }
+    let [year, month, day, hour, minute, second] = fields;
+    write!(
+        &mut text[..20],
+        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}\0"
+    )
+    .expect("desktop timestamp fits 20 bytes");
 }
 
 fn banner_time(clock: &[u8; 20]) -> String {
@@ -214,6 +231,20 @@ pub(crate) fn toggle_profile(enabled: bool) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod desktop_tests {
+    #[test]
+    fn desktop_clock_preserves_the_terminator_and_skips_short_buffers() {
+        let mut stamp = [0xff; 21];
+        super::ffi::local_clock(1_710_054_000, &mut stamp[..19]);
+        assert_eq!(stamp, [0xff; 21]);
+        super::ffi::local_clock(1_710_054_000, &mut stamp);
+        assert_eq!(&stamp[..5], b"2024-");
+        assert_eq!(stamp[7], b'-');
+        assert_eq!(stamp[10], b' ');
+        assert_eq!(stamp[13], b':');
+        assert_eq!(stamp[16], b':');
+        assert_eq!(&stamp[19..], &[0, 0xff]);
+    }
+
     #[test]
     fn banner_uses_legacy_date_and_time() {
         assert_eq!(

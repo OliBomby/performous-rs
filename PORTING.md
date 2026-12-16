@@ -6548,3 +6548,10 @@ cost fell from 252 to 23 microseconds, at half capacity from 291 to 143.
 A full buffer still uses one copy (269 versus 275 microseconds). Six unit,
 four playback and three desktop preview checks passed. The same 1,500
 randomized cases still matched byte for byte.
+
+Rust formats the cached desktop timestamp for the startup banner, file
+and profiler. The CRT provides local fields and retains its own behavior
+for years outside 1000 through 9999. The Linux desktop linked. Across
+six timezones, 74,286 timestamps including clock changes matched every
+byte of the previous strftime output. Two clock and one log sink check
+passed.

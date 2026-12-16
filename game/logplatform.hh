@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rust/cxx.h"
+#include <array>
 #include <cstdint>
 #include <ctime>
 #ifdef _WIN32
@@ -44,16 +45,22 @@ namespace logging {
 	}
 #endif
 	// Use the same timezone and daylight saving rules as the desktop.
-	inline void local_clock(std::int64_t seconds, rust::Slice<std::uint8_t> text) noexcept {
+	inline bool local_fields(std::int64_t seconds, std::array<std::int32_t, 6>& fields,
+	                         rust::Slice<std::uint8_t> fallback) noexcept {
 		std::time_t when = static_cast<std::time_t>(seconds);
 		std::tm local{};
 #ifdef _WIN32
-		if (localtime_s(&local, &when) != 0) return;
+		if (localtime_s(&local, &when) != 0) return false;
 #else
-		if (!localtime_r(&when, &local)) return;
+		if (!localtime_r(&when, &local)) return false;
 #endif
-		if (text.size() >= 20)
-			std::strftime(reinterpret_cast<char*>(text.data()), text.size(), "%Y-%m-%d %H:%M:%S", &local);
+		// Outside four-digit years the CRTs disagree on padding and truncation.
+		if (local.tm_year < -900 || local.tm_year > 8099) {
+			std::strftime(reinterpret_cast<char*>(fallback.data()), fallback.size(), "%Y-%m-%d %H:%M:%S", &local);
+			return false;
+		}
+		fields = {local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec};
+		return true;
 	}
 }
 
