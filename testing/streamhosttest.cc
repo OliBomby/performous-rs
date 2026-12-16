@@ -36,6 +36,7 @@ namespace {
 			latency = settings::blank_item("float");
 			latency.value.current.decimal = 0.025f;
 		}
+		mutable std::vector<std::uint32_t> flags;
 		mutable int opened = 0;
 		mutable int failOpen = 0;
 		mutable int failStart = 0;
@@ -45,9 +46,9 @@ namespace {
 			calls.emplace_back("list APIs");
 			return 1;
 		}
-		devices::Lookup lookup(std::int32_t backend) const noexcept override {
+		std::int32_t api_index(std::int32_t backend) const noexcept override {
 			requested.push_back(backend);
-			return {0, false};
+			return 0;
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		devices::Api describe(std::int32_t) const override {
@@ -59,6 +60,7 @@ namespace {
 		}
 		std::unique_ptr<devices::NativeStream> open_stream(devices::StreamSpec const& request) const override {
 			latencies.push_back(request.latency);
+			flags.push_back(request.flags);
 			calls.emplace_back("open " + std::to_string(request.index) + " " + std::to_string(request.rate));
 			if (failOpen > 0) { --failOpen; throw std::runtime_error("open failed"); }
 			return std::make_unique<Stream>(*this);
@@ -82,6 +84,12 @@ TEST(DeviceSetup, enumeratesTheReportBeforeEachSetOfDeviceRules) {
 	EXPECT_THAT(host.requested, ElementsAre(8, preferred, preferred));
 	EXPECT_THAT(host.calls, ElementsAre("list APIs", "enumerate", "enumerate", "enumerate",
 		"open 17 48000", "output", "start", "OUT 17", "stop 1", "close 1"));
+}
+
+TEST(DeviceSetup, primesOnlyStreamsWithPlaybackChannels) {
+	DeviceSetup host;
+	host.run({"mics=red", "out=2", "mics=blue out=2"});
+	EXPECT_THAT(host.flags, ElementsAre(0u, 8u, 8u));
 }
 
 TEST(DeviceSetup, openFailureLeavesChannelsForTheNextRule) {
@@ -118,11 +126,11 @@ TEST(DeviceSetup, discoveryFallsBackOnlyForMissingApisAndPreservesNativeIds) {
 		int count = 3;
 		mutable std::vector<std::int32_t> requested;
 		std::int32_t api_count() const noexcept override { return count; }
-		devices::Lookup lookup(std::int32_t type) const noexcept override {
+		std::int32_t api_index(std::int32_t type) const noexcept override {
 			requested.push_back(type);
-			if (type == 77 || type == 16 || type == 1337) return {-1, true};
-			if (type == 13) return {-2, false};
-			return {2, false};
+			if (type == 12) return -9979;
+			if (type == 13) return -2;
+			return 2;
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		devices::Api describe(std::int32_t index) const override {
@@ -159,6 +167,10 @@ TEST(DeviceSetup, discoveryFallsBackOnlyForMissingApisAndPreservesNativeIds) {
 	host.requested.clear();
 	devices::detect(host, 1337);
 	EXPECT_THAT(host.requested, ElementsAre(preferred));
+	host.requested.clear();
+	EXPECT_TRUE(devices::resolve_api(host, 12).missing);
+	EXPECT_FALSE(devices::resolve_api(host, 13).missing);
+	EXPECT_THAT(host.requested, ElementsAre(12, 13));
 	host.requested.clear();
 	EXPECT_TRUE(devices::detect(host, 13).empty());
 	EXPECT_THAT(host.requested, ElementsAre(13));

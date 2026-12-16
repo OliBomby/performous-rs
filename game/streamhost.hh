@@ -13,7 +13,6 @@ namespace microphone { struct Inputs; }
 namespace devices {
 	struct DeviceInfo;
 	struct Api;
-	struct Lookup;
 	struct NativeStream;
 	struct StreamSpec;
 	// Names point into PortAudio's descriptors or static test data.
@@ -26,7 +25,7 @@ namespace devices {
 		virtual ~Discovery() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::int32_t api_count() const noexcept = 0;
-		virtual Lookup lookup(std::int32_t type) const noexcept = 0;
+		virtual std::int32_t api_index(std::int32_t type) const noexcept = 0;
 		virtual Api describe(std::int32_t index) const = 0;
 		virtual DeviceInfo device(std::int32_t api, std::int32_t local) const = 0;
 		virtual std::unique_ptr<NativeStream> open_stream(StreamSpec const& request) const = 0;

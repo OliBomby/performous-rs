@@ -4356,3 +4356,10 @@ The shared-microphone test reuses the same immutable chart for a second
 take and checks that no stars or power carry over. Six focused Rust unit
 tests, the microphone startup integration test and the desktop TXT
 reload test passed. The Linux singing capture matched 96,000 channels.
+
+### Audio backend and startup flags
+
+The PortAudio adapter returns the native API index or error. Rust treats
+only paHostApiNotFound as a missing backend and sets the output priming
+flag for playback and duplex streams. All eight DeviceSetup cases passed,
+including input-only startup, duplex startup and error fallback.

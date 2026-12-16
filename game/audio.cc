@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 namespace {
+	static_assert(paPrimeOutputBuffersUsingStreamCallback == 0x08 && paNoFlag == 0);
 	void check(PaError code) {
 		if (code != paNoError) throw std::runtime_error(Pa_GetErrorText(code));
 	}
@@ -24,7 +25,7 @@ namespace {
 			PaStreamParameters out{request.index, request.outputs, paFloat32, request.latency, nullptr};
 			check(Pa_OpenStream(&stream, request.inputs > 0 ? &in : nullptr,
 				request.outputs > 0 ? &out : nullptr, request.rate, paFramesPerBufferUnspecified,
-				request.outputs > 0 ? paPrimeOutputBuffersUsingStreamCallback : paNoFlag, process, this));
+				request.flags, process, this));
 		}
 
 		~Device() override {
@@ -56,11 +57,10 @@ namespace {
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		std::int32_t api_count() const noexcept override { return Pa_GetHostApiCount(); }
 
-		devices::Lookup lookup(std::int32_t type) const noexcept override {
+		std::int32_t api_index(std::int32_t type) const noexcept override {
 			static_assert(paAudioScienceHPI == 14 && paHostApiNotFound == -9979);
-			if (type < 0 || type > paAudioScienceHPI) return {paHostApiNotFound, true};
-			auto index = Pa_HostApiTypeIdToHostApiIndex(PaHostApiTypeId(type));
-			return {index, index == paHostApiNotFound};
+			if (type < 0 || type > paAudioScienceHPI) return paHostApiNotFound;
+			return Pa_HostApiTypeIdToHostApiIndex(PaHostApiTypeId(type));
 		}
 
 		devices::Api describe(std::int32_t index) const override {

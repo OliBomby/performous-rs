@@ -32,7 +32,7 @@ pub mod ffi {
         type Discovery;
         fn codecs(self: &Discovery) -> &Codecs;
         fn api_count(self: &Discovery) -> i32;
-        fn lookup(self: &Discovery, api: i32) -> Lookup;
+        fn api_index(self: &Discovery, api: i32) -> i32;
         fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;
         fn device(self: &Discovery, api: i32, local: i32) -> Result<DeviceInfo<'_>>;
         fn open_stream(self: &Discovery, spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
@@ -126,6 +126,7 @@ pub mod ffi {
         outputs: i32,
         rate: u32,
         latency: f32,
+        flags: u32,
     }
     #[derive(Debug, PartialEq, Eq)]
     struct Request {

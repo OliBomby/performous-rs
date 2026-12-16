@@ -237,7 +237,11 @@ fn start_one(
     }
     // A failed open allows a later rule to claim these channels. Once open,
     // the stream and its assignments survive even if PortAudio fails to start.
+    // PortAudio must call back for the first output block. Input-only
+    // streams retain the default flags.
+    const PRIME_OUTPUT: u32 = 0x08;
     let spec = StreamSpec {
+        flags: if request.outputs > 0 { PRIME_OUTPUT } else { 0 },
         index: device.index,
         inputs: request.inputs,
         outputs: request.outputs,

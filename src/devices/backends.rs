@@ -23,7 +23,12 @@ const HOST_API_NOT_FOUND: i32 = -9979;
 
 pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, String> {
     if (0..=AUDIO_SCIENCE_HPI).contains(&backend) {
-        return Ok(host.lookup(backend));
+        let index = host.api_index(backend);
+        // Only paHostApiNotFound permits a fallback. Preserve other errors.
+        return Ok(Lookup {
+            index,
+            missing: index == HOST_API_NOT_FOUND,
+        });
     }
     if backend > AUDIO_SCIENCE_HPI && backend != AUTO {
         for index in 0..host.api_count() {
