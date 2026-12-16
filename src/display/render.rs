@@ -131,6 +131,13 @@ trait Target {
 use crate::game::ffi::Drawing;
 
 #[cfg(feature = "desktop-sdl")]
+impl super::ffi::RenderTarget {
+    fn draw_window(self: std::pin::Pin<&mut Self>) -> std::pin::Pin<&mut crate::graph::DrawState> {
+        std::pin::Pin::new(&mut self.system().drawing)
+    }
+}
+
+#[cfg(feature = "desktop-sdl")]
 impl Drawing<'_> {
     pub(crate) fn render(mut self, layer: SceneLayer) -> AssetResult<()> {
         render(&mut self, layer)
@@ -141,10 +148,9 @@ impl Drawing<'_> {
     }
 
     fn scene_view(&mut self, pass: Pass) -> AssetResult<()> {
-        let mut view = self.target.as_mut().system().draw_view(pass);
-        self.painter
-            .shader_state(self.target.as_mut().draw_window())
-            .prepare(&mut view, Program::Color);
+        let system = self.target.as_mut().system();
+        let mut view = system.draw_view(pass);
+        system.drawing.binding.prepare(&mut view, Program::Color);
         self.target.as_mut().view(&view).report();
         Ok(())
     }
@@ -170,7 +176,7 @@ impl Target for Drawing<'_> {
         Ok(())
     }
     fn layers(&mut self) -> &mut Transforms {
-        self.painter.layers(self.target.as_mut().draw_window())
+        &mut self.target.as_mut().system().drawing.layers
     }
     fn sync_layers(&mut self, color_only: bool) {
         self.painter
@@ -197,13 +203,15 @@ impl Target for Drawing<'_> {
         // A persistent uniform buffer serves every program. Invalidate
         // on a driver error so the next draw can retry the upload.
         let bits = params.bits();
-        let changed = self.target.as_mut().system().stereo != Some(bits);
+        let system = self.target.as_mut().system();
+        let changed = system.stereo != Some(bits);
         if changed {
             self.painter.blend(
-                self.target.as_mut().draw_window(),
+                std::pin::Pin::new(&mut system.drawing),
                 crate::textures::ffi::Blend::Alpha,
             );
-            self.target.as_mut().setup(params)?;
+            let offset = system.drawing.binding.handles.blocks.stereo;
+            self.target.as_mut().setup(offset, params);
         }
         let error = self.painter.draw_error();
         if changed || error != 0 {
@@ -257,10 +265,13 @@ impl Target for Drawing<'_> {
         let system = self.target.as_mut().system();
         system.stereo = None;
         let mut view = system.draw_view(Pass::Direct);
-        self.painter
-            .shader_state(self.target.as_mut().draw_window())
-            .prepare(&mut view, Program::Texture);
-        self.target.as_mut().composite(&view, params).report();
+        let binding = &mut system.drawing.binding;
+        binding.prepare(&mut view, Program::Texture);
+        let offset = binding.handles.blocks.stereo;
+        self.target
+            .as_mut()
+            .composite(&view, offset, params)
+            .report();
         self.report(Diagnostic::Checkpoint, "FBO->FB setup");
         Ok(())
     }

@@ -5330,3 +5330,15 @@ the native launch override and shader reset cases. In a Linux release,
 the joystick tester reported the expected keys and modifiers. Navigating
 to Configure → Graphic → Stereoscopic 3D and switching it on and off
 triggered two shader rebuilds and a normal exit without GL errors.
+
+### Per-window rendering state
+
+The Rust SDL system owns the transform stack, blend state, shader
+handles and uniform offsets. The driver receives only the data and
+offset for each upload. Sprite, lyric and color draws read the same
+state. Loading screens borrow that state only for the duration of a
+draw. No shader or transform lookup calls back through a C++ window.
+
+Fifteen focused Rust checks passed. The Linux release switched stereo
+on and off in the menu and reproduced both the generated AVI and
+red/cyan reference lyric strips exactly.

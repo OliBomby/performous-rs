@@ -56,12 +56,21 @@ struct Scope<'a, const N: usize> {
 
 impl<const N: usize> Drop for Scope<'_, N> {
     fn drop(&mut self) {
-        let stack = self.painter.layers(self.window.as_mut());
+        let stack = &mut self.window.layers;
         pop(stack, self.layers).send(self.painter, self.window.as_mut());
     }
 }
 
 impl Painter {
+    pub(crate) fn sync_layers(&self, window: Pin<&mut Window>, color_only: bool) {
+        let matrices = &window.layers.current;
+        if color_only {
+            self.upload_color(window.binding.handles.blocks.color, &matrices.color);
+        } else {
+            self.upload_matrices(matrices);
+        }
+    }
+
     pub(crate) fn area(&self, image: &Texture) -> Layout {
         image.storage().area
     }
@@ -87,7 +96,7 @@ impl Painter {
     }
 
     pub(crate) fn blend(&self, window: Pin<&mut Window>, mode: crate::textures::ffi::Blend) {
-        let state = &mut self.shader_state(window).blend;
+        let state = &mut window.get_mut().binding.blend;
         if state.blend(mode) {
             self.blend_func(state);
         }
@@ -141,7 +150,7 @@ impl Painter {
         layers: [(Layer, &Matrix); N],
         draw: impl FnOnce(Pin<&mut Window>) -> R,
     ) -> R {
-        push(self.layers(window.as_mut()), layers).send(self, window.as_mut());
+        push(&mut window.layers, layers).send(self, window.as_mut());
         let mut scope = Scope {
             painter: self,
             window,

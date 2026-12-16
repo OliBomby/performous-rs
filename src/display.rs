@@ -82,20 +82,19 @@ pub mod ffi {
         type Banners = crate::game::Banners;
         #[namespace = "desktop"]
         type BannerArt = crate::game::BannerArt;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
+        #[namespace = "notegraph"]
+        #[cxx_name = "DrawState"]
+        type Window = crate::graph::DrawState;
         type RenderTarget;
         fn clear(self: Pin<&mut RenderTarget>);
-        // A screen can render a nested loading frame. Lend the window
-        // only for a single transform or shader change.
-        fn draw_window(self: Pin<&mut RenderTarget>) -> Pin<&mut Window>;
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
-        fn setup(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
+        fn setup(self: Pin<&mut RenderTarget>, offset: usize, params: &StereoParams);
         fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> ViewErrors;
         fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
         fn composite(
             self: Pin<&mut RenderTarget>,
             view: &DrawView,
+            offset: usize,
             params: &StereoParams,
         ) -> ViewErrors;
         fn additive(self: Pin<&mut RenderTarget>);
@@ -287,9 +286,6 @@ pub mod ffi {
         Enter,
         Checkpoint,
         Leave,
-    }
-    extern "Rust" {
-        fn transforms() -> Transforms;
     }
 }
 

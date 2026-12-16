@@ -18,9 +18,6 @@ void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
 	if (enabled) glEnable(GL_DEPTH_TEST);
 	else glDisable(GL_DEPTH_TEST);
 }
-shaders::Binding& TextRenderer::shader_state(Window& window) const noexcept {
-	return window.binding();
-}
 std::array<std::uint32_t, 2> TextRenderer::use_program(std::uint32_t program, bool restoring) const noexcept {
 	auto entry = restoring ? 0u : glGetError();
 	glUseProgram(program);
@@ -51,15 +48,19 @@ void TextRenderer::draw_ranges(rust::Slice<std::int32_t const> first, rust::Slic
 	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(size));
 }
 
-void TextRenderer::draw_sprite(Window const& window, notegraph::SpriteDraw const& draw) const noexcept {
-	glBufferSubData(GL_UNIFORM_BUFFER, window.programs().blocks.dance, sizeof(draw.block), &draw.block);
+void TextRenderer::draw_sprite(std::size_t offset, notegraph::SpriteDraw const& draw) const noexcept {
+	glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(draw.block), &draw.block);
 	if (draw.counts[1]) glMultiDrawArrays(GL_TRIANGLE_STRIP, draw.first.data(), draw.counts.data(), 2);
 	else glDrawArrays(GL_TRIANGLE_STRIP, draw.first[0], draw.counts[0]);
 }
 
-display::Transforms& TextRenderer::layers(Window& window) const noexcept { return window.m_transforms; }
-void TextRenderer::sync_layers(Window& window, bool colorOnly) const noexcept {
-	if (colorOnly) window.updateColor();
-	else window.updateTransforms();
+void TextRenderer::upload_matrices(display::Matrices const& matrices) const noexcept {
+	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(matrices), &matrices);
+}
+void TextRenderer::upload_color(std::size_t offset, display::Matrix const& color) const noexcept {
+	glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(color), &color);
+}
+void TextRenderer::lyric_colors(std::size_t offset, display::LyricColors const& colors) const noexcept {
+	glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(colors), &colors);
 }
 rust::String TextRenderer::translate(rust::Str key) const { return _(std::string(key)); }

@@ -34,9 +34,30 @@ use std::f64::consts::TAU;
 pub(crate) use theme::load_fonts;
 pub use theme::{text_layout, text_theme};
 
+/// Each SDL context owns one set of matrix stacks and shader bindings.
+/// Window borrows end before dispatching a nested loading screen.
+pub struct DrawState {
+    pub(crate) layers: crate::display::ffi::Transforms,
+    pub(crate) binding: crate::shader::ffi::Binding,
+}
+
+impl Default for DrawState {
+    fn default() -> Self {
+        Self {
+            layers: crate::display::transforms(),
+            binding: Default::default(),
+        }
+    }
+}
+
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "notegraph")]
 mod backend {
+    extern "Rust" {
+        #[derive(ExternType)]
+        type DrawState;
+    }
+
     #[derive(Debug, Default, Copy, Clone)]
     struct Font {
         alignment: i32,
@@ -98,28 +119,21 @@ mod backend {
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
     }
-    // SAFETY: the painter reads the text and style during the call only.
-    // The returned image owns its texture on the display thread. Painting
-    // borrows the window and slice synchronously and retains neither.
-    // Uploads and mip changes operate on a screen-owned texture with no
-    // outstanding borrows of its contents. The borrowed upload target is
-    // a base of the texture and cannot outlive it.
-    // The transform stack belongs to the window. Its mutable borrow ends
-    // before uploading uniforms or letting another layer draw.
+    // SAFETY: the painter consumes text, vertices and uniform contents
+    // synchronously. All GPU handles belong to the current context on
+    // the display thread. No callback retains references to draw state.
     unsafe extern "C++" {
         include!("texthost.hh");
         include!("performous-core/src/shader.rs.h");
-        #[namespace = "shaders"]
-        type Binding = crate::shader::ffi::Binding;
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type LyricColors = crate::display::ffi::LyricColors;
         #[namespace = "display"]
         type DanceNote = crate::display::ffi::DanceNote;
         #[namespace = "display"]
-        type Transforms = crate::display::ffi::Transforms;
-        #[namespace = ""]
-        type Window;
+        type Matrices = crate::display::ffi::Matrices;
+        #[namespace = "display"]
+        type Matrix = crate::display::ffi::Matrix;
         // A non-null handle owns one reference on the startup thread.
         // Fontconfig retains a separate reference when it becomes current.
         type FontConfig;
@@ -135,17 +149,15 @@ mod backend {
         fn allocate_texture(self: &Painter) -> Result<UniquePtr<DeviceTexture>>;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);
-        // A draw releases this borrow before submitting any GL commands.
-        fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Binding;
         fn use_program(self: &Painter, program: u32, restoring: bool) -> [u32; 2];
         fn blend_func(self: &Painter, factors: &BlendState);
         #[cxx_name = "draw_arrays"]
         fn submit_arrays(self: &Painter, mode: u32, vertices: &[Vertex]) -> [u32; 3];
         fn upload_vertices(self: &Painter, vertices: &[Vertex]);
-        fn draw_sprite(self: &Painter, window: &Window, draw: &SpriteDraw);
+        fn draw_sprite(self: &Painter, offset: usize, draw: &SpriteDraw);
         fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);
-        fn layers<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Transforms;
-        fn sync_layers(self: &Painter, window: Pin<&mut Window>, color_only: bool);
+        fn upload_matrices(self: &Painter, matrices: &Matrices);
+        fn upload_color(self: &Painter, offset: usize, color: &Matrix);
         fn translate(self: &Painter, key: &str) -> Result<String>;
         fn text_layout(self: &Painter, font: &Font, family: &str) -> Result<UniquePtr<TextLayout>>;
         // Pango copies the family, text and stops. Cairo releases its surface
@@ -155,13 +167,13 @@ mod backend {
         fn clear_tabs(self: Pin<&mut TextLayout>);
         fn extents(self: Pin<&mut TextLayout>, bytes: &[u8]) -> Result<TextSize>;
         fn tabs(self: Pin<&mut TextLayout>, stops: &TabStops) -> Result<()>;
-        fn lyric_colors(self: &Painter, window: Pin<&mut Window>, colors: &LyricColors);
+        fn lyric_colors(self: &Painter, offset: usize, colors: &LyricColors);
     }
 }
 
 mod model;
 pub mod ffi {
-    pub use super::{backend::*, model::*};
+    pub use super::{DrawState as Window, backend::*, model::*};
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
     pub use crate::textures::{
         Texture,

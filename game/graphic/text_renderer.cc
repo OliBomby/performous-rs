@@ -1,5 +1,4 @@
 #include "text_renderer.hh"
-#include "window.hh"
 #include "performous-core/src/graph.rs.h"
 #include "rust/cxx.h"
 
@@ -55,10 +54,6 @@ namespace {
 			pango_layout_set_tabs(layout.get(), tabs.get());
 		}
 	};
-}
-
-void TextRenderer::lyric_colors(Window& window, display::LyricColors const& colors) const noexcept {
-	window.updateLyricHighlight(colors);
 }
 
 std::unique_ptr<notegraph::TextLayout> TextRenderer::text_layout(notegraph::Font const& font, rust::Str family) const {

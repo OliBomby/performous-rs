@@ -4,9 +4,8 @@
 #include <cstdint>
 #include <memory>
 
-class Window;
 namespace textures { struct WrapErrors; enum class Wrap : std::int32_t; }
-namespace notegraph { struct Painter; }
+namespace notegraph { struct Painter; struct DrawState; }
 namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
 namespace desktop_sdl {
@@ -44,12 +43,11 @@ namespace display {
 		virtual ~RenderTarget() = default;
 		virtual void clear() noexcept = 0;
 		virtual desktop_sdl::System& system() noexcept = 0;
-		virtual Window& draw_window() noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
-		virtual void setup(StereoParams const& params) = 0;
+		virtual void setup(std::size_t offset, StereoParams const& params) noexcept = 0;
 		virtual ViewErrors view(DrawView const&) noexcept = 0;
 		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;
-		virtual ViewErrors composite(DrawView const&, StereoParams const& params) noexcept = 0;
+		virtual ViewErrors composite(DrawView const&, std::size_t offset, StereoParams const& params) noexcept = 0;
 		virtual void additive() noexcept = 0;
 	};
 

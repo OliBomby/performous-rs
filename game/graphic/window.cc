@@ -66,31 +66,15 @@ rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t con
 
 desktop_sdl::WindowSetup Window::window_setup() noexcept {
 	static Backend const surface;
-	return {*m_system, surface, m_binding, m_transforms.current, PACKAGE " " VERSION};
+	return {*m_system, surface, PACKAGE " " VERSION};
 }
 
 void Window::blank() {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void Window::updateStereo(display::StereoParams const& stereo) {
-	try {
-		glBufferSubData(GL_UNIFORM_BUFFER, programs().blocks.stereo, sizeof(stereo), &stereo);
-	} catch(...) {}  // Not fatal if 3d shader is missing
-}
-
-void Window::updateColor() {
-	auto const& color = m_transforms.current.color;
-	glBufferSubData(GL_UNIFORM_BUFFER, programs().blocks.color, sizeof(color), &color);
-}
-
-void Window::updateLyricHighlight(display::LyricColors const& colors) {
-	glBufferSubData(GL_UNIFORM_BUFFER, programs().blocks.lyrics, sizeof(colors), &colors);
-}
-
-void Window::updateTransforms() {
-	auto const& matrices = m_transforms.current;
-	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(matrices), &matrices);
+void Window::Target::setup(std::size_t offset, display::StereoParams const& params) noexcept {
+	glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
 }
 
 desktop::Drawing Window::Target::drawing() noexcept {
@@ -99,17 +83,17 @@ desktop::Drawing Window::Target::drawing() noexcept {
 }
 
 display::Overlay Window::Target::overlay() noexcept {
-	return {game.banners(), game.bannerArt(), window};
+	return {game.banners(), game.bannerArt(), system().draw_state()};
 }
 
 std::unique_ptr<display::Framebuffer> Window::Target::make_buffer() {
 	return std::make_unique<FBO>();
 }
 
-display::ViewErrors Window::Target::composite(display::DrawView const& view, display::StereoParams const& params) noexcept {
+display::ViewErrors Window::Target::composite(display::DrawView const& view, std::size_t offset, display::StereoParams const& params) noexcept {
 	auto errors = Window::applyView(view);
 	glDisable(GL_BLEND);
-	window.updateStereo(params);
+	setup(offset, params);
 	return errors;
 }
 

@@ -304,7 +304,7 @@ impl Text {
                 &mut window,
                 parts[0].factor,
                 &self.colors,
-                |window, colors| painter.lyric_colors(window.as_mut(), colors),
+                |window, colors| painter.lyric_colors(window.binding.handles.blocks.lyrics, colors),
                 |window| {
                     if let [image] = images {
                         return painter

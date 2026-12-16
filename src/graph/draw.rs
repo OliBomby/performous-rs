@@ -50,7 +50,7 @@ impl Painter {
             image.bind();
             check
         });
-        let state = self.shader_state(window);
+        let state = &mut window.get_mut().binding;
         let id = program.id(&state.handles);
         let saved = state.select(id);
         if saved.changed {
@@ -61,7 +61,7 @@ impl Painter {
     }
 
     pub(crate) fn restore_program(&self, window: Pin<&mut Window>, saved: &Change) {
-        let binding = self.shader_state(window);
+        let binding = &mut window.get_mut().binding;
         if binding.restore(saved) {
             self.use_program(binding.active, true);
         }
@@ -231,7 +231,7 @@ impl Painter {
         self.draw_with(window, Program::Dance, Some(image), |window| {
             self.vertex_batch(vertices, || {
                 for draw in draws {
-                    self.draw_sprite(&window, draw);
+                    self.draw_sprite(window.binding.handles.blocks.dance, draw);
                 }
             });
             Ok(())

@@ -29,12 +29,11 @@ class Window final: public cli::TestWindow {
 		desktop::Drawing drawing() noexcept;
 		void clear() noexcept override { window.blank(); }
 		desktop_sdl::System& system() noexcept override { return window.system(); }
-		Window& draw_window() noexcept override { return window; }
 		display::Overlay overlay() noexcept override;
-		void setup(display::StereoParams const& params) override { window.updateStereo(params); }
+		void setup(std::size_t offset, display::StereoParams const& params) noexcept override;
 		display::ViewErrors view(display::DrawView const& view) noexcept override { return window.applyView(view); }
 		std::unique_ptr<display::Framebuffer> make_buffer() override;
-		display::ViewErrors composite(display::DrawView const& view, display::StereoParams const& params) noexcept override;
+		display::ViewErrors composite(display::DrawView const& view, std::size_t offset, display::StereoParams const& params) noexcept override;
 		void additive() noexcept override { glEnable(GL_BLEND); }
 	};
 
@@ -48,20 +47,10 @@ class Window final: public cli::TestWindow {
 	desktop_sdl::System& system() noexcept override { return *m_system; }
 #endif
 
-	shaders::Handles const& programs() const { return m_binding.handles; }
-	shaders::Binding& binding() noexcept { return m_binding; }
-	void updateColor();
-	void updateLyricHighlight(display::LyricColors const& colors);
-	void updateTransforms();
-
   private:
-	friend struct TextRenderer;
 	static display::ViewErrors applyView(display::DrawView const& view) noexcept;
-	void updateStereo(display::StereoParams const& stereo);
 
 	struct Backend;
 
-	display::Transforms m_transforms = display::transforms();
 	rust::Box<desktop_sdl::System> m_system;
-	shaders::Binding m_binding{};
 };

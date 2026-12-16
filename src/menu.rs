@@ -35,8 +35,9 @@ mod native {
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
+        #[namespace = "notegraph"]
+        #[cxx_name = "DrawState"]
+        type Window = crate::graph::DrawState;
     }
 
     // Grading uses the live song. Player entry uses the song retained

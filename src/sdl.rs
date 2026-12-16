@@ -19,16 +19,14 @@ mod ffi {
         include!("performous-core/src/shader.rs.h");
         #[namespace = "shaders"]
         type Driver = crate::shader::ffi::Driver;
-        #[namespace = "shaders"]
-        type Binding = crate::shader::ffi::Binding;
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
         #[namespace = "display"]
-        type Matrices = crate::display::ffi::Matrices;
-        #[namespace = "display"]
         type RenderTarget = crate::display::ffi::RenderTarget;
         include!("performous-core/src/game.rs.h");
+        #[namespace = "notegraph"]
+        type DrawState = crate::graph::DrawState;
         #[cfg(feature = "native-tests")]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
@@ -44,8 +42,6 @@ mod ffi {
     struct WindowSetup<'a> {
         system: &'a mut System,
         surface: &'a Surface,
-        binding: &'a mut Binding,
-        matrices: &'a Matrices,
         title: &'a str,
     }
 
@@ -67,6 +63,7 @@ mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type System;
+        fn draw_state(self: &mut System) -> &mut DrawState;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
         #[cfg(feature = "native-tests")]
@@ -85,6 +82,7 @@ pub(crate) use ffi::WindowSetup;
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
+    pub(crate) drawing: crate::graph::DrawState,
     pub(crate) settings: DisplaySettings,
     pub(crate) buffer: StereoBuffer,
     pub(crate) stereo: Option<[u32; 4]>,
@@ -108,6 +106,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
                 source: crate::game::Source::Live(sdl.event_pump()?),
                 window: crate::display::window_state(),
             },
+            drawing: Default::default(),
             settings: DisplaySettings::new(crate::settings::desktop_settings()),
             stereo: None,
             buffer: StereoBuffer {
@@ -128,6 +127,10 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
 }
 
 impl System {
+    fn draw_state(&mut self) -> &mut crate::graph::DrawState {
+        &mut self.drawing
+    }
+
     #[cfg(feature = "native-tests")]
     fn events(&mut self) -> &mut crate::game::EventSource {
         &mut self.events
@@ -141,10 +144,9 @@ impl System {
 impl WindowSetup<'_> {
     pub(crate) fn build_shaders(&mut self) -> crate::graph::AssetResult<()> {
         let system = &mut *self.system;
-        let binding = &mut *self.binding;
         // Invalidate pending draws before deleting any GL object, including
         // on a theme change that fails partway through compilation.
-        binding.reset();
+        system.drawing.binding.reset();
         system.stereo = None;
         system.programs.reset();
         let enabled = crate::display::shader_stereo(
@@ -156,13 +158,15 @@ impl WindowSetup<'_> {
         let assets = crate::assets::installation()?;
         let theme = crate::settings::desktop_settings().setting("game/theme");
         let theme = theme.get();
-        binding.handles = system.programs.build(enabled, assets, theme.enum_name())?;
+        let handles = system.programs.build(enabled, assets, theme.enum_name())?;
         let mut view = system.draw_view(Pass::Initialize);
+        let binding = &mut system.drawing.binding;
+        binding.handles = handles;
         binding.prepare(&mut view, crate::shader::Program::Color);
         self.surface
             .initialize_view(
                 &view,
-                self.matrices,
+                &system.drawing.layers.current,
                 binding.handles.blocks.lyrics,
                 &crate::display::no_highlight(),
             )
