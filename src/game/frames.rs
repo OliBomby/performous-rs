@@ -112,6 +112,10 @@ fn wait_until(deadline: i64, now: i64, sleep: impl FnOnce(std::time::Duration)) 
 // native launch fixture supplies its own swap and resize callbacks.
 #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
 impl FrameHost {
+    fn screenshot(self: Pin<&mut Self>) -> crate::graph::AssetResult<()> {
+        self.window_system().screenshot()
+    }
+
     fn swap(self: Pin<&mut Self>) {
         self.window_system().swap();
     }

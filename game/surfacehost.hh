@@ -9,7 +9,13 @@ namespace textures { enum class Wrap : std::int32_t; }
 namespace notegraph { struct Painter; }
 namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
-namespace images { struct Screenshot; }
+namespace desktop_sdl {
+#ifdef PERFORMOUS_CORE_ONLY
+	inline bool read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept { return false; }
+#else
+	bool read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept;
+#endif
+}
 namespace desktop { enum class Layer: std::uint8_t; }
 namespace desktop_sdl { struct System; }
 namespace display {
@@ -54,6 +60,5 @@ namespace display {
 		virtual std::int32_t gl_version() const noexcept = 0;
 		virtual void initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const = 0;
 		virtual rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept = 0;
-		virtual void read_rgb(images::Screenshot& frame) const noexcept = 0;
 	};
 }

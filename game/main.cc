@@ -60,7 +60,6 @@ public:
 	}
 
 	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }
-	void screenshot() override { window.screenshot(); }
 	void ready() noexcept override { server.emplace(gm, songs); }
 	void stop() noexcept override { server.reset(); }
 
@@ -72,6 +71,7 @@ public:
 		return {window.events(), gm.performance(), config.get(), gm.runtime()};
 	}
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+	void screenshot() override { window.system().screenshot(); }
 	void swap() noexcept override { window.swap(); }
 	void resize() override { window.system().apply_mode(); }
 #else

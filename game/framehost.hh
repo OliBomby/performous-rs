@@ -25,7 +25,6 @@ namespace desktop {
 		virtual void render(Layer) = 0;
 		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
-		virtual void screenshot() = 0;
 		virtual void ready() noexcept = 0;
 		virtual void stop() noexcept = 0;
 		virtual library::Progress const& library_progress() const noexcept = 0;
@@ -35,6 +34,7 @@ namespace desktop {
 		virtual InputBatch input_batch() noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		// Scripted launch fixtures have no SDL window.
+		virtual void screenshot() = 0;
 		virtual void swap() noexcept = 0;
 		virtual void resize() = 0;
 #else

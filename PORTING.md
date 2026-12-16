@@ -5252,3 +5252,16 @@ A separate Linux release started at 640×360, resized to 800×450, toggled
 to 1280×1024 fullscreen with F11 and restored the 800×450 window before
 exiting normally. The live check reads console output because the file
 log can still be buffered during the resize.
+
+### Screenshot capture
+
+The release frame loop takes screenshots through the Rust SDL system.
+Only the aligned RGB read goes to OpenGL. The driver validates the
+writable slice before reading. Dimensions, crop rectangles and PNG
+output remain in Rust. The launch fixture keeps a failing capture path
+and rejects any attempt to touch a real framebuffer.
+
+The Rust PNG padding and numbering test and two native cases passed.
+Print Screen and Ctrl+F12 both saved 803×451 PNGs after a fullscreen
+round trip under Xvfb. Use X11 keycode 96 for F12 here. The symbolic
+xdotool name also sent Alt, as confirmed by the joystick tester.

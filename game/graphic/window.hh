@@ -27,8 +27,6 @@ class Window final: public cli::TestWindow {
 	void swap() override;
 	desktop::EventSource& events() noexcept override { return m_system->events(); }
 	desktop_sdl::System& system() noexcept { return *m_system; }
-	/// take a screenshot
-	void screenshot();
 
 	shaders::Handles const& programs() const { return m_binding.handles; }
 	shaders::Binding& binding() noexcept { return m_binding; }

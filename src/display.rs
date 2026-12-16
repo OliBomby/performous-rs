@@ -52,9 +52,6 @@ pub mod ffi {
         type Item = crate::settings::ffi::Item;
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        include!("performous-core/src/image.rs.h");
-        #[namespace = "images"]
-        type Screenshot = crate::image::Screenshot;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Wrap = crate::textures::ffi::Wrap;
@@ -112,7 +109,6 @@ pub mod ffi {
             colors: &LyricColors,
         ) -> Result<()>;
         fn gl_info(self: &Surface, field: u32) -> &[u8];
-        fn read_rgb(self: &Surface, frame: &mut Screenshot);
     }
 
     struct Extensions {

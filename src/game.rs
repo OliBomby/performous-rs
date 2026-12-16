@@ -109,6 +109,7 @@ pub mod ffi {
         fn render(self: Pin<&mut FrameHost>, layer: Layer) -> Result<()>;
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn ready(self: Pin<&mut FrameHost>);
         fn stop(self: Pin<&mut FrameHost>);

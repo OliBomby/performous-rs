@@ -276,6 +276,11 @@ namespace {
 
 // The test executable supplies its own process entry and application.
 // No SDL, audio or graphics device is needed for startup diagnostics.
+bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept {
+	ADD_FAILURE() << "Scripted windows must not read an OpenGL framebuffer";
+	return false;
+}
+
 std::unique_ptr<cli::Application> cli::start_desktop(cli::Build& build) noexcept {
 	build.package = "Game";
 	build.version = "test";

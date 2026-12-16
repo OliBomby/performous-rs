@@ -42,7 +42,10 @@ mod ffi {
     }
     // SAFETY: the target only lends its window system on the GL thread.
     // The borrow ends before drawing a screen or calling back into the target.
+    // The RGB driver checks the full aligned extent before writing and
+    // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
+        fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
         #[cfg(not(feature = "native-tests"))]
         fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
@@ -70,7 +73,8 @@ mod ffi {
         fn apply_mode(self: &mut System) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
         fn swap(self: &System);
-        fn screenshot(self: &System, surface: &Surface) -> Result<()>;
+        #[cfg(feature = "native-tests")]
+        fn screenshot(self: &System) -> Result<()>;
     }
 }
 
@@ -192,10 +196,12 @@ impl System {
         crate::display::draw_view(width, height, pass)
     }
 
-    fn screenshot(&self, surface: &ffi::Surface) -> Result<(), Box<dyn std::error::Error>> {
+    pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
         let (width, height) = self.native_size();
         let mut frame = crate::image::Screenshot::new(width, height)?;
-        surface.read_rgb(&mut frame);
+        if !ffi::read_rgb(width, height, frame.pixels()) {
+            return Err("Invalid screenshot buffer".into());
+        }
         let paths = crate::assets::locations();
         let path = frame.save(&paths.home.bytes)?;
         let mut line = b"Screenshot taken, file=".to_vec();

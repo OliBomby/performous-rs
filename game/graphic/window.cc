@@ -2,7 +2,6 @@
 #include "performous-core/src/display.rs.h"
 #include "performous-core/src/shader.rs.h"
 #include "rust/cxx.h"
-#include "performous-core/src/image.rs.h"
 
 #include "config.hh"
 #include "configuration.hh"
@@ -57,10 +56,6 @@ struct Window::Backend final: display::Surface {
 		auto text = glGetString(field);
 		if (!text) return {};
 		return {text, std::strlen(reinterpret_cast<char const*>(text))};
-	}
-	void read_rgb(images::Screenshot& frame) const noexcept override {
-		auto size = frame.size();
-		glReadPixels(0, 0, size.width, size.height, GL_RGB, GL_UNSIGNED_BYTE, frame.pixels().data());
 	}
 };
 
@@ -177,6 +172,11 @@ void Window::swap() {
 	m_system->swap();
 }
 
-void Window::screenshot() {
-	m_system->screenshot(Backend(*this));
+bool desktop_sdl::read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept {
+	if (width <= 0 || height <= 0) return false;
+	// GL_PACK_ALIGNMENT defaults to four bytes for each row.
+	auto stride = (3ULL * width + 3) & ~3ULL;
+	if (pixels.size() < stride * height) return false;
+	glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+	return true;
 }

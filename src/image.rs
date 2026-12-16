@@ -6,7 +6,7 @@ use std::io::{self, BufReader, Read, Write};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "images")]
-pub mod ffi {
+mod native {
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     enum Kind {
         #[cxx_name = "UNKNOWN"]
@@ -26,25 +26,27 @@ pub mod ffi {
         #[cxx_name = "WEBP"]
         Webp,
     }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    struct Size {
-        width: u32,
-        height: u32,
-    }
-    #[derive(Debug, Copy, Clone)]
-    struct Area {
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-    }
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn identify(filename: &[u8]) -> Kind;
-        #[derive(ExternType)]
-        type Screenshot;
-        fn size(self: &Screenshot) -> Size;
-        fn pixels(self: &mut Screenshot) -> &mut [u8];
-        fn crop(pixels: &mut [u8], source: Size, area: Area, channels: u8) -> bool;
+    }
+}
+
+pub mod ffi {
+    pub use super::native::Kind;
+
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub struct Size {
+        pub width: u32,
+        pub height: u32,
+    }
+
+    #[derive(Debug, Copy, Clone)]
+    pub struct Area {
+        pub x: u32,
+        pub y: u32,
+        pub width: u32,
+        pub height: u32,
     }
 }
 
