@@ -6056,3 +6056,12 @@ codec lock before formatting activation errors. The operation name is
 borrowed from a static compiler string. The ten selected reader tests
 passed, including a real missing track, rejected probe and activation,
 preview playback, channel changes and reordered AVI rewind.
+
+Decoder diagnostics
+-------------------
+
+FFmpeg lends the filename and copies its error text into a fixed
+buffer. The reader formats open and playback failures directly in
+Rust. This removes the callback into Rust through a throwing C++
+adapter. Nine error scenarios checked the code, operation and path,
+including missing files, seek failure and conversion failures.

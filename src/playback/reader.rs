@@ -115,9 +115,20 @@ impl Codec<'_> {
 
     #[cold]
     fn failure(&self, code: i32, operation: &str) -> Box<dyn std::error::Error> {
-        match self.error_bytes(code, operation) {
-            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned().into(),
-            Err(error) => Box::new(error),
+        Box::new(self.codec_failure(code, operation))
+    }
+
+    #[cold]
+    pub(super) fn codec_failure(&self, code: i32, operation: &str) -> io::Error {
+        let details = self.error_details(code);
+        let message = details
+            .message
+            .split(|&byte| byte == 0)
+            .next()
+            .unwrap_or_default();
+        match codec_error(details.path, code, message, operation) {
+            Ok(bytes) => io::Error::other(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(error) => error,
         }
     }
 }
@@ -577,12 +588,7 @@ impl VideoReader {
 
 /// Use the same path spelling as other decoder diagnostics. Native
 /// filenames and FFmpeg's local error text can contain non-UTF-8 bytes.
-pub(super) fn codec_error(
-    path: &[u8],
-    code: i32,
-    message: &[u8],
-    function: &str,
-) -> io::Result<Vec<u8>> {
+fn codec_error(path: &[u8], code: i32, message: &[u8], function: &str) -> io::Result<Vec<u8>> {
     use std::io::Write;
     let mut text = b"Error processing file=".to_vec();
     text.extend(crate::assets::locations().label_bytes(path)?);

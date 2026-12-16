@@ -150,10 +150,8 @@ namespace {
 			m_trace->done.set_value();
 			return {0, end, false};
 		}
-		rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str operation) const override {
-			rust::Vec<std::uint8_t> message;
-			for (char ch: std::string(operation)) message.push_back(ch);
-			return message;
+		playback::ErrorDetails error_details(std::int32_t) const noexcept override {
+			return {{}, {'r', 'e', 'j', 'e', 'c', 't', 'e', 'd'}};
 		}
 		std::int32_t send_packet(bool drain) override {
 			bool retry = ++m_submissions > 1;
@@ -179,6 +177,7 @@ namespace {
 		}
 		std::int32_t init_audio(playback::Resampler&) override {
 			if (!m_initialized) {
+				EXPECT_NE(m_scenario, Scenario::OptionsError);
 				m_initialized = true;
 				if (m_scenario == Scenario::InitialError) {
 					m_trace->calls += 'I';
@@ -317,7 +316,9 @@ TEST(DecoderReader, rejectedStreamCannotReachResamplerOrPackets) {
 			auto reader = playback::audio_reader({}, 256, 48000);
 			FAIL() << "Audio started without a usable codec";
 		} catch (rust::Error const& error) {
-			EXPECT_STREQ(error.what(), "test open");
+			EXPECT_EQ(std::string(error.what()), scenario == Scenario::ProbeError
+				? "Error processing file=<blank>, error=-17(rejected), in function=test open."
+				: "Error processing file=<blank>, error=-18(rejected), in function=test open.");
 		}
 		EXPECT_EQ(trace->generatePts, scenario == Scenario::ActivationError);
 		EXPECT_EQ(trace->rate, 0);
@@ -399,7 +400,7 @@ TEST(DecoderReader, repeatedFormatChangeSkipsOnlyTheRejectedFrame) {
 		EXPECT_EQ(sample[0], -0.5f);
 	}
 	EXPECT_EQ(trace->calls, "paRIcpaa");
-	EXPECT_THAT(trace->errors, ElementsAre("Error=swr_convert_frame."));
+	EXPECT_THAT(trace->errors, ElementsAre("Error=Error processing file=<blank>, error=-8(rejected), in function=swr_convert_frame.."));
 }
 
 TEST(DecoderReader, resamplerErrorsDiscardOneFrameAndResumeWithTheNextPacket) {
@@ -414,7 +415,7 @@ TEST(DecoderReader, resamplerErrorsDiscardOneFrameAndResumeWithTheNextPacket) {
 		}
 		bool config = scenario == Scenario::ConfigError;
 		EXPECT_EQ(trace->calls, config ? "paRpaa" : "paRIpaa");
-		EXPECT_THAT(trace->errors, ElementsAre(config ? "Error=swr_config_frame." : "Error=swr_init."));
+		EXPECT_THAT(trace->errors, ElementsAre(config ? "Error=Error processing file=<blank>, error=-8(rejected), in function=swr_config_frame.." : "Error=Error processing file=<blank>, error=-8(rejected), in function=swr_init.."));
 	}
 }
 
@@ -428,7 +429,7 @@ TEST(DecoderReader, failedCapacityAndEmptyFrameDoNotAdvanceAudioOrReconfigure) {
 		EXPECT_EQ(sample[0], -0.5f);
 	}
 	EXPECT_EQ(trace->calls, "papaapaa");
-	EXPECT_THAT(trace->errors, ElementsAre("Error=swr_get_out_samples."));
+	EXPECT_THAT(trace->errors, ElementsAre("Error=Error processing file=<blank>, error=-8(rejected), in function=swr_get_out_samples.."));
 }
 
 TEST(DecoderReader, invalidAudioPlanesSkipConversionAndTheNextFrameStillPlays) {
@@ -451,7 +452,7 @@ TEST(DecoderReader, repeatedBusyPacketReportsOneErrorAndMovesOn) {
 		ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
 	}
 	EXPECT_EQ(trace->calls, "opvr");
-	EXPECT_THAT(trace->errors, ElementsAre("Error=avcodec_send_packet, reading file=<blank>."));
+	EXPECT_THAT(trace->errors, ElementsAre("Error=Error processing file=<blank>, error=-3(rejected), in function=avcodec_send_packet., reading file=<blank>."));
 }
 
 TEST(DecoderReader, seeksAfterEofAndSkipsPredictiveTransportPackets) {
@@ -482,7 +483,7 @@ TEST(DecoderReader, failedSeekReportsTheOperationWithoutFlushingVideo) {
 		ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
 	}
 	EXPECT_EQ(trace->calls, "os");
-	EXPECT_THAT(trace->errors, ElementsAre("Error=av_seek_frame, reading file=<blank>."));
+	EXPECT_THAT(trace->errors, ElementsAre("Error=Error processing file=<blank>, error=-9(rejected), in function=av_seek_frame., reading file=<blank>."));
 }
 
 TEST(DecoderReader, terminatesAfterThreeConsecutiveNativeExceptions) {
@@ -644,7 +645,7 @@ TEST(DecoderReader, failedAndShortConversionsConsumeTheirOwnAviTimestamps) {
 	// fails. The third changes pixel format and the fourth changes width.
 	EXPECT_THAT(trace->scalerStarts, ElementsAre(1u, 3u, 4u));
 	EXPECT_THAT(trace->errors, ElementsAre(
-		"Error=sws_scale, reading file=<blank>.",
+		"Error=Error processing file=<blank>, error=-9(rejected), in function=sws_scale., reading file=<blank>.",
 		"Error=Incomplete video frame, reading file=<blank>."));
 }
 

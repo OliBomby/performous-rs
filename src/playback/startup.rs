@@ -32,14 +32,6 @@ pub(super) struct AudioInfo {
 }
 
 impl Codec<'_> {
-    #[cold]
-    fn open_error(&self, code: i32, operation: &str) -> Error {
-        match self.error_bytes(code, operation) {
-            Ok(bytes) => Error::other(String::from_utf8_lossy(&bytes).into_owned()),
-            Err(error) => Error::other(error),
-        }
-    }
-
     fn start_decoder(
         mut self: Pin<&mut Self>,
         video: bool,
@@ -48,7 +40,7 @@ impl Codec<'_> {
         let operation = stream.operation;
         let track = stream.track;
         if track.index < 0 {
-            return Err(self.open_error(track.index, operation));
+            return Err(self.codec_failure(track.index, operation));
         }
         let mode = timestamp_mode(stream.format, video, stream.h264);
         let gain = if crate::settings::normalize_songs() {
@@ -68,7 +60,7 @@ impl Codec<'_> {
         }
         .map_err(Error::other)?;
         if result < 0 {
-            return Err(self.open_error(result, operation));
+            return Err(self.codec_failure(result, operation));
         }
         Ok((track, mode, gain))
     }
@@ -111,7 +103,7 @@ impl Codec<'_> {
             } else {
                 "void FFmpeg::openAudio(int)"
             };
-            return Err(self.open_error(result, operation));
+            return Err(self.codec_failure(result, operation));
         }
         Ok(AudioInfo {
             track,

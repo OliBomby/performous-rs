@@ -29,6 +29,7 @@ namespace playback {
 		std::unique_ptr<SwrContext, void(*)(SwrContext*)> context{nullptr, nullptr};
 	};
 
+	struct ErrorDetails;
 	struct StreamInfo;
 	struct EncodedPacket;
 	struct DecodedFrame;
@@ -48,7 +49,7 @@ namespace playback {
 		virtual std::int32_t seek_backward(std::int64_t timestamp) = 0;
 		virtual void flush() = 0;
 		virtual EncodedPacket read_packet() = 0;
-		virtual rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str) const = 0;
+		virtual ErrorDetails error_details(std::int32_t) const noexcept = 0;
 		virtual std::int32_t send_packet(bool drain) = 0;
 		virtual DecodedFrame receive_audio(Resampler&) = 0;
 		virtual DecodedFrame receive_video() = 0;

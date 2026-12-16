@@ -6,7 +6,7 @@ mod decoder;
 mod gain_tag;
 mod reader;
 pub(crate) use reader::VideoReader;
-use reader::{AudioReader, codec_error};
+use reader::AudioReader;
 #[cfg(feature = "native-tests")]
 mod fixtures;
 #[cfg(feature = "native-tests")]
@@ -48,6 +48,10 @@ mod native {
         end: i32,
         again: i32,
         input_changed: i32,
+    }
+    struct ErrorDetails<'a> {
+        path: &'a [u8],
+        message: [u8; 64],
     }
     struct StreamInfo<'a> {
         format: &'a str,
@@ -113,8 +117,8 @@ mod native {
     // conversion writes only to the supplied output slice and drops its
     // pointer before returning. Format names and gain metadata are borrowed
     // until the next mutation. Opening operation names are static literals.
-    // The scaler owns its context, checks frame
-    // geometry and format on use, and never holds a borrowed frame.
+    // Error details borrow the same filename and carry their own text.
+    // The scaler checks frame geometry and format without retaining a frame.
     unsafe extern "C++" {
         include!("codec.hh");
         #[cfg(feature = "native-tests")]
@@ -133,7 +137,7 @@ mod native {
         fn seek_backward(self: Pin<&mut Codec>, timestamp: i64) -> Result<i32>;
         fn flush(self: Pin<&mut Codec>) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
-        fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;
+        fn error_details(self: &Codec, code: i32) -> ErrorDetails<'_>;
         fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
         fn receive_video(self: Pin<&mut Codec>) -> Result<DecodedFrame>;
         fn receive_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>)
@@ -202,7 +206,6 @@ mod native {
         fn erase(self: Pin<&mut SampleOrder>, name: &str) -> Result<()>;
     }
     extern "Rust" {
-        fn codec_error(path: &[u8], code: i32, message: &[u8], function: &str) -> Result<Vec<u8>>;
         #[derive(ExternType)]
         type Output;
     }

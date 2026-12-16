@@ -41,7 +41,7 @@ class FFmpeg final: public playback::Codec {
 	std::int32_t seek_backward(std::int64_t timestamp) override;
 	void flush() override;
 	playback::EncodedPacket read_packet() override;
-	rust::Vec<std::uint8_t> error_bytes(std::int32_t code, rust::Str operation) const override;
+	playback::ErrorDetails error_details(std::int32_t code) const noexcept override;
 	std::int32_t send_packet(bool drain) override;
 	playback::DecodedFrame receive_frame(playback::Resampler* audio);
 	playback::DecodedFrame receive_audio(playback::Resampler& audio) override { return receive_frame(&audio); }

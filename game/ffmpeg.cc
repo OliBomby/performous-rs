@@ -42,11 +42,11 @@ FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(filename) {
 		throw std::invalid_argument("Expected a terminated media path");
 }
 
-rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operation) const {
-	char message[AV_ERROR_MAX_STRING_SIZE]{};
-	av_strerror(code, message, sizeof(message));
-	return playback::codec_error({m_filename.data(), m_filename.size() - 1}, code,
-	    {reinterpret_cast<std::uint8_t const*>(message), std::strlen(message)}, operation);
+playback::ErrorDetails FFmpeg::error_details(std::int32_t code) const noexcept {
+	playback::ErrorDetails details{{m_filename.data(), m_filename.size() - 1}, {}};
+	static_assert(AV_ERROR_MAX_STRING_SIZE == std::tuple_size_v<decltype(details.message)>);
+	av_strerror(code, reinterpret_cast<char*>(details.message.data()), details.message.size());
+	return details;
 }
 
 playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
