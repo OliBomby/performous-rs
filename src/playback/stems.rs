@@ -1,6 +1,6 @@
 //! Decoder creation follows the file map. The mixer adds floats in the
 //! platform's native hash iteration order, which can differ from file order.
-use super::{AudioReader, Music, audio_reader, music};
+use super::{AudioReader, Music, music};
 use crate::{
     library::{ffi::Music as Files, native_path},
     logging::{
@@ -12,8 +12,8 @@ use std::io;
 
 pub(super) const CAPACITY: usize = 4_320_256;
 
-pub(super) fn open_audio(path: &[u8], rate: u32) -> io::Result<Box<AudioReader>> {
-    audio_reader(path, CAPACITY, rate)
+pub(super) fn open_audio(path: &[u8], rate: u32) -> io::Result<AudioReader> {
+    AudioReader::open(path, CAPACITY, rate)
 }
 
 fn open_stems<'a, T>(
@@ -75,7 +75,7 @@ pub(crate) fn read_music(
     let order = super::order::stems(files).map_err(io::Error::other)?;
     let mut song = music(rate, preview, suppress, fade, start);
     for (name, reader) in open_stems(files, &order, |file| open_audio(file, rate))? {
-        song.attach(name.to_owned(), reader);
+        song.attach_file(name.to_owned(), reader);
     }
     logging::record(System::AUDIO, Level::Debug, &description(files, &song));
     Ok(song)

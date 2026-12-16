@@ -145,12 +145,12 @@ pub struct Video {
     changed: Condvar,
 }
 
-pub fn video_queue(gap: f64) -> Box<Video> {
-    Box::new(Video {
+pub fn video_queue(gap: f64) -> Video {
+    Video {
         gap,
         state: Mutex::default(),
         changed: Condvar::new(),
-    })
+    }
 }
 
 impl Video {

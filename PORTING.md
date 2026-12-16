@@ -4943,3 +4943,17 @@ The native ticket test now inspects the placeholder and decoded image
 metadata. Five queue cases and thirteen Rust texture checks passed.
 The Linux vocal frame matched all 96,000 reference bytes and a separate
 gameplay run displayed the expected colors of a generated H.264 AVI.
+
+### Decoder ownership
+
+Each decoder now shares a single allocation for its queue and cancellation
+flag. The worker checks cancellation between packets without taking the
+queue lock. Shutdown still wakes any producer waiting for space or a seek
+before joining it. Tracks, effects and movies own their readers directly.
+Only the native decoder fixtures transfer individual readers by box.
+
+Twenty-one Rust checks and nine native cases passed, including blocked
+writers, effect removal, replacing a pending song, preview analysis,
+seeking at EOF and all pictures of the reordered AVI after rewind. The
+macOS Rust archives built for Intel and Apple Silicon and the slices
+extracted from the combined archive matched their separate builds.

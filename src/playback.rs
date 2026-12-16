@@ -5,8 +5,12 @@ mod clock;
 mod decoder;
 mod gain_tag;
 mod reader;
-use reader::{AudioReader, audio_reader, codec_error, video_reader};
-pub(crate) use reader::{VideoReader, chart_video};
+pub(crate) use reader::VideoReader;
+use reader::{AudioReader, codec_error};
+#[cfg(feature = "native-tests")]
+mod fixtures;
+#[cfg(feature = "native-tests")]
+use fixtures::{audio_reader, chart_video, queue, video_reader};
 mod mixer;
 mod order;
 mod output;
@@ -17,7 +21,7 @@ mod singers;
 mod startup;
 mod stems;
 mod tempo;
-use queue::{Music, Queue, music, queue};
+use queue::{Music, Queue, music};
 pub(crate) use singers::{MAX_ANALYZERS, mic_color, mic_names};
 pub use singers::{Singers, singers};
 pub(crate) use stems::read_music;
@@ -168,6 +172,11 @@ mod native {
     }
     extern "Rust" {
         fn codec_error(path: &[u8], code: i32, message: &[u8], function: &str) -> Result<Vec<u8>>;
+        #[derive(ExternType)]
+        type Output;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
         type AudioReader;
         type VideoReader;
         fn audio_reader(filename: &[u8], capacity: usize, rate: u32) -> Result<Box<AudioReader>>;
@@ -183,8 +192,6 @@ mod native {
         fn chart_video(chart: &Chart) -> Result<Box<VideoReader>>;
         fn video_reader(filename: &[u8], gap: f64) -> Result<Box<VideoReader>>;
         fn frames(self: &VideoReader) -> &Video;
-        #[derive(ExternType)]
-        type Output;
         fn output() -> Box<Output>;
         type Music;
         fn music(rate: u32, preview: bool, suppress: bool, fade: f64, start: f64) -> Box<Music>;
@@ -284,8 +291,8 @@ pub struct Stream {
     gain: f32,
 }
 
-pub fn stream(capacity: usize, rate: u32) -> Box<Stream> {
-    Box::new(Stream {
+pub fn stream(capacity: usize, rate: u32) -> Stream {
+    Stream {
         shared: Arc::new(Shared {
             state: Mutex::new(Buffer {
                 data: vec![0; capacity].into_boxed_slice(),
@@ -302,7 +309,7 @@ pub fn stream(capacity: usize, rate: u32) -> Box<Stream> {
         container_duration: f64::INFINITY,
         duration: Arc::new(AtomicU64::new(f64::INFINITY.to_bits())),
         gain: 1.0,
-    })
+    }
 }
 
 fn sample(value: i16) -> f32 {

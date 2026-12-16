@@ -288,16 +288,22 @@ impl Sink for Video {
     }
 }
 
+// The worker and its owner share one allocation. Cancellation must
+// remain readable between packets without locking the audio/video queue.
+struct Channel<Q> {
+    quit: AtomicBool,
+    queue: Q,
+}
+
 struct Reader<Q: Sink> {
-    queue: Arc<Q>,
-    quit: Arc<AtomicBool>,
+    channel: Arc<Channel<Q>>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl<Q: Sink> Drop for Reader<Q> {
     fn drop(&mut self) {
-        self.quit.store(true, Ordering::Relaxed);
-        self.queue.stop();
+        self.channel.quit.store(true, Ordering::Relaxed);
+        self.channel.queue.stop();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
@@ -363,11 +369,9 @@ fn make_codec(filename: &[u8]) -> io::Result<cxx::UniquePtr<Codec>> {
 impl<Q: Sink> Reader<Q> {
     fn start(
         filename: &[u8],
-        prepare: impl FnOnce(Pin<&mut Codec>) -> Result<Box<Q>, cxx::Exception> + Send + 'static,
+        prepare: impl FnOnce(Pin<&mut Codec>) -> Result<Q, cxx::Exception> + Send + 'static,
     ) -> io::Result<Self> {
         let filename = filename.to_vec();
-        let quit = Arc::new(AtomicBool::new(false));
-        let stop = Arc::clone(&quit);
         let name = if Q::VIDEO { "video" } else { "audio" };
         // Audio must return the gain and duration or the open error before
         // the mixer attaches. Video still opens asynchronously in run().
@@ -375,13 +379,19 @@ impl<Q: Sink> Reader<Q> {
         let worker = thread::Builder::new().name(name.into()).spawn(move || {
             let open = || -> io::Result<_> {
                 let mut codec = make_codec(&filename)?;
-                let queue: Arc<Q> = prepare(codec.pin_mut()).map_err(io::Error::other)?.into();
-                Ok((codec, queue))
+                let queue = prepare(codec.pin_mut()).map_err(io::Error::other)?;
+                Ok((
+                    codec,
+                    Arc::new(Channel {
+                        queue,
+                        quit: AtomicBool::new(false),
+                    }),
+                ))
             };
             match open() {
-                Ok((mut codec, queue)) => {
-                    if ready.send(Ok(Arc::clone(&queue))).is_ok() {
-                        run(codec.pin_mut(), &*queue, &stop, &filename);
+                Ok((mut codec, channel)) => {
+                    if ready.send(Ok(Arc::clone(&channel))).is_ok() {
+                        run(codec.pin_mut(), &channel.queue, &channel.quit, &filename);
                     }
                 }
                 Err(error) => {
@@ -393,9 +403,8 @@ impl<Q: Sink> Reader<Q> {
             .recv()
             .unwrap_or_else(|_| Err(io::Error::other("Decoder stopped during startup")));
         match startup {
-            Ok(queue) => Ok(Self {
-                queue,
-                quit,
+            Ok(channel) => Ok(Self {
+                channel,
                 worker: Some(worker),
             }),
             Err(error) => {
@@ -412,46 +421,42 @@ pub struct VideoReader {
     picture: Picture,
 }
 
-pub(super) fn audio_reader(
-    filename: &[u8],
-    capacity: usize,
-    rate: u32,
-) -> io::Result<Box<AudioReader>> {
-    if capacity == 0 || rate == 0 || rate > i32::MAX as u32 {
-        return Err(io::Error::other("Invalid audio buffer"));
-    }
-    let reader = Reader::start(filename, move |codec| {
-        let info = codec.open_audio(rate)?;
-        let mut samples = stream(capacity, rate);
-        samples.configure(info.duration, info.gain);
-        Ok(samples)
-    })?;
-    Ok(Box::new(AudioReader(reader)))
-}
-
-/// Keep the chart's native filename bytes and video gap together from
-/// the first browser preview through gameplay and reloads.
-pub(crate) fn chart_video(chart: &crate::library::ffi::Chart) -> io::Result<Box<VideoReader>> {
-    video_reader(&chart.video.bytes, chart.info.video_gap)
-}
-
-pub(super) fn video_reader(filename: &[u8], gap: f64) -> io::Result<Box<VideoReader>> {
-    let reader = Reader::start(filename, move |_| Ok(video_queue(gap)))?;
-    Ok(Box::new(VideoReader {
-        reader,
-        picture: Picture::new(),
-    }))
-}
-
 impl AudioReader {
+    pub(super) fn open(filename: &[u8], capacity: usize, rate: u32) -> io::Result<Self> {
+        if capacity == 0 || rate == 0 || rate > i32::MAX as u32 {
+            return Err(io::Error::other("Invalid audio buffer"));
+        }
+        let reader = Reader::start(filename, move |codec| {
+            let info = codec.open_audio(rate)?;
+            let mut samples = stream(capacity, rate);
+            samples.configure(info.duration, info.gain);
+            Ok(samples)
+        })?;
+        Ok(Self(reader))
+    }
+
     pub fn samples(&self) -> &Stream {
-        &self.0.queue
+        &self.0.channel.queue
     }
 }
 
 impl VideoReader {
+    /// Keep the chart's native filename bytes and video gap together from
+    /// the first browser preview through gameplay and reloads.
+    pub(crate) fn from_chart(chart: &Chart) -> io::Result<Self> {
+        Self::open(&chart.video.bytes, chart.info.video_gap)
+    }
+
+    pub(super) fn open(filename: &[u8], gap: f64) -> io::Result<Self> {
+        let reader = Reader::start(filename, move |_| Ok(video_queue(gap)))?;
+        Ok(Self {
+            reader,
+            picture: Picture::new(),
+        })
+    }
+
     pub fn frames(&self) -> &Video {
-        &self.reader.queue
+        &self.reader.channel.queue
     }
 
     pub fn uploaded(&mut self, frame: Raster) {
@@ -460,7 +465,7 @@ impl VideoReader {
     }
 
     pub fn opacity(&mut self, time: f64) -> f32 {
-        self.picture.opacity(&self.reader.queue, time)
+        self.picture.opacity(&self.reader.channel.queue, time)
     }
 }
 

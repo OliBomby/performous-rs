@@ -3,7 +3,7 @@
 use super::ffi::{Backgrounds, Chart, Painter, Texture, Window};
 use crate::{
     display::{self, ffi::Layer},
-    playback::{self, VideoReader},
+    playback::VideoReader,
     settings::ffi::Item,
     textures::{self, Capture},
 };
@@ -14,7 +14,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Movie {
     image: SharedPtr<Texture>,
-    reader: Box<VideoReader>,
+    reader: VideoReader,
 }
 
 struct Camera {
@@ -58,7 +58,7 @@ impl Media {
     }
 
     pub fn open_movie(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
-        let reader = playback::chart_video(chart)?;
+        let reader = VideoReader::from_chart(chart)?;
         self.movie = Some(Movie {
             image: painter.blank_texture()?,
             reader,

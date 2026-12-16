@@ -28,7 +28,7 @@ impl Ticket {
 
 enum Source {
     Buffered(Stream),
-    File(Box<AudioReader>),
+    File(AudioReader),
 }
 
 impl Source {
@@ -260,11 +260,7 @@ impl Output {
         self.insert_sample(name, Source::Buffered(stream.clone()), &order);
     }
 
-    pub(crate) fn load_sample(&self, name: String, reader: Box<AudioReader>, order: Vec<String>) {
-        self.insert_effect(name, reader, &order);
-    }
-
-    pub(super) fn insert_effect(&self, name: String, reader: Box<AudioReader>, order: &[String]) {
+    pub(super) fn insert_effect(&self, name: String, reader: AudioReader, order: &[String]) {
         self.insert_sample(name, Source::File(reader), order);
     }
 

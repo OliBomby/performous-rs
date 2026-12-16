@@ -17,7 +17,7 @@ pub struct Music {
 
 struct Track {
     name: String,
-    reader: Box<AudioReader>,
+    reader: AudioReader,
 }
 
 pub fn music(rate: u32, preview: bool, suppress: bool, fade: f64, start: f64) -> Box<Music> {
@@ -50,7 +50,7 @@ impl Music {
         }
     }
 
-    pub fn attach(&mut self, name: String, reader: Box<AudioReader>) {
+    pub(super) fn attach_file(&mut self, name: String, reader: AudioReader) {
         self.mixer
             .attach(&mut self.time, name.clone(), reader.samples());
         self.tracks.push(Track { name, reader });
@@ -73,10 +73,6 @@ pub struct Queue {
     songs: Vec<Decoders>,
     pending: Option<Preload>,
     detector: Option<Detector>,
-}
-
-pub fn queue() -> Box<Queue> {
-    Box::default()
 }
 
 impl Queue {
@@ -158,6 +154,7 @@ impl Queue {
         Some(songs.last()?.tracks.get(index)?.reader.samples())
     }
 
+    #[cfg(feature = "native-tests")]
     pub fn preview_pcm(&self) -> Vec<f32> {
         let Some(stream) = Self::preview_stream(&self.songs, self.pending.as_ref()) else {
             return Vec::new();
@@ -180,7 +177,7 @@ mod tests {
     #[test]
     fn only_enqueue_reclaims_displaced_and_retired_decoders() {
         let output = output();
-        let mut q = queue();
+        let mut q = Queue::default();
         let silence = || music(48000, false, false, 0.0, 0.0);
         q.enqueue(&output, silence());
         let next = silence();
