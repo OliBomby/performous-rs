@@ -38,6 +38,11 @@ Songs wrapper only serves other list consumers. Rust handles catalog
 indexing, sort buffers, paired drawing transforms, nested OpenGL labels,
 direct text rasterization and controller startup. The decoder owns the
 packet and resampling retry decisions (8f4f6cf8a, e2987799f).
+The frame loop keeps FPS and display bindings, and the renderer submits
+glyphs, dance batches and strips from Rust. Direct texture uploads borrow
+the target while queued covers retain weak handles. Only Rust accesses
+controller state. The desktop entry and native fixtures use different
+configuration sources. Configure BUILD_TESTS=OFF for a retail build.
 For remaining native code see game/ and the CXX modules in src/bridges.txt.
 The historical entries below describe individual steps. Later steps
 supersede earlier boundaries.
@@ -605,7 +610,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `9ee060225`. All 722 runtime files matched staging.
+root are from `a566eb350`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.
