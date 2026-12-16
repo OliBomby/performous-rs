@@ -14,6 +14,12 @@ set(rust_args --features desktop-sdl)
 if(NOT ENABLE_WEBSERVER)
     list(APPEND rust_args --no-default-features)
 endif()
+# Use the desktop compiler for the CXX adapters too. The selected C++
+# compiler determines the spelling of the FFmpeg operation names. Keep
+# target-specific cross compilers (including MinGW below) independent.
+if(UNIX AND NOT CMAKE_CROSSCOMPILING AND CMAKE_CXX_COMPILER)
+    list(APPEND rust_env "CXX=${CMAKE_CXX_COMPILER}")
+endif()
 if(MINGW AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     # rustc looks for the target-prefixed dlltool on PATH when importing
     # Windows APIs. A cross toolchain may only be known to CMake.

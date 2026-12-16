@@ -6569,3 +6569,11 @@ opened Zoë.ogg for preview and gameplay, displayed all seven bars of
 the generated H.264 AVI during vocals and exited normally. This
 exercised redirected output. Live Windows console colors and physical
 Windows devices remain unverified.
+
+Native Unix CMake builds pass the selected C++ compiler to Cargo so the
+bridges and decoder operation names follow the desktop compiler. A CMake
+probe reproduced a missing compiler before the change. The native, arm64,
+x86_64 and universal configurations now preserve a compiler path containing
+a space. The Linux game linked. Both Apple Rust archives and both main
+objects built with Rust 1.88 and matched their extracted slices. This
+covers the Rust build and link inputs only. No Apple SDK was available.
