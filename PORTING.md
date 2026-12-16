@@ -6605,3 +6605,14 @@ names instead of nine. Three diagnostics and four media checks passed.
 The Linux desktop linked. Three paired release runs on tmpfs took
 6.33–6.44 microseconds for seven files, previously 6.89–7.06. With
 150 unrelated files this took 23.17–23.25 versus 23.95–24.65.
+
+Cache reads and writes now poll the scan state between rows. A cancelled
+read never indexes a prefix, and validation still rejects trailing JSON
+before taking any random draws. Saving checks again after flushing and
+before replacing the live file. Cancellation discards the temporary file
+and suppresses the successful-update notice. Four focused unit checks
+and three cache integration tests passed. In five Linux release runs
+with 12,000 headers, cancelling after the temporary file appeared kept
+the original two-byte cache. The previous build replaced it with a
+5,388,892-byte file. Median time to join fell from 14.96 to 0.36 ms.
+The check cannot interrupt an operating system call already in progress.

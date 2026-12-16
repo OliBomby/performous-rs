@@ -3,8 +3,8 @@
 //! song handles. Each published song guards edits to its own chart.
 use super::{
     Entry, Event, Live,
+    cache::save_while,
     ffi::{Cache, Header},
-    save_cache,
 };
 use crate::library::Song;
 use crate::{assets::ffi::Name, settings::ffi::Field};
@@ -211,7 +211,9 @@ impl Refresh {
 
     pub fn save(&mut self, path: impl AsRef<std::path::Path>, state: &Progress) -> io::Result<()> {
         if state.running() {
-            save_cache(path, std::mem::take(&mut self.headers))?;
+            save_while(path.as_ref(), std::mem::take(&mut self.headers), || {
+                state.running()
+            })?;
         }
         Ok(())
     }

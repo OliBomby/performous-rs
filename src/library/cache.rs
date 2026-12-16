@@ -1,6 +1,6 @@
 use super::ffi::Header;
+use serde::de::{Deserializer, SeqAccess, Visitor};
 use serde::ser::{SerializeSeq, Serializer};
-use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -157,57 +157,146 @@ pub(super) fn encode(h: Header) -> Value {
 
 // Consume one JSON object at a time. Invalid rows are counted, but a
 // syntax error anywhere in the file still invalidates the entire cache.
-struct Row<T>(Option<T>);
+struct Rows<'a, T, F> {
+    songs: &'a mut Vec<T>,
+    running: F,
+}
 
-impl<'de, T: From<Header>> Deserialize<'de> for Row<T> {
-    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-        Ok(Self(decode(Value::deserialize(input)?).map(T::from)))
+impl<'de, T: From<Header>, F: FnMut() -> bool> Visitor<'de> for Rows<'_, T, F> {
+    type Value = usize;
+
+    fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("a sequence")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<usize, A::Error> {
+        let mut skipped = 0;
+        while (self.running)() {
+            let Some(value) = seq.next_element::<Value>()? else {
+                return Ok(skipped);
+            };
+            if let Some(header) = decode(value) {
+                self.songs.push(header.into());
+            } else {
+                skipped += 1;
+            }
+        }
+        Err(serde::de::Error::custom("Song scan cancelled"))
     }
 }
 
-pub(super) fn read_rows<T: From<Header>>(path: &Path) -> io::Result<(Vec<T>, usize)> {
+fn parse_rows<T: From<Header>>(
+    bytes: &[u8],
+    running: impl FnMut() -> bool,
+) -> io::Result<(Vec<T>, usize)> {
+    let mut json =
+        serde_json::Deserializer::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes));
+    let mut songs = Vec::new();
+    let skipped = json.deserialize_seq(Rows {
+        songs: &mut songs,
+        running,
+    })?;
+    json.end()?;
+    Ok((songs, skipped))
+}
+
+pub(super) fn read_rows<T: From<Header>>(
+    path: &Path,
+    running: impl Fn() -> bool,
+) -> io::Result<(Vec<T>, usize)> {
+    if !running() {
+        return Ok(Default::default());
+    }
     let bytes = match fs::read(path) {
         Ok(data) => data,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Default::default()),
         Err(e) => return Err(e),
     };
-    let rows: Vec<Row<T>> =
-        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?;
-    let count = rows.len();
-    let songs: Vec<_> = rows.into_iter().filter_map(|row| row.0).collect();
-    let skipped = count - songs.len();
-    Ok((songs, skipped))
+    parse_rows(&bytes, running)
 }
 
 pub fn read_cache(path: impl AsRef<Path>) -> io::Result<Cache> {
-    let (songs, skipped) = read_rows(path.as_ref())?;
+    let (songs, skipped) = read_rows(path.as_ref(), || true)?;
     Ok(Cache { songs, skipped })
 }
 
-fn write_headers(out: impl Write, headers: Vec<Header>) -> io::Result<()> {
+fn write_headers(
+    out: impl Write,
+    headers: Vec<Header>,
+    running: &mut impl FnMut() -> bool,
+) -> io::Result<bool> {
     let formatter = serde_json::ser::PrettyFormatter::with_indent(b"    ");
     let mut serializer = serde_json::Serializer::with_formatter(out, formatter);
     let mut seq = serializer.serialize_seq(Some(headers.len()))?;
     for header in headers {
+        if !running() {
+            return Ok(false);
+        }
         seq.serialize_element(&encode(header))?;
     }
     seq.end()?;
-    Ok(())
+    Ok(true)
 }
 
 pub fn save_cache(path: impl AsRef<Path>, headers: Vec<Header>) -> io::Result<()> {
-    let path = path.as_ref();
+    save_while(path.as_ref(), headers, || true)
+}
+
+pub(super) fn save_while(
+    path: &Path,
+    headers: Vec<Header>,
+    mut running: impl FnMut() -> bool,
+) -> io::Result<()> {
     let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
     let file = File::create_new(&temp)?;
     let result = (|| {
         let mut out = BufWriter::new(file);
-        write_headers(&mut out, headers)?;
+        if !write_headers(&mut out, headers, &mut running)? {
+            // Discard the buffered tail without flushing a cancelled scan.
+            drop(out.into_parts());
+            return Ok(false);
+        }
         out.flush()?;
         drop(out);
-        fs::rename(&temp, path)
+        if !running() {
+            return Ok(false);
+        }
+        fs::rename(&temp, path)?;
+        Ok(true)
     })();
-    if result.is_err() {
+    if !matches!(result, Ok(true)) {
         let _ = fs::remove_file(temp);
     }
-    result
+    result.map(|_| ())
+}
+
+#[test]
+fn cancelled_cache_writes_keep_the_old_file_and_remove_incomplete_output() {
+    let dir = std::env::temp_dir().join(format!("performous-cancel-write-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("songs.json");
+    fs::write(&path, b"[]").unwrap();
+    for stop_after in [1, 3] {
+        let mut checks = 0;
+        save_while(&path, vec![Header::default(); 3], || {
+            checks += 1;
+            checks <= stop_after
+        })
+        .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"[]");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn cancelled_cache_reads_stop_between_rows_without_accepting_a_partial_index() {
+    let mut checks = 0;
+    let result = parse_rows::<Header>(br#"[{},null,{}]"#, || {
+        checks += 1;
+        checks <= 1
+    });
+    assert!(result.is_err());
+    assert_eq!(checks, 2);
+    assert!(parse_rows::<Header>(b"[{}] true", || true).is_err());
 }

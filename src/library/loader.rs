@@ -357,7 +357,8 @@ impl Progress {
         let start = Instant::now();
         let mut profile = Profile::default();
         let cache_name = || host.display_path(cache.as_os_str().as_encoded_bytes());
-        let rows = match super::cache::read_rows(cache) {
+        let rows = match super::cache::read_rows(cache, || self.running()) {
+            _ if !self.running() => return Ok(()),
             Ok((rows, skipped)) => {
                 if skipped != 0 {
                     report(
@@ -463,7 +464,9 @@ impl Progress {
                     format!("Done. Loaded {total} songs.").as_bytes(),
                 );
                 index.save(cache, self)?;
-                record(System::SONGS, Level::Notice, b"Done updating cache.");
+                if self.running() {
+                    record(System::SONGS, Level::Notice, b"Done updating cache.");
+                }
                 Ok(())
             })
         } else {
