@@ -3700,3 +3700,16 @@ Six focused dance tests passed. A Linux software OpenGL check compared
 the previous individual draws with grouped submission using the game
 dance and fragment shaders. All RGBA pixels matched for eight cursors,
 eight taps, eight holds with tails and eight rotating mines.
+
+### Song reload ownership
+
+Rust handles both the browser reload shortcut and returning from folder
+settings. The loader owns a snapshot of the two folder lists before
+joining an earlier worker or starting the next one. Only an accepted
+request owns completion. Duplicate requests return before copying paths,
+cloning the export destination or waiting for the worker slot.
+
+Six focused Rust tests and four native browser cases passed. In both
+Linux builds a search that initially matched nothing stayed active while
+a second generated song was added. Ctrl+R found the new file and both
+preview and singing opened its audio stream.

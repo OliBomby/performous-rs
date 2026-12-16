@@ -239,9 +239,7 @@ namespace {
 		}
 		rust::Box<library::Store> store = library::store();
 		bool failSort = false;
-		unsigned reloads = 0;
 		settings::Registry const& settings() const noexcept override { ++settingsReads; return *config.live; }
-		void reload() override { ++reloads; }
 		library::Store const& library_store() const noexcept override { return *store; }
 		std::string term;
 		encoding::Search& matcher() noexcept override { return *this; }
@@ -478,18 +476,21 @@ TEST_F(SongCatalog, NavigationUsesLiveSelectionAndPersistsOnlyExplicitSortChange
 	EXPECT_EQ(view->selected(), second);
 	desktop::ScreenInput key{};
 	key.pressed = true;
+	auto apply = [&](browser::Shortcut expected) {
+		auto shortcut = picker->key_action(key);
+		EXPECT_EQ(shortcut, expected);
+		return view->key_input(*picker, source, shortcut);
+	};
 	key.code = 43;
-	EXPECT_TRUE(view->key_input(*picker, source, key));
+	EXPECT_TRUE(apply(browser::Shortcut::Sort));
 	EXPECT_EQ(config["songs/sort-order"].ui(), 2u);
 	EXPECT_EQ(view->selected(), second);
 	key.code = 21;
-	EXPECT_FALSE(view->key_input(*picker, source, key));
-	EXPECT_EQ(source.reloads, 0u);
+	EXPECT_FALSE(apply(browser::Shortcut::Ignore));
 	key.modified = true;
-	EXPECT_FALSE(view->key_input(*picker, source, key));
-	EXPECT_EQ(source.reloads, 1u);
+	EXPECT_FALSE(apply(browser::Shortcut::Reload));
 	key.code = 65;
-	EXPECT_FALSE(view->key_input(*picker, source, key));
+	EXPECT_FALSE(apply(browser::Shortcut::Dance));
 	EXPECT_EQ(view->kind(), 1u);
 	EXPECT_TRUE(view->visible().empty());
 	press(Button::CANCEL);

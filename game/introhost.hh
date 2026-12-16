@@ -10,7 +10,7 @@
 namespace input { struct Router; }
 namespace sing { struct StageResources; struct StageCanvas; struct BandCanvas; }
 namespace notegraph { struct Painter; }
-namespace browser { struct PickerFrame; }
+namespace browser { struct Loader; struct PickerFrame; }
 namespace assets { struct Backgrounds; }
 namespace playlist { struct Queue; struct NowPlaying; }
 namespace devices { struct Session; }
@@ -44,7 +44,7 @@ namespace menus {
 		virtual profiles::EntryFrame entry_frame() = 0;
 		virtual profiles::SongScores song_scores() noexcept = 0;
 		virtual PracticeAccess practice_access() noexcept = 0;
-		virtual void rescan() = 0;
+		virtual browser::Loader const& loader() const noexcept = 0;
 		virtual desktop::Banners& banners() noexcept = 0;
 		virtual devices::Session const& audio() const noexcept = 0;
 		virtual std::uint32_t ticks() const noexcept = 0;

@@ -119,7 +119,7 @@ class ScreenPanels final: public menus::PanelHost {
 	menus::PracticeAccess practice_access() noexcept override {
 		return {game.runtime(), game.controllers().router(), game.getAudio()};
 	}
-	void rescan() override { songs.reload(); }
+	browser::Loader const& loader() const noexcept override { return songs.loader(); }
 	desktop::Banners& banners() noexcept override { return game.banners(); }
 	devices::Session const& audio() const noexcept override { return game.getAudio(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
@@ -143,7 +143,6 @@ class ScreenPanels final: public menus::PanelHost {
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void render_loading() override { game.getWindow().render(game, desktop::Layer::Loading); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
-	settings::Registry const& settings() const noexcept { return *config.live; }
 	double duration(SongPtr const& song) const override { return song->duration_seconds(); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 

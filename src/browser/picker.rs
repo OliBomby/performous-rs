@@ -2,7 +2,7 @@
 //! expired preview before collecting the cover, progress and score data.
 use super::{
     BrowserArt, Screen, browser_art,
-    ffi::{Frame, Painter, PanelHost, ScreenInput, Window},
+    ffi::{Frame, Painter, PanelHost, ScreenInput, Shortcut, Window},
     screen,
 };
 use crate::{graph::AssetResult, input::ffi::Action};
@@ -11,6 +11,12 @@ use std::pin::Pin;
 pub(crate) struct Picker {
     screen: Box<Screen>,
     pub(crate) art: Box<BrowserArt>,
+}
+
+impl PanelHost {
+    pub(crate) fn rescan(&self) -> AssetResult<()> {
+        self.loader().reload_configured(self.painter().settings())
+    }
 }
 
 impl Picker {
@@ -40,8 +46,12 @@ impl Picker {
         mut host: Pin<&mut PanelHost>,
         event: &ScreenInput<'_>,
     ) -> AssetResult<()> {
+        let shortcut = self.screen.key_action(event);
+        if shortcut == Shortcut::Reload {
+            host.rescan()?;
+        }
         let f = host.as_mut().browse()?;
-        if f.songs.key_input(&mut self.screen, f.access, event)? {
+        if f.songs.key_input(&mut self.screen, f.access, shortcut)? {
             host.save_config(false)?;
         }
         Ok(())

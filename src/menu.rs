@@ -102,7 +102,6 @@ pub mod ffi {
         fn duration(self: &PanelHost, song: &SharedPtr<Chart>) -> Result<f64>;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
         fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;
-        fn rescan(self: Pin<&mut PanelHost>) -> Result<()>;
         fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;
         fn audio(self: &PanelHost) -> &Session;
         fn ticks(self: &PanelHost) -> u32;

@@ -119,6 +119,17 @@ impl Screen {
 }
 
 impl Screen {
+    pub fn key_action(&mut self, event: &ScreenInput<'_>) -> Shortcut {
+        if event.typed {
+            self.edit(event.text);
+            Shortcut::Search
+        } else if event.pressed {
+            self.shortcut(event.code, event.modified)
+        } else {
+            Shortcut::Ignore
+        }
+    }
+
     pub fn shortcut(&mut self, scancode: u32, modifier: bool) -> Shortcut {
         match scancode {
             61 => {
@@ -217,42 +228,49 @@ impl Browser {
     pub fn key_input(
         &mut self,
         picker: &mut Screen,
-        mut access: Pin<&mut SongAccess>,
-        event: &ScreenInput<'_>,
+        access: Pin<&mut SongAccess>,
+        shortcut: Shortcut,
     ) -> Result<bool, String> {
         let mut save = false;
-        if event.typed {
-            picker.edit(event.text);
-            self.search(access, picker.search())?;
-        } else if event.pressed {
-            let shortcut = picker.shortcut(event.code, event.modified);
-            match shortcut {
-                Shortcut::Backspace | Shortcut::Reload => {
-                    if shortcut == Shortcut::Reload {
-                        access.as_mut().reload().map_err(|e| e.to_string())?;
-                    }
-                    self.search(access, picker.search())?;
-                }
-                Shortcut::Sort => {
-                    self.change_order(1);
-                    self.reorder(access, false)?;
-                    save = true;
-                }
-                Shortcut::Vocals | Shortcut::Band | Shortcut::FullBand | Shortcut::Dance => {
-                    self.cycle(match shortcut {
-                        Shortcut::Vocals => 2,
-                        Shortcut::Band => 3,
-                        Shortcut::FullBand => 4,
-                        _ => 1,
-                    });
-                    self.refresh(access)?;
-                }
-                _ => (),
+        match shortcut {
+            Shortcut::Backspace | Shortcut::Reload | Shortcut::Search => {
+                self.search(access, picker.search())?;
             }
+            Shortcut::Sort => {
+                self.change_order(1);
+                self.reorder(access, false)?;
+                save = true;
+            }
+            Shortcut::Vocals | Shortcut::Band | Shortcut::FullBand | Shortcut::Dance => {
+                self.cycle(match shortcut {
+                    Shortcut::Vocals => 2,
+                    Shortcut::Band => 3,
+                    Shortcut::FullBand => 4,
+                    _ => 1,
+                });
+                self.refresh(access)?;
+            }
+            _ => (),
         }
         if self.visible.is_empty() {
             picker.leave_jukebox();
         }
         Ok(save)
     }
+}
+
+#[test]
+fn reload_keeps_the_search_and_ignores_releases_and_jukebox_shortcuts() {
+    let desktop = crate::game::desktop();
+    let mut picker = super::screen();
+    let mut key = |kind, code, mods, text: &[u8]| {
+        picker.key_action(&desktop.screen_input(kind, code, mods, 0xc0, text))
+    };
+    assert_eq!(key(0x303, 0, 0, "Café".as_bytes()), Shortcut::Search);
+    assert_eq!(key(0x300, 21, 0x40, b""), Shortcut::Reload);
+    assert_eq!(key(0x301, 21, 0x40, b""), Shortcut::Ignore);
+    assert_eq!(key(0x300, 61, 0, b""), Shortcut::Ignore);
+    assert_eq!(key(0x300, 21, 0x40, b""), Shortcut::Ignore);
+    assert_eq!(key(0x300, 42, 0, b""), Shortcut::Backspace);
+    assert_eq!(picker.search(), "Caf");
 }

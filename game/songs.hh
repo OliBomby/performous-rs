@@ -26,8 +26,7 @@ class Songs {
 	void update();
 	browser::Browser& editable() noexcept { return *m_library->view; }
 	std::unique_ptr<browser::SongAccess> makeAccess();
-	/// reloads songlist
-	void reload();
+	browser::Loader const& loader() const noexcept { return *m_library->loader; }
 	/// array access
 	SongPtr const& operator[](std::size_t pos) const { return view().rows().at(view().visible().at(pos)).song; }
 	/// number of songs
@@ -41,7 +40,7 @@ class Songs {
 	void typeChange(SortChange diff);
 	bool doneLoading() const { return progress().done(); }
 	void sortSpecificChange(unsigned short sortOrder, bool descending = false);
-	library::Progress const& progress() const { return m_library->loader->progress(); }
+	library::Progress const& progress() const { return loader().progress(); }
 	/// Keep a UI operation or a web query on a single view of the list.
 	auto lockBrowser() const { return progress().browser_guard(); }
 

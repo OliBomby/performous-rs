@@ -262,7 +262,6 @@ fn visit(
     host.publish_file(path, None, headers)
 }
 
-#[expect(clippy::boxed_local, reason = "CXX transfers the opaque Reload by Box")]
 pub(super) fn run_scan(
     mut request: super::Reload,
     index: &crate::catalog::SongIndex,
@@ -279,9 +278,7 @@ pub(super) fn run_scan(
 
 impl super::Reload {
     fn scan(&mut self, index: &crate::catalog::SongIndex, export: &[u8]) -> io::Result<()> {
-        let Some(state) = &self.state else {
-            return Ok(());
-        };
+        let state = &self.state;
         let native = super::ffi::make_visitor().map_err(io::Error::other)?;
         if native.is_null() {
             return Err(io::Error::other("Missing song loader adapter"));

@@ -103,41 +103,33 @@ impl Progress {
 /// also completes the attempt if thread creation fails or the worker exits
 /// early. A rejected request never owns the active scan's completion.
 pub struct Reload {
-    pub(super) state: Option<Progress>,
+    pub(super) state: Progress,
     pub(super) folders: Vec<Name>,
 }
 
 impl Progress {
-    pub fn begin(&self, system: &[Field], user: &[Field]) -> Box<Reload> {
-        let state = self.start().then(|| self.clone());
-        let mut request = Box::new(Reload {
-            state,
-            folders: Vec::new(),
-        });
-        if request.accepted() {
-            request.folders = system
-                .iter()
-                .chain(user)
-                .map(|field| Name {
-                    bytes: field.bytes.clone(),
-                })
-                .collect();
+    pub fn begin(&self, system: &[Field], user: &[Field]) -> Option<Reload> {
+        if !self.start() {
+            return None;
         }
-        request
-    }
-}
-
-impl Reload {
-    pub fn accepted(&self) -> bool {
-        self.state.is_some()
+        let mut request = Reload {
+            state: self.clone(),
+            folders: Vec::new(),
+        };
+        request.folders = system
+            .iter()
+            .chain(user)
+            .map(|field| Name {
+                bytes: field.bytes.clone(),
+            })
+            .collect();
+        Some(request)
     }
 }
 
 impl Drop for Reload {
     fn drop(&mut self) {
-        if let Some(state) = &self.state {
-            state.finish();
-        }
+        self.state.finish();
     }
 }
 
@@ -287,9 +279,8 @@ mod reload_tests {
                 bytes: b"/songs".to_vec(),
             },
         ];
-        let request = state.begin(&system, &user);
+        let request = state.begin(&system, &user).unwrap();
         user[0].bytes.clear();
-        assert!(request.accepted());
         assert_eq!(
             request
                 .folders
@@ -298,7 +289,7 @@ mod reload_tests {
                 .collect::<Vec<_>>(),
             [b"DATADIR/songs".as_slice(), b"/songs", b"/songs"]
         );
-        assert!(!state.begin(&[], &[]).accepted());
+        assert!(state.begin(&[], &[]).is_none());
         assert!(state.running());
         assert!(!state.take_notice());
         std::thread::spawn(move || drop(request)).join().unwrap();
@@ -310,16 +301,14 @@ mod reload_tests {
     #[test]
     fn failed_thread_start_releases_the_scan_and_shutdown_suppresses_completion() {
         let state = progress();
-        let first = state.begin(&[], &[]);
-        assert!(first.accepted());
+        let first = state.begin(&[], &[]).unwrap();
         drop(first);
-        let second = state.begin(&[], &[]);
-        assert!(second.accepted());
+        let second = state.begin(&[], &[]).unwrap();
         state.cancel();
         drop(second);
         assert!(!state.done());
         assert!(!state.take_notice());
-        assert!(!state.begin(&[], &[]).accepted());
+        assert!(state.begin(&[], &[]).is_none());
     }
 }
 
@@ -335,9 +324,9 @@ mod snapshot_tests {
         let previous = store.read_changes();
         assert!(!store.changed());
         std::thread::scope(|scope| {
-            let scan = progress.begin(&[], &[]);
+            let scan = progress.begin(&[], &[]).unwrap();
             let loader = scope.spawn(move || {
-                let songs = scan.state.as_ref().unwrap().songs();
+                let songs = scan.state.songs();
                 songs.clear();
                 songs.publish(chart(2));
                 songs.publish(chart(3));

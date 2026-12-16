@@ -16,17 +16,12 @@
 Songs::Songs(rust::Slice<std::uint8_t const> songlist)
  : m_library(browser::open_library(*config.live, chartLocale(), profiles::resources(), UnicodeUtil::codecs(), songlist)) {}
 
-void Songs::reload() {
-	m_library->loader->reload_configured(*config.live);
-}
-
 struct Songs::SongAccess final : browser::SongAccess {
 	explicit SongAccess(Songs& collection) : songs(collection) {}
 	Songs& songs;
 	UnicodeSearch search;
 
 	settings::Registry const& settings() const noexcept override { return *config.live; }
-	void reload() override { songs.reload(); }
 
 	library::Store const& library_store() const noexcept override { return songs.progress().songs(); }
 

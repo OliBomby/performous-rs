@@ -28,7 +28,6 @@ namespace browser {
 		}
 		virtual ~SongAccess() = default;
 		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual void reload() = 0;
 		virtual library::Store const& library_store() const noexcept = 0;
 		virtual encoding::Search& matcher() noexcept = 0;
 		virtual void set_strength(bool caseSensitive) const = 0;

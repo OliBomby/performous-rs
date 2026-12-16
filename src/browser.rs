@@ -197,7 +197,6 @@ pub mod ffi {
         include!("songview.hh");
         type SongAccess;
         fn settings(self: &SongAccess) -> &Registry;
-        fn reload(self: Pin<&mut SongAccess>) -> Result<()>;
         fn library_store(self: &SongAccess) -> &Store;
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
@@ -211,6 +210,7 @@ pub mod ffi {
     enum Shortcut {
         Ignore,
         Backspace,
+        Search,
         Reload,
         Sort,
         Vocals,
@@ -299,6 +299,7 @@ pub mod ffi {
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
+        fn loader(self: &PanelHost) -> &Loader;
         fn browse(self: Pin<&mut PanelHost>) -> Result<PickerFrame<'_>>;
         fn preview_chart<'a>(
             self: Pin<&'a mut SongAccess>,
@@ -335,7 +336,6 @@ pub mod ffi {
         ) -> Result<Box<Library>>;
 
         type Loader;
-        fn reload_configured(self: &Loader, settings: &Registry) -> Result<()>;
         fn progress(self: &Loader) -> &Progress;
         fn collection(
             settings: &Registry,
@@ -368,11 +368,12 @@ pub mod ffi {
             axis: NavMenu,
             playlist_empty: bool,
         ) -> Result<Command>;
+        fn key_action(self: &mut Screen, event: &ScreenInput) -> Shortcut;
         fn key_input(
             self: &mut Browser,
             picker: &mut Screen,
             access: Pin<&mut SongAccess>,
-            event: &ScreenInput,
+            shortcut: Shortcut,
         ) -> Result<bool>;
         fn sort_specific(
             self: &mut Browser,
