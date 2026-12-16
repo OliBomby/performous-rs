@@ -23,14 +23,17 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
-Since the last package, Rust cancels FFmpeg discovery and packet reads
+In the latest Windows build Rust cancels FFmpeg discovery and packet reads
 when switching songs (f17cf768c), stops all stems before joining them
 (4e7228bb5) and closes audio devices in order (af7beeda5). Rust drives
 stereo drawing, texture uploads and JPEG row batches (b4a94bed8,
 dc07ad454, c03eff8f1). Pitch cursors avoid rescanning long charts
 (014f04a57). See the end of PORTING.md for focused comparisons.
 
-The latest desktop cross-build is 63355a408. Rust resolves MinGW media
+The Windows package at 9635e7ec9 also includes page-based audio seeks
+(7bea5dd49) and sparse tempo snapshots (227cccb83). The Linux buffer
+reset benchmark fell from 118 to 0.41 microseconds per stem.
+The previous cross-build was 63355a408. Rust resolves MinGW media
 paths and folder navigation (2aa602825, 5eda20e6b, 9bf89a581). The loader
 copies shared rows outside the write lock (cb0e2662f). Standalone Cargo
 tests leave out desktop-only bridges (767fd4c03). Stereo ramps use fixed
@@ -671,14 +674,14 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `63355a408`. All 722 runtime files matched staging.
+root are from `9635e7ec9`. All 722 runtime files matched staging.
 With a previous log in place, the game rotated it to infolog.1.txt
 without changing a byte.
 Boost links statically in this build. The package reached the vocal
 stage and exited normally under Wine 10 configured for Windows 11.
 The test used drive-relative paths to 曲/Zoë.ogg and 曲/vidéo-🎤.avi.
 Both preview and gameplay opened the music, and the gameplay capture
-included all seven bars of the generated H.264 fixture. The same revision built both macOS
+included all seven bars of the generated H.264 fixture. Revision 63355a408 built both macOS
 Rust core slices and entry objects. Extracting arm64 and x86_64 from
 the combined archive and entry object reproduced both inputs exactly.
 This cross-build does not link a macOS application.

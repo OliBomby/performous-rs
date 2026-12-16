@@ -6560,3 +6560,12 @@ The log writer records its label range as it appends the subsystem and
 level. Rust now lends Windows the three checked console slices alongside
 the full redirected line. The range test with binary data and the log
 and profiler sink test passed.
+
+Windows 11 x64 desktop package at 9635e7ec9 includes the decoder stop,
+multi-stem seek, preview snapshot, pitch cursor, JPEG loader and console
+changes. All 722 files in the portable folder and ZIP matched staging.
+With a prior log already present, Wine 10 rotated it byte for byte,
+opened Zoë.ogg for preview and gameplay, displayed all seven bars of
+the generated H.264 AVI during vocals and exited normally. This
+exercised redirected output. Live Windows console colors and physical
+Windows devices remain unverified.
