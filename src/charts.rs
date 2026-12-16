@@ -260,14 +260,12 @@ pub mod ffi {
         beats: Vec<f64>,
         sections: Vec<Section>,
         preview: f64,
-        duration: f64,
     }
 
     extern "Rust" {
         fn timeline() -> Timeline;
         fn cached_bpm(self: &mut Timeline, bpm: f64);
         fn append_beats(self: &mut Timeline, beats: Vec<f64>);
-        fn needs_duration(self: &Timeline) -> bool;
         fn vocal_part(id: &str, name: &str) -> VocalPart;
         fn vocal_parts(count: usize) -> VocalParts;
         fn insert(self: &mut VocalParts, track: VocalPart);

@@ -473,14 +473,14 @@ TEST(DecoderReader, previewUsesTheOriginalContainerLengthWithoutOpeningTwice) {
 	chart.music.set_track("background", assets::bytes(path));
 	auto probed = chart.duration_seconds();
 	ASSERT_GT(probed, 0.);
-	chart.timeline.duration = 0.;
+	chart.set_cached_duration(0.);
 	auto picker = browser::screen();
 	ASSERT_TRUE(picker->select_preview(browser::Preview::Keep, chart.music));
 	auto before = fileOpens.load();
 	auto output = playback::output();
 	picker->play_preview(chart, *output, false);
 	EXPECT_EQ(fileOpens.load(), before + 1);
-	EXPECT_EQ(chart.timeline.duration, probed);
+	EXPECT_EQ(chart.cached_duration(), probed);
 	EXPECT_EQ(chart.timeline.preview, probed < 50. ? 5. : 30.);
 }
 
@@ -493,6 +493,6 @@ TEST(DecoderReader, explicitPreviewLeavesDurationUnset) {
 	ASSERT_TRUE(picker->select_preview(browser::Preview::Keep, chart.music));
 	auto output = playback::output();
 	picker->play_preview(chart, *output, false);
-	EXPECT_EQ(chart.timeline.duration, 0.);
+	EXPECT_EQ(chart.cached_duration(), 0.);
 	EXPECT_EQ(chart.timeline.preview, 0.);
 }

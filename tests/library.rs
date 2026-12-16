@@ -476,7 +476,7 @@ fn dropping_live_notes_keeps_the_header_and_tempo_for_the_next_take() {
     chart.info.title = "Folk".into();
     chart.timeline.beats = vec![2., 4.];
     chart.drop_notes();
-    assert_eq!(chart.timeline.duration, 123.5);
+    assert_eq!(chart.cached_duration(), 123.5);
     assert_eq!(chart.timeline.beats, [2., 4.]);
     let header = chart.cache_header().unwrap();
     assert_eq!(header.duration, 0.);
@@ -546,7 +546,7 @@ fn sort_keys_keep_delimiters_and_native_filename_bytes() {
     assert_eq!(row.title_key, saved.by_title);
     assert_eq!(row.cover, b"\xff.jpg");
     chart.collate(b"A", b"B", b"\xff.txt");
-    assert_eq!(chart.index.by_title(), b"B__A__\xff.txt");
+    assert_eq!(chart.cache.by_title(), b"B__A__\xff.txt");
     assert!(chart.cache_header().is_err());
     assert!(chart.export_row().is_err());
 }

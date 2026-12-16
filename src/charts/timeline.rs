@@ -13,7 +13,6 @@ pub fn timeline() -> Timeline {
         beats: Vec::new(),
         sections: Vec::new(),
         preview: f64::NAN,
-        duration: 0.0,
     }
 }
 
@@ -54,14 +53,6 @@ impl Timeline {
         } else {
             self.beats.extend(beats);
         }
-    }
-
-    pub fn needs_duration(&self) -> bool {
-        self.duration < 1.0
-    }
-
-    pub fn needs_preview_duration(&self, band: bool) -> bool {
-        self.preview.is_nan() && !band && self.needs_duration()
     }
 
     pub fn preview_start(&mut self, band: bool, duration: f64) -> f64 {

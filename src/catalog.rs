@@ -243,7 +243,7 @@ impl Catalog {
         chart: &Chart,
         unicode_equal: impl Fn(&[u8], &str) -> Result<bool, cxx::Exception>,
     ) -> Result<Option<u32>, String> {
-        let keys = &chart.index;
+        let keys = &chart.cache;
         let artist = keys
             .by_artist()
             .get(..keys.artist_len)
@@ -453,7 +453,7 @@ mod tests {
             .matching_id(&chart, |_, _| panic!("unneeded ICU comparison"))
             .unwrap();
         assert_eq!(found, Some(3));
-        chart.index.artist_len = usize::MAX;
+        chart.cache.artist_len = usize::MAX;
         assert!(songs.matching_id(&chart, |_, _| unreachable!()).is_err());
     }
 }

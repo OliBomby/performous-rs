@@ -11,13 +11,16 @@ fn preview_probes_only_when_needed_and_remembers_fallbacks() {
         (false, f64::NAN, 49.999, false, 5.0),
         (false, f64::NAN, 50.0, false, 30.0),
     ] {
-        let mut song = timeline();
-        song.preview = preview;
-        song.duration = duration;
-        assert_eq!(song.needs_preview_duration(band), probe);
-        assert_eq!(song.preview_start(band, duration), expected);
-        assert!(!song.needs_preview_duration(band));
-        assert_eq!(song.preview_start(false, 240.0), expected);
+        let mut chart = performous_core::library::empty_chart(0);
+        if band {
+            chart.format = performous_core::charts::ffi::Format::Ini;
+        }
+        chart.timeline.preview = preview;
+        chart.set_cached_duration(duration);
+        assert_eq!(chart.needs_preview_duration(), probe);
+        assert_eq!(chart.timeline.preview_start(band, duration), expected);
+        assert!(!chart.needs_preview_duration());
+        assert_eq!(chart.timeline.preview_start(false, 240.0), expected);
     }
 }
 

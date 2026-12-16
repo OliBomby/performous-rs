@@ -3740,3 +3740,16 @@ The Windows package from `21ccc059d` includes the renderer, loader and
 ICU changes. Its 722 staged files matched the ZIP and portable directory.
 The Wine run searched a local song, reloaded the library, entered singing
 and exited normally. This package predates the path buffer change.
+
+### Shared playlist and preview duration
+
+The Rust playlist now asks the chart for its backing track length without
+a native callback or a mutable reference to the shared chart. The existing
+allocation for sort keys and the broken flag also holds the duration bits.
+A short duration is still retried, a NaN is preserved, and a probed value
+is still omitted from the next library cache.
+
+Twelve focused Rust checks, three timeline and header cases, and three
+native decoder tests passed. The preview opened the backing file once
+when reusing its duration. Linux playlist navigation and saved settings
+matched the previous trace.

@@ -87,8 +87,6 @@ pub mod ffi {
         type Queue = crate::playlist::Queue;
         #[namespace = "playlist"]
         type NowPlaying = crate::playlist::NowPlaying;
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
         type PanelHost;
         fn painter(self: &PanelHost) -> &Painter;
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
@@ -98,8 +96,6 @@ pub mod ffi {
         fn views(self: &PanelHost) -> &Desktop;
         fn render_loading(self: Pin<&mut PanelHost>) -> Result<()>;
         fn camera_enabled(self: &PanelHost) -> bool;
-        // The duration probe fills the chart cache before borrowing the title.
-        fn duration(self: &PanelHost, song: &SharedPtr<Chart>) -> Result<f64>;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
         fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;
         fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;

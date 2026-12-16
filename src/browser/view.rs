@@ -9,8 +9,8 @@ use std::pin::Pin;
 impl Order {
     fn tag(self, chart: &Chart) -> &[u8] {
         match self {
-            Self::Title => chart.index.by_title(),
-            Self::Artist => chart.index.by_artist(),
+            Self::Title => chart.cache.by_title(),
+            Self::Artist => chart.cache.by_artist(),
             Self::Edition => chart.info.edition.as_bytes(),
             Self::Genre => chart.info.genre.as_bytes(),
             Self::Language => chart.info.language.as_bytes(),

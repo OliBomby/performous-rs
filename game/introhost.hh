@@ -37,7 +37,6 @@ namespace menus {
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual playlist::NowPlaying& playing() noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;
-		virtual double duration(std::shared_ptr<Song> const&) const = 0;
 		virtual void render_loading() = 0;
 		virtual bool camera_enabled() const noexcept = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;

@@ -2,26 +2,44 @@
 use super::ffi::{Chart, ExportSong, Format, Header, LoadStatus};
 use crate::{charts, guitar};
 use std::str::{self, Utf8Error};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// The song list and the stage can refer to the same chart. Rebuilding
 /// sort keys needs exclusive access, while the catalog can flag a shared
 /// chart without locking its note data.
 #[derive(Default)]
-pub struct ChartIndex {
+pub struct ChartCache {
     bytes: Vec<u8>,
     pub(crate) artist_len: usize,
     pub(crate) title_len: usize,
     broken: AtomicBool,
+    duration: AtomicU64,
 }
 
 impl Chart {
+    // A playlist, the picker and a playing song can share this chart.
+    // The backing track length publishes no other data. Keep the original
+    // floating-point bits, including NaNs from older caches.
+    pub fn cached_duration(&self) -> f64 {
+        f64::from_bits(self.cache.duration.load(Ordering::Relaxed))
+    }
+
+    pub fn set_cached_duration(&self, seconds: f64) {
+        self.cache
+            .duration
+            .store(seconds.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn needs_preview_duration(&self) -> bool {
+        self.timeline.preview.is_nan() && self.format != Format::Ini && self.cached_duration() < 1.
+    }
+
     pub fn is_broken(&self) -> bool {
-        self.index.broken.load(Ordering::Relaxed)
+        self.cache.broken.load(Ordering::Relaxed)
     }
 
     pub fn set_broken(&self, broken: bool) {
-        self.index.broken.store(broken, Ordering::Relaxed);
+        self.cache.broken.store(broken, Ordering::Relaxed);
     }
 }
 
@@ -29,7 +47,7 @@ pub fn empty_chart(random_index: i32) -> Chart {
     Chart {
         folder: Vec::new(),
         filename: Vec::new(),
-        index: Box::default(),
+        cache: Box::default(),
         status: LoadStatus::Unloaded,
         format: Format::Unknown,
         random_index,
@@ -64,14 +82,16 @@ impl Header {
     pub fn restore(&self, random_index: i32) -> Chart {
         let mut timeline = charts::timeline();
         timeline.preview = self.preview_start;
-        timeline.duration = self.duration;
         if self.has_bpm {
             timeline.cached_bpm(self.bpm);
         }
         Chart {
             folder: self.folder.as_bytes().into(),
             filename: self.filename.as_bytes().into(),
-            index: Box::default(),
+            cache: Box::new(ChartCache {
+                duration: AtomicU64::new(self.duration.to_bits()),
+                ..Default::default()
+            }),
             status: LoadStatus { repr: self.status },
             format: Format::Unknown,
             random_index,
@@ -144,17 +164,17 @@ impl Chart {
                     crate::logging::ffi::narrow_path(&self.filename).map_err(|e| e.to_string())?;
                 #[cfg(not(windows))]
                 let filename = &self.filename;
-                self.index.rebuild(artist, title, filename.as_slice());
+                self.cache.rebuild(artist, title, filename.as_slice());
                 Ok(())
             })
     }
 
     pub fn collate(&mut self, artist: &[u8], title: &[u8], filename: &[u8]) {
-        self.index.rebuild(artist, title, filename);
+        self.cache.rebuild(artist, title, filename);
     }
 }
 
-impl ChartIndex {
+impl ChartCache {
     // The two sort keys always have the same byte length, even when a
     // name contains "__" or a native filename is not valid UTF-8.
     fn rebuild(&mut self, artist: &[u8], title: &[u8], filename: &[u8]) {
@@ -184,8 +204,8 @@ impl ChartIndex {
 impl Chart {
     pub fn export_row(&self) -> Result<ExportSong, Utf8Error> {
         Ok(ExportSong {
-            artist_key: str::from_utf8(self.index.by_artist())?.into(),
-            title_key: str::from_utf8(self.index.by_title())?.into(),
+            artist_key: str::from_utf8(self.cache.by_artist())?.into(),
+            title_key: str::from_utf8(self.cache.by_title())?.into(),
             artist: self.info.artist.clone(),
             title: self.info.title.clone(),
             cover: self.cover.bytes.clone(),
@@ -195,17 +215,17 @@ impl Chart {
     /// Probed playback duration was never part of a newly written cache.
     pub fn cache_header(&self) -> Result<Header, Utf8Error> {
         let tempo = self.timeline.tempos.first();
-        let by_artist = str::from_utf8(self.index.by_artist())?;
-        let by_title = str::from_utf8(self.index.by_title())?;
+        let by_artist = str::from_utf8(self.cache.by_artist())?;
+        let by_title = str::from_utf8(self.cache.by_title())?;
         Ok(Header {
             folder: str::from_utf8(&self.folder)?.into(),
             filename: str::from_utf8(&self.filename)?.into(),
             artist_only: by_artist
-                .get(..self.index.artist_len)
+                .get(..self.cache.artist_len)
                 .unwrap_or_default()
                 .into(),
             title_only: by_title
-                .get(..self.index.title_len)
+                .get(..self.cache.title_len)
                 .unwrap_or_default()
                 .into(),
             by_artist: by_artist.into(),
@@ -271,10 +291,10 @@ fn rebuilding_sort_keys_reuses_storage_without_resetting_the_live_flag() {
     let mut chart = empty_chart(12);
     chart.collate(b"longer artist", b"song title", b"folder/notes.mid");
     chart.set_broken(true);
-    let allocation = chart.index.bytes.as_ptr();
+    let allocation = chart.cache.bytes.as_ptr();
     chart.collate(b"X", b"Y", b"path");
-    assert_eq!(allocation, chart.index.bytes.as_ptr());
-    assert_eq!(chart.index.by_artist(), b"X__Y__path");
-    assert_eq!(chart.index.by_title(), b"Y__X__path");
+    assert_eq!(allocation, chart.cache.bytes.as_ptr());
+    assert_eq!(chart.cache.by_artist(), b"X__Y__path");
+    assert_eq!(chart.cache.by_title(), b"Y__X__path");
     assert!(chart.is_broken());
 }

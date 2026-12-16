@@ -9,7 +9,7 @@ mod worker;
 use store::BrowserGuard;
 pub(crate) use worker::{Loader, loader};
 mod parser;
-pub use chart::{ChartIndex, empty_chart};
+pub use chart::{ChartCache, empty_chart};
 mod diagnostics;
 pub use diagnostics::Adjustment;
 mod directory;
@@ -107,7 +107,7 @@ pub mod ffi {
     struct Chart {
         folder: Vec<u8>,
         filename: Vec<u8>,
-        index: Box<ChartIndex>,
+        cache: Box<ChartCache>,
         status: LoadStatus,
         format: Format,
         random_index: i32,
@@ -209,7 +209,7 @@ pub mod ffi {
     }
 
     extern "Rust" {
-        type ChartIndex;
+        type ChartCache;
         fn is_broken(self: &Chart) -> bool;
         fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
         fn read_source(
@@ -230,7 +230,9 @@ pub mod ffi {
             bytes: &[u8],
             report: &mut ParseReport,
         ) -> Result<()>;
-        fn duration_seconds(self: &mut Chart) -> f64;
+        fn cached_duration(self: &Chart) -> f64;
+        fn set_cached_duration(self: &Chart, seconds: f64);
+        fn duration_seconds(self: &Chart) -> f64;
         fn has_controllers(self: &Chart) -> bool;
         fn preview_background(self: &Chart) -> &[u8];
         fn backing_audio(self: &Music) -> &[u8];

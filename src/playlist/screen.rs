@@ -25,7 +25,6 @@ pub(crate) trait Host {
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult;
     fn pause(&mut self);
     fn translate(&self, key: &str) -> Result<String, cxx::Exception>;
-    fn duration(&self, song: &Song) -> Result<f64, cxx::Exception>;
     fn has_stage(&self) -> Result<bool, String>;
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>>;
     fn select(&mut self, song: Song);
@@ -68,9 +67,6 @@ impl Host for Pin<&mut PanelHost> {
     }
     fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
         self.painter().translate(key)
-    }
-    fn duration(&self, song: &Song) -> Result<f64, cxx::Exception> {
-        self.as_ref().get_ref().duration(song)
     }
     fn has_stage(&self) -> Result<bool, String> {
         self.views().has_stage()
@@ -239,14 +235,13 @@ impl List {
 fn titles(
     queue: &super::Queue,
     timeout: u32,
-    duration: impl Fn(&cxx::SharedPtr<super::ffi::Chart>) -> Result<f64, cxx::Exception>,
     translate: impl Fn(&str) -> Result<String, cxx::Exception>,
 ) -> ScreenResult<Vec<String>> {
     let songs = queue.snapshot();
     let mut schedule = Schedule::default();
     let mut titles = Vec::with_capacity(songs.items.len() + 1);
     for (i, entry) in songs.items.iter().enumerate() {
-        let duration = duration(&entry.song)?;
+        let duration = entry.song.duration_seconds();
         let info = &entry.song.info;
         let caption = schedule.caption(i as u32 + 1, &info.artist, &info.title, duration, timeout);
         titles.push(translate(&caption)?);
@@ -256,12 +251,7 @@ fn titles(
 }
 
 fn screen_titles(host: &impl Host) -> ScreenResult<Vec<String>> {
-    titles(
-        host.queue(),
-        host.timeout()?,
-        |song| host.duration(song),
-        |s| host.translate(s),
-    )
+    titles(host.queue(), host.timeout()?, |s| host.translate(s))
 }
 
 enum Layer<'a> {
@@ -337,6 +327,7 @@ fn edits_change_covers_one_frame_before_the_titles() {
             let mut song = crate::library::empty_chart(0);
             song.info.artist = "artist".into();
             song.info.title = title.into();
+            song.set_cached_duration(3.75);
             self.queue.push(cxx::SharedPtr::new(song));
         }
     }
@@ -349,7 +340,7 @@ fn edits_change_covers_one_frame_before_the_titles() {
             Ok(false)
         }
         fn titles(&self) -> ScreenResult<Vec<String>> {
-            titles(self.queue(), 5, |_| Ok(3.75), |label| Ok(label.to_owned()))
+            titles(self.queue(), 5, |label| Ok(label.to_owned()))
         }
         fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
             match layer {
@@ -491,9 +482,6 @@ mod lifecycle {
         fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
             Ok(key.to_owned())
         }
-        fn duration(&self, _: &Song) -> Result<f64, cxx::Exception> {
-            Ok(3.75)
-        }
         fn has_stage(&self) -> Result<bool, String> {
             Ok(self.stage)
         }
@@ -515,6 +503,7 @@ mod lifecycle {
         let mut chart = crate::library::empty_chart(0);
         chart.info.artist = "artist".into();
         chart.info.title = title.into();
+        chart.set_cached_duration(3.75);
         Song::new(chart)
     }
 

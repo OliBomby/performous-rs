@@ -157,12 +157,13 @@ impl<Q: Sink> Drop for Reader<Q> {
 /// Only the backing file determines the song length displayed in the
 /// playlist. The mix can have longer stems and can change length at EOF.
 fn duration_with(
-    chart: &mut Chart,
+    chart: &Chart,
     opened: Option<f64>,
     probe: impl FnOnce(&[u8]) -> io::Result<f64>,
 ) -> f64 {
-    if !chart.timeline.needs_duration() {
-        return chart.timeline.duration;
+    let cached = chart.cached_duration();
+    if cached >= 1. || cached.is_nan() {
+        return cached;
     }
     let duration = match opened.map_or_else(|| probe(chart.music.backing_audio()), Ok) {
         Ok(value) => value,
@@ -180,16 +181,16 @@ fn duration_with(
             return 0.;
         }
     };
-    chart.timeline.duration = duration;
+    chart.set_cached_duration(duration);
     duration
 }
 
 impl Chart {
-    pub fn duration_seconds(&mut self) -> f64 {
+    pub fn duration_seconds(&self) -> f64 {
         self.resolve_duration(None)
     }
 
-    pub(crate) fn resolve_duration(&mut self, opened: Option<f64>) -> f64 {
+    pub(crate) fn resolve_duration(&self, opened: Option<f64>) -> f64 {
         duration_with(self, opened, |filename| {
             let mut codec = make_codec(filename)?;
             // A zero rate opens only the container and codec. No resampler,
@@ -516,15 +517,28 @@ mod duration_tests {
 
     #[test]
     fn duration_uses_the_header_or_open_reader_before_a_separate_probe() {
-        let mut chart = empty_chart(0);
-        chart.timeline.duration = 74.;
+        let chart = empty_chart(0);
+        chart.set_cached_duration(74.);
         let fail = |_: &[u8]| -> std::io::Result<f64> { panic!("unexpected probe") };
-        assert_eq!(duration_with(&mut chart, Some(93.), fail), 74.);
-        chart.timeline.duration = f64::NAN;
-        assert!(duration_with(&mut chart, Some(93.), fail).is_nan());
-        chart.timeline.duration = 0.6;
-        assert_eq!(duration_with(&mut chart, Some(93.), fail), 93.);
-        assert_eq!(chart.timeline.duration, 93.);
+        assert_eq!(duration_with(&chart, Some(93.), fail), 74.);
+        chart.set_cached_duration(f64::NAN);
+        assert!(duration_with(&chart, Some(93.), fail).is_nan());
+        chart.set_cached_duration(0.6);
+        assert_eq!(duration_with(&chart, Some(93.), fail), 93.);
+        assert_eq!(chart.cached_duration(), 93.);
+    }
+
+    #[test]
+    fn playlist_and_preview_share_the_probed_length_without_editing_the_chart() {
+        let song = cxx::SharedPtr::new(empty_chart(0));
+        let queued = song.clone();
+        let info = &song.info;
+        assert!(song.needs_preview_duration());
+        assert_eq!(duration_with(&queued, None, |_| Ok(78.25)), 78.25);
+        assert_eq!(info.title, "");
+        assert_eq!(song.duration_seconds(), 78.25);
+        assert!(!song.needs_preview_duration());
+        assert_eq!(song.cache_header().unwrap().duration, 0.);
     }
 
     #[test]
@@ -532,15 +546,15 @@ mod duration_tests {
         let mut chart = empty_chart(0);
         chart.music.set_track("Vocals", b"lead.ogg");
         chart.music.set_track("background", b"mix.ogg");
-        chart.timeline.duration = 0.5;
-        let length = duration_with(&mut chart, None, |file| {
+        chart.set_cached_duration(0.5);
+        let length = duration_with(&chart, None, |file| {
             assert_eq!(file, b"mix.ogg");
             Err(io::Error::other("missing file"))
         });
         assert_eq!(length, 0.);
-        assert_eq!(chart.timeline.duration, 0.5);
-        assert_eq!(duration_with(&mut chart, None, |_| Ok(0.7)), 0.7);
-        assert_eq!(duration_with(&mut chart, None, |_| Ok(1.)), 1.);
-        assert_eq!(duration_with(&mut chart, None, |_| panic!()), 1.);
+        assert_eq!(chart.cached_duration(), 0.5);
+        assert_eq!(duration_with(&chart, None, |_| Ok(0.7)), 0.7);
+        assert_eq!(duration_with(&chart, None, |_| Ok(1.)), 1.);
+        assert_eq!(duration_with(&chart, None, |_| panic!()), 1.);
     }
 }

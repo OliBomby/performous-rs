@@ -101,10 +101,7 @@ impl Screen {
     }
 
     pub fn requires_duration(&self, chart: &Chart) -> bool {
-        !self.jukebox
-            && chart
-                .timeline
-                .needs_preview_duration(chart.format == Format::Ini)
+        !self.jukebox && chart.needs_preview_duration()
     }
 
     pub fn begin_preview(&mut self, chart: &mut Chart, duration: f64) {
@@ -155,7 +152,7 @@ impl Screen {
                 .and_then(|music| music.backing_duration());
             chart.resolve_duration(opened)
         } else {
-            chart.timeline.duration
+            chart.cached_duration()
         };
         self.begin_preview(chart, duration);
         let mut song = song?;

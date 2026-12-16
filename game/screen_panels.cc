@@ -143,7 +143,6 @@ class ScreenPanels final: public menus::PanelHost {
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void render_loading() override { game.getWindow().render(game, desktop::Layer::Loading); }
 	bool camera_enabled() const noexcept override { return Webcam::enabled(); }
-	double duration(SongPtr const& song) const override { return song->duration_seconds(); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
 	profiles::EntryFrame entry_frame() override {
