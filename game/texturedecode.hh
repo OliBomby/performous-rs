@@ -24,14 +24,17 @@ namespace textures {
 	struct Transfer;
 	struct WrapErrors;
 	enum class Wrap : std::int32_t;
-	// The driver owns the GL name. Placement and mip state live on the Rust side.
-	struct DeviceTexture {
-		virtual ~DeviceTexture() = default;
-		virtual std::array<std::uint32_t, 4> upload(Raster const&, Transfer const&, std::uint8_t levels) const noexcept = 0;
-		virtual std::array<std::uint32_t, 2> ensure_levels(std::uint8_t levels) const noexcept = 0;
-		virtual void bind_texture() const noexcept = 0;
+	// Stateless entry points for the current GL context. Rust owns each
+	// texture name until its final display-thread reference goes away.
+	struct TextureDriver {
+		virtual ~TextureDriver() = default;
+		virtual std::uint32_t create_texture() const noexcept = 0;
+		virtual void delete_texture(std::uint32_t id) const noexcept = 0;
+		virtual std::array<std::uint32_t, 4> upload(std::uint32_t id, Raster const&, Transfer const&, std::uint8_t levels) const noexcept = 0;
+		virtual std::array<std::uint32_t, 2> ensure_levels(std::uint32_t id, std::uint8_t levels) const noexcept = 0;
+		virtual void bind_texture(std::uint32_t id) const noexcept = 0;
 		virtual WrapErrors wrap(Wrap, bool changed) const noexcept = 0;
-		virtual WrapErrors draw_glyph(std::int32_t first, Wrap, bool changed) const noexcept = 0;
+		virtual WrapErrors draw_glyph(std::uint32_t id, std::int32_t first, Wrap, bool changed) const noexcept = 0;
 	};
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;

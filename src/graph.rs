@@ -105,7 +105,7 @@ mod backend {
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
         #[namespace = "textures"]
-        type DeviceTexture = crate::textures::ffi::DeviceTexture;
+        type TextureDriver = crate::textures::ffi::TextureDriver;
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
@@ -118,7 +118,8 @@ mod backend {
     }
     // SAFETY: the painter consumes text, vertices and uniform contents
     // synchronously. All GPU handles belong to the current context on
-    // the display thread. No callback retains references to draw state.
+    // the display thread. The texture driver is a stateless process static.
+    // No callback retains references to draw state.
     unsafe extern "C++" {
         include!("texthost.hh");
         include!("performous-core/src/display.rs.h");
@@ -142,7 +143,7 @@ mod backend {
         fn switch_to_freetype() -> Result<String>;
         type Painter;
         fn codecs(self: &Painter) -> &Codecs;
-        fn allocate_texture(self: &Painter) -> Result<UniquePtr<DeviceTexture>>;
+        fn texture_driver(self: &Painter) -> &'static TextureDriver;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);
         fn use_program(self: &Painter, program: u32, restoring: bool) -> [u32; 2];

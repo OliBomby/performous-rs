@@ -227,7 +227,7 @@ impl Text {
             let (size, bitmap) = renderer.rasterize(bytes).map_err(|e| e.to_string())?;
             let image = match previous.take() {
                 Some(image) => image,
-                None => std::rc::Rc::new(painter.blank_texture().map_err(|e| e.to_string())?),
+                None => std::rc::Rc::new(painter.blank_texture()),
             };
             image.upload(bitmap, true, 0).map_err(|e| e.to_string())?;
             Ok::<_, String>((image, size))

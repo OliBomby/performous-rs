@@ -4,7 +4,7 @@
 
 struct TextRenderer final: notegraph::Painter {
 	encoding::Codecs const& codecs() const noexcept override;
-	std::unique_ptr<textures::DeviceTexture> allocate_texture() const override;
+	textures::TextureDriver const& texture_driver() const noexcept override;
 	std::uint32_t draw_error() const noexcept override;
 	void depth_test(bool, bool) const noexcept override;
 	std::array<std::uint32_t, 2> use_program(std::uint32_t, bool) const noexcept override;

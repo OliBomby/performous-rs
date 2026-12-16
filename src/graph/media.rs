@@ -48,7 +48,7 @@ impl Media {
     pub fn open_movie(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
         let reader = VideoReader::from_chart(chart)?;
         self.movie = Some(Movie {
-            image: painter.blank_texture()?,
+            image: painter.blank_texture(),
             reader,
             stereo: painter.settings().setting("graphic/stereo3d"),
         });
@@ -101,7 +101,7 @@ impl Media {
     pub fn open_camera(&mut self, painter: &Painter) -> Result<()> {
         if self.camera.is_none() {
             let id = painter.settings().read("graphic/webcamid", Item::count)?;
-            let image = painter.blank_texture()?;
+            let image = painter.blank_texture();
             let capture = textures::open_camera(i32::from(id), true)?;
             self.camera = Some(Camera { capture, image });
         }

@@ -1,6 +1,6 @@
 use super::{
     Sampler,
-    ffi::{Layout, Raster, Storage, Transfer, Wrap},
+    ffi::{Layout, Raster, Storage, TextureDriver, Transfer, Wrap},
 };
 use crate::display::report_operation;
 use std::cell::Cell;
@@ -71,32 +71,41 @@ impl Resident {
 /// the decoder thread boundary. Repeated glyphs share the same texture.
 pub struct Texture {
     sampler: Sampler,
-    device: cxx::UniquePtr<super::ffi::DeviceTexture>,
+    driver: &'static TextureDriver,
+    id: u32,
     resident: Resident,
 }
 
+impl Drop for Texture {
+    fn drop(&mut self) {
+        self.driver.delete_texture(self.id);
+    }
+}
+
 impl Texture {
-    pub(crate) fn new(device: cxx::UniquePtr<super::ffi::DeviceTexture>) -> Self {
+    pub(crate) fn new(driver: &'static TextureDriver) -> Self {
         Self {
-            device,
+            driver,
+            id: driver.create_texture(),
             resident: Resident::default(),
             sampler: Sampler::default(),
         }
     }
 
     pub(crate) fn bind(&self) {
-        self.device.bind_texture();
+        self.driver.bind_texture(self.id);
     }
 
     pub(crate) fn wrap(&self, mode: Wrap) {
         self.sampler
-            .apply(mode, |changed| self.device.wrap(mode, changed));
+            .apply(mode, |changed| self.driver.wrap(mode, changed));
     }
 
     pub(crate) fn draw_glyph(&self, first: i32) {
         let mode = Wrap::Clamp;
-        self.sampler
-            .apply(mode, |changed| self.device.draw_glyph(first, mode, changed));
+        self.sampler.apply(mode, |changed| {
+            self.driver.draw_glyph(self.id, first, mode, changed)
+        });
     }
 
     pub(crate) fn storage(&self) -> Storage {
@@ -116,13 +125,13 @@ impl Texture {
         Ok(self
             .resident
             .upload(frame, premultiplied, levels, |transfer, count| {
-                self.device.upload(frame, transfer, count)
+                self.driver.upload(self.id, frame, transfer, count)
             })?)
     }
 
     pub(crate) fn ensure_levels(&self, levels: u8) {
         self.resident
-            .extend(levels, |count| self.device.ensure_levels(count));
+            .extend(levels, |count| self.driver.ensure_levels(self.id, count));
     }
 }
 

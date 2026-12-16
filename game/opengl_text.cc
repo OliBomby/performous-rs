@@ -10,7 +10,10 @@
 
 encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUtil::codecs(); }
 
-std::unique_ptr<textures::DeviceTexture> TextRenderer::allocate_texture() const { return std::make_unique<Texture>(); }
+textures::TextureDriver const& TextRenderer::texture_driver() const noexcept {
+	static GLTextures const driver;
+	return driver;
+}
 
 std::uint32_t TextRenderer::draw_error() const noexcept { return glGetError(); }
 void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {

@@ -13,9 +13,9 @@ static_assert(GL_EXT_framebuffer_sRGB && GL_SRGB_ALPHA == 0x8c42 && GL_RGBA == 0
 static_assert(static_cast<GLint>(textures::Wrap::Clamp) == GL_CLAMP_TO_EDGE);
 static_assert(static_cast<GLint>(textures::Wrap::Repeat) == GL_REPEAT);
 
-std::array<std::uint32_t, 4> Texture::upload(textures::Raster const& bitmap, textures::Transfer const& transfer, std::uint8_t levels) const noexcept {
+std::array<std::uint32_t, 4> GLTextures::upload(std::uint32_t id, textures::Raster const& bitmap, textures::Transfer const& transfer, std::uint8_t levels) const noexcept {
 	std::array<std::uint32_t, 4> errors{glGetError(), 0, 0, 0};
-	bind();
+	bind_texture(id);
 
 	if (transfer.configure) {
 		glTexParameteri(type(), GL_TEXTURE_MIN_FILTER, transfer.min_filter);
@@ -40,22 +40,22 @@ std::array<std::uint32_t, 4> Texture::upload(textures::Raster const& bitmap, tex
 	return errors;
 }
 
-std::array<std::uint32_t, 2> Texture::ensure_levels(std::uint8_t levels) const noexcept {
+std::array<std::uint32_t, 2> GLTextures::ensure_levels(std::uint32_t id, std::uint8_t levels) const noexcept {
 	auto entry = glGetError();
-	bind();
+	bind_texture(id);
 	glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, levels);
 	glGenerateMipmap(type());
 	return {entry, glGetError()};
 }
 
-textures::WrapErrors Texture::draw_glyph(std::int32_t first, textures::Wrap mode, bool changed) const noexcept {
-	bind();
+textures::WrapErrors GLTextures::draw_glyph(std::uint32_t id, std::int32_t first, textures::Wrap mode, bool changed) const noexcept {
+	bind_texture(id);
 	auto errors = setWrap(mode, changed);
 	glDrawArrays(GL_TRIANGLE_STRIP, first, 4);
 	return errors;
 }
 
-textures::WrapErrors Texture::setWrap(textures::Wrap mode, bool changed) noexcept {
+textures::WrapErrors GLTextures::setWrap(textures::Wrap mode, bool changed) noexcept {
 	textures::WrapErrors errors{glGetError(), 0};
 	if (changed) {
 		glTexParameteri(type(), GL_TEXTURE_WRAP_S, static_cast<GLint>(mode));

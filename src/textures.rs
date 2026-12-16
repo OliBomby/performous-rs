@@ -168,17 +168,26 @@ mod backend {
     // consumes the raster synchronously on the display thread.
     unsafe extern "C++" {
         include!("texturedecode.hh");
-        type DeviceTexture;
-        fn bind_texture(self: &DeviceTexture);
-        fn wrap(self: &DeviceTexture, mode: Wrap, changed: bool) -> WrapErrors;
-        fn draw_glyph(self: &DeviceTexture, first: i32, mode: Wrap, changed: bool) -> WrapErrors;
+        type TextureDriver;
+        fn create_texture(self: &TextureDriver) -> u32;
+        fn delete_texture(self: &TextureDriver, id: u32);
+        fn bind_texture(self: &TextureDriver, id: u32);
+        fn wrap(self: &TextureDriver, mode: Wrap, changed: bool) -> WrapErrors;
+        fn draw_glyph(
+            self: &TextureDriver,
+            id: u32,
+            first: i32,
+            mode: Wrap,
+            changed: bool,
+        ) -> WrapErrors;
         fn upload(
-            self: &DeviceTexture,
+            self: &TextureDriver,
+            id: u32,
             frame: &Raster,
             transfer: &Transfer,
             levels: u8,
         ) -> [u32; 4];
-        fn ensure_levels(self: &DeviceTexture, levels: u8) -> [u32; 2];
+        fn ensure_levels(self: &TextureDriver, id: u32, levels: u8) -> [u32; 2];
         #[cfg(feature = "native-tests")]
         type ImageTarget;
         #[cfg(feature = "native-tests")]
@@ -210,7 +219,6 @@ mod backend {
 
     #[cfg(feature = "native-tests")]
     impl WeakPtr<ImageTarget> {}
-    impl UniquePtr<DeviceTexture> {}
 
     extern "Rust" {
         #[cfg(feature = "native-tests")]

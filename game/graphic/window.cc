@@ -52,7 +52,7 @@ struct WindowSurface final: display::Surface {
 	void bind_framebuffer(std::uint32_t id) const noexcept override { glBindFramebuffer(GL_FRAMEBUFFER, id); }
 	void bind_attachment(std::uint32_t texture) const noexcept override { glBindTexture(GL_TEXTURE_2D, texture); }
 	textures::WrapErrors wrap_attachment(textures::Wrap mode, bool changed) const noexcept override {
-		return Texture::setWrap(mode, changed);
+		return GLTextures::setWrap(mode, changed);
 	}
 	void allocate_attachment(std::uint32_t texture, display::Attachment part, display::Extent size) const noexcept override {
 		bind_attachment(texture);

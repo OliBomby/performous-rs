@@ -47,14 +47,14 @@ impl Painter {
         Ok(self.settings().theme_path(name)?)
     }
 
-    pub(crate) fn blank_texture(&self) -> Result<Texture, cxx::Exception> {
-        Ok(Texture::new(self.allocate_texture()?))
+    pub(crate) fn blank_texture(&self) -> Texture {
+        Texture::new(self.texture_driver())
     }
 
     pub(crate) fn image(&self, name: &str) -> AssetResult<Image> {
         if name.is_empty() {
             return Ok(Image {
-                texture: Some(Rc::new(self.blank_texture()?)),
+                texture: Some(Rc::new(self.blank_texture())),
                 _load: None,
             });
         }
@@ -62,7 +62,7 @@ impl Painter {
     }
 
     pub(crate) fn open_image(&self, path: &[u8]) -> AssetResult<Image> {
-        let texture = Rc::new(self.blank_texture()?);
+        let texture = Rc::new(self.blank_texture());
         let ticket = Ticket::start(path, &texture)?;
         Ok(Image {
             _load: Some(ticket),

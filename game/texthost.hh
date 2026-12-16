@@ -7,7 +7,7 @@
 
 struct _FcConfig;
 namespace encoding { struct Codecs; }
-namespace textures { struct DeviceTexture; struct BlendState; struct Raster; struct Vertex; }
+namespace textures { struct TextureDriver; struct BlendState; struct Raster; struct Vertex; }
 namespace display { struct LyricColors; struct Matrix; struct Matrices; }
 
 namespace notegraph {
@@ -37,7 +37,7 @@ namespace notegraph {
 	struct Painter {
 		virtual ~Painter() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
-		virtual std::unique_ptr<textures::DeviceTexture> allocate_texture() const = 0;
+		virtual textures::TextureDriver const& texture_driver() const noexcept = 0;
 		virtual std::uint32_t draw_error() const noexcept = 0;
 		virtual void depth_test(bool, bool) const noexcept = 0;
 		virtual std::array<std::uint32_t, 2> use_program(std::uint32_t, bool) const noexcept = 0;

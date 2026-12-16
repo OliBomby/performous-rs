@@ -5629,3 +5629,15 @@ All four focused render tests passed, including separate color and
 depth selection, failure recovery and nested loading. The Linux game
 rendered red/cyan vocal gameplay with no GL errors. All 96,000 bytes
 of the reference lyric strip matched.
+
+Ordinary images, covers, glyphs and video now own GL names in Rust.
+The last Rust reference deletes the name. The driver is stateless and
+shared, removing a native object allocation and deletion per texture.
+
+Ten focused Rust texture and glyph cases passed. The Linux game
+displayed a generated AVI and matched the reference lyric strip.
+In two paired llvmpipe runs with the order reversed, median draw times
+were 3.88 and 4.78 ms before, 4.77 and 3.94 ms after. The first run
+was slower in both pairs. This shows no consistent timing advantage
+and does not establish hardware parity. Both pairs matched all 96,000
+lyric bytes and logged no GL errors.
