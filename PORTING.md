@@ -6135,3 +6135,13 @@ missing movies and preview retirement. Linux release medians on tmpfs
 for a seven-file chart were 7.0–7.3 µs, previously 7.4 µs. With 20
 unrelated files the scan took 9.7–9.9 µs, previously 20.3–20.6 µs.
 With 150 unrelated files it took 27.1–27.3 µs, previously 115 µs.
+
+Article expressions
+-------------------
+
+Rust handles alternatives, quoted punctuation, whitespace classes and
+negated alphanumeric sets when sorting titles and artists. A partial
+or unsupported expression keeps the entire list in the native matcher
+to preserve group numbering and priority. Five Rust cases and four
+native locale checks passed. The fixed-pattern comparison now covers
+1,030 artist and title keys, including NULs and whitespace bytes.

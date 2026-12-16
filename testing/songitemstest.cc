@@ -179,7 +179,11 @@ TEST_F(SongCatalog, FixedArticlePatternsMatchNativeByteExpressions) {
 	terms.value.append(assets::bytes("T.e"));
 	terms.value.append(assets::bytes("L[ae]"));
 	terms.value.append(assets::bytes("The Big"));
-	std::regex pattern(R"(^((T.e|L[ae]|The Big)\s(.+))$)", std::regex_constants::icase);
+	terms.value.append(assets::bytes(R"(DJ\.|Dr\.)"));
+	terms.value.append(assets::bytes("D[^j]"));
+	terms.value.append(assets::bytes(R"(D\sJ)"));
+	terms.value.append(assets::bytes(R"(A\SB)"));
+	std::regex pattern(R"(^((T.e|L[ae]|The Big|DJ\.|Dr\.|D[^j]|D\sJ|A\SB)\s(.+))$)", std::regex_constants::icase);
 	auto compare = [&](std::string const& artist, std::string const& title) {
 		// Avoid charset detection when testing NULs and control bytes.
 		auto keys = articleKeys("\xef\xbb\xbf" + artist, "\xef\xbb\xbf" + title);
@@ -189,10 +193,14 @@ TEST_F(SongCatalog, FixedArticlePatternsMatchNativeByteExpressions) {
 	for (unsigned i = 0; i < 128; ++i) {
 		SCOPED_TRACE(i);
 		auto ch = static_cast<char>(i);
+		compare("D" + std::string(1, ch) + " Beat", "D" + std::string(1, ch) + "J Song");
+		compare("A" + std::string(1, ch) + "B Album", "Dr" + std::string(1, ch) + " Song");
 		compare("T" + std::string(1, ch) + "e Band", "L" + std::string(1, ch) + " Song");
 		compare("the" + std::string(1, ch) + "Band", "LE song" + std::string(1, ch));
 	}
 	compare("THE Big Band", "Tée Band");
+	compare("DJ. Track", "Dr.  Remix");
+	compare("DJ Song", "Dj Song");
 }
 
 TEST_F(SongCatalog, ChangingLocaleRebuildsTheArticleTableWithoutChangingTheWords) {

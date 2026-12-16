@@ -16,7 +16,8 @@ enum Term {
 enum Atom {
     Byte(u8),
     Dot,
-    Set(Vec<u8>),
+    Space { negated: bool },
+    Set { bytes: Vec<u8>, negated: bool },
 }
 
 impl Term {
@@ -26,7 +27,7 @@ impl Term {
         if !term.iter().any(|b| META.contains(b)) {
             return Some(Self::Literal(term.iter().map(fold).collect()));
         }
-        // Keep ranges, escapes, captures and variable-length expressions
+        // Keep ranges, captures and variable-length expressions
         // together in the native matcher. Splitting alternatives between
         // engines would change which prefix wins.
         let mut atoms = Vec::new();
@@ -35,14 +36,30 @@ impl Term {
             rest = tail;
             atoms.push(match *byte {
                 b'.' => Atom::Dot,
+                b'\\' => {
+                    let (escaped, tail) = rest.split_first()?;
+                    rest = tail;
+                    match escaped {
+                        b's' | b'S' => Atom::Space {
+                            negated: *escaped == b'S',
+                        },
+                        b if META.contains(b) => Atom::Byte(fold(b)),
+                        _ => return None,
+                    }
+                }
                 b'[' => {
                     let end = rest.iter().position(|&b| b == b']')?;
                     let set = &rest[..end];
+                    let negated = set.starts_with(b"^");
+                    let set = &set[usize::from(negated)..];
                     if set.is_empty() || !set.iter().all(u8::is_ascii_alphanumeric) {
                         return None;
                     }
                     rest = &rest[end + 1..];
-                    Atom::Set(set.iter().map(fold).collect())
+                    Atom::Set {
+                        bytes: set.iter().map(fold).collect(),
+                        negated,
+                    }
                 }
                 _ if META.contains(byte) => return None,
                 _ => Atom::Byte(fold(byte)),
@@ -65,7 +82,8 @@ impl Term {
             Self::Fixed(atoms) => prefix.iter().zip(atoms).all(|(&c, atom)| match atom {
                 Atom::Byte(b) => fold(c) == *b,
                 Atom::Dot => !matches!(c, b'\r' | b'\n'),
-                Atom::Set(set) => set.contains(&fold(c)),
+                Atom::Space { negated } => alphabet.space[usize::from(c)] != *negated,
+                Atom::Set { bytes, negated } => bytes.contains(&fold(c)) != *negated,
             }),
         }
     }
@@ -74,17 +92,20 @@ impl Term {
 pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
     // The native builder compares by value with the first and last term
     // when adding delimiters. Repeated endpoints can change the expression.
-    let parsed = terms
-        .iter()
-        .enumerate()
-        .map(|(i, term)| {
-            if (i != 0 && term == &terms[0]) || (i + 1 != terms.len() && Some(term) == terms.last())
-            {
-                return None;
-            }
-            Term::parse(term.as_bytes(), &alphabet)
-        })
-        .collect::<Option<Vec<_>>>();
+    let repeated = terms.iter().enumerate().any(|(i, term)| {
+        (i != 0 && term == &terms[0]) || (i + 1 != terms.len() && Some(term) == terms.last())
+    });
+    let parsed = if repeated {
+        None
+    } else {
+        // A pipe inside a class or following an escape leaves an incomplete
+        // atom. In that case the entire original expression stays native.
+        terms
+            .iter()
+            .flat_map(|term| term.split('|'))
+            .map(|term| Term::parse(term.as_bytes(), &alphabet))
+            .collect::<Option<Vec<_>>>()
+    };
     let mut pattern = String::new();
     if parsed.is_none() {
         pattern.push_str("^((");
@@ -179,6 +200,26 @@ mod tests {
         ] {
             assert!(p.reorder(v.as_bytes()).is_empty(), "{v}");
         }
+    }
+
+    #[test]
+    fn article_alternatives_preserve_spacing_escapes_and_negated_sets() {
+        let p = matcher(&[r"DJ\.|Dr\.", r"D[^J]", r"D\sJ", r"A\SB", "The"]);
+        assert!(p.pattern().is_empty());
+        for (input, expected) in [
+            ("DJ. Title", "Title,DJ."),
+            ("Dr.  Song", " Song,Dr."),
+            ("Dx Band", "Band,Dx"),
+            ("D\tJ Beat", "Beat,D\tJ"),
+            ("A-B Album", "Album,A-B"),
+        ] {
+            assert_eq!(p.reorder(input.as_bytes()), expected.as_bytes());
+        }
+        for input in ["DJ Song", "Dj Song", "A B Album", "DrX Song"] {
+            assert!(p.reorder(input.as_bytes()).is_empty());
+        }
+        assert!(!matcher(&[r"A\|B", "C+"]).pattern().is_empty());
+        assert!(!matcher(&[r"Dr\.|The", "[A-Z]"]).pattern().is_empty());
     }
 
     #[test]
