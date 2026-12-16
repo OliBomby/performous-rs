@@ -6,6 +6,14 @@
 
 namespace platform {
 	// Detect the actual STL, which may differ from the Rust target.
+	inline bool libcxx_order() noexcept {
+#if defined(_LIBCPP_VERSION)
+		return true;
+#else
+		return false;
+#endif
+	}
+
 	inline bool gnu_order() noexcept {
 #if defined(__GLIBCXX__) && !defined(_GLIBCXX_PARALLEL)
 		return true;

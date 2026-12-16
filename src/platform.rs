@@ -15,6 +15,7 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("order.hh");
         fn gnu_order() -> bool;
+        fn libcxx_order() -> bool;
         fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
         include!("random.hh");
         fn shuffle_seed() -> Result<u32>;

@@ -4479,3 +4479,15 @@ and destruction (2,500 syllables, median of 15 runs of 400), one microphone
 took 1.64 µs before and 1.65 µs after. Two went from 3.25 to 1.65 µs, four
 from 43.0 to 1.70 µs and eleven from 180 to 1.85 µs on a shared part. These
 timings exclude device setup and thread startup.
+
+### Playlist and artwork order on libc++
+
+The Rust shuffle now detects libc++ using the host compiler. It draws low
+bits from the same MT19937 engine and chooses among the remaining entries
+from the front. The GNU paired shuffle is unchanged. The fallback stays
+available for other libraries and lists longer than the 32-bit draw range.
+
+Both shuffle tests passed against libstdc++ and libc++ on Linux. An
+independent libc++ 21 reference matched all 462 permutations across six
+seeds and sizes through 65,537 entries. This checks the library convention
+used on macOS, with native macOS testing still outstanding.

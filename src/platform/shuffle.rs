@@ -2,16 +2,33 @@
 //! never advance the CRT sequence used by instruments and the audio clock.
 use super::ffi;
 
-pub(crate) fn shuffle<T>(values: &mut [T]) -> Result<(), cxx::Exception> {
-    seeded(values, ffi::shuffle_seed()?, ffi::paired_shuffle())
+#[derive(Copy, Clone, Debug)]
+enum Scheme {
+    Gnu,
+    Libcxx,
+    Native,
 }
 
-fn seeded<T>(values: &mut [T], seed: u32, paired: bool) -> Result<(), cxx::Exception> {
+fn host() -> Scheme {
+    if ffi::paired_shuffle() {
+        Scheme::Gnu
+    } else if ffi::libcxx_order() {
+        Scheme::Libcxx
+    } else {
+        Scheme::Native
+    }
+}
+
+pub(crate) fn shuffle<T>(values: &mut [T]) -> Result<(), cxx::Exception> {
+    seeded(values, ffi::shuffle_seed()?, host())
+}
+
+fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), cxx::Exception> {
     let len = values.len();
     if len < 2 {
         return Ok(());
     }
-    if !paired || len > u32::MAX as usize {
+    if matches!(scheme, Scheme::Native) || len > u32::MAX as usize {
         let mut order: Vec<_> = (0..len).collect();
         ffi::native_shuffle(&mut order, seed)?;
         // order[destination] gives its source. Follow each cycle while
@@ -29,7 +46,21 @@ fn seeded<T>(values: &mut [T], seed: u32, paired: bool) -> Result<(), cxx::Excep
     }
 
     let mut engine = Mt19937::new(seed);
-    if len > 65535 {
+    if matches!(scheme, Scheme::Libcxx) {
+        // libc++ fills from the front. Its distribution draws low bits
+        // and retries for values outside the remaining suffix.
+        for first in 0..len - 1 {
+            let count = (len - first) as u32;
+            let mask = u32::MAX >> (count - 1).leading_zeros();
+            let offset = loop {
+                let value = engine.word() & mask;
+                if value < count {
+                    break value as usize;
+                }
+            };
+            values.swap(first, first + offset);
+        }
+    } else if len > 65535 {
         for i in 1..len {
             values.swap(i, engine.below(i as u32 + 1) as usize);
         }
@@ -104,18 +135,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn libcxx_draws_from_the_remaining_suffix() {
+        // Recorded from libc++ with std::mt19937 and std::shuffle.
+        for (seed, expected) in [
+            (0, &[4, 1, 5, 0, 2, 3][..]),
+            (42, &[6, 4, 14, 13, 11, 9, 12, 5, 2, 1, 0, 15, 7, 10, 3, 8]),
+            (u32::MAX, &[3, 0, 9, 7, 4, 11, 8, 6, 1, 12, 2, 10, 5]),
+        ] {
+            let mut actual = (0..expected.len()).collect::<Vec<_>>();
+            seeded(&mut actual, seed, Scheme::Libcxx).unwrap();
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
     fn seeded_queue_and_background_order_matches_the_host() {
         for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
             for n in (0..=32).chain([127, 624, 1251, 16385, 65534, 65535, 65536, 65537]) {
                 let mut expected = (0..n).collect::<Vec<usize>>();
                 ffi::native_shuffle(&mut expected, seed).unwrap();
-                for paired in [false, true] {
-                    if paired && !ffi::paired_shuffle() {
-                        continue;
-                    }
+                for scheme in [Scheme::Native, host()] {
                     let mut actual = (0..n).collect::<Vec<_>>();
-                    seeded(&mut actual, seed, paired).unwrap();
-                    assert!(actual == expected, "seed {seed}, size {n}, paired {paired}");
+                    seeded(&mut actual, seed, scheme).unwrap();
+                    assert!(actual == expected, "seed {seed}, size {n}, {scheme:?}");
                 }
             }
         }
