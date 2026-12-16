@@ -3781,3 +3781,19 @@ Six focused tests passed. The dance test compared every panel index in
 comparison matched 55 further cases under Wine. A Linux export of 65
 generated songs matched the previous XML and all 64 cover symlinks
 after normalizing the temporary root.
+
+### Scene drawing and stereo cleanup
+
+Rust calls the active desktop screen directly and borrows the banner
+art and window only after that draw returns. A nested loading draw uses
+its own overlays. The GL adapter exposes the device operations. Rust
+now unbinds the framebuffer on both success and failure.
+
+The original stereo launch test passed before migration. Its Rust
+replacement covers the same view sequence, warning suppression, texture
+reuse, failed scene and eye draws, failed depth allocation, and retry.
+Four focused renderer tests and three desktop tests passed. With green
+and magenta stereo enabled under Linux software GL, the 640 by 360
+Songs view matched all 691,200 RGB channels from the preceding build.
+The moving intro background depends on SDL ticks and was excluded from
+that pixel comparison.

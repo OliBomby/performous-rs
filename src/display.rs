@@ -58,6 +58,16 @@ pub mod ffi {
             program: u32,
         ) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
+        #[namespace = "desktop"]
+        type Desktop = crate::game::Desktop;
+        #[namespace = "desktop"]
+        type Banners = crate::game::Banners;
+        #[namespace = "desktop"]
+        type BannerArt = crate::game::BannerArt;
+        #[namespace = "notegraph"]
+        type Painter = crate::graph::ffi::Painter;
+        #[namespace = ""]
+        type Window = crate::graph::ffi::Window;
         type RenderTarget;
         fn begin_draw(self: Pin<&mut RenderTarget>) -> Result<bool>;
         fn present(self: Pin<&mut RenderTarget>) -> Result<()>;
@@ -66,7 +76,9 @@ pub mod ffi {
         fn layers(self: Pin<&mut RenderTarget>) -> &mut Transforms;
         fn sync_layers(self: Pin<&mut RenderTarget>, color_only: bool);
         fn release_texture(self: Pin<&mut RenderTarget>);
-        fn notice(self: Pin<&mut RenderTarget>, message: &str) -> Result<()>;
+        fn desktop(self: &RenderTarget) -> &Desktop;
+        fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
+        fn gl_error(self: &RenderTarget) -> u32;
         fn settings(self: &RenderTarget) -> &Registry;
         fn viewport_array(self: &RenderTarget) -> bool;
         fn setup(
@@ -75,12 +87,9 @@ pub mod ffi {
             composite: bool,
         ) -> Result<()>;
         fn direct(self: Pin<&mut RenderTarget>, split: bool) -> Result<()>;
-        fn draw_screen(self: Pin<&mut RenderTarget>) -> Result<()>;
-        fn draw_banners(self: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<()>;
         fn buffer(self: Pin<&mut RenderTarget>) -> &mut StereoBuffer;
         fn make_buffer(self: Pin<&mut RenderTarget>, size: Extent) -> Result<StereoBuffer>;
         fn render_buffer(self: Pin<&mut RenderTarget>, eye: Extent) -> Result<()>;
-        fn unbind_buffer(self: Pin<&mut RenderTarget>);
         fn composite(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
         fn draw_eye(self: Pin<&mut RenderTarget>, eye: &Eye) -> Result<()>;
         type Surface;
@@ -155,6 +164,13 @@ pub mod ffi {
     enum Attachment {
         Color,
         Depth,
+    }
+
+    struct Overlay<'a> {
+        banners: &'a mut Banners,
+        art: &'a mut BannerArt,
+        painter: &'a Painter,
+        window: Pin<&'a mut Window>,
     }
 
     struct StereoBuffer {

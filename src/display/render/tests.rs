@@ -1,0 +1,309 @@
+use super::*;
+use crate::{
+    display::transforms,
+    settings::{blank_item, registry},
+};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Buffer {
+    size: Extent,
+    bound: Cell<bool>,
+    events: RefCell<Vec<&'static str>>,
+    fail_depth: bool,
+}
+
+impl Images for Buffer {
+    fn ready(&self) -> bool {
+        self.size.height != 0.
+    }
+    fn size(&self) -> Extent {
+        self.size
+    }
+    fn allocate_image(&mut self, part: Attachment) -> AssetResult<()> {
+        assert!(!self.bound.get());
+        assert_eq!(self.size.height, 1200.);
+        let depth = part == Attachment::Depth;
+        self.events
+            .borrow_mut()
+            .push(if depth { "depth" } else { "color" });
+        if depth && self.fail_depth {
+            return Err("Depth failed".into());
+        }
+        Ok(())
+    }
+    fn bind(&self) {
+        assert!(!self.bound.replace(true));
+    }
+    fn attach(&self, part: Attachment) {
+        assert!(self.bound.get());
+        self.events.borrow_mut().push(if part == Attachment::Depth {
+            "bind depth"
+        } else {
+            "bind color"
+        });
+    }
+    fn unbind(&self) {
+        assert!(self.bound.replace(false));
+    }
+}
+
+struct Draw {
+    steps: Vec<&'static str>,
+    stack: Transforms,
+    config: Box<Registry>,
+    supported: bool,
+    fullscreen: bool,
+    slot: Buffer,
+    allocations: usize,
+    released: usize,
+    failure: &'static str,
+}
+
+impl Draw {
+    fn new() -> Self {
+        set_canvas(super::super::drawable(800, 600));
+        let mut config = registry();
+        for (name, kind) in [
+            ("graphic/stereo3d", "bool"),
+            ("graphic/stereo3dtype", "uint"),
+            ("graphic/stereo3dseparation", "float"),
+        ] {
+            *config.setup_item(name.into()) = blank_item(kind);
+        }
+        config
+            .setup_item("graphic/stereo3dseparation".into())
+            .value
+            .current
+            .decimal = 25.;
+        Self {
+            steps: vec![],
+            stack: transforms(),
+            config,
+            supported: true,
+            fullscreen: false,
+            slot: Buffer::default(),
+            allocations: 0,
+            released: 0,
+            failure: "",
+        }
+    }
+    fn frame(
+        &mut self,
+        layer: SceneLayer,
+        enabled: bool,
+        supported: bool,
+        mode: u16,
+        full: bool,
+    ) -> AssetResult<()> {
+        self.config
+            .setup_item("graphic/stereo3d".into())
+            .set_flag(enabled)?;
+        self.config
+            .setup_item("graphic/stereo3dtype".into())
+            .set_count(mode)?;
+        self.supported = supported;
+        self.fullscreen = full;
+        let result = render(self, layer);
+        self.check_restored();
+        result
+    }
+    fn check_restored(&self) {
+        assert!(self.stack.projections.is_empty());
+        assert!(self.stack.colors.is_empty());
+        assert!(!self.slot.bound.get());
+    }
+}
+
+impl Target for Draw {
+    type Buffer = Buffer;
+    fn begin_draw(&mut self) -> AssetResult<bool> {
+        self.steps.push("clear");
+        Ok(self.fullscreen)
+    }
+    fn present(&mut self) -> AssetResult<()> {
+        self.check_restored();
+        self.steps.push("swap");
+        Ok(())
+    }
+    fn layers(&mut self) -> &mut Transforms {
+        &mut self.stack
+    }
+    fn sync_layers(&mut self, _: bool) {}
+    fn release_texture(&mut self) {
+        assert!(self.stack.colors.is_empty());
+        assert_eq!(self.stack.projections.len(), 1);
+        self.released += 1;
+    }
+    fn notice(&mut self, _: &str) {
+        self.steps.push("warn");
+    }
+    fn settings(&self) -> &Registry {
+        &self.config
+    }
+    fn viewport_array(&self) -> bool {
+        self.supported
+    }
+    fn setup(&mut self, params: &StereoParams, _: bool) -> AssetResult<()> {
+        if params.separation != 0. {
+            assert!((params.separation - 0.025).abs() < 1e-8);
+            self.steps.push("stereo")
+        } else {
+            self.steps.push("mono")
+        }
+        Ok(())
+    }
+    fn direct(&mut self, split: bool) -> AssetResult<()> {
+        self.steps.push(if split { "split" } else { "direct" });
+        Ok(())
+    }
+    fn draw_screen(&mut self) -> AssetResult<()> {
+        self.steps.push("screen");
+        if self.failure == "scene" {
+            return Err("Scene failed".into());
+        }
+        Ok(())
+    }
+    fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()> {
+        self.steps.push(if layer == SceneLayer::Loading {
+            "loading"
+        } else {
+            "banners"
+        });
+        Ok(())
+    }
+    fn buffer(&mut self) -> &mut Buffer {
+        &mut self.slot
+    }
+    fn make_buffer(&mut self, size: Extent) -> AssetResult<Buffer> {
+        self.allocations += 1;
+        Ok(Buffer {
+            size,
+            fail_depth: self.failure == "depth",
+            ..Default::default()
+        })
+    }
+    fn render_buffer(&mut self, eye: Extent) -> AssetResult<()> {
+        assert!(self.slot.bound.get());
+        assert_eq!(
+            eye,
+            Extent {
+                width: 800.,
+                height: 600.
+            }
+        );
+        self.steps.push("buffer");
+        Ok(())
+    }
+    fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
+        assert_eq!(params.separation, 0.);
+        assert!(!self.slot.bound.get());
+        self.steps.push("composite");
+        Ok(())
+    }
+    fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
+        assert_eq!(self.stack.colors.len(), 1);
+        assert_eq!(self.stack.projections.len(), 1);
+        self.steps.push(if eye.additive { "right" } else { "left" });
+        if self.failure == "right" && eye.additive {
+            return Err("Right eye upload failed".into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn one_scene_per_frame_and_left_eye_first() -> AssetResult<()> {
+    let mut draw = Draw::new();
+    draw.frame(SceneLayer::Screen, false, false, 0, false)?;
+    draw.frame(SceneLayer::Screen, true, false, 0, false)?;
+    draw.frame(SceneLayer::Screen, true, false, 0, false)?;
+    draw.frame(SceneLayer::Screen, true, true, 2, true)?;
+    draw.frame(SceneLayer::Screen, true, true, 1, false)?;
+    draw.frame(SceneLayer::Loading, false, false, 0, false)?;
+    draw.frame(SceneLayer::Loading, true, true, 1, false)?;
+    assert_eq!(
+        draw.steps,
+        [
+            "clear",
+            "mono",
+            "direct",
+            "screen",
+            "banners",
+            "clear",
+            "warn",
+            "mono",
+            "direct",
+            "screen",
+            "banners",
+            "clear",
+            "mono",
+            "direct",
+            "screen",
+            "banners",
+            "clear",
+            "stereo",
+            "split",
+            "screen",
+            "banners",
+            "clear",
+            "stereo",
+            "buffer",
+            "screen",
+            "banners",
+            "composite",
+            "left",
+            "right",
+            "clear",
+            "mono",
+            "direct",
+            "loading",
+            "swap",
+            "clear",
+            "stereo",
+            "buffer",
+            "loading",
+            "composite",
+            "left",
+            "right",
+            "swap"
+        ]
+    );
+    assert_eq!(draw.allocations, 1);
+    assert_eq!(
+        *draw.slot.events.borrow(),
+        ["color", "depth", "bind color", "bind depth"]
+    );
+    Ok(())
+}
+
+#[test]
+fn restores_bindings_and_recovers_after_failed_draws() -> AssetResult<()> {
+    let mut draw = Draw::new();
+    draw.failure = "scene";
+    assert!(
+        draw.frame(SceneLayer::Screen, true, true, 1, false)
+            .is_err()
+    );
+    assert_eq!(draw.released, 0);
+    draw.failure = "right";
+    for layer in [SceneLayer::Screen, SceneLayer::Loading] {
+        assert!(draw.frame(layer, true, true, 1, false).is_err());
+        assert_eq!(draw.steps.last(), Some(&"right"));
+    }
+    assert_eq!(draw.released, 2);
+    draw.frame(SceneLayer::Screen, false, false, 0, false)?;
+    assert_eq!(draw.steps.last(), Some(&"banners"));
+    draw.slot = Buffer::default();
+    draw.failure = "depth";
+    assert!(
+        draw.frame(SceneLayer::Loading, true, true, 1, false)
+            .is_err()
+    );
+    assert!(!draw.slot.ready());
+    draw.failure = "";
+    draw.frame(SceneLayer::Loading, true, true, 1, false)?;
+    assert_eq!(draw.allocations, 3);
+    assert_eq!(draw.steps.last(), Some(&"swap"));
+    Ok(())
+}

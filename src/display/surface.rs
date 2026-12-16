@@ -1,6 +1,8 @@
 //! Window creation and resize sequencing on the SDL thread.
 use super::ffi::*;
 #[cfg(feature = "desktop-sdl")]
+use super::render::Images;
+#[cfg(feature = "desktop-sdl")]
 use super::{context, drawable, window_placement};
 use crate::logging::{
     ffi::{Level, System},

@@ -291,7 +291,7 @@ impl Banners {
         &mut self,
         art: &mut BannerArt,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        mut window: Pin<&mut crate::graph::ffi::Window>,
         layer: Layer,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if layer != Layer::Notifications {

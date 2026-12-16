@@ -10,21 +10,142 @@ use super::{
 };
 use std::{cell::Cell, pin::Pin};
 
-impl StereoBuffer {
-    /// Allocate both images before binding the target. An allocation
-    /// failure leaves the drawable selected and needs no unbind.
-    pub(super) fn allocate(&mut self) -> Result<(), cxx::Exception> {
-        let mut frame = self.resource.pin_mut();
-        for part in [Attachment::Color, Attachment::Depth] {
-            frame
-                .as_mut()
-                .allocate(part, self.size, self.texture_program)?;
-        }
-        frame.bind();
-        frame.attach(Attachment::Color);
-        frame.attach(Attachment::Depth);
-        frame.unbind();
+use super::ffi::{Diagnostic, Eye, StereoParams, Transforms};
+use crate::graph::AssetResult;
+
+#[cfg(test)]
+mod tests;
+
+pub(super) trait Images {
+    fn ready(&self) -> bool;
+    fn size(&self) -> Extent;
+    fn allocate_image(&mut self, part: Attachment) -> AssetResult<()>;
+    fn bind(&self);
+    fn attach(&self, part: Attachment);
+    fn unbind(&self);
+
+    // Allocate both images before binding. A failed allocation leaves
+    // the drawable selected and needs no unbind.
+    fn allocate(&mut self) -> AssetResult<()> {
+        self.allocate_image(Attachment::Color)?;
+        self.allocate_image(Attachment::Depth)?;
+        self.bind();
+        self.attach(Attachment::Color);
+        self.attach(Attachment::Depth);
+        self.unbind();
         Ok(())
+    }
+}
+
+impl Images for StereoBuffer {
+    fn ready(&self) -> bool {
+        !self.resource.is_null()
+    }
+    fn size(&self) -> Extent {
+        self.size
+    }
+    fn allocate_image(&mut self, part: Attachment) -> AssetResult<()> {
+        Ok(self
+            .resource
+            .pin_mut()
+            .allocate(part, self.size, self.texture_program)?)
+    }
+    fn bind(&self) {
+        self.resource.bind()
+    }
+    fn attach(&self, part: Attachment) {
+        self.resource.attach(part)
+    }
+    fn unbind(&self) {
+        self.resource.unbind()
+    }
+}
+
+trait Target {
+    type Buffer: Images;
+    fn begin_draw(&mut self) -> AssetResult<bool>;
+    fn present(&mut self) -> AssetResult<()>;
+    fn layers(&mut self) -> &mut Transforms;
+    fn sync_layers(&mut self, color_only: bool);
+    fn release_texture(&mut self);
+    fn notice(&mut self, message: &str);
+    fn settings(&self) -> &Registry;
+    fn viewport_array(&self) -> bool;
+    fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()>;
+    fn direct(&mut self, split: bool) -> AssetResult<()>;
+    fn draw_screen(&mut self) -> AssetResult<()>;
+    fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()>;
+    fn buffer(&mut self) -> &mut Self::Buffer;
+    fn make_buffer(&mut self, size: Extent) -> AssetResult<Self::Buffer>;
+    fn render_buffer(&mut self, eye: Extent) -> AssetResult<()>;
+    fn composite(&mut self, params: &StereoParams) -> AssetResult<()>;
+    fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()>;
+}
+
+impl Target for Pin<&mut RenderTarget> {
+    type Buffer = StereoBuffer;
+    fn begin_draw(&mut self) -> AssetResult<bool> {
+        Ok(self.as_mut().begin_draw()?)
+    }
+    fn present(&mut self) -> AssetResult<()> {
+        Ok(self.as_mut().present()?)
+    }
+    fn layers(&mut self) -> &mut Transforms {
+        self.as_mut().layers()
+    }
+    fn sync_layers(&mut self, color_only: bool) {
+        self.as_mut().sync_layers(color_only)
+    }
+    fn release_texture(&mut self) {
+        self.as_mut().release_texture()
+    }
+    fn notice(&mut self, message: &str) {
+        self.as_mut().overlay().banners.notice_text(message)
+    }
+    fn settings(&self) -> &Registry {
+        self.as_ref().get_ref().settings()
+    }
+    fn viewport_array(&self) -> bool {
+        self.as_ref().get_ref().viewport_array()
+    }
+    fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()> {
+        Ok(self.as_mut().setup(params, composite)?)
+    }
+    fn direct(&mut self, split: bool) -> AssetResult<()> {
+        Ok(self.as_mut().direct(split)?)
+    }
+    fn draw_screen(&mut self) -> AssetResult<()> {
+        let desktop = self.desktop();
+        if !desktop.is_intro() {
+            return desktop.draw();
+        }
+        super::report_gl(Diagnostic::Enter, "ScreenIntro::draw()", self.gl_error());
+        let result = desktop.draw();
+        super::report_gl(Diagnostic::Leave, "", self.gl_error());
+        result
+    }
+    fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()> {
+        // A screen may render a nested loading frame. Borrow its resources
+        // only after returning from the screen, never across that callback.
+        let overlay = self.as_mut().overlay();
+        overlay
+            .banners
+            .draw(overlay.art, overlay.painter, overlay.window, layer)
+    }
+    fn buffer(&mut self) -> &mut StereoBuffer {
+        self.as_mut().buffer()
+    }
+    fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
+        Ok(self.as_mut().make_buffer(size)?)
+    }
+    fn render_buffer(&mut self, eye: Extent) -> AssetResult<()> {
+        Ok(self.as_mut().render_buffer(eye)?)
+    }
+    fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
+        Ok(self.as_mut().composite(params)?)
+    }
+    fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
+        Ok(self.as_mut().draw_eye(eye)?)
     }
 }
 
@@ -43,16 +164,16 @@ enum Binding {
     Texture,
 }
 
-struct Scope<'a> {
-    target: Pin<&'a mut RenderTarget>,
+struct Scope<'a, T: Target> {
+    target: &'a mut T,
     layer: Layer,
     binding: Binding,
 }
 
-impl<'a> Scope<'a> {
-    fn push(mut target: Pin<&'a mut RenderTarget>, layer: Layer, matrix: &Matrix) -> Self {
-        if target.as_mut().layers().push(layer, matrix) {
-            target.as_mut().sync_layers(layer == Layer::Color);
+impl<'a, T: Target> Scope<'a, T> {
+    fn push(target: &'a mut T, layer: Layer, matrix: &Matrix) -> Self {
+        if target.layers().push(layer, matrix) {
+            target.sync_layers(layer == Layer::Color);
         }
         Self {
             target,
@@ -62,36 +183,37 @@ impl<'a> Scope<'a> {
     }
 }
 
-impl Drop for Scope<'_> {
+impl<T: Target> Drop for Scope<'_, T> {
     fn drop(&mut self) {
         // Release the framebuffer texture after the last eye's color has
         // been restored and before restoring the outer projection.
         match self.binding {
-            Binding::Framebuffer => self.target.as_mut().unbind_buffer(),
-            Binding::Texture => self.target.as_mut().release_texture(),
+            Binding::Framebuffer => self.target.buffer().unbind(),
+            Binding::Texture => self.target.release_texture(),
             Binding::None => (),
         }
-        if self.target.as_mut().layers().pop(self.layer) {
-            self.target.as_mut().sync_layers(self.layer == Layer::Color);
+        if self.target.layers().pop(self.layer) {
+            self.target.sync_layers(self.layer == Layer::Color);
         }
     }
 }
 
 // A screen callback can start a nested loading frame. Only the outer
 // frame draws the active screen, while both draw their own overlays.
-fn draw_scene(mut target: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<(), cxx::Exception> {
+fn draw_scene(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
     if layer == SceneLayer::Screen {
-        target.as_mut().draw_screen()?;
+        target.draw_screen()?;
     }
     target.draw_banners(layer)
 }
 
-pub fn render_window(
-    mut target: Pin<&mut RenderTarget>,
-    layer: SceneLayer,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let fullscreen = target.as_mut().begin_draw()?;
-    render_scene(target.as_mut(), layer, fullscreen)?;
+pub fn render_window(mut target: Pin<&mut RenderTarget>, layer: SceneLayer) -> AssetResult<()> {
+    render(&mut target, layer)
+}
+
+fn render(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
+    let fullscreen = target.begin_draw()?;
+    render_scene(target, layer, fullscreen)?;
     // A loading pass runs outside the frame loop. Present only after both
     // eyes have finished and the projection and texture scopes are gone.
     if layer == SceneLayer::Loading {
@@ -100,11 +222,7 @@ pub fn render_window(
     Ok(())
 }
 
-fn render_scene(
-    target: Pin<&mut RenderTarget>,
-    layer: SceneLayer,
-    fullscreen: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn render_scene(target: &mut impl Target, layer: SceneLayer, fullscreen: bool) -> AssetResult<()> {
     let (requested, mode) = target.settings().read_group(
         ["graphic/stereo3d", "graphic/stereo3dtype"],
         |[enabled, kind]| Ok((enabled.flag()?, u32::from(kind.count()?))),
@@ -115,7 +233,7 @@ fn render_scene(
     }
     let projection = super::projection(canvas().virtual_height(), 0., 0., 1.);
     let mut frame = Scope::push(target, Layer::Frustum, &projection);
-    let mut target = frame.target.as_mut();
+    let target = &mut *frame.target;
     // A loading callback can draw another frame. Publish the warning
     // state before entering any native callbacks.
     let mut warned = WARNED.get();
@@ -127,9 +245,7 @@ fn render_scene(
             crate::logging::ffi::Level::Warning,
             b"Your GPU does not support Stereo3D mode (OpenGL extension ARB_viewport_array is required)",
         );
-        target
-            .as_mut()
-            .notice("Your GPU does not support Stereo3D mode")?;
+        target.notice("Your GPU does not support Stereo3D mode");
     }
     let separation = if pass.enabled {
         let percent = target
@@ -139,40 +255,38 @@ fn render_scene(
     } else {
         0.
     };
-    target
-        .as_mut()
-        .setup(&super::stereo_params(separation), pass.composite)?;
+    target.setup(&super::stereo_params(separation), pass.composite)?;
     if !pass.composite {
-        target.as_mut().direct(pass.enabled)?;
-        return Ok(draw_scene(target, layer)?);
+        target.direct(pass.enabled)?;
+        return draw_scene(target, layer);
     }
     // Publish only a fully allocated pair of color and depth textures.
     // The slot belongs to the window and survives nested loading frames.
-    if target.as_mut().buffer().resource.is_null() {
-        let mut buffer = target.as_mut().make_buffer(canvas().stereo_buffer())?;
-        if buffer.resource.is_null() {
+    if !target.buffer().ready() {
+        let mut buffer = target.make_buffer(canvas().stereo_buffer())?;
+        if !buffer.ready() {
             return Err("Missing stereo framebuffer".into());
         }
         buffer.allocate()?;
-        *target.as_mut().buffer() = buffer;
+        *target.buffer() = buffer;
     }
-    let buffer = target.as_mut().buffer();
-    buffer.resource.bind();
-    let mut eye = buffer.size;
+    let buffer = target.buffer();
+    buffer.bind();
+    let mut eye = buffer.size();
     frame.binding = Binding::Framebuffer;
     eye.height *= 0.5;
-    target.as_mut().render_buffer(eye)?;
-    draw_scene(target.as_mut(), layer)?;
-    target.as_mut().unbind_buffer();
+    target.render_buffer(eye)?;
+    draw_scene(target, layer)?;
+    target.buffer().unbind();
     frame.binding = Binding::Texture;
     // A nested loading draw may have resized the canvas. Read its current
     // extent from the framebuffer again before positioning the two eyes.
-    target.as_mut().composite(&super::stereo_params(0.))?;
-    let size = target.as_mut().buffer().size;
+    target.composite(&super::stereo_params(0.))?;
+    let size = target.buffer().size();
     for right in [false, true] {
         let eye = composite_eye(mode, right, size);
-        let mut color = Scope::push(target.as_mut(), Layer::Color, &eye.matrix);
-        color.target.as_mut().draw_eye(&eye)?;
+        let color = Scope::push(target, Layer::Color, &eye.matrix);
+        color.target.draw_eye(&eye)?;
     }
     Ok(())
 }

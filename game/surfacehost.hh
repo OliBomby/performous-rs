@@ -4,7 +4,10 @@
 #include <cstdint>
 #include <memory>
 
+class Window;
 class OpenGLTexture;
+namespace notegraph { struct Painter; }
+namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
 namespace images { struct Screenshot; }
 namespace settings { struct Item; struct Registry; }
@@ -17,6 +20,7 @@ namespace display {
 	struct Eye;
 	struct Transforms;
 	struct StereoBuffer;
+	struct Overlay;
 	struct StereoParams;
 	enum class Attachment : std::uint8_t;
 	struct Framebuffer {
@@ -37,17 +41,16 @@ namespace display {
 		virtual Transforms& layers() noexcept = 0;
 		virtual void sync_layers(bool colorOnly) noexcept = 0;
 		virtual void release_texture() noexcept = 0;
-		virtual void notice(rust::Str message) = 0;
+		virtual desktop::Desktop const& desktop() const noexcept = 0;
+		virtual Overlay overlay() noexcept = 0;
+		virtual std::uint32_t gl_error() const noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual bool viewport_array() const noexcept = 0;
 		virtual void setup(StereoParams const& params, bool composite) = 0;
 		virtual void direct(bool split) = 0;
-		virtual void draw_screen() = 0;
-		virtual void draw_banners(desktop::Layer layer) = 0;
 		virtual StereoBuffer& buffer() noexcept = 0;
 		virtual StereoBuffer make_buffer(Extent size) = 0;
 		virtual void render_buffer(Extent eye) = 0;
-		virtual void unbind_buffer() noexcept = 0;
 		virtual void composite(StereoParams const& params) = 0;
 		virtual void draw_eye(Eye const&) = 0;
 	};

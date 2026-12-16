@@ -21,8 +21,6 @@ pub mod ffi {
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
@@ -144,15 +142,7 @@ pub mod ffi {
         type BannerArt;
         fn banners() -> Box<Banners>;
         fn current_text(self: &Banners) -> &[u8];
-        fn notice_text(self: &mut Banners, text: &str);
         fn open_dialog(self: &mut Banners, painter: &Painter, text: &[u8]) -> Result<()>;
-        fn draw(
-            self: &mut Banners,
-            art: &mut BannerArt,
-            painter: &Painter,
-            window: Pin<&mut Window>,
-            layer: Layer,
-        ) -> Result<()>;
 
         #[derive(ExternType)]
         type Desktop;
@@ -162,8 +152,6 @@ pub mod ffi {
         fn desktop() -> Box<Desktop>;
         fn close_screen(self: &Desktop) -> Result<()>;
         fn reload_screen(self: &Desktop) -> Result<()>;
-        fn draw(self: &Desktop) -> Result<()>;
-        fn is_intro(self: &Desktop) -> bool;
         fn find(self: &Desktop, name: &str) -> Result<usize>;
         fn activate(self: &Desktop, name: &str) -> Result<()>;
         fn finish(self: &Desktop);

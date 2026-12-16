@@ -133,7 +133,12 @@ struct Window::Painter final: display::RenderTarget {
 	}
 	void release_texture() noexcept override { texture.reset(); }
 
-	void notice(rust::Str message) override { game.banners().notice_text(message); }
+	desktop::Desktop const& desktop() const noexcept override { return game.runtime(); }
+	display::Overlay overlay() noexcept override {
+		static TextRenderer const painter{};
+		return {game.banners(), game.bannerArt(), painter, window};
+	}
+	std::uint32_t gl_error() const noexcept override { return glGetError(); }
 
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 	bool viewport_array() const noexcept override { return Backend(window).viewport_array(); }
@@ -145,12 +150,6 @@ struct Window::Painter final: display::RenderTarget {
 	}
 
 	void direct(bool split) override { window.view(split); }
-	void draw_screen() override {
-		std::optional<glutil::GLErrorChecker> check;
-		if (game.runtime().is_intro()) check.emplace("ScreenIntro::draw()");
-		game.runtime().draw();
-	}
-	void draw_banners(desktop::Layer layer) override { game.banners().draw(game.bannerArt(), TextRenderer{}, window, layer); }
 
 	display::StereoBuffer& buffer() noexcept override { return window.m_system->buffer(); }
 	display::StereoBuffer make_buffer(display::Extent size) override {
@@ -163,8 +162,6 @@ struct Window::Painter final: display::RenderTarget {
 		glViewportIndexedf(1, 0, eye.height, eye.width, eye.height);
 		glViewportIndexedf(2, 0, 0, eye.width, eye.height);
 	}
-
-	void unbind_buffer() noexcept override { buffer().resource->unbind(); }
 
 	void composite(display::StereoParams const& params) override {
 		glerror->check("Render to FBO");
