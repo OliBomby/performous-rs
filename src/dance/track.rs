@@ -1,8 +1,8 @@
 //! Dance lane resources, camera and layer order. The shader receives the
 //! cursor batch first, followed by arrows in chart order.
-use super::{Session, ffi::*, layout, native::SpriteDraw, playable};
+use super::{Session, ffi::*, layout, playable};
 use crate::display::{self, ffi::Layer};
-use crate::graph::Image;
+use crate::graph::{Image, ffi::SpriteDraw};
 use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -34,12 +34,21 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
     Ok(Box::new(lane))
 }
 
+// Other standard libraries can select a different panel first in a
+// chord. Give the compatibility sorter times only, never live scores.
+fn native_order(notes: &mut [Step]) -> Result<()> {
+    let ends: Vec<_> = notes.iter().map(|note| note.end).collect();
+    let order = crate::platform::ffi::native_step_order(&ends)?;
+    crate::platform::order::apply(notes, order);
+    Ok(())
+}
+
 pub fn ordered_steps(chart: &Steps) -> Result<Vec<Step>> {
     let mut notes = playable(chart);
     if let Some(order) = crate::platform::order::host() {
         order.sort(&mut notes, |a, b| a.end < b.end);
     } else if notes.len() > 1 {
-        sort_steps(&mut notes)?;
+        native_order(&mut notes)?;
     }
     Ok(notes)
 }
@@ -285,7 +294,7 @@ fn same_end_order_matches_the_compiled_standard_library() {
                 })
                 .collect();
             let mut reference = steps.clone();
-            sort_steps(&mut reference).unwrap();
+            native_order(&mut reference).unwrap();
             order.sort(&mut steps, |a, b| a.end < b.end);
             assert!(
                 steps

@@ -8,68 +8,31 @@ pub use session::{Session, session};
 mod view;
 pub use view::{View, beat_strip, icon, new_view, tail};
 
-#[allow(unsafe_code)] // Only the generated CXX bindings.
-#[cxx::bridge(namespace = "dance")]
-mod native {
-    extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Vertex = crate::textures::ffi::Vertex;
-        include!("performous-core/src/display.rs.h");
-        #[namespace = "display"]
-        type DanceNote = crate::display::ffi::DanceNote;
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
-        #[namespace = ""]
-        type Texture = crate::graph::ffi::Texture;
-    }
-    #[derive(Clone, Copy, Default)]
-    struct Step {
-        begin: f64,
-        end: f64,
-        panel: u32,
-        mine: bool,
-        hit: bool,
-        released: bool,
-        release_time: f64,
-        error: f64,
-        score: i32,
-    }
-
-    struct SpriteDraw {
-        block: DanceNote,
-        first: [i32; 2],
-        counts: [i32; 2],
-    }
-    // SAFETY: the painter consumes both slices on the display thread.
-    // The sort permutes a uniquely borrowed slice of plain step records.
-    unsafe extern "C++" {
-        include!("order.hh");
-        fn sort_steps(steps: &mut [Step]) -> Result<()>;
-        fn sprites(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            texture: &Texture,
-            draws: &[SpriteDraw],
-            vertices: &[Vertex],
-        ) -> Result<()>;
-    }
-}
-
 pub mod ffi {
-    pub use super::native::{DanceNote, Painter, Step, Texture, Vertex, Window, sort_steps};
+    #[derive(Clone, Copy, Default)]
+    pub struct Step {
+        pub begin: f64,
+        pub end: f64,
+        pub panel: u32,
+        pub mine: bool,
+        pub hit: bool,
+        pub released: bool,
+        pub release_time: f64,
+        pub error: f64,
+        pub score: i32,
+    }
+
     pub use crate::{
         charts::ffi::{DanceTracks, Steps},
-        display::ffi::Matrix,
+        display::ffi::{DanceNote, Matrix},
+        graph::ffi::{Painter, Texture, Window},
         input::ffi::Claim,
         instrument::{
             Artwork, Overlay, Tracks,
             ffi::{EventBatch, Panel, Participation},
         },
         recording::Recorder,
+        textures::ffi::Vertex,
     };
     #[derive(Clone, Copy, Default)]
     pub struct Stop {

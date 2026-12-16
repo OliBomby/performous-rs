@@ -1,4 +1,3 @@
-src/dance.rs
 src/database.rs
 src/game.rs
 src/game/session.rs

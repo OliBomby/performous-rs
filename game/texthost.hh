@@ -9,13 +9,13 @@ class Window;
 class Texture;
 namespace shaders { struct Change; }
 namespace encoding { struct Codecs; }
-namespace dance { struct SpriteDraw; }
 namespace settings { struct Registry; }
 namespace textures { struct ImageTarget; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
 	struct GlyphImage;
+	struct SpriteDraw;
 	using FontConfig = _FcConfig;
 	std::shared_ptr<FontConfig> font_config();
 	bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>);
@@ -62,7 +62,7 @@ namespace notegraph {
 		virtual void blended_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void paint_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
-		virtual void sprites(Window&, Texture const&, rust::Slice<dance::SpriteDraw const>, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void sprites(Window&, Texture const&, rust::Slice<SpriteDraw const>, rust::Slice<textures::Vertex const>) const = 0;
 		virtual display::Transforms& layers(Window&) const noexcept = 0;
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;
 		virtual rust::String translate(rust::Str) const = 0;

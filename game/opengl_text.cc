@@ -5,7 +5,6 @@
 #include "unicode.hh"
 #include "graphic/text_renderer.hh"
 #include "performous-core/src/graph.rs.h"
-#include "performous-core/src/dance.rs.h"
 
 #include <array>
 #include <cstdint>
@@ -120,7 +119,7 @@ void TextRenderer::strips(Window& window, Texture const& image, rust::Slice<text
 	glerror.check("draw arrays");
 	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(counts.size()));
 }
-void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<dance::SpriteDraw const> draws,
+void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<notegraph::SpriteDraw const> draws,
 		rust::Slice<textures::Vertex const> vertices) const {
 	if (draws.empty()) return;
 	UseTexture bind(window, window.programs().dance, texture);

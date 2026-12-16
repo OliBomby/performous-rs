@@ -32,21 +32,23 @@ namespace platform {
 	}
 
 	// Reference for tests and tie ordering on other standard libraries.
-	template<class Key> rust::Vec<std::size_t> native_order(rust::Slice<Key const> keys) {
+	template<class Less> rust::Vec<std::size_t> permutation(std::size_t size, Less less) {
 		rust::Vec<std::size_t> order;
-		order.reserve(keys.size());
-		for (std::size_t i = 0; i < keys.size(); ++i) order.push_back(i);
-		std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+		order.reserve(size);
+		for (std::size_t i = 0; i < size; ++i) order.push_back(i);
+		std::sort(order.begin(), order.end(), less);
+		return order;
+	}
+
+	template<class Key> rust::Vec<std::size_t> native_order(rust::Slice<Key const> keys) {
+		return permutation(keys.size(), [&](std::size_t a, std::size_t b) {
 			auto const& x = keys[a].bytes;
 			auto const& y = keys[b].bytes;
 			return std::lexicographical_compare(x.begin(), x.end(), y.begin(), y.end());
 		});
-		return order;
 	}
-}
 
-namespace dance {
-	template<class Step> void sort_steps(rust::Slice<Step> steps) {
-		std::sort(steps.begin(), steps.end(), [](auto const& a, auto const& b) { return a.end < b.end; });
+	inline rust::Vec<std::size_t> native_step_order(rust::Slice<double const> ends) {
+		return permutation(ends.size(), [&](std::size_t a, std::size_t b) { return ends[a] < ends[b]; });
 	}
 }

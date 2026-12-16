@@ -53,6 +53,12 @@ mod backend {
         count: usize,
     }
 
+    struct SpriteDraw {
+        block: DanceNote,
+        first: [i32; 2],
+        counts: [i32; 2],
+    }
+
     #[derive(Clone)]
     struct GlyphImage {
         texture: SharedPtr<Texture>,
@@ -127,6 +133,8 @@ mod backend {
         #[namespace = "display"]
         type LyricColors = crate::display::ffi::LyricColors;
         #[namespace = "display"]
+        type DanceNote = crate::display::ffi::DanceNote;
+        #[namespace = "display"]
         type Transforms = crate::display::ffi::Transforms;
         #[namespace = ""]
         type Window;
@@ -175,6 +183,13 @@ mod backend {
             self: &Painter,
             window: Pin<&mut Window>,
             image: &Texture,
+            vertices: &[Vertex],
+        ) -> Result<()>;
+        fn sprites(
+            self: &Painter,
+            window: Pin<&mut Window>,
+            texture: &Texture,
+            draws: &[SpriteDraw],
             vertices: &[Vertex],
         ) -> Result<()>;
         fn glyph_quads(

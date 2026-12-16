@@ -19,6 +19,7 @@ pub mod ffi {
         fn libcxx_order() -> bool;
         fn libcxx_introsort() -> bool;
         fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
+        fn native_step_order(ends: &[f64]) -> Result<Vec<usize>>;
         include!("random.hh");
         fn shuffle_seed() -> Result<u32>;
         fn paired_shuffle() -> bool;

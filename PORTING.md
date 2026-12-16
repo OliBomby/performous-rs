@@ -4647,3 +4647,12 @@ Six MIDI tests, the shared shuffle permutation check and a desktop
 startup test passed. The input adapter also compiled without PortMidi.
 The desktop joystick diagnostic matched all seven expected keyboard
 lines and exited normally. No physical MIDI device was available.
+
+### Dance step records
+
+Removed the dance CXX bridge. Step records, release times and scoring
+now stay in Rust for every ordering path. The compatibility sorter
+receives only end times and returns indices. Sprite draws use the
+existing renderer interface. The Linux desktop linked and four focused
+tests passed, including 553 comparisons with the platform sort, the
+stopped clock and sprite batches split by feedback and texture.
