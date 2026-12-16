@@ -1,7 +1,5 @@
 #include "ffmpeg.hh"
 
-#include "performous-core/src/logging.rs.h"
-
 #include <array>
 #include <climits>
 #include <memory>
@@ -173,10 +171,6 @@ void FFmpeg::avformat_close_input(AVFormatContext *fctx) {
 void FFmpeg::avcodec_free_context(AVCodecContext *avctx) {
 	if (avctx == nullptr) return;
 	::avcodec_free_context(&avctx);
-}
-
-void FFmpeg::diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const {
-	logging::record(logging::System::FFMPEG, level, message);
 }
 
 playback::EncodedPacket FFmpeg::read_packet() {

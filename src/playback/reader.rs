@@ -8,7 +8,10 @@ use super::{
     video_queue,
 };
 use crate::library::ffi::Chart;
-use crate::logging::ffi::Level;
+use crate::logging::{
+    ffi::{Level, System},
+    record_message,
+};
 use crate::textures::ffi::Raster;
 use std::ffi::{CStr, CString};
 use std::io;
@@ -92,6 +95,16 @@ impl Codec<'_> {
         if code < 0 {
             return Err(self.failure(code, "swr_init"));
         }
+        Ok(())
+    }
+
+    #[cold]
+    fn diagnostic(&self, level: Level, message: Vec<u8>) -> DecodeResult<()> {
+        #[cfg(feature = "native-tests")]
+        if self.capture_diagnostic(level, &message)? {
+            return Ok(());
+        }
+        record_message(System::FFMPEG, level, message);
         Ok(())
     }
 
@@ -240,7 +253,7 @@ impl Sink for Stream {
                         format!("Audio gap: expected={expected}, received={received}."),
                     ),
                 };
-                codec.diagnostic(level, message.as_bytes())?;
+                codec.diagnostic(level, message.into_bytes())?;
             }
             break;
         }
@@ -515,7 +528,7 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
     // even when a native filename is not valid UTF-8.
     let report = |codec: &Codec, message: &str| {
         if let Ok(bytes) = error_message(message, Q::VIDEO.then_some(filename)) {
-            let _ = codec.diagnostic(Level::Error, &bytes);
+            let _ = codec.diagnostic(Level::Error, bytes);
         }
     };
     let mode = if Q::VIDEO {

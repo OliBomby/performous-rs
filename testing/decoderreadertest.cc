@@ -204,10 +204,11 @@ namespace {
 			if (m_packets == 2) return 1;
 			return 2;
 		}
-		void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override {
+		bool capture_diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override {
 			EXPECT_EQ(level, logging::Level::Error);
 			m_trace->errors.emplace_back(message.begin(), message.end());
 			if (m_scenario == Scenario::SeekError || m_trace->errors.size() == 4) m_trace->done.set_value();
+			return true;
 		}
 	  private:
 		std::shared_ptr<Trace> m_trace;

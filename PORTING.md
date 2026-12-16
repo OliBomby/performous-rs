@@ -5575,3 +5575,9 @@ clock callbacks as the game.
 Fourteen Rust frame, render, input and transition checks and five
 native launch and catalog cases passed. The Linux game rendered a
 dance chart, received both keyboard arrows and shut down normally.
+
+Decoder errors, skipped audio and gap reports now hand their owned
+message bytes straight to the Rust log writer. The FFmpeg adapter
+no longer calls back into Rust logging. Only the scripted codec needs
+an observer to assert the exact diagnostics in tests. Seven Rust reader
+tests and six targeted decoder failure and recovery cases passed.

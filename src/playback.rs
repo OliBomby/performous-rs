@@ -101,6 +101,7 @@ mod native {
     // until the next mutation. No decoder or frame pointer leaves its thread.
     unsafe extern "C++" {
         include!("codec.hh");
+        #[cfg(feature = "native-tests")]
         #[namespace = "logging"]
         type Level = crate::logging::ffi::Level;
         type Codec<'a>;
@@ -124,7 +125,8 @@ mod native {
         fn audio_capacity(self: Pin<&mut Codec>) -> Result<i32>;
         fn convert_audio(self: Pin<&mut Codec>, stereo: &mut [i16]) -> Result<i32>;
         fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<i32>;
-        fn diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<()>;
+        #[cfg(feature = "native-tests")]
+        fn capture_diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<bool>;
     }
 
     #[derive(Debug, PartialEq, Eq)]
