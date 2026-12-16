@@ -34,9 +34,15 @@ namespace {
 		}
 
 		~Device() override {
+			if (stream) Pa_CloseStream(stream);
+		}
+
+		devices::StreamClose close_stream() noexcept override {
+			if (!stream) return {};
 			auto id = reinterpret_cast<std::uintptr_t>(stream);
 			auto code = Pa_CloseStream(stream);
-			if (code != paNoError) ::devices::close_error(id, devices::name_bytes(Pa_GetErrorText(code)));
+			stream = nullptr;
+			return {id, code, devices::name_bytes(code == paNoError ? nullptr : Pa_GetErrorText(code))};
 		}
 
 		void start_stream(rust::Box<::devices::Callback> state) override {

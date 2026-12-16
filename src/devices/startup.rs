@@ -133,6 +133,14 @@ impl Drop for Session {
                 );
             }
         }
+        // Keep the callback alive through Pa_CloseStream, then release
+        // it before closing the next device, including on an error.
+        for (_, mut stream) in self.devices.drain(..) {
+            let result = stream.pin_mut().close_stream();
+            if result.code != 0 {
+                close_error(result.id, result.message);
+            }
+        }
     }
 }
 
@@ -160,7 +168,7 @@ impl Callback {
     }
 }
 
-pub(super) fn close_error(stream: usize, message: &[u8]) {
+fn close_error(stream: usize, message: &[u8]) {
     let mut error =
         format!("Stream id={stream:#x} failed to close. Exception=Pa_CloseStream failed: ")
             .into_bytes();

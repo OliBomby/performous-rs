@@ -14,7 +14,20 @@ namespace {
 			int id;
 			std::optional<rust::Box<devices::Callback>> callback;
 			explicit Stream(DeviceSetup const& host): setup(host), id(++host.opened) {}
-			~Stream() override { setup.calls.emplace_back("close " + std::to_string(id)); }
+			~Stream() override {
+				callback.reset();
+				setup.lifetime.emplace_back("release " + std::to_string(id));
+			}
+			devices::StreamClose close_stream() noexcept override {
+				EXPECT_TRUE(callback.has_value());
+				setup.calls.emplace_back("close " + std::to_string(id));
+				setup.lifetime.push_back(setup.calls.back());
+				if (setup.failClose > 0) {
+					--setup.failClose;
+					return {static_cast<std::size_t>(id), -1, devices::name_bytes("close failed")};
+				}
+				return {};
+			}
 			void start_stream(rust::Box<devices::Callback> state) override {
 				callback.emplace(std::move(state));
 				float samples[8]{};
@@ -28,7 +41,7 @@ namespace {
 			}
 		};
 	public:
-		mutable std::vector<std::string> calls;
+		mutable std::vector<std::string> calls, lifetime;
 		mutable std::vector<std::int32_t> requested;
 		mutable std::vector<float> latencies;
 		rust::Box<settings::Registry> config = settings::registry();
@@ -42,6 +55,7 @@ namespace {
 		mutable int failOpen = 0;
 		mutable int failStart = 0;
 		mutable int failStop = 0;
+		mutable int failClose = 0;
 
 		std::int32_t api_count() const noexcept override {
 			calls.emplace_back("list APIs");
@@ -109,6 +123,14 @@ TEST(DeviceSetup, startFailureKeepsAssignmentsAndContinues) {
 	EXPECT_THAT(host.calls, ElementsAre("list APIs", "enumerate", "enumerate", "open 17 48000", "output", "start",
 		"enumerate", "open 17 48000", "start", "OUT 17", "red 17", "blue 17",
 		"stop 1", "stop 2", "close 1", "close 2"));
+}
+
+TEST(DeviceSetup, closeFailureStillReleasesEachCallbackBeforeTheNextDevice) {
+	DeviceSetup host;
+	host.failClose = 1;
+	host.run({"dev=USB out=2 mics=red", "mics=blue"});
+	EXPECT_EQ(host.failClose, 0);
+	EXPECT_THAT(host.lifetime, ElementsAre("close 1", "release 1", "close 2", "release 2"));
 }
 
 TEST(DeviceSetup, skipsInvalidMissingAndUnderpoweredDevices) {

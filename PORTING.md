@@ -6483,3 +6483,10 @@ of them, still off the audio callback. A two-reader fixture requiring both
 signals timed out after two seconds with serial shutdown and finished in
 2 ms with the grouped stop. Five focused native checks and three queue
 and opening-order tests passed.
+
+Rust explicitly closes audio devices after aborting all streams. The
+session keeps each callback alive during close, reports the original
+driver text on failure and releases the callback before the next close.
+The native destructor remains a fallback for an unclaimed handle. Five
+focused setup, restart and failure tests passed, including an injected
+first-device close failure. The replay patch still applies.

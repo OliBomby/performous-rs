@@ -13,7 +13,6 @@ use crate::input::ffi::NavButton;
 #[cfg(feature = "native-tests")]
 use crate::playback::Inputs;
 use ffi::{Action, Channel, Device, Grid, Route};
-use startup::close_error;
 pub(crate) use startup::open_audio;
 pub use startup::{Callback, Session};
 #[cfg(feature = "native-tests")]
@@ -41,6 +40,7 @@ mod native {
         type NativeStream;
         fn start_stream(self: Pin<&mut NativeStream>, callback: Box<Callback>) -> Result<()>;
         fn stop_stream(self: Pin<&mut NativeStream>) -> Result<()>;
+        fn close_stream(self: Pin<&mut NativeStream>) -> StreamClose<'_>;
     }
 
     #[cfg(feature = "native-tests")]
@@ -97,8 +97,12 @@ mod native {
         latency: f32,
         flags: u32,
     }
+    struct StreamClose<'a> {
+        id: usize,
+        code: i32,
+        message: &'a [u8],
+    }
     extern "Rust" {
-        fn close_error(stream: usize, message: &[u8]);
         type Callback;
         fn receive(self: &Callback, input: &[f32]);
         fn render(self: &Callback, output: &mut [f32]) -> bool;

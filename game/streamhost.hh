@@ -12,6 +12,7 @@ namespace devices {
 	struct Api;
 	struct NativeStream;
 	struct StreamSpec;
+	struct StreamClose;
 	// Names point into PortAudio's descriptors or static test data.
 	// The discovery owner keeps these alive until enumeration ends.
 	inline rust::Slice<std::uint8_t const> name_bytes(char const* name) noexcept {
@@ -35,6 +36,7 @@ namespace devices {
 		virtual ~NativeStream() = default;
 		virtual void start_stream(rust::Box<Callback>) = 0;
 		virtual void stop_stream() = 0;
+		virtual StreamClose close_stream() noexcept = 0;
 	};
 
 }
