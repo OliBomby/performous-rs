@@ -1,25 +1,12 @@
 //! Shader stages in compilation order, theme source expansion and driver logs.
 mod program;
 use crate::assets::read_file;
-use ffi::{Source, Stage};
 pub use program::{Programs, programs};
 use std::io;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "shaders")]
-pub mod ffi {
-    #[derive(Debug, PartialEq, Eq)]
-    enum Stage {
-        Geometry,
-        Vertex,
-        Fragment,
-    }
-    struct Source {
-        program: String,
-        file: String,
-        defines: String,
-        stage: Stage,
-    }
+mod backend {
     #[derive(Debug, Default)]
     struct Handles {
         color: u32,
@@ -29,20 +16,6 @@ pub mod ffi {
         blocks: Uniforms,
     }
 
-    extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type BlendState = crate::textures::ffi::BlendState;
-    }
-
-    // Per window. Replacing the handles invalidates every pending restore.
-    #[derive(Debug, Default)]
-    struct Binding {
-        handles: Handles,
-        blend: BlendState,
-        active: u32,
-        generation: u32,
-    }
     struct Buffers {
         array: u32,
         vertices: u32,
@@ -62,7 +35,9 @@ pub mod ffi {
         fn uniform_alignment(self: &Driver) -> u32;
         fn create_buffers(self: &Driver, layout: &VertexLayout, bytes: usize) -> Result<Buffers>;
         fn delete_buffers(self: &Driver, buffers: &Buffers);
+        #[cfg(feature = "native-tests")]
         include!("performous-core/src/assets.rs.h");
+        #[cfg(feature = "native-tests")]
         #[namespace = "assets"]
         type Installation = crate::assets::Installation;
         fn error(self: &Driver) -> u32;
@@ -87,18 +62,53 @@ pub mod ffi {
         fn delete_program(self: &Driver, id: u32);
     }
 
+    impl UniquePtr<Driver> {}
+
     extern "Rust" {
+        #[cfg(feature = "native-tests")]
         type Programs;
+        #[cfg(feature = "native-tests")]
         fn programs(driver: UniquePtr<Driver>) -> Result<Box<Programs>>;
+        #[cfg(feature = "native-tests")]
         fn build(
             self: &mut Programs,
             stereo: bool,
             assets: &Installation,
             theme: &str,
         ) -> Result<Handles>;
+        #[cfg(feature = "native-tests")]
         fn reset(self: &mut Programs);
+        #[cfg(feature = "native-tests")]
         fn uniform(self: &mut Programs, program: &str, name: &str) -> Result<i32>;
     }
+}
+
+pub mod ffi {
+    pub use super::{Binding, Source, Stage, backend::*};
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Stage {
+    Geometry,
+    Vertex,
+    Fragment,
+}
+
+#[derive(Debug, Copy, Clone)]
+pub struct Source {
+    pub program: &'static str,
+    pub file: &'static str,
+    pub defines: &'static str,
+    pub stage: Stage,
+}
+
+// Per window. Replacing the handles invalidates every pending restore.
+#[derive(Debug, Default)]
+pub struct Binding {
+    pub(crate) handles: ffi::Handles,
+    pub(crate) blend: crate::textures::ffi::BlendState,
+    pub(crate) active: u32,
+    generation: u32,
 }
 
 const TEXTURE: &str = "#define ENABLE_TEXTURING\n#define ENABLE_VERTEX_COLOR\n";
@@ -113,33 +123,38 @@ const PROGRAMS: [(&str, &str, &str); 4] = [
     ("dancenote", "shaders/dancenote.vert", TEXTURE),
 ];
 
+// The driver compiles all geometry stages before applying program defines.
+fn source_plan(stereo: bool) -> impl Iterator<Item = Source> {
+    let geometry = PROGRAMS
+        .into_iter()
+        .take(if stereo { PROGRAMS.len() } else { 0 });
+    geometry
+        .map(|(program, _, _)| Source {
+            program,
+            file: "shaders/stereo3d.geom",
+            defines: "",
+            stage: Stage::Geometry,
+        })
+        .chain(PROGRAMS.into_iter().flat_map(|(program, vertex, defines)| {
+            [
+                Source {
+                    program,
+                    file: vertex,
+                    defines,
+                    stage: Stage::Vertex,
+                },
+                Source {
+                    program,
+                    file: "shaders/core.frag",
+                    defines,
+                    stage: Stage::Fragment,
+                },
+            ]
+        }))
+}
+
 pub fn sources(stereo: bool) -> Vec<Source> {
-    let mut list = Vec::with_capacity(if stereo { 12 } else { 8 });
-    if stereo {
-        // Geometry is compiled for all programs before any program defines are set.
-        for (program, _, _) in PROGRAMS {
-            list.push(Source {
-                program: program.into(),
-                file: "shaders/stereo3d.geom".into(),
-                defines: String::new(),
-                stage: Stage::Geometry,
-            });
-        }
-    }
-    for (program, vertex, defines) in PROGRAMS {
-        for (file, stage) in [
-            (vertex, Stage::Vertex),
-            ("shaders/core.frag", Stage::Fragment),
-        ] {
-            list.push(Source {
-                program: program.into(),
-                file: file.into(),
-                defines: defines.into(),
-                stage,
-            });
-        }
-    }
-    list
+    source_plan(stereo).collect()
 }
 
 impl Source {
@@ -207,7 +222,7 @@ impl Program {
     }
 }
 
-impl ffi::Binding {
+impl Binding {
     pub(crate) fn reset(&mut self) {
         self.handles = ffi::Handles::default();
         self.blend = Default::default();

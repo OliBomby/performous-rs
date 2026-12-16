@@ -45,7 +45,7 @@ pub(crate) struct StereoBuffer {
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "display")]
-pub mod ffi {
+mod backend {
     extern "C++" {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
@@ -224,19 +224,6 @@ pub mod ffi {
     struct Matrix {
         values: [f32; 16],
     }
-    #[derive(PartialEq, Eq)]
-    enum Layer {
-        Model,
-        Projection,
-        Frustum,
-        Color,
-    }
-    struct Transforms {
-        current: Matrices,
-        projections: Vec<Matrix>,
-        models: Vec<Matrix>,
-        colors: Vec<Matrix>,
-    }
     struct Attribute {
         components: i32,
         offset: usize,
@@ -280,13 +267,18 @@ pub mod ffi {
         position: [f32; 2],
         padding: [f32; 2],
     }
-    #[derive(PartialEq, Eq)]
-    enum Diagnostic {
-        Enter,
-        Checkpoint,
-        Leave,
-    }
 }
+
+pub mod ffi {
+    pub use super::{
+        backend::*,
+        transforms::{Layer, Transforms},
+        uniforms::Diagnostic,
+    };
+}
+
+pub use transforms::{Layer, Transforms};
+pub use uniforms::Diagnostic;
 
 pub fn place(monitors: &[Rect], requested: Rect) -> Result<Placement, &'static str> {
     let mut displays = monitors.iter().filter(|r| r.width > 0 && r.height > 0);

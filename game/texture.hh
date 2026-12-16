@@ -1,7 +1,7 @@
 #pragma once
 
 #include "performous-core/src/textures.rs.h"
-#include "graphic/window.hh"
+#include <epoxy/gl.h>
 
 #include <array>
 #include <cairo.h>

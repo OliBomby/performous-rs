@@ -5357,3 +5357,15 @@ InstrumentGraph::dead treats a NaN join time as inactive. Rust keeps
 both rules. For a live lane check, wait for the gameplay music's
 preload completion before pressing Up. The existing participation
 test covers a NaN join timestamp.
+
+### Rust shader plan and transform types
+
+The desktop now iterates over borrowed shader filenames, program names
+and definitions. The stage kind, shader binding, transform stacks and
+diagnostic actions are ordinary Rust types. Only native fixtures call
+the shader builder through CXX. The GL driver remains available to both
+builds. Compilation order and resource destruction order are unchanged.
+
+Eighteen targeted unit checks, three source expansion tests and four
+native shader cases passed. A Linux release rebuilt shaders on both
+stereo transitions and exited normally.

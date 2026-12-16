@@ -1,6 +1,7 @@
 #pragma once
 
 #include "texture.hh"
+#include "performous-core/src/display.rs.h"
 
 static_assert(GL_COLOR_ATTACHMENT0 == 0x8ce0 && GL_RGBA == 0x1908 && GL_FLOAT == 0x1406);
 static_assert(GL_DEPTH_ATTACHMENT == 0x8d00 && GL_DEPTH_COMPONENT == 0x1902 && GL_UNSIGNED_INT == 0x1405);

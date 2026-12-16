@@ -3,7 +3,7 @@
 use super::{
     diagnostic,
     ffi::{Buffers, Driver, Handles, Source, Stage, Uniforms},
-    sources,
+    source_plan,
 };
 use crate::{
     assets::Installation,
@@ -16,12 +16,12 @@ use crate::{
         record,
     },
 };
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 pub struct Programs {
     driver: cxx::UniquePtr<Driver>,
     buffers: Option<(Buffers, Uniforms)>,
-    entries: BTreeMap<String, Program>,
+    entries: BTreeMap<Cow<'static, str>, Program>,
 }
 
 #[derive(Default)]
@@ -91,7 +91,7 @@ impl Drop for Check<'_> {
 
 impl Source {
     fn load(&self, assets: &Installation, theme: &str) -> std::io::Result<Vec<u8>> {
-        let path = assets.theme_path(theme, &self.file)?;
+        let path = assets.theme_path(theme, self.file)?;
         let mut line = b"Compiling shader ".to_vec();
         line.extend(assets.label(&path)?);
         record(System::OPENGL, Level::Info, &line);
@@ -106,7 +106,6 @@ impl Program {
             Stage::Geometry => 0x8dd9,
             Stage::Vertex => 0x8b31,
             Stage::Fragment => 0x8b30,
-            _ => return Err("Unknown shader stage".into()),
         };
         let check = Check::enter(driver, "Shader::compile");
         if self.stages.is_empty() {
@@ -123,7 +122,7 @@ impl Program {
         driver.compile(id);
         check.at("glCompileShader");
         let ok = driver.compiled(id);
-        check.report(&source.program, Object::Stage(id))?;
+        check.report(source.program, Object::Stage(id))?;
         if !ok {
             return Err(format!("{file}: Shader compile error."));
         }
@@ -210,12 +209,15 @@ impl Programs {
         theme: &str,
     ) -> Result<Handles, String> {
         let (buffer, blocks) = self.init_buffers()?;
-        for source in sources(stereo) {
-            let program = self.entries.entry(source.program.clone()).or_default();
+        for source in source_plan(stereo) {
+            let program = self
+                .entries
+                .entry(Cow::Borrowed(source.program))
+                .or_default();
             let bytes = source.load(assets, theme).map_err(|e| e.to_string())?;
             program.compile(&self.driver, &source, &bytes)?;
             if source.stage == Stage::Fragment {
-                program.link(&self.driver, &source.program)?;
+                program.link(&self.driver, source.program)?;
                 program.bind(&self.driver, buffer, &blocks)?;
             }
         }
@@ -230,7 +232,10 @@ impl Programs {
     }
 
     pub fn uniform(&mut self, program: &str, name: &str) -> Result<i32, String> {
-        let entry = self.entries.entry(program.to_owned()).or_default();
+        let entry = self
+            .entries
+            .entry(Cow::Owned(program.to_owned()))
+            .or_default();
         {
             let _check = Check::enter(&self.driver, "Shader::bind");
             self.driver.activate(entry.id);

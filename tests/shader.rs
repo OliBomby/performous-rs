@@ -33,7 +33,7 @@ fn stereo_compiles_unmodified_geometry_then_pairs_of_expanded_sources() {
         for source in all {
             let path = format!("data/{}", source.file);
             let original = fs::read_to_string(&path).unwrap();
-            let expected = original.replacen("//DEFINES", &source.defines, 1) + "\0";
+            let expected = original.replacen("//DEFINES", source.defines, 1) + "\0";
             assert_eq!(source.read(path.as_bytes()).unwrap(), expected.as_bytes());
         }
     }

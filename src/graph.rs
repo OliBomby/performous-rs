@@ -37,8 +37,8 @@ pub use theme::{text_layout, text_theme};
 /// Each SDL context owns one set of matrix stacks and shader bindings.
 /// Window borrows end before dispatching a nested loading screen.
 pub struct DrawState {
-    pub(crate) layers: crate::display::ffi::Transforms,
-    pub(crate) binding: crate::shader::ffi::Binding,
+    pub(crate) layers: crate::display::Transforms,
+    pub(crate) binding: crate::shader::Binding,
 }
 
 impl Default for DrawState {
@@ -124,7 +124,6 @@ mod backend {
     // the display thread. No callback retains references to draw state.
     unsafe extern "C++" {
         include!("texthost.hh");
-        include!("performous-core/src/shader.rs.h");
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type LyricColors = crate::display::ffi::LyricColors;

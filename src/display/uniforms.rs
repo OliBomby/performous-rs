@@ -1,7 +1,7 @@
 //! Uniform blocks use the shader's column-major order and std140 sizes.
 //! The driver may require additional alignment *between* blocks.
 use super::ffi::{Attribute, VertexLayout, ViewErrors};
-use super::ffi::{DanceNote, Diagnostic, LyricColors, Matrices, StereoParams, Uniforms};
+use super::ffi::{DanceNote, LyricColors, Matrices, StereoParams, Uniforms};
 use crate::textures::ffi::Vertex;
 use std::cell::RefCell;
 use std::mem::{offset_of, size_of};
@@ -92,6 +92,13 @@ pub fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -
 
 // All nested driver operations have fixed names. Keep just the pointers
 // in the per-thread stack and format the call chain only on errors.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Diagnostic {
+    Enter,
+    Checkpoint,
+    Leave,
+}
+
 #[derive(Default)]
 struct Trace {
     levels: Vec<(&'static str, &'static str)>,
@@ -109,7 +116,6 @@ impl Trace {
                     current.1 = label;
                 }
             }
-            _ => {}
         }
     }
 
@@ -206,7 +212,7 @@ fn error_message(
         message.push_str(match action {
             Diagnostic::Enter => "before starting",
             Diagnostic::Leave => "after finishing",
-            _ => label,
+            Diagnostic::Checkpoint => label,
         });
         message.push_str(": ");
         message.push_str(match error {
@@ -428,7 +434,7 @@ mod tests {
             let expected = match stage {
                 D::Enter => start,
                 D::Leave => end,
-                _ => inside,
+                D::Checkpoint => inside,
             };
             assert_eq!(direct, expected);
         }

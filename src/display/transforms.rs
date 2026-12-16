@@ -1,6 +1,21 @@
 //! The active uniform block and each stack belong to the rendering window.
 //! Nested views can replace the projection or multiply it in eye space.
-use super::ffi::{Layer, Matrices, Matrix, Transforms};
+use super::ffi::{Matrices, Matrix};
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Layer {
+    Model,
+    Projection,
+    Frustum,
+    Color,
+}
+
+pub struct Transforms {
+    pub current: Matrices,
+    pub(super) projections: Vec<Matrix>,
+    pub(super) models: Vec<Matrix>,
+    pub(super) colors: Vec<Matrix>,
+}
 
 impl Matrix {
     fn diagonal(values: [f32; 4]) -> Self {
@@ -145,7 +160,7 @@ impl Transforms {
                     current.projection.product(transform)
                 })
             }
-            _ => {
+            Layer::Model => {
                 self.models.push(current.model_view);
                 let next = current.model_view.product(transform);
                 current.normal = next;
@@ -166,7 +181,7 @@ impl Transforms {
                 .projections
                 .pop()
                 .is_some_and(|m| current.projection.replace(m)),
-            _ => self.models.pop().is_some_and(|m| {
+            Layer::Model => self.models.pop().is_some_and(|m| {
                 current.normal = m;
                 current.model_view.replace(m)
             }),
