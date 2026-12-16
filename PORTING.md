@@ -5838,3 +5838,10 @@ Thirteen selected decoder tests passed. They include a missing converter,
 worker teardown order, a duration-only lookup, preview restart, input
 changes and reordered video. The stereo/mono/stereo AAC fixture matched
 all 600,000 reference PCM bytes across 32, 44.1 and 48 kHz.
+
+Windows 11 x64 checkpoint at 13dcf50e2. The portable folder and ZIP
+matched all 722 files in staging. Wine 10 in Windows 11 mode reached
+the vocal stage, showed the generated H.264 AVI, rotated the existing
+log byte for byte and exited normally. Both macOS Rust core builds
+matched their slices in the combined archive. Physical hardware and
+full macOS application verification are still pending.
