@@ -578,6 +578,10 @@ impl AudioReader {
 }
 
 impl VideoReader {
+    pub(crate) fn cancel(&mut self) {
+        self.reader.cancel();
+    }
+
     /// Keep the chart's native filename bytes and video gap together from
     /// the first browser preview through gameplay and reloads.
     pub(crate) fn from_chart(chart: &Chart) -> io::Result<Self> {

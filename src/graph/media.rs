@@ -38,11 +38,19 @@ impl Movie {
     }
 }
 
+impl Drop for Media {
+    fn drop(&mut self) {
+        // Interrupt video before waiting for a camera read or deleting GL
+        // textures. The reader still joins its worker before leaving the screen.
+        if let Some(movie) = &mut self.movie {
+            movie.reader.cancel();
+        }
+    }
+}
+
 impl Media {
     pub fn clear(&mut self) {
-        self.camera = None;
-        self.movie = None;
-        self.picture = super::Image::default();
+        *self = Self::default();
     }
 
     pub fn open_movie(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {

@@ -159,8 +159,15 @@ impl Video {
     }
 
     pub fn stop(&self) {
-        self.lock().quit = true;
+        // Detach the presentation queue under the lock, then let the decoder
+        // close its codec while the owner frees the queued RGB allocations.
+        let mut state = self.lock();
+        let pending = std::mem::take(&mut *state);
+        state.quit = true;
+        state.position = pending.position;
+        drop(state);
         self.changed.notify_all();
+        drop(pending);
     }
 
     pub fn request(&self, eof: bool) -> Request {
@@ -273,6 +280,9 @@ impl Video {
 
     pub(super) fn recycle(&self, mut pixels: Vec<u8>) {
         let mut state = self.lock();
+        if state.quit {
+            return;
+        }
         // A rejected upload stays in the caller's vector until unlock.
         state.keep(&mut pixels);
         if state.eof && !state.spares.is_empty() {
@@ -321,6 +331,24 @@ impl Picture {
 mod tests {
     use super::*;
     use crate::animation::WALL;
+
+    #[test]
+    fn stopping_releases_queued_pixels_and_rejects_late_uploads() {
+        let queue = video_queue(0.);
+        queue.push(rgb_frame(32, 2, 0.).unwrap());
+        queue.push(rgb_frame(32, 2, 1.).unwrap());
+        queue.recycle(rgb_frame(32, 2, 2.).unwrap().pixels);
+        let upload = queue.take(0.);
+        assert!(!upload.pixels.is_empty());
+        queue.stop();
+        assert_eq!(queue.request(false).action, Action::Stop);
+        queue.recycle(upload.pixels);
+        queue.push(rgb_frame(32, 2, 3.).unwrap());
+        let state = queue.lock();
+        assert!(state.frames.is_empty());
+        assert!(state.spares.is_empty());
+        assert_eq!((state.bytes, state.spare_bytes), (0, 0));
+    }
 
     #[test]
     fn skipping_and_seeking_reuse_frames_without_exposing_old_images() {

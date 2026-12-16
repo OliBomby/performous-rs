@@ -6730,3 +6730,14 @@ sync and song scans can cancel before replacement. An overlapping save
 previously failed with AlreadyExists. The regression test now verifies
 that an outer failure keeps an inner completed save intact. Two cache
 cancellation checks and seven file format integration tests passed.
+
+### Video shutdown during screen changes
+
+Media teardown interrupts the movie before joining the webcam worker
+and deleting GL textures. The video queue detaches queued frames and
+spare buffers, wakes the worker and frees the pixels outside the lock
+while FFmpeg closes. A final in-flight texture upload cannot repopulate
+a stopped queue. Eight video unit tests, four queue integration checks
+and four native reader cancellation and seek tests passed. The Linux
+preview-to-gameplay run displayed the generated AVI, matched all 96,000
+RGB bytes of the reference lyric strip and exited normally.
