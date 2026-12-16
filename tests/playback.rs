@@ -327,3 +327,62 @@ fn full_level_mix_matches_the_stereo_fade_loop_bit_for_bit() {
         }
     }
 }
+
+#[test]
+fn stereo_ramps_match_the_scalar_loop_at_block_boundaries() {
+    let source = [-0.75, 0.6, 0.4, -0.5, 0., -0., 0.71, 0.47, 0.9];
+    for (start, delta) in [
+        (0.8, 0.1),
+        (0.25, -0.125),
+        (0., 0.001),
+        (1., -0.01),
+        (0.71, 0.),
+    ] {
+        for input in 0..=source.len() {
+            for length in 0..=source.len() {
+                for suppress in [false, true] {
+                    let volume = 0.73_f32;
+                    let mut expected = vec![-0.037_f32; length];
+                    let mut actual = expected.clone();
+                    let (mut gain, mut speed) = (start, delta);
+                    let mut playing = true;
+                    for (i, sample) in source[..input].iter().take(length).enumerate() {
+                        if i % 2 == 0 {
+                            gain += speed;
+                            if gain <= 0. {
+                                playing = false;
+                                break;
+                            }
+                            if gain > 1. {
+                                gain = 1.;
+                                speed = 0.;
+                            }
+                        }
+                        expected[i] += (f64::from(*sample) * gain * f64::from(volume)) as f32;
+                    }
+                    if suppress && playing {
+                        for pair in expected.chunks_exact_mut(2) {
+                            pair.fill(pair[0] - pair[1]);
+                        }
+                    }
+                    let (mut level, mut rate) = (start, delta);
+                    let result = playback::fade(
+                        &mut actual,
+                        &source[..input],
+                        &mut level,
+                        &mut rate,
+                        volume,
+                        suppress,
+                    );
+                    assert_eq!((result, level, rate), (playing, gain, speed));
+                    assert!(
+                        actual
+                            .iter()
+                            .zip(expected)
+                            .all(|(a, b)| a.to_bits() == b.to_bits())
+                    );
+                }
+            }
+        }
+    }
+}

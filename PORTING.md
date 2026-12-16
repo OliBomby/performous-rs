@@ -6354,3 +6354,11 @@ MinGW and Apple-targeted Clang. MSVC formatting remains unverified.
 Seventeen targeted Linux checks passed. The channel-change fixture
 matched all 600,000 PCM bytes across three rates, and the reordered AVI
 matched 460,800 RGB bytes over the initial pass and rewind.
+
+Stereo fades process pairs with fixed lengths and handle a trailing left
+sample separately. The scalar comparison covered 1,000 combinations of
+unequal input and output lengths, fades, clipping at full gain and center
+suppression. Four focused playback and mixer tests passed. A Linux release
+microbenchmark of 1,024 interleaved samples took 503 ns instead of 650 ns
+per active ramp (median of eleven batches of 16,000 blocks). This measures
+one part of an audio callback.

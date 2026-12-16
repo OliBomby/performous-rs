@@ -557,18 +557,32 @@ pub fn fade(
         // unity fade, both paths round just once before adding the sample.
         add(output, samples, volume);
     } else {
-        for (out, input) in output.chunks_mut(2).zip(samples.chunks(2)) {
+        // Advance the gain once per stereo pair, including a final
+        // unpaired left sample if either buffer ends mid-frame.
+        let count = output.len().min(samples.len());
+        let (frames, tail) = output[..count].as_chunks_mut::<2>();
+        let (stereo, end) = samples[..count].as_chunks::<2>();
+        let mut mix_frame = |out: &mut [f32], input: &[f32]| {
             *level += *rate;
-            if *level <= 0.0 {
+            if *level <= 0. {
                 return false;
             }
-            if *level > 1.0 {
-                *level = 1.0;
-                *rate = 0.0;
+            if *level > 1. {
+                *level = 1.;
+                *rate = 0.;
             }
             for (dest, src) in out.iter_mut().zip(input) {
                 *dest += (f64::from(*src) * *level * f64::from(volume)) as f32;
             }
+            true
+        };
+        for (out, input) in frames.iter_mut().zip(stereo) {
+            if !mix_frame(out, input) {
+                return false;
+            }
+        }
+        if !tail.is_empty() && !mix_frame(tail, end) {
+            return false;
         }
     }
     if suppress {
