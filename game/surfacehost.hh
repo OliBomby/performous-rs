@@ -7,6 +7,8 @@
 namespace notegraph { struct Painter; }
 
 namespace desktop_sdl {
+	struct Drivers;
+	Drivers drivers();
 #ifdef PERFORMOUS_CORE_ONLY
 	inline std::uint32_t ticks() noexcept { return 0; }
 	inline bool read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept { return false; }

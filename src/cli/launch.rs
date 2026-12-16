@@ -88,11 +88,11 @@ pub(super) trait Host {
     fn configure(&mut self) -> AssetResult<()>;
     fn settings(&self) -> &Registry;
     fn audio_probe(&mut self) -> AudioProbe<'_>;
-    fn joystick(&mut self) -> AssetResult<()>;
+    fn joystick(&mut self, title: &str) -> AssetResult<()>;
     fn catalog(&mut self) -> AssetResult<Option<cxx::UniquePtr<LocaleHost>>> {
         Ok(None)
     }
-    fn open_game(&mut self, directory: &[u8]) -> AssetResult<Running>;
+    fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running>;
 }
 
 // Keep a failed game alive through its diagnostic. On normal teardown
@@ -195,6 +195,7 @@ pub(super) fn run(
             );
         }
     }
+    let title = format!("{package} {version}");
     if options.jstest {
         let message = concat!(
             "Starting jstest input test utility.\n",
@@ -202,7 +203,7 @@ pub(super) fn run(
             "Hit ESC (window focused) to quit",
         );
         logging::record(System::CONTROLLERS, Level::Info, message.as_bytes());
-        if let Err(error) = super::joystick::run(app) {
+        if let Err(error) = super::joystick::run(app, &title) {
             logging::record(
                 System::CONTROLLERS,
                 Level::Error,
@@ -216,7 +217,7 @@ pub(super) fn run(
             &mut app.settings().setting("game/language").edit(),
             scripted,
         )?;
-        let game = app.open_game(&options.songlist.bytes)?;
+        let game = app.open_game(&options.songlist.bytes, &title)?;
         startup.game.insert(game).run(features.webcam)?;
         startup.game = None;
     }

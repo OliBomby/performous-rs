@@ -12,39 +12,6 @@ use crate::graph::AssetResult;
 use crate::menu::{Performance, ffi::PanelHost};
 use crate::{browser, devices, input, playlist};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "desktop")]
-mod ffi {
-    extern "C++" {
-        include!("graphic/window.hh");
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Labels = crate::settings::ffi::Labels;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        include!("performous-core/src/sdl.rs.h");
-        #[namespace = "display"]
-        type Surface = crate::display::ffi::Surface;
-        #[namespace = "shaders"]
-        type Driver = crate::shader::ffi::Driver;
-    }
-
-    struct GameSetup {
-        driver: &'static Driver,
-        surface: &'static Surface,
-        title: &'static str,
-        painter: &'static Painter,
-        labels: &'static Labels,
-        version: &'static str,
-    }
-
-    // SAFETY: the driver, surface, painter, labels and build strings are static.
-    unsafe extern "C++" {
-        fn game_setup() -> Result<GameSetup>;
-    }
-}
-
 // Drop screens before the mixer, then close the library and artwork
 // worker while the SDL system still owns the original GL context.
 pub(crate) struct Live {
@@ -57,7 +24,7 @@ pub(crate) struct Live {
     queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
     system: Box<crate::sdl::System>,
-    labels: &'static ffi::Labels,
+    labels: &'static crate::settings::ffi::Labels,
     version: &'static str,
     locale: &'static crate::library::ffi::ChartText,
     discovery: &'static crate::devices::ffi::Discovery,
@@ -156,29 +123,27 @@ impl Frame for Live {
     }
 }
 
-pub(crate) fn diagnostic_window() -> crate::graph::AssetResult<Box<crate::sdl::System>> {
-    let setup = ffi::game_setup()?;
-    let mut system = crate::sdl::initialize(setup.driver, setup.surface, setup.painter)?;
-    system.start(setup.title)?;
-    Ok(system)
-}
-
-pub(crate) fn open_game(directory: &[u8]) -> AssetResult<Box<Live>> {
-    let setup = ffi::game_setup()?;
-    let mut system = crate::sdl::initialize(setup.driver, setup.surface, setup.painter)?;
-    let discovery = setup.labels.audio_apis()?;
+pub(crate) fn open_game(
+    directory: &[u8],
+    title: &str,
+    version: &'static str,
+    probe: crate::cli::ffi::AudioProbe<'static>,
+) -> AssetResult<Box<Live>> {
+    let mut system = crate::sdl::initialize()?;
+    let discovery = probe.devices;
+    let labels = probe.labels;
     let locale = crate::library::ffi::chart_locale()?;
     let text = locale.locale();
     let library = browser::open_library(text, directory)?;
-    let config = crate::settings::desktop_settings();
+    let config = probe.settings();
     crate::graph::load_fonts(config)?;
-    system.start(setup.title)?;
-    let audio = devices::open_audio(discovery, setup.labels, config)?;
+    system.start(title)?;
+    let audio = devices::open_audio(discovery, labels, config)?;
     let controllers = input::controllers(text.codecs(), config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
     let queue = std::sync::Arc::new(playlist::Queue::default());
-    let art = super::banners::banner_art(setup.painter)?;
+    let art = super::banners::banner_art(system.painter)?;
     let banners = banners();
     crate::logging::record(
         crate::logging::ffi::System::AUDIO,
@@ -199,8 +164,8 @@ pub(crate) fn open_game(directory: &[u8]) -> AssetResult<Box<Live>> {
         queue,
         library,
         system,
-        labels: setup.labels,
-        version: setup.version,
+        labels,
+        version,
         locale,
         discovery,
     }))

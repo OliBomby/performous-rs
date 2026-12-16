@@ -7,7 +7,6 @@
 #include "performous-core/src/cli/desktop.rs.h"
 #include "performous-core/src/cli/exception.rs.h"
 #include "performous-core/src/game.rs.h"
-#include "performous-core/src/game/session.rs.h"
 
 #include "performous-core/src/playback.rs.h"
 #include "performous-core/src/browser.rs.h"
@@ -300,7 +299,7 @@ namespace {
 
 // The test executable supplies its own process entry and application.
 // No SDL, audio or graphics device is needed for startup diagnostics.
-desktop::GameSetup desktop::game_setup() {
+desktop_sdl::Drivers desktop_sdl::drivers() {
 	throw std::logic_error("Scripted startup requested a live device");
 }
 

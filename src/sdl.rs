@@ -23,14 +23,20 @@ mod ffi {
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
-        include!("performous-core/src/game.rs.h");
+        include!("performous-core/src/graph.rs.h");
+        #[namespace = "notegraph"]
+        type Painter = crate::graph::ffi::Painter;
     }
-    // SAFETY: the hosts lend disjoint window fields on the GL thread.
-    // The stateless surface never borrows the system or shader binding.
-    // The borrow ends before drawing a screen or calling back into the target.
+    struct Drivers {
+        driver: &'static Driver,
+        surface: &'static Surface,
+        painter: &'static Painter,
+    }
+    // SAFETY: all three drivers are static and used on the GL thread.
     // The RGB driver checks the full aligned extent before writing and
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
+        fn drivers() -> Result<Drivers>;
         fn ticks() -> u32;
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
     }
@@ -65,11 +71,12 @@ impl System {
     }
 }
 
-pub fn initialize(
-    driver: &'static ffi::Driver,
-    surface: &'static ffi::Surface,
-    painter: &'static crate::graph::ffi::Painter,
-) -> Result<Box<System>, String> {
+pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
+    let ffi::Drivers {
+        driver,
+        surface,
+        painter,
+    } = ffi::drivers()?;
     let open = || -> Result<_, String> {
         let sdl = sdl2::init()?;
         let video = sdl.video()?;
@@ -94,7 +101,7 @@ pub fn initialize(
             logical_pixels: false,
         }))
     };
-    open().map_err(|error| format!("SDL_Init failed: {error}"))
+    open().map_err(|error| format!("SDL_Init failed: {error}").into())
 }
 
 impl System {

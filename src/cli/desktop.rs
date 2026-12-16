@@ -18,10 +18,10 @@ use std::process::ExitCode;
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
     struct Build {
-        package: String,
-        version: String,
-        shared: String,
-        locale: String,
+        package: &'static str,
+        version: &'static str,
+        shared: &'static str,
+        locale: &'static str,
         midi: bool,
         webcam: bool,
         #[cfg(windows)]
@@ -136,7 +136,7 @@ impl Host for Desktop<'_> {
         let roaming = ffi::roaming_folder()?;
         #[cfg(not(windows))]
         let roaming = "";
-        crate::assets::bootstrap(&self.build.shared, &self.build.locale, roaming.as_bytes())?;
+        crate::assets::bootstrap(self.build.shared, self.build.locale, roaming.as_bytes())?;
         self.logger = Some(logging::start_desktop(package, version, console)?);
         #[cfg(target_os = "macos")]
         configure_bundle()?;
@@ -159,12 +159,12 @@ impl Host for Desktop<'_> {
     fn audio_probe(&mut self) -> AudioProbe<'_> {
         ffi::desktop_probe()
     }
-    fn joystick(&mut self) -> AssetResult<()> {
-        let mut window = crate::game::diagnostic_window()?;
-        super::joystick::poll(self, &mut *window)
+    fn joystick(&mut self, title: &str) -> AssetResult<()> {
+        super::joystick::live(self, title)
     }
-    fn open_game(&mut self, directory: &[u8]) -> AssetResult<Running> {
-        crate::game::open_game(directory).map(Running::Live)
+    fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running> {
+        crate::game::open_game(directory, title, self.build.version, ffi::desktop_probe())
+            .map(Running::Live)
     }
 }
 
@@ -178,7 +178,7 @@ pub fn desktop() -> ExitCode {
         build: &build,
         logger: None,
     });
-    match run(&mut startup, args, &build.package, &build.version) {
+    match run(&mut startup, args, build.package, build.version) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         // Keep the logger and console alive for the startup diagnostic.

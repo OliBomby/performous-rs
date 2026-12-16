@@ -56,7 +56,7 @@ impl JoystickTest {
     }
 }
 
-pub(super) fn run(app: &mut impl Host) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn run(app: &mut impl Host, title: &str) -> Result<(), Box<dyn std::error::Error>> {
     app.settings()
         .setting("graphic/fullscreen")
         .edit()
@@ -69,7 +69,14 @@ pub(super) fn run(app: &mut impl Host) -> Result<(), Box<dyn std::error::Error>>
         .setting("graphic/window_height")
         .edit()
         .set_integer(360)?;
-    app.joystick()
+    app.joystick(title)
+}
+
+#[cfg(feature = "desktop-sdl")]
+pub(super) fn live(app: &mut impl Host, title: &str) -> crate::graph::AssetResult<()> {
+    let mut window = crate::sdl::initialize()?;
+    window.start(title)?;
+    poll(app, &mut *window)
 }
 
 pub(super) fn poll(

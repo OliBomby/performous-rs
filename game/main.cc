@@ -5,7 +5,6 @@
 #include "config.hh"
 #include "i18n.hh"
 #include "platform.hh"
-#include "graphic/window.hh"
 #include "webcam.hh"
 
 #include "performous-core/src/cli.rs.h"

@@ -1,13 +1,10 @@
-#include "window.hh"
 #include "glshader.hh"
 #include "performous-core/src/display.rs.h"
 #include "performous-core/src/shader.rs.h"
 #include "rust/cxx.h"
 
-#include "config.hh"
-#include "configuration.hh"
 #include "graphic/text_renderer.hh"
-#include "performous-core/src/game/session.rs.h"
+#include "performous-core/src/sdl.rs.h"
 
 #include <cstring>
 #include <SDL.h>
@@ -79,10 +76,10 @@ struct WindowSurface final: display::Surface {
 	}
 };
 
-desktop::GameSetup desktop::game_setup() {
+desktop_sdl::Drivers desktop_sdl::drivers() {
 	static WindowSurface const surface;
 	static TextRenderer const painter{};
-	return {shaderDriver(), surface, PACKAGE " " VERSION, painter, configLabels(), VERSION};
+	return {shaderDriver(), surface, painter};
 }
 
 display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {

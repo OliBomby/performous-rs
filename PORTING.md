@@ -6194,3 +6194,12 @@ seeks, ring wrap, preview, center suppression and EOF. Fifteen targeted
 mixer, playback and output checks passed. In a release harness the
 1,024-sample block fell from about 327 to 274 ns, and 4,096 samples from
 about 1,120 to 900 ns.
+
+Removed the desktop session CXX bridge and its window setup header. Rust
+uses one set of static build strings and constructs the same title for
+the game and joystick utility. Session startup takes the audio probe
+used by the launcher. Only the three static graphics drivers come from
+the SDL adapter. Eleven native launch tests passed, the scripted replay
+patch compiled and the standalone library checked. The Linux joystick
+window title matched --version and the song stage matched the 96,000-byte
+visible lyric strip over a generated AVI. Both runs exited normally.

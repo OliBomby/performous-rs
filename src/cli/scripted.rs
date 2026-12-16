@@ -57,23 +57,20 @@ impl Host for Scripted<'_> {
     fn audio_probe(&mut self) -> AudioProbe<'_> {
         self.app.as_mut().audio_probe()
     }
-    fn joystick(&mut self) -> AssetResult<()> {
+    fn joystick(&mut self, _title: &str) -> AssetResult<()> {
         if let Some(mut window) = self.app.as_mut().joystick_test()?.as_mut() {
             window.as_mut().scripted_start()?;
             return joystick::poll(self, &mut window);
         }
         #[cfg(feature = "desktop-sdl")]
-        {
-            let mut window = crate::game::diagnostic_window()?;
-            joystick::poll(self, &mut *window)
-        }
+        return joystick::live(self, _title);
         #[cfg(not(feature = "desktop-sdl"))]
         Ok(())
     }
     fn catalog(&mut self) -> AssetResult<Option<UniquePtr<LocaleHost>>> {
         Ok(Some(self.app.as_mut().scripted_catalog()?))
     }
-    fn open_game(&mut self, directory: &[u8]) -> AssetResult<Running> {
+    fn open_game(&mut self, directory: &[u8], _title: &str) -> AssetResult<Running> {
         Ok(Running::Scripted(
             self.app.as_mut().scripted_game(directory),
         ))

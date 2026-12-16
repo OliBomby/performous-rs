@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 #[cfg(feature = "desktop-sdl")]
 mod session;
 #[cfg(feature = "desktop-sdl")]
-pub(crate) use session::{diagnostic_window, open_game};
+pub(crate) use session::open_game;
 mod views;
 use views::View;
 mod events;
