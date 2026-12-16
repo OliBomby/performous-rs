@@ -63,13 +63,14 @@ impl Texture {
     }
 
     pub(crate) fn wrap(&self, mode: Wrap) {
-        self.device.wrap(mode, self.sampler.select_wrap(mode));
+        self.sampler
+            .apply(mode, |changed| self.device.wrap(mode, changed));
     }
 
     pub(crate) fn draw_glyph(&self, first: i32) {
         let mode = Wrap::Clamp;
-        self.device
-            .draw_glyph(first, mode, self.sampler.select_wrap(mode));
+        self.sampler
+            .apply(mode, |changed| self.device.draw_glyph(first, mode, changed));
     }
 
     pub(crate) fn storage(&self) -> Storage {

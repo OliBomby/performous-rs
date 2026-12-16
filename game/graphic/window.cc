@@ -45,12 +45,12 @@ struct Window::Backend final: display::Surface {
 		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
 	}
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
-	void initialize_view(display::DrawView const& view, std::size_t lyricsOffset, display::LyricColors const& colors) const override {
+	display::ViewErrors initialize_view(display::DrawView const& view, std::size_t lyricsOffset, display::LyricColors const& colors) const noexcept override {
 		owner.updateTransforms();
 		glBufferSubData(GL_UNIFORM_BUFFER, lyricsOffset, sizeof(colors), &colors);
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
-		owner.applyView(view);
+		return Window::applyView(view);
 	}
 	rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept override {
 		auto text = glGetString(field);
@@ -119,14 +119,16 @@ std::unique_ptr<display::Framebuffer> Window::Target::make_buffer() {
 	return std::make_unique<FBO>();
 }
 
-void Window::Target::composite(display::DrawView const& view, display::StereoParams const& params) {
-	window.applyView(view);
+display::ViewErrors Window::Target::composite(display::DrawView const& view, display::StereoParams const& params) noexcept {
+	auto errors = Window::applyView(view);
 	glDisable(GL_BLEND);
 	window.updateStereo(params);
+	return errors;
 }
 
-void Window::applyView(display::DrawView const& view) {
-	glutil::GLErrorChecker glerror(display::Marker::View);
+display::ViewErrors Window::applyView(display::DrawView const& view) noexcept {
+	display::ViewErrors errors{};
+	errors.entry = glGetError();
 	// These context defaults never change during a frame.
 	if (view.initialize) {
 		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -136,11 +138,17 @@ void Window::applyView(display::DrawView const& view) {
 	glDisable(GL_DEPTH_TEST);
 	if (view.set_blend) glBlendFunc(view.factors.source, view.factors.destination);
 	glEnable(GL_BLEND);
-	glerror.check(display::Marker::Setup);
-	if (view.bind) useProgram(view.program);
+	errors.setup = glGetError();
+	if (view.bind) {
+		errors.bind = glGetError();
+		glUseProgram(view.program);
+		errors.bound = glGetError();
+	}
 	auto const& rect = view.screen;
 	if (view.set_screen) glViewport(rect.x, rect.y, rect.width, rect.height);
 	if (view.set_eyes) glViewportArrayv(1, 2, view.eyes.data());
+	errors.finish = glGetError();
+	return errors;
 }
 
 bool desktop_sdl::read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept {

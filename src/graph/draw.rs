@@ -2,10 +2,7 @@
 //! while program changes are scoped to a draw or an instrument pass.
 use super::ffi::{Painter, Quad, SpriteDraw, Texture, Vertex, Window};
 use crate::{
-    display::{
-        ffi::{Diagnostic, Marker},
-        report_marker, report_step,
-    },
+    display::{Marker, ffi::Diagnostic, report_marker, report_step},
     shader::{Change, Program},
 };
 use std::pin::Pin;

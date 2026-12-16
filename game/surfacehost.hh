@@ -5,7 +5,7 @@
 #include <memory>
 
 class Window;
-namespace textures { enum class Wrap : std::int32_t; }
+namespace textures { struct WrapErrors; enum class Wrap : std::int32_t; }
 namespace notegraph { struct Painter; }
 namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
@@ -23,6 +23,7 @@ namespace display {
 	struct Extent;
 	struct Extensions;
 	struct DrawView;
+	struct ViewErrors;
 	struct LyricColors;
 	struct Overlay;
 	struct StereoParams;
@@ -34,7 +35,7 @@ namespace display {
 		virtual void allocate(Attachment part, Extent size) = 0;
 		virtual void attach(Attachment part) const noexcept = 0;
 		virtual void bind_color() const noexcept = 0;
-		virtual void wrap_color(textures::Wrap, bool changed) const noexcept = 0;
+		virtual textures::WrapErrors wrap_color(textures::Wrap, bool changed) const noexcept = 0;
 	};
 
 	// The Rust draw scope owns the program change across both eyes.
@@ -45,9 +46,9 @@ namespace display {
 		virtual Window& draw_window() noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
 		virtual void setup(StereoParams const& params) = 0;
-		virtual void view(DrawView const&) = 0;
+		virtual ViewErrors view(DrawView const&) noexcept = 0;
 		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;
-		virtual void composite(DrawView const&, StereoParams const& params) = 0;
+		virtual ViewErrors composite(DrawView const&, StereoParams const& params) noexcept = 0;
 		virtual void additive() noexcept = 0;
 	};
 
@@ -58,7 +59,7 @@ namespace display {
 		virtual bool get_attribute(std::uint32_t id, std::int32_t& value) const noexcept = 0;
 		virtual Extensions extensions() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
-		virtual void initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const = 0;
+		virtual ViewErrors initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const noexcept = 0;
 		virtual rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept = 0;
 	};
 }

@@ -10,8 +10,8 @@ use crate::guitar::{
 };
 use crate::{
     display::{
-        self,
-        ffi::{Layer, Marker, Matrix},
+        self, Marker,
+        ffi::{Layer, Matrix},
     },
     graph::ffi::Counters,
     instrument::{

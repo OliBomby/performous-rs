@@ -17,6 +17,7 @@ namespace textures {
 	};
 	struct Storage;
 	struct Transfer;
+	struct WrapErrors;
 	enum class Wrap : std::int32_t;
 	// The driver owns the GL name. Placement and mip state live on the Rust side.
 	struct DeviceTexture {
@@ -24,8 +25,8 @@ namespace textures {
 		virtual void upload(Raster const&, Transfer const&, std::uint8_t levels) const = 0;
 		virtual void ensure_levels(std::uint8_t levels) const = 0;
 		virtual void bind_texture() const noexcept = 0;
-		virtual void wrap(Wrap, bool changed) const noexcept = 0;
-		virtual void draw_glyph(std::int32_t first, Wrap, bool changed) const noexcept = 0;
+		virtual WrapErrors wrap(Wrap, bool changed) const noexcept = 0;
+		virtual WrapErrors draw_glyph(std::int32_t first, Wrap, bool changed) const noexcept = 0;
 	};
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;

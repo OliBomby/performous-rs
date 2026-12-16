@@ -23,10 +23,10 @@ pub use transforms::{
     transforms, translation,
 };
 mod uniforms;
+pub(crate) use uniforms::{Marker, report_marker, report_step};
 pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
-pub(crate) use uniforms::{report_marker, report_step};
 
 use ffi::{Extent, Matrix, Placement, Rect, Stereo, Viewports};
 
@@ -56,6 +56,8 @@ pub mod ffi {
         #[namespace = "textures"]
         type Wrap = crate::textures::ffi::Wrap;
         #[namespace = "textures"]
+        type WrapErrors = crate::textures::ffi::WrapErrors;
+        #[namespace = "textures"]
         type BlendState = crate::textures::ffi::BlendState;
     }
 
@@ -72,7 +74,7 @@ pub mod ffi {
         type Framebuffer;
         fn bind(self: &Framebuffer);
         fn bind_color(self: &Framebuffer);
-        fn wrap_color(self: &Framebuffer, mode: Wrap, changed: bool);
+        fn wrap_color(self: &Framebuffer, mode: Wrap, changed: bool) -> WrapErrors;
         fn unbind(self: &Framebuffer);
         fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
@@ -89,13 +91,13 @@ pub mod ffi {
         fn draw_window(self: Pin<&mut RenderTarget>) -> Pin<&mut Window>;
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
         fn setup(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
-        fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> Result<()>;
+        fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> ViewErrors;
         fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
         fn composite(
             self: Pin<&mut RenderTarget>,
             view: &DrawView,
             params: &StereoParams,
-        ) -> Result<()>;
+        ) -> ViewErrors;
         fn additive(self: Pin<&mut RenderTarget>);
         type Surface;
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
@@ -107,8 +109,17 @@ pub mod ffi {
             view: &DrawView,
             lyrics_offset: usize,
             colors: &LyricColors,
-        ) -> Result<()>;
+        ) -> ViewErrors;
         fn gl_info(self: &Surface, field: u32) -> &[u8];
+    }
+
+    #[derive(Default, PartialEq, Eq)]
+    struct ViewErrors {
+        entry: u32,
+        setup: u32,
+        bind: u32,
+        bound: u32,
+        finish: u32,
     }
 
     struct Extensions {
@@ -276,20 +287,8 @@ pub mod ffi {
         Checkpoint,
         Leave,
     }
-    #[derive(PartialEq, Eq)]
-    enum Marker {
-        View,
-        Quad,
-        Texture,
-        Guitar,
-        Setup,
-        Bound,
-        Wrap,
-        End,
-    }
     extern "Rust" {
         fn transforms() -> Transforms;
-        fn report_marker(marker: Marker, error: u32);
         fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32);
     }
 }

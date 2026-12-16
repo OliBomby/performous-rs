@@ -152,11 +152,13 @@ impl System {
         // borrow this System again while a shader reset is in progress.
         let mut view = self.draw_view(Pass::Initialize);
         binding.prepare(&mut view, crate::shader::Program::Color);
-        surface.initialize_view(
-            &view,
-            binding.handles.blocks.lyrics,
-            &crate::display::no_highlight(),
-        )?;
+        surface
+            .initialize_view(
+                &view,
+                binding.handles.blocks.lyrics,
+                &crate::display::no_highlight(),
+            )
+            .report();
         Ok(())
     }
 

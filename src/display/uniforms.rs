@@ -1,6 +1,6 @@
 //! Uniform blocks use the shader's column-major order and std140 sizes.
 //! The driver may require additional alignment *between* blocks.
-use super::ffi::{Attribute, Marker, VertexLayout};
+use super::ffi::{Attribute, VertexLayout, ViewErrors};
 use super::ffi::{DanceNote, Diagnostic, LyricColors, Matrices, StereoParams, Uniforms};
 use crate::textures::ffi::Vertex;
 use std::cell::RefCell;
@@ -133,17 +133,53 @@ impl Trace {
     }
 }
 
+impl ViewErrors {
+    // A view has no callbacks into scene drawing. Only replay its nested
+    // diagnostic scopes when the driver actually reported an error.
+    #[cfg(feature = "desktop-sdl")]
+    pub(crate) fn report(self) {
+        if self != Self::default() {
+            TRACE.with_borrow_mut(|trace| self.dispatch(trace, log_error));
+        }
+    }
+
+    #[cfg(any(feature = "desktop-sdl", test))]
+    fn dispatch(self, trace: &mut Trace, mut log: impl FnMut(String)) {
+        use Diagnostic as D;
+        for (stage, label, error) in [
+            (D::Enter, "Window::view", self.entry),
+            (D::Checkpoint, "setup", self.setup),
+            (D::Enter, "Shader::bind", self.bind),
+            (D::Leave, "", self.bound),
+            (D::Leave, "", self.finish),
+        ] {
+            let message = trace.check(stage, label, error);
+            if !message.is_empty() {
+                log(message);
+            }
+        }
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub(crate) enum Marker {
+    Quad,
+    Texture,
+    Guitar,
+    Bound,
+    Wrap,
+    End,
+}
+
 impl Marker {
     fn label(self) -> (Diagnostic, &'static str) {
         match self {
-            Self::View => (Diagnostic::Enter, "Window::view"),
             Self::Quad => (Diagnostic::Enter, "OpenGLTexture::draw()"),
             Self::Texture => (Diagnostic::Enter, "UseTexture"),
             Self::Guitar => (Diagnostic::Enter, "GuitarGraph::draw"),
-            Self::Setup => (Diagnostic::Checkpoint, "setup"),
             Self::Bound => (Diagnostic::Checkpoint, "texture"),
             Self::Wrap => (Diagnostic::Checkpoint, "repeat mode"),
-            _ => (Diagnostic::Leave, ""),
+            Self::End => (Diagnostic::Leave, ""),
         }
     }
 }
@@ -326,6 +362,35 @@ mod tests {
             next.bits(),
             stereo_params(f32::from_bits(0x7fc00003)).bits()
         );
+    }
+
+    #[test]
+    fn view_errors_keep_shader_order_and_restore_the_outer_draw() {
+        let mut trace = Trace::default();
+        trace.check(D::Enter, "Window::render", 0);
+        trace.check(D::Checkpoint, "FBO", 0);
+        let mut messages = Vec::new();
+        ViewErrors::default().dispatch(&mut trace, |s| messages.push(s));
+        assert!(messages.is_empty());
+        ViewErrors {
+            entry: 0x0500,
+            setup: 0x0501,
+            bind: 0x0502,
+            bound: 0x0505,
+            finish: 0x0506,
+        }
+        .dispatch(&mut trace, |s| messages.push(s));
+        assert_eq!(
+            messages,
+            [
+                "Window::render after FBO: Window::view before starting: Invalid enum",
+                "Window::render after FBO: Window::view setup: Invalid value",
+                "Window::render after FBO: Window::view after setup: Shader::bind before starting: Invalid operation",
+                "Window::render after FBO: Window::view after setup: Shader::bind after finishing: Out of memory",
+                "Window::render after FBO: Window::view after finishing: FBO is not complete",
+            ]
+        );
+        assert_eq!(trace.levels, [("Window::render", "FBO")]);
     }
 
     #[test]

@@ -23,16 +23,5 @@ namespace glutil {
 		~DirectCheck() { report(display::Diagnostic::Leave); }
 		void check(char const* point) const { report(display::Diagnostic::Checkpoint, point); }
 	};
-
-	/// Keep enclosing draws on the Rust diagnostic stack for nested errors.
-	class GLErrorChecker {
-	public:
-		explicit GLErrorChecker(display::Marker point) { check(point); }
-		GLErrorChecker(GLErrorChecker const&) = delete;
-		GLErrorChecker& operator=(GLErrorChecker const&) = delete;
-		~GLErrorChecker() { check(display::Marker::End); }
-		void check(display::Marker point) { display::report_marker(point, glGetError()); }
-	};
 }
-
 

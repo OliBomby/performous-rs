@@ -1,5 +1,7 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Blend, BlendState, Format, JpegLayout, Layout, Raster, Transfer, Wrap};
+use super::ffi::{
+    Blend, BlendState, Format, JpegLayout, Layout, Raster, Transfer, Wrap, WrapErrors,
+};
 use crate::image::MAX_DIMENSION;
 use std::cell::Cell;
 
@@ -29,7 +31,21 @@ pub(crate) fn set_anisotropy(supported: bool) {
 pub(crate) struct Sampler(Cell<Option<Wrap>>);
 
 impl Sampler {
-    pub(crate) fn select_wrap(&self, mode: Wrap) -> bool {
+    pub(crate) fn apply(&self, mode: Wrap, submit: impl FnOnce(bool) -> WrapErrors) {
+        use crate::display::{Marker, report_marker};
+        let changed = self.select_wrap(mode);
+        let errors = submit(changed);
+        // No nested draw can observe a successful bind before a wrap
+        // change. Preserve both checkpoints whenever binding failed.
+        if !changed || errors.bound != 0 {
+            report_marker(Marker::Bound, errors.bound);
+        }
+        if changed {
+            report_marker(Marker::Wrap, errors.wrap);
+        }
+    }
+
+    fn select_wrap(&self, mode: Wrap) -> bool {
         self.0.replace(Some(mode)) != Some(mode)
     }
 }
@@ -290,6 +306,30 @@ impl Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_glyph_keeps_only_the_last_executed_checkpoint() {
+        use crate::display::{diagnostic, ffi::Diagnostic as D};
+        let sampler = Sampler::default();
+        for (mode, expected_change, stage) in [
+            (Wrap::Clamp, true, "repeat mode"),
+            (Wrap::Clamp, false, "texture"),
+            (Wrap::Repeat, true, "repeat mode"),
+        ] {
+            diagnostic(D::Enter, "quad", 0);
+            sampler.apply(mode, |changed| {
+                assert_eq!(changed, expected_change);
+                WrapErrors::default()
+            });
+            let msg = diagnostic(D::Enter, "draw", 0x0500);
+            diagnostic(D::Leave, "", 0);
+            diagnostic(D::Leave, "", 0);
+            assert_eq!(
+                msg,
+                format!("quad after {stage}: draw before starting: Invalid enum")
+            );
+        }
+    }
     #[test]
     fn blend_factors_follow_movies_text_and_stereo_compositing_per_window() {
         let mut state = BlendState::default();

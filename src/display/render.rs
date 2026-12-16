@@ -6,10 +6,7 @@ use super::{
     stereo,
 };
 #[cfg(feature = "desktop-sdl")]
-use super::{
-    Pass, StereoBuffer,
-    ffi::{Diagnostic, Marker},
-};
+use super::{Marker, Pass, StereoBuffer, ffi::Diagnostic};
 use crate::settings;
 #[cfg(feature = "desktop-sdl")]
 use crate::shader::Program;
@@ -148,7 +145,8 @@ impl Drawing<'_> {
         self.painter
             .shader_state(self.target.as_mut().draw_window())
             .prepare(&mut view, Program::Color);
-        Ok(self.target.as_mut().view(&view)?)
+        self.target.as_mut().view(&view).report();
+        Ok(())
     }
 }
 
@@ -262,7 +260,7 @@ impl Target for Drawing<'_> {
         self.painter
             .shader_state(self.target.as_mut().draw_window())
             .prepare(&mut view, Program::Texture);
-        self.target.as_mut().composite(&view, params)?;
+        self.target.as_mut().composite(&view, params).report();
         self.report(Diagnostic::Checkpoint, "FBO->FB setup");
         Ok(())
     }
@@ -279,8 +277,8 @@ impl Target for Drawing<'_> {
         let buffer = self.buffer();
         let mode = eye.quad.wrap;
         buffer
-            .resource
-            .wrap_color(mode, buffer.sampler.select_wrap(mode));
+            .sampler
+            .apply(mode, |changed| buffer.resource.wrap_color(mode, changed));
         painter.quad_vertices(&eye.quad);
         Ok(())
     }

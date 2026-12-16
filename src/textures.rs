@@ -52,6 +52,11 @@ mod backend {
         normal: [f32; 3],
         color: [f32; 4],
     }
+    #[derive(Default)]
+    struct WrapErrors {
+        bound: u32,
+        wrap: u32,
+    }
     #[repr(i32)]
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     enum Wrap {
@@ -167,8 +172,8 @@ mod backend {
         include!("texturedecode.hh");
         type DeviceTexture;
         fn bind_texture(self: &DeviceTexture);
-        fn wrap(self: &DeviceTexture, mode: Wrap, changed: bool);
-        fn draw_glyph(self: &DeviceTexture, first: i32, mode: Wrap, changed: bool);
+        fn wrap(self: &DeviceTexture, mode: Wrap, changed: bool) -> WrapErrors;
+        fn draw_glyph(self: &DeviceTexture, first: i32, mode: Wrap, changed: bool) -> WrapErrors;
         fn upload(
             self: &DeviceTexture,
             frame: &Raster,

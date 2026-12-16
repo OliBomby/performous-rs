@@ -33,9 +33,9 @@ class Window final: public cli::TestWindow {
 		Window& draw_window() noexcept override { return window; }
 		display::Overlay overlay() noexcept override;
 		void setup(display::StereoParams const& params) override { window.updateStereo(params); }
-		void view(display::DrawView const& view) override { window.applyView(view); }
+		display::ViewErrors view(display::DrawView const& view) noexcept override { return window.applyView(view); }
 		std::unique_ptr<display::Framebuffer> make_buffer() override;
-		void composite(display::DrawView const& view, display::StereoParams const& params) override;
+		display::ViewErrors composite(display::DrawView const& view, display::StereoParams const& params) noexcept override;
 		void additive() noexcept override { glEnable(GL_BLEND); }
 	};
 
@@ -58,7 +58,7 @@ class Window final: public cli::TestWindow {
 
   private:
 	friend struct TextRenderer;
-	void applyView(display::DrawView const& view);
+	static display::ViewErrors applyView(display::DrawView const& view) noexcept;
 	void updateStereo(display::StereoParams const& stereo);
 
 	struct Backend;

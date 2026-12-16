@@ -5292,3 +5292,16 @@ Seven render and frame tests passed with and without SDL. Four native
 launch tests covered loading and drawing failures, screenshot recovery
 and normal launch. A Linux release entered vocal gameplay with a generated
 AVI. The 96,000 RGB bytes in the lyric strip matched the reference.
+
+### View and glyph diagnostics
+
+The GL driver returns the errors observed at the original call sites
+for a view, glyph or texture wrap. Rust handles the nested labels and
+checkpoints. Successful views skip diagnostic stack work. A repeated
+wrap records the bind, and a wrap change retains both errors if binding
+failed. Driver reads still occur in the same order.
+
+Eleven focused tests passed, including new cases for all five view
+errors and the checkpoint retained across repeated glyphs. The Linux
+release reached vocal gameplay and matched the red/cyan reference
+strip byte for byte.
