@@ -5763,3 +5763,10 @@ a successful reconfiguration. Seven decoder cases passed, including
 a retry that needs a larger destination and the reordered AVI rewind.
 The changing-channel AAC fixture matched all 150,000 captured samples
 byte for byte at 32, 44.1 and 48 kHz combined.
+
+Windows 11 x64 checkpoint at 37fc483ce. The game launched under Wine
+with an existing infolog.txt, preserved it byte for byte in infolog.1.txt,
+showed the generated H.264 AVI on the vocal stage and exited normally.
+The portable directory and ZIP matched all 722 files in staging. Both
+macOS core architectures also matched the universal archive slices.
+These checks do not cover physical Windows or macOS hardware.

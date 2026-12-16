@@ -631,7 +631,9 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `0c7c168bc`. All 722 runtime files matched staging.
+root are from `37fc483ce`. All 722 runtime files matched staging.
+With a previous log in place, the game rotated it to infolog.1.txt
+without changing a byte.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11. The same revision built both macOS
