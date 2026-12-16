@@ -164,7 +164,11 @@ struct AudioFrame {
 trait Sink: Send + Sync + 'static {
     // Owned by the decoder thread. Only the queue crosses threads.
     type Buffer;
-    fn start(codec: Pin<&mut Codec>, buffer: &Self::Buffer) -> io::Result<(Track, TimestampMode)>;
+    fn start(
+        codec: Pin<&mut Codec>,
+        buffer: &Self::Buffer,
+        quit: &DecoderStop,
+    ) -> io::Result<(Track, TimestampMode)>;
     fn receive(
         codec: Pin<&mut Codec>,
         buffer: &mut Self::Buffer,
@@ -225,7 +229,11 @@ struct AudioConversion {
 
 impl Sink for Stream {
     type Buffer = AudioConversion;
-    fn start(_: Pin<&mut Codec>, buffer: &Self::Buffer) -> io::Result<(Track, TimestampMode)> {
+    fn start(
+        _: Pin<&mut Codec>,
+        buffer: &Self::Buffer,
+        _: &DecoderStop,
+    ) -> io::Result<(Track, TimestampMode)> {
         // Audio has to be ready before publishing its length and gain.
         Ok((buffer.track, TimestampMode::Normal))
     }
@@ -324,9 +332,13 @@ struct VideoConversion {
 
 impl Sink for Video {
     type Buffer = Option<VideoConversion>;
-    fn start(codec: Pin<&mut Codec>, _: &Self::Buffer) -> io::Result<(Track, TimestampMode)> {
+    fn start(
+        codec: Pin<&mut Codec>,
+        _: &Self::Buffer,
+        quit: &DecoderStop,
+    ) -> io::Result<(Track, TimestampMode)> {
         // Publish the picture queue before opening a potentially slow file.
-        codec.open_video()
+        codec.open_video(quit)
     }
     fn receive(
         codec: Pin<&mut Codec>,
@@ -652,7 +664,7 @@ fn run<Q: Sink>(
     if quit.stopped() {
         return;
     }
-    let (track, mode) = match Q::start(codec.as_mut(), &buffer) {
+    let (track, mode) = match Q::start(codec.as_mut(), &buffer, quit) {
         Ok(info) => info,
         Err(error) => {
             report(&codec, &error.to_string());

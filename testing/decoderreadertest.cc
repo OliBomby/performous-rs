@@ -46,7 +46,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { BlockedDiscovery, BlockedRead, Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, InputError, DiscoveryError, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
+	enum class Scenario { LateInput, LateDiscovery, LateParameters, BlockedDiscovery, BlockedRead, Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, InputError, DiscoveryError, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -72,11 +72,13 @@ namespace {
 		std::int32_t open_input() override {
 			m_trace->startup += 'i';
 			m_trace->opened = std::this_thread::get_id();
+			if (m_scenario == Scenario::LateInput) waitForStop();
 			if (m_scenario == Scenario::OpenError) throw std::runtime_error("audio open failed");
 			return m_scenario == Scenario::InputError ? -15 : 0;
 		}
 		std::int32_t discover_streams() override {
 			m_trace->startup += 'd';
+			if (m_scenario == Scenario::LateDiscovery) waitForStop();
 			if (m_scenario == Scenario::BlockedDiscovery) return waitForStop();
 			return m_scenario == Scenario::DiscoveryError ? -16 : 1;
 		}
@@ -89,6 +91,7 @@ namespace {
 			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track};
 		}
 		std::int32_t copy_parameters() override {
+			if (m_scenario == Scenario::LateParameters) waitForStop();
 			return m_scenario == Scenario::ParameterError ? -19 : 0;
 		}
 		playback::GainTags gain_tags() const override { return {}; }
@@ -123,6 +126,9 @@ namespace {
 			++m_packets;
 			m_submissions = 0;
 			switch (m_scenario) {
+				case Scenario::LateInput:
+				case Scenario::LateDiscovery:
+				case Scenario::LateParameters:
 				case Scenario::BlockedDiscovery: throw std::logic_error("Read after interrupted discovery");
 				case Scenario::BlockedRead: return {0, waitForStop(), false};
 				case Scenario::Clicks:
@@ -570,6 +576,28 @@ TEST(DecoderReader, terminatesAfterThreeConsecutiveNativeExceptions) {
 	EXPECT_THAT(trace->errors, ElementsAre(
 		"Error=bad packet, reading file=<blank>.", "Error=bad packet, reading file=<blank>.",
 		"Error=bad packet, reading file=<blank>.", "Error=Terminating due to multiple errors., reading file=<blank>."));
+}
+
+TEST(DecoderReader, skipsFurtherStartupAfterALateVideoOpen) {
+	// FFmpeg may return success when there was enough data in its buffers
+	// even though the user switched away during the call.
+	struct Case { Scenario scenario; char const* steps; };
+	for (auto [scenario, steps] : {
+		Case{Scenario::LateInput, "i"},
+		Case{Scenario::LateDiscovery, "id"},
+		Case{Scenario::LateParameters, "idp"},
+	}) {
+		auto trace = prepare(scenario);
+		{
+			auto reader = playback::video_reader({}, 0.);
+			ASSERT_EQ(trace->ready.get_future().wait_for(5s), std::future_status::ready);
+		}
+		EXPECT_TRUE(trace->interrupted);
+		EXPECT_EQ(trace->created, trace->destroyed);
+		EXPECT_EQ(trace->startup, steps);
+		EXPECT_FALSE(trace->generatePts);
+		EXPECT_TRUE(trace->errors.empty());
+	}
 }
 
 TEST(DecoderReader, cancelsVideoDuringDiscoveryAndPacketReads) {

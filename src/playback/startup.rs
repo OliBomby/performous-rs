@@ -1,6 +1,6 @@
 //! Decoder startup and the one-time FFmpeg library report.
 use super::{
-    TimestampMode,
+    DecoderStop, TimestampMode,
     decoder::track_gain,
     ffi::{self, Codec, Track},
     timestamp_mode,
@@ -63,20 +63,31 @@ impl Codec<'_> {
 
     fn start_decoder(
         mut self: Pin<&mut Self>,
-        video: bool,
+        video: Option<&DecoderStop>,
     ) -> io::Result<(Track, TimestampMode, f32)> {
+        // Buffered probes can succeed even after an interrupt. Stop before
+        // starting another blocking operation or opening a displaced codec.
+        let check_active = || -> io::Result<()> {
+            if video.is_some_and(DecoderStop::stopped) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        };
         let result = self.as_mut().open_input().map_err(Error::other)?;
         self.check_open(result)?;
+        check_active()?;
         let result = self.as_mut().discover_streams().map_err(Error::other)?;
         self.check_open(result)?;
-        let stream = self.as_mut().probe(video).map_err(Error::other)?;
+        check_active()?;
+        let stream = self.as_mut().probe(video.is_some()).map_err(Error::other)?;
         let track = stream.track;
-        let mode = timestamp_mode(stream.format, video, stream.h264);
+        let mode = timestamp_mode(stream.format, video.is_some(), stream.h264);
         self.check_open(track.index)?;
         let result = self.as_mut().copy_parameters().map_err(Error::other)?;
         if result < 0 {
             return Err(self.codec_failure(result, "avcodec_parameters_to_context"));
         }
+        check_active()?;
         let gain = if crate::settings::normalize_songs() {
             let tags = self.gain_tags().map_err(Error::other)?;
             track_gain(super::gain_tag::r128(tags.r128), tags.replay)
@@ -89,6 +100,7 @@ impl Codec<'_> {
         static OPEN: Mutex<()> = Mutex::new(());
         let result = {
             let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+            check_active()?;
             // Generated timestamps would put reordered AVI pictures in decode order.
             self.as_mut().activate(mode != TimestampMode::AviH264)
         }
@@ -97,8 +109,11 @@ impl Codec<'_> {
         Ok((track, mode, gain))
     }
 
-    pub(super) fn open_video(self: Pin<&mut Self>) -> io::Result<(Track, TimestampMode)> {
-        self.start_decoder(true)
+    pub(super) fn open_video(
+        self: Pin<&mut Self>,
+        quit: &DecoderStop,
+    ) -> io::Result<(Track, TimestampMode)> {
+        self.start_decoder(Some(quit))
             .map(|(track, mode, _)| (track, mode))
     }
 
@@ -107,12 +122,12 @@ impl Codec<'_> {
     }
 
     pub(super) fn probe_duration(mut self: Pin<&mut Self>) -> io::Result<f64> {
-        self.as_mut().start_decoder(false)?;
+        self.as_mut().start_decoder(None)?;
         Ok(self.duration())
     }
 
     pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> io::Result<AudioInfo> {
-        let (track, _, gain) = self.as_mut().start_decoder(false)?;
+        let (track, _, gain) = self.as_mut().start_decoder(None)?;
         let mut resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
         if resampler.is_null() {
             return Err(Error::other("Cannot create resampling context"));

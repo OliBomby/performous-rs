@@ -6741,3 +6741,12 @@ a stopped queue. Eight video unit tests, four queue integration checks
 and four native reader cancellation and seek tests passed. The Linux
 preview-to-gameplay run displayed the generated AVI, matched all 96,000
 RGB bytes of the reference lyric strip and exited normally.
+
+### Late media startup completion
+
+A buffered FFmpeg call can return success when a browser preview has
+already been cancelled. Rust checks the stop signal after input open,
+stream discovery and parameter transfer and inside the codec-open lock.
+The injected late-success fixture reached codec activation before the
+fix. It now exits each stage without further startup or an error message.
+Six targeted decoder startup, cancellation and seek tests passed.
