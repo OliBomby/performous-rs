@@ -31,7 +31,7 @@ fn parent(path: &[u8], drive: usize, separator: impl Fn(u8) -> bool) -> &[u8] {
 // MinGW recognizes a single non-separator UTF-16 unit followed by ':'.
 // Return the byte length so the menu can borrow the original spelling.
 #[cfg(any(test, all(windows, target_env = "gnu")))]
-fn drive_len(path: &str) -> usize {
+pub(crate) fn drive_len(path: &str) -> usize {
     let Some(first) = path.chars().next() else {
         return 0;
     };
@@ -96,6 +96,60 @@ fn append(path: &str, output: &mut Vec<u16>) {
             between = false;
         }
     }
+}
+
+// The MinGW filesystem treats any leading separators without a drive
+// as one root directory on the current drive when making a base absolute.
+// Already absolute folders keep their original slashes and dot components.
+#[cfg(all(windows, target_env = "gnu"))]
+pub(crate) fn media_base(root: &[u8]) -> std::io::Result<std::borrow::Cow<'_, str>> {
+    use std::io::{Error, ErrorKind};
+    let text = std::str::from_utf8(root).map_err(|e| Error::new(ErrorKind::InvalidInput, e))?;
+    let sep = ['/', '\\'];
+    let drive = drive_len(text);
+    if drive != 0 && text[drive..].starts_with(sep) {
+        return Ok(text.into());
+    }
+    let tail = text.trim_start_matches(sep);
+    let absolute = if tail.len() != text.len() {
+        std::path::absolute(format!("\\{tail}"))?
+    } else {
+        std::path::absolute(text)?
+    };
+    String::from_utf8(absolute.into_os_string().into_encoded_bytes())
+        .map(std::borrow::Cow::Owned)
+        .map_err(|e| Error::new(ErrorKind::InvalidData, e))
+}
+
+// Reproduce the two-argument absolute() used for chart media. A rooted
+// hint inherits only the drive. A drive-relative hint inherits the rest
+// of the base directory, including its original spelling.
+#[cfg(any(test, all(windows, target_env = "gnu")))]
+pub(crate) fn media_path(base: &str, hint: &str) -> std::path::PathBuf {
+    let (drive, relative) = hint.split_at(drive_len(hint));
+    let (root, directory) = base.split_at(drive_len(base));
+    let sep = ['/', '\\'];
+    if relative.starts_with(sep) {
+        if drive.is_empty() {
+            return format!("{root}{hint}").into();
+        }
+        return hint.into();
+    }
+    let mut path = String::with_capacity(base.len() + hint.len() + 1);
+    if drive.is_empty() {
+        path.push_str(base);
+    } else {
+        path.push_str(drive);
+        if directory.starts_with(sep) {
+            path.push_str(&directory[..1]);
+        }
+        path.push_str(directory.trim_start_matches(sep));
+    }
+    if !path.ends_with(sep) {
+        path.push('\\');
+    }
+    path.push_str(relative);
+    path.into()
 }
 
 #[test]
@@ -201,4 +255,19 @@ fn mingw_folder_steps_and_sorting_use_the_same_drive_boundary() {
     let names = ["C:a", "C:/a", "/:/a", "/a", "//share", "Å:a", "🎶:a"];
     let indices = order(names.iter().map(|name| Some(name.as_bytes()))).unwrap();
     assert_eq!(indices, [6, 2, 3, 4, 0, 1, 5]);
+}
+
+#[test]
+fn mingw_media_preserves_the_lexical_base_and_relative_hint() {
+    for (base, hint, expected) in [
+        ("D:/曲/", "C:film.avi", "C:/曲/film.avi"),
+        (r"C:\\Mix//", r"D:clip.avi", r"D:\Mix//clip.avi"),
+        (r"C:\\Mix//", r".\clip.avi", r"C:\\Mix//.\clip.avi"),
+        (r"C:\Music", r"\\share\clip.avi", r"C:\\share\clip.avi"),
+        (r"C:\Music", r"Q:\img\art.jpg", r"Q:\img\art.jpg"),
+        (r"C:\Music", "Å:art.png", r"Å:\Music\art.png"),
+        (r"C:\Music", "🎵:art.png", r"C:\Music\🎵:art.png"),
+    ] {
+        assert_eq!(media_path(base, hint).to_str(), Some(expected));
+    }
 }

@@ -16,9 +16,11 @@ use crate::{
 use std::{io, path::Path, time::Instant};
 
 fn fresh_chart(path: &[u8], random_index: i32) -> io::Result<Chart> {
-    let folder = native_path(path)?.parent().unwrap_or_else(|| Path::new(""));
+    // The folder is stored in the cache and used as a media base. A
+    // configured trailing dot must survive the directory scan.
     let mut chart = super::empty_chart(random_index);
-    chart.set_source(folder.as_os_str().as_encoded_bytes(), path);
+    chart.folder = crate::platform::paths::folder_parent(path)?;
+    chart.filename = path.to_vec();
     Ok(chart)
 }
 
@@ -601,6 +603,10 @@ mod tests {
         assert_eq!(chart.random_index, -78);
         assert_eq!(chart.folder, b"Music/Zo\xc3\xab");
         assert_eq!(chart.filename, path);
+        let dotted = fresh_chart(b"Music/Album/./song.txt", 12).unwrap();
+        assert_eq!(dotted.folder, b"Music/Album/.");
+        assert_eq!(dotted.filename, b"Music/Album/./song.txt");
+        assert_eq!(dotted.cache_header().unwrap().folder, "Music/Album/.");
         #[cfg(unix)]
         {
             let chart = fresh_chart(b"/a/\xff/song.ini", 15).unwrap();

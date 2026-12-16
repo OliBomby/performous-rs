@@ -320,9 +320,23 @@ impl Music {
     }
 }
 
+#[cfg(all(windows, target_env = "gnu"))]
+use crate::platform::paths::{media_base, media_path as resolve};
+
+#[cfg(not(all(windows, target_env = "gnu")))]
+fn media_base(root: &[u8]) -> io::Result<PathBuf> {
+    let folder = path(root)?;
+    if folder.is_absolute() {
+        Ok(folder)
+    } else {
+        Ok(std::env::current_dir()?.join(folder))
+    }
+}
+
 // Preserve the spelling used by the song in the cache, even when it
 // contains parent components. A rooted Windows name inherits the base
 // drive. A drive-relative name instead inherits the base directory.
+#[cfg(not(all(windows, target_env = "gnu")))]
 fn resolve(base: &std::path::Path, hint: &str) -> PathBuf {
     #[cfg(windows)]
     {
@@ -350,10 +364,7 @@ impl super::ffi::Chart {
     ) -> io::Result<()> {
         self.info.take_metadata(meta);
         self.timeline.preview = meta.preview_start;
-        let mut folder = path(root)?;
-        if !folder.is_absolute() {
-            folder = std::env::current_dir()?.join(folder);
-        }
+        let folder = media_base(root)?;
         for (dest, hint) in [
             (&mut self.cover, &meta.cover),
             (&mut self.video, &meta.video),
@@ -402,4 +413,34 @@ impl super::ffi::Chart {
             &self.background.bytes
         }
     }
+}
+
+#[cfg(all(test, windows, target_env = "gnu"))]
+#[test]
+fn mingw_song_hints_keep_the_native_directory_spelling() {
+    let mut chart = super::empty_chart(0);
+    let mut meta = crate::charts::ffi::Metadata {
+        cover: r"\art\cover.jpg".into(),
+        background: r"\\share\wall.jpg".into(),
+        video: "E:film.avi".into(),
+        audio: "../track.ogg".into(),
+        instrumental: "C:音楽.ogg".into(),
+        vocals: "D:/vocals.ogg".into(),
+        ..Default::default()
+    };
+    chart
+        .import_metadata(b"D:/Songs/Artist/", &mut meta)
+        .unwrap();
+    assert_eq!(chart.video.bytes, b"E:/Songs/Artist/film.avi");
+    assert_eq!(chart.cover.bytes, br"D:\art\cover.jpg");
+    assert_eq!(chart.background.bytes, br"D:\\share\wall.jpg");
+    assert_eq!(
+        chart.music.track("background"),
+        b"D:/Songs/Artist/../track.ogg"
+    );
+    assert_eq!(
+        chart.music.track("Instrumental"),
+        "C:/Songs/Artist/音楽.ogg".as_bytes()
+    );
+    assert_eq!(chart.music.track("Vocals"), b"D:/vocals.ogg");
 }

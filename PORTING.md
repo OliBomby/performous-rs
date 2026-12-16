@@ -6382,3 +6382,12 @@ labels now reuse UTF-8 bytes directly. Both directions of the MinGW
 filesystem conversion reproduced the original 12,177 filenames. Invalid
 sequences still call the native converter to preserve its error message.
 Seven focused Windows checks passed under Wine and eight passed on Linux.
+
+The MinGW media resolver now preserves the exact spelling of rooted,
+drive-relative and relative chart hints. A Windows reference compiled
+from the original two-argument absolute() matched all 513 combinations of
+chart directories and media hints under Wine. This includes the MinGW
+behavior of interpreting a leading pair of separators relative to the
+current drive. The scanner preserves a configured trailing dot in the
+cached folder. Eight Windows unit checks passed, as did six targeted
+Linux checks for headers, media, diagnostics and the cache.

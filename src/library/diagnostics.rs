@@ -36,7 +36,12 @@ pub(super) struct Diagnostics {
 // Path::file_name normalizes a terminal "." or separator. The parser
 // reports the final lexical component, including an empty filename.
 fn basename_bytes(path: &[u8]) -> &[u8] {
-    #[cfg(windows)]
+    #[cfg(all(windows, target_env = "gnu"))]
+    let path = match std::str::from_utf8(path) {
+        Ok(text) => &path[crate::platform::paths::drive_len(text)..],
+        Err(_) => path,
+    };
+    #[cfg(all(windows, not(target_env = "gnu")))]
     let path = match super::native_path(path)
         .ok()
         .and_then(|p| p.components().next())
@@ -219,6 +224,11 @@ mod tests {
         assert_eq!(asset_label(b"album/\xff.jpg", true), b"\xff.jpg");
         #[cfg(windows)]
         assert_eq!(asset_label(br"C:cover.jpg", true), b"cover.jpg");
+        #[cfg(all(windows, target_env = "gnu"))]
+        {
+            assert_eq!(basename_bytes("Å:cover.jpg".as_bytes()), b"cover.jpg");
+            assert_eq!(basename_bytes(br"\\server\share"), b"share");
+        }
     }
 
     #[test]
