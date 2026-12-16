@@ -209,6 +209,7 @@ pub fn text_layout(
 
 /// Register files in theme search order. A rejected file is diagnostic only.
 /// Keep native path bytes all the way through Fontconfig and the startup log.
+#[cfg(feature = "desktop-sdl")]
 pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
     use super::ffi;
     use crate::{

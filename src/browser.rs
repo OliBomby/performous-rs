@@ -56,8 +56,6 @@ pub mod ffi {
         artwork: Box<DisplayLoader>,
     }
 
-    impl Box<Library> {}
-
     struct WebOrder {
         valid: bool,
         order: Order,
@@ -330,6 +328,7 @@ pub mod ffi {
 
         type Loader;
         fn progress(self: &Loader) -> &Progress;
+        fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
         fn collection(
             settings: &Registry,
             index: &SongIndex,

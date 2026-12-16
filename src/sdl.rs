@@ -43,6 +43,7 @@ mod ffi {
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
     }
     extern "Rust" {
+        #[derive(ExternType)]
         type System;
         fn render_window(target: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<()>;
         fn report_fatal(exception: &[u8]);
@@ -138,7 +139,7 @@ impl System {
         Ok(())
     }
 
-    fn start(
+    pub(crate) fn start(
         &mut self,
         surface: &ffi::Surface,
         title: &str,

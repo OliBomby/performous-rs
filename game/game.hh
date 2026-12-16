@@ -16,10 +16,11 @@
 
 class Game {
   public:
-	Game(Window& window, rust::Slice<std::uint8_t const> songlist);
+	Game(Window& window, rust::Slice<std::uint8_t const> songlist):
+	  m_window(window), m_session(window.openSession(songlist)), m_songs(*m_session->library) {}
 	Songs& songs() noexcept { return m_songs; }
 	Songs const& songs() const noexcept { return m_songs; }
-	~Game();
+	~Game() { runtime().close_screen(); }
 	desktop::Desktop const& runtime() const { return *m_session->runtime; }
 	desktop::Desktop& runtime() { return *m_session->runtime; }
 	/// Reload OpenGL resources (after fullscreen toggle etc)

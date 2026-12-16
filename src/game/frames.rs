@@ -189,22 +189,28 @@ impl Timer {
     }
 }
 
-/// Keep the entire native session alive across callbacks. Dropping it after
-/// the save releases screens and audio before their window and library.
+/// The launcher holds the session across every callback and the final save.
 pub(crate) fn run(
-    mut owner: cxx::UniquePtr<FrameHost>,
+    mut host: Pin<&mut FrameHost>,
     camera_enabled: bool,
 ) -> crate::graph::AssetResult<()> {
     use crate::logging::{
         self,
         ffi::{Level, System},
     };
-    let mut host = owner.pin_mut();
     host.as_mut().runtime().camera_enabled = camera_enabled;
     loading(host.as_mut(), "Loading audio samples...", 0.5)?;
-    host.as_mut().load_samples();
+    // The adapter only lends the live resources. Create the screen state
+    // after the sample bank is ready, as indicated by the next banner.
+    let mut panels = host.as_mut().make_panels();
+    if let Some(panel) = panels.as_mut() {
+        let setup = panel.panel_setup();
+        setup
+            .host
+            .audio_mut()
+            .load_theme_effects(setup.painter.settings())?;
+    }
     loading(host.as_mut(), "Creating screens...", 0.7)?;
-    let panels = host.as_mut().make_panels();
     for (kind, name) in SCREENS {
         let view = match kind {
             Screen::Stage => panels.as_ref().map(|_| View::Stage(crate::sing::stage())),

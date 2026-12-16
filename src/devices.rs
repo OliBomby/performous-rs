@@ -184,7 +184,6 @@ pub mod ffi {
         fn output(self: &Session) -> &Output;
         fn toggle_pause(self: &Session);
         fn fade_music(self: &Session, settings: &Registry) -> Result<()>;
-        fn load_theme_effects(self: &mut Session, settings: &Registry) -> Result<()>;
         fn is_open(self: &Session) -> bool;
         fn load_effect(self: &mut Session, name: &str, path: &[u8]) -> Result<()>;
         fn unload_effect(self: &mut Session, name: &str) -> Result<()>;

@@ -4,6 +4,7 @@ use crate::{
     input::ffi::{Action, NavButton},
 };
 use std::cell::{Cell, RefCell};
+#[cfg(feature = "desktop-sdl")]
 mod session;
 mod views;
 use views::View;
@@ -106,7 +107,6 @@ pub mod ffi {
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
         fn render_loading(self: Pin<&mut FrameHost>);
-        fn load_samples(self: Pin<&mut FrameHost>);
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;

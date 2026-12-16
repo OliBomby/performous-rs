@@ -72,7 +72,6 @@ namespace {
 		~TestDesktop() override { calls.emplace_back("drop"); }
 		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
 		void render_loading() noexcept override { observeMessage(); }
-		void load_samples() noexcept override { calls.emplace_back("effects"); }
 		std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
 			calls.emplace_back("panels");
 			return {};
@@ -295,7 +294,7 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("a", "b"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre("line"));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game out",
-		"Loading audio samples... 50%", "effects", "Creating screens... 70%", "panels",
+		"Loading audio samples... 50%", "panels", "Creating screens... 70%",
 		"Entering main menu... 80%", "Loading complete! 100%", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume: 65", "resize",
 		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "drop"));

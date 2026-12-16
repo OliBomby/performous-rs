@@ -28,6 +28,7 @@ use crate::animation::remainder;
 use crate::vocals::{frequency_to_note, pitch_difference};
 pub use lyrics::{Lyrics, layout, lyrics, score_layout};
 use std::f64::consts::TAU;
+#[cfg(feature = "desktop-sdl")]
 pub(crate) use theme::load_fonts;
 pub use theme::{text_layout, text_theme};
 

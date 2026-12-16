@@ -4071,3 +4071,17 @@ and all 96,000 lyric color channels matched with no GL errors. In a Linux
 release GL context the median time for five checks around shader binding
 and vertex submission fell from 112 ns to 11 ns across nine runs of
 200,000 pairs. This measures only diagnostics.
+
+### Window and sample startup
+
+The Rust session starts SDL directly after scanning and registering fonts.
+The joystick tester can still open its window without a game session.
+The frame loop uses the panel's audio session to load the twelve samples
+before creating screens. Startup holds the game until the final save or
+fatal diagnostic so a failed load cannot write a partial database.
+
+The two launch and library cleanup tests and the Rust sample list check
+passed. A damaged final notice.ogg in a temporary theme produced the same
+decoder message and exit status after eleven successful opens. No database
+was written. A normal Linux run saved its song, matched all 96,000 lyric
+channels and exited normally. The joystick tester matched all seven key lines.

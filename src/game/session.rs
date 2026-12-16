@@ -4,7 +4,6 @@
 
 use super::{banners, desktop};
 use crate::{browser, devices, input, playlist};
-use std::pin::Pin;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "desktop")]
@@ -33,15 +32,20 @@ mod ffi {
         type Queue = crate::playlist::Queue;
         #[namespace = "playlist"]
         type NowPlaying = crate::playlist::NowPlaying;
+        include!("performous-core/src/sdl.rs.h");
+        #[namespace = "desktop_sdl"]
+        type System = crate::sdl::System;
+        #[namespace = "display"]
+        type Surface = crate::display::ffi::Surface;
+        #[namespace = "shaders"]
+        type Handles = crate::shader::ffi::Handles;
     }
 
-    // SAFETY: the SDL thread owns the window and context. Starting the
-    // display does not retain the borrow of the window.
-    unsafe extern "C++" {
-        include!("surfacehost.hh");
-        #[namespace = "display"]
-        type LaunchWindow;
-        fn start(self: Pin<&mut LaunchWindow>) -> Result<()>;
+    struct WindowSetup<'a> {
+        system: &'a mut System,
+        surface: &'a Surface,
+        handles: &'a mut Handles,
+        title: &'a str,
     }
 
     // Rust drops fields in declaration order. The selected song, controllers
@@ -61,7 +65,7 @@ mod ffi {
     extern "Rust" {
         fn open_session(
             probe: AudioProbe,
-            window: Pin<&mut LaunchWindow>,
+            window: WindowSetup,
             directory: &[u8],
             ports: UniquePtr<ControllerHost>,
             painter: &Painter,
@@ -71,7 +75,7 @@ mod ffi {
 
 fn open_session(
     probe: ffi::AudioProbe<'_>,
-    window: Pin<&mut ffi::LaunchWindow>,
+    window: ffi::WindowSetup<'_>,
     directory: &[u8],
     ports: cxx::UniquePtr<ffi::ControllerHost>,
     painter: &ffi::Painter,
@@ -79,7 +83,9 @@ fn open_session(
     let text = crate::library::ffi::chart_locale()?.locale();
     let library = browser::open_library(text, directory)?;
     crate::graph::load_fonts(probe.config)?;
-    window.start()?;
+    window
+        .system
+        .start(window.surface, window.title, window.handles)?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
     let controllers = input::controllers(text.codecs(), probe.config, ports)?;
     let playing = playlist::now_playing();

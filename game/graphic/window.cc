@@ -70,6 +70,13 @@ struct Window::Backend final: display::Surface {
 	}
 };
 
+rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t const> songlist) {
+	return desktop::open_session(
+	    {portaudio::apis(), configLabels(), *config.live},
+	    {*m_system, Backend(*this), m_handles, PACKAGE " " VERSION},
+	    songlist, input::ports(), TextRenderer{});
+}
+
 void Window::start() {
 	try {
 		m_system->start(Backend(*this), PACKAGE " " VERSION, m_handles);

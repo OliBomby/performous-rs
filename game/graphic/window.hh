@@ -7,16 +7,17 @@
 #include <cstdint>
 #include <memory>
 
-namespace desktop { enum class Layer: std::uint8_t; }
+namespace desktop { struct GameSession; enum class Layer: std::uint8_t; }
 class Game;
 
 /// handles the window
-class Window final: public display::LaunchWindow {
+class Window final {
 
   public:
 	Window();
 
-	void start() override;
+	void start();
+	rust::Box<desktop::GameSession> openSession(rust::Slice<std::uint8_t const> songlist);
 
 	void render(Game& game, desktop::Layer layer);
 	/// clears window

@@ -55,10 +55,6 @@ public:
 	}
 	void render_loading() noexcept override { window.render(gm, desktop::Layer::Loading); }
 
-	void load_samples() noexcept override {
-		gm.getAudio().load_theme_effects(*config.live);
-	}
-
 	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
 		return makePanels(gm, gm.songs());
 	}

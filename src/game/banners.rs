@@ -97,6 +97,7 @@ pub fn banners() -> Box<Banners> {
     })
 }
 
+#[cfg(feature = "desktop-sdl")]
 pub(super) fn banner_art(painter: &Painter) -> crate::graph::AssetResult<Box<BannerArt>> {
     let mut message = painter.themed("message_text.svg")?;
     let brand = painter.image("logo.svg")?;

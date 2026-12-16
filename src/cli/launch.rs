@@ -1,6 +1,6 @@
 use super::{
     audio_usage,
-    ffi::{Application, Argument, Options, Resource},
+    ffi::{Application, Argument, FrameHost, Options, Resource},
     parse, usage,
 };
 use crate::logging::{
@@ -46,6 +46,9 @@ fn feature_report(package: &str, version: &str, midi: bool, webcam: bool, server
 // Fields drop in order. Teardown runs after the game, including its
 // last saved settings and the final diagnostic, and before the console.
 pub(super) struct Startup {
+    // A fatal startup error must reach the reporter with the game alive.
+    // In particular, do not save a partially loaded database on that path.
+    game: cxx::UniquePtr<FrameHost>,
     platform: cxx::UniquePtr<Resource>,
     logger: cxx::UniquePtr<Resource>,
     audio: cxx::UniquePtr<Resource>,
@@ -57,6 +60,7 @@ pub(super) struct Startup {
 impl Default for Startup {
     fn default() -> Self {
         Self {
+            game: cxx::UniquePtr::null(),
             platform: cxx::UniquePtr::null(),
             logger: cxx::UniquePtr::null(),
             audio: cxx::UniquePtr::null(),
@@ -203,7 +207,9 @@ pub(super) fn run(
                 catalog.root.as_ref().map(cxx::CxxString::as_bytes),
             )?;
         }
-        crate::game::run(app.open_game(&options.songlist.bytes), features.webcam)?;
+        startup.game = app.open_game(&options.songlist.bytes);
+        crate::game::run(startup.game.pin_mut(), features.webcam)?;
+        startup.game = cxx::UniquePtr::null();
     }
     logging::record(System::LOGGER, Level::Info, b"Exiting normally.");
     Ok(true)
