@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rust/cxx.h"
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -42,9 +43,9 @@ namespace notegraph {
 		virtual std::uint32_t draw_error() const noexcept = 0;
 		virtual void depth_test(bool, bool) const noexcept = 0;
 		virtual shaders::Binding& shader_state(Window&) const noexcept = 0;
-		virtual void use_program(std::uint32_t, bool) const noexcept = 0;
+		virtual std::array<std::uint32_t, 2> use_program(std::uint32_t, bool) const noexcept = 0;
 		virtual void blend_func(textures::BlendState const&) const noexcept = 0;
-		virtual void draw_arrays(std::uint32_t, rust::Slice<textures::Vertex const>) const noexcept = 0;
+		virtual std::array<std::uint32_t, 3> draw_arrays(std::uint32_t, rust::Slice<textures::Vertex const>) const noexcept = 0;
 		virtual void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept = 0;
 		virtual void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept = 0;
 		virtual void draw_sprite(Window const&, notegraph::SpriteDraw const&) const noexcept = 0;

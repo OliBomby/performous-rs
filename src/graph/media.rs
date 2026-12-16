@@ -90,7 +90,7 @@ impl Media {
         if alpha != 0. {
             // A window resize can expose a different mip level even while paused.
             let count = movie.levels(painter, storage.width)?;
-            image.ensure_levels(count)?;
+            image.ensure_levels(count);
             painter.alpha(window, alpha, |window| {
                 painter.image_at(window, image, &area)
             })?;

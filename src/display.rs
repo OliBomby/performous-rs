@@ -23,7 +23,7 @@ pub use transforms::{
     transforms, translation,
 };
 mod uniforms;
-pub(crate) use uniforms::{Marker, report_marker, report_step};
+pub(crate) use uniforms::{Marker, report_marker, report_operation, report_step};
 pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
@@ -289,7 +289,6 @@ pub mod ffi {
     }
     extern "Rust" {
         fn transforms() -> Transforms;
-        fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32);
     }
 }
 

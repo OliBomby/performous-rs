@@ -18,7 +18,6 @@ namespace {
 		}
 		shaders::Buffers create_buffers(display::VertexLayout const& layout, std::size_t bytes) const override {
 			shaders::Buffers buffers{};
-			glutil::DirectCheck error("Initializing buffers");
 			glGenVertexArrays(1, &buffers.array);
 			glBindVertexArray(buffers.array);
 			glGenBuffers(1, &buffers.vertices);

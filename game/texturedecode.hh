@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rust/cxx.h"
+#include <array>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -22,8 +23,8 @@ namespace textures {
 	// The driver owns the GL name. Placement and mip state live on the Rust side.
 	struct DeviceTexture {
 		virtual ~DeviceTexture() = default;
-		virtual void upload(Raster const&, Transfer const&, std::uint8_t levels) const = 0;
-		virtual void ensure_levels(std::uint8_t levels) const = 0;
+		virtual std::array<std::uint32_t, 4> upload(Raster const&, Transfer const&, std::uint8_t levels) const noexcept = 0;
+		virtual std::array<std::uint32_t, 2> ensure_levels(std::uint8_t levels) const noexcept = 0;
 		virtual void bind_texture() const noexcept = 0;
 		virtual WrapErrors wrap(Wrap, bool changed) const noexcept = 0;
 		virtual WrapErrors draw_glyph(std::int32_t first, Wrap, bool changed) const noexcept = 0;

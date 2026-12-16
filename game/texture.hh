@@ -1,6 +1,6 @@
 #pragma once
 
-#include "graphic/glutil.hh"
+#include "performous-core/src/textures.rs.h"
 #include "graphic/window.hh"
 
 #include <array>
@@ -40,8 +40,8 @@ inline textures::WrapErrors OpenGLTexture::setWrap(textures::Wrap mode, bool cha
 
 class Texture final: public OpenGLTexture, public textures::DeviceTexture {
 public:
-	void upload(textures::Raster const&, textures::Transfer const&, std::uint8_t levels) const override;
-	void ensure_levels(std::uint8_t levels) const override;
+	std::array<std::uint32_t, 4> upload(textures::Raster const&, textures::Transfer const&, std::uint8_t levels) const noexcept override;
+	std::array<std::uint32_t, 2> ensure_levels(std::uint8_t levels) const noexcept override;
 	void bind_texture() const noexcept override { bind(); }
 	textures::WrapErrors wrap(textures::Wrap mode, bool changed) const noexcept override { return setWrap(mode, changed); }
 	textures::WrapErrors draw_glyph(std::int32_t first, textures::Wrap mode, bool changed) const noexcept override;

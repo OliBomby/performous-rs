@@ -2,6 +2,7 @@ use super::{
     Sampler,
     ffi::{Layout, Raster, Storage, Transfer, Wrap},
 };
+use crate::display::report_operation;
 use std::cell::Cell;
 
 /// Each texture carries its placement and its last successful transfer plan
@@ -88,16 +89,25 @@ impl Texture {
         levels: u8,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let transfer = self.resident.prepare(frame, premultiplied, levels)?;
-        self.device
-            .upload(frame, &transfer, self.storage().levels)?;
+        let [entry, parameters, anisotropy, finish] =
+            self.device.upload(frame, &transfer, self.storage().levels);
+        report_operation(
+            "Texture::load",
+            entry,
+            &[
+                ("glTexParameteri", parameters),
+                ("MAX_ANISOTROPY_EXT", anisotropy),
+            ],
+            finish,
+        );
         Ok(())
     }
 
-    pub(crate) fn ensure_levels(&self, levels: u8) -> Result<(), cxx::Exception> {
+    pub(crate) fn ensure_levels(&self, levels: u8) {
         if let Some(levels) = self.resident.extend(levels) {
-            self.device.ensure_levels(levels)?;
+            let [entry, finish] = self.device.ensure_levels(levels);
+            report_operation("Texture::ensureLevels", entry, &[], finish);
         }
-        Ok(())
     }
 }
 

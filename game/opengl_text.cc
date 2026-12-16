@@ -21,23 +21,26 @@ void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
 shaders::Binding& TextRenderer::shader_state(Window& window) const noexcept {
 	return window.binding();
 }
-void TextRenderer::use_program(std::uint32_t program, bool restoring) const noexcept {
-	if (restoring) glUseProgram(program);
-	else useProgram(program);
+std::array<std::uint32_t, 2> TextRenderer::use_program(std::uint32_t program, bool restoring) const noexcept {
+	auto entry = restoring ? 0u : glGetError();
+	glUseProgram(program);
+	return {entry, restoring ? 0u : glGetError()};
 }
 void TextRenderer::blend_func(textures::BlendState const& factors) const noexcept {
 	glBlendFunc(factors.source, factors.destination);
 }
 static_assert(GL_TRIANGLES == 0x0004 && GL_TRIANGLE_STRIP == 0x0005);
 // A complete strip or triangle list needs a single trip to the driver.
-void TextRenderer::draw_arrays(std::uint32_t mode, rust::Slice<textures::Vertex const> vertices) const noexcept {
-	glutil::DirectCheck check("VertexArray::draw");
-	if (vertices.empty()) return;
-	upload_vertices(vertices);
-	check.check("draw arrays");
-	glDrawArrays(mode, 0, static_cast<GLsizei>(vertices.size()));
+std::array<std::uint32_t, 3> TextRenderer::draw_arrays(std::uint32_t mode, rust::Slice<textures::Vertex const> vertices) const noexcept {
+	auto entry = glGetError();
+	std::uint32_t uploaded = 0;
+	if (!vertices.empty()) {
+		upload_vertices(vertices);
+		uploaded = glGetError();
+		glDrawArrays(mode, 0, static_cast<GLsizei>(vertices.size()));
+	}
+	return {entry, uploaded, glGetError()};
 }
-static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA == 0x0303);
 void TextRenderer::upload_vertices(rust::Slice<textures::Vertex const> vertices) const noexcept {
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);

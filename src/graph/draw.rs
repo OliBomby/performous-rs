@@ -2,7 +2,7 @@
 //! while program changes are scoped to a draw or an instrument pass.
 use super::ffi::{Painter, Quad, SpriteDraw, Texture, Vertex, Window};
 use crate::{
-    display::{Marker, ffi::Diagnostic, report_marker, report_step},
+    display::{Marker, ffi::Diagnostic, report_marker, report_operation, report_step},
     shader::{Change, Program},
 };
 use std::pin::Pin;
@@ -54,7 +54,8 @@ impl Painter {
         let id = program.id(&state.handles);
         let saved = state.select(id);
         if saved.changed {
-            self.use_program(id, false);
+            let [entry, finish] = self.use_program(id, false);
+            report_operation("Shader::bind", entry, &[], finish);
         }
         saved
     }
@@ -140,14 +141,21 @@ impl Painter {
         self.draw_arrays(TRIANGLE_STRIP, &quad.vertices);
     }
 
+    fn draw_arrays(&self, mode: u32, vertices: &[Vertex]) {
+        let [entry, uploaded, finish] = self.submit_arrays(mode, vertices);
+        report_operation(
+            "VertexArray::draw",
+            entry,
+            &[("draw arrays", uploaded)],
+            finish,
+        );
+    }
+
     // One upload per adjacent run. Nested texture checks must not inherit
     // the upload label, so only report it when a driver error is present.
     fn vertex_batch(&self, vertices: &[Vertex], draw: impl FnOnce()) {
         let check = |action, label| {
-            let error = self.draw_error();
-            if error != 0 {
-                report_step("VertexArray::draw", action, label, error);
-            }
+            report_step("VertexArray::draw", action, label, self.draw_error());
         };
         check(Diagnostic::Enter, "");
         if !vertices.is_empty() {

@@ -137,9 +137,10 @@ mod backend {
         fn depth_test(self: &Painter, enabled: bool, clear: bool);
         // A draw releases this borrow before submitting any GL commands.
         fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Binding;
-        fn use_program(self: &Painter, program: u32, restoring: bool);
+        fn use_program(self: &Painter, program: u32, restoring: bool) -> [u32; 2];
         fn blend_func(self: &Painter, factors: &BlendState);
-        fn draw_arrays(self: &Painter, mode: u32, vertices: &[Vertex]);
+        #[cxx_name = "draw_arrays"]
+        fn submit_arrays(self: &Painter, mode: u32, vertices: &[Vertex]) -> [u32; 3];
         fn upload_vertices(self: &Painter, vertices: &[Vertex]);
         fn draw_sprite(self: &Painter, window: &Window, draw: &SpriteDraw);
         fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);

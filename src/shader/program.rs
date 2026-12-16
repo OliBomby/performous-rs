@@ -192,10 +192,12 @@ impl Programs {
             return Ok((buffers.uniforms, *blocks));
         }
         let blocks = display::uniforms(self.driver.uniform_alignment());
-        let buffers = self
-            .driver
-            .create_buffers(&display::vertex_layout(), blocks.size)
-            .map_err(|error| error.to_string())?;
+        let buffers = {
+            let _check = Check::enter(&self.driver, "Initializing buffers");
+            self.driver
+                .create_buffers(&display::vertex_layout(), blocks.size)
+                .map_err(|error| error.to_string())?
+        };
         let uniforms = buffers.uniforms;
         self.buffers = Some((buffers, blocks));
         Ok((uniforms, blocks))

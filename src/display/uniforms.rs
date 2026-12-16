@@ -246,7 +246,25 @@ pub fn report_gl(action: Diagnostic, label: &'static str, error: u32) {
 }
 
 pub(crate) fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32) {
-    log_error(TRACE.with_borrow(|trace| trace.step(operation, action, label, error)));
+    if error != 0 {
+        log_error(TRACE.with_borrow(|trace| trace.step(operation, action, label, error)));
+    }
+}
+
+// Direct driver operations contain no nested draws. Preserve the outer
+// label throughout and only consult the trace when an error occurred.
+#[inline]
+pub(crate) fn report_operation(
+    operation: &'static str,
+    entry: u32,
+    checkpoints: &[(&'static str, u32)],
+    finish: u32,
+) {
+    report_step(operation, Diagnostic::Enter, "", entry);
+    for &(label, error) in checkpoints {
+        report_step(operation, Diagnostic::Checkpoint, label, error);
+    }
+    report_step(operation, Diagnostic::Leave, "", finish);
 }
 
 fn log_error(message: String) {

@@ -179,8 +179,8 @@ mod backend {
             frame: &Raster,
             transfer: &Transfer,
             levels: u8,
-        ) -> Result<()>;
-        fn ensure_levels(self: &DeviceTexture, levels: u8) -> Result<()>;
+        ) -> [u32; 4];
+        fn ensure_levels(self: &DeviceTexture, levels: u8) -> [u32; 2];
         #[cfg(feature = "native-tests")]
         type ImageTarget;
         #[cfg(feature = "native-tests")]

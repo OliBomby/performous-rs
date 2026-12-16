@@ -13,18 +13,18 @@ static_assert(GL_EXT_framebuffer_sRGB && GL_SRGB_ALPHA == 0x8c42 && GL_RGBA == 0
 static_assert(static_cast<GLint>(textures::Wrap::Clamp) == GL_CLAMP_TO_EDGE);
 static_assert(static_cast<GLint>(textures::Wrap::Repeat) == GL_REPEAT);
 
-void Texture::upload(textures::Raster const& bitmap, textures::Transfer const& transfer, std::uint8_t levels) const {
-	glutil::DirectCheck glerror("Texture::load");
+std::array<std::uint32_t, 4> Texture::upload(textures::Raster const& bitmap, textures::Transfer const& transfer, std::uint8_t levels) const noexcept {
+	std::array<std::uint32_t, 4> errors{glGetError(), 0, 0, 0};
 	bind();
 
 	if (transfer.configure) {
 		glTexParameteri(type(), GL_TEXTURE_MIN_FILTER, transfer.min_filter);
 		glTexParameteri(type(), GL_TEXTURE_MAG_FILTER, transfer.mag_filter);
 		if (transfer.set_max_level) glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, levels);
-		glerror.check("glTexParameteri");
+		errors[1] = glGetError();
 		if (transfer.anisotropy) {
 			glTexParameterf(type(), GL_TEXTURE_MAX_ANISOTROPY_EXT, transfer.anisotropy);
-			glerror.check("MAX_ANISOTROPY_EXT");
+			errors[2] = glGetError();
 		}
 	}
 
@@ -36,13 +36,16 @@ void Texture::upload(textures::Raster const& bitmap, textures::Transfer const& t
 	else
 		glTexImage2D(type(), 0, transfer.internal_format, bitmap.width, bitmap.height, 0, transfer.channels, transfer.element, data);
 	if (levels) glGenerateMipmap(type());
+	errors[3] = glGetError();
+	return errors;
 }
 
-void Texture::ensure_levels(std::uint8_t levels) const {
-	glutil::DirectCheck glerror("Texture::ensureLevels");
+std::array<std::uint32_t, 2> Texture::ensure_levels(std::uint8_t levels) const noexcept {
+	auto entry = glGetError();
 	bind();
 	glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, levels);
 	glGenerateMipmap(type());
+	return {entry, glGetError()};
 }
 
 textures::WrapErrors Texture::draw_glyph(std::int32_t first, textures::Wrap mode, bool changed) const noexcept {

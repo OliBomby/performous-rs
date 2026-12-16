@@ -4,7 +4,7 @@
 #include "game.hh"
 #include "config.hh"
 #include "performous-core/src/scores.rs.h"
-#include "graphic/glutil.hh"
+#include <epoxy/gl.h>
 #include "i18n.hh"
 #include "log.hh"
 #include "platform.hh"

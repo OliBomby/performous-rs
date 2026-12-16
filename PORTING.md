@@ -5305,3 +5305,15 @@ Eleven focused tests passed, including new cases for all five view
 errors and the checkpoint retained across repeated glyphs. The Linux
 release reached vocal gameplay and matched the red/cyan reference
 strip byte for byte.
+
+### Direct GL operations
+
+Removed the C++ diagnostic scopes. Vertex submission, shader binding,
+texture upload and mip extension return the errors sampled by the
+driver. Rust assigns their original operation and checkpoint names.
+Initial vertex and uniform buffer allocation uses the existing Rust
+shader scope. Restoring a saved program still skips error reads.
+
+Thirteen Rust checks and the four native shader cases passed. A Linux
+gameplay run with the generated AVI reproduced the saved RGB lyric
+strip and exited normally.

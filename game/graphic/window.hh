@@ -2,7 +2,6 @@
 
 #include "application.hh"
 #include "glshader.hh"
-#include "glutil.hh"
 #include "performous-core/src/sdl.rs.h"
 
 #include <cstdint>
