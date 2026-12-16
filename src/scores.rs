@@ -255,7 +255,7 @@ impl History {
 }
 
 impl ffi::PanelRow {
-    // The host formats numbers and dates using the active native locale.
+    // The caller supplies the localized columns for this row.
     pub fn append(
         &self,
         text: &mut String,

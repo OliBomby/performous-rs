@@ -4,6 +4,7 @@
 mod date;
 pub use date::format_date;
 mod prefixes;
+mod score;
 use cxx::SharedPtr;
 use ffi::{Chart, Text};
 pub use prefixes::{Prefixes, prefixes};
@@ -33,6 +34,11 @@ pub mod ffi {
         second: i32,
         localized: String,
     }
+    #[derive(Default)]
+    struct Grouping {
+        sizes: Vec<u8>,
+        separator: String,
+    }
     struct SongMatch {
         found: bool,
         id: u32,
@@ -54,7 +60,7 @@ pub mod ffi {
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
         fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
-        fn number(self: &Text, value: u32, width: usize) -> Result<String>;
+        fn grouping(self: &Text) -> Result<Grouping>;
         fn calendar(self: &Text, timestamp: i64, utc: bool, pattern: &str) -> Result<Calendar>;
     }
     struct Alphabet {

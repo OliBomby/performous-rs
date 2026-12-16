@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <ctime>
+#include <locale>
 #include <fmt/chrono.h>
 
 namespace {
@@ -14,8 +15,16 @@ namespace {
 		std::unique_ptr<encoding::Search> matcher() const override {
 			return std::make_unique<UnicodeSearch>();
 		}
-		rust::String number(std::uint32_t value, std::size_t width) const override {
-			return fmt::format("{:>{}L}", value, width);
+		catalog::Grouping grouping() const override {
+			std::locale current;
+			auto const& numbers = std::use_facet<std::numpunct<char>>(current);
+			auto sizes = numbers.grouping();
+			char separator = numbers.thousands_sep();
+			catalog::Grouping result{};
+			if (sizes.empty() || !separator) return result;
+			result.separator = rust::String(&separator, 1);
+			for (unsigned char size : sizes) result.sizes.push_back(size);
+			return result;
 		}
 		catalog::Calendar calendar(std::int64_t timestamp, bool utc, rust::Str pattern) const override {
 			auto point = std::chrono::system_clock::time_point(std::chrono::seconds(timestamp));

@@ -3985,3 +3985,11 @@ the existing zmij dependency for shortest digits at the input precision.
 The native fixed-point and signed-exponent conventions matched for
 50,000 f32 and 50,000 f64 bit patterns, including signed NaNs. Five
 focused Rust checks and three native parser checks passed on Linux.
+
+### High-score columns
+
+The score panel reads the active locale's digit grouping once. Rust
+applies grouping and pads the ten-column score in a reusable buffer.
+All 99 values across nine grouping patterns matched the Linux formatter.
+The focused column and live score panel tests passed, including repeated
+groups, tied scores, track headings, unknown players and dates.

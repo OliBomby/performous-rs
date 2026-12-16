@@ -175,7 +175,13 @@ impl Book {
         format: &str,
     ) -> Result<String, cxx::Exception> {
         let mut text = String::new();
-        for line in self.history.panel(song, level) {
+        let rows = self.history.panel(song, level);
+        if rows.is_empty() {
+            return Ok(text);
+        }
+        let grouping = locale.grouping()?;
+        let mut score = String::with_capacity(19);
+        for line in rows {
             let entry = &self.history.entries()[line.index];
             let player = self.players.find(entry.player).first();
             let date = if entry.timestamp == 0 {
@@ -183,10 +189,11 @@ impl Book {
             } else {
                 crate::catalog::format_date(locale, entry.timestamp, format, false)?
             };
+            grouping.score_column(&mut score, entry.score);
             line.append(
                 &mut text,
                 entry,
-                &locale.number(entry.score, 10)?,
+                &score,
                 player.is_some(),
                 player.map_or("", |p| &p.name),
                 &date,
