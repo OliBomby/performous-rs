@@ -29,23 +29,16 @@ namespace input {
 		~MidiInput();
 		MidiRead read() noexcept;
 	private:
-		friend struct MidiHost;
+		friend std::unique_ptr<MidiInput> midi_open(std::int32_t, std::int32_t);
 		void* stream = nullptr;
 	};
 
-	// Rust closes the individual inputs before releasing the MIDI library.
-	struct MidiHost final {
-		MidiHost() = default;
-		MidiHost(MidiHost const&) = delete;
-		MidiHost& operator=(MidiHost const&) = delete;
-		~MidiHost();
-		std::int32_t count() const noexcept;
-		PortInfo info(std::int32_t id) const;
-		std::unique_ptr<MidiInput> open(std::int32_t id, std::int32_t capacity);
-	};
-
 	DeviceName joystick_name(std::int32_t instance);
-	std::unique_ptr<MidiHost> start_midi();
+	bool start_midi();
+	void stop_midi() noexcept;
+	std::int32_t midi_count() noexcept;
+	PortInfo midi_info(std::int32_t id);
+	std::unique_ptr<MidiInput> midi_open(std::int32_t id, std::int32_t capacity);
 
 	// Only custom expressions outside the portable byte regex subset.
 	struct NativePattern {

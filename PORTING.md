@@ -5690,3 +5690,9 @@ surface. Startup takes a progress handle before the browser is shared.
 Nine frame and input tests and five launch tests passed. The Linux game
 displayed the generated AVI with graphic/fps enabled, matched all 96,000
 reference bytes and shut down normally.
+
+Rust owns the MIDI session and closes all streams before terminating
+PortMidi. Builds without MIDI skip the port filter. The native adapter
+still supplies raw input names and PortMidi stream calls. Ten input
+unit cases and two mapping cases passed. A Linux dance run handled
+Up and Right and closed normally. No physical MIDI device was attached.

@@ -1,14 +1,13 @@
 //! Keep button delivery and the diagnostic for that delivery together.
 //! The platform only looks up the device name on first contact.
-use super::ffi::{self, JoyEvent, MidiHost, SourceType};
-use super::hardware::MidiStream;
+use super::ffi::{self, JoyEvent, SourceType};
+use super::hardware::MidiSession;
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
 use crate::encoding::ffi::Codecs;
 use crate::logging::{
     ffi::{Level, System},
     record,
 };
-use cxx::UniquePtr;
 
 pub(super) fn report(level: Level, message: impl AsRef<[u8]>) {
     record(System::CONTROLLERS, level, message.as_ref());
@@ -22,28 +21,14 @@ fn processed(event: &InputEvent) -> Result<(), &'static str> {
     Ok(())
 }
 
+#[derive(Default)]
 pub struct ControllerState {
-    // Fields drop in declaration order. Close the streams before PortMidi
-    // terminates and release joystick references last.
-    streams: Vec<MidiStream>,
-    midi: UniquePtr<MidiHost>,
+    // Drop MIDI before releasing joystick references.
+    midi: Option<MidiSession>,
     router: Router,
     bindings: Bindings,
     #[cfg(feature = "desktop-sdl")]
     joysticks: Vec<sdl2::joystick::Joystick>,
-}
-
-impl Default for ControllerState {
-    fn default() -> Self {
-        Self {
-            midi: UniquePtr::null(),
-            streams: Vec::new(),
-            router: Router::default(),
-            bindings: Bindings::default(),
-            #[cfg(feature = "desktop-sdl")]
-            joysticks: Vec::new(),
-        }
-    }
 }
 
 pub(crate) fn controllers(
@@ -69,10 +54,7 @@ pub(crate) fn controllers(
     {
         state.joysticks = crate::sdl::open_joysticks()?;
     }
-    state.midi = ffi::start_midi().map_err(|error| error.to_string())?;
-    if let Some(host) = state.midi.as_mut() {
-        state.streams = super::hardware::open_midi(host, settings)?;
-    }
+    state.midi = MidiSession::open(settings)?;
     Ok(state)
 }
 
@@ -85,12 +67,7 @@ impl ControllerState {
         if !self.router.dispatch_device(input, &self.bindings)? {
             let id = input.source.device as i32;
             let name = if input.source.kind == SourceType::MIDI {
-                self.midi
-                    .as_ref()
-                    .ok_or("Missing MIDI host")?
-                    .info(id)
-                    .map_err(|e| e.to_string())?
-                    .label(id)
+                self.midi.as_ref().ok_or("Missing MIDI host")?.label(id)?
             } else {
                 ffi::joystick_name(id).map_err(|e| e.to_string())?.label()
             };
@@ -109,10 +86,7 @@ impl ControllerState {
     }
 
     pub(crate) fn poll(&mut self, now: i64) -> Result<(), String> {
-        while let Some(input) = super::hardware::next_midi(now, |slot| {
-            let port = self.streams.get_mut(slot)?;
-            Some((port.device, port.stream.pin_mut().read()))
-        }) {
+        while let Some(input) = self.midi.as_mut().and_then(|session| session.next(now)) {
             self.hardware(input)?;
         }
         self.router.process(now);

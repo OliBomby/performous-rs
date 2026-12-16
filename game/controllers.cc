@@ -28,21 +28,20 @@ namespace input {
 #endif
 
 #if defined(USE_PORTMIDI) && !defined(PERFORMOUS_CORE_ONLY)
-	std::unique_ptr<MidiHost> start_midi() {
-		auto host = std::make_unique<MidiHost>();
+	bool start_midi() {
 		Pm_Initialize();
-		return host;
+		return true;
 	}
-	MidiHost::~MidiHost() { Pm_Terminate(); }
-	std::int32_t MidiHost::count() const noexcept { return Pm_CountDevices(); }
+	void stop_midi() noexcept { Pm_Terminate(); }
+	std::int32_t midi_count() noexcept { return Pm_CountDevices(); }
 
-	PortInfo MidiHost::info(std::int32_t id) const {
+	PortInfo midi_info(std::int32_t id) {
 		auto device = Pm_GetDeviceInfo(id);
 		if (!device) return {};
 		return {true, bool(device->input), bool(device->opened), read_name(device->name)};
 	}
 
-	std::unique_ptr<MidiInput> MidiHost::open(std::int32_t id, std::int32_t capacity) {
+	std::unique_ptr<MidiInput> midi_open(std::int32_t id, std::int32_t capacity) {
 		auto input = std::make_unique<MidiInput>();
 		PortMidiStream* stream = nullptr;
 		if (Pm_OpenInput(&stream, id, nullptr, capacity, nullptr, nullptr)) return {};
@@ -57,17 +56,17 @@ namespace input {
 		return {count, static_cast<std::uint32_t>(event.message)};
 	}
 #else
-	std::unique_ptr<MidiHost> start_midi() {
+	bool start_midi() {
 #ifdef PERFORMOUS_CORE_ONLY
 		throw std::logic_error("recorded events must not open live controller ports");
 #else
-		return {};
+		return false;
 #endif
 	}
-	MidiHost::~MidiHost() = default;
-	std::int32_t MidiHost::count() const noexcept { return 0; }
-	PortInfo MidiHost::info(std::int32_t) const { return {}; }
-	std::unique_ptr<MidiInput> MidiHost::open(std::int32_t, std::int32_t) { return {}; }
+	void stop_midi() noexcept {}
+	std::int32_t midi_count() noexcept { return 0; }
+	PortInfo midi_info(std::int32_t) { return {}; }
+	std::unique_ptr<MidiInput> midi_open(std::int32_t, std::int32_t) { return {}; }
 	MidiInput::~MidiInput() = default;
 	MidiRead MidiInput::read() noexcept { return {}; }
 #endif

@@ -70,11 +70,11 @@ mod native {
     unsafe extern "C++" {
         include!("controllerhost.hh");
         fn joystick_name(instance: i32) -> Result<DeviceName>;
-        type MidiHost;
-        fn start_midi() -> Result<UniquePtr<MidiHost>>;
-        fn count(self: &MidiHost) -> i32;
-        fn info(self: &MidiHost, id: i32) -> Result<PortInfo>;
-        fn open(self: Pin<&mut MidiHost>, id: i32, capacity: i32) -> Result<UniquePtr<MidiInput>>;
+        fn start_midi() -> Result<bool>;
+        fn stop_midi();
+        fn midi_count() -> i32;
+        fn midi_info(id: i32) -> Result<PortInfo>;
+        fn midi_open(id: i32, capacity: i32) -> Result<UniquePtr<MidiInput>>;
         fn midi_order(ports: &[u32]) -> Result<Vec<usize>>;
         type MidiInput;
         fn read(self: Pin<&mut MidiInput>) -> MidiRead;
@@ -90,7 +90,10 @@ mod native {
 /// The platform supplies raw device data. Mapping and input batches stay
 /// with the Rust router until a screen consumes the resulting action.
 pub mod ffi {
-    pub use super::native::*;
+    pub use super::native::{
+        DeviceName, MidiInput, MidiRead, NativePattern, NavButton, NavMenu, PortInfo,
+        compile_pattern, joystick_name, midi_order,
+    };
     #[repr(i32)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
     pub enum SourceType {

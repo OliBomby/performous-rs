@@ -1,11 +1,11 @@
 //! SDL joystick instances and PortMidi devices both feed the same router.
 //! Preserve the instance ID across hotplug and keep the original event time.
 use super::dispatch::report;
+use super::native;
 use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, ffi::*, joystick_axis};
 use crate::logging::ffi::Level;
 use crate::settings::Registry;
 use std::fmt::Write;
-use std::pin::Pin;
 
 impl Source {
     pub(crate) fn raw(self, hw: u32, value: f64, time: i64) -> InputEvent {
@@ -97,9 +97,24 @@ impl JoyEvent {
     }
 }
 
-pub(super) struct MidiStream {
-    pub device: u32,
-    pub stream: cxx::UniquePtr<MidiInput>,
+struct MidiStream {
+    device: u32,
+    stream: cxx::UniquePtr<MidiInput>,
+}
+
+// The driver lends no pointers to Rust. All open streams are closed
+// before the library guard drops, including on an error during setup.
+pub(super) struct MidiSession {
+    streams: Vec<MidiStream>,
+    library: PortMidi,
+}
+
+struct PortMidi;
+
+impl Drop for PortMidi {
+    fn drop(&mut self) {
+        native::stop_midi();
+    }
 }
 
 trait PortList {
@@ -108,12 +123,12 @@ trait PortList {
     fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String>;
 }
 
-impl PortList for Pin<&mut MidiHost> {
+impl PortList for PortMidi {
     fn count(&self) -> i32 {
-        self.as_ref().get_ref().count()
+        native::midi_count()
     }
     fn info(&self, id: i32) -> Result<PortInfo, String> {
-        self.as_ref().get_ref().info(id).map_err(|e| e.to_string())
+        native::midi_info(id).map_err(|e| e.to_string())
     }
     fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String> {
         // An input may have disappeared or changed since enumeration.
@@ -122,7 +137,7 @@ impl PortList for Pin<&mut MidiHost> {
         }
         let info = self.info(id)?;
         info.check_input()?;
-        let stream = self.as_mut().open(id, 1024).map_err(|e| e.to_string())?;
+        let stream = native::midi_open(id, 1024).map_err(|e| e.to_string())?;
         if stream.is_null() {
             return Err(info.error("Pm_OpenInput failed"));
         }
@@ -190,16 +205,33 @@ fn order_ports(streams: &mut [MidiStream]) -> Result<(), cxx::Exception> {
     Ok(())
 }
 
-pub(super) fn open_midi(
-    mut host: Pin<&mut MidiHost>,
-    settings: &Registry,
-) -> Result<Vec<MidiStream>, String> {
-    let input = settings.setting("game/midi_input");
-    let input = input.get();
-    let expression = std::str::from_utf8(input.text()?).map_err(|error| error.to_string())?;
-    let mut streams = connect_midi(&mut host, expression)?;
-    order_ports(&mut streams).map_err(|e| e.to_string())?;
-    Ok(streams)
+impl MidiSession {
+    pub(super) fn open(settings: &Registry) -> Result<Option<Self>, String> {
+        // A build without MIDI must also skip reading the port filter.
+        // The original driver attempts enumeration after Pm_Initialize
+        // regardless of its status. The flag only indicates build support.
+        if !native::start_midi().map_err(|error| error.to_string())? {
+            return Ok(None);
+        }
+        let mut library = PortMidi;
+        let input = settings.setting("game/midi_input");
+        let input = input.get();
+        let expression = std::str::from_utf8(input.text()?).map_err(|error| error.to_string())?;
+        let mut streams = connect_midi(&mut library, expression)?;
+        order_ports(&mut streams).map_err(|e| e.to_string())?;
+        Ok(Some(Self { streams, library }))
+    }
+
+    pub(super) fn label(&self, id: i32) -> Result<Vec<u8>, String> {
+        Ok(self.library.info(id)?.label(id))
+    }
+
+    pub(super) fn next(&mut self, time: i64) -> Option<InputEvent> {
+        next_midi(time, |slot| {
+            let port = self.streams.get_mut(slot)?;
+            Some((port.device, port.stream.pin_mut().read()))
+        })
+    }
 }
 
 fn connect_midi(ports: &mut impl PortList, expression: &str) -> Result<Vec<MidiStream>, String> {
@@ -235,7 +267,7 @@ fn connect_midi(ports: &mut impl PortList, expression: &str) -> Result<Vec<MidiS
 
 /// A note restarts the scan at the first port. Other messages and empty
 /// reads advance to the next port, leaving later messages for another pass.
-pub(super) fn next_midi(
+fn next_midi(
     time: i64,
     mut read: impl FnMut(usize) -> Option<(u32, MidiRead)>,
 ) -> Option<InputEvent> {
@@ -502,4 +534,11 @@ impl Claim {
         };
         self.events.push(source.raw(0, 0., 0));
     }
+}
+
+#[cfg(all(test, not(performous_desktop)))]
+#[test]
+fn recorded_input_does_not_initialize_live_midi() {
+    let error = MidiSession::open(&Registry::default()).err().unwrap();
+    assert_eq!(error, "recorded events must not open live controller ports");
 }
