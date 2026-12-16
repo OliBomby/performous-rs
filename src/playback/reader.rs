@@ -390,10 +390,10 @@ impl Sink for Video {
 // FFmpeg can poll this flag while it owns the calling thread, including
 // during discovery, before any packet reaches the Rust decoder loop.
 #[derive(Default)]
-pub(super) struct DecoderStop(AtomicBool);
+pub struct DecoderStop(AtomicBool);
 
 impl DecoderStop {
-    fn stop(&self) {
+    fn request(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
 
@@ -410,8 +410,7 @@ struct Reader<Q: Sink> {
 
 impl<Q: Sink> Drop for Reader<Q> {
     fn drop(&mut self) {
-        self.stop.stop();
-        self.queue.stop();
+        self.cancel();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
@@ -484,6 +483,13 @@ fn make_codec<'a>(
 }
 
 impl<Q: Sink> Reader<Q> {
+    fn cancel(&mut self) {
+        if !self.stop.stopped() {
+            self.stop.request();
+            self.queue.stop();
+        }
+    }
+
     fn start(
         filename: &[u8],
         prepare: impl FnOnce(Pin<&mut Codec>) -> io::Result<(Q, Q::Buffer)> + Send + 'static,
@@ -542,6 +548,10 @@ pub struct VideoReader {
 }
 
 impl AudioReader {
+    pub(super) fn cancel(&mut self) {
+        self.0.cancel();
+    }
+
     pub(super) fn open(filename: &[u8], capacity: usize, rate: u32) -> io::Result<Self> {
         if capacity == 0 || rate == 0 || rate > i32::MAX as u32 {
             return Err(io::Error::other("Invalid audio buffer"));

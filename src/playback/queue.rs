@@ -62,6 +62,15 @@ struct Decoders {
     tracks: Vec<Track>,
 }
 
+impl Drop for Decoders {
+    fn drop(&mut self) {
+        // Wake every stem before the first reader joins its worker.
+        for track in &mut self.tracks {
+            track.reader.cancel();
+        }
+    }
+}
+
 struct Preload {
     next: usize,
     label: usize,

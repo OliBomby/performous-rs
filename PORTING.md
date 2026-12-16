@@ -6477,3 +6477,9 @@ two-second timeouts before the change and completed together in 2 ms
 afterwards. This tests the callback contract, not timing guarantees for
 drivers that never poll. Eleven targeted decoder tests and a live Linux
 song transition passed with the reference lyric strip intact.
+
+Dropping a queued song signals all its stem readers before joining any
+of them, still off the audio callback. A two-reader fixture requiring both
+signals timed out after two seconds with serial shutdown and finished in
+2 ms with the grouped stop. Five focused native checks and three queue
+and opening-order tests passed.

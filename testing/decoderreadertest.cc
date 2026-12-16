@@ -40,6 +40,7 @@ namespace {
 		std::int64_t timestamp = -1;
 		bool generatePts = false;
 		bool interrupted = false;
+		std::shared_ptr<std::atomic<int>> stopping;
 		int rate = 0;
 	};
 
@@ -290,6 +291,12 @@ namespace {
 			auto deadline = std::chrono::steady_clock::now() + 2s;
 			while (std::chrono::steady_clock::now() < deadline) {
 				if (m_stop.stopped()) {
+					if (auto group = m_trace->stopping) {
+						++*group;
+						while (*group < 2 && std::chrono::steady_clock::now() < deadline)
+							std::this_thread::sleep_for(1ms);
+						if (*group < 2) return -9;
+					}
 					m_trace->interrupted = true;
 					break;
 				}
@@ -625,6 +632,27 @@ TEST(DecoderReader, replacingPendingMusicJoinsItsDecoderBeforeReturning) {
 	queue->enqueue(*output, playback::music(48000, false, false, 0.0, 0.0));
 	EXPECT_NE(trace->destroyed, std::thread::id{});
 	EXPECT_EQ(queue->poll(*output, true), playback::Poll::Started);
+}
+
+TEST(DecoderReader, cancelsAllStemsBeforeJoiningTheFirst) {
+	auto output = playback::output();
+	auto queue = playback::queue();
+	auto song = playback::music(48000, false, false, 0.1, 0.0);
+	auto first = prepare(Scenario::BlockedRead);
+	first->stopping = std::make_shared<std::atomic<int>>(0);
+	song->attach("guitar", playback::audio_reader({}, 256, 48000));
+	auto second = prepare(Scenario::BlockedRead);
+	second->stopping = first->stopping;
+	song->attach("drums", playback::audio_reader({}, 256, 48000));
+	queue->enqueue(*output, std::move(song));
+	for (auto trace: {first, second})
+		ASSERT_EQ(trace->ready.get_future().wait_for(5s), std::future_status::ready);
+	queue->enqueue(*output, playback::music(48000, false, false, 0.0, 0.0));
+	for (auto trace: {first, second}) {
+		EXPECT_TRUE(trace->interrupted);
+		EXPECT_EQ(trace->created, trace->destroyed);
+		EXPECT_TRUE(trace->errors.empty());
+	}
 }
 
 TEST(DecoderReader, previewResumesAfterBeatAnalysis) {
