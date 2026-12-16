@@ -517,11 +517,10 @@ TEST_F(SongCatalog, NavigationUsesLiveSelectionAndPersistsOnlyExplicitSortChange
 	source.store->publish(*first);
 	source.store->publish(*second);
 	view->refresh(source);
-	using Button = input::NavButton;
-	auto press = [&](Button button) {
-		return view->control(*picker, source, button, input::NavMenu::NONE, true);
+	auto press = [&](rust::Str button) {
+		return view->press_generic(*picker, source, button, true);
 	};
-	press(Button::END);
+	press("END");
 	EXPECT_TRUE(view->selected()->same(*second));
 	desktop::ScreenInput key{};
 	key.pressed = true;
@@ -542,10 +541,10 @@ TEST_F(SongCatalog, NavigationUsesLiveSelectionAndPersistsOnlyExplicitSortChange
 	EXPECT_FALSE(apply(browser::Shortcut::Dance));
 	EXPECT_EQ(view->kind(), 1u);
 	EXPECT_TRUE(view->visible().empty());
-	press(Button::CANCEL);
+	press("CANCEL");
 	EXPECT_EQ(view->kind(), 0u);
 	EXPECT_EQ(view->visible().size(), 2u);
-	EXPECT_EQ(press(Button::START).action, browser::Action::Play);
+	EXPECT_EQ(press("START").action, browser::Action::Play);
 	EXPECT_EQ(config["songs/sort-order"].ui(), 2u);
 }
 

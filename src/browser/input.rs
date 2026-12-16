@@ -185,6 +185,18 @@ impl Browser {
         self.reorder(access, descending)
     }
 
+    #[cfg(feature = "native-tests")]
+    pub(super) fn press_generic(
+        &mut self,
+        picker: &mut Screen,
+        access: &SongAccess<'_>,
+        button: &str,
+        playlist_empty: bool,
+    ) -> Result<Command, String> {
+        let (nav, axis) = crate::input::generic_press(button).ok_or("Unknown generic button")?;
+        self.control(picker, access, nav, axis, playlist_empty)
+    }
+
     /// Apply list operations against the same snapshot used for the menu
     /// decision. Apply audio and queue changes after releasing the view.
     pub fn control(

@@ -20,35 +20,6 @@ use std::collections::{BTreeMap, VecDeque};
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "input")]
 mod native {
-    #[repr(i32)]
-    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-    enum NavButton {
-        NONE,
-        SOME,
-        START,
-        CANCEL,
-        PAUSE,
-        REPEAT = 0x80,
-        UP,
-        DOWN,
-        LEFT,
-        RIGHT,
-        MOREUP,
-        MOREDOWN,
-        VOLUME_UP,
-        VOLUME_DOWN,
-        HOME,
-        END,
-    }
-    #[repr(i32)]
-    #[derive(Debug, PartialEq, Eq)]
-    enum NavMenu {
-        NONE,
-        A_PREV,
-        A_NEXT,
-        B_PREV,
-        B_NEXT,
-    }
     #[derive(Default)]
     struct DeviceName {
         present: bool,
@@ -91,9 +62,40 @@ mod native {
 /// with the Rust router until a screen consumes the resulting action.
 pub mod ffi {
     pub use super::native::{
-        DeviceName, MidiInput, MidiRead, NativePattern, NavButton, NavMenu, PortInfo,
-        compile_pattern, joystick_name, midi_order,
+        DeviceName, MidiInput, MidiRead, NativePattern, PortInfo, compile_pattern, joystick_name,
+        midi_order,
     };
+    #[repr(i32)]
+    #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub enum NavButton {
+        NONE,
+        SOME,
+        START,
+        CANCEL,
+        PAUSE,
+        REPEAT = 0x80,
+        UP,
+        DOWN,
+        LEFT,
+        RIGHT,
+        MOREUP,
+        MOREDOWN,
+        VOLUME_UP,
+        VOLUME_DOWN,
+        HOME,
+        END,
+    }
+    #[repr(i32)]
+    #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum NavMenu {
+        NONE,
+        A_PREV,
+        A_NEXT,
+        B_PREV,
+        B_NEXT,
+    }
     #[repr(i32)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
     pub enum SourceType {
@@ -268,6 +270,13 @@ pub fn midi_note(message: u32) -> MidiNote {
         velocity,
         value: f64::from(velocity) / 127.0,
     }
+}
+
+#[cfg(feature = "native-tests")]
+pub(crate) fn generic_press(name: &str) -> Option<(NavButton, NavMenu)> {
+    let device = DevType::GENERIC;
+    let (nav, _) = binding(device, button_id(device, name)?);
+    Some((nav, menu(device, nav)))
 }
 
 fn menu(device: DevType, nav: NavButton) -> NavMenu {

@@ -6300,3 +6300,9 @@ frame, clearing the failed phrase from the singer cache. The test
 first reproduced a skipped retry. Ten focused glyph and texture checks
 and two theme checks passed. The Linux vocal scene matched all 96,000
 reference bytes in the lyric strip.
+
+Navigation buttons and menu axes are native Rust enums with the
+original repeat threshold. The scripted browser now sends the same
+generic controller names as the XML profiles. Nine focused Rust
+mapping, repeat, navigation and controller checks passed, as did
+the native live-selection and sort persistence test.

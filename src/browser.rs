@@ -69,11 +69,6 @@ mod native {
         include!("performous-core/src/game.rs.h");
         #[namespace = "desktop"]
         type ScreenInput<'a> = crate::game::ffi::ScreenInput<'a>;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type NavButton = crate::input::ffi::NavButton;
-        #[namespace = "input"]
-        type NavMenu = crate::input::ffi::NavMenu;
         include!("performous-core/src/scores.rs.h");
         #[namespace = "library"]
         type Music = crate::library::ffi::Music;
@@ -194,12 +189,11 @@ mod native {
             output: &Output,
             art: &mut BrowserArt,
         ) -> Result<bool>;
-        fn control(
+        fn press_generic(
             self: &mut Browser,
             picker: &mut Screen,
             access: &SongAccess<'_>,
-            button: NavButton,
-            axis: NavMenu,
+            button: &str,
             playlist_empty: bool,
         ) -> Result<Command>;
         fn key_action(self: &mut Screen, event: &ScreenInput) -> Shortcut;
@@ -231,13 +225,13 @@ mod native {
 
 pub mod ffi {
     pub use super::{native::*, presentation::*};
+    pub use crate::input::ffi::{NavButton, NavMenu};
     #[cfg(not(feature = "native-tests"))]
     pub use crate::library::ffi::{Chart, ChartText, Music};
     #[cfg(not(feature = "native-tests"))]
     pub use crate::{
         catalog::{SongIndex, ffi::Text},
         game::ffi::ScreenInput,
-        input::ffi::{NavButton, NavMenu},
         library::{Live, Song, Store},
         playback::Output,
         scores::Book,
