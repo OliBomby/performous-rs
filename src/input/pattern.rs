@@ -35,29 +35,60 @@ impl Filter {
     }
 }
 
-// These classes operate on device name bytes on both sides of a
-// bracket. Spell out whitespace to include the vertical tab.
-fn escape(c: char, input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<()> {
-    match c {
-        'v' => pattern.push_str(r"\x0b"),
-        's' => pattern.push_str(r"[\x09-\x0d ]"),
-        'S' => pattern.push_str(r"[^\x09-\x0d ]"),
-        'x' => {
-            let hex = input.as_str().get(..2)?;
-            if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return None;
+enum Escape {
+    Byte(u8),
+    Class(&'static str),
+}
+
+impl Escape {
+    fn parse(c: char, input: &mut std::str::Chars<'_>) -> Option<Self> {
+        let byte = match c {
+            'd' => return Some(Self::Class(r"\d")),
+            'D' => return Some(Self::Class(r"\D")),
+            'w' => return Some(Self::Class(r"\w")),
+            'W' => return Some(Self::Class(r"\W")),
+            // The desktop whitespace class includes vertical tab.
+            's' => return Some(Self::Class(r"[\x09-\x0d ]")),
+            'S' => return Some(Self::Class(r"[^\x09-\x0d ]")),
+            '0' if !input.as_str().starts_with(|c: char| c.is_ascii_digit()) => 0,
+            'b' => 8, // Only reached inside brackets.
+            't' => b'\t',
+            'n' => b'\n',
+            'v' => 11,
+            'f' => 12,
+            'r' => b'\r',
+            'x' | 'u' => {
+                let mut tail = input.as_str();
+                if c == 'u' {
+                    // char-based regex treats \u00NN as a single raw byte.
+                    tail = tail.strip_prefix("00")?;
+                }
+                let hex = tail.get(..2)?;
+                if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                *input = tail[2..].chars();
+                u8::from_str_radix(hex, 16).ok()?
             }
-            pattern.push_str(r"\x");
-            pattern.push_str(hex);
-            *input = input.as_str()[2..].chars();
-        }
-        'd' | 'D' | 'w' | 'W' | 'n' | 'r' | 't' | 'f' => {
-            pattern.push('\\');
-            pattern.push(c);
-        }
-        _ => return None,
+            c if c == ' ' || c.is_ascii_punctuation() => c as u8,
+            _ => return None,
+        };
+        Some(Self::Byte(byte))
     }
-    Some(())
+
+    fn append(self, pattern: &mut String, range: bool) -> Option<()> {
+        use std::fmt::Write;
+        match self {
+            // Classes cannot be endpoints. Libraries also disagree on
+            // signed ordering of bytes above 127 in a range.
+            Self::Byte(byte) if !range || byte.is_ascii() => {
+                write!(pattern, "\\x{byte:02x}").ok()?
+            }
+            Self::Class(class) if !range => pattern.push_str(class),
+            _ => return None,
+        }
+        Some(())
+    }
 }
 
 // Quote punctuation explicitly so a pair of separators such as && or
@@ -87,25 +118,12 @@ fn byte_class(input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<(
                 continue;
             }
             '\\' => {
-                let c = input.next()?;
-                if c == 'b' {
-                    // In a bracket this is backspace, outside it is a boundary.
-                    pattern.push_str(r"\x08");
-                } else if r"\[]^-".contains(c) {
-                    write!(pattern, "\\x{:02x}", c as u8).ok()?;
-                } else {
-                    // A class cannot be a range endpoint. Native libraries
-                    // also disagree on signed ordering for high bytes.
-                    let high_byte = c == 'x' && input.as_str().chars().next()?.to_digit(16)? >= 8;
-                    escape(c, input, pattern)?;
-                    let starts_range = input
-                        .as_str()
-                        .strip_prefix('-')
-                        .is_some_and(|tail| !tail.starts_with(']'));
-                    if (range || starts_range) && (high_byte || "dDwWsS".contains(c)) {
-                        return None;
-                    }
-                }
+                let escape = Escape::parse(input.next()?, input)?;
+                let starts_range = input
+                    .as_str()
+                    .strip_prefix('-')
+                    .is_some_and(|tail| !tail.starts_with(']'));
+                escape.append(pattern, range || starts_range)?;
             }
             c if c.is_ascii_alphanumeric() || c == ' ' => pattern.push(c),
             c if c.is_ascii_punctuation() => write!(pattern, "\\x{:02x}", c as u8).ok()?,
@@ -168,11 +186,7 @@ fn compile(expression: &str) -> Option<Regex> {
                     pattern.push('\\');
                     pattern.push(c);
                 }
-                c if r"\^$.|?*+()[]{}".contains(c) => {
-                    pattern.push('\\');
-                    pattern.push(c);
-                }
-                c => escape(c, &mut input, &mut pattern)?,
+                c => Escape::parse(c, &mut input)?.append(&mut pattern, false)?,
             },
             '[' => byte_class(&mut input, &mut pattern)?,
             ']' | '}' => return None,
@@ -278,6 +292,20 @@ mod tests {
             r"^USB[\n\t\v\r\f]1$",
             r"^USB[\x20-\x7e]1$",
             r"^USB[\x80\xff]1$",
+            r"^USB\u00411$",
+            r"^USB\u00Ff1$",
+            r"^USB\u00001$",
+            r"^USB[\u0020-\u007e]1$",
+            r"^USB[\u0080\u00ff]1$",
+            r"^USB[\0]1$",
+            r"^USB[\.\+\#\ \/\:\_]1$",
+            r"^USB\-1$",
+            r"^USB\ 1$",
+            r"^USB\/1$",
+            r"^USB\#1$",
+            r"^USB\:1$",
+            r"^USB\_1$",
+            r"\0",
             r"^USB[\b]1$",
             r"^USB\v1$",
             r"\bUSB\b",
@@ -318,7 +346,11 @@ mod tests {
             r"Z-([0-9])\1",
             "(?i)pad",
             "[[:alnum:]]",
-            r"\u00ff",
+            r"\u00f",
+            r"\u00zz",
+            r"[\u0080-\u00ff]",
+            r"[\u0000-\u00ff]",
+            r"\cA",
             "[",
             "a++",
             "a**",

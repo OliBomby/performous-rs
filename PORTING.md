@@ -6710,3 +6710,13 @@ A Linux release comparison ran 680 song changes with pending replacements,
 center suppression, guitar gain and bend, drum triggers and fades. All
 2,560,000 output bytes matched. Across five paired runs the median
 command update took 50 ns versus 70 ns. This measures the update alone.
+
+### Joystick and MIDI device filters
+
+Rust now handles escaped separators, NUL and four-digit escapes in the
+single-byte range for raw device names, including bracket expressions.
+A high byte used as a range endpoint still follows the linked standard
+library. Control-letter escapes also stay native because libstdc++ and
+libc++ give different results. All three filter tests passed against
+both libraries, including comparisons over all 256 byte values. Three
+profile integration tests passed for shipped devices and overrides.
