@@ -42,12 +42,6 @@ FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(filename) {
 		throw std::invalid_argument("Expected a terminated media path");
 }
 
-void FFmpeg::check(int code, char const* function) const {
-	if (code >= 0) return;
-	auto bytes = error_bytes(code, function);
-	throw std::runtime_error(std::string(bytes.begin(), bytes.end()));
-}
-
 rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operation) const {
 	char message[AV_ERROR_MAX_STRING_SIZE]{};
 	av_strerror(code, message, sizeof(message));
@@ -57,39 +51,43 @@ rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operati
 
 playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
 	if (m_formatContext) throw std::logic_error("Decoder already open");
-	m_openFunction = __PRETTY_FUNCTION__;
+	constexpr auto operation = __PRETTY_FUNCTION__;
+	auto failed = [](int code, char const* name) -> playback::StreamInfo {
+		return {"", false, {code, 0, 0, 0}, name};
+	};
 
 	av_log_set_level(AV_LOG_ERROR);
 	{
 		AVFormatContext *avfctx = nullptr;
-		check(avformat_open_input(&avfctx, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr), __PRETTY_FUNCTION__);
+		auto code = avformat_open_input(&avfctx, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr);
+		if (code < 0) return failed(code, operation);
 		m_formatContext.reset(avfctx);
 	}
-	check(avformat_find_stream_info(m_formatContext.get(), nullptr), __PRETTY_FUNCTION__);
+	if (auto code = avformat_find_stream_info(m_formatContext.get(), nullptr); code < 0)
+		return failed(code, operation);
 	// Find a track and open the codec
 #if (LIBAVFORMAT_VERSION_INT) >= (AV_VERSION_INT(59, 0, 100))
 	const
 #endif
 	AVCodec* codec = nullptr;
 	auto const index = av_find_best_stream(m_formatContext.get(), mediaType, -1, -1, &codec, 0);
-	check(index, __PRETTY_FUNCTION__);
+	if (index < 0) return failed(index, operation);
 	m_stream = m_formatContext->streams[index];
 
 	m_codecContext.reset(avcodec_alloc_context3(codec));
 	if (!m_codecContext) throw std::bad_alloc();
-	check(avcodec_parameters_to_context(m_codecContext.get(), m_stream->codecpar),
-		"avcodec_parameters_to_context");
+	if (auto code = avcodec_parameters_to_context(m_codecContext.get(), m_stream->codecpar); code < 0)
+		return failed(code, "avcodec_parameters_to_context");
 	return {m_formatContext->iformat->name, codec->id == AV_CODEC_ID_H264,
-	        {index, AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED}};
+	        {index, AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED}, operation};
 }
 
-void FFmpeg::activate(bool generate_pts) {
+std::int32_t FFmpeg::activate(bool generate_pts) {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
 	if (generate_pts) m_formatContext->flags |= AVFMT_FLAG_GENPTS;
-	// Use the codec selected by avcodec_alloc_context3. Preserve the
-	// original open() diagnostic if the codec rejects this stream.
-	check(avcodec_open2(m_codecContext.get(), nullptr, nullptr), m_openFunction);
-	m_codecContext->workaround_bugs = FF_BUG_AUTODETECT;
+	auto code = avcodec_open2(m_codecContext.get(), nullptr, nullptr);
+	if (code >= 0) m_codecContext->workaround_bugs = FF_BUG_AUTODETECT;
+	return code;
 }
 
 playback::GainTags FFmpeg::gain_tags() const {

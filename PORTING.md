@@ -6046,3 +6046,13 @@ reader. Failures at either step drop the converter before the codec
 on the worker, with no packets submitted. All 13 selected audio
 decoder tests passed. The changing channel fixture again matched all
 600,000 PCM bytes at 32, 44.1 and 48 kHz.
+
+Stream opening errors
+---------------------
+
+Probe results carry either a stream index or the FFmpeg failure code.
+Rust handles failures before reading gain tags and releases the shared
+codec lock before formatting activation errors. The operation name is
+borrowed from a static compiler string. The ten selected reader tests
+passed, including a real missing track, rejected probe and activation,
+preview playback, channel changes and reordered AVI rewind.

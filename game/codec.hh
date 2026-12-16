@@ -41,7 +41,7 @@ namespace playback {
 		virtual ~Codec() = default;
 		virtual StreamInfo probe(bool video) = 0;
 		virtual GainTags gain_tags() const = 0;
-		virtual void activate(bool generate_pts) = 0;
+		virtual std::int32_t activate(bool generate_pts) = 0;
 		virtual std::int64_t duration_micros() const noexcept = 0;
 		virtual std::unique_ptr<Resampler> resampler(int rate) = 0;
 		virtual std::int32_t set_audio_options(Resampler&) = 0;

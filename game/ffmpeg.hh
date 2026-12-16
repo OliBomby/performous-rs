@@ -29,13 +29,12 @@ class FFmpeg final: public playback::Codec {
 	explicit FFmpeg(rust::Slice<std::uint8_t const> filename);
 
   private:
-	void check(int code, char const* function) const;
 	playback::StreamInfo probe(bool video) override {
 		return open(video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO);
 	}
 	playback::StreamInfo open(AVMediaType mediaType);
 	playback::GainTags gain_tags() const override;
-	void activate(bool generate_pts) override;
+	std::int32_t activate(bool generate_pts) override;
 	std::int32_t set_audio_options(playback::Resampler&) override;
 	std::unique_ptr<playback::Resampler> resampler(int rate) override;
 	std::int64_t duration_micros() const noexcept override;
@@ -59,7 +58,6 @@ class FFmpeg final: public playback::Codec {
 	static void avcodec_free_context(AVCodecContext *avctx);
 
 	rust::Slice<std::uint8_t const> m_filename;
-	char const* m_openFunction = nullptr;
 	// libav-specific variables
 	AVStream const* m_stream = nullptr; // owned by m_formatContext
 	std::unique_ptr<AVFormatContext, decltype(&avformat_close_input)> m_formatContext{nullptr, avformat_close_input};

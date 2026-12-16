@@ -50,11 +50,13 @@ impl Track {
             return Err(read.stream);
         }
         // A keyframe on another stream cannot resume a transport seek.
-        Ok(if read.stream == self.index && time.accept_packet(read.keyframe) {
-            Packet::Send(read.dts)
-        } else {
-            Packet::Skip
-        })
+        Ok(
+            if read.stream == self.index && time.accept_packet(read.keyframe) {
+                Packet::Send(read.dts)
+            } else {
+                Packet::Skip
+            },
+        )
     }
 
     // The first EAGAIN asks us to drain the codec. A retry must succeed,
@@ -151,10 +153,7 @@ struct AudioFrame {
 trait Sink: Send + Sync + 'static {
     // Owned by the decoder thread. Only the queue crosses threads.
     type Buffer;
-    fn start(
-        codec: Pin<&mut Codec>,
-        buffer: &Self::Buffer,
-    ) -> Result<(Track, TimestampMode), cxx::Exception>;
+    fn start(codec: Pin<&mut Codec>, buffer: &Self::Buffer) -> io::Result<(Track, TimestampMode)>;
     fn receive(
         codec: Pin<&mut Codec>,
         buffer: &mut Self::Buffer,
@@ -215,10 +214,7 @@ struct AudioConversion {
 
 impl Sink for Stream {
     type Buffer = AudioConversion;
-    fn start(
-        _: Pin<&mut Codec>,
-        buffer: &Self::Buffer,
-    ) -> Result<(Track, TimestampMode), cxx::Exception> {
+    fn start(_: Pin<&mut Codec>, buffer: &Self::Buffer) -> io::Result<(Track, TimestampMode)> {
         // Audio has to be ready before publishing its length and gain.
         Ok((buffer.track, TimestampMode::Normal))
     }
@@ -317,10 +313,7 @@ struct VideoConversion {
 
 impl Sink for Video {
     type Buffer = Option<VideoConversion>;
-    fn start(
-        codec: Pin<&mut Codec>,
-        _: &Self::Buffer,
-    ) -> Result<(Track, TimestampMode), cxx::Exception> {
+    fn start(codec: Pin<&mut Codec>, _: &Self::Buffer) -> io::Result<(Track, TimestampMode)> {
         // Publish the picture queue before opening a potentially slow file.
         codec.open_video()
     }
@@ -445,7 +438,7 @@ impl Chart {
         duration_with(self, opened, |filename| {
             let filename = media_path(filename)?;
             let mut codec = make_codec(&filename)?;
-            codec.pin_mut().probe_duration().map_err(io::Error::other)
+            codec.pin_mut().probe_duration()
         })
     }
 }
@@ -626,7 +619,7 @@ fn run<Q: Sink>(
     let (track, mode) = match Q::start(codec.as_mut(), &buffer) {
         Ok(info) => info,
         Err(error) => {
-            report(&codec, error.what());
+            report(&codec, &error.to_string());
             return;
         }
     };

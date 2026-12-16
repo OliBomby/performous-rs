@@ -10,6 +10,7 @@ use crate::logging::{
     record,
 };
 use std::fmt::Write;
+use std::io::{self, Error};
 use std::pin::Pin;
 use std::sync::{Mutex, Once};
 
@@ -31,15 +32,27 @@ pub(super) struct AudioInfo {
 }
 
 impl Codec<'_> {
+    #[cold]
+    fn open_error(&self, code: i32, operation: &str) -> Error {
+        match self.error_bytes(code, operation) {
+            Ok(bytes) => Error::other(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(error) => Error::other(error),
+        }
+    }
+
     fn start_decoder(
         mut self: Pin<&mut Self>,
         video: bool,
-    ) -> Result<(Track, TimestampMode, f32), cxx::Exception> {
-        let stream = self.as_mut().probe(video)?;
+    ) -> io::Result<(Track, TimestampMode, f32)> {
+        let stream = self.as_mut().probe(video).map_err(Error::other)?;
+        let operation = stream.operation;
         let track = stream.track;
+        if track.index < 0 {
+            return Err(self.open_error(track.index, operation));
+        }
         let mode = timestamp_mode(stream.format, video, stream.h264);
         let gain = if crate::settings::normalize_songs() {
-            let tags = self.gain_tags()?;
+            let tags = self.gain_tags().map_err(Error::other)?;
             track_gain(super::gain_tag::r128(tags.r128), tags.replay)
         } else {
             1.0
@@ -48,15 +61,19 @@ impl Codec<'_> {
         // Older FFmpeg requires serialization of avcodec_open2 alone. Keep
         // file I/O, stream discovery and resampler setup outside this lock.
         static OPEN: Mutex<()> = Mutex::new(());
-        let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-        // Generated timestamps would put reordered AVI pictures in decode order.
-        self.activate(mode != TimestampMode::AviH264)?;
+        let result = {
+            let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+            // Generated timestamps would put reordered AVI pictures in decode order.
+            self.as_mut().activate(mode != TimestampMode::AviH264)
+        }
+        .map_err(Error::other)?;
+        if result < 0 {
+            return Err(self.open_error(result, operation));
+        }
         Ok((track, mode, gain))
     }
 
-    pub(super) fn open_video(
-        self: Pin<&mut Self>,
-    ) -> Result<(Track, TimestampMode), cxx::Exception> {
+    pub(super) fn open_video(self: Pin<&mut Self>) -> io::Result<(Track, TimestampMode)> {
         self.start_decoder(true)
             .map(|(track, mode, _)| (track, mode))
     }
@@ -65,14 +82,13 @@ impl Codec<'_> {
         self.duration_micros() as f64 / super::decoder::MICROS_PER_SECOND
     }
 
-    pub(super) fn probe_duration(mut self: Pin<&mut Self>) -> Result<f64, cxx::Exception> {
+    pub(super) fn probe_duration(mut self: Pin<&mut Self>) -> io::Result<f64> {
         self.as_mut().start_decoder(false)?;
         Ok(self.duration())
     }
 
-    pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> std::io::Result<AudioInfo> {
-        use std::io::Error;
-        let (track, _, gain) = self.as_mut().start_decoder(false).map_err(Error::other)?;
+    pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> io::Result<AudioInfo> {
+        let (track, _, gain) = self.as_mut().start_decoder(false)?;
         let mut resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
         if resampler.is_null() {
             return Err(Error::other("Cannot create resampling context"));
@@ -95,8 +111,7 @@ impl Codec<'_> {
             } else {
                 "void FFmpeg::openAudio(int)"
             };
-            let bytes = self.error_bytes(result, operation).map_err(Error::other)?;
-            return Err(Error::other(String::from_utf8_lossy(&bytes).into_owned()));
+            return Err(self.open_error(result, operation));
         }
         Ok(AudioInfo {
             track,

@@ -40,7 +40,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, OpenError, OptionsError, InitialError, NoResampler };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, ProbeError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -64,12 +64,16 @@ namespace {
 			m_trace->opened = std::this_thread::get_id();
 			if (m_scenario == Scenario::OpenError) throw std::runtime_error("audio open failed");
 			playback::Track track{3, end, again, -8};
-			if (!video) return {"mpegts", false, track};
+			if (m_scenario == Scenario::ProbeError) track.index = -17;
+			if (!video) return {"mpegts", false, track, "test open"};
 			m_trace->calls += 'o';
-			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track};
+			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track, "test open"};
 		}
 		playback::GainTags gain_tags() const override { return {}; }
-		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
+		std::int32_t activate(bool generatePts) override {
+			m_trace->generatePts = generatePts;
+			return m_scenario == Scenario::ActivationError ? -18 : 0;
+		}
 		std::unique_ptr<playback::Resampler> resampler(int rate) override {
 			struct Monitor final: playback::Resampler {
 				explicit Monitor(std::shared_ptr<Trace> trace): events(std::move(trace)) {}
@@ -108,6 +112,8 @@ namespace {
 				case Scenario::Reject:
 					if (m_packets > 2) return {0, end, false};
 					return {m_packets == 1 ? 0 : 50, 3, true};
+				case Scenario::ProbeError:
+				case Scenario::ActivationError:
 				case Scenario::OptionsError:
 				case Scenario::InitialError:
 				case Scenario::OpenError: throw std::logic_error("Read after failed open");
@@ -302,6 +308,22 @@ TEST(DecoderReader, startupFailureJoinsWorkerAndPreservesOpenError) {
 	EXPECT_EQ(trace->created, trace->opened);
 	EXPECT_EQ(trace->created, trace->destroyed);
 	EXPECT_TRUE(trace->calls.empty());
+}
+
+TEST(DecoderReader, rejectedStreamCannotReachResamplerOrPackets) {
+	for (auto scenario: {Scenario::ProbeError, Scenario::ActivationError}) {
+		auto trace = prepare(scenario);
+		try {
+			auto reader = playback::audio_reader({}, 256, 48000);
+			FAIL() << "Audio started without a usable codec";
+		} catch (rust::Error const& error) {
+			EXPECT_STREQ(error.what(), "test open");
+		}
+		EXPECT_EQ(trace->generatePts, scenario == Scenario::ActivationError);
+		EXPECT_EQ(trace->rate, 0);
+		EXPECT_EQ(trace->created, trace->destroyed);
+		EXPECT_TRUE(trace->calls.empty());
+	}
 }
 
 TEST(DecoderReader, durationProbeSkipsTheResamplerAndWorker) {

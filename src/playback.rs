@@ -52,7 +52,9 @@ mod native {
     struct StreamInfo<'a> {
         format: &'a str,
         h264: bool,
+        // A negative track index carries an FFmpeg probe failure.
         track: Track,
+        operation: &'static str,
     }
     struct EncodedPacket {
         dts: i64,
@@ -110,7 +112,8 @@ mod native {
     // adapter checks the terminator before passing it to FFmpeg. Native
     // conversion writes only to the supplied output slice and drops its
     // pointer before returning. Format names and gain metadata are borrowed
-    // until the next mutation. The scaler owns its context, checks frame
+    // until the next mutation. Opening operation names are static literals.
+    // The scaler owns its context, checks frame
     // geometry and format on use, and never holds a borrowed frame.
     unsafe extern "C++" {
         include!("codec.hh");
@@ -122,7 +125,7 @@ mod native {
         fn library_versions(versions: &mut LibraryVersions);
         fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;
         fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;
-        fn activate(self: Pin<&mut Codec>, generate_pts: bool) -> Result<()>;
+        fn activate(self: Pin<&mut Codec>, generate_pts: bool) -> Result<i32>;
         fn duration_micros(self: &Codec) -> i64;
         type Resampler;
         fn resampler(self: Pin<&mut Codec>, rate: i32) -> Result<UniquePtr<Resampler>>;
