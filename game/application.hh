@@ -23,6 +23,8 @@ namespace cli {
 	rust::String preferred_language() noexcept;
 	void apply_bundle(platform::Bundle&) noexcept;
 #endif
+	struct NativeException;
+	NativeException active_exception() noexcept;
 	struct Build;
 	struct Application;
 	std::unique_ptr<Application> start_desktop(Build&) noexcept;

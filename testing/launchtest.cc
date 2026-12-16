@@ -440,3 +440,29 @@ TEST(Launch, LocaleCatalogFallsBackWithoutReplacingTheSelectedCollation) {
 	    "catalog en_US.UTF-8", "sort en_US.UTF-8"));
 	EXPECT_EQ(std::string(settings::current_language()), "English");
 }
+
+TEST(Launch, NativeExceptionTextPreservesDiagnosticsAndTheActiveException) {
+	auto message = [] {
+		auto bytes = cli::exception_message();
+		return std::string(bytes.begin(), bytes.end());
+	};
+	EXPECT_EQ(message(), "std::terminate() was called without an active exception.");
+	try {
+		throw std::runtime_error("decoder \xff");
+	} catch (...) {
+		auto original = std::current_exception();
+		EXPECT_EQ(message(), "decoder \xff");
+		EXPECT_EQ(std::current_exception(), original);
+		try {
+			throw 1;
+		} catch (...) {
+			EXPECT_EQ(message(), "Unknown exception (not derived from std::exception).");
+		}
+		EXPECT_EQ(message(), "decoder \xff");
+	}
+	try {
+		throw std::runtime_error("");
+	} catch (...) {
+		EXPECT_TRUE(message().empty());
+	}
+}

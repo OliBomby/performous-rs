@@ -17,10 +17,33 @@ mod ffi {
         locale: String,
     }
 
+    enum ExceptionKind {
+        Missing,
+        Standard,
+        Foreign,
+    }
+
+    struct NativeException {
+        kind: ExceptionKind,
+        message: Vec<u8>,
+    }
+
+    extern "Rust" {
+        fn terminate_native();
+        #[cfg(feature = "native-tests")]
+        fn exception_message() -> Vec<u8>;
+    }
+
+    // SAFETY: Returns a copy of the exception being handled on the
+    // calling thread. No pointers to the exception cross the bridge.
+    unsafe extern "C++" {
+        include!("application.hh");
+        fn active_exception() -> NativeException;
+    }
+
     // SAFETY: constructed once on the SDL main thread. The application
     // outlives all startup resources and every callback from launch.
     unsafe extern "C++" {
-        include!("application.hh");
         type Application = crate::cli::ffi::Application;
         fn start_desktop(build: &mut Build) -> UniquePtr<Application>;
         #[cfg(windows)]
@@ -48,6 +71,39 @@ pub(super) fn configure_bundle() -> Result<(), &'static str> {
     Ok(())
 }
 
+fn exception_message() -> Vec<u8> {
+    let exception = ffi::active_exception();
+    match exception.kind {
+        ffi::ExceptionKind::Missing => {
+            b"std::terminate() was called without an active exception.".to_vec()
+        }
+        ffi::ExceptionKind::Standard => exception.message,
+        _ => b"Unknown exception (not derived from std::exception).".to_vec(),
+    }
+}
+
+fn terminate_native() {
+    abort_with(exception_message);
+}
+
+fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
+    use std::{cell::Cell, sync::Mutex};
+
+    // Never wait on our own dialog if describing the exception fails.
+    // Other failing threads wait here until the first aborts the process.
+    thread_local! { static REPORTING: Cell<bool> = const { Cell::new(false) }; }
+    static DIALOG: Mutex<()> = Mutex::new(());
+    if REPORTING.replace(true) {
+        std::process::abort();
+    }
+    let _guard = DIALOG.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(feature = "desktop-sdl")]
+    crate::sdl::report_fatal(&message());
+    #[cfg(not(feature = "desktop-sdl"))]
+    eprintln!("FATAL ERROR: {}", String::from_utf8_lossy(&message()));
+    std::process::abort()
+}
+
 pub fn desktop() -> ExitCode {
     let mut build = ffi::Build::default();
     let mut app = ffi::start_desktop(&mut build);
@@ -62,13 +118,7 @@ pub fn desktop() -> ExitCode {
     ) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
-        Err(error) => {
-            // Keep the logger and console alive for the startup diagnostic.
-            #[cfg(feature = "desktop-sdl")]
-            crate::sdl::report_fatal(error.to_string().as_bytes());
-            #[cfg(not(feature = "desktop-sdl"))]
-            eprintln!("FATAL ERROR: {error}");
-            std::process::abort()
-        }
+        // Keep the logger and console alive for the startup diagnostic.
+        Err(error) => abort_with(|| error.to_string().into_bytes()),
     }
 }

@@ -33,9 +33,6 @@ mod ffi {
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
     }
-    extern "Rust" {
-        fn report_fatal(exception: &[u8]);
-    }
 }
 
 pub struct System {

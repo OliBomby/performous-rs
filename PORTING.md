@@ -5733,3 +5733,9 @@ Five launch checks, four pipe tests and the binary log shutdown test
 passed. A Linux probe matched the previous log and console output on
 ordinary return and on std::exit from a library, including the latter's
 failure status. The production version and audio help paths also passed.
+
+Rust serializes fatal startup and native diagnostics, guards against a
+recursive report and aborts with the original frames intact. The C++
+adapter only inspects the active exception. Three Linux launch tests
+passed, including a round trip through nested C++ handlers, a missing
+exception, non-UTF-8 bytes and an empty standard exception.

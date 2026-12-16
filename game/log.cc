@@ -3,6 +3,9 @@
 #include "assets.hh"
 #include "platform.hh"
 #include "performous-core/src/logging.rs.h"
+#include "performous-core/src/cli/desktop.rs.h"
+#include "performous-core/src/encoding.rs.h"
+#include <exception>
 
 #include <cerrno>
 #include <cstdint>
@@ -105,6 +108,20 @@ bool logging::install_stderr(StderrPipe const& pipe) noexcept {
 }
 
 void logging::restore_stderr() noexcept { console.reset(); }
+
+// Rethrow only the local copy. The original throw site and its frames
+// stay intact while Rust reports the failure on this thread.
+cli::NativeException cli::active_exception() noexcept {
+	auto current = std::current_exception();
+	if (!current) return {ExceptionKind::Missing, {}};
+	try {
+		std::rethrow_exception(current);
+	} catch (std::exception const& error) {
+		return {ExceptionKind::Standard, encoding::owned_bytes(error.what())};
+	} catch (...) {
+		return {ExceptionKind::Foreign, {}};
+	}
+}
 
 void logging::observe_exit() noexcept {
 	std::atexit([] {

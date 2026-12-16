@@ -1,5 +1,4 @@
 #define SDL_MAIN_HANDLED
-#include "assets.hh"
 #include "unicode.hh"
 #include "game.hh"
 #include "config.hh"
@@ -23,13 +22,10 @@
 
 #include <cstdlib>
 #include <cstdint>
-#include <csignal>
+#include <ctime>
 #include <exception>
 #include <iostream>
-#include <mutex>
 #include <optional>
-#include <string>
-#include <vector>
 
 #if 0 // Translation keys for the Rust startup sequence
 _("Loading audio samples...") _("Creating screens...")
@@ -57,35 +53,6 @@ public:
 	void ready() noexcept override { server.emplace(gm, songs); }
 	void stop() noexcept override { server.reset(); }
 };
-
-// Keep std::terminate at the original throw site. A catch in main would
-// unwind the frames needed by a debugger and miss other threads entirely.
-[[noreturn]] static void fatalErrorHandler() {
-	// Guard against recursion (if anything below throws, std::terminate() is called again on
-	// this thread) and against several threads failing at once (the others wait here until
-	// the first one aborts the process, so only one popup is shown).
-	static std::mutex fatalErrorMutex;
-	thread_local bool insideHandler = false;
-	if (insideHandler) std::abort();
-	insideHandler = true;
-	std::lock_guard<std::mutex> lock(fatalErrorMutex);
-
-	// Rethrowing and catching here only handles a copy of the exception inside this handler.
-	// The stack frames of the original throw are left as they are.
-	std::string msg = "std::terminate() was called without an active exception.";
-	if (std::exception_ptr eptr = std::current_exception()) {
-		try {
-			std::rethrow_exception(eptr);
-		} catch (std::exception const& e) {
-			msg = e.what();
-		} catch (...) {
-			msg = "Unknown exception (not derived from std::exception).";
-		}
-	}
-
-	desktop_sdl::report_fatal(assets::bytes(msg));
-	std::abort(); // Not exit(): abort keeps the stack intact for the debugger / core dump.
-}
 
 // The console is available before parsing arguments. The Rust launcher
 // acquires the remaining resources only after handling early exits.
@@ -137,7 +104,8 @@ public:
 };
 
 std::unique_ptr<cli::Application> cli::start_desktop(cli::Build& build) noexcept {
-	std::set_terminate(fatalErrorHandler);
+	// Catch native failures on the throwing thread without unwinding main.
+	std::set_terminate(terminate_native);
 	SDL_SetMainReady();
 	auto app = std::make_unique<NativeApplication>();
 	std::srand(static_cast<unsigned>(std::time(nullptr)));
