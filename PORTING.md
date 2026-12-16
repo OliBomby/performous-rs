@@ -4603,3 +4603,15 @@ matched staging. Under Wine in Windows 11 mode the build entered the
 browser, started a generated H.264 AVI, displayed its color bars with
 the vocal layout active and exited normally. This check covers the
 portable build under Wine. Native hardware checks remain open.
+
+### Video buffers across resolution changes
+
+The Rust video queue takes the newest correctly sized RGB allocation
+from the pool. A different stride can stay available for the next frame
+when space permits. A full pool makes room for a new frame size. Old
+buffers evicted by the decoder and uploads rejected by the renderer are
+released outside the queue lock. The 20-frame and 512 MiB limits remain.
+
+Seven queue checks and four reader checks passed. These cover mixed
+strides, a full pool, pixel padding, cancellation, AVI rewind, delayed
+pictures and failed conversions.

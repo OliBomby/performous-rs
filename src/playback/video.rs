@@ -13,14 +13,14 @@ const MAX_BYTES: usize = 512 * 1024 * 1024;
 const MAX_DIMENSION: i32 = crate::image::MAX_DIMENSION as i32;
 
 pub fn rgb_frame(width: i32, height: i32, timestamp: f64) -> Result<Raster, &'static str> {
-    rgb_buffer(width, height, timestamp, Vec::new())
+    rgb_buffer(width, height, timestamp, |_| Vec::new())
 }
 
 fn rgb_buffer(
     width: i32,
     height: i32,
     timestamp: f64,
-    mut pixels: Vec<u8>,
+    spare: impl FnOnce(usize) -> Vec<u8>,
 ) -> Result<Raster, &'static str> {
     if !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
         return Err("Invalid video dimensions");
@@ -37,6 +37,7 @@ fn rgb_buffer(
         return Err("Video frame too large");
     }
     // Allow room for the converter's last SIMD store past the last pixel.
+    let mut pixels = spare(size + 64);
     if pixels.len() != size + 64 {
         pixels = Vec::new();
         pixels
@@ -84,40 +85,57 @@ impl State {
         Some(frame)
     }
 
-    fn spare(&mut self) -> Option<Vec<u8>> {
-        let pixels = self.spares.pop()?;
+    fn spare(&mut self, size: Option<usize>) -> Option<Vec<u8>> {
+        // Resolution changes can leave several strides in the pool.
+        // Search newest first so steady playback checks just one buffer.
+        let last = self.spares.len().checked_sub(1)?;
+        let index = match size {
+            Some(size) => match self.spares.iter().rposition(|p| p.len() == size) {
+                Some(index) => index,
+                // On a miss, retire an old buffer if keeping it would
+                // prevent the new upload from ever entering the pool.
+                None if self.can_keep(size) => return None,
+                None => last,
+            },
+            None => last,
+        };
+        let pixels = self.spares.swap_remove(index);
         self.spare_bytes -= pixels.len();
         Some(pixels)
     }
 
-    fn keep(&mut self, pixels: Vec<u8>) {
-        // Keep at most a queue and one in-flight upload. Reuse must never
-        // reduce the space available for frames waiting to be presented.
-        if !pixels.is_empty()
-            && self.frames.len() + self.spares.len() <= MAX_FRAMES
-            && self.bytes + self.spare_bytes + pixels.len() <= MAX_BYTES
-        {
+    fn can_keep(&self, size: usize) -> bool {
+        // Keep at most a queue and one in-flight upload.
+        self.frames.len() + self.spares.len() <= MAX_FRAMES
+            && self.bytes + self.spare_bytes + size <= MAX_BYTES
+    }
+
+    fn keep(&mut self, pixels: &mut Vec<u8>) {
+        if !pixels.is_empty() && self.can_keep(pixels.len()) {
             self.spare_bytes += pixels.len();
-            self.spares.push(pixels);
+            self.spares.push(std::mem::take(pixels));
         }
     }
 
     fn discard(&mut self) {
-        if let Some(frame) = self.pop() {
-            self.keep(frame.pixels);
+        if let Some(mut frame) = self.pop() {
+            self.keep(&mut frame.pixels);
         }
     }
 
-    fn enqueue(&mut self, frame: Raster) {
+    fn enqueue(&mut self, frame: Raster) -> Vec<Vec<u8>> {
+        let mut retired = Vec::new();
         self.bytes += frame.pixels.len();
         self.frames.push_back(frame);
         while self.bytes + self.spare_bytes > MAX_BYTES
             || self.frames.len() + self.spares.len() > MAX_FRAMES + 1
         {
-            if self.spare().is_none() {
+            let Some(pixels) = self.spare(None) else {
                 break;
-            }
+            };
+            retired.push(pixels);
         }
+        retired
     }
 }
 
@@ -152,7 +170,7 @@ impl Video {
             // decoding ends. Release them here, outside the queue lock, and
             // keep sleeping until a seek, shutdown or another upload.
             state.eof = true;
-            if let Some(pixels) = state.spare() {
+            if let Some(pixels) = state.spare(None) {
                 drop(state);
                 drop(pixels);
                 state = self.lock();
@@ -190,7 +208,11 @@ impl Video {
             })
             .unwrap_or_else(|e| e.into_inner());
         if !state.quit && !state.seek {
-            state.enqueue(frame);
+            // Deallocating old resolution buffers can take longer than a
+            // render tick. Let the display take the frame immediately.
+            let retired = state.enqueue(frame);
+            drop(state);
+            drop(retired);
         }
     }
 
@@ -237,19 +259,22 @@ impl Video {
         height: i32,
         timestamp: f64,
     ) -> Result<Option<Raster>, &'static str> {
-        let spare = {
-            let mut state = self.lock();
-            if state.quit || state.seek || timestamp < state.position - 0.4 {
-                return Ok(None);
-            }
-            state.spare().unwrap_or_default()
-        };
-        rgb_buffer(width, height, timestamp, spare).map(Some)
+        let mut state = self.lock();
+        if state.quit || state.seek || timestamp < state.position - 0.4 {
+            return Ok(None);
+        }
+        rgb_buffer(width, height, timestamp, move |size| {
+            let pixels = state.spare(Some(size)).unwrap_or_default();
+            drop(state);
+            pixels
+        })
+        .map(Some)
     }
 
-    pub(super) fn recycle(&self, pixels: Vec<u8>) {
+    pub(super) fn recycle(&self, mut pixels: Vec<u8>) {
         let mut state = self.lock();
-        state.keep(pixels);
+        // A rejected upload stays in the caller's vector until unlock.
+        state.keep(&mut pixels);
         if state.eof && !state.spares.is_empty() {
             self.changed.notify_one();
         }
@@ -321,13 +346,15 @@ mod tests {
     fn presentation_takes_precedence_over_recycled_memory() {
         let mut state = State::default();
         for _ in 0..MAX_FRAMES + 2 {
-            state.keep(vec![0; 8]);
+            state.keep(&mut vec![0; 8]);
         }
         assert_eq!(state.spares.len(), MAX_FRAMES + 1);
-        state.enqueue(rgb_frame(1, 1, 0.).unwrap());
+        let retired = state.enqueue(rgb_frame(1, 1, 0.).unwrap());
+        assert_eq!(retired.len(), 1);
         assert_eq!(state.spare_bytes, MAX_FRAMES * 8);
         state.bytes = MAX_BYTES - 120;
-        state.enqueue(rgb_frame(1, 1, 0.).unwrap());
+        let retired = state.enqueue(rgb_frame(1, 1, 0.).unwrap());
+        assert_eq!(retired.len(), MAX_FRAMES - 1);
         assert_eq!(state.spare_bytes, 8);
         state.eof = true;
         state.discard();
@@ -360,6 +387,42 @@ mod tests {
             assert_eq!(worker.join().unwrap().action, Action::Seek);
             assert!(first && last);
         });
+    }
+
+    #[test]
+    fn resolution_changes_keep_matching_spares_for_both_sizes() {
+        let queue = video_queue(0.);
+        let small = rgb_frame(16, 2, 0.).unwrap().pixels;
+        let large = rgb_frame(32, 2, 0.).unwrap().pixels;
+        let bytes = small.len() + large.len();
+        let pointers = [small.as_ptr(), large.as_ptr()];
+        queue.recycle(small);
+        queue.recycle(large);
+        let other = queue.acquire(48, 2, 0.).unwrap().unwrap();
+        assert_eq!(queue.lock().spare_bytes, bytes);
+        let first = queue.acquire(16, 2, 0.).unwrap().unwrap();
+        let second = queue.acquire(32, 2, 0.).unwrap().unwrap();
+        assert_eq!([first.pixels.as_ptr(), second.pixels.as_ptr()], pointers);
+        assert_eq!(queue.lock().spare_bytes, 0);
+        assert_eq!(other.pixels.len(), 48 * 2 * 3 + 64);
+    }
+
+    #[test]
+    fn a_full_pool_of_old_strides_makes_room_for_new_uploads() {
+        let queue = video_queue(0.);
+        for _ in 0..=MAX_FRAMES {
+            queue.recycle(rgb_frame(16, 2, 0.).unwrap().pixels);
+        }
+        let frame = queue.acquire(32, 2, 0.).unwrap().unwrap();
+        let pointer = frame.pixels.as_ptr();
+        queue.recycle(frame.pixels);
+        assert!(
+            queue
+                .lock()
+                .spares
+                .iter()
+                .any(|buffer| buffer.as_ptr() == pointer)
+        );
     }
 
     #[test]
