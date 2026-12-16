@@ -179,6 +179,25 @@ pub fn diagnostic(program: &str, text: &[u8], indent: &str) -> String {
     message
 }
 
+#[derive(Copy, Clone)]
+pub(crate) enum Program {
+    Color,
+    Texture,
+    Object,
+    Dance,
+}
+
+impl Program {
+    pub(crate) fn id(self, handles: &ffi::Handles) -> u32 {
+        match self {
+            Self::Color => handles.color,
+            Self::Texture => handles.texture,
+            Self::Object => handles.object,
+            Self::Dance => handles.dance,
+        }
+    }
+}
+
 impl ffi::Binding {
     // Program IDs can be reused by GL on a shader rebuild. A guard for
     // an older build must never reactivate that build's deleted program.
@@ -187,7 +206,7 @@ impl ffi::Binding {
         self.active = program;
     }
 
-    fn select(&mut self, program: u32) -> ffi::Change {
+    pub(crate) fn select(&mut self, program: u32) -> ffi::Change {
         let previous = std::mem::replace(&mut self.active, program);
         ffi::Change {
             previous,
@@ -196,14 +215,44 @@ impl ffi::Binding {
         }
     }
 
-    fn restore(&mut self, saved: &ffi::Change) -> bool {
+    pub(crate) fn restore(&mut self, saved: &ffi::Change) -> bool {
         saved.generation == self.generation && self.select(saved.previous).changed
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ffi::Binding;
+    use super::{
+        Program,
+        ffi::{Binding, Handles},
+    };
+
+    #[test]
+    fn draw_programs_select_their_own_handles_and_restore_after_nested_draws() {
+        let handles = Handles {
+            color: 2,
+            texture: 3,
+            object: 5,
+            dance: 7,
+            ..Default::default()
+        };
+        let mut gl = Binding::default();
+        gl.initialized(3);
+        let texture = gl.select(Program::Texture.id(&handles));
+        assert!(!texture.changed);
+        let dance = gl.select(Program::Dance.id(&handles));
+        assert_eq!(gl.active, 7);
+        let object = gl.select(Program::Object.id(&handles));
+        assert_eq!(gl.active, 5);
+        let solid = gl.select(Program::Color.id(&handles));
+        assert_eq!(gl.active, 2);
+        assert!(gl.restore(&solid));
+        assert_eq!(gl.active, 5);
+        assert!(gl.restore(&object));
+        assert_eq!(gl.active, 7);
+        assert!(gl.restore(&dance));
+        assert_eq!(gl.active, 3);
+    }
 
     #[test]
     fn nested_programs_restore_the_background_without_rebinding_repeated_textures() {

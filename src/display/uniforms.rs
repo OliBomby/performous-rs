@@ -98,21 +98,33 @@ struct Trace {
 }
 
 impl Trace {
-    fn check(&mut self, action: Diagnostic, label: &'static str, error: u32) -> String {
-        if action == Diagnostic::Enter {
-            self.levels.push((label, ""));
-        }
-        let Some((current, parents)) = self.levels.split_last_mut() else {
-            return String::new();
-        };
-        let message = error_message(parents, current.0, action, label, error);
+    fn advance(&mut self, action: Diagnostic, label: &'static str) {
         match action {
+            Diagnostic::Enter => self.levels.push((label, "")),
             Diagnostic::Leave => {
                 self.levels.pop();
             }
-            Diagnostic::Checkpoint => current.1 = label,
+            Diagnostic::Checkpoint => {
+                if let Some(current) = self.levels.last_mut() {
+                    current.1 = label;
+                }
+            }
             _ => {}
         }
+    }
+
+    fn check(&mut self, action: Diagnostic, label: &'static str, error: u32) -> String {
+        // Report against the stack as it was before the operation.
+        let message = if error == 0 {
+            String::new()
+        } else if action == Diagnostic::Enter {
+            self.step(label, action, label, error)
+        } else if let Some((current, parents)) = self.levels.split_last() {
+            error_message(parents, current.0, action, label, error)
+        } else {
+            String::new()
+        };
+        self.advance(action, label);
         message
     }
 
@@ -183,9 +195,14 @@ pub fn diagnostic(action: Diagnostic, label: &'static str, error: u32) -> String
     TRACE.with_borrow_mut(|trace| trace.check(action, label, error))
 }
 
+#[inline]
 pub(crate) fn report_marker(marker: Marker, error: u32) {
     let (action, label) = marker.label();
-    report_gl(action, label, error);
+    if error == 0 {
+        TRACE.with_borrow_mut(|trace| trace.advance(action, label));
+    } else {
+        report_gl(action, label, error);
+    }
 }
 
 pub fn report_gl(action: Diagnostic, label: &'static str, error: u32) {

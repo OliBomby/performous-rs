@@ -28,48 +28,26 @@ class OpenGLTexture {
 		bind();
 		return bindShader(window.binding(), program);
 	}
-	void drawQuad(Window& window, textures::Quad const& quad) const;
-	void setWrap(textures::Wrap mode, glutil::GLErrorChecker& glerror) const;
-	void drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const;
+	void setWrap(textures::Wrap mode) const;
+	void drawBoundQuad(textures::Quad const& quad) const;
   private:
 	GLuint m_id;
 	mutable GLint m_wrap = 0;
 };
 
-/** @short A RAII wrapper for binding to a texture (using it, modifying it) **/
-class UseTexture {
-  public:
-	UseTexture(const UseTexture&) = delete;
-	const UseTexture& operator=(const UseTexture&) = delete;
-	/// constructor
-	UseTexture(Window& window, OpenGLTexture const& tex):
-	  UseTexture(window, window.programs().texture, tex) {}
-	UseTexture(Window& window, GLuint program, OpenGLTexture const& tex):
-	  m_shader(window.binding(), tex.bindProgram(window, program)) {}
-
-  private:
-	UseShader m_shader;
-};
-
-inline void OpenGLTexture::drawQuad(Window& window, textures::Quad const& quad) const {
-	glutil::GLErrorChecker glerror(display::Marker::Quad);
-	UseTexture texture(window, *this);
-	drawBoundQuad(quad, glerror);
-}
-
-inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const {
-	setWrap(quad.wrap, glerror);
+inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad) const {
+	setWrap(quad.wrap);
 	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
 }
 
-inline void OpenGLTexture::setWrap(textures::Wrap mode, glutil::GLErrorChecker& glerror) const {
-	glerror.check(display::Marker::Bound);
+inline void OpenGLTexture::setWrap(textures::Wrap mode) const {
+	display::report_marker(display::Marker::Bound, glGetError());
 	// Wrapping belongs to this texture ID, independent of the bound unit.
 	auto const wrap = static_cast<GLint>(mode);
 	if (m_wrap != wrap) {
 		glTexParameteri(type(), GL_TEXTURE_WRAP_S, wrap);
 		glTexParameteri(type(), GL_TEXTURE_WRAP_T, wrap);
-		glerror.check(display::Marker::Wrap);
+		display::report_marker(display::Marker::Wrap, glGetError());
 		m_wrap = wrap;
 	}
 }

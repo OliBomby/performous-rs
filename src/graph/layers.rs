@@ -88,12 +88,15 @@ impl Painter {
 
     pub(crate) fn image_at(
         &self,
-        window: Pin<&mut Window>,
+        mut window: Pin<&mut Window>,
         image: &Texture,
         area: &Layout,
     ) -> Result<(), cxx::Exception> {
+        if !self.blend_image(window.as_mut(), image) {
+            return Ok(());
+        }
         let quad = area.quad(self.screen_height(), Uv::FULL, false, &[]);
-        self.blended_quad(window, image, &quad)
+        self.paint_quad(window, image, &quad)
     }
 
     pub(crate) fn transformed<R>(

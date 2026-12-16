@@ -7,13 +7,13 @@
 struct _FcConfig;
 class Window;
 class Texture;
-namespace shaders { struct Change; }
 namespace encoding { struct Codecs; }
 namespace settings { struct Registry; }
 namespace textures { struct ImageTarget; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
+	struct ShaderState;
 	struct GlyphImage;
 	struct SpriteDraw;
 	using FontConfig = _FcConfig;
@@ -48,21 +48,18 @@ namespace notegraph {
 		virtual void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const = 0;
-		virtual void fill_background(Window&, textures::Quad const&) const = 0;
 		virtual std::uint32_t draw_error() const noexcept = 0;
 		virtual void depth_test(bool, bool) const noexcept = 0;
-		virtual shaders::Change bind_image(Window&, Texture const&) const = 0;
-		virtual void restore_program(Window&, shaders::Change const&) const noexcept = 0;
+		virtual notegraph::ShaderState shader_state(Window&) const noexcept = 0;
+		virtual void use_program(std::uint32_t, bool) const noexcept = 0;
+		virtual void bind_texture(Texture const&) const noexcept = 0;
+		virtual bool blend_image(Window&, Texture const&) const noexcept = 0;
+		virtual void bound_quad(Texture const&, textures::Quad const&) const = 0;
 		virtual void bound_strip(rust::Slice<textures::Vertex const>) const = 0;
-		virtual void solid_strip(Window&, rust::Slice<textures::Vertex const>) const = 0;
-		virtual void object(Window&, rust::Slice<textures::Vertex const>) const = 0;
-		virtual void solid_triangles(Window&, rust::Slice<textures::Vertex const>) const = 0;
-		virtual void triangles(Window&, Texture const&, rust::Slice<textures::Vertex const>) const = 0;
-		virtual void glyph_quads(Window&, rust::Slice<GlyphImage const>, rust::Slice<textures::Vertex const>) const = 0;
-		virtual void blended_quad(Window&, Texture const&, textures::Quad const&) const = 0;
-		virtual void paint_quad(Window&, Texture const&, textures::Quad const&) const = 0;
-		virtual void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
-		virtual void sprites(Window&, Texture const&, rust::Slice<SpriteDraw const>, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void bound_triangles(rust::Slice<textures::Vertex const>) const = 0;
+		virtual void bound_glyphs(Window&, rust::Slice<notegraph::GlyphImage const>, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void bound_strips(rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
+		virtual void bound_sprites(Window&, rust::Slice<notegraph::SpriteDraw const>, rust::Slice<textures::Vertex const>) const = 0;
 		virtual display::Transforms& layers(Window&) const noexcept = 0;
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;
 		virtual rust::String translate(rust::Str) const = 0;

@@ -2,6 +2,7 @@
 //! while using double precision song time, just as in the original renderer.
 mod color;
 pub use color::{Color, color};
+mod draw;
 mod layers;
 mod media;
 pub use media::Media;
@@ -51,6 +52,11 @@ mod backend {
     struct TabStops {
         positions: [i32; 32],
         count: usize,
+    }
+
+    struct ShaderState<'a> {
+        handles: &'a Handles,
+        binding: &'a mut Binding,
     }
 
     struct SpriteDraw {
@@ -121,7 +127,9 @@ mod backend {
         include!("texthost.hh");
         include!("performous-core/src/shader.rs.h");
         #[namespace = "shaders"]
-        type Change = crate::shader::ffi::Change;
+        type Handles = crate::shader::ffi::Handles;
+        #[namespace = "shaders"]
+        type Binding = crate::shader::ffi::Binding;
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type LyricColors = crate::display::ffi::LyricColors;
@@ -158,55 +166,30 @@ mod backend {
         fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
         fn settings(self: &Painter) -> &Registry;
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;
-        fn fill_background(self: &Painter, window: Pin<&mut Window>, quad: &Quad) -> Result<()>;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);
-        fn bind_image(self: &Painter, window: Pin<&mut Window>, image: &Texture) -> Result<Change>;
-        fn restore_program(self: &Painter, window: Pin<&mut Window>, change: &Change);
+        // The program list and mutable binding are disjoint window fields.
+        fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> ShaderState<'w>;
+        fn use_program(self: &Painter, program: u32, restoring: bool);
+        fn bind_texture(self: &Painter, image: &Texture);
+        fn blend_image(self: &Painter, window: Pin<&mut Window>, image: &Texture) -> bool;
+        fn bound_quad(self: &Painter, image: &Texture, quad: &Quad) -> Result<()>;
         fn bound_strip(self: &Painter, vertices: &[Vertex]) -> Result<()>;
-        fn solid_strip(self: &Painter, window: Pin<&mut Window>, vertices: &[Vertex])
-        -> Result<()>;
-        fn object(self: &Painter, window: Pin<&mut Window>, vertices: &[Vertex]) -> Result<()>;
-        fn solid_triangles(
+        fn bound_triangles(self: &Painter, vertices: &[Vertex]) -> Result<()>;
+        fn bound_sprites(
             self: &Painter,
             window: Pin<&mut Window>,
-            vertices: &[Vertex],
-        ) -> Result<()>;
-        fn triangles(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            image: &Texture,
-            vertices: &[Vertex],
-        ) -> Result<()>;
-        fn sprites(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            texture: &Texture,
             draws: &[SpriteDraw],
             vertices: &[Vertex],
         ) -> Result<()>;
-        fn glyph_quads(
+        fn bound_glyphs(
             self: &Painter,
             window: Pin<&mut Window>,
             images: &[GlyphImage],
             vertices: &[Vertex],
         ) -> Result<()>;
-        fn blended_quad(
+        fn bound_strips(
             self: &Painter,
-            window: Pin<&mut Window>,
-            image: &Texture,
-            quad: &Quad,
-        ) -> Result<()>;
-        fn paint_quad(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            image: &Texture,
-            quad: &Quad,
-        ) -> Result<()>;
-        fn strips(
-            self: &Painter,
-            window: Pin<&mut Window>,
-            image: &Texture,
             vertices: &[Vertex],
             first: &[i32],
             counts: &[i32],

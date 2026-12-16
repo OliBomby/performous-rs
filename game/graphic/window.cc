@@ -170,7 +170,7 @@ struct Window::Painter final: display::RenderTarget {
 			window.blend(textures::Blend::Additive);
 		}
 		glutil::GLErrorChecker glerror(display::Marker::Quad);
-		color().drawBoundQuad(eye.quad, glerror);
+		color().drawBoundQuad(eye.quad);
 	}
 };
 

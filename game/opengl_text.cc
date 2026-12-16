@@ -31,15 +31,9 @@ void TextRenderer::set_area(std::shared_ptr<Texture> const& image, textures::Lay
 	if (!image) throw std::logic_error("Missing image");
 	image->storage.area = area;
 }
-namespace {
-	void drawTriangles(rust::Slice<textures::Vertex const> vertices) {
-		if (vertices.size() > std::numeric_limits<GLsizei>::max()) throw std::out_of_range("Triangle count outside vertex buffer");
-		glutil::drawVertices(GL_TRIANGLES, vertices.data(), static_cast<GLsizei>(vertices.size()));
-	}
-}
-void TextRenderer::fill_background(Window& window, textures::Quad const& quad) const {
-	bindShader(window.binding(), window.programs().texture);
-	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
+void TextRenderer::bound_triangles(rust::Slice<textures::Vertex const> vertices) const {
+	if (vertices.size() > std::numeric_limits<GLsizei>::max()) throw std::out_of_range("Triangle count outside vertex buffer");
+	glutil::drawVertices(GL_TRIANGLES, vertices.data(), static_cast<GLsizei>(vertices.size()));
 }
 std::uint32_t TextRenderer::draw_error() const noexcept { return glGetError(); }
 void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
@@ -47,38 +41,34 @@ void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
 	if (enabled) glEnable(GL_DEPTH_TEST);
 	else glDisable(GL_DEPTH_TEST);
 }
-shaders::Change TextRenderer::bind_image(Window& window, Texture const& texture) const {
-	return texture.bindProgram(window, window.programs().texture);
+notegraph::ShaderState TextRenderer::shader_state(Window& window) const noexcept {
+	return {window.programs(), window.binding()};
 }
-void TextRenderer::restore_program(Window& window, shaders::Change const& change) const noexcept {
-	restoreShader(window.binding(), change);
+void TextRenderer::use_program(std::uint32_t program, bool restoring) const noexcept {
+	if (restoring) glUseProgram(program);
+	else {
+		glutil::DirectCheck check("Shader::bind");
+		glUseProgram(program);
+	}
+}
+void TextRenderer::bind_texture(Texture const& image) const noexcept { image.bind(); }
+bool TextRenderer::blend_image(Window& window, Texture const& image) const noexcept {
+	if (image.storage.blend == textures::Blend::Empty) return false;
+	window.blend(image.storage.blend);
+	return true;
+}
+void TextRenderer::bound_quad(Texture const& image, textures::Quad const& quad) const {
+	image.drawBoundQuad(quad);
 }
 void TextRenderer::bound_strip(rust::Slice<textures::Vertex const> vertices) const {
 	if (vertices.size() > std::numeric_limits<GLsizei>::max()) throw std::out_of_range("Invalid strip length");
 	glutil::drawVertices(GL_TRIANGLE_STRIP, vertices.data(), static_cast<GLsizei>(vertices.size()));
 }
-void TextRenderer::solid_strip(Window& window, rust::Slice<textures::Vertex const> vertices) const {
-	UseShader shader(window.binding(), window.programs().color);
-	bound_strip(vertices);
-}
-void TextRenderer::object(Window& window, rust::Slice<textures::Vertex const> vertices) const {
-	UseShader shader(window.binding(), window.programs().object);
-	drawTriangles(vertices);
-}
-void TextRenderer::solid_triangles(Window& window, rust::Slice<textures::Vertex const> vertices) const {
-	UseShader shader(window.binding(), window.programs().color);
-	drawTriangles(vertices);
-}
-void TextRenderer::triangles(Window& window, Texture const& texture, rust::Slice<textures::Vertex const> vertices) const {
-	UseTexture bind(window, texture);
-	drawTriangles(vertices);
-}
 static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA == 0x0303);
-void TextRenderer::glyph_quads(Window& window, rust::Slice<notegraph::GlyphImage const> images,
+void TextRenderer::bound_glyphs(Window& window, rust::Slice<notegraph::GlyphImage const> images,
         rust::Slice<textures::Vertex const> vertices) const {
 	if (images.size() > std::numeric_limits<GLint>::max() / 4 || vertices.size() != images.size() * 4)
 		throw std::out_of_range("Invalid glyph vertex count");
-	UseShader shader(window.binding(), window.programs().texture);
 	glutil::DirectCheck upload("VertexArray::draw");
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);
@@ -89,23 +79,13 @@ void TextRenderer::glyph_quads(Window& window, rust::Slice<notegraph::GlyphImage
 		window.blend(image->storage.blend);
 		glutil::GLErrorChecker glerror(display::Marker::Quad);
 		image->bind();
-		image->setWrap(textures::Wrap::Clamp, glerror);
+		image->setWrap(textures::Wrap::Clamp);
 		glDrawArrays(GL_TRIANGLE_STRIP, static_cast<GLint>(4 * i), 4);
 	}
 }
 
-void TextRenderer::blended_quad(Window& window, Texture const& image, textures::Quad const& quad) const {
-	if (image.storage.blend == textures::Blend::Empty) return;
-	window.blend(image.storage.blend);
-	image.drawQuad(window, quad);
-}
-void TextRenderer::paint_quad(Window& window, Texture const& image, textures::Quad const& quad) const {
-	image.drawQuad(window, quad);
-}
-
-void TextRenderer::strips(Window& window, Texture const& image, rust::Slice<textures::Vertex const> vertices,
+void TextRenderer::bound_strips(rust::Slice<textures::Vertex const> vertices,
 		rust::Slice<std::int32_t const> first, rust::Slice<std::int32_t const> counts) const {
-	UseTexture bind(window, image);
 	if (first.size() != counts.size() || first.size() > std::numeric_limits<GLsizei>::max())
 		throw std::out_of_range("Invalid triangle strip count");
 	if (first.empty()) return;
@@ -119,10 +99,8 @@ void TextRenderer::strips(Window& window, Texture const& image, rust::Slice<text
 	glerror.check("draw arrays");
 	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(counts.size()));
 }
-void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<notegraph::SpriteDraw const> draws,
+void TextRenderer::bound_sprites(Window& window, rust::Slice<notegraph::SpriteDraw const> draws,
 		rust::Slice<textures::Vertex const> vertices) const {
-	if (draws.empty()) return;
-	UseTexture bind(window, window.programs().dance, texture);
 	glutil::DirectCheck glerror("VertexArray::draw");
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);

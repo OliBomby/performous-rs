@@ -4707,3 +4707,17 @@ keeps the FFmpeg frame and context pointers.
 Five decoder tests passed, including a stereo to mono to stereo stream
 with two sample rates. New failure traces exercise each operation and
 verify the diagnostic, next packet and first sample after recovery.
+
+### Shader selection for screen and instrument draws
+
+Rust now chooses the color, texture, object or dance program and owns
+the scoped restore across drawing failures. Background drawing keeps
+the texture program active. A primitive that already has the desired
+program cannot change it, so it avoids an extra call into the window.
+The diagnostic stack advances directly on a successful GL check.
+
+Ten focused tests passed. The instrument harness matched 230,400 RGB
+bytes. Normal and red/cyan karaoke matched 96,000 bytes each. In three
+paired runs of 15 batches of 12,000 quads on Mesa the median of the
+run medians was 643 ns per draw before and 633 ns after. The ranges
+overlap, so this is a check for regressions rather than a speed claim.

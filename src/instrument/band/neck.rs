@@ -194,10 +194,9 @@ impl Drop for Pass<'_> {
 }
 
 impl Pass<'_> {
-    fn bind(&mut self, image: &Texture) -> Result<(), cxx::Exception> {
+    fn bind(&mut self, image: &Texture) {
         debug_assert!(self.bound.is_none());
-        self.bound = Some(self.painter.bind_image(self.window.as_mut(), image)?);
-        Ok(())
+        self.bound = Some(self.painter.bind_image(self.window.as_mut(), image));
     }
 
     fn release(&mut self) {
@@ -303,7 +302,7 @@ impl BandSession {
             strip,
             vertices,
         } = &mut self.buffers;
-        pass.bind(&skin.board)?;
+        pass.bind(&skin.board);
         self.game.neck_strip(time, frame.beats, vertices);
         pass.painter.bound_strip(vertices)?;
         pass.release();
@@ -357,7 +356,7 @@ impl BandSession {
                 } else {
                     &skin.tail
                 };
-                pass.bind(image)?;
+                pass.bind(image);
                 let now = frame.output.position();
                 tail(head, note.glow, now, note.whammy, strip);
                 shake(strip, || crate::platform::random::draw().centered());
