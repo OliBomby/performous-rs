@@ -23,6 +23,11 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
+The Rust entry now receives CMake metadata directly (ce1bff124).
+Rust sequences FFmpeg input opening and stream discovery (47ce940b1)
+and matches variable-length song articles (b88e6fb0b). Microphones
+have independent score textures, and silent duet parts keep score text
+buffers for reuse (c37735597, 628a939bf).
 The Rust launcher passes the title and audio probe to the session. SDL
 receives only graphics drivers (d75d6f5d4). Desktop playback and mic
 handles stay in Rust (d8e848ed0). A steady single backing track mixes
@@ -654,14 +659,15 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `d75d6f5d4`. All 722 runtime files matched staging.
+root are from `47ce940b1`. All 722 runtime files matched staging.
 With a previous log in place, the game rotated it to infolog.1.txt
 without changing a byte.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11. The same revision built both macOS
-Rust core slices, checked against the combined archive. This is a core
-cross-build only.
+Rust core slices and entry objects. Extracting arm64 and x86_64 from
+the combined archive and entry object reproduced both inputs exactly.
+This cross-build does not link a macOS application.
 The MinGW song clock matched the native file clock on all eleven
 test paths. A prior release played all 10,212 frames of the two user
 AVIs under Wine. Those clips have since been removed at user request.

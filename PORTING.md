@@ -72,12 +72,13 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   Rust handles join timing, inactivity, countdowns, pause menu transitions,
   popup animation, score display and instrument menu layout. It routes
   dance and band events, filters instrument tracks, selects difficulties
-  and chooses neck textures, miss sounds and scoreboard labels. The host
-  still binds the menu items to settings. Rust keeps MIDI lanes in the
+  and chooses neck textures, miss sounds and scoreboard labels. Rust
+  binds menu items to settings and keeps MIDI lanes in the
   same storage from parsing through difficulty changes and report export.
   Rust also owns StepMania tracks and stops from header loading through
-  recording. The host still orders simultaneous step endings with the
-  original standard library sort before passing them to the scorer.
+  recording. Rust reproduces the order of simultaneous step endings
+  for supported libstdc++ and libc++ versions. Other standard libraries
+  still sort the end times through the native adapter.
 * Rust computes practice notation, captions and meter positions. It selects
   drum samples, parses device strings, matches and assigns audio devices,
   builds the device grid and verifies opened channels. The host enumerates
@@ -101,42 +102,43 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   handles song ID allocation, live song links, filtered player selection,
   score admission, queries, winner selection, awards and bar placement.
   Rust handles score entry, Unicode editing, timeout and avatar placement.
-  Rust reads and writes the XML database. The host still calls ICU for
-  collation and search, resolves picture paths and draws the results.
+  Rust reads and writes the XML database, resolves picture paths and
+  draws the results. The native adapter calls ICU for collation and search.
 * Rust walks song directories, lists folders, reads and writes the JSON
   header cache and controls browser selection, category filters, sort
   order, input, jukebox transitions, idle preview changes, cover selection,
   background animation, cover motion and instrument sprites. The browser
   and playlist use the Rust navigation events directly.
-  The host supplies live metadata and native filesystem path comparisons.
+  Rust owns the live metadata. The non-GNU Windows picker uses native
+  filesystem path comparisons.
   Each preview publishes detected beats to its own Rust timeline. The
   audio callback no longer accesses the screen or edits the selected song.
-* Rust parses command-line options, emits help and diagnostics, and formats
-  keyboard and joystick tests. The native host passes SDL arguments and
-  scancode names. The build no longer links Boost.Program_options.
+* Rust owns the desktop entry, command-line options, help, diagnostics,
+  keyboard and joystick tests, main loop and shutdown. CMake supplies
+  build metadata to the Rust entry. The build no longer links
+  Boost.Program_options.
 * Rust handles global shortcuts, screen transitions, loading and
   notification timing. It owns menu selection paths, intro animation,
   scrolling layouts and navigation for the intro and folder picker.
-  Playlist input, auto-advance,
-  timestamp captions and cover spacing are in Rust. The host still builds
-  translated options, calls their actions and draws the text and textures.
+  Rust handles playlist input, auto-advance, timestamp captions,
+  cover spacing, translated options, menu actions and drawing.
 * Rust reads chart files, detects formats, parses TXT, INI, SingStar XML,
   StepMania and streamed MIDI data, resolves companion media, builds beat
   and instrument tracks and normalizes vocals. A Rust timeline keeps XML and
   MIDI sections in file order, selects section seeks and timer captions,
-  and controls preview offsets and duration caching. The host still probes
-  the media duration with FFmpeg. It converts
-  encodings, supplies translated labels and constructs shared song objects.
+  and controls preview offsets and duration caching. Rust constructs
+  shared songs and probes duration through the FFmpeg adapter. ICU and
+  gettext supply native text conversion and translated labels.
 * Rust records instrument events and writes version-one game reports.
   It filters note lanes by difficulty, fingerprints note files and streams
-  the event list into numbered reports. The host supplies the original
-  notes and live options. Both the game and replay tests use serde_json.
+  the event list into numbered reports from the original notes and
+  live options. Both the game and replay tests use serde_json.
 * Rust translates keyboard, MIDI and joystick events, parses controller
   definitions, maps axes and hats, filters duplicate values, owns player
   event queues and handles device claims, navigation and repeat timing.
-  Rust selects profiles and caches assignments. The host opens hardware,
-  handles the remaining ECMAScript filters and passes the claimed queue
-  to the appropriate instrument graph.
+  Rust selects profiles, caches assignments and routes each claimed
+  queue to its instrument graph. The native adapter calls PortMidi,
+  reads raw joystick names and handles fallback ECMAScript filters.
 * Rust controls singing-screen navigation, participation rules, breaks,
   shortcuts, results and outro timing, track levels and lane placement.
   It assigns duet parts to microphones, chooses the visible vocal lines and
@@ -152,8 +154,8 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   manager from the web thread.
 * Rust handles installation discovery, theme lookup, background scanning,
   PNG decoding and encoding, image signatures, mesh loading, texture jobs, pixel ownership
-  and camera frame exchange. The host still obtains the Windows roaming
-  directory and applies weak canonicalization. libjpeg, libwebp, librsvg,
+  and camera frame exchange. Rust resolves resource paths. A Windows
+  adapter locates the roaming directory. libjpeg, libwebp, librsvg,
   OpenCV and the OpenGL upload calls remain native.
 * Rust selects and expands shader sources and formats driver diagnostics.
   The native host compiles, links and binds them. Shader handles enter
@@ -165,13 +167,12 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
 * Rust creates the vertex strips used for textures, dance arrows, pad icons,
   necks, tails, drum fills, flames and accuracy meters. The host supplies
   the same C random sequence for whammy and still issues draw calls.
-* The remaining C++ host includes startup, hardware access, screen objects,
-  OpenGL, fonts, FFmpeg and PortAudio integration, live configuration and
-  song objects, database adapters and the web dispatcher. The web
-  frontend is unchanged.
-* The CXX bridge includes the existing replaceable animation clock,
-  the shared C random number sequence used by the audio clock and opaque
-  shared song references. Rust denies unsafe code by default. Native calls
+* The remaining C++ sources wrap platform and library calls, preserve
+  standard-library behavior where required and provide test interfaces.
+  The web frontend is unchanged.
+* Rust owns the replaceable animation clock and shared song references.
+  The CXX bridge provides the shared C random sequence used by the
+  audio clock. Rust denies unsafe code by default. Native calls
   are declared at the CXX boundary. The reader sends owned filename bytes
   to its worker, which constructs and drops the native codec on that same
   thread. Miri was unavailable on the installed
