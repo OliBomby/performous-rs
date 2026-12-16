@@ -278,7 +278,7 @@ impl Text {
         area: &Layout,
         height: f32,
     ) -> Result<TextSize, String> {
-        let size = self.run.place_text(area.left(), self.align.repr, 1366.);
+        let size = self.run.place_text(area.left(), self.align as u8, 1366.);
         let y = area.top(height);
         for range in spans(&self.run.parts) {
             let parts = &self.run.parts[range.clone()];

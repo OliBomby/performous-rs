@@ -1,0 +1,265 @@
+//! Rust layout state and geometry shared by the graph and screen renderers.
+use super::{
+    MenuLabels, Text,
+    backend::{Gauge, Layout, TextSize, Texture, Vertex},
+};
+use crate::vocals::ffi::StarColor;
+use cxx::SharedPtr;
+
+#[derive(Debug, Default, Copy, Clone)]
+pub struct Cell {
+    pub start: usize,
+    pub len: usize,
+    pub column: usize,
+    pub width: f32,
+}
+#[derive(Debug, Default, Copy, Clone)]
+pub struct TextPart {
+    pub width: f32,
+    pub height: f32,
+    pub factor: f32,
+    pub center: f32,
+}
+#[derive(Debug, Default)]
+pub struct Glyph {
+    pub end: usize,
+    pub width: f32,
+    pub height: f32,
+    pub factor: f32,
+}
+#[derive(Default)]
+pub struct TextRun {
+    pub bytes: Vec<u8>,
+    pub glyphs: Vec<Glyph>,
+    pub parts: Vec<TextPart>,
+    pub lyrics: bool,
+}
+
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Align {
+    AsIs,
+    Left,
+    Center,
+    Right,
+}
+
+pub struct Origin {
+    pub x: f32,
+    pub y: f32,
+    pub align: Align,
+}
+
+#[derive(Debug)]
+pub struct TextTheme {
+    pub width: f32,
+    pub height: f32,
+    pub x: f32,
+    pub y: f32,
+    pub font_size: f32,
+    pub font_family: String,
+    pub font_style: String,
+    pub font_weight: String,
+    pub anchor: String,
+    pub stroke_width: f32,
+    pub miter_limit: f32,
+    pub join: String,
+    pub cap: String,
+    pub fill: [f32; 4],
+    pub stroke: [f32; 4],
+    pub unknown_colors: Vec<String>,
+}
+#[derive(Copy, Clone)]
+pub struct Pitch {
+    pub frequency: f64,
+    pub db: f64,
+}
+#[derive(Debug, Default)]
+pub struct Staff {
+    pub time: f64,
+    pub first: usize,
+    pub end: usize,
+    pub alpha: f32,
+}
+#[derive(Debug)]
+pub struct Placement {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub small_stars: bool,
+}
+#[derive(Default)]
+pub struct Freestyle {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub offset: f32,
+}
+#[derive(Default)]
+pub struct View {
+    pub time: f64,
+    pub unit: f32,
+    pub base_x: f32,
+    pub base_y: f32,
+    pub min: f32,
+    pub max: f32,
+}
+pub struct Counters {
+    pub score: Box<Text>,
+    pub streak: Box<Text>,
+}
+
+pub struct Label {
+    pub dimensions: Layout,
+    pub text: Box<Text>,
+    pub size: TextSize,
+}
+pub struct SongsTheme {
+    pub bg: SharedPtr<Texture>,
+    pub song: Label,
+    pub order: Label,
+    pub has_hiscore: Label,
+    pub hiscores: Label,
+}
+pub struct ProgressBar {
+    pub dimensions: Layout,
+    pub gauge: Gauge,
+    pub bar: SharedPtr<Texture>,
+    pub bg: SharedPtr<Texture>,
+}
+pub struct SingTheme {
+    pub bg: SharedPtr<Texture>,
+    pub bg_top: SharedPtr<Texture>,
+    pub bg_bottom: SharedPtr<Texture>,
+    pub lyrics_now: Label,
+    pub lyrics_next: Label,
+    pub timer: Label,
+    pub songinfo: Label,
+}
+pub struct AudioDevicesTheme {
+    pub bg: SharedPtr<Texture>,
+    pub device: Label,
+    pub device_bg: SharedPtr<Texture>,
+    pub comment: Label,
+    pub comment_bg: SharedPtr<Texture>,
+    pub back_h: SharedPtr<Texture>,
+}
+pub struct InstrumentMenuTheme {
+    pub bg: SharedPtr<Texture>,
+    pub back_h: SharedPtr<Texture>,
+    pub options: Box<MenuLabels>,
+    pub option_selected: Label,
+    pub comment: Label,
+}
+pub struct PlaylistScreenTheme {
+    pub bg: SharedPtr<Texture>,
+    pub options: Box<MenuLabels>,
+    pub option_selected: Label,
+    pub comment: Label,
+    pub short_comment: Label,
+    pub comment_bg: SharedPtr<Texture>,
+    pub short_comment_bg: SharedPtr<Texture>,
+}
+
+pub struct Strip {
+    pub first: usize,
+    pub count: usize,
+}
+#[derive(Default)]
+pub struct WaveMesh {
+    pub vertices: Vec<Vertex>,
+    pub strips: Vec<Strip>,
+}
+pub struct Star {
+    pub x: f32,
+    pub y: f32,
+    pub rotation: f32,
+    pub zoom: f32,
+}
+#[derive(Default)]
+pub struct Bar {
+    pub vertices: [Vertex; 8],
+}
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Style {
+    Normal,
+    Golden,
+    Freestyle,
+}
+pub struct PaintedBar {
+    pub style: Style,
+    pub power: f32,
+    pub bar: Bar,
+    pub strip: Freestyle,
+}
+pub struct Award {
+    pub star: Star,
+    pub color: StarColor,
+}
+#[derive(Default)]
+pub struct StaffFrame {
+    pub view: View,
+    pub alpha: f32,
+    pub wave_width: f32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub texture_top: f32,
+    pub texture_bottom: f32,
+    pub bars: Vec<PaintedBar>,
+    pub stars: Vec<Award>,
+}
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum SingerPosition {
+    Full,
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Rank {
+    Hidden,
+    Perfect,
+    Excellent,
+    Great,
+    Good,
+    Ok,
+}
+
+pub struct ScoreLayout {
+    pub icon_x: f32,
+    pub icon_y: f32,
+    pub icon_size: f32,
+    pub score_x: f32,
+    pub score_size: f32,
+    pub y: f32,
+    pub rank_x: f32,
+    pub rank_y: f32,
+    pub rank_size: f32,
+    pub rank_alpha: f32,
+    pub rank: Rank,
+    pub align_right: bool,
+    pub center_y: bool,
+}
+
+pub struct LyricLayout {
+    pub y: f32,
+    pub bottom: bool,
+    pub spacing: f32,
+}
+
+#[derive(Default)]
+pub struct Line {
+    pub start: usize,
+    pub current: bool,
+    pub bottom: bool,
+    pub y: f32,
+    pub alpha: f32,
+    pub offset: f32,
+    pub zoom: Vec<f32>,
+}

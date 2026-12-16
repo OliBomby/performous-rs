@@ -24,7 +24,6 @@ src/scores.rs
 src/settings.rs
 src/web.rs
 src/textures.rs
-src/vocals.rs
 src/devices.rs
 src/browser.rs
 src/library.rs

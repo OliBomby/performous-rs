@@ -13,7 +13,7 @@ pub use store::{Store, open_history, open_store};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "highscores")]
-pub mod ffi {
+mod native {
     extern "C++" {
         include!("performous-core/src/database.rs.h");
         #[namespace = "saved"]
@@ -28,61 +28,7 @@ pub mod ffi {
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         include!("scorehost.hh");
-        include!("performous-core/src/vocals.rs.h");
-        #[namespace = "vocals"]
-        type StarColor = crate::vocals::ffi::StarColor;
-        #[namespace = "vocals"]
-        type Singers = crate::playback::Singers;
     }
-    #[derive(Copy, Clone, Default)]
-    struct Filter {
-        level: u16,
-        by_player: bool,
-        player: u32,
-        by_song: bool,
-        song: u32,
-        maximum: u32,
-    }
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    enum Category {
-        Singing,
-        Dancing,
-        Band,
-    }
-    #[derive(PartialEq, Eq, Debug)]
-    enum Award {
-        NoPlayer,
-        HitSinger,
-        LeadSinger,
-        Maniac,
-        Hoofer,
-        Virtuoso,
-        Rocker,
-        RisingStar,
-        Amateur,
-        Loser,
-        ToneDeaf,
-    }
-    struct Placement {
-        score: u32,
-        category: Category,
-        track: String,
-        label: String,
-        color: StarColor,
-        text: String,
-        bar: Bar,
-    }
-    #[derive(Default)]
-    struct Bar {
-        x: f32,
-        fraction: f32,
-    }
-    struct PanelRow {
-        index: usize,
-        first: bool,
-        last: bool,
-    }
-
     extern "Rust" {
         #[derive(ExternType)]
         type Store;
@@ -90,8 +36,6 @@ pub mod ffi {
         fn save(self: &Store);
         fn index(self: &Store) -> &SongIndex;
         fn history(self: &Store) -> &Book;
-        fn singers(self: &mut Store) -> &mut Singers;
-        fn scores(self: &Store) -> &Board;
         #[derive(ExternType)]
         type Book;
         fn book(filename: &[u8]) -> Box<Book>;
@@ -104,9 +48,60 @@ pub mod ffi {
             level: u16,
             format: &str,
         ) -> Result<String>;
-        #[derive(ExternType)]
-        type Board;
-        fn rows(self: &Board) -> &[Placement];
+    }
+}
+
+/// Score queries and results are local to the game.
+pub mod ffi {
+    pub use super::native::*;
+    pub use crate::vocals::ffi::StarColor;
+    #[derive(Copy, Clone, Default)]
+    pub struct Filter {
+        pub level: u16,
+        pub by_player: bool,
+        pub player: u32,
+        pub by_song: bool,
+        pub song: u32,
+        pub maximum: u32,
+    }
+    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+    pub enum Category {
+        Singing,
+        Dancing,
+        Band,
+    }
+    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+    pub enum Award {
+        NoPlayer,
+        HitSinger,
+        LeadSinger,
+        Maniac,
+        Hoofer,
+        Virtuoso,
+        Rocker,
+        RisingStar,
+        Amateur,
+        Loser,
+        ToneDeaf,
+    }
+    pub struct Placement {
+        pub score: u32,
+        pub category: Category,
+        pub track: String,
+        pub label: String,
+        pub color: StarColor,
+        pub text: String,
+        pub bar: Bar,
+    }
+    #[derive(Default)]
+    pub struct Bar {
+        pub x: f32,
+        pub fraction: f32,
+    }
+    pub struct PanelRow {
+        pub index: usize,
+        pub first: bool,
+        pub last: bool,
     }
 }
 

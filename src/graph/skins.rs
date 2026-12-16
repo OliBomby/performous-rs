@@ -64,16 +64,6 @@ impl Painter {
     }
 }
 
-impl Text {
-    pub fn prepare_string(
-        &mut self,
-        painter: &Painter,
-        text: &cxx::CxxString,
-    ) -> Result<(), String> {
-        self.prepare(painter, text.as_bytes())
-    }
-}
-
 fn score_text(painter: &Painter) -> AssetResult<Box<Text>> {
     let factor = painter.text_lod()?;
     Ok(super::text(painter.style("sing_score_text.svg")?, factor))

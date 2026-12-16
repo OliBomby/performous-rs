@@ -107,7 +107,6 @@ impl Award {
             Self::Amateur => "Amateur",
             Self::Loser => "Loser",
             Self::ToneDeaf => "Tone deaf",
-            _ => "",
         }
     }
 }

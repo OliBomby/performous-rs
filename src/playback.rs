@@ -168,17 +168,7 @@ pub mod ffi {
         include!("performous-core/src/devices.rs.h");
         #[namespace = "devices"]
         type Route = crate::devices::ffi::Route;
-        include!("performous-core/src/vocals.rs.h");
         include!("performous-core/src/charts.rs.h");
-        #[namespace = "vocals"]
-        type StarColor = crate::vocals::ffi::StarColor;
-    }
-    #[namespace = "vocals"]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Singers;
-        fn singers() -> Box<Singers>;
-        fn clear(self: &mut Singers);
     }
     #[namespace = "microphone"]
     extern "Rust" {
@@ -188,8 +178,6 @@ pub mod ffi {
         fn count(self: &Inputs) -> usize;
         fn routes(self: &Inputs) -> &[Route];
         fn name(self: &Inputs, index: usize) -> &str;
-
-        fn mic_color(name: &str) -> StarColor;
     }
     // SAFETY: The native containers copy keys on insertion, return owned
     // order vectors, and never retain a reference to the song or a decoder.

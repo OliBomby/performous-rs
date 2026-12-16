@@ -4453,3 +4453,14 @@ inserting missing mix stems and releasing notes on exit.
 Sixteen stage, control and guide tests, eleven singing integration tests and
 the lyric rewind test passed. A Linux desktop run entered vocal playback,
 matched the reference lyric crop (96,000 RGB bytes) and exited normally.
+
+### Vocal scoring and graph data
+
+Vocal notes, readings, feedback, stars and per-player updates now stay in
+safe Rust. The graph and score models also use ordinary Rust fields for
+staff geometry, lyrics, themes and placements. The graphics bridge retains
+the driver calls and the note range used by the native scaler tests.
+
+Twelve focused microphone and drawing unit tests, fourteen scoring and
+layout integration tests and seven native note scaler tests passed. The
+Linux vocal gameplay capture matched the same 96,000 reference RGB bytes.

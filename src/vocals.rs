@@ -1,84 +1,70 @@
 //! Vocal score integration. Time intervals may straddle more than one syllable.
 use crate::animation::remainder;
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "vocals")]
 pub mod ffi {
     #[derive(Copy, Clone)]
-    struct Note {
-        begin: f64,
-        end: f64,
-        pitch: f32,
-        kind: u8,
+    pub struct Note {
+        pub begin: f64,
+        pub end: f64,
+        pub pitch: f32,
+        pub kind: u8,
     }
 
     #[derive(Copy, Clone)]
-    struct Light {
-        index: usize,
-        fade: f32,
-        power: f32,
-        star: bool,
-        finished: bool,
+    pub struct Light {
+        pub index: usize,
+        pub fade: f32,
+        pub power: f32,
+        pub star: bool,
+        pub finished: bool,
     }
 
     #[derive(Copy, Clone)]
-    struct Feedback {
-        score: f64,
-        previous_line: f64,
-        flash: bool,
-        activity: u32,
+    pub struct Feedback {
+        pub score: f64,
+        pub previous_line: f64,
+        pub flash: bool,
+        pub activity: u32,
     }
 
     #[derive(Copy, Clone)]
-    struct Reading {
-        detected: bool,
-        pitch: f64,
-        frequency: f64,
-        db: f64,
+    pub struct Reading {
+        pub detected: bool,
+        pub pitch: f64,
+        pub frequency: f64,
+        pub db: f64,
     }
 
-    struct Frame {
-        player: usize,
-        frequency: f64,
-        db: f64,
-        feedback: Feedback,
-        light_end: usize,
+    pub struct Frame {
+        pub player: usize,
+        pub frequency: f64,
+        pub db: f64,
+        pub feedback: Feedback,
+        pub light_end: usize,
     }
 
     #[derive(Default)]
-    struct Updates {
-        frames: Vec<Frame>,
-        lights: Vec<Light>,
+    pub struct Updates {
+        pub frames: Vec<Frame>,
+        pub lights: Vec<Light>,
     }
 
     #[derive(Debug, Copy, Clone, PartialEq)]
-    struct StarColor {
-        r: f32,
-        g: f32,
-        b: f32,
-        a: f32,
+    pub struct StarColor {
+        pub r: f32,
+        pub g: f32,
+        pub b: f32,
+        pub a: f32,
     }
 
-    struct Highlight {
-        power: f32,
-        stars: Vec<StarColor>,
+    pub struct Highlight {
+        pub power: f32,
+        pub stars: Vec<StarColor>,
     }
 
     #[derive(Default)]
-    struct Highlights {
-        notes: Vec<Highlight>,
-    }
-
-    extern "Rust" {
-        fn reset_power(self: &mut Highlights, count: usize);
-        fn apply(self: &mut Highlights, lights: &[Light], color: StarColor);
-        fn pitch_difference(target: f64, pitch: f64) -> f64;
-        fn maximum(self: &Note) -> f64;
-        fn overlap(self: &Note, begin: f64, end: f64) -> f64;
-        fn power(self: &Note, pitch: f64, difficulty: u32) -> f32;
-        fn score(self: &Note, pitch: f64, begin: f64, end: f64, difficulty: u32) -> f64;
-        fn frequency_to_note(frequency: f64, base: f64) -> f64;
-        fn note_to_frequency(pitch: f64, base: f64) -> f64;
+    pub struct Highlights {
+        pub notes: Vec<Highlight>,
     }
 }
 

@@ -2,8 +2,7 @@
 
 namespace playlist { struct NowPlaying; }
 namespace catalog { struct Text; }
-namespace highscores { struct Board; struct Store; }
-namespace vocals { struct Singers; }
+namespace highscores { struct Store; }
 namespace profiles {
 	struct SongScores;
 	struct Profiles;

@@ -34,7 +34,7 @@ pub use theme::{text_layout, text_theme};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "notegraph")]
-pub mod ffi {
+mod backend {
     #[derive(Debug, Default, Copy, Clone)]
     struct Font {
         alignment: i32,
@@ -46,45 +46,16 @@ pub mod ffi {
         join: u8,
         cap: u8,
     }
-    #[derive(Debug, Default, Copy, Clone)]
-    struct Cell {
-        start: usize,
-        len: usize,
-        column: usize,
-        width: f32,
-    }
     #[derive(Debug, Default)]
     struct TabStops {
         positions: [i32; 32],
         count: usize,
     }
 
-    #[derive(Debug, Default, Copy, Clone)]
-    struct TextPart {
-        width: f32,
-        height: f32,
-        factor: f32,
-        center: f32,
-    }
     #[derive(Clone)]
     struct GlyphImage {
         texture: SharedPtr<Texture>,
     }
-    #[derive(Debug, Default)]
-    struct Glyph {
-        end: usize,
-        width: f32,
-        height: f32,
-        factor: f32,
-    }
-    #[derive(Default)]
-    struct TextRun {
-        bytes: Vec<u8>,
-        glyphs: Vec<Glyph>,
-        parts: Vec<TextPart>,
-        lyrics: bool,
-    }
-
     #[derive(Debug, Default)]
     struct TextSize {
         width: f32,
@@ -103,83 +74,12 @@ pub mod ffi {
         stroke_enabled: bool,
     }
 
-    #[repr(u8)]
-    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-    enum Align {
-        AsIs,
-        Left,
-        Center,
-        Right,
-    }
-
-    struct Origin {
-        x: f32,
-        y: f32,
-        align: Align,
-    }
-
-    #[derive(Debug)]
-    struct TextTheme {
-        width: f32,
-        height: f32,
-        x: f32,
-        y: f32,
-        font_size: f32,
-        font_family: String,
-        font_style: String,
-        font_weight: String,
-        anchor: String,
-        stroke_width: f32,
-        miter_limit: f32,
-        join: String,
-        cap: String,
-        fill: [f32; 4],
-        stroke: [f32; 4],
-        unknown_colors: Vec<String>,
-    }
     #[derive(Copy, Clone)]
     struct Range {
         min1: f32,
         min2: f32,
         max1: f32,
         max2: f32,
-    }
-    #[derive(Copy, Clone)]
-    struct Pitch {
-        frequency: f64,
-        db: f64,
-    }
-    #[derive(Debug, Default)]
-    struct Staff {
-        time: f64,
-        first: usize,
-        end: usize,
-        alpha: f32,
-    }
-    #[derive(Debug)]
-    struct Placement {
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        small_stars: bool,
-    }
-    #[derive(Default)]
-    struct Freestyle {
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        offset: f32,
-    }
-    #[derive(Default)]
-    struct View {
-        time: f64,
-        unit: f32,
-        base_x: f32,
-        base_y: f32,
-        min: f32,
-        max: f32,
     }
     extern "C++" {
         include!("performous-core/src/textures.rs.h");
@@ -314,169 +214,6 @@ pub mod ffi {
         fn lyric_colors(self: &Painter, window: Pin<&mut Window>, colors: &LyricColors);
     }
 
-    struct Counters {
-        score: Box<Text>,
-        streak: Box<Text>,
-    }
-
-    struct Label {
-        dimensions: Layout,
-        text: Box<Text>,
-        size: TextSize,
-    }
-    struct SongsTheme {
-        bg: SharedPtr<Texture>,
-        song: Label,
-        order: Label,
-        has_hiscore: Label,
-        hiscores: Label,
-    }
-    struct ProgressBar {
-        dimensions: Layout,
-        gauge: Gauge,
-        bar: SharedPtr<Texture>,
-        bg: SharedPtr<Texture>,
-    }
-    struct SingTheme {
-        bg: SharedPtr<Texture>,
-        bg_top: SharedPtr<Texture>,
-        bg_bottom: SharedPtr<Texture>,
-        lyrics_now: Label,
-        lyrics_next: Label,
-        timer: Label,
-        songinfo: Label,
-    }
-    struct AudioDevicesTheme {
-        bg: SharedPtr<Texture>,
-        device: Label,
-        device_bg: SharedPtr<Texture>,
-        comment: Label,
-        comment_bg: SharedPtr<Texture>,
-        back_h: SharedPtr<Texture>,
-    }
-    struct InstrumentMenuTheme {
-        bg: SharedPtr<Texture>,
-        back_h: SharedPtr<Texture>,
-        options: Box<MenuLabels>,
-        option_selected: Label,
-        comment: Label,
-    }
-    struct PlaylistScreenTheme {
-        bg: SharedPtr<Texture>,
-        options: Box<MenuLabels>,
-        option_selected: Label,
-        comment: Label,
-        short_comment: Label,
-        comment_bg: SharedPtr<Texture>,
-        short_comment_bg: SharedPtr<Texture>,
-    }
-
-    struct Strip {
-        first: usize,
-        count: usize,
-    }
-    #[derive(Default)]
-    struct WaveMesh {
-        vertices: Vec<Vertex>,
-        strips: Vec<Strip>,
-    }
-    struct Star {
-        x: f32,
-        y: f32,
-        rotation: f32,
-        zoom: f32,
-    }
-    #[derive(Default)]
-    struct Bar {
-        vertices: [Vertex; 8],
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Style {
-        Normal,
-        Golden,
-        Freestyle,
-    }
-    struct PaintedBar {
-        style: Style,
-        power: f32,
-        bar: Bar,
-        strip: Freestyle,
-    }
-    struct Award {
-        star: Star,
-        color: StarColor,
-    }
-    #[derive(Default)]
-    struct StaffFrame {
-        view: View,
-        alpha: f32,
-        wave_width: f32,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        texture_top: f32,
-        texture_bottom: f32,
-        bars: Vec<PaintedBar>,
-        stars: Vec<Award>,
-    }
-    #[derive(PartialEq, Eq)]
-    enum SingerPosition {
-        #[cxx_name = "FULL"]
-        Full,
-        #[cxx_name = "TOP"]
-        Top,
-        #[cxx_name = "BOTTOM"]
-        Bottom,
-        #[cxx_name = "LEFT"]
-        Left,
-        #[cxx_name = "RIGHT"]
-        Right,
-    }
-
-    #[derive(PartialEq, Eq, Debug)]
-    enum Rank {
-        Hidden,
-        Perfect,
-        Excellent,
-        Great,
-        Good,
-        Ok,
-    }
-
-    struct ScoreLayout {
-        icon_x: f32,
-        icon_y: f32,
-        icon_size: f32,
-        score_x: f32,
-        score_size: f32,
-        y: f32,
-        rank_x: f32,
-        rank_y: f32,
-        rank_size: f32,
-        rank_alpha: f32,
-        rank: Rank,
-        align_right: bool,
-        center_y: bool,
-    }
-
-    struct LyricLayout {
-        y: f32,
-        bottom: bool,
-        spacing: f32,
-    }
-
-    #[derive(Default)]
-    struct Line {
-        start: usize,
-        current: bool,
-        bottom: bool,
-        y: f32,
-        alpha: f32,
-        offset: f32,
-        zoom: Vec<f32>,
-    }
-    impl Vec<Pitch> {}
     extern "C++" {
         include!("performous-core/src/charts.rs.h");
         #[namespace = "charts"]
@@ -485,21 +222,18 @@ pub mod ffi {
         type VocalPart = crate::charts::ffi::VocalPart;
         #[namespace = "charts"]
         type VocalLine = crate::charts::ffi::VocalLine;
-        include!("performous-core/src/vocals.rs.h");
-        #[namespace = "vocals"]
-        type StarColor = crate::vocals::ffi::StarColor;
     }
     extern "Rust" {
-        type MenuLabels;
-        type Text;
-        fn prepare_string(self: &mut Text, painter: &Painter, text: &CxxString) -> Result<()>;
-        fn area(self: &mut Text) -> &mut Layout;
-        fn prepare(self: &mut Text, painter: &Painter, bytes: &[u8]) -> Result<()>;
         type Graph;
         fn graph(vocal: &VocalPart, mode: u32) -> Box<Graph>;
         fn is_fixed(self: &Graph) -> bool;
         fn range(self: &Graph, vocal: &VocalPart, time: f64) -> Range;
     }
+}
+
+mod model;
+pub mod ffi {
+    pub use super::{backend::*, model::*};
 }
 
 use crate::charts::ffi::SungNote;

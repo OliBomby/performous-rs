@@ -4,7 +4,6 @@
 #include <map>
 #include <string>
 #include "performous-core/src/charts.rs.h"
-#include "performous-core/src/vocals.rs.h"
 
 namespace Note {
 	enum class Type { FREESTYLE = 'F', NORMAL = ':', GOLDEN = '*', GOLDENRAP = 'G', SLIDE = '+', SLEEP = '-', RAP = 'R',
