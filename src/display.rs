@@ -70,6 +70,7 @@ mod backend {
         fn allocate_attachment(self: &Surface, texture: u32, part: Attachment, size: Extent);
         fn attach(self: &Surface, texture: u32, target: u32);
         fn enable_blend(self: &Surface, enabled: bool);
+        fn sync_gpu(self: &Surface);
         fn blank(self: &Surface);
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
         fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;

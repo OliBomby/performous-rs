@@ -71,9 +71,9 @@ diff --git a/game/main.cc b/game/main.cc
  
  // Screens
  #include "menu.hh"
-@@ -66,3 +68,18 @@
- 
- 	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
+@@ -57,3 +59,18 @@
+ 	void ready() noexcept override { server.emplace(gm, songs); }
+ 	void stop() noexcept override { server.reset(); }
 +	void begin_frame(menus::Performance& performance, desktop::Desktop const& runtime) noexcept override {
 +		if (static bool autoStarted = false; !autoStarted && songs.doneLoading() && autoplaySpec()) {
 +			autoStarted = true;
@@ -89,7 +89,7 @@ diff --git a/game/main.cc b/game/main.cc
 +			if (!found) { SpdLogger::error(LogSystem::LOGGER, "AUTOPLAY: song not found"); std::_Exit(3); }
 +		}
 +	}
- 
+ };
 diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs
 +++ b/src/sing/frame.rs

@@ -4,7 +4,6 @@
 #include "rust/cxx.h"
 #include <memory>
 
-namespace desktop_sdl { struct System; }
 namespace menus { struct SharedPanel; struct Performance; }
 
 namespace settings { struct Registry; struct Item; }
@@ -24,8 +23,6 @@ namespace desktop {
 		virtual menus::SharedPanel shared_panel() noexcept = 0;
 		virtual void ready() noexcept = 0;
 		virtual void stop() noexcept = 0;
-		virtual library::Progress const& library_progress() const noexcept = 0;
-		virtual void sync_gpu() noexcept = 0;
 	};
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES

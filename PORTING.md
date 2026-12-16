@@ -5682,3 +5682,11 @@ Nine focused frame and input cases and five scripted launch cases passed.
 The core checked without SDL. Linux test-enabled and retail games matched
 all 96,000 lyric bytes during AVI gameplay and exited normally. The
 updated autoplay patch passes git apply --check.
+
+PanelHost is a Rust struct. No SDL system or banner artwork crosses
+the native boundary. The session retains the chart locale, application
+version and audio discovery service. GPU synchronization uses the GL
+surface. Startup takes a progress handle before the browser is shared.
+Nine frame and input tests and five launch tests passed. The Linux game
+displayed the generated AVI with graphic/fps enabled, matched all 96,000
+reference bytes and shut down normally.

@@ -24,8 +24,6 @@ mod ffi {
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
         include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Progress = crate::library::Progress;
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
         include!("performous-core/src/playlist.rs.h");
@@ -47,9 +45,10 @@ mod ffi {
         title: &'static str,
         painter: &'static Painter,
         labels: &'static Labels,
+        version: &'static str,
     }
 
-    // SAFETY: the surface, painter, labels and title are static.
+    // SAFETY: the surface, painter, labels, version and title are static.
     // The host owns the library and queue through the final screen
     // callback. The browser lock protects shared chart access.
     unsafe extern "C++" {
@@ -61,8 +60,6 @@ mod ffi {
         ) -> UniquePtr<LiveHost>;
         fn ready(self: Pin<&mut LiveHost>);
         fn stop(self: Pin<&mut LiveHost>);
-        fn sync_gpu(self: Pin<&mut LiveHost>);
-        fn library_progress(self: &LiveHost) -> &Progress;
     }
 }
 
@@ -77,6 +74,9 @@ pub(crate) struct Live {
     system: Box<crate::sdl::System>,
     painter: &'static ffi::Painter,
     labels: &'static ffi::Labels,
+    version: &'static str,
+    locale: &'static crate::library::ffi::ChartText,
+    discovery: &'static crate::devices::ffi::Discovery,
 }
 
 impl Live {
@@ -86,7 +86,7 @@ impl Live {
             services: shared.services,
             painter: self.painter,
             performance: &mut self.performance,
-            locale: shared.locale,
+            locale: self.locale,
             store: shared.store,
             songs: shared.songs,
             loader: shared.loader,
@@ -94,8 +94,8 @@ impl Live {
             banners: &self.banners,
             labels: self.labels,
             desktop: &self.runtime,
-            version: shared.version,
-            discovery: shared.discovery,
+            version: self.version,
+            discovery: self.discovery,
             system: &self.system,
             art: &self.art,
             backgrounds: shared.backgrounds,
@@ -149,13 +149,20 @@ impl Frame for Live {
         self.system.swap();
     }
     fn sync_gpu(&mut self) {
-        self.native.pin_mut().sync_gpu();
+        self.system.surface.sync_gpu();
     }
-    fn library_progress(&self) -> &crate::library::Progress {
-        self.native.library_progress()
-    }
-    fn ready(&mut self) {
+    fn ready(&mut self) -> crate::library::Progress {
+        // Borrow the loader before any other consumer can use the browser.
+        // The loop uses only the independent progress handle after startup.
+        let progress = self
+            .native
+            .pin_mut()
+            .shared_panel()
+            .loader
+            .progress()
+            .clone();
         self.native.pin_mut().ready();
+        progress
     }
     fn stop(&mut self) {
         self.native.pin_mut().stop();
@@ -171,19 +178,17 @@ pub(crate) fn diagnostic_window(
     Ok(system)
 }
 
-pub(crate) fn open_game(
-    mut app: std::pin::Pin<&mut ffi::Application>,
-    directory: &[u8],
-) -> AssetResult<Box<Live>> {
+pub(crate) fn open_game(app: &ffi::Application, directory: &[u8]) -> AssetResult<Box<Live>> {
     let setup = app.game_setup()?;
     let mut system = crate::sdl::initialize(setup.driver, setup.surface)?;
-    let probe = app.as_mut().audio_probe();
-    let text = crate::library::ffi::chart_locale()?.locale();
+    let discovery = setup.labels.audio_apis()?;
+    let locale = crate::library::ffi::chart_locale()?;
+    let text = locale.locale();
     let library = browser::open_library(text, directory)?;
-    let config = probe.settings();
+    let config = crate::settings::desktop_settings();
     crate::graph::load_fonts(config)?;
     system.start(setup.title)?;
-    let audio = devices::open_audio(probe.devices, probe.labels, config)?;
+    let audio = devices::open_audio(discovery, setup.labels, config)?;
     let controllers = input::controllers(text.codecs(), config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
@@ -208,5 +213,8 @@ pub(crate) fn open_game(
         system,
         painter: setup.painter,
         labels: setup.labels,
+        version: setup.version,
+        locale,
+        discovery,
     }))
 }

@@ -14,7 +14,6 @@ namespace desktop_sdl {
 #endif
 }
 namespace desktop { enum class Layer: std::uint8_t; }
-namespace desktop_sdl { struct System; }
 namespace display {
 	struct Rect;
 	struct Extent;
@@ -29,6 +28,7 @@ namespace display {
 	// An SDL window and GL context on the calling thread.
 	struct Surface {
 		virtual ~Surface() = default;
+		virtual void sync_gpu() const noexcept = 0;
 		virtual void blank() const noexcept = 0;
 		virtual void setup(std::size_t offset, StereoParams const& params) const noexcept = 0;
 		virtual ViewErrors view(DrawView const&) const noexcept = 0;

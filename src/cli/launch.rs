@@ -103,7 +103,7 @@ impl Startup {
             return Ok(crate::game::Running::Scripted(app.scripted_game(directory)));
         }
         #[cfg(feature = "desktop-sdl")]
-        return crate::game::open_game(app, directory).map(crate::game::Running::Live);
+        return crate::game::open_game(&app, directory).map(crate::game::Running::Live);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Desktop startup requires SDL".into())
     }

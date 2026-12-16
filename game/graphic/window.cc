@@ -32,6 +32,7 @@ namespace {
 
 // Rust owns the window and context. The backend exposes raw GL calls.
 struct WindowSurface final: display::Surface {
+	void sync_gpu() const noexcept override { glFinish(); }
 	void blank() const noexcept override { glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
 	void setup(std::size_t offset, display::StereoParams const& params) const noexcept override {
 		glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
@@ -89,7 +90,7 @@ struct WindowSurface final: display::Surface {
 desktop::GameSetup display::game_setup() {
 	static WindowSurface const surface;
 	static TextRenderer const painter{};
-	return {shaderDriver(), surface, PACKAGE " " VERSION, painter, configLabels()};
+	return {shaderDriver(), surface, PACKAGE " " VERSION, painter, configLabels(), VERSION};
 }
 
 display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {

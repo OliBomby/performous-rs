@@ -4,7 +4,6 @@
 #include "game.hh"
 #include "config.hh"
 #include "performous-core/src/scores.rs.h"
-#include <epoxy/gl.h>
 #include "i18n.hh"
 #include "log.hh"
 #include "platform.hh"
@@ -51,16 +50,12 @@ public:
 
 	menus::SharedPanel shared_panel() noexcept override {
 		auto& library = gm.library();
-		return {services, chartLocale(), *library.history, *library.view, *library.loader,
-		        gm.getCurrentPlayList(), VERSION, portaudio::apis(), *library.backgrounds};
+		return {services, *library.history, *library.view, *library.loader,
+		        gm.getCurrentPlayList(), *library.backgrounds};
 	}
 
 	void ready() noexcept override { server.emplace(gm, songs); }
 	void stop() noexcept override { server.reset(); }
-
-	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
-
-	void sync_gpu() noexcept override { glFinish(); }
 };
 
 // Keep std::terminate at the original throw site. A catch in main would

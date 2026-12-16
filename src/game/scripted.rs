@@ -44,11 +44,9 @@ impl Frame for cxx::UniquePtr<FrameHost> {
     fn sync_gpu(&mut self) {
         self.pin_mut().sync_gpu();
     }
-    fn library_progress(&self) -> &Progress {
-        (**self).library_progress()
-    }
-    fn ready(&mut self) {
+    fn ready(&mut self) -> Progress {
         self.pin_mut().ready();
+        (**self).library_progress().clone()
     }
     fn stop(&mut self) {
         self.pin_mut().stop();

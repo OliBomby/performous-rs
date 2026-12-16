@@ -128,7 +128,6 @@ pub mod ffi {
 
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     impl UniquePtr<FrameHost> {}
-    impl Box<BannerArt> {}
 
     #[repr(u8)]
     #[derive(PartialEq, Eq)]
@@ -141,8 +140,6 @@ pub mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type Banners;
-        #[derive(ExternType)]
-        type BannerArt;
         fn banners() -> Box<Banners>;
         #[cfg(feature = "native-tests")]
         fn current_text(self: &mut Banners) -> &[u8];

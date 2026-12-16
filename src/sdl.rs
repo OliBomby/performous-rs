@@ -34,8 +34,6 @@ mod ffi {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
     }
     extern "Rust" {
-        #[derive(ExternType)]
-        type System;
         fn report_fatal(exception: &[u8]);
     }
 }

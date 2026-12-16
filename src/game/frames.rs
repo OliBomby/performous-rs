@@ -129,8 +129,7 @@ pub(super) trait Frame {
     fn resize(&mut self) -> AssetResult<()>;
     fn swap(&mut self);
     fn sync_gpu(&mut self);
-    fn library_progress(&self) -> &Progress;
-    fn ready(&mut self);
+    fn ready(&mut self) -> Progress;
     fn stop(&mut self);
     fn begin_frame(&mut self) {}
 
@@ -260,16 +259,13 @@ fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult
     loading(host, "Entering main menu...", 0.8)?;
     host.update_screen()?;
     loading(host, "Loading complete!", 1.)?;
-    host.ready();
+    let progress = host.ready();
     let start = steady_ticks();
     logging::record(
         System::LOGGER,
         Level::Info,
         b"Assets loaded, entering main loop.",
     );
-    // Retain a separate progress handle while the frame loop borrows
-    // the session mutably for each operation.
-    let progress = host.library_progress().clone();
     run_frames(host, start, &progress)?;
     {
         // Keep the scanner out until registry changes and any device restart

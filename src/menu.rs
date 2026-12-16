@@ -16,49 +16,10 @@ use preferences::paths_key;
 mod native {
     extern "C++" {
         include!("performous-core/src/game.rs.h");
-        #[namespace = "desktop"]
-        type Desktop = crate::game::Desktop;
-        #[namespace = "desktop"]
-        #[cfg(feature = "desktop-sdl")]
-        type BannerArt = crate::game::BannerArt;
-        #[namespace = "desktop"]
-        type Banners = crate::game::Banners;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Labels = crate::settings::ffi::Labels;
         include!("performous-core/src/devices.rs.h");
-        #[namespace = "devices"]
-        type Discovery = crate::devices::ffi::Discovery;
         include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[cfg(feature = "desktop-sdl")]
-        #[namespace = "desktop_sdl"]
-        type System = crate::sdl::System;
     }
 
-    // Grading uses the live song. Player entry uses the song retained
-    // when the results screen advanced, even if a new song is queued.
-    struct PanelHost<'a> {
-        services: &'a PanelServices,
-        painter: &'a Painter,
-        performance: &'a mut Performance,
-        locale: &'a ChartText,
-        store: &'a mut Store,
-        songs: &'a mut Browser,
-        loader: &'a Loader,
-        queue: &'a Queue,
-        banners: &'a Banners,
-        labels: &'a Labels,
-        desktop: &'a Desktop,
-        version: &'a str,
-        discovery: &'a Discovery,
-        #[cfg(feature = "desktop-sdl")]
-        system: &'a System,
-        #[cfg(feature = "desktop-sdl")]
-        art: &'a BannerArt,
-        backgrounds: &'a mut Backgrounds,
-    }
     impl Box<Performance> {}
     #[cfg(feature = "desktop-sdl")]
     impl UniquePtr<LiveHost> {}
@@ -68,13 +29,10 @@ mod native {
     #[cfg(feature = "desktop-sdl")]
     struct SharedPanel<'a> {
         services: &'a PanelServices,
-        locale: &'a ChartText,
         store: &'a mut Store,
         songs: &'a mut Browser,
         loader: &'a Loader,
         queue: &'a Queue,
-        version: &'a str,
-        discovery: &'a Discovery,
         backgrounds: &'a mut Backgrounds,
     }
 
@@ -133,9 +91,33 @@ pub mod ffi {
     pub use super::model::*;
     #[cfg(feature = "desktop-sdl")]
     pub(crate) use super::native::LiveHost;
-    pub(crate) use super::native::{
-        Banners, Chart, ChartText, Labels, NowPlaying, Painter, PanelHost, Store,
-    };
+    pub(crate) use super::native::{Chart, ChartText, NowPlaying, Store};
+    pub(crate) use crate::{game::Banners, graph::ffi::Painter, settings::ffi::Labels};
+
+    /// One screen action borrows these fields together. The library
+    /// releases its mutable chart and browser borrows before the next
+    /// action or input batch.
+    pub struct PanelHost<'a> {
+        pub(crate) services: &'a super::native::PanelServices,
+        pub(crate) painter: &'a Painter,
+        pub(crate) performance: &'a mut super::Performance,
+        pub(crate) locale: &'a ChartText,
+        pub(crate) store: &'a mut Store,
+        pub(crate) songs: &'a mut crate::browser::Browser,
+        pub(crate) loader: &'a crate::library::Loader,
+        pub(crate) queue: &'a crate::playlist::Queue,
+        pub(crate) banners: &'a Banners,
+        pub(crate) labels: &'a Labels,
+        pub(crate) desktop: &'a crate::game::Desktop,
+        pub(crate) version: &'a str,
+        pub(crate) discovery: &'a crate::devices::ffi::Discovery,
+        #[cfg(feature = "desktop-sdl")]
+        pub(crate) system: &'a crate::sdl::System,
+        #[cfg(feature = "desktop-sdl")]
+        pub(crate) art: &'a crate::game::BannerArt,
+        pub(crate) backgrounds: &'a mut crate::assets::Backgrounds,
+    }
+
     pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;
     pub(crate) use crate::graph::DrawState;
