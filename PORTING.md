@@ -5598,3 +5598,14 @@ Wine 10 reached vocal play with a generated H.264 AVI, displayed
 the color bars and quit normally. All 722 ZIP and portable files
 matched staging. Both Apple Rust release cores matched the slices
 of the universal archive. Device tests on native hardware are pending.
+
+Rust settings now open the same locale generator at startup, on a
+language change and on save. The desktop launcher and panel adapter
+no longer construct separate catalog wrappers. Unix preserves raw root
+bytes and Windows retains the CRT conversion used by Boost.Locale.
+The scripted host still provides an independent test catalog.
+
+Six Rust settings and launch checks and four native launch cases
+passed. A live Linux launch selected Dutch, found both search paths
+under a root containing spaces, accented text and Japanese characters,
+saved configuration and exited normally.

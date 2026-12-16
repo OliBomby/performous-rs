@@ -12,7 +12,7 @@ class Game;
 namespace browser { struct Loader; struct Browser; }
 namespace assets { struct Backgrounds; }
 namespace desktop { struct Banners; struct Desktop; }
-namespace settings { struct Registry; struct Labels; struct LocaleHost; }
+namespace settings { struct Registry; struct Labels; }
 
 namespace menus {
 	// Only the selected shared chart still needs mutable native access.
@@ -29,6 +29,5 @@ namespace menus {
 		Game& game;
 		std::uint32_t ticks() const noexcept;
 		rust::Vec<std::uint8_t> status_text() const;
-		std::unique_ptr<settings::LocaleHost> catalog() const;
 	};
 }

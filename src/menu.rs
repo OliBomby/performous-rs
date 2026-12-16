@@ -26,8 +26,6 @@ mod native {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
-        #[namespace = "settings"]
-        type LocaleHost = crate::settings::ffi::LocaleHost;
         include!("performous-core/src/devices.rs.h");
         #[namespace = "devices"]
         type Discovery = crate::devices::ffi::Discovery;
@@ -98,7 +96,6 @@ mod native {
         fn ticks(self: &PanelServices) -> u32;
         #[cfg(feature = "webserver")]
         fn status_text(self: &PanelServices) -> Result<Vec<u8>>;
-        fn catalog(self: &PanelServices) -> Result<UniquePtr<LocaleHost>>;
     }
 
     extern "Rust" {
@@ -525,9 +522,6 @@ impl<'host> ffi::PanelHost<'host> {
     fn status_text(&mut self) -> Result<Vec<u8>, cxx::Exception> {
         self.services.status_text()
     }
-    fn catalog(&mut self) -> Result<cxx::UniquePtr<native::LocaleHost>, cxx::Exception> {
-        self.services.catalog()
-    }
 
     pub(crate) fn audio(&self) -> &ffi::Session {
         self.performance().audio()
@@ -565,7 +559,7 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     pub(crate) fn save_config(&mut self, system: bool) -> crate::graph::AssetResult<()> {
-        let mut catalog = self.catalog()?;
+        let mut catalog = crate::settings::ffi::catalog()?;
         self.painter.settings().store(
             system,
             &mut self.performance.audio,

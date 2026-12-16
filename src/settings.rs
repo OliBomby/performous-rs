@@ -173,6 +173,11 @@ mod native {
     // These calls copy strings and never keep references to settings.
     unsafe extern "C++" {
         type LocaleHost;
+        #[namespace = "i18n"]
+        fn catalog() -> Result<UniquePtr<LocaleHost>>;
+        #[cfg(windows)]
+        #[namespace = "i18n"]
+        fn catalog_root() -> Result<UniquePtr<CxxString>>;
         fn add_path(self: Pin<&mut LocaleHost>, path: &[u8]) -> Result<()>;
         fn start_catalog(self: Pin<&mut LocaleHost>) -> Result<()>;
         fn preload(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;

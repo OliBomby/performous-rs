@@ -251,9 +251,9 @@ namespace {
 			calls.emplace_back("test");
 			return std::make_unique<TestWindow>(calls);
 		}
-		cli::CatalogSetup catalog() override {
+		std::unique_ptr<settings::LocaleHost> scripted_catalog() override {
 			calls.emplace_back("catalog");
-			return {std::make_unique<Catalog>(), nullptr};
+			return std::make_unique<Catalog>();
 		}
 		desktop::GameSetup game_setup() const override {
 			throw std::logic_error("Scripted startup requested a live device");

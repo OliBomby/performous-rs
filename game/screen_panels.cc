@@ -100,7 +100,6 @@ _("Perfect!") _("Excellent!-") _("Great!-") _(" Good!- ") _("  OK!-  ") _("Late!
 _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way off!")
 #endif
 
-std::unique_ptr<settings::LocaleHost> menus::PanelServices::catalog() const { return i18n::catalog(); }
 std::uint32_t menus::PanelServices::ticks() const noexcept { return SDL_GetTicks(); }
 rust::Vec<std::uint8_t> menus::PanelServices::status_text() const {
 #ifdef USE_WEBSERVER

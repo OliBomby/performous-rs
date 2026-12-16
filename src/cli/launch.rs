@@ -217,14 +217,18 @@ pub(super) fn run(
         }
     } else {
         logging::record(System::LOGGER, Level::Info, b"Loading assets...");
-        {
-            let mut catalog = app.as_mut().catalog()?;
-            crate::settings::open_desktop_catalog(
-                catalog.host.pin_mut(),
-                &mut app.settings().setting("game/language").edit(),
-                catalog.root.as_ref().map(cxx::CxxString::as_bytes),
-            )?;
-        }
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        let scripted = if startup.directories.is_none() {
+            Some(app.as_mut().scripted_catalog()?)
+        } else {
+            None
+        };
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        let scripted = None;
+        crate::settings::open_desktop_catalog(
+            &mut app.settings().setting("game/language").edit(),
+            scripted,
+        )?;
         startup.game = startup.open_game(app, &options.songlist.bytes)?;
         crate::game::run(startup.game.pin_mut(), features.webcam)?;
         startup.game = cxx::UniquePtr::null();

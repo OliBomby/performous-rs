@@ -2,6 +2,11 @@
 
 #include "rust/cxx.h"
 #include <memory>
+#include <stdexcept>
+#ifdef _WIN32
+#include <cstdlib>
+#include <string>
+#endif
 
 namespace devices { struct Session; struct Discovery; }
 
@@ -24,4 +29,21 @@ namespace settings {
 		virtual void collators(rust::Str key) = 0;
 	};
 
+}
+
+namespace i18n {
+#ifdef PERFORMOUS_CORE_ONLY
+	inline std::unique_ptr<settings::LocaleHost> catalog() {
+		throw std::runtime_error("Opening a locale catalog requires the desktop build");
+	}
+#else
+	std::unique_ptr<settings::LocaleHost> catalog();
+#endif
+#ifdef _WIN32
+	// Boost.Locale expects the CRT's narrow environment bytes on Windows.
+	inline std::unique_ptr<std::string> catalog_root() {
+		auto const* root = std::getenv("PERFORMOUS_ROOT");
+		return root ? std::make_unique<std::string>(root) : nullptr;
+	}
+#endif
 }

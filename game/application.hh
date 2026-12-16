@@ -2,6 +2,7 @@
 
 #include "rust/cxx.h"
 #include "framehost.hh"
+#include "settingshost.hh"
 #include <cstdint>
 #include <memory>
 
@@ -17,7 +18,6 @@ namespace cli {
 	struct Resource { virtual ~Resource() = default; };
 	struct AudioInit;
 	struct AudioProbe;
-	struct CatalogSetup;
 	struct Features;
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
@@ -42,9 +42,9 @@ namespace cli {
 		virtual std::unique_ptr<Resource> finish_platform() noexcept = 0;
 		virtual Features features() const noexcept = 0;
 		virtual void configure_embedded() {}
-		virtual CatalogSetup catalog() = 0;
 		virtual AudioProbe audio_probe() noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual std::unique_ptr<settings::LocaleHost> scripted_catalog() { return {}; }
 		virtual settings::Registry const& settings() const noexcept = 0;
 #endif
 		virtual desktop::GameSetup game_setup() const = 0;

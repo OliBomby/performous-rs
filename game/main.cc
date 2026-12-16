@@ -163,11 +163,6 @@ public:
 		return available;
 	}
 
-	cli::CatalogSetup catalog() override {
-		auto const* root = std::getenv("PERFORMOUS_ROOT");
-		return {i18n::catalog(), root ? std::make_unique<std::string>(root) : nullptr};
-	}
-
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	settings::Registry const& settings() const noexcept override { return config.get(); }
 #endif

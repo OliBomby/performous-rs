@@ -122,19 +122,35 @@ fn catalog_paths<E>(
 }
 
 pub(crate) fn open_desktop_catalog(
-    host: Pin<&mut LocaleHost>,
     setting: &mut Item,
-    root: Option<&[u8]>,
+    scripted: Option<cxx::UniquePtr<LocaleHost>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let locale = &crate::assets::locations().locale.bytes;
     #[cfg(windows)]
     let locale = crate::logging::ffi::narrow_path(locale)?;
+    if let Some(mut catalog) = scripted {
+        if catalog.is_null() {
+            return Err("Missing scripted catalog".into());
+        }
+        return open_catalog(catalog.pin_mut(), setting, false, &[], &locale);
+    }
+
+    // An explicitly empty root adds both the empty path and /lang.
+    #[cfg(not(windows))]
+    let root = std::env::var_os("PERFORMOUS_ROOT").map(std::ffi::OsString::into_encoded_bytes);
+    #[cfg(not(windows))]
+    let root = root.as_deref();
+    #[cfg(windows)]
+    let root = super::ffi::catalog_root()?;
+    #[cfg(windows)]
+    let root = root.as_ref().map(cxx::CxxString::as_bytes);
+    let mut catalog = super::ffi::catalog()?;
     open_catalog(
-        host,
+        catalog.pin_mut(),
         setting,
         root.is_some(),
         root.unwrap_or_default(),
-        locale.as_slice(),
+        &locale,
     )
 }
 

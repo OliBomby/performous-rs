@@ -52,6 +52,7 @@ pub mod ffi {
         type Registry = crate::settings::Registry;
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type LocaleHost = crate::settings::ffi::LocaleHost;
     }
@@ -65,12 +66,6 @@ pub mod ffi {
         labels: &'a Labels,
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         config: &'a Registry,
-    }
-    struct CatalogSetup {
-        host: UniquePtr<LocaleHost>,
-        // Preserve the CRT byte encoding and distinguish an unset root
-        // from an explicitly empty root, which also adds /lang.
-        root: UniquePtr<CxxString>,
     }
     struct Features {
         midi: bool,
@@ -96,7 +91,8 @@ pub mod ffi {
         fn finish_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
         fn features(self: &Application) -> Features;
         fn configure_embedded(self: Pin<&mut Application>) -> Result<()>;
-        fn catalog(self: Pin<&mut Application>) -> Result<CatalogSetup>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn scripted_catalog(self: Pin<&mut Application>) -> Result<UniquePtr<LocaleHost>>;
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn settings(self: &Application) -> &Registry;
