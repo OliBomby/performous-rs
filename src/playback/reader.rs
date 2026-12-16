@@ -272,8 +272,15 @@ impl Sink for Stream {
     }
 }
 
+// Every decoder keeps its own conversion context across packets and
+// seeks. Padded output widths can coincide for different source sizes.
+struct VideoConversion {
+    source: (i32, i32, i32),
+    scaler: cxx::UniquePtr<super::ffi::VideoScaler>,
+}
+
 impl Sink for Video {
-    type Buffer = ();
+    type Buffer = Option<VideoConversion>;
     const VIDEO: bool = true;
 
     fn request(&self, eof: bool) -> Request {
@@ -285,12 +292,28 @@ impl Sink for Video {
         time: &mut Timeline,
         frame: &DecodedFrame,
         _time_base: f64,
-        _: &mut (),
+        conversion: &mut Self::Buffer,
     ) -> DecodeResult<()> {
         if let Some(mut rgb) = self.acquire(frame.width, frame.height, time.position)? {
+            let source = (frame.width, frame.height, frame.pixel_format);
+            if conversion
+                .as_ref()
+                .is_none_or(|current| current.source != source)
+            {
+                // Release the old context first, including on allocation failure.
+                *conversion = None;
+                *conversion = Some(VideoConversion {
+                    source,
+                    scaler: codec.video_scaler()?,
+                });
+            }
+            let scaler = conversion
+                .as_mut()
+                .and_then(|current| current.scaler.as_mut())
+                .ok_or("Cannot initialize video conversion")?;
             let rows = codec
                 .as_mut()
-                .convert_video(&mut rgb.pixels, rgb.width * 3)?;
+                .convert_video(scaler, &mut rgb.pixels, rgb.width * 3)?;
             // This picture already consumed its presentation timestamp.
             // Never publish a partial conversion or reuse its slot.
             if rows < 0 {

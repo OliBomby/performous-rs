@@ -8,7 +8,15 @@
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 namespace logging { enum class Level: std::uint8_t; }
 #endif
+struct SwsContext;
+
 namespace playback {
+	// Opaque to the reader. A scaler never borrows a decoded picture.
+	struct VideoScaler {
+		std::unique_ptr<SwsContext, void(*)(SwsContext*)> context{nullptr, nullptr};
+		int width = 0, height = 0, format = 0;
+	};
+
 	struct CodecCodes;
 	struct StreamInfo;
 	struct EncodedPacket;
@@ -38,7 +46,8 @@ namespace playback {
 		virtual std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) = 0;
 		virtual std::int32_t configure_audio() = 0;
 		virtual std::int32_t init_audio() = 0;
-		virtual std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
+		virtual std::unique_ptr<VideoScaler> video_scaler() const = 0;
+		virtual std::int32_t convert_video(VideoScaler& scaler, rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		// Scripted decoders collect failures on their own worker thread.
 		virtual bool capture_diagnostic(logging::Level, rust::Slice<std::uint8_t const>) const { return false; }

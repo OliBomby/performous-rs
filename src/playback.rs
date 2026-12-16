@@ -78,6 +78,7 @@ mod native {
         result: i32,
         capacity: i32,
         audio: AudioStatus,
+        pixel_format: i32,
     }
     #[derive(Default)]
     struct LibraryVersions {
@@ -107,7 +108,8 @@ mod native {
     // adapter checks the terminator before passing it to FFmpeg. Native
     // conversion writes only to the supplied output slice and drops its
     // pointer before returning. Format names and gain metadata are borrowed
-    // until the next mutation. No decoder or frame pointer leaves its thread.
+    // until the next mutation. The scaler owns its context, checks frame
+    // geometry and format on use, and never holds a borrowed frame.
     unsafe extern "C++" {
         include!("codec.hh");
         #[cfg(feature = "native-tests")]
@@ -133,7 +135,14 @@ mod native {
         fn init_audio(self: Pin<&mut Codec>) -> Result<i32>;
         fn audio_capacity(self: Pin<&mut Codec>) -> Result<i32>;
         fn convert_audio(self: Pin<&mut Codec>, stereo: &mut [i16]) -> Result<i32>;
-        fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<i32>;
+        type VideoScaler;
+        fn video_scaler(self: &Codec) -> Result<UniquePtr<VideoScaler>>;
+        fn convert_video(
+            self: Pin<&mut Codec>,
+            scaler: Pin<&mut VideoScaler>,
+            pixels: &mut [u8],
+            stride: u32,
+        ) -> Result<i32>;
         #[cfg(feature = "native-tests")]
         fn capture_diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<bool>;
     }

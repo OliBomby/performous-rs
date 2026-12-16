@@ -21,8 +21,6 @@ extern "C" {
   struct SwrContext;
   void swr_free(struct SwrContext **);
   void swr_close(struct SwrContext *);
-  struct SwsContext;
-  void sws_freeContext(struct SwsContext *);
 }
 
 /// Native FFmpeg handles used exclusively by the owning decoder.
@@ -52,7 +50,8 @@ class FFmpeg final: public playback::Codec {
 	std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) override;
 	std::int32_t configure_audio() override;
 	std::int32_t init_audio() override;
-	std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
+	std::unique_ptr<playback::VideoScaler> video_scaler() const override;
+	std::int32_t convert_video(playback::VideoScaler& scaler, rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
 
 	static void avformat_close_input(AVFormatContext *fctx);
 	static void avcodec_free_context(AVCodecContext *avctx);
@@ -67,7 +66,6 @@ class FFmpeg final: public playback::Codec {
 	std::unique_ptr<AVFrame, void(*)(AVFrame*)> m_frame{nullptr, [](auto p) { av_frame_free(&p); }};
 	decltype(m_frame) m_converted{nullptr, m_frame.get_deleter()};
 	std::unique_ptr<SwrContext, void(*)(SwrContext*)> m_resampleContext{nullptr, [](auto p) { swr_close(p); swr_free(&p); }};
-	std::unique_ptr<SwsContext, void(*)(SwsContext*)> m_swsContext{nullptr, sws_freeContext};
 };
 
 #if !defined(__PRETTY_FUNCTION__) && defined(_MSC_VER)

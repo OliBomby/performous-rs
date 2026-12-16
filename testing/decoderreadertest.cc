@@ -33,6 +33,7 @@ namespace {
 		std::promise<void> done;
 		std::string calls;
 		std::vector<std::string> errors;
+		std::vector<unsigned> scalerStarts;
 		std::thread::id created, opened, destroyed;
 		std::int64_t timestamp = -1;
 		bool generatePts = false;
@@ -192,8 +193,11 @@ namespace {
 				return frame;
 			}
 			m_trace->calls += 'v';
-			if (m_scenario == Scenario::Scale && !m_frames++)
-				return {INT64_MIN, 0, 1, 25, 1, 2, 0, 0};
+			if (m_scenario == Scenario::Scale && !m_frames++) {
+				playback::DecodedFrame frame{INT64_MIN, 0, 1, 25, m_packets == 4 ? 2 : 1, 2, 0, 0};
+				frame.pixel_format = m_packets >= 3 ? 1 : 0;
+				return frame;
+			}
 			if (m_scenario == Scenario::Reject && m_packets > 2) {
 				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0};
 				m_trace->done.set_value();
@@ -203,7 +207,11 @@ namespace {
 			if (++m_frames == 21) m_trace->ready.set_value();
 			return {0, 0, 1, 1, 1, 1, 0, 0};
 		}
-		std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override {
+		std::unique_ptr<playback::VideoScaler> video_scaler() const override {
+			m_trace->scalerStarts.push_back(m_packets);
+			return std::make_unique<playback::VideoScaler>();
+		}
+		std::int32_t convert_video(playback::VideoScaler&, rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override {
 			if (m_scenario != Scenario::Scale) return 1;
 			EXPECT_EQ(stride, 48u);
 			pixels[0] = static_cast<std::uint8_t>(m_packets);
@@ -539,6 +547,9 @@ TEST(DecoderReader, failedAndShortConversionsConsumeTheirOwnAviTimestamps) {
 		EXPECT_EQ(picture.pixels[0], 3);
 		EXPECT_DOUBLE_EQ(picture.timestamp, 3.);
 	}
+	// The first two pictures share the input format even when conversion
+	// fails. The third changes pixel format and the fourth changes width.
+	EXPECT_THAT(trace->scalerStarts, ElementsAre(1u, 3u, 4u));
 	EXPECT_THAT(trace->errors, ElementsAre(
 		"Error=sws_scale, reading file=<blank>.",
 		"Error=Incomplete video frame, reading file=<blank>."));

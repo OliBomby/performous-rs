@@ -205,32 +205,43 @@ playback::DecodedFrame FFmpeg::receive_frame(bool video) {
 	if (!m_frame) m_frame.reset(av_frame_alloc());
 	if (!m_frame) throw std::bad_alloc();
 	auto ret = avcodec_receive_frame(m_codecContext.get(), m_frame.get());
-	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, ret, 0, playback::AudioStatus::Ready};
+	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, ret, 0, playback::AudioStatus::Ready, 0};
 	auto const& stream = *m_formatContext->streams[m_streamId];
 	playback::DecodedFrame result{m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
-	                              m_frame->width, m_frame->height, m_frame->nb_samples, ret, 0, playback::AudioStatus::Ready};
-	if (!video) describe_audio(result);
+	                              m_frame->width, m_frame->height, m_frame->nb_samples, ret, 0, playback::AudioStatus::Ready, 0};
+	if (video) result.pixel_format = m_frame->format;
+	else describe_audio(result);
 	return result;
 }
 
-std::int32_t FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) {
+std::unique_ptr<playback::VideoScaler> FFmpeg::video_scaler() const {
 	auto* frame = m_frame.get();
-	if (!frame || frame->width <= 0 || frame->height <= 0 ||
-	    stride > INT_MAX || stride / 3 < static_cast<unsigned>(frame->width) ||
-	    pixels.size() < std::uint64_t(stride) * static_cast<unsigned>(frame->height) + 64)
+	if (!frame || frame->width <= 0 || frame->height <= 0)
 		throw std::runtime_error("Invalid RGB frame buffer");
-	// A decoder can change format or dimensions mid-stream. The cached
-	// converter consumes the previous context, including on failure.
 	auto format = static_cast<AVPixelFormat>(frame->format);
 	if (!frame->data[0] || !sws_isSupportedInput(format))
 		throw std::runtime_error("Invalid video pixel format");
-	m_swsContext.reset(sws_getCachedContext(m_swsContext.release(),
-		frame->width, frame->height, format, frame->width, frame->height,
-		AV_PIX_FMT_RGB24, SWS_POINT, nullptr, nullptr, nullptr));
-	if (!m_swsContext) throw std::runtime_error("Cannot initialize video conversion");
+	auto scaler = std::make_unique<playback::VideoScaler>();
+	scaler->width = frame->width;
+	scaler->height = frame->height;
+	scaler->format = frame->format;
+	scaler->context = {sws_getContext(frame->width, frame->height, format, frame->width, frame->height,
+		AV_PIX_FMT_RGB24, SWS_POINT, nullptr, nullptr, nullptr), sws_freeContext};
+	if (!scaler->context) throw std::runtime_error("Cannot initialize video conversion");
+	return scaler;
+}
+
+std::int32_t FFmpeg::convert_video(playback::VideoScaler& scaler, rust::Slice<std::uint8_t> pixels, std::uint32_t stride) {
+	auto* frame = m_frame.get();
+	if (!frame || !scaler.context || scaler.width != frame->width || scaler.height != frame->height ||
+	    stride > INT_MAX || stride / 3 < static_cast<unsigned>(frame->width) ||
+	    pixels.size() < std::uint64_t(stride) * static_cast<unsigned>(frame->height) + 64)
+		throw std::runtime_error("Invalid RGB frame buffer");
+	if (!frame->data[0] || scaler.format != frame->format)
+		throw std::runtime_error("Invalid video pixel format");
 	std::array<std::uint8_t*, 4> planes{pixels.data()};
 	std::array<int, 4> strides{static_cast<int>(stride)};
-	return sws_scale(m_swsContext.get(), frame->data, frame->linesize, 0,
+	return sws_scale(scaler.context.get(), frame->data, frame->linesize, 0,
 		frame->height, planes.data(), strides.data());
 }
 

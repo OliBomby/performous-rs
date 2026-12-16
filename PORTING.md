@@ -5806,3 +5806,19 @@ Rust unit tests and six queue cases. A Linux vocal run matched the
 events, drew the chart and exited normally. The Rust autoplay patch
 compiled with the desktop features and the Windows x64 game linked.
 These checks used local playback only.
+
+Video converter lifetime
+------------------------
+
+The Rust video worker now owns the FFmpeg conversion context and reuses
+it for frames with the same source dimensions and pixel format, including
+after a seek. A change to any of those fields releases the previous
+context before creating the next one. This avoids repeated calls to
+sws_isSupportedInput and sws_getCachedContext during steady playback.
+The adapter checks that the frame, converter and output buffer agree.
+
+Four decoder tests covered converter reuse, format changes, frames with
+different widths sharing a padded stride, failed and partial conversions,
+rewind, rejection and cancellation. The 25-frame reordered AVI played
+twice. All 460,800 RGB bytes were identical to the earlier native scaler
+run. The Linux vocal stage also matched all 96,000 reference lyric bytes.
