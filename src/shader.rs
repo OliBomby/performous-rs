@@ -16,6 +16,13 @@ mod backend {
         blocks: Uniforms,
     }
 
+    #[cfg(feature = "native-tests")]
+    extern "C++" {
+        include!("performous-core/src/assets.rs.h");
+        #[namespace = "assets"]
+        type Installation = crate::assets::Installation;
+    }
+
     // SAFETY: the renderer uses the driver on the current GL thread.
     // Uploads copy bytes before returning. Driver calls retain no borrows.
     unsafe extern "C++" {
@@ -33,11 +40,6 @@ mod backend {
         fn attribute(self: &Driver, index: u32, components: i32, stride: i32, offset: usize);
         fn delete_buffer(self: &Driver, id: u32);
         fn delete_array(self: &Driver, id: u32);
-        #[cfg(feature = "native-tests")]
-        include!("performous-core/src/assets.rs.h");
-        #[cfg(feature = "native-tests")]
-        #[namespace = "assets"]
-        type Installation = crate::assets::Installation;
         fn error(self: &Driver) -> u32;
         fn new_stage(self: &Driver, kind: u32) -> u32;
         fn upload(self: &Driver, id: u32, bytes: &[u8]) -> Result<()>;
@@ -62,21 +64,17 @@ mod backend {
 
     impl UniquePtr<Driver> {}
 
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
-        #[cfg(feature = "native-tests")]
         type Programs;
-        #[cfg(feature = "native-tests")]
         fn programs(driver: UniquePtr<Driver>) -> Result<Box<Programs>>;
-        #[cfg(feature = "native-tests")]
         fn build(
             self: &mut Programs,
             stereo: bool,
             assets: &Installation,
             theme: &str,
         ) -> Result<Handles>;
-        #[cfg(feature = "native-tests")]
         fn reset(self: &mut Programs);
-        #[cfg(feature = "native-tests")]
         fn uniform(self: &mut Programs, program: &str, name: &str) -> Result<i32>;
     }
 }

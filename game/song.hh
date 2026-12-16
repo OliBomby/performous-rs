@@ -3,8 +3,8 @@
 #include "fs.hh"
 #include "i18n.hh"
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
-#include "song_fwd.hh"
 #include "performous-core/src/library.rs.h"
+using Song = library::Chart;
 #endif
 
 #if 0 // Translation keys used by Rust track selection

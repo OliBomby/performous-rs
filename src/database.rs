@@ -39,6 +39,7 @@ pub mod ffi {
         songs: Vec<Song>,
         scores: Vec<Score>,
     }
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn decode(text: &str) -> Result<Records>;
         fn xml(self: &Records) -> Result<String>;

@@ -21,17 +21,11 @@ use std::path::{Path, PathBuf};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "assets")]
-pub mod ffi {
+mod native {
     #[derive(Debug, Default, PartialEq, Eq)]
     struct Name {
         bytes: Vec<u8>,
     }
-    #[derive(Default)]
-    struct Lookup {
-        found: Name,
-        tried: Vec<Name>,
-    }
-
     #[derive(Default)]
     struct SystemPaths {
         base: Name,
@@ -44,17 +38,28 @@ pub mod ffi {
         cache: Name,
         migrated: bool,
     }
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         #[derive(ExternType)]
         type Installation;
-        fn open_installation(paths: SystemPaths) -> Result<Box<Installation>>;
-        fn installation() -> Result<&'static Installation>;
-        fn resource(self: &Installation, theme: &str, file: &[u8]) -> Result<Name>;
-
-        #[derive(ExternType)]
-        type Backgrounds;
+        #[cxx_name = "open_installation"]
+        fn boxed_installation(paths: SystemPaths) -> Result<Box<Installation>>;
     }
-    impl Box<Backgrounds> {}
+}
+
+pub mod ffi {
+    pub use super::native::*;
+
+    #[derive(Default)]
+    pub struct Lookup {
+        pub found: Name,
+        pub tried: Vec<Name>,
+    }
+}
+
+#[cfg(feature = "native-tests")]
+fn boxed_installation(paths: ffi::SystemPaths) -> io::Result<Box<Installation>> {
+    open_installation(paths).map(Box::new)
 }
 
 pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {

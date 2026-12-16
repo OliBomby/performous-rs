@@ -5,6 +5,8 @@ fn main() {
     let bridges = bridges.chain(["src/game.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain([
+        "src/assets.rs",
+        "src/database.rs",
         "src/charts.rs",
         "src/library.rs",
         "src/scores.rs",
@@ -57,7 +59,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/scorehost.hh");
     println!("cargo:rerun-if-changed=game/settingshost.hh");
     println!("cargo:rerun-if-changed=game/songview.hh");
-    println!("cargo:rerun-if-changed=game/song_fwd.hh");
     for path in bridges {
         println!("cargo:rerun-if-changed={path}");
     }

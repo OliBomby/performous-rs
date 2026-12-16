@@ -106,9 +106,6 @@ mod backend {
         type Raster = crate::textures::ffi::Raster;
         #[namespace = "textures"]
         type TextureDriver = crate::textures::ffi::TextureDriver;
-        include!("performous-core/src/assets.rs.h");
-        #[namespace = "assets"]
-        type Backgrounds = crate::assets::Backgrounds;
         include!("encodinghost.hh");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
@@ -168,6 +165,7 @@ mod backend {
 mod model;
 pub mod ffi {
     pub use super::{DrawState, backend::*, model::*};
+    pub use crate::assets::Backgrounds;
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
     pub use crate::library::ffi::Chart;
     pub use crate::textures::{

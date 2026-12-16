@@ -6225,3 +6225,13 @@ the picker bindings. The MinGW build uses the Rust wide-path order.
 Ten Rust checks and eight native search, sort and preview checks passed.
 The Linux retail archive and Ninja dependencies contained none of the
 former game, chart, library or picker objects or generated headers.
+
+Database storage and asset lookup generate C++ bindings only for the
+test fixtures. Rust stores the background worker and installation by
+value. Only a native shader fixture requests a boxed installation.
+Removing the old generated headers exposed an unconditional shader
+include. Gating its whole declaration block fixed the clean release
+link. Ninja dependencies and the compiled bridge archive confirmed
+that no old asset or database header or object was used. Eight Rust
+database and catalog checks, nine resource checks and the native
+score, profile, catalog, shader and texture checks passed.

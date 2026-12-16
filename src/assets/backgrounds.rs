@@ -27,7 +27,7 @@ impl Drop for Worker {
     }
 }
 
-pub fn backgrounds(roots: &Roots) -> io::Result<Box<Backgrounds>> {
+pub fn backgrounds(roots: &Roots) -> io::Result<Backgrounds> {
     let stop = Arc::new(AtomicBool::new(false));
     let cancelled = stop.clone();
     let (tx, messages) = mpsc::channel();
@@ -42,7 +42,7 @@ pub fn backgrounds(roots: &Roots) -> io::Result<Box<Backgrounds>> {
                 scan(&dir.join("backgrounds"), &cancelled, &tx);
             }
         })?;
-    Ok(Box::new(Backgrounds {
+    Ok(Backgrounds {
         files: Vec::new(),
         index: 0,
         worker: Some(Worker {
@@ -50,7 +50,7 @@ pub fn backgrounds(roots: &Roots) -> io::Result<Box<Backgrounds>> {
             messages,
             handle: Some(handle),
         }),
-    }))
+    })
 }
 
 fn scan(dir: &Path, cancelled: &AtomicBool, tx: &mpsc::Sender<Name>) {

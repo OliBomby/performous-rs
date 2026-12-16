@@ -21,13 +21,13 @@ pub fn bootstrap(shared: &str, locale: &str, roaming: &[u8]) -> io::Result<bool>
         return Ok(false);
     }
     let app = open_installation(system_paths(shared, locale, roaming)?)?;
-    Ok(INSTALLATION.set(*app).is_ok())
+    Ok(INSTALLATION.set(app).is_ok())
 }
 
-pub fn open_installation(paths: SystemPaths) -> io::Result<Box<Installation>> {
+pub fn open_installation(paths: SystemPaths) -> io::Result<Installation> {
     let app = Installation::new(paths)?;
     app.refresh(Vec::new())?;
-    Ok(Box::new(app))
+    Ok(app)
 }
 
 pub fn installation() -> io::Result<&'static Installation> {
@@ -184,7 +184,7 @@ impl Installation {
         self.snapshot().song_folders(system, user)
     }
 
-    pub fn backgrounds(&self) -> io::Result<Box<Backgrounds>> {
+    pub fn backgrounds(&self) -> io::Result<Backgrounds> {
         backgrounds(&self.snapshot())
     }
 }

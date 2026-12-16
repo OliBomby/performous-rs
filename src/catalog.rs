@@ -17,15 +17,13 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "catalog")]
-pub mod ffi {
+mod native {
+    #[cfg(feature = "native-tests")]
     extern "C++" {
         include!("performous-core/src/database.rs.h");
         #[namespace = "saved"]
         #[cxx_name = "Song"]
         type SavedSong = crate::database::ffi::Song;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Song = crate::library::Song;
@@ -85,10 +83,6 @@ pub mod ffi {
         fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
         fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
     }
-    struct Alphabet {
-        lower: [u8; 256],
-        space: [bool; 256],
-    }
     #[cfg(feature = "native-tests")]
     extern "Rust" {
         #[derive(ExternType)]
@@ -114,6 +108,17 @@ pub mod ffi {
         #[cxx_name = "link"]
         fn link_copy(self: &SongIndex, song: &Song, text: &Text) -> Result<()>;
         fn identify(self: &SongIndex, song: &Song) -> Result<u32>;
+    }
+}
+
+pub mod ffi {
+    pub use super::native::*;
+    #[cfg(not(feature = "native-tests"))]
+    pub use crate::database::ffi::Song as SavedSong;
+
+    pub struct Alphabet {
+        pub lower: [u8; 256],
+        pub space: [bool; 256],
     }
 }
 

@@ -340,7 +340,7 @@ impl ffi::SongAccess<'_> {
 pub(crate) struct Library {
     pub loader: Loader,
     pub catalog: Arc<std::sync::Mutex<Catalog>>,
-    pub backgrounds: Box<crate::assets::Backgrounds>,
+    pub backgrounds: crate::assets::Backgrounds,
     _artwork: Box<crate::textures::DisplayLoader>,
 }
 
