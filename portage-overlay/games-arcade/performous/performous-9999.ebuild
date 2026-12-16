@@ -60,7 +60,6 @@ RDEPEND="media-libs/portaudio
 	virtual/glu
 	virtual/cblas
 	sys-libs/zlib
-	dev-libs/libfmt
 	virtual/libintl
 	x11-libs/cairo
 	x11-libs/gdk-pixbuf

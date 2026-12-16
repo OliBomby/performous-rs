@@ -194,7 +194,7 @@ impl Book {
             let date = if entry.timestamp == 0 {
                 ""
             } else {
-                dates.display(locale, entry.timestamp, false)?
+                dates.display(entry.timestamp, false)?
             };
             grouping.score_column(&mut score, entry.score);
             line.append(

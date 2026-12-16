@@ -65,7 +65,6 @@ jobs:
         dylibbundler
         ffmpeg7
         fftw-3-single
-        libfmt11
         fontconfig
         freetype
         gtest

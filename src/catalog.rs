@@ -37,7 +37,10 @@ mod native {
         hour: i32,
         minute: i32,
         second: i32,
-        localized: String,
+        weekday: i32,
+        yearday: i32,
+        offset: i32,
+        zone: String,
     }
     #[derive(Default)]
     struct Grouping {
@@ -64,7 +67,7 @@ mod native {
         type Search = crate::encoding::ffi::Search;
         fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
         fn grouping(self: &Text) -> Result<Grouping>;
-        fn calendar(self: &Text, timestamp: i64, utc: bool, pattern: &str) -> Result<Calendar>;
+        fn calendar(timestamp: i64, utc: bool, zone: bool) -> Result<Calendar>;
     }
     // SAFETY: chartLocale returns the process-wide stateless adapter.
     // The scanner owns the ICU clone until all export keys are complete.
@@ -87,7 +90,7 @@ mod native {
     extern "Rust" {
         #[derive(ExternType)]
         type SongIndex;
-        fn format_date(locale: &Text, timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
+        fn format_date(timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
         fn song_index() -> Box<SongIndex>;
         fn count(self: &SongIndex) -> usize;
         fn saved_songs(self: &SongIndex) -> Vec<SavedSong>;

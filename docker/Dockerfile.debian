@@ -33,8 +33,7 @@ RUN <<EOR
 		libboost-locale-dev libboost-system-dev \
 		libssl-dev \
 		libportmidi-dev libopencv-dev libaubio-dev \
-		libfmt-dev ca-certificates file libgmock-dev libgtest-dev libwebp-dev
-	apt-get -y satisfy "libfmt-dev (>= 8)"
+		ca-certificates file libgmock-dev libgtest-dev libwebp-dev
 	apt-get -y clean
 	mkdir -p /root/performous
 EOR

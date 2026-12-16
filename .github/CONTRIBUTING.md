@@ -21,7 +21,7 @@ sudo apt-get install git-core cmake build-essential gettext help2man \
    libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev \
    libboost-all-dev libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
    libpng-dev libjpeg-dev portaudio19-dev \
-   libopencv-dev libportmidi-dev libfmt-dev \
+   libopencv-dev libportmidi-dev \
    libwebp-dev
 ```
 
@@ -59,7 +59,7 @@ sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfre
 sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++20-devel \
    glibmm24-devel boost-devel SDL2-devel libepoxy-devel ffmpeg-devel \
    portaudio-devel help2man redhat-lsb opencv-devel portmidi-devel libjpeg-turbo-devel \
-   pango-devel jsoncpp-devel fmt-devel libwebp-devel
+   pango-devel jsoncpp-devel libwebp-devel
 ```
 
 #### Fedora 43 and later
@@ -68,7 +68,7 @@ sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++2
 glibmm24-devel boost-devel SDL2-devel libepoxy-devel ffmpeg-devel \
 portaudio-devel help2man lsb-release opencv-devel portmidi-devel libjpeg-turbo-devel \
 pango-devel jsoncpp-devel openblas-devel fftw-devel \
-libwebp-devel fmt-devel
+libwebp-devel
 ```
 (You may need to include `--allowerasing` for this to complete successfully)
 
@@ -97,12 +97,12 @@ echo macosx_deployment_target 15.0 | sudo tee -a /opt/local/etc/macports/macport
 
 ```bash
 sudo port install boost cairo cmake dylibbundler ffmpeg8 \
-   fftw-3-single libfmt12 fontconfig freetype help2man icu libepoxy \
+   fftw-3-single fontconfig freetype help2man icu libepoxy \
    librsvg libsdl2 opencv4 openssl pango \
    portaudio portmidi
 ```
 
-`ffmpeg8`, `libfmt12`, and `opencv4` are MacPorts' current major-version-suffixed ports for those libraries (MacPorts allows several ABI-incompatible major versions to coexist, so there's no version-less alias to install "whichever is newest"). If MacPorts has newer versions available, install whatever's current instead — CMake auto-detects whichever versioned port is installed (see `cmake/Modules/DarwinVersionedPortPrefixes.cmake`), so nothing else needs to change to match.
+`ffmpeg8` and `opencv4` are MacPorts' current major-version-suffixed ports for those libraries (MacPorts allows several ABI-incompatible major versions to coexist, so there's no version-less alias to install "whichever is newest"). If MacPorts has newer versions available, install whatever's current instead — CMake auto-detects whichever versioned port is installed (see `cmake/Modules/DarwinVersionedPortPrefixes.cmake`), so nothing else needs to change to match.
 
 Some of these (e.g. `ffmpeg8`) have no prebuilt archive for every macOS version and get compiled from source by MacPorts, which can pull in further source builds transitively. If one of those fails with errors like `fatal error: 'memory' file not found`/`'cstdint' file not found` for standard C/C++ headers, your Command Line Tools installation has stale leftover headers (a known MacPorts/CLT interaction — MacPorts prints its own warning about this during `clean`). In this case, just reinstall the CommandLineTools:
 
@@ -183,7 +183,7 @@ You'll most likely need to visit the audio configuration first in the in-game co
 MacPorts remains the recommended, CI-verified package manager. Homebrew is community-supported on a best-effort basis for dev builds only.
 
 ```bash
-brew install boost cairo cmake dylibbundler ffmpeg fftw fmt fontconfig freetype \
+brew install boost cairo cmake dylibbundler ffmpeg fftw fontconfig freetype \
    googletest help2man icu4c libepoxy librsvg \
    opencv pango portaudio portmidi sdl2
 ```

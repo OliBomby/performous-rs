@@ -143,11 +143,6 @@ foreach(lib PangoCairo LibRSVG AVFormat SWResample SWScale JPEG WebP PortAudio F
 	add_definitions(${${lib}_DEFINITIONS})
 endforeach(lib)
 
-find_package(fmt 8.1 REQUIRED CONFIG)
-
-target_compile_definitions(performous PRIVATE FMT_USE_CONSTEXPR)
-target_link_libraries(performous PRIVATE fmt::fmt)
-
 # Activating MIDI hardware (e-drums with USB/MIDI connection)
 set(ENABLE_MIDI AUTO CACHE STRING "Use midi hardware (e-drums with USB/MIDI connection)")
 set_property(CACHE ENABLE_MIDI PROPERTY STRINGS AUTO ON OFF)

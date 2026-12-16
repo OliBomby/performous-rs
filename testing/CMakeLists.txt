@@ -57,7 +57,6 @@ if(GTest_FOUND)
 	find_package(Boost 1.70 CONFIG REQUIRED COMPONENTS locale)
 	target_link_libraries(performous_test PRIVATE Boost::boost Boost::locale)
 
-	find_package(fmt 8.1 REQUIRED CONFIG)
 	find_package(ICU 65 REQUIRED uc data i18n)
 	target_link_libraries(performous_test PRIVATE ICU::uc ICU::data ICU::i18n)
 
@@ -65,9 +64,6 @@ if(GTest_FOUND)
 	target_link_libraries(performous_test PRIVATE ced aubio)
 
 	target_link_libraries(performous_test PRIVATE GTest::gtest GTest::gtest_main GTest::gmock)
-
-	target_compile_definitions(performous_test PRIVATE FMT_USE_CONSTEXPR)
-	target_link_libraries(performous_test PRIVATE fmt::fmt)
 
 	target_include_directories(performous_test PRIVATE ".." "../game" "${Performous_BINARY_DIR}/game")
 

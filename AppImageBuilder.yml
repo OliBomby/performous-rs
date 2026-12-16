@@ -30,7 +30,6 @@ AppDir:
       - libc6
       - libcairo2
       - libepoxy0
-      - libfmt9
       - libfontconfig1
       - libgcc-s1
       - libglib2.0-0

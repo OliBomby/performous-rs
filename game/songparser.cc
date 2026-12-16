@@ -11,11 +11,8 @@
 #include <algorithm>
 #endif
 
-#include <chrono>
-#include <ctime>
 #include <locale>
 #include <limits>
-#include <fmt/chrono.h>
 
 namespace {
 	struct ArtistKeys final: library::ArtistCollator {
@@ -49,26 +46,6 @@ namespace {
 			result.separator = rust::String(&separator, 1);
 			result.sizes = encoding::owned_bytes(sizes);
 			return result;
-		}
-		catalog::Calendar calendar(std::int64_t timestamp, bool utc, rust::Str pattern) const override {
-			auto point = std::chrono::system_clock::time_point(std::chrono::seconds(timestamp));
-			std::tm fields{};
-			if (utc) fields = fmt::gmtime(point);
-			else {
-				auto value = std::chrono::system_clock::to_time_t(point);
-#ifdef _WIN32
-				if (localtime_s(&fields, &value) != 0) return {};
-#else
-				if (!localtime_r(&value, &fields)) return {};
-#endif
-			}
-			rust::String localized;
-			if (!pattern.empty()) {
-				auto spec = fmt::format("{{:{}}}", std::string(pattern));
-				localized = fmt::format(fmt::runtime(spec), fields);
-			}
-			return {true, fields.tm_year + 1900, fields.tm_mon + 1, fields.tm_mday,
-			        fields.tm_hour, fields.tm_min, fields.tm_sec, std::move(localized)};
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 #ifdef PERFORMOUS_SCRIPTED_FRAMES

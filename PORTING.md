@@ -6761,3 +6761,18 @@ when a base was specified. The C++ Labels interface no longer has a
 formatting callback. Three label and grouping tests passed. A comparison
 with fmt 10.1 matched 4,606 templates and values including formatting
 errors, Unicode fill and the maximum unsigned 64-bit count.
+
+### Remove the fmt library
+
+Rust now formats high-score dates, including the classic English names
+used by the original unlocalized format call, local or UTC fields, time
+zone offsets and ISO week boundaries. The CRT supplies calendar fields
+and the zone. The game and tests no longer include, discover or link fmt.
+Package inputs and build instructions were updated for all platforms.
+
+Against fmt 10.1 all 124,040 date results matched in Paris, New York,
+Kathmandu, Adelaide and UTC. Six Rust checks and the four original
+native checks passed, followed by five checks without fmt using fixed
+reference strings and CRT fields. The Linux game and tests linked
+without fmt. The clock adapter compiled for MinGW, Apple Silicon and
+Intel macOS. No new Windows archive was produced.

@@ -306,9 +306,6 @@ namespace {
 		mutable unsigned settingsReads = 0;
 		encoding::Codecs const& codecs() const noexcept override { return chartLocale().codecs(); }
 		catalog::Grouping grouping() const override { return chartLocale().grouping(); }
-		catalog::Calendar calendar(std::int64_t time, bool utc, rust::Str pattern) const override {
-			return chartLocale().calendar(time, utc, pattern);
-		}
 		rust::String together() const override { return chartLocale().together(); }
 		rust::String language() const override { return chartLocale().language(); }
 	};

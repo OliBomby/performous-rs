@@ -30,6 +30,7 @@ namespace settings { struct Registry; }
 
 namespace catalog {
 	struct Calendar;
+	Calendar calendar(std::int64_t timestamp, bool utc, bool zone);
 	struct Grouping;
 	struct Text {
 		virtual ~Text() = default;
@@ -39,7 +40,6 @@ namespace catalog {
 #endif
 		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
 		virtual Grouping grouping() const = 0;
-		virtual Calendar calendar(std::int64_t timestamp, bool utc, rust::Str pattern) const = 0;
 	};
 }
 
