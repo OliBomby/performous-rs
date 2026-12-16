@@ -11,7 +11,7 @@ namespace shaders { struct Change; }
 namespace encoding { struct Codecs; }
 namespace dance { struct SpriteDraw; }
 namespace settings { struct Registry; }
-namespace textures { struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
+namespace textures { struct ImageTarget; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
@@ -43,7 +43,7 @@ namespace notegraph {
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::shared_ptr<Texture> blank_texture() const = 0;
 		virtual textures::Storage storage(Texture const&) const noexcept = 0;
-		virtual std::shared_ptr<Texture> open_image(rust::Slice<std::uint8_t const>) const = 0;
+		virtual std::shared_ptr<textures::ImageTarget> upload_target(std::shared_ptr<Texture> const&) const noexcept = 0;
 		virtual void upload_image(std::shared_ptr<Texture> const&, textures::Raster const&, bool premultiplied, std::uint8_t) const = 0;
 		virtual void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;

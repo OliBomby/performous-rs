@@ -4,6 +4,7 @@ use super::{
     ffi::{Painter, PanelHost, SongScores, Window},
 };
 use crate::charts::ffi::VocalParts;
+use crate::graph::Image;
 use std::pin::Pin;
 
 #[derive(Copy, Clone, Default, Debug)]
@@ -137,10 +138,7 @@ impl PlayerScreen {
 
 use crate::{
     browser::CoverCache,
-    graph::{
-        self,
-        ffi::{SongsTheme, Texture},
-    },
+    graph::{self, ffi::SongsTheme},
     sing::{self, PlayerScore},
 };
 type DrawResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -148,7 +146,7 @@ type DrawResult<T> = Result<T, Box<dyn std::error::Error>>;
 pub struct PlayerArt {
     score: Box<PlayerScore>,
     portraits: CoverCache,
-    empty: cxx::SharedPtr<Texture>,
+    empty: Image,
     theme: SongsTheme,
 }
 

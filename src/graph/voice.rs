@@ -9,6 +9,7 @@ use super::{
     graph,
     skins::{SingerLabels, singer_labels},
 };
+use crate::graph::Image;
 use crate::{
     charts::ffi::VocalPart,
     display::{self, ffi::Layer},
@@ -19,30 +20,29 @@ use crate::{
         rectangle,
     },
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 type DrawResult = Result<(), Box<dyn std::error::Error>>;
 
 pub(crate) struct VocalArt {
     labels: SingerLabels,
-    icon: SharedPtr<Texture>,
+    icon: Image,
     graph: Box<Graph>,
     batch: StripBatch,
     art: StaffArt,
 }
 
 struct StaffArt {
-    lines: SharedPtr<Texture>,
-    wave: SharedPtr<Texture>,
-    star: SharedPtr<Texture>,
-    glow: SharedPtr<Texture>,
-    note: SharedPtr<Texture>,
-    highlight: SharedPtr<Texture>,
-    freestyle: SharedPtr<Texture>,
-    freestyle_highlight: SharedPtr<Texture>,
-    gold: SharedPtr<Texture>,
-    gold_highlight: SharedPtr<Texture>,
+    lines: Image,
+    wave: Image,
+    star: Image,
+    glow: Image,
+    note: Image,
+    highlight: Image,
+    freestyle: Image,
+    freestyle_highlight: Image,
+    gold: Image,
+    gold_highlight: Image,
 }
 
 impl VocalArt {

@@ -8,8 +8,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <memory>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -83,12 +81,10 @@ class Texture: public OpenGLTexture, public textures::ImageTarget {
 public:
 	textures::Storage storage{};
 	Texture() = default;
-	static std::shared_ptr<Texture> open(rust::Slice<std::uint8_t const> file);
 	/// loads texture into buffer
 	void load(textures::Raster const& bitmap, bool isText = false, std::uint8_t levels = 4);
 	void ensureLevels(std::uint8_t levels);
 private:
 	void upload(textures::Raster const& frame) override { load(frame); }
-	std::optional<rust::Box<textures::Ticket>> m_load;
 };
 

@@ -18,8 +18,8 @@ encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUt
 std::shared_ptr<Texture> TextRenderer::blank_texture() const { return std::make_shared<Texture>(); }
 
 textures::Storage TextRenderer::storage(Texture const& image) const noexcept { return image.storage; }
-std::shared_ptr<Texture> TextRenderer::open_image(rust::Slice<std::uint8_t const> file) const {
-	return Texture::open(file);
+std::shared_ptr<textures::ImageTarget> TextRenderer::upload_target(std::shared_ptr<Texture> const& image) const noexcept {
+	return image;
 }
 void TextRenderer::upload_image(std::shared_ptr<Texture> const& image, textures::Raster const& frame, bool premultiplied, std::uint8_t levels) const {
 	image->load(frame, premultiplied, levels);

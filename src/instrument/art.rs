@@ -1,6 +1,7 @@
 //! Shared instrument artwork. Sample the join clock after the arrows and
 //! detail label are loaded and before creating the popup and menu.
 use super::{BandSession, Overlay, ffi::*, participate};
+use crate::graph::Image;
 use crate::{
     display::{self, ffi::Layer},
     graph::{
@@ -10,7 +11,6 @@ use crate::{
     playback::Output,
     vocals::ffi::StarColor,
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 pub(crate) type DrawResult = Result<(), Box<dyn std::error::Error>>;
@@ -19,8 +19,8 @@ pub struct Artwork {
     pub(super) theme: InstrumentMenuTheme,
     pub(crate) popup: Box<Text>,
     pub(crate) detail: Label,
-    pub(super) button: SharedPtr<Texture>,
-    pub(super) arrows: [SharedPtr<Texture>; 4],
+    pub(super) button: Image,
+    pub(super) arrows: [Image; 4],
 }
 
 pub fn controls(painter: &Painter, output: &Output) -> crate::graph::AssetResult<Controls> {

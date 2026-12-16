@@ -1,12 +1,12 @@
 //! A dialog has its own slide clock. Flash text and the loading indicator
 //! share the fade clock and are painted underneath any open dialog.
 use super::{Animation, ffi::*};
+use crate::graph::Image;
 use crate::{
-    graph::ffi::{Label, Painter, Texture, Window},
+    graph::ffi::{Label, Painter, Window},
     textures::ffi::Vertex,
     vocals::ffi::StarColor,
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 /// A replacement dialog starts its own slide once its assets have loaded.
@@ -66,7 +66,7 @@ struct Dialog {
     text: Vec<u8>,
     motion: Box<Notification>,
     label: Label,
-    image: SharedPtr<Texture>,
+    image: Image,
 }
 
 pub struct Banners {
@@ -75,7 +75,7 @@ pub struct Banners {
 }
 
 pub struct BannerArt {
-    brand: SharedPtr<Texture>,
+    brand: Image,
     message: Label,
 }
 

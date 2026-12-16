@@ -1,18 +1,18 @@
 //! Practice meters follow input order. Reuse the same analysis buffer for
 //! each microphone and draw the strongest pitch after the last meter.
 use super::Practice;
+use crate::graph::Image;
 use crate::{
-    graph::ffi::{Label, Painter, ProgressBar, Texture, Window},
+    graph::ffi::{Label, Painter, ProgressBar, Window},
     input::Router,
     playback::Inputs,
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 struct Theme {
-    bg: SharedPtr<Texture>,
-    note: SharedPtr<Texture>,
-    sharp: SharedPtr<Texture>,
+    bg: Image,
+    note: Image,
+    sharp: Image,
     caption: Label,
 }
 

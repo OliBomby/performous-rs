@@ -4538,3 +4538,17 @@ Four focused tests passed, including failures before binding, during
 setup and on the second eye. Linux Mesa matched both the red/cyan
 gameplay crop (96,000 RGB bytes) and the existing 230,400-byte
 instrument reference.
+
+### Image lifetime on screen changes
+
+Each Rust screen image owns its upload ticket and releases it before the
+texture handle. The renderer only creates the GL handle and lends its
+upload interface. Movie, camera and glyph buffers still use their own
+direct upload paths. Dropping an applied ticket no longer locks the
+decoder queue. Cancellation and shutdown release completed pixel buffers
+after unlocking.
+
+Seven focused Rust tests and ten desktop texture queue tests passed.
+A Linux gameplay capture matched 96,000 reference RGB bytes. A separate
+browser run filtered to the second song, rescanned, kept the selection,
+played it and exited normally with the same exported song list.

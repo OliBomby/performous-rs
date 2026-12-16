@@ -4,19 +4,19 @@ use super::{
     Assignment,
     ffi::{Discovery, Labels},
 };
+use crate::graph::Image;
 use crate::graph::{
     self,
-    ffi::{AudioDevicesTheme, Painter, Texture, Window},
+    ffi::{AudioDevicesTheme, Painter, Window},
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub struct DeviceScreen {
-    output: SharedPtr<Texture>,
-    mic: SharedPtr<Texture>,
-    selector: SharedPtr<Texture>,
+    output: Image,
+    mic: Image,
+    selector: Image,
     theme: Option<AudioDevicesTheme>,
     assignment: Box<Assignment>,
 }
@@ -87,8 +87,8 @@ impl DeviceScreen {
             let mut mic = painter.area(&self.mic);
             let mut output = painter.area(&self.output);
             grid.size_icons(&mut mic, &mut output);
-            painter.set_area(&self.mic, &mic)?;
-            painter.set_area(&self.output, &output)?;
+            self.mic.set_area(painter, &mic)?;
+            self.output.set_area(painter, &output)?;
         }
         Ok(())
     }

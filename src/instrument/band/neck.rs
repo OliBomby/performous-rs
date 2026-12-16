@@ -2,6 +2,7 @@
 //! tails sample the live audio clock individually and use the platform
 //! random sequence shared with whammy and miss sounds.
 use super::BandSession;
+use crate::graph::Image;
 use crate::guitar::{
     TailRow, append_tail_strip, bar,
     ffi::{RenderedFret, Tint},
@@ -19,22 +20,21 @@ use crate::{
         ffi::{Band, BandInfo, NeckScene, Painter, Texture, Vertex, Window},
     },
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 pub struct Neck {
     alternate: Option<Box<crate::textures::Prefetch>>,
     counters: Counters,
-    board: SharedPtr<Texture>,
+    board: Image,
     fret: Vec<Vertex>,
     cap: Vec<Vertex>,
-    glow: SharedPtr<Texture>,
-    tap: SharedPtr<Texture>,
-    power_flame: SharedPtr<Texture>,
-    flame: SharedPtr<Texture>,
-    fill: SharedPtr<Texture>,
-    bright_tail: SharedPtr<Texture>,
-    tail: SharedPtr<Texture>,
+    glow: Image,
+    tap: Image,
+    power_flame: Image,
+    flame: Image,
+    fill: Image,
+    bright_tail: Image,
+    tail: Image,
 }
 
 pub fn neck(
@@ -76,7 +76,7 @@ pub fn neck(
         glow,
         fret: model("fret.obj")?,
         cap: model("fret_tap.obj")?,
-        board: SharedPtr::null(),
+        board: Image::default(),
         counters: crate::graph::counters(painter)?,
     }))
 }

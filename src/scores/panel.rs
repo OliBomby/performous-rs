@@ -3,23 +3,23 @@ use super::{
     Board,
     ffi::{Award, Placement},
 };
+use crate::graph::Image;
 use crate::{
     display::{self, ffi::Layer},
     graph::{
         self, Text,
-        ffi::{Label, Painter, ProgressBar, Texture, Window},
+        ffi::{Label, Painter, ProgressBar, Window},
     },
     playback::Singers,
     sing::Band,
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 pub struct ScorePanel {
     rank: Label,
     text: Box<Text>,
     bar: ProgressBar,
-    background: SharedPtr<Texture>,
+    background: Image,
     caption: String,
 }
 

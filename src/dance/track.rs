@@ -2,7 +2,7 @@
 //! cursor batch first, followed by arrows in chart order.
 use super::{Session, ffi::*, layout, native::SpriteDraw, playable};
 use crate::display::{self, ffi::Layer};
-use cxx::SharedPtr;
+use crate::graph::Image;
 use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -10,11 +10,11 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub struct Lane {
     layout: Layout,
     batch: SpriteBatch,
-    mine: SharedPtr<Texture>,
-    hold: SharedPtr<Texture>,
-    cursor: SharedPtr<Texture>,
-    arrows: SharedPtr<Texture>,
-    beat: SharedPtr<Texture>,
+    mine: Image,
+    hold: Image,
+    cursor: Image,
+    arrows: Image,
+    beat: Image,
 }
 
 pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Result<Box<Lane>> {

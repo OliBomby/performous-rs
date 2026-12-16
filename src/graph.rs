@@ -5,6 +5,7 @@ pub use color::{Color, color};
 mod layers;
 mod media;
 pub use media::Media;
+pub use skins::Image;
 mod meter;
 pub(crate) use meter::{score_progress, song_progress};
 pub(crate) use skins::{
@@ -95,6 +96,8 @@ mod backend {
         type Quad = crate::textures::ffi::Quad;
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
+        #[namespace = "textures"]
+        type ImageTarget = crate::textures::ffi::ImageTarget;
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
@@ -143,7 +146,7 @@ mod backend {
         fn codecs(self: &Painter) -> &Codecs;
         fn blank_texture(self: &Painter) -> Result<SharedPtr<Texture>>;
         fn storage(self: &Painter, image: &Texture) -> Storage;
-        fn open_image(self: &Painter, file: &[u8]) -> Result<SharedPtr<Texture>>;
+        fn upload_target(self: &Painter, image: &SharedPtr<Texture>) -> SharedPtr<ImageTarget>;
         fn upload_image(
             self: &Painter,
             image: &SharedPtr<Texture>,

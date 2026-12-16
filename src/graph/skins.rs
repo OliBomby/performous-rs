@@ -1,7 +1,46 @@
 //! Construct each display theme in native resource order. The empty image
 //! allocates a texture ID without queuing a file, as on the singing screen.
 use super::{AssetResult, Text, ffi::*};
+use crate::textures::Ticket;
+use cxx::SharedPtr;
 use std::pin::Pin;
+
+/// A screen image owns its pending request. Cancel the queued work before
+/// releasing the last strong reference to the GL upload target.
+pub struct Image {
+    _load: Option<Ticket>,
+    texture: SharedPtr<Texture>,
+}
+
+impl Default for Image {
+    fn default() -> Self {
+        Self {
+            _load: None,
+            texture: SharedPtr::null(),
+        }
+    }
+}
+
+impl Image {
+    pub(crate) fn as_ref(&self) -> Option<&Texture> {
+        self.texture.as_ref()
+    }
+
+    pub(crate) fn is_null(&self) -> bool {
+        self.texture.is_null()
+    }
+
+    pub(crate) fn set_area(&self, painter: &Painter, area: &Layout) -> Result<(), cxx::Exception> {
+        painter.set_area(&self.texture, area)
+    }
+}
+
+impl std::ops::Deref for Image {
+    type Target = Texture;
+    fn deref(&self) -> &Self::Target {
+        &self.texture
+    }
+}
 
 pub(crate) fn load_label(painter: &Painter, file: &str, factor: f32) -> AssetResult<Label> {
     let mut text = super::text(painter.style(file)?, factor);
@@ -17,11 +56,23 @@ impl Painter {
         Ok(self.settings().theme_path(name)?)
     }
 
-    pub(crate) fn image(&self, name: &str) -> AssetResult<cxx::SharedPtr<Texture>> {
+    pub(crate) fn image(&self, name: &str) -> AssetResult<Image> {
         if name.is_empty() {
-            return Ok(self.blank_texture()?);
+            return Ok(Image {
+                texture: self.blank_texture()?,
+                _load: None,
+            });
         }
-        Ok(self.open_image(&self.theme_path(name)?)?)
+        self.open_image(&self.theme_path(name)?)
+    }
+
+    pub(crate) fn open_image(&self, path: &[u8]) -> AssetResult<Image> {
+        let texture = self.blank_texture()?;
+        let ticket = Ticket::start(path, &self.upload_target(&texture))?;
+        Ok(Image {
+            _load: Some(ticket),
+            texture,
+        })
     }
 
     pub(crate) fn text_lod(&self) -> Result<f32, String> {
@@ -184,15 +235,15 @@ pub(crate) fn audio_devices_theme(painter: &Painter) -> AssetResult<AudioDevices
 }
 
 pub(crate) struct IntroTheme {
-    pub bg: cxx::SharedPtr<Texture>,
-    pub back_h: cxx::SharedPtr<Texture>,
+    pub bg: Image,
+    pub back_h: Image,
     pub options: Box<super::MenuLabels>,
     pub option_selected: Label,
     pub comment: Label,
     pub short_comment: Label,
     pub notice: Label,
-    pub comment_bg: cxx::SharedPtr<Texture>,
-    pub short_comment_bg: cxx::SharedPtr<Texture>,
+    pub comment_bg: Image,
+    pub short_comment_bg: Image,
 }
 
 pub(crate) fn intro_theme(painter: &Painter) -> AssetResult<IntroTheme> {

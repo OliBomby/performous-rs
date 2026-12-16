@@ -1,11 +1,12 @@
 //! Stage resources stay on the display thread. The song and instrument
 //! selectors can outlive a graphics reload, including the active lyric run.
 use super::{Stage, ffi::*, place_hud};
+use crate::graph::Image;
 use crate::{
     charts::ffi::VocalParts,
     graph::{
         self,
-        ffi::{ProgressBar, SingTheme, Texture},
+        ffi::{ProgressBar, SingTheme},
     },
     logging::{
         self,
@@ -14,41 +15,27 @@ use crate::{
     menu::Popup,
     playback::Singers,
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+#[derive(Default)]
 pub(super) struct Visuals {
     theme: Option<Box<SingTheme>>,
     lyrics: Option<Box<SingTheme>>,
     pub(super) popup: Popup,
-    pause: SharedPtr<Texture>,
-    pub(super) player: SharedPtr<Texture>,
-    help: SharedPtr<Texture>,
+    pause: Image,
+    pub(super) player: Image,
+    help: Image,
     progress: Option<ProgressBar>,
-}
-
-impl Default for Visuals {
-    fn default() -> Self {
-        Self {
-            theme: None,
-            lyrics: None,
-            popup: Popup::default(),
-            pause: SharedPtr::null(),
-            player: SharedPtr::null(),
-            help: SharedPtr::null(),
-            progress: None,
-        }
-    }
 }
 
 impl Visuals {
     pub(super) fn clear_views(&mut self) {
         self.lyrics = None;
-        self.help = SharedPtr::null();
-        self.pause = SharedPtr::null();
-        self.player = SharedPtr::null();
+        self.help = Image::default();
+        self.pause = Image::default();
+        self.player = Image::default();
     }
 
     pub(super) fn release_theme(&mut self) {

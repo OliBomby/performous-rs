@@ -267,7 +267,7 @@ use ffi::{Action, Layout, Row, ScreenInput, SettingsKey, Shortcut, State, Style}
 
 pub struct Intro {
     theme: Option<Box<crate::graph::IntroTheme>>,
-    images: Option<[cxx::SharedPtr<crate::graph::ffi::Texture>; 4]>,
+    images: Option<[crate::graph::Image; 4]>,
     nav: State,
     pages: Vec<Vec<ffi::IntroItem>>,
     bindings: Vec<(String, crate::settings::Binding)>,

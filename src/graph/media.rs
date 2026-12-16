@@ -22,20 +22,11 @@ struct Camera {
     image: SharedPtr<Texture>,
 }
 
+#[derive(Default)]
 pub struct Media {
     camera: Option<Camera>,
     movie: Option<Movie>,
-    pub(crate) picture: SharedPtr<Texture>,
-}
-
-impl Default for Media {
-    fn default() -> Self {
-        Self {
-            camera: None,
-            movie: None,
-            picture: SharedPtr::null(),
-        }
-    }
+    pub(crate) picture: super::Image,
 }
 
 fn levels(painter: &Painter, width: u32) -> Result<u8> {
@@ -51,13 +42,13 @@ impl Media {
     pub fn clear(&mut self) {
         self.camera = None;
         self.movie = None;
-        self.picture = SharedPtr::null();
+        self.picture = super::Image::default();
     }
 
     pub fn open_movie(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
         let reader = playback::chart_video(chart)?;
         self.movie = Some(Movie {
-            image: painter.image("")?,
+            image: painter.blank_texture()?,
             reader,
         });
         Ok(())
@@ -112,7 +103,7 @@ impl Media {
     pub fn open_camera(&mut self, painter: &Painter) -> Result<()> {
         if self.camera.is_none() {
             let id = painter.settings().read("graphic/webcamid", Item::count)?;
-            let image = painter.image("")?;
+            let image = painter.blank_texture()?;
             let capture = textures::open_camera(i32::from(id), true)?;
             self.camera = Some(Camera { capture, image });
         }

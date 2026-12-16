@@ -79,10 +79,10 @@ impl Painter {
     pub(crate) fn place_image(
         &self,
         window: Pin<&mut Window>,
-        image: &cxx::SharedPtr<Texture>,
+        image: &super::Image,
         area: &Layout,
     ) -> Result<(), cxx::Exception> {
-        self.set_area(image, area)?;
+        image.set_area(self, area)?;
         self.image_at(window, image, area)
     }
 

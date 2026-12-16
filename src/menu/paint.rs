@@ -5,6 +5,7 @@ use super::{
     ffi::{Item, ItemKind, Layout, Row},
     rotation,
 };
+use crate::graph::Image;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 enum Title<'a> {
@@ -83,17 +84,15 @@ use super::ffi::{Labels, Painter, Window};
 use crate::graph::IntroTheme;
 use crate::{
     display::{self, ffi::Layer},
-    graph::ffi::Texture,
     textures::layout,
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 struct MenuView<'a> {
     painter: &'a Painter,
     window: Pin<&'a mut Window>,
     labels: &'a Labels,
-    images: &'a [SharedPtr<Texture>; 4],
+    images: &'a [Image; 4],
     theme: &'a mut IntroTheme,
     highlight: crate::textures::ffi::Layout,
 }

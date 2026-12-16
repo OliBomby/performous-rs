@@ -97,9 +97,11 @@ impl Loader {
     }
 
     pub fn remove(&self, ticket: u64) {
-        let mut targets = self.targets();
-        self.worker.jobs.cancel(ticket);
-        targets.remove(&ticket);
+        // Applied images have already left both queues. Dropping a
+        // screen full of them need not contend with the decoder.
+        if self.targets().remove(&ticket).is_some() {
+            self.worker.jobs.cancel(ticket);
+        }
     }
     // Drain the whole batch, returning only the first recoverable GL error.
     // The decoder and target locks are both released before entering the driver.

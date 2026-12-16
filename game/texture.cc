@@ -9,12 +9,6 @@
 // synthetic decoder here so their jobs never depend on an installed theme.
 bool textures::decode_other(Bytes, Raster&) { return false; }
 
-std::shared_ptr<Texture> Texture::open(rust::Slice<std::uint8_t const> file) {
-	auto image = std::make_shared<Texture>();
-	image->m_load = textures::request(file, image);
-	return image;
-}
-
 static_assert(GL_EXT_framebuffer_sRGB && GL_SRGB_ALPHA == 0x8c42 && GL_RGBA == 0x1908);
 static_assert(static_cast<GLint>(textures::Wrap::Clamp) == GL_CLAMP_TO_EDGE);
 static_assert(static_cast<GLint>(textures::Wrap::Repeat) == GL_REPEAT);

@@ -64,15 +64,24 @@ pub fn request(
     path: &[u8],
     image: &SharedPtr<ImageTarget>,
 ) -> Result<Box<Ticket>, Box<dyn std::error::Error>> {
-    if image.is_null() {
-        return Err("Missing texture upload".into());
+    Ticket::start(path, image).map(Box::new)
+}
+
+impl Ticket {
+    pub(crate) fn start(
+        path: &[u8],
+        image: &SharedPtr<ImageTarget>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        if image.is_null() {
+            return Err("Missing texture upload".into());
+        }
+        submit(image, &placeholder())?;
+        let loader = current()?;
+        Ok(Self {
+            target: Rc::downgrade(&loader),
+            id: loader.push(path, image)?,
+        })
     }
-    submit(image, &placeholder())?;
-    let loader = current()?;
-    Ok(Box::new(Ticket {
-        target: Rc::downgrade(&loader),
-        id: loader.push(path, image)?,
-    }))
 }
 
 pub fn upload_frame() -> Result<(), cxx::Exception> {

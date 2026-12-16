@@ -1,10 +1,10 @@
 //! Rust layout state and geometry shared by the graph and screen renderers.
 use super::{
     MenuLabels, Text,
-    backend::{Gauge, Layout, TextSize, Texture, Vertex},
+    backend::{Gauge, Layout, TextSize, Vertex},
 };
+use crate::graph::Image;
 use crate::vocals::ffi::StarColor;
-use cxx::SharedPtr;
 
 #[derive(Debug, Default, Copy, Clone)]
 pub struct Cell {
@@ -117,7 +117,7 @@ pub struct Label {
     pub size: TextSize,
 }
 pub struct SongsTheme {
-    pub bg: SharedPtr<Texture>,
+    pub bg: Image,
     pub song: Label,
     pub order: Label,
     pub has_hiscore: Label,
@@ -126,41 +126,41 @@ pub struct SongsTheme {
 pub struct ProgressBar {
     pub dimensions: Layout,
     pub gauge: Gauge,
-    pub bar: SharedPtr<Texture>,
-    pub bg: SharedPtr<Texture>,
+    pub bar: Image,
+    pub bg: Image,
 }
 pub struct SingTheme {
-    pub bg: SharedPtr<Texture>,
-    pub bg_top: SharedPtr<Texture>,
-    pub bg_bottom: SharedPtr<Texture>,
+    pub bg: Image,
+    pub bg_top: Image,
+    pub bg_bottom: Image,
     pub lyrics_now: Label,
     pub lyrics_next: Label,
     pub timer: Label,
     pub songinfo: Label,
 }
 pub struct AudioDevicesTheme {
-    pub bg: SharedPtr<Texture>,
+    pub bg: Image,
     pub device: Label,
-    pub device_bg: SharedPtr<Texture>,
+    pub device_bg: Image,
     pub comment: Label,
-    pub comment_bg: SharedPtr<Texture>,
-    pub back_h: SharedPtr<Texture>,
+    pub comment_bg: Image,
+    pub back_h: Image,
 }
 pub struct InstrumentMenuTheme {
-    pub bg: SharedPtr<Texture>,
-    pub back_h: SharedPtr<Texture>,
+    pub bg: Image,
+    pub back_h: Image,
     pub options: Box<MenuLabels>,
     pub option_selected: Label,
     pub comment: Label,
 }
 pub struct PlaylistScreenTheme {
-    pub bg: SharedPtr<Texture>,
+    pub bg: Image,
     pub options: Box<MenuLabels>,
     pub option_selected: Label,
     pub comment: Label,
     pub short_comment: Label,
-    pub comment_bg: SharedPtr<Texture>,
-    pub short_comment_bg: SharedPtr<Texture>,
+    pub comment_bg: Image,
+    pub short_comment_bg: Image,
 }
 
 pub struct Strip {

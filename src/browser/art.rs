@@ -2,8 +2,9 @@
 //! its own cache and reloads the four fallback images with the theme.
 use super::{
     Artwork, cover_art,
-    ffi::{Chart, CoverArt, Layout, Matrix, Painter, Texture, Window},
+    ffi::{Chart, CoverArt, Layout, Matrix, Painter, Window},
 };
+use crate::graph::Image;
 use crate::{
     display::{self, ffi::Layer},
     graph::{self, ffi::SongsTheme},
@@ -19,10 +20,10 @@ pub struct BrowserArt {
     pub(super) media: graph::Media,
     pub(super) theme: Option<SongsTheme>,
     pub(super) popup: Popup,
-    pub(super) default: SharedPtr<Texture>,
-    pub(super) ground: SharedPtr<Texture>,
+    pub(super) default: Image,
+    pub(super) ground: Image,
     pub(super) covers: CoverCache,
-    pub(super) instruments: SharedPtr<Texture>,
+    pub(super) instruments: Image,
 }
 
 pub fn browser_art() -> Box<BrowserArt> {
@@ -31,10 +32,10 @@ pub fn browser_art() -> Box<BrowserArt> {
         media: graph::Media::default(),
         theme: None,
         popup: Popup::default(),
-        default: SharedPtr::null(),
-        ground: SharedPtr::null(),
+        default: Image::default(),
+        ground: Image::default(),
         covers: CoverCache::default(),
-        instruments: SharedPtr::null(),
+        instruments: Image::default(),
     })
 }
 
@@ -75,36 +76,24 @@ impl BrowserArt {
     pub fn close(&mut self, picker: &mut super::Screen) {
         self.covers = CoverCache::default();
         self.popup.clear();
-        self.instruments = SharedPtr::null();
+        self.instruments = Image::default();
         self.theme = None;
         self.media.clear();
-        self.default = SharedPtr::null();
-        self.ground = SharedPtr::null();
+        self.default = Image::default();
+        self.ground = Image::default();
         picker.stop_preview();
         self.preview = SharedPtr::null();
     }
 }
 
+#[derive(Default)]
 pub struct CoverCache {
     files: Artwork,
-    loaded: Vec<SharedPtr<Texture>>,
-    singing: SharedPtr<Texture>,
-    instrument: SharedPtr<Texture>,
-    dance: SharedPtr<Texture>,
-    band: SharedPtr<Texture>,
-}
-
-impl Default for CoverCache {
-    fn default() -> Self {
-        Self {
-            files: Artwork::default(),
-            loaded: Vec::new(),
-            singing: SharedPtr::null(),
-            instrument: SharedPtr::null(),
-            dance: SharedPtr::null(),
-            band: SharedPtr::null(),
-        }
-    }
+    loaded: Vec<Image>,
+    singing: Image,
+    instrument: Image,
+    dance: Image,
+    band: Image,
 }
 
 fn carousel_area(mut area: Layout) -> Layout {
@@ -129,10 +118,10 @@ impl CoverCache {
         Ok(())
     }
 
-    pub(crate) fn load(&mut self, painter: &Painter, path: &[u8]) -> Result<&SharedPtr<Texture>> {
+    pub(crate) fn load(&mut self, painter: &Painter, path: &[u8]) -> Result<&Image> {
         let slot = self.files.slot(path)?;
         if slot >= self.loaded.len() {
-            self.loaded.resize_with(slot + 1, SharedPtr::null);
+            self.loaded.resize_with(slot + 1, Image::default);
         }
         let image = &mut self.loaded[slot];
         if image.is_null() {
@@ -141,7 +130,7 @@ impl CoverCache {
         Ok(image)
     }
 
-    fn image(&mut self, painter: &Painter, song: &Chart) -> Result<&SharedPtr<Texture>> {
+    fn image(&mut self, painter: &Painter, song: &Chart) -> Result<&Image> {
         let image = match cover_art(song) {
             CoverArt::Cover => self.load(painter, &song.cover.bytes)?,
             CoverArt::Background => self.load(painter, &song.background.bytes)?,

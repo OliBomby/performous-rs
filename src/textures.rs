@@ -321,9 +321,12 @@ pub struct Prefetch {
 impl Drop for Prefetch {
     fn drop(&mut self) {
         let mut state = self.jobs.lock();
-        if state.reserved.remove(&self.ticket).is_some() {
-            state.cancel(self.ticket);
-        }
+        let Some(reserved) = state.reserved.remove(&self.ticket) else {
+            return; // A screen has claimed the request.
+        };
+        let ready = state.cancel(self.ticket);
+        drop(state);
+        drop((reserved, ready));
     }
 }
 
@@ -339,12 +342,12 @@ impl State {
         self.pending.pop_first()
     }
 
-    fn cancel(&mut self, ticket: u64) {
+    fn cancel(&mut self, ticket: u64) -> Option<Raster> {
         if self.decoding == Some(ticket) {
             self.decoding = None;
         }
         self.pending.remove(&ticket);
-        self.ready.remove(&ticket);
+        self.ready.remove(&ticket)
     }
 }
 
@@ -426,8 +429,11 @@ impl Jobs {
 
     pub fn cancel(&self, ticket: u64) {
         let mut state = self.lock();
-        state.reserved.remove(&ticket);
-        state.cancel(ticket);
+        // Free decoded pixels after the queue is available again.
+        let reserved = state.reserved.remove(&ticket);
+        let ready = state.cancel(ticket);
+        drop(state);
+        drop((reserved, ready));
     }
 
     /// The zero ticket wakes the decoder at shutdown without loading any
@@ -468,12 +474,18 @@ impl Jobs {
 
     pub fn stop(&self) {
         let mut state = self.lock();
-        state.stopped = true;
-        state.decoding = None;
-        state.pending.clear();
-        state.ready.clear();
-        state.reserved.clear();
+        let last = state.last;
+        let abandoned = std::mem::replace(
+            &mut *state,
+            State {
+                last,
+                stopped: true,
+                ..State::default()
+            },
+        );
+        drop(state);
         self.wake.notify_all();
+        drop(abandoned);
     }
 }
 
