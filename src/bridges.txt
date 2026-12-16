@@ -3,6 +3,7 @@ src/game.rs
 src/game/session.rs
 src/cli.rs
 src/cli/desktop.rs
+src/cli/exception.rs
 src/display.rs
 src/sdl.rs
 src/encoding.rs

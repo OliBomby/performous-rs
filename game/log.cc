@@ -3,7 +3,7 @@
 #include "assets.hh"
 #include "platform.hh"
 #include "performous-core/src/logging.rs.h"
-#include "performous-core/src/cli/desktop.rs.h"
+#include "performous-core/src/cli/exception.rs.h"
 #include "performous-core/src/encoding.rs.h"
 #include <exception>
 

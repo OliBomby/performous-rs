@@ -32,15 +32,9 @@
 
 struct Platform {
 #if (BOOST_OS_WINDOWS)
-	Platform();
-	~Platform();
 	static int stderr_fd;
+	static void initWindowsConsole();
 #else
 	static constexpr int stderr_fd = STDERR_FILENO;
-#endif
-
-  private:
-#if (BOOST_OS_WINDOWS)
-	void initWindowsConsole();
 #endif
 };

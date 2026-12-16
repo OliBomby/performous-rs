@@ -77,10 +77,10 @@ void cli::apply_bundle(platform::Bundle& env) noexcept {
 	setenv("GDK_PIXBUF_MODULE_FILE", "", 1);
 }
 #elif BOOST_OS_WINDOWS
-Platform::Platform() {
+cli::Console::Console() {
 	_putenv_s("FONTCONFIG_PATH",".\\");
 	setlocale(LC_ALL, ".UTF8");
-	initWindowsConsole();
+	Platform::initWindowsConsole();
 }
 
 rust::String cli::roaming_folder() {
@@ -91,8 +91,14 @@ rust::String cli::roaming_folder() {
 	return std::filesystem::path(folder).u8string();
 }
 
-Platform::~Platform() {
+cli::Console::~Console() {
 	FreeConsole();
+}
+
+void cli::console_write(bool error, rust::Slice<std::uint8_t const> bytes) noexcept {
+	auto& out = error ? std::cerr : std::cout;
+	out.write(reinterpret_cast<char const*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+	out.flush();
 }
 
 int Platform::stderr_fd = 2;

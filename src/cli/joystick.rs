@@ -1,11 +1,14 @@
 //! Keep the device tester on the SDL main thread. Drain the queue before
 //! swapping, and remember the last raw axis sample across frame boundaries.
+use super::launch::Host;
 use super::{button, ffi::*, hat, keycode};
 use crate::game::{EventSource, Source};
 use crate::input::ffi::{JoyEvent, JoyKind};
-use std::{pin::Pin, time::Duration};
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+use std::pin::Pin;
+use std::time::Duration;
 
-trait DiagnosticWindow {
+pub(super) trait DiagnosticWindow {
     fn input(&mut self) -> &mut EventSource;
     fn present(&mut self) -> crate::graph::AssetResult<()>;
 }
@@ -53,7 +56,7 @@ impl JoystickTest {
     }
 }
 
-pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn run(app: &mut impl Host) -> Result<(), Box<dyn std::error::Error>> {
     app.settings()
         .setting("graphic/fullscreen")
         .edit()
@@ -66,22 +69,11 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
         .setting("graphic/window_height")
         .edit()
         .set_integer(360)?;
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-    if let Some(mut scripted) = app.as_mut().joystick_test()?.as_mut() {
-        scripted.as_mut().scripted_start()?;
-        return poll(app, &mut scripted);
-    }
-    #[cfg(feature = "desktop-sdl")]
-    {
-        let mut window = crate::game::diagnostic_window()?;
-        poll(app.as_mut(), &mut *window)
-    }
-    #[cfg(not(feature = "desktop-sdl"))]
-    Ok(())
+    app.joystick()
 }
 
-fn poll(
-    mut app: Pin<&mut Application>,
+pub(super) fn poll(
+    app: &mut impl Host,
     window: &mut impl DiagnosticWindow,
 ) -> crate::graph::AssetResult<()> {
     // SDL must be initialized before opening devices. Drop the ports
@@ -97,7 +89,7 @@ fn poll(
     let mut tester = JoystickTest::default();
     while tester.drain(
         || events.diagnostic(),
-        |line| app.as_mut().print(false, line.as_bytes()),
+        |line| app.print(false, line.as_bytes()),
     ) {
         window.present()?;
         std::thread::sleep(Duration::from_millis(10));

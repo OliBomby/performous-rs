@@ -1,14 +1,19 @@
 //! Desktop command line. Preserve Boost.Program_options short groups, unique
 //! long prefixes, composing device and path lists, and diagnostic precedence.
 use ffi::{Argument, Options};
-#[cfg(performous_desktop)]
+#[cfg(feature = "desktop-sdl")]
 mod desktop;
+#[cfg(performous_desktop)]
+mod exception;
 #[cfg(performous_desktop)]
 pub use desktop::desktop;
 mod joystick;
 pub(crate) use joystick::Diagnostic;
 mod launch;
-use launch::launch;
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+mod scripted;
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+use scripted::launch;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
@@ -68,6 +73,7 @@ pub mod ffi {
         server: bool,
     }
 
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     // SAFETY: the application remains pinned for the synchronous launch.
     // Platform calls consume the argument views before returning and never
     // propagate C++ exceptions through Rust. Audio error strings are
@@ -75,7 +81,6 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("application.hh");
         type Application;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         type Resource;
         fn print(self: Pin<&mut Application>, error: bool, bytes: &[u8]);
         include!("performous-core/src/encoding.rs.h");
@@ -87,43 +92,29 @@ pub mod ffi {
         fn initialize(self: &AudioDriver) -> i32;
         fn error_text(self: &AudioDriver, code: i32) -> &str;
         fn terminate(self: &AudioDriver);
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_paths(self: Pin<&mut Application>) -> Result<()>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
         fn features(self: &Application) -> Features;
         fn configure_embedded(self: Pin<&mut Application>) -> Result<()>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_catalog(self: Pin<&mut Application>) -> Result<UniquePtr<LocaleHost>>;
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn settings(self: &Application) -> &Registry;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         type TestWindow;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_start(self: Pin<&mut TestWindow>) -> Result<()>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn events(self: Pin<&mut TestWindow>) -> &mut EventSource;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn blank(self: Pin<&mut TestWindow>) -> Result<()>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_game(self: Pin<&mut Application>, songlist: &[u8]) -> UniquePtr<FrameHost>;
     }
 
-    impl UniquePtr<Application> {}
     extern "Rust" {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn launch(
             app: Pin<&mut Application>,
             args: Vec<Argument>,
@@ -131,13 +122,6 @@ pub mod ffi {
             version: &str,
         ) -> Result<bool>;
         fn argument(value: &[u8]) -> Argument;
-    }
-}
-
-#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-impl ffi::Application {
-    fn settings(&self) -> &'static crate::settings::Registry {
-        crate::settings::desktop_settings()
     }
 }
 
@@ -152,7 +136,7 @@ impl<'a> ffi::AudioProbe<'a> {
 
 // SDL passes UTF-8 paths on Windows. Unix paths can contain arbitrary
 // nonzero bytes, so converting through a String would lose filenames.
-#[cfg(any(performous_desktop, test))]
+#[cfg(any(feature = "desktop-sdl", test))]
 fn native_argument(value: std::ffi::OsString) -> Argument {
     #[cfg(windows)]
     let bytes = value.to_string_lossy().as_bytes().to_vec();

@@ -5743,3 +5743,15 @@ exception, non-UTF-8 bytes and an empty standard exception.
 Live session and joystick setup now use the same static display bindings
 without borrowing the launcher. Five native launch and two CLI unit
 tests passed. The playback instrumentation patch still applies.
+
+The production launcher no longer constructs a C++ application or a
+heap-allocated PortAudio driver. Rust selects a live or scripted host
+at compile time. The Windows build owns the CRT console through final
+teardown. On Unix, Rust writes and flushes CLI output directly.
+The MinGW standalone tests need the exception callback isolated from
+the desktop entry and an unavailable font database in core-only builds.
+All eleven native launch cases passed. Under Wine, three Windows CLI
+checks passed including Unicode and empty arguments. On Linux, version
+and audio help worked, the device tester matched all seven keyboard
+messages and the game played the generated AVI with a matching
+96,000-byte lyric capture before a normal exit.

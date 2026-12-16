@@ -1,6 +1,6 @@
 use super::{
     audio_usage,
-    ffi::{Application, Argument, AudioDriver, Options},
+    ffi::{Argument, AudioProbe, Features, Options},
     parse, usage,
 };
 use crate::logging::{
@@ -8,9 +8,12 @@ use crate::logging::{
     ffi::{Level, System},
 };
 
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-use super::ffi::Resource;
-use std::pin::Pin;
+use crate::{
+    encoding::ffi::Codecs,
+    game::Running,
+    graph::AssetResult,
+    settings::{Registry, ffi::LocaleHost},
+};
 
 #[derive(Debug, PartialEq, Eq)]
 enum Exit {
@@ -47,10 +50,16 @@ fn feature_report(package: &str, version: &str, midi: bool, webcam: bool, server
 
 // PortAudio requires one termination per successful initialization.
 // Keep the library alive until every stream and the log have closed.
-struct AudioLibrary(cxx::UniquePtr<AudioDriver>);
+pub(super) trait Driver {
+    fn initialize(&self) -> i32;
+    fn error_text(&self, code: i32) -> &str;
+    fn terminate(&self);
+}
 
-impl AudioLibrary {
-    fn open(driver: cxx::UniquePtr<AudioDriver>) -> Result<Self, String> {
+struct AudioLibrary<D: Driver>(D);
+
+impl<D: Driver> AudioLibrary<D> {
+    fn open(driver: D) -> Result<Self, String> {
         let code = driver.initialize();
         if code != 0 {
             let error = driver.error_text(code);
@@ -60,153 +69,95 @@ impl AudioLibrary {
     }
 }
 
-impl Drop for AudioLibrary {
+impl<D: Driver> Drop for AudioLibrary<D> {
     fn drop(&mut self) {
         self.0.terminate();
     }
 }
 
-// Fields drop in order. Teardown runs after the game, including its
-// last saved settings and the final diagnostic, and before the console.
-pub(super) struct Startup {
-    // A fatal startup error must reach the reporter with the game alive.
-    // In particular, do not save a partially loaded database on that path.
-    game: Option<crate::game::Running>,
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-    platform: cxx::UniquePtr<Resource>,
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-    scripted_logger: cxx::UniquePtr<Resource>,
-    logger: Option<logging::DesktopLog>,
-    audio: Option<AudioLibrary>,
-    // The standalone desktop discovers its files from the build directories.
-    // Embedded hosts prepare their own registry at the same point.
-    directories: Option<Directories>,
+// A live launch and a scripted launch share the same ordering and early
+// exits. The concrete host selects its own platform and device bindings.
+pub(super) trait Host {
+    type Audio: Driver;
+
+    fn print(&mut self, error: bool, bytes: &[u8]);
+    fn codecs(&self) -> &Codecs;
+    fn audio_driver(&mut self) -> Self::Audio;
+    fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()>;
+    fn features(&self) -> Features;
+    fn configure(&mut self) -> AssetResult<()>;
+    fn settings(&self) -> &Registry;
+    fn audio_probe(&mut self) -> AudioProbe<'_>;
+    fn joystick(&mut self) -> AssetResult<()>;
+    fn catalog(&mut self) -> AssetResult<Option<cxx::UniquePtr<LocaleHost>>> {
+        Ok(None)
+    }
+    fn open_game(&mut self, directory: &[u8]) -> AssetResult<Running>;
 }
 
-impl Default for Startup {
-    fn default() -> Self {
+// Keep a failed game alive through its diagnostic. On normal teardown
+// close the game before the host's log and terminate PortAudio last.
+pub(super) struct Startup<H: Host> {
+    game: Option<Running>,
+    host: H,
+    audio: Option<AudioLibrary<H::Audio>>,
+}
+
+impl<H: Host> Startup<H> {
+    pub(super) fn new(host: H) -> Self {
         Self {
             game: None,
-            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-            platform: cxx::UniquePtr::null(),
-            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-            scripted_logger: cxx::UniquePtr::null(),
-            logger: None,
+            host,
             audio: None,
-            directories: None,
         }
     }
 }
 
-impl Startup {
-    fn open_game(
-        &self,
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))] app: Pin<
-            &mut Application,
-        >,
-        directory: &[u8],
-    ) -> crate::graph::AssetResult<crate::game::Running> {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        if self.directories.is_none() {
-            return Ok(crate::game::Running::Scripted(app.scripted_game(directory)));
-        }
-        #[cfg(feature = "desktop-sdl")]
-        return crate::game::open_game(directory).map(crate::game::Running::Live);
-        #[cfg(not(feature = "desktop-sdl"))]
-        Err("Desktop startup requires SDL".into())
-    }
-}
-
-struct Directories {
-    shared: String,
-    locale: String,
-}
-
-#[cfg(performous_desktop)]
-impl Startup {
-    pub(super) fn desktop(shared: String, locale: String) -> Self {
-        Self {
-            directories: Some(Directories { shared, locale }),
-            ..Self::default()
-        }
-    }
-}
-
-// Windows has already attached its console before parsing the arguments.
-// PortAudio must precede configuration, and a failure still goes to stderr
-// before the log redirect or any file initialization.
 fn initialize(
-    startup: &mut Startup,
-    mut app: Pin<&mut Application>,
+    startup: &mut Startup<impl Host>,
     level: &[u8],
     package: &str,
     version: &str,
-) -> Result<bool, Box<dyn std::error::Error>> {
+) -> AssetResult<bool> {
+    let app = &mut startup.host;
     let upper =
         crate::encoding::map_case(app.codecs(), level, crate::encoding::ffi::Mapping::Upper)?;
     let console = logging::level(&upper);
-    match AudioLibrary::open(app.as_mut().audio_driver()) {
+    match AudioLibrary::open(app.audio_driver()) {
         Ok(audio) => startup.audio = Some(audio),
         Err(message) => {
             app.print(true, message.as_bytes());
             return Ok(false);
         }
     }
-    if let Some(paths) = &startup.directories {
-        #[cfg(all(performous_desktop, windows))]
-        let roaming = super::desktop::roaming_folder()?;
-        #[cfg(not(all(performous_desktop, windows)))]
-        let roaming = "";
-        crate::assets::bootstrap(&paths.shared, &paths.locale, roaming.as_bytes())?;
-        startup.logger = Some(logging::start_desktop(package, version, console)?);
-    } else {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        {
-            app.as_mut().scripted_paths()?;
-            startup.scripted_logger = app.as_mut().start_logging(console);
-            startup.platform = app.scripted_platform();
-        }
-    }
-    // macOS resolves the bundle after the logger has claimed stderr.
-    #[cfg(all(performous_desktop, target_os = "macos"))]
-    if startup.directories.is_some() {
-        super::desktop::configure_bundle()?;
-    }
+    app.start_log(console, package, version)?;
     Ok(true)
 }
 
-pub(super) fn launch(
-    app: Pin<&mut Application>,
-    args: Vec<Argument>,
-    package: &str,
-    version: &str,
-) -> Result<bool, Box<dyn std::error::Error>> {
-    run(&mut Startup::default(), app, args, package, version)
-}
-
 pub(super) fn run(
-    startup: &mut Startup,
-    mut app: Pin<&mut Application>,
+    startup: &mut Startup<impl Host>,
     args: Vec<Argument>,
     package: &str,
     version: &str,
 ) -> Result<bool, Box<dyn std::error::Error>> {
+    let app = &mut startup.host;
     let options = parse(args);
     if !options.diagnostic.is_empty() {
-        app.as_mut().print(true, &options.diagnostic);
+        app.print(true, &options.diagnostic);
     }
     if let Some(exit) = early_exit(&options, package, version) {
         return Ok(match exit {
             Exit::Failure => false,
             Exit::Print(message) => {
-                app.as_mut().print(false, message.as_bytes());
+                app.print(false, message.as_bytes());
                 true
             }
         });
     }
-    if !initialize(startup, app.as_mut(), &options.log.bytes, package, version)? {
+    if !initialize(startup, &options.log.bytes, package, version)? {
         return Ok(false);
     }
+    let app = &mut startup.host;
     let features = app.features();
     let report = feature_report(
         package,
@@ -216,16 +167,12 @@ pub(super) fn run(
         features.server,
     );
     logging::record(System::LOGGER, Level::Notice, report.as_bytes());
-    if startup.directories.is_some() {
-        crate::settings::load_desktop(app.codecs())?;
-    } else {
-        app.as_mut().configure_embedded()?;
-    }
+    app.configure()?;
     if options.audiohelp {
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
         logging::record(System::LOGGER, Level::Notice, message);
         // Keep the probed streams open until stdout has flushed.
-        let probe = app.as_mut().audio_probe();
+        let probe = app.audio_probe();
         let _session = crate::devices::open_audio(probe.devices, probe.labels, probe.settings())?;
         let mut report = crate::devices::discover_report(probe.devices)?;
         report.push_str(audio_usage());
@@ -264,23 +211,12 @@ pub(super) fn run(
         }
     } else {
         logging::record(System::LOGGER, Level::Info, b"Loading assets...");
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        let scripted = if startup.directories.is_none() {
-            Some(app.as_mut().scripted_catalog()?)
-        } else {
-            None
-        };
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-        let scripted = None;
+        let scripted = app.catalog()?;
         crate::settings::open_desktop_catalog(
             &mut app.settings().setting("game/language").edit(),
             scripted,
         )?;
-        let game = startup.open_game(
-            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-            app,
-            &options.songlist.bytes,
-        )?;
+        let game = app.open_game(&options.songlist.bytes)?;
         startup.game.insert(game).run(features.webcam)?;
         startup.game = None;
     }

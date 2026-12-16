@@ -1,51 +1,53 @@
 //! Construct the platform host before collecting command-line arguments.
 //! The Windows console must exist when the application redirects stderr.
 use super::{
-    launch::{Startup, run},
+    ffi::{AudioProbe, Features},
+    launch::{Driver, Host, Startup, run},
     native_argument,
+};
+use crate::{
+    encoding::ffi::Codecs,
+    game::Running,
+    graph::AssetResult,
+    logging::{self, ffi::Level},
+    settings::Registry,
 };
 use std::process::ExitCode;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
-    #[derive(Default)]
     struct Build {
         package: String,
         version: String,
         shared: String,
         locale: String,
+        midi: bool,
+        webcam: bool,
+        server: bool,
+        #[cfg(windows)]
+        console: UniquePtr<Console>,
     }
 
-    enum ExceptionKind {
-        Missing,
-        Standard,
-        Foreign,
-    }
-
-    struct NativeException {
-        kind: ExceptionKind,
-        message: Vec<u8>,
-    }
-
-    extern "Rust" {
-        fn terminate_native();
-        #[cfg(feature = "native-tests")]
-        fn exception_message() -> Vec<u8>;
-    }
-
-    // SAFETY: Returns a copy of the exception being handled on the
-    // calling thread. No pointers to the exception cross the bridge.
+    // SAFETY: Called on the SDL main thread. The descriptors, codecs and
+    // PortAudio messages are static. Console output is consumed synchronously.
     unsafe extern "C++" {
         include!("application.hh");
-        fn active_exception() -> NativeException;
-    }
-
-    // SAFETY: constructed once on the SDL main thread. The application
-    // outlives all startup resources and every callback from launch.
-    unsafe extern "C++" {
-        type Application = crate::cli::ffi::Application;
-        fn start_desktop(build: &mut Build) -> UniquePtr<Application>;
+        include!("performous-core/src/cli.rs.h");
+        include!("performous-core/src/encoding.rs.h");
+        #[namespace = "encoding"]
+        type Codecs = crate::encoding::ffi::Codecs;
+        type AudioProbe<'a> = crate::cli::ffi::AudioProbe<'a>;
+        fn start_desktop() -> Build;
+        fn desktop_codecs() -> &'static Codecs;
+        fn desktop_probe() -> AudioProbe<'static>;
+        fn initialize_audio() -> i32;
+        fn audio_error(code: i32) -> &'static str;
+        fn terminate_audio();
+        #[cfg(windows)]
+        type Console;
+        #[cfg(windows)]
+        fn console_write(error: bool, bytes: &[u8]);
         #[cfg(windows)]
         fn roaming_folder() -> Result<String>;
         #[cfg(target_os = "macos")]
@@ -60,33 +62,15 @@ mod ffi {
     }
 }
 
-#[cfg(windows)]
-pub(super) use ffi::roaming_folder;
-
 #[cfg(target_os = "macos")]
-pub(super) fn configure_bundle() -> Result<(), &'static str> {
+fn configure_bundle() -> Result<(), &'static str> {
     let mut environment =
         crate::platform::desktop_bundle(&ffi::bundle_resources(), ffi::preferred_language)?;
     ffi::apply_bundle(&mut environment);
     Ok(())
 }
 
-fn exception_message() -> Vec<u8> {
-    let exception = ffi::active_exception();
-    match exception.kind {
-        ffi::ExceptionKind::Missing => {
-            b"std::terminate() was called without an active exception.".to_vec()
-        }
-        ffi::ExceptionKind::Standard => exception.message,
-        _ => b"Unknown exception (not derived from std::exception).".to_vec(),
-    }
-}
-
-fn terminate_native() {
-    abort_with(exception_message);
-}
-
-fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
+pub(super) fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
     use std::{cell::Cell, sync::Mutex};
 
     // Never wait on our own dialog if describing the exception fails.
@@ -97,25 +81,105 @@ fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
         std::process::abort();
     }
     let _guard = DIALOG.lock().unwrap_or_else(|e| e.into_inner());
-    #[cfg(feature = "desktop-sdl")]
     crate::sdl::report_fatal(&message());
-    #[cfg(not(feature = "desktop-sdl"))]
-    eprintln!("FATAL ERROR: {}", String::from_utf8_lossy(&message()));
     std::process::abort()
 }
 
+struct PortAudio;
+
+impl Driver for PortAudio {
+    fn initialize(&self) -> i32 {
+        ffi::initialize_audio()
+    }
+    fn error_text(&self, code: i32) -> &str {
+        ffi::audio_error(code)
+    }
+    fn terminate(&self) {
+        ffi::terminate_audio();
+    }
+}
+
+struct Desktop<'a> {
+    build: &'a ffi::Build,
+    logger: Option<logging::DesktopLog>,
+}
+
+impl Host for Desktop<'_> {
+    type Audio = PortAudio;
+
+    fn print(&mut self, error: bool, bytes: &[u8]) {
+        // On Windows the GUI process may only have the CRT streams
+        // attached by the console guard. Preserve their text translation.
+        #[cfg(windows)]
+        ffi::console_write(error, bytes);
+        #[cfg(not(windows))]
+        {
+            use std::io::{self, Write};
+            let write = |out: &mut dyn Write| {
+                let _ = out.write_all(bytes);
+                let _ = out.flush();
+            };
+            if error {
+                write(&mut io::stderr().lock());
+            } else {
+                write(&mut io::stdout().lock());
+            }
+        }
+    }
+    fn codecs(&self) -> &Codecs {
+        ffi::desktop_codecs()
+    }
+    fn audio_driver(&mut self) -> Self::Audio {
+        PortAudio
+    }
+    fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()> {
+        #[cfg(windows)]
+        let roaming = ffi::roaming_folder()?;
+        #[cfg(not(windows))]
+        let roaming = "";
+        crate::assets::bootstrap(&self.build.shared, &self.build.locale, roaming.as_bytes())?;
+        self.logger = Some(logging::start_desktop(package, version, console)?);
+        #[cfg(target_os = "macos")]
+        configure_bundle()?;
+        Ok(())
+    }
+    fn features(&self) -> Features {
+        Features {
+            midi: self.build.midi,
+            webcam: self.build.webcam,
+            server: self.build.server,
+        }
+    }
+    fn configure(&mut self) -> AssetResult<()> {
+        crate::settings::load_desktop(self.codecs())?;
+        Ok(())
+    }
+    fn settings(&self) -> &Registry {
+        crate::settings::desktop_settings()
+    }
+    fn audio_probe(&mut self) -> AudioProbe<'_> {
+        ffi::desktop_probe()
+    }
+    fn joystick(&mut self) -> AssetResult<()> {
+        let mut window = crate::game::diagnostic_window()?;
+        super::joystick::poll(self, &mut *window)
+    }
+    fn open_game(&mut self, directory: &[u8]) -> AssetResult<Running> {
+        crate::game::open_game(directory).map(Running::Live)
+    }
+}
+
+// Standalone SDL builds type-check the same launch path. Only the
+// desktop executable links the native adapters and calls this entry.
+#[cfg_attr(not(performous_desktop), expect(dead_code))]
 pub fn desktop() -> ExitCode {
-    let mut build = ffi::Build::default();
-    let mut app = ffi::start_desktop(&mut build);
+    let build = ffi::start_desktop();
     let args = std::env::args_os().skip(1).map(native_argument).collect();
-    let mut startup = Startup::desktop(build.shared, build.locale);
-    match run(
-        &mut startup,
-        app.pin_mut(),
-        args,
-        &build.package,
-        &build.version,
-    ) {
+    let mut startup = Startup::new(Desktop {
+        build: &build,
+        logger: None,
+    });
+    match run(&mut startup, args, &build.package, &build.version) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         // Keep the logger and console alive for the startup diagnostic.

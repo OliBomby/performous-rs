@@ -16,6 +16,7 @@
 
 #include "performous-core/src/cli.rs.h"
 #include "performous-core/src/cli/desktop.rs.h"
+#include "performous-core/src/cli/exception.rs.h"
 #include <portaudio.h>
 #include <boost/predef/os/windows.h>
 #include <SDL_main.h>
@@ -54,63 +55,40 @@ public:
 	void stop() noexcept override { server.reset(); }
 };
 
-// The console is available before parsing arguments. The Rust launcher
-// acquires the remaining resources only after handling early exits.
-class NativeApplication final : public cli::Application {
-#if BOOST_OS_WINDOWS
-	Platform console;
-#endif
-	struct Audio final: cli::AudioDriver {
-		std::int32_t initialize() const noexcept override { return Pa_Initialize(); }
-		rust::Str error_text(std::int32_t code) const noexcept override { return Pa_GetErrorText(code); }
-		void terminate() const noexcept override { Pa_Terminate(); }
-	};
-
-public:
-	void print(bool error, rust::Slice<std::uint8_t const> bytes) noexcept override {
-		auto& out = error ? std::cerr : std::cout;
-		out.write(reinterpret_cast<char const*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-		out.flush();
-	}
-
-	encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-	std::unique_ptr<cli::AudioDriver> audio_driver() noexcept override {
-		return std::make_unique<Audio>();
-	}
-	cli::Features features() const noexcept override {
-		cli::Features available{false, Webcam::enabled(), WebServer::enabled()};
-#ifdef USE_PORTMIDI
-		available.midi = true;
-#endif
-		return available;
-	}
-
+std::int32_t cli::initialize_audio() noexcept { return Pa_Initialize(); }
+rust::Str cli::audio_error(std::int32_t code) noexcept { return Pa_GetErrorText(code); }
+void cli::terminate_audio() noexcept { Pa_Terminate(); }
+encoding::Codecs const& cli::desktop_codecs() noexcept { return UnicodeUtil::codecs(); }
+cli::AudioProbe cli::desktop_probe() noexcept {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
-	settings::Registry const& settings() const noexcept override { return config.get(); }
-#endif
-	cli::AudioProbe audio_probe() noexcept override {
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		return {portaudio::apis(), configLabels(), config.get()};
+	return {portaudio::apis(), configLabels(), config.get()};
 #else
-		return {portaudio::apis(), configLabels()};
+	return {portaudio::apis(), configLabels()};
 #endif
-	}
-};
+}
 
 std::unique_ptr<desktop::LiveHost> desktop::attach_game(rust::Box<playlist::Queue> queue,
                                                        rust::Box<browser::Library> library) noexcept {
 	return std::make_unique<DesktopHost>(std::move(queue), std::move(library));
 }
 
-std::unique_ptr<cli::Application> cli::start_desktop(cli::Build& build) noexcept {
+cli::Build cli::start_desktop() noexcept {
+	Build build{};
 	// Catch native failures on the throwing thread without unwinding main.
 	std::set_terminate(terminate_native);
 	SDL_SetMainReady();
-	auto app = std::make_unique<NativeApplication>();
+#if BOOST_OS_WINDOWS
+	build.console = std::make_unique<Console>();
+#endif
 	std::srand(static_cast<unsigned>(std::time(nullptr)));
 	build.package = PACKAGE;
 	build.version = VERSION;
 	build.shared = SHARED_DATA_DIR;
 	build.locale = LOCALE_DIR;
-	return app;
+	build.webcam = Webcam::enabled();
+	build.server = WebServer::enabled();
+#ifdef USE_PORTMIDI
+	build.midi = true;
+#endif
+	return build;
 }

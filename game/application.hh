@@ -24,8 +24,23 @@ namespace cli {
 	struct NativeException;
 	NativeException active_exception() noexcept;
 	struct Build;
-	struct Application;
-	std::unique_ptr<Application> start_desktop(Build&) noexcept;
+	struct AudioProbe;
+	struct Features;
+	Build start_desktop() noexcept;
+	encoding::Codecs const& desktop_codecs() noexcept;
+	AudioProbe desktop_probe() noexcept;
+	std::int32_t initialize_audio() noexcept;
+	rust::Str audio_error(std::int32_t) noexcept;
+	void terminate_audio() noexcept;
+#ifdef _WIN32
+	struct Console {
+		Console();
+		~Console();
+	};
+	void console_write(bool, rust::Slice<std::uint8_t const>) noexcept;
+#endif
+
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct Resource { virtual ~Resource() = default; };
 	struct AudioDriver {
 		virtual ~AudioDriver() = default;
@@ -33,10 +48,6 @@ namespace cli {
 		virtual rust::Str error_text(std::int32_t code) const noexcept = 0;
 		virtual void terminate() const noexcept = 0;
 	};
-	struct AudioProbe;
-	struct Features;
-
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct TestWindow {
 		virtual ~TestWindow() = default;
 		virtual void scripted_start() = 0;
@@ -44,7 +55,6 @@ namespace cli {
 		virtual void blank() = 0;
 		virtual void swap() = 0;
 	};
-#endif
 
 	// All calls stay on the SDL main thread. An unhandled platform error
 	// still reaches the game's fatal error handler at its original site.
@@ -56,16 +66,13 @@ namespace cli {
 		virtual Features features() const noexcept = 0;
 		virtual void configure_embedded() {}
 		virtual AudioProbe audio_probe() noexcept = 0;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual std::unique_ptr<Resource> start_logging(logging::Level) noexcept { return {}; }
 		virtual void scripted_paths() {}
 		virtual std::unique_ptr<Resource> scripted_platform() noexcept { return {}; }
 		virtual std::unique_ptr<settings::LocaleHost> scripted_catalog() { return {}; }
 		virtual settings::Registry const& settings() const noexcept = 0;
-#endif
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual std::unique_ptr<TestWindow> joystick_test() { return {}; }
 		virtual std::unique_ptr<desktop::FrameHost> scripted_game(rust::Slice<std::uint8_t const>) noexcept { return {}; }
-#endif
 	};
+#endif
 }

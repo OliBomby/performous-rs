@@ -66,7 +66,7 @@ fn for_system(system: &str) -> Defaults {
     }
 }
 
-#[cfg(any(test, all(performous_desktop, target_os = "macos")))]
+#[cfg(any(test, all(feature = "desktop-sdl", target_os = "macos")))]
 pub(crate) fn desktop_bundle(
     resources: &str,
     preferred: impl FnOnce() -> String,

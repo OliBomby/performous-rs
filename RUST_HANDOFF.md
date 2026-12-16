@@ -42,7 +42,12 @@ system after that holder so the GL context survives the artwork queue.
 The shared queue drops before the library. Screen actions borrow the
 browser only under its existing lock during the main loop. The joystick
 diagnostic owns an SDL system directly with the same shader setup.
-Rust pairs successful PortAudio startup with termination after logging.
+The production launcher uses a Rust host. Only scripted and embedded
+launches accept cli::Application. The desktop holds the Windows console
+through command-line parsing and teardown. Keep the Rust logger alive
+after the game drops and terminate PortAudio after logging. The native
+exception hook and Rust startup errors share one termination path.
+The standalone Windows CLI tests link without live desktop adapters.
 As of 59565e031 the
 Songs wrapper only serves other list consumers. Rust handles catalog
 indexing, sort buffers, paired drawing transforms, nested OpenGL labels,
