@@ -76,7 +76,7 @@ impl Host for PanelHost {
         })
     }
     fn progress(self: Pin<&mut Self>, _: &Stage, message: &str, fraction: f32) -> StageResult {
-        Ok(self.progress(message, fraction)?)
+        self.progress(message, fraction)
     }
     fn camera_enabled(&self) -> bool {
         self.views().camera_enabled

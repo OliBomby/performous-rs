@@ -1,7 +1,7 @@
 //! SDL and its window belong to the display thread. Drop the OpenGL context
 //! before the native window, then release the subsystem references.
 pub(crate) mod events;
-use crate::display::{DisplaySettings, Pass, StereoBuffer, ffi::DrawView, render_window};
+use crate::display::{DisplaySettings, Pass, StereoBuffer, ffi::DrawView};
 use crate::logging::{
     ffi::{Level, System as Log},
     record,
@@ -26,9 +26,6 @@ mod ffi {
         type Surface = crate::display::ffi::Surface;
         #[namespace = "display"]
         type RenderTarget = crate::display::ffi::RenderTarget;
-        #[namespace = "desktop"]
-        #[cxx_name = "Layer"]
-        type SceneLayer = crate::game::ffi::Layer;
         include!("performous-core/src/game.rs.h");
         #[cfg(feature = "native-tests")]
         #[namespace = "desktop"]
@@ -40,10 +37,6 @@ mod ffi {
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
-        #[namespace = "desktop"]
-        type Desktop = crate::game::Desktop;
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
     }
     // SAFETY: the target only lends its window system on the GL thread.
     // The borrow ends before drawing a screen or calling back into the target.
@@ -60,12 +53,6 @@ mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type System;
-        fn render_window(
-            target: Pin<&mut RenderTarget>,
-            desktop: &Desktop,
-            painter: &Painter,
-            layer: SceneLayer,
-        ) -> Result<()>;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
         fn build_shaders(self: &mut System, surface: &Surface, binding: &mut Binding)

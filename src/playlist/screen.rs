@@ -50,7 +50,7 @@ impl Host for Pin<&mut PanelHost> {
     }
     fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
         let message = self.painter().translate(message)?;
-        Ok(self.as_mut().progress(&message, value)?)
+        self.as_mut().progress(&message, value)
     }
     fn camera_enabled(&self) -> bool {
         self.views().camera_enabled

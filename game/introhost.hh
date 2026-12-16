@@ -11,7 +11,7 @@
 namespace notegraph { struct Painter; }
 namespace browser { struct Loader; struct PickerFrame; }
 namespace assets { struct Backgrounds; }
-namespace desktop { enum class Layer: std::uint8_t; struct Banners; struct Desktop; }
+namespace desktop { struct Drawing; struct Banners; struct Desktop; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
 
 namespace menus {
@@ -38,7 +38,7 @@ namespace menus {
 		virtual browser::PickerFrame browse() noexcept = 0;
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;
-		virtual void render(desktop::Layer) = 0;
+		virtual desktop::Drawing drawing() noexcept = 0;
 		virtual browser::Loader const& loader() const noexcept = 0;
 		virtual desktop::Banners& banners() noexcept = 0;
 		virtual std::uint32_t ticks() const noexcept = 0;

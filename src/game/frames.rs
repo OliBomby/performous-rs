@@ -125,6 +125,19 @@ impl FrameHost {
     }
 }
 
+impl FrameHost {
+    fn render(mut self: Pin<&mut Self>, layer: Layer) -> crate::graph::AssetResult<()> {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        if self.as_mut().scripted_draw(layer)? {
+            return Ok(());
+        }
+        #[cfg(feature = "desktop-sdl")]
+        return self.as_mut().drawing().render(layer);
+        #[cfg(not(feature = "desktop-sdl"))]
+        Err("Missing scripted draw".into())
+    }
+}
+
 impl FrameOp {
     fn perform(self, host: Pin<&mut FrameHost>) -> Result<(), Box<dyn std::error::Error>> {
         match self {

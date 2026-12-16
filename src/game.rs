@@ -43,6 +43,12 @@ pub mod ffi {
         Fullscreen,
         Handled,
     }
+    #[cfg(feature = "desktop-sdl")]
+    struct Drawing<'a> {
+        target: Pin<&'a mut RenderTarget>,
+        desktop: &'a Desktop,
+        painter: &'a Painter,
+    }
     struct Feedback<'a> {
         banners: &'a mut Banners,
         settings: &'a Registry,
@@ -109,12 +115,21 @@ pub mod ffi {
         #[namespace = "library"]
         type Progress = crate::library::Progress;
         type FrameHost;
+        #[cfg(feature = "desktop-sdl")]
+        #[namespace = "display"]
+        type RenderTarget = crate::display::ffi::RenderTarget;
+        #[cfg(feature = "desktop-sdl")]
+        #[namespace = "notegraph"]
+        type Painter = crate::graph::ffi::Painter;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop_sdl"]
         type System = crate::sdl::System;
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
-        fn render(self: Pin<&mut FrameHost>, layer: Layer) -> Result<()>;
+        #[cfg(feature = "desktop-sdl")]
+        fn drawing(self: Pin<&mut FrameHost>) -> Drawing<'_>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn scripted_draw(self: Pin<&mut FrameHost>, layer: Layer) -> Result<bool>;
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]

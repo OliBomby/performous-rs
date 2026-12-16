@@ -5278,3 +5278,17 @@ Five SDL input and diagnostic tests, four core-only event tests and
 the native launch override case passed. The Linux release reported
 F12, Ctrl+F12 and Print Screen with the expected modifiers, resized,
 toggled fullscreen twice and exited normally.
+
+### Frame and panel rendering
+
+The Rust frame loop and panel progress display now call the renderer
+directly. A draw borrows the desktop, painter and a target from the
+caller. Each host keeps a separate target so a nested loading pass
+can draw and swap while the outer screen callback runs. The window
+and banner borrows still end before screen callbacks. Rendering errors
+reach the frame loop without an intermediate C++ exception conversion.
+
+Seven render and frame tests passed with and without SDL. Four native
+launch tests covered loading and drawing failures, screenshot recovery
+and normal launch. A Linux release entered vocal gameplay with a generated
+AVI. The 96,000 RGB bytes in the lyric strip matched the reference.

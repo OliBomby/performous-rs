@@ -44,6 +44,7 @@ class DesktopHost final: public desktop::FrameHost {
 	// order keeps all resources used by screen destructors alive.
 	Window window;
 	Game gm;
+	Window::Target target{window, gm};
 	Songs songs{gm.library()};
 	std::optional<WebServer> server;
 
@@ -53,7 +54,7 @@ public:
 	desktop::Feedback feedback() noexcept override {
 		return {gm.banners(), config.get(), configLabels()};
 	}
-	void render(desktop::Layer layer) override { window.render(gm, layer); }
+	desktop::Drawing drawing() noexcept override { return target.drawing(); }
 
 	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
 		return makePanels(gm);

@@ -106,48 +106,23 @@ void Window::updateTransforms() {
 	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(matrices), &matrices);
 }
 
-struct Window::Painter final: display::RenderTarget {
-	Window& window;
-	Game& game;
-
-	Painter(Window& w, Game& g): window(w), game(g) {}
-
-	void clear() noexcept override { window.blank(); }
-	desktop_sdl::System& system() noexcept override { return *window.m_system; }
-
-	Window& draw_window() noexcept override { return window; }
-	display::Overlay overlay() noexcept override {
-		return {game.banners(), game.bannerArt(), window};
-	}
-	void setup(display::StereoParams const& params) override {
-		window.updateStereo(params);
-	}
-	void view(display::DrawView const& view) override {
-		window.applyView(view);
-	}
-	std::unique_ptr<display::Framebuffer> make_buffer() override { return std::make_unique<FBO>(); }
-	void composite(display::DrawView const& view, display::StereoParams const& params) override {
-		window.applyView(view);
-		glDisable(GL_BLEND);
-		window.updateStereo(params);
-	}
-
-	void additive() noexcept override {
-		glEnable(GL_BLEND);
-	}
-};
-
-void Window::render(Game& game, desktop::Layer layer) {
-	Painter target(*this, game);
+desktop::Drawing Window::Target::drawing() noexcept {
 	static TextRenderer const painter{};
-	try {
-		desktop_sdl::render_window(target, game.runtime(), painter, layer);
-	} catch (rust::Error const& error) {
-		throw std::runtime_error(error.what());
-	} catch (...) {
-		// Only a renderer Result can be recovered by the frame loop.
-		std::terminate();
-	}
+	return {*this, game.runtime(), painter};
+}
+
+display::Overlay Window::Target::overlay() noexcept {
+	return {game.banners(), game.bannerArt(), window};
+}
+
+std::unique_ptr<display::Framebuffer> Window::Target::make_buffer() {
+	return std::make_unique<FBO>();
+}
+
+void Window::Target::composite(display::DrawView const& view, display::StereoParams const& params) {
+	window.applyView(view);
+	glDisable(GL_BLEND);
+	window.updateStereo(params);
 }
 
 void Window::applyView(display::DrawView const& view) {

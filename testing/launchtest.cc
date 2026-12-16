@@ -90,15 +90,17 @@ namespace {
 			calls.emplace_back("begin");
 			polling = false;
 		}
-		void render(desktop::Layer layer) override {
+		desktop::Drawing drawing() noexcept override { std::terminate(); }
+		bool scripted_draw(desktop::Layer layer) override {
 			observeMessage();
 			if (layer == desktop::Layer::Loading) {
 				if (failLoading) throw std::runtime_error("loading failed");
-				return;
+				return true;
 			}
 			EXPECT_EQ(layer, desktop::Layer::Screen);
 			calls.emplace_back("draw");
 			if (std::exchange(failDraw, false)) throw std::runtime_error("draw failed");
+			return true;
 		}
 		void sync_gpu() noexcept override { ADD_FAILURE() << "Unexpected benchmark sync"; }
 		void swap() noexcept override { calls.emplace_back("swap"); }

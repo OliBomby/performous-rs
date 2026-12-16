@@ -102,6 +102,7 @@ _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way of
 
 class ScreenPanels final: public menus::PanelHost {
 	Game& game;
+	Window::Target target{game.getWindow(), game};
 	browser::Library& library;
 	inline static TextRenderer const renderer{};
 	menus::Performance const& performance() const noexcept override { return game.performance(); }
@@ -138,7 +139,7 @@ class ScreenPanels final: public menus::PanelHost {
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
-	void render(desktop::Layer layer) override { game.getWindow().render(game, layer); }
+	desktop::Drawing drawing() noexcept override { return target.drawing(); }
 
 public:
 	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}

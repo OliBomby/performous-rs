@@ -20,8 +20,8 @@ mod native {
         #[namespace = "desktop"]
         type Desktop = crate::game::Desktop;
         #[namespace = "desktop"]
-        #[cxx_name = "Layer"]
-        type SceneLayer = crate::game::ffi::Layer;
+        #[cfg(feature = "desktop-sdl")]
+        type Drawing<'a> = crate::game::ffi::Drawing<'a>;
         #[namespace = "desktop"]
         type Banners = crate::game::Banners;
         include!("performous-core/src/settings.rs.h");
@@ -101,7 +101,8 @@ mod native {
         fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
         fn queue(self: &PanelHost) -> &Queue;
         fn views(self: &PanelHost) -> &Desktop;
-        fn render(self: Pin<&mut PanelHost>, layer: SceneLayer) -> Result<()>;
+        #[cfg(feature = "desktop-sdl")]
+        fn drawing(self: Pin<&mut PanelHost>) -> Drawing<'_>;
         fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;
         fn ticks(self: &PanelHost) -> u32;
         #[cfg(feature = "webserver")]
@@ -553,8 +554,11 @@ impl ffi::PanelHost {
         mut self: Pin<&mut Self>,
         message: &str,
         value: f32,
-    ) -> Result<(), cxx::Exception> {
+    ) -> crate::graph::AssetResult<()> {
         self.as_mut().banners().load_message(message, value);
-        self.render(crate::game::ffi::Layer::Loading)
+        #[cfg(feature = "desktop-sdl")]
+        return self.drawing().render(crate::game::ffi::Layer::Loading);
+        #[cfg(not(feature = "desktop-sdl"))]
+        Err("Loading screens require an SDL display".into())
     }
 }

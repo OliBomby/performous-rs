@@ -5,7 +5,7 @@ mod context;
 mod render;
 mod viewport;
 #[cfg(feature = "desktop-sdl")]
-pub(crate) use render::{DisplaySettings, render_window};
+pub(crate) use render::DisplaySettings;
 pub(crate) use viewport::canvas;
 #[cfg(feature = "desktop-sdl")]
 pub(crate) use viewport::{Pass, draw_view};
@@ -59,9 +59,9 @@ pub mod ffi {
         type BlendState = crate::textures::ffi::BlendState;
     }
 
-    // SAFETY: the surface and render target are stack adapters on the
-    // display thread. Each render, including a nested loading screen,
-    // gets its own target. No Rust borrow escapes these callbacks.
+    // SAFETY: the surface and render targets stay on the display thread.
+    // The panel host has its own target for nested loading screens.
+    // No window or overlay borrow crosses a screen callback.
     // The driver strings belong to the current context, which outlives
     // the surface adapter used to read them during initialization.
     unsafe extern "C++" {

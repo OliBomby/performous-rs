@@ -5,19 +5,16 @@ use super::{
     ffi::{Attachment, Extent, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms},
     stereo,
 };
+#[cfg(feature = "desktop-sdl")]
+use super::{
+    Pass, StereoBuffer,
+    ffi::{Diagnostic, Marker},
+};
 use crate::settings;
 #[cfg(feature = "desktop-sdl")]
 use crate::shader::Program;
 use crate::{graph::AssetResult, shader::Change};
 use std::cell::Cell;
-#[cfg(feature = "desktop-sdl")]
-use {
-    super::{
-        Pass, StereoBuffer,
-        ffi::{Diagnostic, Marker, RenderTarget},
-    },
-    std::pin::Pin,
-};
 
 #[cfg(test)]
 mod tests;
@@ -134,14 +131,14 @@ trait Target {
 }
 
 #[cfg(feature = "desktop-sdl")]
-struct Frame<'a> {
-    target: Pin<&'a mut RenderTarget>,
-    desktop: &'a crate::game::Desktop,
-    painter: &'a crate::graph::ffi::Painter,
-}
+use crate::game::ffi::Drawing;
 
 #[cfg(feature = "desktop-sdl")]
-impl Frame<'_> {
+impl Drawing<'_> {
+    pub(crate) fn render(mut self, layer: SceneLayer) -> AssetResult<()> {
+        render(&mut self, layer)
+    }
+
     fn report(&self, action: Diagnostic, label: &'static str) {
         super::report_gl(action, label, self.painter.draw_error());
     }
@@ -156,7 +153,7 @@ impl Frame<'_> {
 }
 
 #[cfg(feature = "desktop-sdl")]
-impl Target for Frame<'_> {
+impl Target for Drawing<'_> {
     type Buffer = StereoBuffer;
     fn begin_draw(&mut self) -> DisplayMode {
         self.target.as_mut().clear();
@@ -345,23 +342,6 @@ fn draw_scene(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
         target.draw_screen()?;
     }
     target.draw_banners(layer)
-}
-
-#[cfg(feature = "desktop-sdl")]
-pub(crate) fn render_window(
-    target: Pin<&mut RenderTarget>,
-    desktop: &crate::game::Desktop,
-    painter: &crate::graph::ffi::Painter,
-    layer: SceneLayer,
-) -> AssetResult<()> {
-    render(
-        &mut Frame {
-            target,
-            desktop,
-            painter,
-        },
-        layer,
-    )
 }
 
 fn render(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {

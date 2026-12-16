@@ -16,13 +16,17 @@ namespace desktop {
 	struct Desktop;
 	struct InputBatch;
 	struct Feedback;
+	struct Drawing;
 
 	// All calls stay on the SDL thread. A recoverable failure skips the
 	// remaining operations for this frame, including input processing.
 	struct FrameHost {
 		virtual ~FrameHost() = default;
 		virtual Feedback feedback() noexcept = 0;
-		virtual void render(Layer) = 0;
+		virtual Drawing drawing() noexcept = 0;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual bool scripted_draw(Layer) { return false; }
+#endif
 		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void ready() noexcept = 0;
