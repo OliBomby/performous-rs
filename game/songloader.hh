@@ -31,7 +31,6 @@ namespace settings { struct Registry; }
 namespace catalog {
 	struct Calendar;
 	Calendar calendar(std::int64_t timestamp, bool utc, bool zone);
-	struct Grouping;
 	struct Text {
 		virtual ~Text() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
@@ -39,7 +38,6 @@ namespace catalog {
 		virtual settings::Registry const& settings() const noexcept = 0;
 #endif
 		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
-		virtual Grouping grouping() const = 0;
 	};
 }
 

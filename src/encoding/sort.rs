@@ -1,5 +1,5 @@
 //! Keep one immutable set of article rules per scanning or screen thread.
-//! A locale change or an edit to the word list invalidates it on next use.
+//! An edit to the word list invalidates it on next use.
 use super::{
     Codecs, decode_bytes,
     ffi::{self, SortLocale},
@@ -21,18 +21,27 @@ struct Rules {
 
 impl Rules {
     fn load(words: &[Field]) -> Result<Self> {
-        let mut locale = ffi::sort_locale()?;
-        let mut alphabet = Alphabet {
-            lower: [0; 256],
-            space: [false; 256],
+        // Fixture hosts can install an arbitrary ctype facet. The game
+        // uses the classic byte alphabet in every interface language.
+        #[cfg(feature = "native-tests")]
+        let (mut locale, alphabet) = {
+            let locale = ffi::sort_locale()?;
+            let mut alphabet = Alphabet::classic();
+            locale.alphabet(&mut alphabet.lower, &mut alphabet.space)?;
+            (locale, alphabet)
         };
-        locale.alphabet(&mut alphabet.lower, &mut alphabet.space)?;
+        #[cfg(not(feature = "native-tests"))]
+        let (mut locale, alphabet) = (UniquePtr::null(), Alphabet::classic());
         let terms = words
             .iter()
             .map(|w| String::from_utf8(w.bytes.clone()))
             .collect::<std::result::Result<_, _>>()?;
         let articles = prefixes(terms, alphabet);
         if !articles.pattern().is_empty() {
+            #[cfg(not(feature = "native-tests"))]
+            {
+                locale = ffi::sort_locale()?;
+            }
             locale.pin_mut().compile(articles.pattern())?;
         }
         Ok(Self {
@@ -40,6 +49,14 @@ impl Rules {
             words: words.to_vec(),
             articles,
         })
+    }
+
+    fn matches(&self, words: &[Field]) -> bool {
+        #[cfg(feature = "native-tests")]
+        if !self.locale.current() {
+            return false;
+        }
+        self.words == words
     }
 
     fn current(settings: &Registry) -> Result<Rc<Self>> {
@@ -52,8 +69,7 @@ impl Rules {
         let words = &item.value.text;
         CACHE.with(|cache| {
             if let Some(rules) = cache.borrow().as_ref()
-                && rules.locale.current()
-                && rules.words == *words
+                && rules.matches(words)
             {
                 return Ok(Rc::clone(rules));
             }

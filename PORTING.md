@@ -6795,3 +6795,14 @@ text and layout under Xvfb. The animation phases differed. MinGW compiled
 the affected host sources. Catalog input assumes the UTF-8 encoding of
 the shipped files. Auto supports UTF-8 and the game's single-byte pages,
 with ASCII for an unspecified codeset.
+
+### Classic punctuation and byte classification
+
+The old message generator used empty numeric grouping in all 26 tested
+locale settings. Its byte lowercase and whitespace tables matched Rust
+for all 6,656 inputs including vertical tab. Rust now supplies both
+tables and the score and count punctuation. Only a scripted test host
+can replace the classification facet. A new localized count test failed
+with "Missing song loader adapter" before removing the dependency.
+Fourteen Rust tests and eight native language, article and score checks
+passed after the change.

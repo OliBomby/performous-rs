@@ -11,7 +11,6 @@
 #include <algorithm>
 #endif
 
-#include <locale>
 #include <limits>
 
 namespace {
@@ -35,17 +34,6 @@ namespace {
 		}
 		std::unique_ptr<encoding::Search> matcher() const override {
 			return std::make_unique<UnicodeSearch>();
-		}
-		catalog::Grouping grouping() const override {
-			std::locale current;
-			auto const& numbers = std::use_facet<std::numpunct<char>>(current);
-			auto sizes = numbers.grouping();
-			char separator = numbers.thousands_sep();
-			catalog::Grouping result{};
-			if (sizes.empty() || !separator) return result;
-			result.separator = rust::String(&separator, 1);
-			result.sizes = encoding::owned_bytes(sizes);
-			return result;
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 #ifdef PERFORMOUS_SCRIPTED_FRAMES

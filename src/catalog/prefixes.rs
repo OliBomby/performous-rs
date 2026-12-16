@@ -341,10 +341,7 @@ mod tests {
     fn matcher(words: &[&str]) -> Box<Prefixes> {
         prefixes(
             words.iter().map(|v| String::from(*v)).collect(),
-            Alphabet {
-                lower: std::array::from_fn(|i| (i as u8).to_ascii_lowercase()),
-                space: std::array::from_fn(|i| (i as u8).is_ascii_whitespace() || i == 11),
-            },
+            Alphabet::classic(),
         )
     }
 
@@ -539,12 +536,7 @@ mod tests {
             "P[0-9A-Cm-o]+",
         ];
         let mut host = crate::encoding::ffi::sort_locale().unwrap();
-        let mut alphabet = Alphabet {
-            lower: [0; 256],
-            space: [false; 256],
-        };
-        host.alphabet(&mut alphabet.lower, &mut alphabet.space)
-            .unwrap();
+        let alphabet = Alphabet::classic();
         let articles = prefixes(terms.iter().map(|s| s.to_string()).collect(), alphabet);
         assert!(articles.pattern().is_empty());
         host.pin_mut()

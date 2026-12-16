@@ -1,5 +1,4 @@
 //! Replacement fields used by translated counters and score dates.
-use crate::catalog::ffi::chart_locale;
 
 const INVALID: &str = "invalid format specifier";
 const MISSING: &str = "argument not found";
@@ -116,10 +115,7 @@ fn count_field(out: &mut String, mut spec: &str, count: usize) -> Result<(), Str
         _ => return Err(INVALID.into()),
     };
     if localized {
-        let grouping = chart_locale()
-            .and_then(|host| host.locale().grouping())
-            .map_err(|e| e.to_string())?;
-        grouping.group_digits(&mut digits);
+        crate::catalog::NUMBERS.group_digits(&mut digits);
     }
     let prefix = if alternate { prefix } else { "" };
     if zero && alignment.direction.is_none() {

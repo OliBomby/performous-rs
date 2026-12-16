@@ -41,7 +41,9 @@ pub mod ffi {
         include!("encodinghost.hh");
         type SortLocale;
         fn sort_locale() -> Result<UniquePtr<SortLocale>>;
+        #[cfg(feature = "native-tests")]
         fn current(self: &SortLocale) -> bool;
+        #[cfg(feature = "native-tests")]
         fn alphabet(
             self: &SortLocale,
             lower: &mut [u8; 256],

@@ -2,9 +2,11 @@
 
 #include "rust/cxx.h"
 #include <cstdint>
-#include <array>
 #include <iterator>
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+#include <array>
 #include <locale>
+#endif
 #include <memory>
 #include <optional>
 #include <regex>
@@ -18,9 +20,10 @@ namespace encoding {
 
 	// Preserve the native byte classifications and ECMAScript behavior.
 	struct SortLocale {
-		std::locale locale;
 		std::optional<std::regex> expression;
 
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+		std::locale locale;
 		bool current() const noexcept { return locale == std::locale(); }
 		void alphabet(std::array<std::uint8_t, 256>& lower, std::array<bool, 256>& space) const {
 			auto const& facet = std::use_facet<std::ctype<char>>(locale);
@@ -30,6 +33,7 @@ namespace encoding {
 				space[i] = facet.is(std::ctype_base::space, c);
 			}
 		}
+#endif
 		void compile(rust::Str pattern) {
 			expression.emplace(std::string(pattern), std::regex_constants::icase);
 		}

@@ -185,7 +185,6 @@ impl Book {
         if rows.is_empty() {
             return Ok(());
         }
-        let grouping = locale.grouping()?;
         let mut score = String::with_capacity(19);
         let mut dates = crate::catalog::DateColumn::new(format);
         for line in rows {
@@ -196,7 +195,7 @@ impl Book {
             } else {
                 dates.display(entry.timestamp, false)?
             };
-            grouping.score_column(&mut score, entry.score);
+            crate::catalog::NUMBERS.score_column(&mut score, entry.score);
             line.append(
                 text,
                 entry,

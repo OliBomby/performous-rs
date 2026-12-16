@@ -305,7 +305,6 @@ namespace {
 		rust::Box<highscores::Book> book = highscores::book({});
 		mutable unsigned settingsReads = 0;
 		encoding::Codecs const& codecs() const noexcept override { return chartLocale().codecs(); }
-		catalog::Grouping grouping() const override { return chartLocale().grouping(); }
 		rust::String language() const override { return chartLocale().language(); }
 	};
 

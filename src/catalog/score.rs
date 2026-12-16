@@ -1,5 +1,16 @@
-use super::ffi::Grouping;
 use std::fmt::Write;
+
+// The message catalogs never installed localized numeric punctuation.
+// Both the score table and the L presentation use the classic grouping.
+pub(crate) const NUMBERS: Grouping = Grouping {
+    sizes: &[],
+    separator: ",",
+};
+
+pub(crate) struct Grouping {
+    sizes: &'static [u8],
+    separator: &'static str,
+}
 
 impl Grouping {
     pub(crate) fn score_column(&self, out: &mut String, points: u32) {
@@ -21,7 +32,7 @@ impl Grouping {
                     break;
                 }
                 end -= size;
-                out.insert_str(end, &self.separator);
+                out.insert_str(end, self.separator);
             }
         }
     }
@@ -45,8 +56,8 @@ mod tests {
             (&[3], u32::MAX, "4,294,967,295"),
         ] {
             let grouping = Grouping {
-                sizes: sizes.to_vec(),
-                separator: ",".into(),
+                sizes,
+                separator: ",",
             };
             grouping.score_column(&mut text, points);
             assert_eq!(text, expected);

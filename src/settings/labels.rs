@@ -94,6 +94,15 @@ mod tests {
     }
 
     #[test]
+    fn localized_counts_use_the_same_decimal_digits_in_all_menus() {
+        let template = "{0:L} {0:LX} {0:Ld}";
+        assert_eq!(
+            substitute_count(template, 12345).unwrap(),
+            "12345 12345 12345"
+        );
+    }
+
+    #[test]
     fn translated_counts_use_the_catalogs_field_spelling() {
         for (template, expected) in [
             ("{:d} items", "23 items"),

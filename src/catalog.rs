@@ -11,6 +11,7 @@ use crate::library::Song;
 use crate::library::ffi::Chart;
 use ffi::Text;
 pub use prefixes::{Prefixes, prefixes};
+pub(crate) use score::NUMBERS;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -42,15 +43,9 @@ mod native {
         offset: i32,
         zone: String,
     }
-    #[derive(Default)]
-    struct Grouping {
-        sizes: Vec<u8>,
-        separator: String,
-    }
     // SAFETY: both resources outlive every chart and catalog operation.
     // The configuration is read through the registry lock. Each ICU
-    // search owns its term and stays on the calling thread. Native
-    // formatting returns owned text and never retains the format string.
+    // search owns its term and stays on the calling thread.
     unsafe extern "C++" {
         include!("songloader.hh");
         include!("encodinghost.hh");
@@ -66,7 +61,6 @@ mod native {
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
         fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
-        fn grouping(self: &Text) -> Result<Grouping>;
         fn calendar(timestamp: i64, utc: bool, zone: bool) -> Result<Calendar>;
     }
     // SAFETY: chartLocale returns the process-wide stateless adapter.
@@ -121,6 +115,16 @@ pub mod ffi {
     pub struct Alphabet {
         pub lower: [u8; 256],
         pub space: [bool; 256],
+    }
+
+    impl Alphabet {
+        pub(crate) fn classic() -> Self {
+            Self {
+                lower: std::array::from_fn(|i| (i as u8).to_ascii_lowercase()),
+                // The classic ctype facet includes vertical tab.
+                space: std::array::from_fn(|i| (i as u8).is_ascii_whitespace() || i == 11),
+            }
+        }
     }
 }
 
