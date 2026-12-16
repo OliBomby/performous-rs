@@ -106,7 +106,6 @@ pub mod ffi {
         fn labels(self: &PanelHost) -> &Labels;
         fn catalog(self: Pin<&mut PanelHost>) -> Result<UniquePtr<LocaleHost>>;
         fn reset_shaders(self: Pin<&mut PanelHost>) -> Result<()>;
-        fn save_config(self: Pin<&mut PanelHost>, system: bool) -> Result<()>;
     }
 
     #[derive(Clone, Debug, Default)]
@@ -554,6 +553,21 @@ mod tests {
 }
 
 impl ffi::PanelHost {
+    pub(crate) fn save_config(
+        mut self: std::pin::Pin<&mut Self>,
+        system: bool,
+    ) -> crate::graph::AssetResult<()> {
+        let mut catalog = self.as_mut().catalog()?;
+        let setup = self.panel_setup();
+        setup.painter.settings().store(
+            system,
+            setup.host.audio_mut(),
+            setup.discovery,
+            setup.labels,
+            catalog.pin_mut(),
+        )
+    }
+
     pub(crate) fn progress(
         mut self: std::pin::Pin<&mut Self>,
         message: &str,

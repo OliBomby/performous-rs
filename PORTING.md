@@ -3753,3 +3753,16 @@ Twelve focused Rust checks, three timeline and header cases, and three
 native decoder tests passed. The preview opened the backing file once
 when reusing its duration. Linux playlist navigation and saved settings
 matched the previous trace.
+
+### Saving desktop settings
+
+Menu, song sort, device setup and exit now call the live Rust registry
+through the same panel operation. It borrows the active audio session,
+device catalog and labels for the save, then releases them before the
+next screen operation. Exit still holds the browser lock through the
+save. Headless launch tests have no panels and no longer simulate a
+native save.
+
+Four targeted Rust checks and three launch cases passed. The Linux
+configuration run recorded both Ctrl+S and the exit save and matched
+the previous XML and screen transitions.

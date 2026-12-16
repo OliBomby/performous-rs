@@ -46,7 +46,7 @@ impl Panel for Pin<&mut PanelHost> {
         self.painter().settings().setting("audio/devices")
     }
     fn save(&mut self) -> AssetResult<()> {
-        Ok(self.as_mut().save_config(false)?)
+        self.as_mut().save_config(false)
     }
     fn restart(&mut self) -> AssetResult<()> {
         let setup = self.as_mut().panel_setup();

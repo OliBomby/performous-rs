@@ -76,7 +76,6 @@ public:
 	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }
 	void screenshot() override { window.screenshot(); }
 	void ready() noexcept override { server.emplace(gm, songs); }
-	void save() noexcept override { writeConfig(gm); }
 
 	library::Progress const& library_progress() const noexcept override { return songs.progress(); }
 	settings::Registry const& begin_frame() noexcept override {

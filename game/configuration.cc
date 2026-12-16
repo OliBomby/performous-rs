@@ -1,12 +1,10 @@
 #include "configuration.hh"
 
 #include "audio.hh"
-#include "game.hh"
 #include "i18n.hh"
 #include "performous-core/src/settings.rs.h"
 
 #include <fmt/format.h>
-#include <stdexcept>
 #include <string>
 
 #if 0 // Translation keys selected by the Rust settings formatter.
@@ -31,12 +29,4 @@ settings::Labels const& configLabels() {
 	};
 	static Host const host;
 	return host;
-}
-
-void writeConfig(Game& game, bool system) {
-	try {
-		auto catalog = i18n::catalog();
-		config.live->store(system, {game.getAudio(), portaudio::apis(), configLabels()}, *catalog);
-	}
-	catch (rust::Error const& e) { throw std::runtime_error(e.what()); }
 }

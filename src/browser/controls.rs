@@ -48,7 +48,7 @@ impl Controls for Pin<&mut PanelHost> {
             .open_dialog(setup.painter, label.as_bytes())
     }
     fn save(&mut self) -> AssetResult<()> {
-        Ok(self.as_mut().save_config(false)?)
+        self.as_mut().save_config(false)
     }
 }
 

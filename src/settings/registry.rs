@@ -206,10 +206,12 @@ impl Registry {
         })
     }
 
-    pub fn store(
+    pub(crate) fn store(
         &self,
         system: bool,
-        audio: AudioAccess<'_>,
+        audio: &mut crate::devices::Session,
+        discovery: &Discovery,
+        labels: &Labels,
         mut catalog: Pin<&mut LocaleHost>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut pending = pending_save(system);
@@ -228,10 +230,8 @@ impl Registry {
                         Level::Info,
                         b"Audio backend changed; will now restart audio subsystem.",
                     );
-                    audio
-                        .session
-                        .restart_audio(audio.discovery, audio.labels, self)?;
-                    audio.session.menu_music(self)?;
+                    audio.restart_audio(discovery, labels, self)?;
+                    audio.menu_music(self)?;
                 }
                 Effect::Language => {
                     let chosen = binding.get().enum_name().to_owned();

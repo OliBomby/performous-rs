@@ -42,7 +42,7 @@ impl Preferences for Pin<&mut PanelHost> {
         Ok(self.as_mut().reset_shaders()?)
     }
     fn save(&mut self, system: bool) -> AssetResult<()> {
-        Ok(self.as_mut().save_config(system)?)
+        self.as_mut().save_config(system)
     }
     fn flash(&mut self, message: &str) -> AssetResult<()> {
         let bytes = self.labels().translate(message.as_bytes())?;

@@ -27,7 +27,6 @@ namespace desktop {
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void screenshot() = 0;
 		virtual void ready() noexcept = 0;
-		virtual void save() noexcept = 0;
 		virtual library::Progress const& library_progress() const noexcept = 0;
 		virtual void loaded(std::size_t count) noexcept = 0;
 		virtual settings::Registry const& begin_frame() noexcept = 0;

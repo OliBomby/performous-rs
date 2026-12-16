@@ -51,6 +51,5 @@ namespace menus {
 		virtual settings::Labels const& labels() const noexcept = 0;
 		virtual std::unique_ptr<settings::LocaleHost> catalog() = 0;
 		virtual void reset_shaders() = 0;
-		virtual void save_config(bool system) = 0;
 	};
 }

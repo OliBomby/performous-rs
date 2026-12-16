@@ -18,8 +18,3 @@ inline std::string nativeText(rust::Slice<std::uint8_t const> bytes) {
 }
 
 settings::Labels const& configLabels();
-
-class Game;
-
-/** Write modified config options to user's or system-wide config XML **/
-void writeConfig(Game &game, bool system = false);

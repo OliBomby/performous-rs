@@ -117,7 +117,6 @@ pub mod ffi {
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn ready(self: Pin<&mut FrameHost>);
-        fn save(self: Pin<&mut FrameHost>);
         fn begin_frame(self: Pin<&mut FrameHost>) -> &Registry;
         fn draw(self: Pin<&mut FrameHost>) -> Result<()>;
         fn sync_gpu(self: Pin<&mut FrameHost>);

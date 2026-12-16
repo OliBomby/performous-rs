@@ -86,7 +86,6 @@ namespace {
 			if (failCapture) throw std::runtime_error("capture failed");
 		}
 		void ready() noexcept override { calls.emplace_back("ready"); }
-		void save() noexcept override { calls.emplace_back("save"); }
 		library::Progress const& library_progress() const noexcept override { return *progress; }
 		void loaded(std::size_t) noexcept override { ADD_FAILURE() << "Unexpected library notification"; }
 		settings::Registry const& begin_frame() noexcept override {
@@ -307,7 +306,7 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 		"Loading audio samples... 50%", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70%", "panels 12",
 		"Entering main menu... 80%", "Loading complete! 100%", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume: 65", "resize",
-		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "save", "drop"));
+		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "drop"));
 	ASSERT_TRUE(app.run({"--log", "info", "--jstest", "dir"}));
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("dir"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre(""));
@@ -322,7 +321,7 @@ TEST(Launch, FailedScreenshotShowsTheTranslatedNoticeAndStillDraws) {
 	auto begin = std::find(app.calls.begin(), app.calls.end(), "capture");
 	ASSERT_NE(begin, app.calls.end());
 	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
-		"capture", "Translated failure", "draw", "swap", "controllers", "resize", "save", "drop"));
+		"capture", "Translated failure", "draw", "swap", "controllers", "resize", "drop"));
 }
 
 TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
@@ -334,7 +333,7 @@ TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
 	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
 		"draw", "ERROR: draw failed",
 		"begin", "draw", "swap", "controllers",
-		"audio/music_volume: 65", "resize", "save", "drop"));
+		"audio/music_volume: 65", "resize", "drop"));
 }
 
 TEST(Launch, preservesEarlyReturnOrderAndAudioFailure) {

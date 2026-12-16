@@ -114,7 +114,6 @@ class ScreenPanels final: public menus::PanelHost {
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
 	void reset_shaders() override { game.getWindow().resetShaders(); }
-	void save_config(bool system) override { writeConfig(game, system); }
 	devices::Session& audio_mut() noexcept override { return game.getAudio(); }
 	menus::PracticeAccess practice_access() noexcept override {
 		return {game.runtime(), game.controllers().router(), game.getAudio()};

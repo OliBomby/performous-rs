@@ -187,15 +187,7 @@ mod native {
     extern "C++" {
         include!("streamhost.hh");
         #[namespace = "devices"]
-        type Session = crate::devices::Session;
-        #[namespace = "devices"]
         type Discovery = crate::devices::ffi::Discovery;
-    }
-
-    struct AudioAccess<'a> {
-        session: &'a mut Session,
-        discovery: &'a Discovery,
-        labels: &'a Labels,
     }
 
     extern "Rust" {
@@ -214,12 +206,6 @@ mod native {
         fn menus(self: &Registry) -> &[Menu];
         fn setup_item(self: &mut Registry, name: String) -> &mut Item;
         fn snapshot(self: &Registry, name: &str) -> Item;
-        fn store(
-            self: &Registry,
-            system: bool,
-            audio: AudioAccess,
-            catalog: Pin<&mut LocaleHost>,
-        ) -> Result<()>;
         fn blank_item(kind: &str) -> Item;
         fn change(self: &mut Item, direction: i32);
         #[cxx_name = "i"]

@@ -222,7 +222,11 @@ pub(crate) fn run(mut owner: cxx::UniquePtr<FrameHost>) -> crate::graph::AssetRe
     let progress = host.library_progress().clone();
     run_frames(host.as_mut(), start, &progress)?;
     let _saving = progress.lock_browser();
-    host.save();
+    // Keep the scanner out until registry changes and any device restart
+    // have finished. Headless launch probes do not create a panel host.
+    if let Some(panels) = host.views().panels.try_borrow_mut()?.as_mut() {
+        panels.save_config(false)?;
+    }
     Ok(())
 }
 
