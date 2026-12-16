@@ -22,6 +22,21 @@ use {
 #[cfg(test)]
 mod tests;
 
+// OpenGL attachment, unsized internal/external format and input type.
+// The driver receives the same tuple when creating and attaching an image.
+impl Attachment {
+    const COLOR: Self = Self {
+        target: 0x8ce0,  // GL_COLOR_ATTACHMENT0
+        format: 0x1908,  // GL_RGBA
+        element: 0x1406, // GL_FLOAT
+    };
+    const DEPTH: Self = Self {
+        target: 0x8d00,  // GL_DEPTH_ATTACHMENT
+        format: 0x1902,  // GL_DEPTH_COMPONENT
+        element: 0x1405, // GL_UNSIGNED_INT
+    };
+}
+
 pub(super) trait Images {
     fn ready(&self) -> bool;
     fn size(&self) -> Extent;
@@ -33,11 +48,11 @@ pub(super) trait Images {
     // Allocate both images before binding. A failed allocation leaves
     // the drawable selected and needs no unbind.
     fn allocate(&mut self) -> AssetResult<()> {
-        self.allocate_image(Attachment::Color)?;
-        self.allocate_image(Attachment::Depth)?;
+        self.allocate_image(Attachment::COLOR)?;
+        self.allocate_image(Attachment::DEPTH)?;
         self.bind();
-        self.attach(Attachment::Color);
-        self.attach(Attachment::Depth);
+        self.attach(Attachment::COLOR);
+        self.attach(Attachment::DEPTH);
         self.unbind();
         Ok(())
     }

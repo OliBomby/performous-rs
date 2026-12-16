@@ -158,9 +158,10 @@ pub mod ffi {
         origin_y: i32,
     }
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Attachment {
-        Color,
-        Depth,
+    struct Attachment {
+        target: u32,
+        format: u32,
+        element: u32,
     }
 
     struct Overlay<'a> {

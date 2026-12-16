@@ -4314,3 +4314,10 @@ Clear color, culling and framebuffer sRGB are set during initialization.
 Each pass still restores blending, depth and the indexed viewports.
 Three focused checks passed. Live mono and red/cyan singing each matched
 all 96,000 reference lyric channels without GL errors on Linux.
+
+### Stereo image formats
+
+Rust now supplies the original color and depth attachment targets,
+formats and element types. The GL adapter maps each target to its texture.
+Both framebuffer tests passed, including failure recovery. Red/cyan
+singing matched the 96,000 reference channels on Linux.

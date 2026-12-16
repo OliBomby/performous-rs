@@ -23,7 +23,7 @@ namespace display {
 	struct StereoBuffer;
 	struct Overlay;
 	struct StereoParams;
-	enum class Attachment : std::uint8_t;
+	struct Attachment;
 	struct Framebuffer {
 		virtual ~Framebuffer() = default;
 		virtual void bind() const noexcept = 0;

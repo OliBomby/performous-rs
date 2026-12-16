@@ -23,7 +23,17 @@ impl Images for Buffer {
     fn allocate_image(&mut self, part: Attachment) -> AssetResult<()> {
         assert!(!self.bound.get());
         assert_eq!(self.size.height, 1200.);
-        let depth = part == Attachment::Depth;
+        let depth = match part.target {
+            0x8ce0 => {
+                assert_eq!((part.format, part.element), (0x1908, 0x1406));
+                false
+            }
+            0x8d00 => {
+                assert_eq!((part.format, part.element), (0x1902, 0x1405));
+                true
+            }
+            _ => panic!("unexpected attachment {part:?}"),
+        };
         self.events
             .borrow_mut()
             .push(if depth { "depth" } else { "color" });
@@ -37,7 +47,7 @@ impl Images for Buffer {
     }
     fn attach(&self, part: Attachment) {
         assert!(self.bound.get());
-        self.events.borrow_mut().push(if part == Attachment::Depth {
+        self.events.borrow_mut().push(if part == Attachment::DEPTH {
             "bind depth"
         } else {
             "bind color"
