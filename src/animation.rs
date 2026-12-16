@@ -1,15 +1,6 @@
 //! Animation values advance on reads, including reads made while drawing.
 use std::cell::Cell;
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "animation")]
-mod ffi {
-    extern "Rust" {
-        fn replay_time(nanoseconds: i64);
-        fn resume_time();
-    }
-}
-
 /// One monotonic origin for every frame deadline, input timestamp and
 /// animation on the desktop. Only elapsed nanoseconds enter game logic.
 pub(crate) fn steady_ticks() -> i64 {
@@ -83,25 +74,32 @@ thread_local! {
     pub(crate) static WALL: Cell<i64> = const { Cell::new(0) };
 }
 
+#[cfg(any(test, feature = "native-tests"))]
 thread_local! {
     static REPLAY: Cell<Option<i64>> = const { Cell::new(None) };
 }
 
 /// Only animation reads on the replay thread observe scripted time.
 /// Frame pacing and input polling always use the running clock.
-fn replay_time(nanoseconds: i64) {
+#[cfg(any(test, feature = "native-tests"))]
+pub(crate) fn replay_time(nanoseconds: i64) {
     REPLAY.set(Some(nanoseconds));
 }
 
-fn resume_time() {
+#[cfg(any(test, feature = "native-tests"))]
+pub(crate) fn resume_time() {
     REPLAY.set(None);
 }
 
 pub(crate) fn ticks() -> i64 {
+    #[cfg(any(test, feature = "native-tests"))]
+    if let Some(time) = REPLAY.get() {
+        return time;
+    }
     #[cfg(test)]
-    return REPLAY.get().unwrap_or_else(|| WALL.get());
+    return WALL.get();
     #[cfg(not(test))]
-    REPLAY.get().unwrap_or_else(steady_ticks)
+    steady_ticks()
 }
 
 #[derive(Clone)]

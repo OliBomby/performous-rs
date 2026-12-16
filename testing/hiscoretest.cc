@@ -3,7 +3,7 @@
 #include "game/song.hh"
 #include "game/unicode.hh"
 #include "performous-core/src/playlist.rs.h"
-#include "performous-core/src/profiles.rs.h"
+#include "performous-core/src/fixtures.rs.h"
 #include "performous-core/src/scores.rs.h"
 #include <gtest/gtest.h>
 #include <fstream>
@@ -55,16 +55,16 @@ TEST_F(ScoreHistory, BrowserPanelKeepsTrackHeadingsTiesAndTimeColumns) {
 		song->collate(assets::bytes("Band"), assets::bytes("Title"), {});
 		auto playing = playlist::now_playing();
 		playing->select_song(song);
-		profiles::SongScores scores{*database, *playing, chartLocale()};
-		EXPECT_FALSE(scores.post_scores());
+		auto scores = [&] { return profiles::ScoreFixture{*database, *playing, chartLocale()}; };
+		EXPECT_FALSE(scores().post_scores());
 		EXPECT_EQ(database->history().live_panel(song, chartLocale(), 0, "%%  Date"),
 			"Bass:\n      2500\tRiver\n\nVocals:\n      5000\tRiver \t%\t\tDate\n"
 			"      5000\tUnknown player ID: 9\n\n");
 		EXPECT_EQ(database->history().live_top(song, 0), 5000u);
 		EXPECT_EQ(database->history().live_count(song, 0), 3u);
 		playing->begin_entry();
-		EXPECT_FALSE(scores.qualifies());
-		EXPECT_FALSE(scores.submit(*profiles::score_entry()));
+		EXPECT_FALSE(scores().qualifies());
+		EXPECT_FALSE(scores().submit(*profiles::score_entry()));
 		EXPECT_EQ(database->history().live_count(song, 0), 3u);
 		auto other = std::make_shared<Song>(library::empty_chart(std::rand()));
 		EXPECT_TRUE(database->history().live_panel(other, chartLocale(), 0, "").empty());
@@ -115,9 +115,9 @@ TEST_F(ScoreHistory, NewDatabasePersistsLiveCatalogAndBrokenState) {
 		song->collate(assets::bytes("Band"), assets::bytes("Title"), {});
 		auto playing = playlist::now_playing();
 		playing->select_song(song);
-		profiles::SongScores scores{*database, *playing, chartLocale()};
-		EXPECT_FALSE(scores.post_scores());
-		scores.mark_broken(true);
+		auto scores = [&] { return profiles::ScoreFixture{*database, *playing, chartLocale()}; };
+		EXPECT_FALSE(scores().post_scores());
+		scores().mark_broken(true);
 	}
 	auto restored = saved::decode(contents());
 	ASSERT_EQ(restored.songs.size(), 1u);

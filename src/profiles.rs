@@ -8,63 +8,19 @@ pub(crate) use screen::PlayerScreen;
 pub use screen::{Avatar, Avatars, PlayerArt, player_art};
 use std::collections::BTreeMap;
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "profiles")]
-mod native {
-    extern "C++" {
-        include!("scorehost.hh");
-        #[namespace = "highscores"]
-        type Store = crate::scores::Store;
-        #[namespace = "playlist"]
-        type NowPlaying = crate::playlist::NowPlaying;
-        #[namespace = "catalog"]
-        type Text = crate::catalog::ffi::Text;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-    }
-    extern "C++" {
-        include!("performous-core/src/database.rs.h");
-        #[namespace = "saved"]
-        type Player = crate::database::ffi::Player;
-    }
-
-    // Keep the live chart and the chart retained for player entry distinct.
-    // The host releases this borrow before switching screens or loading notes.
-    struct SongScores<'a> {
-        store: &'a mut Store,
-        playing: &'a NowPlaying,
-        text: &'a Text,
-    }
-
-    extern "Rust" {
-        #[derive(ExternType)]
-        type ScoreEntry;
-        fn score_entry() -> Box<ScoreEntry>;
-        fn post_scores(self: &SongScores) -> Result<bool>;
-        fn qualifies(self: &SongScores) -> Result<bool>;
-        fn submit(self: &mut SongScores, entry: &mut ScoreEntry) -> Result<bool>;
-        fn mark_broken(self: &SongScores, broken: bool);
-        fn type_name(
-            self: &mut ScoreEntry,
-            players: &mut Profiles,
-            locale: &Text,
-            text: &[u8],
-            backspace: bool,
-        );
-        fn advance(self: &mut Profiles, delta: isize) -> usize;
-        fn current_name(self: &Profiles) -> &str;
-
-        #[derive(ExternType)]
-        type Profiles;
-        fn new_profiles() -> Box<Profiles>;
-        fn load(self: &mut Profiles, players: Vec<Player>, settings: &Registry) -> Result<()>;
-        fn count(self: &Profiles) -> usize;
-    }
-}
-
 pub mod ffi {
-    pub use super::native::*;
+    pub use crate::{
+        catalog::ffi::Text, database::ffi::Player, playlist::NowPlaying, scores::Store,
+        settings::Registry,
+    };
+
+    // The live chart and the chart retained for player entry can differ.
+    pub struct SongScores<'a> {
+        pub store: &'a mut Store,
+        pub playing: &'a NowPlaying,
+        pub text: &'a Text,
+    }
+
     pub use crate::graph::ffi::{Painter, Window};
     pub use crate::textures::ffi::{Layout, Uv};
 
@@ -112,8 +68,8 @@ pub struct Profiles {
     dirty: bool,
 }
 
-pub fn new_profiles() -> Box<Profiles> {
-    Box::default()
+pub fn new_profiles() -> Profiles {
+    Profiles::default()
 }
 
 impl Profile {
@@ -372,15 +328,15 @@ pub struct ScoreEntry {
     interacted: bool,
 }
 
-pub fn score_entry() -> Box<ScoreEntry> {
-    Box::new(ScoreEntry {
+pub fn score_entry() -> ScoreEntry {
+    ScoreEntry {
         labels: ffi::Labels::default(),
         view: EntryView::default(),
         dirty: true,
         search: String::new(),
         timeout: Animation::new(0.0, 1.0),
         interacted: false,
-    })
+    }
 }
 
 impl ScoreEntry {

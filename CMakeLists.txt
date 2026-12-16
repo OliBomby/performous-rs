@@ -107,6 +107,8 @@ endif()
 
 add_subdirectory(data)
 
+set(BUILD_TESTS AUTO CACHE STRING "Build tests [OFF|AUTO*|ON]")
+set_property(CACHE BUILD_TESTS PROPERTY STRINGS AUTO ON OFF)
 include(PerformousRust)
 
 # Rust owns main and uses SDL directly. MinGW needs the SDL import library
@@ -169,10 +171,6 @@ if(NOT CPACK_PACKAGE_VERSION)
 	set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 endif()
 set(CPACK_INSTALL_CMAKE_PROJECTS "${CPACK_INSTALL_CMAKE_PROJECTS};${CMAKE_BINARY_DIR};${PROJECT_NAME};ALL;/")
-
-set(BUILD_TESTS AUTO CACHE STRING "Build tests [OFF|AUTO*|ON]")
-set_property(CACHE BUILD_TESTS PROPERTY STRINGS AUTO ON OFF)
-
 
 if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
 	# Show what a failing test printed when running the test target (ninja test), as CI does

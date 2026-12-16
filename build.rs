@@ -3,6 +3,8 @@ fn main() {
     let bridges = include_str!("src/bridges.txt").lines();
     #[cfg(feature = "webserver")]
     let bridges = bridges.chain(["src/http.rs"]);
+    #[cfg(feature = "native-tests")]
+    let bridges = bridges.chain(["src/fixtures.rs"]);
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     let mut build = cxx_build::bridges(bridges.clone());

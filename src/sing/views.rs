@@ -141,11 +141,11 @@ pub fn player_score(
     painter: &Painter,
     parts: &VocalParts,
     mode: u32,
-) -> crate::graph::AssetResult<Box<PlayerScore>> {
-    Ok(Box::new(PlayerScore {
+) -> crate::graph::AssetResult<PlayerScore> {
+    Ok(PlayerScore {
         _theme: graph::sing_theme(painter)?,
         art: VocalArt::load(painter, parts.track(0), mode)?,
-    }))
+    })
 }
 
 impl PlayerScore {

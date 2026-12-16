@@ -9,6 +9,7 @@ publish = false
 crate-type = ["rlib", "staticlib"]
 
 [features]
+native-tests = []
 default = ["webserver"]
 desktop-sdl = ["dep:sdl2"]
 webserver = ["dep:axum", "dep:hostname", "dep:tokio"]

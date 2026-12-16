@@ -31,8 +31,8 @@ pub(super) struct EntryView {
 }
 
 pub(crate) struct PlayerScreen {
-    entry: Box<ScoreEntry>,
-    art: Option<Box<PlayerArt>>,
+    entry: ScoreEntry,
+    art: Option<PlayerArt>,
 }
 
 impl PlayerScreen {
@@ -145,22 +145,22 @@ use crate::{
 type DrawResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 pub struct PlayerArt {
-    score: Box<PlayerScore>,
+    score: PlayerScore,
     portraits: CoverCache,
     empty: Image,
     theme: SongsTheme,
 }
 
-pub fn player_art(painter: &Painter, parts: &VocalParts, mode: u32) -> DrawResult<Box<PlayerArt>> {
+pub fn player_art(painter: &Painter, parts: &VocalParts, mode: u32) -> DrawResult<PlayerArt> {
     let score = sing::player_score(painter, parts, mode)?;
     let theme = graph::songs_theme(painter)?;
     let empty = painter.image("no_player_image.svg")?;
-    Ok(Box::new(PlayerArt {
+    Ok(PlayerArt {
         score,
         portraits: CoverCache::default(),
         empty,
         theme,
-    }))
+    })
 }
 
 impl PlayerArt {

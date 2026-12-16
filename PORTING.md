@@ -4906,3 +4906,17 @@ or initializes its menu position.
 Seven Rust checks and four native browser cases passed. In a Linux desktop
 run, filtering to the second song, rescanning and starting gameplay kept
 the selected audio and produced the same exported song list.
+
+### Score entry and native test clocks
+
+The player screen owns its entry, artwork and score display directly.
+Panel views no longer allocate a second box for the screen selector.
+Profile filtering and score submission use Rust references for each
+operation. The native integration tests keep their real ICU and chart
+inputs through a separate fixture interface. CMake enables it for ON
+and AUTO test builds. With BUILD_TESTS=OFF the application has no replay
+clock override or native profile test interface.
+
+Ten targeted unit checks, nine profile, score and database integration
+checks and nine native cases passed. These include the 299/300 ms preview
+boundary, accent matching, player selection, saving scores and launch.

@@ -31,7 +31,7 @@ pub enum PanelScreen {
     Practice(Box<PracticePanel>),
     Audio(Box<DeviceScreen>),
     Folders(Box<FolderPicker>),
-    Players(PlayerScreen),
+    Players(Box<PlayerScreen>),
     Songs(Box<Picker>),
     Playlist {
         list: Box<playlist::List>,
@@ -39,8 +39,8 @@ pub enum PanelScreen {
     },
 }
 
-pub(crate) fn panel_screen(kind: PanelKind, painter: &Painter) -> AssetResult<Box<PanelScreen>> {
-    Ok(Box::new(match kind {
+pub(crate) fn panel_screen(kind: PanelKind, painter: &Painter) -> AssetResult<PanelScreen> {
+    Ok(match kind {
         PanelKind::Playlist => PanelScreen::Playlist {
             list: playlist::list(),
             art: playlist::art(),
@@ -49,9 +49,9 @@ pub(crate) fn panel_screen(kind: PanelKind, painter: &Painter) -> AssetResult<Bo
         PanelKind::Intro => PanelScreen::Intro(super::intro()),
         PanelKind::Practice => PanelScreen::Practice(practice_panel()),
         PanelKind::AudioDevices => PanelScreen::Audio(device_screen(painter)?),
-        PanelKind::Players => PanelScreen::Players(PlayerScreen::new()),
+        PanelKind::Players => PanelScreen::Players(Box::new(PlayerScreen::new())),
         PanelKind::Paths => PanelScreen::Folders(folder_picker()),
-    }))
+    })
 }
 
 impl PanelScreen {

@@ -5,7 +5,7 @@ use crate::{graph::AssetResult, menu::PanelScreen, sing};
 use std::pin::Pin;
 
 pub(super) enum View {
-    Panel(Box<PanelScreen>),
+    Panel(PanelScreen),
     Stage(Box<sing::Stage>),
 }
 

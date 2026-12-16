@@ -3,7 +3,7 @@
 #include "game/configuration.hh"
 #include "game/song.hh"
 #include "performous-core/src/catalog.rs.h"
-#include "performous-core/src/animation.rs.h"
+#include "performous-core/src/fixtures.rs.h"
 #include <chrono>
 #include "game/unicode.hh"
 #include "performous-core/src/encoding.rs.h"

@@ -1,6 +1,6 @@
 #include "game/configuration.hh"
 #include "game/song.hh"
-#include "performous-core/src/profiles.rs.h"
+#include "performous-core/src/fixtures.rs.h"
 #include "game/unicode.hh"
 #include <gtest/gtest.h>
 
