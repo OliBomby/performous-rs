@@ -1,8 +1,7 @@
 //! Poll on the window thread. Window changes and joystick input must be
 //! delivered before the same event can cancel an automatic join.
-use super::System;
 use crate::{
-    cli::ffi::{TestEvent, TestKind},
+    cli::Diagnostic,
     display::ffi::{WindowAction, WindowState},
     game::ffi::PlatformInput,
     input::{
@@ -144,44 +143,17 @@ pub(crate) fn poll_input(
     Ok(PlatformInput::default())
 }
 
-impl System {
-    pub fn poll_test(&mut self) -> TestEvent {
-        let mut result = TestEvent {
-            kind: TestKind::Idle,
-            code: 0,
-            label: String::new(),
-            mods: 0,
-            joystick: JoyEvent {
-                kind: JoyKind::Other,
-                instance: 0,
-                index: 0,
-                value: 0,
-            },
-        };
-        let crate::game::Source::Live(pump) = &mut self.events.source else {
-            return result;
-        };
-        match pump.poll_event() {
-            None => (),
-            Some(Event::Quit { .. }) => result.kind = TestKind::Close,
-            Some(Event::KeyDown {
-                scancode, keymod, ..
-            }) => {
-                result.kind = TestKind::Key;
-                result.mods = keymod.bits();
-                if let Some(key) = scancode {
-                    result.code = key as i32;
-                    result.label = key.name().to_owned();
-                }
-            }
-            Some(event) => {
-                result.kind = TestKind::Joystick;
-                if let Some(joy) = joystick(&event) {
-                    result.joystick = joy;
-                }
-            }
+pub(crate) fn diagnostic(event: Option<Event>) -> Diagnostic {
+    match event {
+        None => Diagnostic::Idle,
+        Some(Event::Quit { .. }) => Diagnostic::Close,
+        Some(Event::KeyDown {
+            scancode, keymod, ..
+        }) => {
+            let (code, name) = scancode.map_or((0, ""), |key| (key as i32, key.name()));
+            Diagnostic::key(code, name, keymod.bits())
         }
-        result
+        Some(event) => joystick(&event).map_or(Diagnostic::Ignore, Diagnostic::Joystick),
     }
 }
 
@@ -277,4 +249,48 @@ mod tests {
             (78, 14, 0)
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn diagnostic_sequence_preserves_axis_filter_across_swaps_and_exits_on_escape() {
+    use crate::cli::ffi::JoystickTest;
+    use sdl2::keyboard::{Mod, Scancode};
+    let axis = || Event::JoyAxisMotion {
+        timestamp: 0,
+        which: 12,
+        axis_idx: 1,
+        value: i16::MIN,
+    };
+    let key = |scancode| Event::KeyDown {
+        timestamp: 0,
+        window_id: 0,
+        keycode: None,
+        scancode: Some(scancode),
+        keymod: Mod::LCTRLMOD,
+        repeat: false,
+    };
+    let mut tester = JoystickTest::default();
+    let mut output = Vec::new();
+    for frame in [
+        vec![axis(), key(Scancode::A)],
+        vec![axis(), key(Scancode::Escape), key(Scancode::B)],
+    ] {
+        let mut events = frame.into_iter();
+        if !tester.drain(
+            || diagnostic(events.next()),
+            |line| output.push(line.to_owned()),
+        ) {
+            break;
+        }
+        output.push("swap".into());
+    }
+    assert_eq!(
+        output,
+        [
+            "Joy ID=12, axis=1, value=-32768.\n",
+            "Keyboard key=4(A), modifier=CTRL.\n",
+            "swap"
+        ]
+    );
 }

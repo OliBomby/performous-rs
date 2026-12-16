@@ -3910,3 +3910,9 @@ and drawing, including after the next playlist selection. The panel
 supplies the translator, and score operations read the registry from
 the chart locale. Two score-history checks and two player and stage tests
 cover submission, next-song selection, and the missing graded chart.
+
+The joystick tester borrows the window's Rust event source once per
+frame. SDL events stay in Rust through key naming, axis filtering and
+Escape handling. A Rust SDL event sequence covers duplicate motion across
+idle frames. The native launch check passed, and the Linux tester printed
+the same seven keyboard lines as before and exited normally on Escape.

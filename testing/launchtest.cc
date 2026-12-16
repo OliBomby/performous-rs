@@ -114,7 +114,14 @@ namespace {
 
 	class TestWindow final : public cli::TestWindow {
 		std::vector<std::string>& calls;
-		int next = 0;
+		static rust::Box<desktop::EventSource> recordedInput() {
+			rust::Vec<desktop::PlatformInput> batch;
+			batch.push_back({true, 0x300, 4, 0x40, 0, {'A'}, 0});
+			batch.push_back({});
+			batch.push_back({true, 0x300, 41, 0, 0, {}, 0});
+			return desktop::queued_input(std::move(batch));
+		}
+		rust::Box<desktop::EventSource> input = recordedInput();
 	public:
 		explicit TestWindow(std::vector<std::string>& log): calls(log) {}
 		~TestWindow() override { calls.emplace_back("close"); }
@@ -122,19 +129,7 @@ namespace {
 			calls.emplace_back("devices");
 			return input::idle_controllers();
 		}
-		cli::TestEvent poll() override {
-			using K = cli::TestKind;
-			switch (next++) {
-				case 0: return {K::Joystick, 0, {}, 0, {input::JoyKind::Axis, 12, 1, -32768}};
-				case 1: return {K::Key, 4, "A", 0x40, {}};
-				case 2: return {K::Idle, 0, {}, 0, {}};
-				case 3: return {K::Joystick, 0, {}, 0, {input::JoyKind::Axis, 12, 1, -32768}};
-				case 4: return {K::Key, 41, "Escape", 0, {}};
-				default:
-					calls.emplace_back("overrun");
-					return {K::Close, 0, {}, 0, {}};
-			}
-		}
+		desktop::EventSource& events() noexcept override { return *input; }
 		void blank() override { calls.emplace_back("clear"); }
 		void swap() override { calls.emplace_back("swap"); }
 	};
@@ -307,7 +302,7 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("dir"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre(""));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "test", "devices",
-		"out Joy ID=12, axis=1, value=-32768.\n", "out Keyboard key=4(A), modifier=CTRL.\n", "clear", "swap", "close"));
+		"out Keyboard key=4(A), modifier=CTRL.\n", "clear", "swap", "close"));
 }
 
 TEST(Launch, FailedScreenshotShowsTheTranslatedNoticeAndStillDraws) {

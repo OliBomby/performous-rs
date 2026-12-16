@@ -1,7 +1,8 @@
 //! Keep the device tester on the SDL main thread. Drain the queue before
 //! swapping, and remember the last raw axis sample across frame boundaries.
 use super::{button, ffi::*, hat, keycode};
-use crate::input::ffi::JoyKind;
+use crate::game::{EventSource, Source};
+use crate::input::ffi::{JoyEvent, JoyKind};
 use std::{pin::Pin, time::Duration};
 
 impl JoystickTest {
@@ -43,25 +44,81 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
     let mut controls = window.as_mut().open_controllers()?;
     controls.router().enable_devices(true);
     let mut tester = JoystickTest::default();
-    loop {
-        let event = window.as_mut().poll()?;
-        let mut line = match event.kind {
-            TestKind::Close => break,
-            TestKind::Key if event.code == 41 => break, // SDL_SCANCODE_ESCAPE
-            TestKind::Key => keycode(event.code, &event.label, event.mods),
-            TestKind::Joystick => tester.joystick(event.joystick),
-            TestKind::Idle => {
-                window.as_mut().blank()?;
-                window.as_mut().swap()?;
-                std::thread::sleep(Duration::from_millis(10));
-                continue;
-            }
-            _ => continue,
-        };
-        if !line.is_empty() {
-            line.push('\n');
-            app.as_mut().print(false, line.as_bytes());
-        }
+    while tester.drain(
+        {
+            let events = window.as_mut().events();
+            move || events.diagnostic()
+        },
+        |line| app.as_mut().print(false, line.as_bytes()),
+    ) {
+        window.as_mut().blank()?;
+        window.as_mut().swap()?;
+        std::thread::sleep(Duration::from_millis(10));
     }
     Ok(())
+}
+
+impl JoystickTest {
+    pub(crate) fn drain(
+        &mut self,
+        mut poll: impl FnMut() -> Diagnostic,
+        mut print: impl FnMut(&str),
+    ) -> bool {
+        loop {
+            let mut line = match poll() {
+                Diagnostic::Close => return false,
+                Diagnostic::Key(text) => text,
+                Diagnostic::Joystick(event) => self.joystick(event),
+                Diagnostic::Idle => return true,
+                Diagnostic::Ignore => continue,
+            };
+            if !line.is_empty() {
+                line.push('\n');
+                print(&line);
+            }
+        }
+    }
+}
+
+pub(crate) enum Diagnostic {
+    Idle,
+    Close,
+    Key(String),
+    Joystick(JoyEvent),
+    Ignore,
+}
+
+impl Diagnostic {
+    pub(crate) fn key(code: i32, name: &str, mods: u16) -> Self {
+        if code == 41 {
+            // SDL_SCANCODE_ESCAPE
+            Self::Close
+        } else {
+            Self::Key(keycode(code, name, mods))
+        }
+    }
+}
+
+impl EventSource {
+    fn diagnostic(&mut self) -> Diagnostic {
+        match &mut self.source {
+            #[cfg(feature = "desktop-sdl")]
+            Source::Live(pump) => crate::sdl::events::diagnostic(pump.poll_event()),
+            Source::Recorded(events) => match events.next() {
+                None => Diagnostic::Close,
+                Some(event) if !event.present => Diagnostic::Idle,
+                Some(event) if event.kind == 0x100 => Diagnostic::Close,
+                Some(event) if event.kind == 0x300 => {
+                    let end = event
+                        .text
+                        .iter()
+                        .position(|&b| b == 0)
+                        .unwrap_or(event.text.len());
+                    let label = std::str::from_utf8(&event.text[..end]).unwrap_or("");
+                    Diagnostic::key(event.code as i32, label, event.modifiers)
+                }
+                _ => Diagnostic::Ignore,
+            },
+        }
+    }
 }

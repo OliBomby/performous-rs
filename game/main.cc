@@ -110,7 +110,7 @@ public:
 	rust::Box<input::ControllerState> open_controllers() override {
 		return input::controllers(UnicodeUtil::codecs(), *config.live, input::ports());
 	}
-	cli::TestEvent poll() override { return window.pollTest(); }
+	desktop::EventSource& events() noexcept override { return window.events(); }
 	void blank() override { window.blank(); }
 	void swap() override { window.swap(); }
 };

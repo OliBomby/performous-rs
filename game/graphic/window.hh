@@ -24,7 +24,6 @@ class Window {
 	/// swaps buffers
 	void swap();
 	desktop::EventSource& events() noexcept { return m_system->events(); }
-	cli::TestEvent pollTest() { return m_system->poll_test(); }
 	/// Resize window (contents) / toggle full screen according to config.
 	void resize();
 	/// take a screenshot

@@ -6,6 +6,7 @@ mod desktop;
 #[cfg(performous_desktop)]
 pub use desktop::desktop;
 mod joystick;
+pub(crate) use joystick::Diagnostic;
 mod launch;
 use launch::launch;
 
@@ -54,23 +55,7 @@ pub mod ffi {
         type LocaleHost = crate::settings::ffi::LocaleHost;
         include!("performous-core/src/input.rs.h");
         #[namespace = "input"]
-        type JoyEvent = crate::input::ffi::JoyEvent;
-        #[namespace = "input"]
         type ControllerState = crate::input::ControllerState;
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum TestKind {
-        Idle,
-        Close,
-        Key,
-        Joystick,
-    }
-    struct TestEvent {
-        kind: TestKind,
-        code: i32,
-        label: String,
-        mods: u16,
-        joystick: JoyEvent,
     }
     struct AudioInit {
         code: i32,
@@ -118,7 +103,9 @@ pub mod ffi {
         type TestWindow;
         fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
         fn open_controllers(self: Pin<&mut TestWindow>) -> Result<Box<ControllerState>>;
-        fn poll(self: Pin<&mut TestWindow>) -> Result<TestEvent>;
+        #[namespace = "desktop"]
+        type EventSource = crate::game::EventSource;
+        fn events(self: Pin<&mut TestWindow>) -> &mut EventSource;
         fn blank(self: Pin<&mut TestWindow>) -> Result<()>;
         fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
         #[namespace = "desktop"]

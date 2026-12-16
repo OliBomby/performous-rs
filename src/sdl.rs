@@ -33,9 +33,6 @@ mod ffi {
         #[namespace = "desktop"]
         #[cxx_name = "Layer"]
         type SceneLayer = crate::game::ffi::Layer;
-        include!("performous-core/src/cli.rs.h");
-        #[namespace = "cli"]
-        type TestEvent = crate::cli::ffi::TestEvent;
         include!("performous-core/src/game.rs.h");
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
@@ -60,7 +57,6 @@ mod ffi {
         ) -> Result<()>;
         fn apply_mode(self: &mut System, settings: &Registry) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
-        fn poll_test(self: &mut System) -> TestEvent;
         fn buffer(self: &mut System) -> &mut StereoBuffer;
         fn swap(self: &System);
         fn screenshot(self: &System, surface: &Surface) -> Result<()>;

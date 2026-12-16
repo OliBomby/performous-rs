@@ -8,7 +8,6 @@ mod session;
 mod views;
 use views::View;
 mod events;
-#[cfg(feature = "desktop-sdl")]
 pub(crate) use events::Source;
 pub(crate) use events::{EventSource, queued_input};
 mod frames;
