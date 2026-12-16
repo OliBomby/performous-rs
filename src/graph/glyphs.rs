@@ -174,7 +174,7 @@ fn rebuild<T: Clone, E>(
 ) -> Result<bool, E> {
     // An interrupted rasterization leaves a shorter vector. Retry the
     // entire phrase even when the next call supplies the same bytes.
-    if !changed && images.len() == run.glyphs.len() {
+    if !changed && !run.retry_upload && images.len() == run.glyphs.len() {
         return Ok(false);
     }
     images.clear();
@@ -208,6 +208,15 @@ fn rebuild<T: Clone, E>(
     // later, independently for each occurrence of a syllable.
     cache.retain(|_, saved| std::mem::take(&mut saved.used));
     Ok(true)
+}
+
+fn finish_upload<T>(run: &mut TextRun, cache: &mut Syllables<T>, complete: bool) {
+    // A GL error leaves a full vector of handles. Keep those slots
+    // valid for this draw, but never treat them as a successful upload.
+    run.retry_upload = !complete;
+    if !complete {
+        cache.clear();
+    }
 }
 
 impl Text {
@@ -269,9 +278,7 @@ impl Text {
             complete &= image.upload(bitmap, true, 0).map_err(|e| e.to_string())?;
             Ok::<_, String>((image, size))
         })?;
-        if !complete {
-            cache.clear();
-        }
+        finish_upload(&mut self.run, cache, complete);
         // Static menu labels need no persistent layout. Keep only the
         // configured Pango layout of a changing label, never its pixels.
         if dynamic_label {
@@ -510,6 +517,30 @@ mod tests {
         assert_eq!(sing(0, 4, 1.4), [2, 2]);
         assert_eq!(sing(0, 6, 1.), [5, 6]);
         assert_eq!(uploads, 6);
+    }
+
+    #[test]
+    fn rejected_gl_transfers_retry_unchanged_labels_and_lyrics() {
+        for lyrics in [false, true] {
+            let mut run = run();
+            if !lyrics {
+                run.update_label(b"score");
+            }
+            let mut cache = Syllables::new();
+            let mut images = Vec::new();
+            for attempt in 1..=3 {
+                let uploaded = rebuild(&mut run, &mut images, attempt == 1, &mut cache, |_| {
+                    Ok::<_, ()>((attempt, TextSize::default()))
+                })
+                .unwrap();
+                finish_upload(&mut run, &mut cache, attempt != 1);
+                // Even on a soft GL failure the current draw must have
+                // one slot per glyph, followed by a retry next frame.
+                assert_eq!(images.len(), run.glyphs.len());
+                assert_eq!(uploaded, attempt <= 2);
+                assert!(images.iter().all(|&image| image == attempt.min(2)));
+            }
+        }
     }
 
     #[test]

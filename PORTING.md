@@ -6293,3 +6293,10 @@ the same bindings and release their read guards before processing
 events. The binding, penalty and shortcut checks passed, the autoplay
 fixture compiled, and the Linux dance screen handled Up and Right on
 a generated StepMania chart and exited without GL errors.
+
+A rejected glyph transfer can leave every texture slot populated.
+Keep the slots for that draw and retry the unchanged text on the next
+frame, clearing the failed phrase from the singer cache. The test
+first reproduced a skipped retry. Ten focused glyph and texture checks
+and two theme checks passed. The Linux vocal scene matched all 96,000
+reference bytes in the lyric strip.

@@ -42,6 +42,7 @@ pub struct TextRun {
     pub glyphs: Vec<Glyph>,
     pub parts: Vec<TextPart>,
     pub lyrics: bool,
+    pub(crate) retry_upload: bool,
 }
 
 #[repr(u8)]
