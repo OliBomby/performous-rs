@@ -18,6 +18,8 @@ namespace {
 
 	struct Calls {
 		std::vector<unsigned> logs;
+		std::vector<std::size_t> attributes;
+		std::vector<unsigned> deleted;
 		unsigned created = 0, released = 0, alignments = 0;
 		bool compile = true;
 		bool link = true;
@@ -63,21 +65,46 @@ namespace {
 			++calls.alignments;
 			return 256;
 		}
-		shaders::Buffers create_buffers(display::VertexLayout const& layout, std::size_t bytes) const override {
-			EXPECT_EQ(bytes, 800u);
-			EXPECT_GT(layout.stride, 0);
-			++calls.created;
-			return {31, 32, 33};
+		unsigned new_array() const noexcept override { ++calls.created; return 31; }
+		void bind_array(unsigned id) const noexcept override { array = id; }
+		unsigned new_buffer() const noexcept override {
+			EXPECT_EQ(array, 31u);
+			return nextBuffer++;
 		}
-		void delete_buffers(shaders::Buffers const& buffers) const noexcept override {
-			EXPECT_EQ(buffers.array, 31u);
-			EXPECT_EQ(buffers.vertices, 32u);
-			EXPECT_EQ(buffers.uniforms, 33u);
+		void reserve_uniforms(std::size_t bytes) const noexcept override {
+			EXPECT_EQ(uniforms, 33u);
+			EXPECT_EQ(bytes, 800u);
+		}
+		void bind_vertices(unsigned id) const noexcept override { vertices = id; }
+		void attribute(unsigned index, int components, int stride, std::size_t offset) const noexcept override {
+			EXPECT_EQ(array, 31u);
+			EXPECT_EQ(vertices, 32u);
+			EXPECT_EQ(index * 2u, calls.attributes.size());
+			EXPECT_EQ(stride, 48);
+			calls.attributes.push_back(components);
+			calls.attributes.push_back(offset);
+		}
+		void delete_buffer(unsigned id) const noexcept override {
+			EXPECT_EQ(vertices, 0u);
+			EXPECT_EQ(uniforms, 0u);
+			EXPECT_EQ(array, 0u);
+			calls.deleted.push_back(id);
+		}
+		void delete_array(unsigned id) const noexcept override {
+			calls.deleted.push_back(id);
 			++calls.released;
 		}
+		mutable unsigned nextBuffer = 32, array = 0, vertices = 0, uniforms = 0;
 		void activate(unsigned) const noexcept override {}
-		void bind_uniforms(unsigned buffer) const noexcept override { EXPECT_EQ(buffer, 33u); }
-		unsigned block_index(unsigned program, rust::Str name) const override {
+		void bind_uniforms(unsigned buffer) const noexcept override { uniforms = buffer; }
+		static std::string symbol(rust::Slice<std::uint8_t const> bytes) {
+			if (bytes.empty()) return {};
+			EXPECT_EQ(bytes[bytes.size() - 1], 0);
+			return {bytes.begin(), bytes.end() - 1};
+		}
+		unsigned block_index(unsigned program, rust::Slice<std::uint8_t const> bytes) const override {
+			EXPECT_EQ(uniforms, 33u);
+			auto name = symbol(bytes);
 			if (calls.omitStereo && name == "stereoParams") return UINT32_MAX;
 			unsigned slot = name == "shaderMatrices" ? 7 : name == "stereoParams" ? 8 : name == "lyricColors" ? 9 : 10;
 			if (slot == 10) EXPECT_EQ(name, "danceNote");
@@ -94,13 +121,28 @@ namespace {
 			EXPECT_EQ(index, program * 10 + slot);
 			calls.bindings.push_back(slot);
 		}
-		int location(unsigned, rust::Str name) const override {
+		int location(unsigned, rust::Slice<std::uint8_t const> bytes) const override {
 			++calls.queries;
-			return name == "missing" ? -1 : 7;
+			return symbol(bytes) == "missing" ? -1 : 7;
 		}
 		void delete_stage(unsigned id) const noexcept override { calls.stages.push_back(id); }
 		void delete_program(unsigned id) const noexcept override { if (id) calls.programs.push_back(id); }
 	};
+}
+
+TEST(ShaderPrograms, VertexLayoutSurvivesShaderResetAndReleasesOnce) {
+	Calls calls;
+	{
+		auto programs = shaders::programs(std::make_unique<TestDriver>(calls));
+		programs->build(false, resources(), "default");
+		programs->reset();
+		programs->build(true, resources(), "default");
+		EXPECT_EQ(calls.attributes, (std::vector<std::size_t>{3, 0, 2, 12, 3, 20, 4, 32}));
+		EXPECT_EQ(calls.released, 0u);
+	}
+	EXPECT_EQ(calls.created, 1u);
+	EXPECT_EQ(calls.released, 1u);
+	EXPECT_EQ(calls.deleted, (std::vector<unsigned>{32, 33, 31}));
 }
 
 TEST(ShaderPrograms, FailedCompileReleasesTheRejectedStage) {
@@ -112,6 +154,7 @@ TEST(ShaderPrograms, FailedCompileReleasesTheRejectedStage) {
 	}
 	EXPECT_EQ(calls.created, 1u);
 	EXPECT_EQ(calls.released, 1u);
+	EXPECT_EQ(calls.deleted, (std::vector<unsigned>{32, 33, 31}));
 	EXPECT_EQ(calls.stages, std::vector<unsigned>{1});
 	EXPECT_TRUE(calls.programs.empty());
 	EXPECT_TRUE(calls.logs.empty());

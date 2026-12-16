@@ -5696,3 +5696,11 @@ PortMidi. Builds without MIDI skip the port filter. The native adapter
 still supplies raw input names and PortMidi stream calls. Ten input
 unit cases and two mapping cases passed. A Linux dance run handled
 Up and Right and closed normally. No physical MIDI device was attached.
+
+Rust now allocates, binds and releases the vertex array and both
+buffers in order, and submits each interleaved field to the GL adapter.
+Uniform block names use static C strings and dynamic lookups reuse the
+Rust cache key allocation. Five shader driver tests passed, including
+the four vertex offsets, reset reuse and cleanup after failed compile.
+Toggling stereo on and off in the Linux game rebuilt shaders twice
+without errors and exited normally.

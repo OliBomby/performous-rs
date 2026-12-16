@@ -2,7 +2,7 @@
 //! Reserve a place for each stage before creating it, including on an error path.
 use super::{
     diagnostic,
-    ffi::{Buffers, Driver, Handles, Source, Stage, Uniforms},
+    ffi::{Driver, Handles, Source, Stage, Uniforms},
     source_plan,
 };
 use crate::{
@@ -17,6 +17,45 @@ use crate::{
     },
 };
 use std::{borrow::Cow, collections::BTreeMap};
+
+struct Buffers {
+    array: u32,
+    vertices: u32,
+    uniforms: u32,
+}
+
+impl Buffers {
+    fn create(driver: &Driver, bytes: usize) -> Self {
+        let array = driver.new_array();
+        driver.bind_array(array);
+        let vertices = driver.new_buffer();
+        let uniforms = driver.new_buffer();
+        driver.bind_uniforms(uniforms);
+        driver.reserve_uniforms(bytes);
+        driver.bind_vertices(vertices);
+        let layout = display::vertex_layout();
+        for (index, field) in layout.attributes.iter().enumerate() {
+            driver.attribute(index as u32, field.components, layout.stride, field.offset);
+        }
+        Self {
+            array,
+            vertices,
+            uniforms,
+        }
+    }
+
+    fn release(self, driver: &Driver) {
+        if self.array == 0 {
+            return;
+        }
+        driver.bind_vertices(0);
+        driver.bind_uniforms(0);
+        driver.bind_array(0);
+        driver.delete_buffer(self.vertices);
+        driver.delete_buffer(self.uniforms);
+        driver.delete_array(self.array);
+    }
+}
 
 pub struct Programs {
     driver: cxx::UniquePtr<Driver>,
@@ -161,13 +200,13 @@ impl Program {
         driver.activate(self.id);
         driver.bind_uniforms(buffer);
         for (name, slot, offset, size) in [
-            ("shaderMatrices", 7, 0, size_of::<Matrices>()),
-            ("stereoParams", 8, blocks.stereo, size_of::<StereoParams>()),
-            ("lyricColors", 9, blocks.lyrics, size_of::<LyricColors>()),
-            ("danceNote", 10, blocks.dance, size_of::<DanceNote>()),
+            (c"shaderMatrices", 7, 0, size_of::<Matrices>()),
+            (c"stereoParams", 8, blocks.stereo, size_of::<StereoParams>()),
+            (c"lyricColors", 9, blocks.lyrics, size_of::<LyricColors>()),
+            (c"danceNote", 10, blocks.dance, size_of::<DanceNote>()),
         ] {
             let index = driver
-                .block_index(self.id, name)
+                .block_index(self.id, name.to_bytes_with_nul())
                 .map_err(|e| e.to_string())?;
             // A linked program can omit a block or optimize it away.
             if index == u32::MAX {
@@ -186,20 +225,18 @@ impl Program {
 impl Programs {
     // All programs in this context share the vertex layout and uniform
     // buffer. Resetting shaders must not invalidate either binding.
-    pub(crate) fn init_buffers(&mut self) -> Result<(u32, Uniforms), String> {
+    pub(crate) fn init_buffers(&mut self) -> (u32, Uniforms) {
         if let Some((buffers, blocks)) = &self.buffers {
-            return Ok((buffers.uniforms, *blocks));
+            return (buffers.uniforms, *blocks);
         }
         let blocks = display::uniforms(self.driver.uniform_alignment());
         let buffers = {
             let _check = Check::enter(&self.driver, "Initializing buffers");
-            self.driver
-                .create_buffers(&display::vertex_layout(), blocks.size)
-                .map_err(|error| error.to_string())?
+            Buffers::create(&self.driver, blocks.size)
         };
         let uniforms = buffers.uniforms;
         self.buffers = Some((buffers, blocks));
-        Ok((uniforms, blocks))
+        (uniforms, blocks)
     }
 
     pub fn build(
@@ -208,7 +245,7 @@ impl Programs {
         assets: &Installation,
         theme: &str,
     ) -> Result<Handles, String> {
-        let (buffer, blocks) = self.init_buffers()?;
+        let (buffer, blocks) = self.init_buffers();
         for source in source_plan(stereo) {
             let program = self
                 .entries
@@ -243,16 +280,22 @@ impl Programs {
         if let Some(&id) = entry.uniforms.get(name) {
             return Ok(id);
         }
+        // Reuse the cache key allocation for the GL string. Keep the
+        // full key for diagnostics and cache hits even with an interior NUL.
+        let mut key = String::with_capacity(name.len() + 1);
+        key.push_str(name);
+        key.push('\0');
         let id = self
             .driver
-            .location(entry.id, name)
+            .location(entry.id, key.as_bytes())
             .map_err(|e| e.to_string())?;
+        key.pop();
         if id == -1 {
             return Err(format!(
                 "GLSL shader '{program}' uniform variable '{name}' not found."
             ));
         }
-        entry.uniforms.insert(name.to_owned(), id);
+        entry.uniforms.insert(key, id);
         Ok(id)
     }
 
@@ -269,10 +312,8 @@ impl Programs {
 
 impl Drop for Programs {
     fn drop(&mut self) {
-        if let Some((buffers, _)) = &self.buffers {
-            if buffers.array != 0 {
-                self.driver.delete_buffers(buffers);
-            }
+        if let Some((buffers, _)) = self.buffers.take() {
+            buffers.release(&self.driver);
         }
         self.reset();
     }

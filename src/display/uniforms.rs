@@ -1,10 +1,20 @@
 //! Uniform blocks use the shader's column-major order and std140 sizes.
 //! The driver may require additional alignment *between* blocks.
-use super::ffi::{Attribute, VertexLayout, ViewErrors};
+use super::ffi::ViewErrors;
 use super::ffi::{DanceNote, LyricColors, Matrices, StereoParams, Uniforms};
 use crate::textures::ffi::Vertex;
 use std::cell::RefCell;
 use std::mem::{offset_of, size_of};
+
+pub struct Attribute {
+    pub components: i32,
+    pub offset: usize,
+}
+
+pub struct VertexLayout {
+    pub stride: i32,
+    pub attributes: [Attribute; 4],
+}
 
 // Array indices are the explicit attribute locations in the vertex shaders.
 pub fn vertex_layout() -> VertexLayout {

@@ -16,33 +16,27 @@ namespace {
 			glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &alignment);
 			return static_cast<std::uint32_t>(alignment);
 		}
-		shaders::Buffers create_buffers(display::VertexLayout const& layout, std::size_t bytes) const override {
-			shaders::Buffers buffers{};
-			glGenVertexArrays(1, &buffers.array);
-			glBindVertexArray(buffers.array);
-			glGenBuffers(1, &buffers.vertices);
-			glGenBuffers(1, &buffers.uniforms);
-			// Rust writes defaults before the first draw.
-			glBindBuffer(GL_UNIFORM_BUFFER, buffers.uniforms);
+		GLuint new_array() const noexcept override {
+			GLuint id = 0;
+			glGenVertexArrays(1, &id);
+			return id;
+		}
+		void bind_array(GLuint id) const noexcept override { glBindVertexArray(id); }
+		GLuint new_buffer() const noexcept override {
+			GLuint id = 0;
+			glGenBuffers(1, &id);
+			return id;
+		}
+		void reserve_uniforms(std::size_t bytes) const noexcept override {
 			glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(bytes), nullptr, GL_DYNAMIC_DRAW);
-			glBindBuffer(GL_ARRAY_BUFFER, buffers.vertices);
-			GLuint index = 0;
-			for (auto const& field : layout.attributes) {
-				glEnableVertexAttribArray(index);
-				glVertexAttribPointer(index, field.components, GL_FLOAT, GL_FALSE, layout.stride,
-				                      reinterpret_cast<void const*>(field.offset));
-				++index;
-			}
-			return buffers;
 		}
-		void delete_buffers(shaders::Buffers const& buffers) const noexcept override {
-			glBindBuffer(GL_ARRAY_BUFFER, 0);
-			glBindBuffer(GL_UNIFORM_BUFFER, 0);
-			glBindVertexArray(0);
-			glDeleteBuffers(1, &buffers.vertices);
-			glDeleteBuffers(1, &buffers.uniforms);
-			glDeleteVertexArrays(1, &buffers.array);
+		void bind_vertices(GLuint id) const noexcept override { glBindBuffer(GL_ARRAY_BUFFER, id); }
+		void attribute(GLuint index, GLint components, GLsizei stride, std::size_t offset) const noexcept override {
+			glEnableVertexAttribArray(index);
+			glVertexAttribPointer(index, components, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void const*>(offset));
 		}
+		void delete_buffer(GLuint id) const noexcept override { glDeleteBuffers(1, &id); }
+		void delete_array(GLuint id) const noexcept override { glDeleteVertexArrays(1, &id); }
 		GLenum error() const noexcept override { return glGetError(); }
 		GLuint new_stage(GLenum type) const noexcept override { return glCreateShader(type); }
 		void upload(GLuint id, rust::Slice<std::uint8_t const> bytes) const override {
@@ -81,9 +75,13 @@ namespace {
 		}
 		void activate(GLuint program) const noexcept override { glUseProgram(program); }
 		void bind_uniforms(GLuint buffer) const noexcept override { glBindBuffer(GL_UNIFORM_BUFFER, buffer); }
-		GLuint block_index(GLuint program, rust::Str name) const override {
+		static char const* symbol(rust::Slice<std::uint8_t const> name) {
+			if (name.empty() || name[name.size() - 1] != 0) throw std::invalid_argument("Unterminated shader name");
+			return reinterpret_cast<char const*>(name.data());
+		}
+		GLuint block_index(GLuint program, rust::Slice<std::uint8_t const> name) const override {
 			static_assert(GL_INVALID_INDEX == UINT32_MAX);
-			return glGetUniformBlockIndex(program, std::string(name).c_str());
+			return glGetUniformBlockIndex(program, symbol(name));
 		}
 		void bind_range(GLuint buffer, GLuint slot, std::size_t offset, std::size_t size) const noexcept override {
 			glBindBufferRange(GL_UNIFORM_BUFFER, slot, buffer, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(size));
@@ -91,8 +89,8 @@ namespace {
 		void bind_block(GLuint program, GLuint index, GLuint slot) const noexcept override {
 			glUniformBlockBinding(program, index, slot);
 		}
-		GLint location(GLuint program, rust::Str name) const override {
-			return glGetUniformLocation(program, std::string(name).c_str());
+		GLint location(GLuint program, rust::Slice<std::uint8_t const> name) const override {
+			return glGetUniformLocation(program, symbol(name));
 		}
 		void delete_stage(GLuint id) const noexcept override { glDeleteShader(id); }
 		void delete_program(GLuint id) const noexcept override { glDeleteProgram(id); }

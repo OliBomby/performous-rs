@@ -16,12 +16,6 @@ mod backend {
         blocks: Uniforms,
     }
 
-    struct Buffers {
-        array: u32,
-        vertices: u32,
-        uniforms: u32,
-    }
-
     // SAFETY: the renderer owns this driver and uses it on the GL thread.
     // Uploads copy bytes before returning. Driver calls retain no borrows.
     unsafe extern "C++" {
@@ -29,12 +23,16 @@ mod backend {
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Uniforms = crate::display::ffi::Uniforms;
-        #[namespace = "display"]
-        type VertexLayout = crate::display::ffi::VertexLayout;
         type Driver;
         fn uniform_alignment(self: &Driver) -> u32;
-        fn create_buffers(self: &Driver, layout: &VertexLayout, bytes: usize) -> Result<Buffers>;
-        fn delete_buffers(self: &Driver, buffers: &Buffers);
+        fn new_array(self: &Driver) -> u32;
+        fn bind_array(self: &Driver, array: u32);
+        fn new_buffer(self: &Driver) -> u32;
+        fn reserve_uniforms(self: &Driver, bytes: usize);
+        fn bind_vertices(self: &Driver, buffer: u32);
+        fn attribute(self: &Driver, index: u32, components: i32, stride: i32, offset: usize);
+        fn delete_buffer(self: &Driver, id: u32);
+        fn delete_array(self: &Driver, id: u32);
         #[cfg(feature = "native-tests")]
         include!("performous-core/src/assets.rs.h");
         #[cfg(feature = "native-tests")]
@@ -54,10 +52,10 @@ mod backend {
         fn read_info(self: &Driver, id: u32, stage: bool, bytes: &mut [u8]) -> i32;
         fn activate(self: &Driver, program: u32);
         fn bind_uniforms(self: &Driver, buffer: u32);
-        fn block_index(self: &Driver, program: u32, name: &str) -> Result<u32>;
+        fn block_index(self: &Driver, program: u32, name: &[u8]) -> Result<u32>;
         fn bind_range(self: &Driver, buffer: u32, slot: u32, offset: usize, size: usize);
         fn bind_block(self: &Driver, program: u32, index: u32, slot: u32);
-        fn location(self: &Driver, program: u32, name: &str) -> Result<i32>;
+        fn location(self: &Driver, program: u32, name: &[u8]) -> Result<i32>;
         fn delete_stage(self: &Driver, id: u32);
         fn delete_program(self: &Driver, id: u32);
     }

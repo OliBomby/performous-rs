@@ -192,14 +192,6 @@ mod backend {
     struct Matrix {
         values: [f32; 16],
     }
-    struct Attribute {
-        components: i32,
-        offset: usize,
-    }
-    struct VertexLayout {
-        stride: i32,
-        attributes: [Attribute; 4],
-    }
     #[derive(Debug, Default, Clone, Copy)]
     struct Uniforms {
         color: usize,
@@ -241,7 +233,7 @@ pub mod ffi {
     pub use super::{
         backend::*,
         transforms::{Layer, Transforms},
-        uniforms::Diagnostic,
+        uniforms::{Attribute, Diagnostic, VertexLayout},
     };
 }
 
