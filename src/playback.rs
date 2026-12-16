@@ -95,10 +95,8 @@ pub mod ffi {
         r128: &'a [u8],
         replay: &'a [u8],
     }
-    struct Beat {
-        hit: bool,
-        time: f64,
-        period: f64,
+    struct TempoBlock {
+        samples: [f32; 768],
     }
 
     // SAFETY: The worker creates and drops its own tempo detector. detect
@@ -106,8 +104,10 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("tempo.hh");
         type Tempo;
-        fn make_tempo(rate: u32, hop: u32) -> Result<UniquePtr<Tempo>>;
-        fn detect(self: Pin<&mut Tempo>, samples: &mut [f32]) -> Result<Beat>;
+        fn make_tempo(rate: u32, window: u32) -> Result<UniquePtr<Tempo>>;
+        fn detect(self: Pin<&mut Tempo>, block: &mut TempoBlock) -> f32;
+        fn last_beat(self: &Tempo) -> f32;
+        fn beat_period(self: &Tempo) -> f32;
     }
 
     // SAFETY: make_codec copies the filename into an owned decoder. Native

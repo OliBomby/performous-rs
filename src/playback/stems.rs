@@ -10,7 +10,7 @@ use crate::{
 };
 use std::io;
 
-const CAPACITY: usize = 4_320_256;
+pub(super) const CAPACITY: usize = 4_320_256;
 
 pub(super) fn open_audio(path: &[u8], rate: u32) -> io::Result<Box<AudioReader>> {
     audio_reader(path, CAPACITY, rate)

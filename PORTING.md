@@ -4163,3 +4163,13 @@ Other standard libraries still supply their own order. Linux and MinGW
 agreed on all bucket counts used here. Five targeted checks covered
 stems, microphone columns, effect reloads, sample bits, native handoff and
 simultaneous MIDI priority including both sides of the size limit.
+
+### Preview tempo analysis
+
+Rust supplies the analysis window and one fixed 768-sample mono block.
+The aubio adapter now returns the raw onset value. Rust reads beat times
+and requests the period only on the first hit. The extrapolation limit
+uses the actual stereo capacity and hop. Two decoder tests included a
+beat-for-beat comparison with the reference aubio loop. Four targeted
+Rust cases covered snapshot ownership, cancellation and publication.
+The MinGW tempo translation unit passed a syntax check.

@@ -32,7 +32,7 @@ impl Preview {
         if !state.has_beats && first_period > 0.0 {
             // Recover the beats before the first detection in chronological
             // order. Bound bad detector output to one beat per analysis hop.
-            const MAX_HOPS: usize = 2_160_128 / 768;
+            const MAX_HOPS: usize = super::stems::CAPACITY / (2 * super::tempo::HOP);
             let mut beat = first - first_period;
             while beat > 0.02 && beat - first_period < beat && state.pending.len() < MAX_HOPS {
                 state.pending.push(beat + self.start);

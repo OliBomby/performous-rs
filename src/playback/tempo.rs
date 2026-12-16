@@ -15,7 +15,9 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-const HOP: usize = 768;
+// The bridge block is a single fixed-size mono array. The initializer
+// below also checks that the derived length fits exactly.
+pub(super) const HOP: usize = size_of::<ffi::TempoBlock>() / size_of::<f32>();
 
 struct Snapshot {
     stereo: Vec<i16>,
@@ -50,24 +52,24 @@ fn report(error: impl std::fmt::Display) {
 
 impl Preview {
     fn analyze(&self, rate: u32, pcm: Snapshot, cancel: &AtomicBool) -> Result<(), cxx::Exception> {
-        let mut tempo = ffi::make_tempo(rate, HOP as u32)?;
+        let mut tempo = ffi::make_tempo(rate, (2 * HOP) as u32)?;
         let Some(mut tempo) = tempo.as_mut() else {
             return Ok(());
         };
         let mut detected = Vec::new();
         let mut first_period = 0.;
-        let mut block = [0.; HOP];
+        let mut block = ffi::TempoBlock { samples: [0.; HOP] };
         for stereo in pcm.stereo.as_chunks::<{ 2 * HOP }>().0 {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            downmix(stereo, &mut block, pcm.volume);
-            let beat = tempo.as_mut().detect(&mut block)?;
-            if beat.hit {
+            downmix(stereo, &mut block.samples, pcm.volume);
+            if tempo.as_mut().detect(&mut block) != 0. {
+                let time = tempo.last_beat();
                 if detected.is_empty() {
-                    first_period = beat.period;
+                    first_period = f64::from(tempo.beat_period());
                 }
-                detected.push(beat.time);
+                detected.push(f64::from(time));
             }
         }
         self.publish(&detected, first_period);
