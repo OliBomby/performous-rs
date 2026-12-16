@@ -2,11 +2,10 @@
 //! a shared buffer before combining them on the drawable surface.
 use super::{
     Eye, canvas, composite_eye,
-    ffi::{
-        Attachment, Extent, Item, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms,
-    },
+    ffi::{Attachment, Extent, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms},
     stereo,
 };
+use crate::settings;
 #[cfg(feature = "desktop-sdl")]
 use crate::shader::Program;
 use crate::{graph::AssetResult, shader::Change};
@@ -81,6 +80,32 @@ impl Images for StereoBuffer {
     }
 }
 
+// Keep the bindings for the life of the SDL window. Read values again on
+// every frame so menu edits take effect without recreating the context.
+pub(crate) struct DisplaySettings {
+    pub(crate) fullscreen: settings::Binding,
+    stereo: settings::Binding,
+    kind: settings::Binding,
+    separation: settings::Binding,
+}
+
+impl DisplaySettings {
+    pub(crate) fn new(registry: &Registry) -> Self {
+        Self {
+            fullscreen: registry.setting("graphic/fullscreen"),
+            stereo: registry.setting("graphic/stereo3d"),
+            kind: registry.setting("graphic/stereo3dtype"),
+            separation: registry.setting("graphic/stereo3dseparation"),
+        }
+    }
+
+    fn stereo_mode(&self) -> Result<(bool, u32), String> {
+        let enabled = self.stereo.get();
+        let kind = self.kind.get();
+        Ok((enabled.flag()?, kind.count()?.into()))
+    }
+}
+
 struct DisplayMode {
     fullscreen: bool,
     viewport_array: bool,
@@ -96,7 +121,7 @@ trait Target {
     fn bind_color(&mut self) -> AssetResult<Change>;
     fn restore_program(&mut self, saved: &Change);
     fn notice(&mut self, message: &str);
-    fn settings(&self) -> &Registry;
+    fn settings(&mut self) -> &DisplaySettings;
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()>;
     fn direct(&mut self, split: bool) -> AssetResult<()>;
     fn draw_screen(&mut self) -> AssetResult<()>;
@@ -170,8 +195,8 @@ impl Target for Frame<'_> {
     fn notice(&mut self, message: &str) {
         self.target.as_mut().overlay().banners.notice_text(message)
     }
-    fn settings(&self) -> &Registry {
-        self.painter.settings()
+    fn settings(&mut self) -> &DisplaySettings {
+        &self.target.as_mut().system().settings
     }
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()> {
         // A persistent uniform buffer serves every program. Invalidate
@@ -342,10 +367,7 @@ fn render_scene(
     layer: SceneLayer,
     display: DisplayMode,
 ) -> AssetResult<()> {
-    let (requested, mode) = target.settings().read_group(
-        ["graphic/stereo3d", "graphic/stereo3dtype"],
-        |[enabled, kind]| Ok((enabled.flag()?, u32::from(kind.count()?))),
-    )?;
+    let (requested, mode) = target.settings().stereo_mode()?;
     thread_local! {
         static WARNED: Cell<bool> = const { Cell::new(false) };
     }
@@ -372,9 +394,7 @@ fn render_scene(
         target.notice("Your GPU does not support Stereo3D mode");
     }
     let separation = if pass.enabled {
-        let percent = target
-            .settings()
-            .read("graphic/stereo3dseparation", Item::decimal)?;
+        let percent = target.settings().separation.get().decimal()?;
         super::separation(true, percent)
     } else {
         0.

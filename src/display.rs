@@ -5,7 +5,7 @@ mod context;
 mod render;
 mod viewport;
 #[cfg(feature = "desktop-sdl")]
-pub(crate) use render::render_window;
+pub(crate) use render::{DisplaySettings, render_window};
 pub(crate) use viewport::canvas;
 #[cfg(feature = "desktop-sdl")]
 pub(crate) use viewport::{Pass, draw_view};
@@ -63,6 +63,8 @@ pub mod ffi {
     // SAFETY: the surface and render target are stack adapters on the
     // display thread. Each render, including a nested loading screen,
     // gets its own target. No Rust borrow escapes these callbacks.
+    // The driver strings belong to the current context, which outlives
+    // the surface adapter used to read them during initialization.
     unsafe extern "C++" {
         include!("surfacehost.hh");
         #[namespace = "desktop"]
@@ -107,7 +109,7 @@ pub mod ffi {
             lyrics_offset: usize,
             colors: &LyricColors,
         ) -> Result<()>;
-        fn gl_info(self: &Surface, field: u32) -> Result<Vec<u8>>;
+        fn gl_info(self: &Surface, field: u32) -> &[u8];
         fn read_rgb(self: &Surface, frame: &mut Screenshot);
     }
 

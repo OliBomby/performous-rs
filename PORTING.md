@@ -5052,3 +5052,14 @@ the build features. Only embedded launches ask their host to prepare a
 registry. Three launch cases passed. The Linux executable returned its
 version without loading data, then loaded the schema and isolated user
 overrides before listing the audio backends in a separate run.
+
+### Live display options
+
+The window binds fullscreen and stereo controls once. Drawing still
+reads the current mode every frame and only reads separation for active
+stereo passes. Rust also copies the driver strings directly into the
+diagnostic buffer while the window context is current.
+
+Five surface and rendering tests passed, including live mode changes
+and recovery. A red/cyan Linux song run matched 96,000 reference bytes,
+reported the GL vendor, version and renderer and exited normally.

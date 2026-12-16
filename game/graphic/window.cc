@@ -10,6 +10,7 @@
 #include "fbo.hh"
 #include "log.hh"
 
+#include <cstring>
 #include <SDL.h>
 #include <SDL_video.h>
 
@@ -30,8 +31,7 @@ namespace {
 
 Window::Window(): m_system(desktop_sdl::initialize(shaderDriver())) {}
 
-// Rust owns the window and context. Only GL calls and live configuration
-// use the native backend during setup and mode changes.
+// Rust owns the window and context. The backend exposes raw GL calls.
 struct Window::Backend final: display::Surface {
 	Window& owner;
 	explicit Backend(Window& window): owner(window) {}
@@ -54,11 +54,10 @@ struct Window::Backend final: display::Surface {
 		glActiveTexture(GL_TEXTURE0);
 		owner.applyView(view);
 	}
-	rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const override {
-		rust::Vec<std::uint8_t> result;
+	rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept override {
 		auto text = glGetString(field);
-		if (text) for (; *text; ++text) result.push_back(*text);
-		return result;
+		if (!text) return {};
+		return {text, std::strlen(reinterpret_cast<char const*>(text))};
 	}
 	void read_rgb(images::Screenshot& frame) const noexcept override {
 		auto size = frame.size();

@@ -1,7 +1,7 @@
 //! SDL and its window belong to the display thread. Drop the OpenGL context
 //! before the native window, then release the subsystem references.
 pub(crate) mod events;
-use crate::display::{Pass, StereoBuffer, ffi::DrawView, render_window};
+use crate::display::{DisplaySettings, Pass, StereoBuffer, ffi::DrawView, render_window};
 use crate::logging::{
     ffi::{Level, System as Log},
     record,
@@ -71,6 +71,7 @@ mod ffi {
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
+    pub(crate) settings: DisplaySettings,
     pub(crate) buffer: StereoBuffer,
     pub(crate) stereo: Option<[u32; 4]>,
     pub(crate) programs: Box<crate::shader::Programs>,
@@ -93,6 +94,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
                 source: crate::game::Source::Live(sdl.event_pump()?),
                 window: crate::display::window_state(),
             },
+            settings: DisplaySettings::new(crate::settings::desktop_settings()),
             stereo: None,
             buffer: StereoBuffer {
                 resource: cxx::UniquePtr::null(),

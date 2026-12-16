@@ -62,8 +62,8 @@ struct Draw {
     steps: Vec<&'static str>,
     stack: Transforms,
     config: Box<Registry>,
+    settings: DisplaySettings,
     supported: bool,
-    fullscreen: bool,
     drawing: bool,
     slot: Buffer,
     allocations: usize,
@@ -76,6 +76,7 @@ impl Draw {
         set_canvas(super::super::drawable(800, 600));
         let mut config = registry();
         for (name, kind) in [
+            ("graphic/fullscreen", "bool"),
             ("graphic/stereo3d", "bool"),
             ("graphic/stereo3dtype", "uint"),
             ("graphic/stereo3dseparation", "float"),
@@ -90,9 +91,9 @@ impl Draw {
         Self {
             steps: vec![],
             stack: transforms(),
+            settings: DisplaySettings::new(&config),
             config,
             supported: true,
-            fullscreen: false,
             drawing: false,
             slot: Buffer::default(),
             allocations: 0,
@@ -109,13 +110,18 @@ impl Draw {
         full: bool,
     ) -> AssetResult<()> {
         self.config
-            .setup_item("graphic/stereo3d".into())
+            .setting("graphic/stereo3d")
+            .edit()
             .set_flag(enabled)?;
         self.config
-            .setup_item("graphic/stereo3dtype".into())
+            .setting("graphic/stereo3dtype")
+            .edit()
             .set_count(mode)?;
         self.supported = supported;
-        self.fullscreen = full;
+        self.config
+            .setting("graphic/fullscreen")
+            .edit()
+            .set_flag(full)?;
         let result = render(self, layer);
         self.check_restored();
         result
@@ -135,7 +141,7 @@ impl Target for Draw {
         self.drawing = true;
         self.steps.push("clear");
         DisplayMode {
-            fullscreen: self.fullscreen,
+            fullscreen: self.settings.fullscreen.get().flag().unwrap(),
             viewport_array: self.supported,
         }
     }
@@ -176,8 +182,8 @@ impl Target for Draw {
     fn notice(&mut self, _: &str) {
         self.steps.push("warn");
     }
-    fn settings(&self) -> &Registry {
-        &self.config
+    fn settings(&mut self) -> &DisplaySettings {
+        &self.settings
     }
     fn setup(&mut self, params: &StereoParams, _: bool) -> AssetResult<()> {
         if params.separation != 0. {

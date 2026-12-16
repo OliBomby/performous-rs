@@ -53,7 +53,7 @@ namespace display {
 		virtual Extensions extensions() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
 		virtual void initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const = 0;
-		virtual rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const = 0;
+		virtual rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept = 0;
 		virtual void read_rgb(images::Screenshot& frame) const noexcept = 0;
 	};
 }

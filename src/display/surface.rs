@@ -194,8 +194,10 @@ impl crate::sdl::System {
             (0x1f02, "GL_VERSION"),
             (0x1f01, "GL_RENDERER"),
         ] {
-            info.extend_from_slice(format!("\n             └---{label}: ").as_bytes());
-            info.extend(surface.gl_info(field).map_err(|e| e.to_string())?);
+            info.extend_from_slice("\n             └---".as_bytes());
+            info.extend_from_slice(label.as_bytes());
+            info.extend_from_slice(b": ");
+            info.extend_from_slice(surface.gl_info(field));
             info.push(b'.');
         }
         record(System::OPENGL, Level::Info, &info);
@@ -204,7 +206,7 @@ impl crate::sdl::System {
 
     pub fn apply_mode(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let settings = crate::settings::desktop_settings();
-        let fullscreen = settings.read("graphic/fullscreen", Item::flag)?;
+        let fullscreen = self.settings.fullscreen.get().flag()?;
         let plan = self.events.window.resize(fullscreen);
         if !plan.update && !plan.toggle && !plan.restore {
             return Ok(());
