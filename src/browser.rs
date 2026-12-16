@@ -270,9 +270,14 @@ pub mod ffi {
         action: Action,
         amount: i32,
     }
-    struct PickerFrame<'a> {
+    struct CatalogView<'a> {
         songs: &'a mut Browser,
-        access: SongAccess<'a>,
+        loader: &'a Loader,
+        history: &'a History,
+        charts: &'a ChartText,
+    }
+    struct PickerFrame<'a> {
+        list: CatalogView<'a>,
         queue: &'a Queue,
         audio: &'a Session,
     }
@@ -322,6 +327,10 @@ pub mod ffi {
 
         type Loader;
         fn progress(self: &Loader) -> &Progress;
+        fn update(self: &mut CatalogView<'_>) -> Result<()>;
+        fn search(self: &mut CatalogView<'_>, query: &str) -> Result<()>;
+        fn filter_kind(self: &mut CatalogView<'_>, direction: i32) -> Result<()>;
+        fn sort_specific(self: &mut CatalogView<'_>, order: u16, descending: bool) -> Result<()>;
         fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
         fn collection(
             settings: &Registry,
@@ -403,6 +412,34 @@ pub struct Browser {
     rows: Vec<ffi::Live>,
     visible: Vec<usize>,
     target: usize,
+}
+
+impl<'a> ffi::CatalogView<'a> {
+    // The returned references borrow only shared resources. The view
+    // remains independently mutable while filtering or updating a preview.
+    pub(crate) fn access(&self) -> ffi::SongAccess<'a> {
+        ffi::SongAccess {
+            store: self.loader.progress().songs(),
+            book: self.history.history(),
+            charts: self.charts,
+        }
+    }
+
+    fn update(&mut self) -> Result<(), String> {
+        self.songs.update(&self.access())
+    }
+
+    pub(crate) fn search(&mut self, query: &str) -> Result<(), String> {
+        self.songs.search(&self.access(), query)
+    }
+
+    fn filter_kind(&mut self, direction: i32) -> Result<(), String> {
+        self.songs.filter_kind(&self.access(), direction)
+    }
+
+    fn sort_specific(&mut self, order: u16, descending: bool) -> Result<(), String> {
+        self.songs.sort_specific(&self.access(), order, descending)
+    }
 }
 
 impl ffi::SongAccess<'_> {

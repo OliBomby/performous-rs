@@ -8,7 +8,6 @@
 #include "game.hh"
 #include "i18n.hh"
 #include "opengl_text.hh"
-#include "songs.hh"
 #include "performous-core/src/browser.rs.h"
 #include "performous-core/src/playlist.rs.h"
 #include <SDL_timer.h>
@@ -88,16 +87,16 @@ _("Press GREEN to join!") _("Press SPACE to join drums!") _("KICK to join!")
 
 class ScreenPanels final: public menus::PanelHost {
 	Game& game;
-	Songs& songs;
+	browser::Library& library;
 	inline static TextRenderer const renderer{};
 	Song const& chart() const noexcept override { return *game.playing().stage_song(); }
 	input::Router& router() noexcept override { return game.controllers().router(); }
 	sing::StageResources resources() noexcept override {
-		return {renderer, *game.playing().stage_song(), audio(), songs.database(),
+		return {renderer, *game.playing().stage_song(), audio(), *library.history,
 		        queue(), banners(), labels(), chartLocale()};
 	}
 	sing::StageCanvas canvas() noexcept override {
-		return {renderer, game.getWindow(), chart(), songs.backgrounds(), audio(), songs.database()};
+		return {renderer, game.getWindow(), chart(), *library.backgrounds, audio(), *library.history};
 	}
 	sing::BandCanvas band_canvas() override {
 		return {game.getWindow(), {renderer, audio().output(), chart(), views(), banners(), VERSION}};
@@ -106,7 +105,7 @@ class ScreenPanels final: public menus::PanelHost {
 		return {*this, renderer, portaudio::apis(), configLabels()};
 	}
 	menus::PanelFrame panel_frame() noexcept override {
-		return {*this, renderer, game.getWindow(), songs.backgrounds(), configLabels()};
+		return {*this, renderer, game.getWindow(), *library.backgrounds, configLabels()};
 	}
 
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
@@ -116,7 +115,7 @@ class ScreenPanels final: public menus::PanelHost {
 	menus::PracticeAccess practice_access() noexcept override {
 		return {game.runtime(), game.controllers().router(), game.getAudio()};
 	}
-	browser::Loader const& loader() const noexcept override { return songs.loader(); }
+	browser::Loader const& loader() const noexcept override { return *library.loader; }
 	desktop::Banners& banners() noexcept override { return game.banners(); }
 	devices::Session const& audio() const noexcept override { return game.getAudio(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
@@ -132,7 +131,7 @@ class ScreenPanels final: public menus::PanelHost {
 	}
 
 	browser::PickerFrame browse() noexcept override {
-		return {songs.editable(), songs.access(), queue(), game.getAudio()};
+		return {{*library.view, *library.loader, *library.history, chartLocale()}, queue(), game.getAudio()};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
@@ -146,13 +145,13 @@ class ScreenPanels final: public menus::PanelHost {
 		return song->vocals;
 	}
 	profiles::SongScores song_scores() noexcept override {
-		return {songs.database(), game.playing(), chartLocale()};
+		return {*library.history, game.playing(), chartLocale()};
 	}
 
 public:
-	ScreenPanels(Game& owner, Songs& library): game(owner), songs(library) {}
+	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}
 };
 
-std::unique_ptr<menus::PanelHost> makePanels(Game& game, Songs& songs) {
-	return std::make_unique<ScreenPanels>(game, songs);
+std::unique_ptr<menus::PanelHost> makePanels(Game& game) {
+	return std::make_unique<ScreenPanels>(game);
 }

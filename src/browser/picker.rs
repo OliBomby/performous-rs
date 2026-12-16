@@ -32,8 +32,8 @@ impl Picker {
         host: Pin<&mut PanelHost>,
         painter: &Painter,
     ) -> AssetResult<()> {
-        let f = host.browse();
-        f.songs.search(&f.access, self.screen.search())?;
+        let mut f = host.browse();
+        f.list.search(self.screen.search())?;
         self.screen.open(f.audio, painter, &mut self.art)
     }
 
@@ -51,7 +51,10 @@ impl Picker {
             host.rescan()?;
         }
         let f = host.as_mut().browse();
-        if f.songs.key_input(&mut self.screen, &f.access, shortcut)? {
+        if f.list
+            .songs
+            .key_input(&mut self.screen, &f.list.access(), shortcut)?
+        {
             host.save_config(false)?;
         }
         Ok(())
@@ -63,9 +66,9 @@ impl Picker {
         event: &Action,
     ) -> AssetResult<()> {
         let frame = host.as_mut().browse();
-        let command = frame.songs.control(
+        let command = frame.list.songs.control(
             &mut self.screen,
-            &frame.access,
+            &frame.list.access(),
             event.button,
             event.menu,
             frame.queue.empty(),
@@ -73,7 +76,7 @@ impl Picker {
         let selected = match command.action {
             super::ffi::Action::Play
             | super::ffi::Action::Queue
-            | super::ffi::Action::PlayQueue => frame.songs.selected(),
+            | super::ffi::Action::PlayQueue => frame.list.songs.selected(),
             _ => cxx::SharedPtr::null(),
         };
         // Release the browser before a settings save or screen callback.
@@ -89,17 +92,19 @@ impl Picker {
         host.as_mut().banners().show_logo(!self.screen.jukebox());
         let f = host.browse();
         let output = f.audio.output();
-        if f.songs
-            .update_player(&mut self.screen, &f.access, output, &mut self.art)?
+        let access = f.list.access();
+        if f.list
+            .songs
+            .update_player(&mut self.screen, &access, output, &mut self.art)?
         {
             self.art.show_preview(painter)?;
         }
         let frame = Frame {
-            songs: f.songs,
+            songs: f.list.songs,
             output,
             queue: f.queue,
-            book: f.access.book,
-            locale: f.access.text(),
+            book: access.book,
+            locale: access.text(),
         };
         self.screen.paint(&frame, painter, window, &mut self.art)
     }

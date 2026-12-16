@@ -7,6 +7,5 @@
 #include <memory>
 
 class Game;
-class Songs;
 
-std::unique_ptr<menus::PanelHost> makePanels(Game& game, Songs& songs);
+std::unique_ptr<menus::PanelHost> makePanels(Game& game);

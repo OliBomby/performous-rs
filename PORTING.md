@@ -4249,3 +4249,15 @@ same window class used in gameplay. Removed the extra window adapter and
 controllers.hh. Two joystick cases and the launch-order test passed. The
 live Linux tester printed the seven expected key and modifier lines and
 closed normally on Escape.
+
+### Desktop library access
+
+The song picker, playlist, stage and player screens now borrow the Rust
+library directly. CatalogView combines the current view with the loader,
+history and chart locale for each operation. Removed game/songs.cc. The
+remaining Songs header serves list consumers outside the game screens.
+The library still lives through close_screen. Four native catalog and
+three Rust view and playlist checks passed. In a Linux session, filtering
+for the second song, rescanning and starting it kept the expected audio
+selection, produced the same normalized song list and exited normally.
+The six affected Windows translation units passed MinGW syntax checks.

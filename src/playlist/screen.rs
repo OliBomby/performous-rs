@@ -72,9 +72,12 @@ impl Host for Pin<&mut PanelHost> {
         self.views().has_stage()
     }
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>> {
-        let frame = self.as_mut().browse();
-        frame.songs.search(&frame.access, "")?;
-        Ok(frame.songs.playlist_song(crate::platform::random::index))
+        let mut frame = self.as_mut().browse();
+        frame.list.search("")?;
+        Ok(frame
+            .list
+            .songs
+            .playlist_song(crate::platform::random::index))
     }
     fn select(&mut self, song: Song) {
         self.as_mut().playing().select_song(song);
