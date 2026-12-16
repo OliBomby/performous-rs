@@ -6399,3 +6399,12 @@ Wine. The Linux CMake game linked, displayed the matching version in
 the joystick window, accepted keyboard input and exited normally.
 Standalone SDL builds can report unused desktop code because they no
 longer compile the application entry. Use CMake for the linked game.
+
+The loader now copies a retained song list outside the write lock and
+rechecks its identity before publishing. A concurrent clear or append
+forces a retry. Four snapshot tests passed, including two writers
+appending 64 rows each. In a Linux release run with 12,000 songs and a
+browser read starting 10 microseconds into each of 151 appends, median
+read time fell from 41.8 microseconds to 70 ns. The 95th percentile
+fell from 68.8 microseconds to 220 ns. Publishing 12,000 songs with
+snapshots every 512 rows stayed near 1.09 ms.

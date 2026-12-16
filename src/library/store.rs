@@ -248,11 +248,31 @@ impl Store {
         if song.is_null() {
             return;
         }
-        let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
-        // A refresh may still be sorting the previous prefix. Detach
-        // only on the first append after another reader retained it.
-        Arc::make_mut(&mut rows).push(Live { song });
-        self.changed.store(true, Ordering::Release);
+        loop {
+            let previous = {
+                let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
+                if let Some(unique) = Arc::get_mut(&mut rows) {
+                    unique.push(Live { song });
+                    self.changed.store(true, Ordering::Release);
+                    return;
+                }
+                Arc::clone(&rows)
+            };
+
+            // A browser or export still holds this prefix. Copy the handles
+            // outside the write lock so a frame can read the previous list.
+            let mut next = Vec::with_capacity((previous.len() * 2).max(4));
+            next.extend_from_slice(&previous);
+            let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
+            if Arc::ptr_eq(&rows, &previous) {
+                next.push(Live { song });
+                *rows = Arc::new(next);
+                self.changed.store(true, Ordering::Release);
+                return;
+            }
+            // Another writer replaced the prefix while we were copying it.
+            // Retry from that list. Never restore rows removed by clear().
+        }
     }
 
     /// The frame loop can check for publications without waiting for a scan.
@@ -435,6 +455,39 @@ mod snapshot_tests {
         store.clear();
         assert!(store.snapshot().is_empty());
         assert_eq!(refreshed.len(), 2);
+    }
+
+    #[test]
+    fn concurrent_publications_preserve_the_snapshot_and_each_append() {
+        let store = Store::default();
+        let start = std::sync::Barrier::new(2);
+        let first = Song::new(crate::library::empty_chart(0));
+        store.publish(first.clone());
+        let original = store.read_changes();
+        std::thread::scope(|scope| {
+            for id in [1, 2] {
+                let store = &store;
+                let start = &start;
+                scope.spawn(move || {
+                    let chart = Song::new(crate::library::empty_chart(id));
+                    for _ in 0..64 {
+                        let snapshot = store.snapshot();
+                        start.wait();
+                        store.publish(chart.clone());
+                        drop(snapshot);
+                    }
+                });
+            }
+        });
+        assert!(store.changed());
+        assert_eq!(original.len(), 1);
+        assert!(original[0].song.same(&first));
+        let current = store.read_changes();
+        let mut counts = [0; 3];
+        for row in current.iter() {
+            counts[row.song.read().unwrap().random_index as usize] += 1;
+        }
+        assert_eq!(counts, [1, 64, 64]);
     }
 
     #[test]
