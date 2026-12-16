@@ -28,7 +28,7 @@ pub(super) struct AudioInfo {
     pub gain: f32,
 }
 
-impl Codec {
+impl Codec<'_> {
     fn start_decoder(
         mut self: Pin<&mut Self>,
         video: bool,

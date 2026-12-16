@@ -14,8 +14,8 @@ namespace playback {
 	struct GainTags;
 	struct LibraryVersions;
 
-	// Constructed, used and destroyed on one thread. No implementation
-	// retains references to the queues or to the filename slice.
+	// Constructed, used and destroyed on one thread. Rust keeps the
+	// NUL-terminated filename alive until the codec has been destroyed.
 	struct Codec {
 		virtual ~Codec() = default;
 		virtual StreamInfo probe(bool video) = 0;

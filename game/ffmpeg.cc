@@ -1,6 +1,5 @@
 #include "ffmpeg.hh"
 
-#include "assets.hh"
 #include "performous-core/src/logging.rs.h"
 
 #include <array>
@@ -40,7 +39,10 @@ void playback::library_versions(LibraryVersions& versions) noexcept {
 #endif
 }
 
-FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(assets::path(filename).u8string()) {}
+FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(filename) {
+	if (filename.empty() || filename[filename.size() - 1] != 0)
+		throw std::invalid_argument("Expected a terminated media path");
+}
 
 void FFmpeg::check(int code, char const* function) const {
 	if (code >= 0) return;
@@ -55,7 +57,8 @@ playback::CodecCodes FFmpeg::codes() const noexcept {
 rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operation) const {
 	char message[AV_ERROR_MAX_STRING_SIZE]{};
 	av_strerror(code, message, sizeof(message));
-	return playback::codec_error(assets::bytes(m_filename), code, assets::bytes(message), operation);
+	return playback::codec_error({m_filename.data(), m_filename.size() - 1}, code,
+	    {reinterpret_cast<std::uint8_t const*>(message), std::strlen(message)}, operation);
 }
 
 playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
@@ -65,7 +68,7 @@ playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
 	av_log_set_level(AV_LOG_ERROR);
 	{
 		AVFormatContext *avfctx = nullptr;
-		check(avformat_open_input(&avfctx, m_filename.c_str(), nullptr, nullptr), __PRETTY_FUNCTION__);
+		check(avformat_open_input(&avfctx, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr), __PRETTY_FUNCTION__);
 		m_formatContext.reset(avfctx);
 	}
 	check(avformat_find_stream_info(m_formatContext.get(), nullptr), __PRETTY_FUNCTION__);

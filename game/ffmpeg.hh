@@ -57,7 +57,7 @@ class FFmpeg final: public playback::Codec {
 	static void avformat_close_input(AVFormatContext *fctx);
 	static void avcodec_free_context(AVCodecContext *avctx);
 
-	std::string m_filename;
+	rust::Slice<std::uint8_t const> m_filename;
 	char const* m_openFunction = nullptr;
 	// libav-specific variables
 	int m_streamId = -1;

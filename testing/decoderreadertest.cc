@@ -220,7 +220,9 @@ namespace {
 }
 
 std::unique_ptr<playback::Codec> playback::make_codec(rust::Slice<std::uint8_t const> filename) {
-	if (!filename.empty()) {
+	if (filename.empty() || filename[filename.size() - 1] != 0)
+		throw std::logic_error("Expected a terminated media path");
+	if (filename.size() > 1) {
 		++fileOpens;
 		return std::make_unique<FFmpeg>(filename);
 	}

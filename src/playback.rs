@@ -94,7 +94,8 @@ mod native {
         fn beat_period(self: &Tempo) -> f32;
     }
 
-    // SAFETY: make_codec copies the filename into an owned decoder. Native
+    // SAFETY: Codec borrows the worker's NUL-terminated filename. The
+    // adapter checks the terminator before passing it to FFmpeg. Native
     // conversion writes only to the supplied output slice and drops its
     // pointer before returning. Format names and gain metadata are borrowed
     // until the next mutation. No decoder or frame pointer leaves its thread.
@@ -102,8 +103,8 @@ mod native {
         include!("codec.hh");
         #[namespace = "logging"]
         type Level = crate::logging::ffi::Level;
-        type Codec;
-        fn make_codec(filename: &[u8]) -> Result<UniquePtr<Codec>>;
+        type Codec<'a>;
+        fn make_codec<'a>(filename: &'a [u8]) -> Result<UniquePtr<Codec<'a>>>;
         fn library_versions(versions: &mut LibraryVersions);
         fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;
         fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;

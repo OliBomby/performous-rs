@@ -10,6 +10,7 @@ use super::{
 use crate::library::ffi::Chart;
 use crate::logging::ffi::Level;
 use crate::textures::ffi::Raster;
+use std::ffi::{CStr, CString};
 use std::io;
 use std::pin::Pin;
 use std::sync::{
@@ -70,7 +71,7 @@ impl CodecCodes {
     }
 }
 
-impl Codec {
+impl Codec<'_> {
     fn seek(mut self: Pin<&mut Self>, seconds: f64, video: bool) -> DecodeResult<()> {
         let code = self.as_mut().seek_backward(seek_timestamp(seconds)?)?;
         if code < 0 {
@@ -349,7 +350,8 @@ impl Chart {
 
     pub(crate) fn resolve_duration(&self, opened: Option<f64>) -> f64 {
         duration_with(self, opened, |filename| {
-            let mut codec = make_codec(filename)?;
+            let filename = media_path(filename)?;
+            let mut codec = make_codec(&filename)?;
             // A zero rate opens only the container and codec. No resampler,
             // PCM ring or decoding worker is needed for a playlist caption.
             let info = codec.pin_mut().open_audio(0).map_err(io::Error::other)?;
@@ -358,8 +360,14 @@ impl Chart {
     }
 }
 
-fn make_codec(filename: &[u8]) -> io::Result<cxx::UniquePtr<Codec>> {
-    let codec = super::ffi::make_codec(filename).map_err(io::Error::other)?;
+fn media_path(filename: &[u8]) -> io::Result<CString> {
+    // Match the native path convention (UTF-8 on Windows, raw bytes on Unix).
+    crate::library::native_path(filename)?;
+    CString::new(filename).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
+fn make_codec(filename: &CStr) -> io::Result<cxx::UniquePtr<Codec<'_>>> {
+    let codec = super::ffi::make_codec(filename.to_bytes_with_nul()).map_err(io::Error::other)?;
     if codec.is_null() {
         return Err(io::Error::other("Missing media decoder"));
     }
@@ -372,7 +380,7 @@ impl<Q: Sink> Reader<Q> {
         filename: &[u8],
         prepare: impl FnOnce(Pin<&mut Codec>) -> Result<Q, cxx::Exception> + Send + 'static,
     ) -> io::Result<Self> {
-        let filename = filename.to_vec();
+        let filename = media_path(filename)?;
         let name = if Q::VIDEO { "video" } else { "audio" };
         // Audio must return the gain and duration or the open error before
         // the mixer attaches. Video still opens asynchronously in run().
@@ -392,7 +400,12 @@ impl<Q: Sink> Reader<Q> {
             match open() {
                 Ok((mut codec, channel)) => {
                     if ready.send(Ok(Arc::clone(&channel))).is_ok() {
-                        run(codec.pin_mut(), &channel.queue, &channel.quit, &filename);
+                        run(
+                            codec.pin_mut(),
+                            &channel.queue,
+                            &channel.quit,
+                            filename.to_bytes(),
+                        );
                     }
                 }
                 Err(error) => {
@@ -696,6 +709,21 @@ mod tests {
         assert_eq!(codes.status(-7, false), Ok(Status::End));
         assert_eq!(codes.status(-3, true), Err(-3));
         assert_eq!(codes.status(-7, true), Err(-7));
+    }
+
+    #[test]
+    fn media_filenames_keep_path_bytes_separate_from_the_ffmpeg_terminator() {
+        for name in [
+            b"".as_slice(),
+            "Concert/été 2024.avi".as_bytes(),
+            #[cfg(unix)]
+            b"song\xff.ogg",
+        ] {
+            let path = media_path(name).unwrap();
+            assert_eq!(path.to_bytes(), name);
+            assert_eq!(path.to_bytes_with_nul().len(), name.len() + 1);
+            assert_eq!(path.to_bytes_with_nul().last(), Some(&0));
+        }
     }
 
     #[test]

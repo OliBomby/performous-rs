@@ -5431,3 +5431,16 @@ cases passed. The release executable handled an early version exit and
 loaded an isolated configuration for audio help. The joystick diagnostic
 matched all seven keyboard lines with Ctrl, Alt and Shift modifiers.
 The replay patch still applies.
+
+### Borrowed media paths
+
+The Rust reader and duration probe prepare one NUL-terminated native
+filename. The codec lifetime is tied to that buffer. FFmpeg checks the
+terminator before opening a file and excludes it from diagnostics. This
+removes the filesystem path round trip and second owned string. Embedded
+NULs are rejected before opening a truncated path.
+
+Five Rust cases covered empty names, Unicode, Unix byte paths, diagnostics
+and duration reuse. Five Linux decoder cases checked failed opens, worker
+shutdown, real stems, preview open counts and every delayed AVI picture
+before and after rewind.
