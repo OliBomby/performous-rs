@@ -71,7 +71,7 @@ diff --git a/game/main.cc b/game/main.cc
  
  // Screens
  #include "menu.hh"
-@@ -115,6 +117,19 @@
+@@ -78,5 +80,18 @@
  
  	library::Progress const& library_progress() const noexcept override { return songs.progress(); }
  	settings::Registry const& begin_frame() noexcept override {
@@ -90,7 +90,6 @@ diff --git a/game/main.cc b/game/main.cc
 +		}
  		return *config.live;
  	}
- 	void loaded(std::size_t count) noexcept override {
 diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs
 +++ b/src/sing/frame.rs
