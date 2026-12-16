@@ -4807,3 +4807,18 @@ results test checks that a later selection changes the active chart while
 the retained vocals still belong to the graded song. A Linux desktop run
 rescanned two songs with a filter active, played the selected second song,
 reached vocal layout and exited normally. The exported list matched.
+
+### Reader-owned audio conversion
+
+The decoder worker owns one growable, 64-byte-aligned S16 stereo buffer.
+It checks the output frame count against the signed FFmpeg byte limit
+before allocating and lends only that region to the resampler. FFmpeg
+retains a format descriptor between calls and clears the borrowed plane
+on return. Capacity errors, skipped empty frames and successful conversions
+that produce zero samples still have distinct clock and retry behavior.
+
+Two Rust checks and seven desktop decoder, beat and preview cases passed.
+The recording codec fills an unused tail with full-scale samples to detect
+an overlong write to the ring. All 33,000 downmixed float samples from the
+stereo to mono to stereo AAC fixture matched the previous Linux build byte
+for byte.

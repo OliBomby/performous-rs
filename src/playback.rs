@@ -67,13 +67,6 @@ mod native {
         rate: i32,
         result: i32,
     }
-    struct AudioBlock<'a> {
-        // A skipped frame carries the output capacity (zero or an error).
-        // Otherwise result is the return code from swr_convert_frame.
-        result: i32,
-        skipped: bool,
-        samples: &'a [i16],
-    }
     #[derive(Default)]
     struct LibraryVersions {
         built: [u32; 5],
@@ -99,9 +92,9 @@ mod native {
     }
 
     // SAFETY: make_codec copies the filename into an owned decoder. Native
-    // conversion returns only initialized stereo samples backed by the
-    // decoder until the next mutation. The same applies to format names and gain
-    // metadata. No decoder or frame pointer leaves its creating thread. CXX translates exceptions into Results.
+    // conversion writes only to the supplied output slice and drops its
+    // pointer before returning. Format names and gain metadata are borrowed
+    // until the next mutation. No decoder or frame pointer leaves its thread.
     unsafe extern "C++" {
         include!("codec.hh");
         #[namespace = "logging"]
@@ -124,7 +117,8 @@ mod native {
         fn receive_frame(self: Pin<&mut Codec>, video: bool) -> Result<DecodedFrame>;
         fn configure_audio(self: Pin<&mut Codec>) -> Result<i32>;
         fn init_audio(self: Pin<&mut Codec>) -> Result<i32>;
-        fn convert_audio(self: Pin<&mut Codec>) -> Result<AudioBlock<'_>>;
+        fn audio_capacity(self: Pin<&mut Codec>) -> Result<i32>;
+        fn convert_audio(self: Pin<&mut Codec>, stereo: &mut [i16]) -> Result<i32>;
         fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<i32>;
         fn diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<()>;
     }

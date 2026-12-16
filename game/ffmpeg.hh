@@ -47,7 +47,8 @@ class FFmpeg final: public playback::Codec {
 	rust::Vec<std::uint8_t> error_bytes(std::int32_t code, rust::Str operation) const override;
 	std::int32_t send_packet(bool drain) override;
 	playback::DecodedFrame receive_frame(bool video) override;
-	playback::AudioBlock convert_audio() override;
+	std::int32_t audio_capacity() override;
+	std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) override;
 	std::int32_t configure_audio() override;
 	std::int32_t init_audio() override;
 	std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
@@ -65,7 +66,6 @@ class FFmpeg final: public playback::Codec {
 	std::unique_ptr<AVPacket, void(*)(AVPacket*)> m_packet{nullptr, [](auto p) { av_packet_free(&p); }};
 	std::unique_ptr<AVFrame, void(*)(AVFrame*)> m_frame{nullptr, [](auto p) { av_frame_free(&p); }};
 	decltype(m_frame) m_converted{nullptr, m_frame.get_deleter()};
-	int m_capacity = 0;
 	std::unique_ptr<SwrContext, void(*)(SwrContext*)> m_resampleContext{nullptr, [](auto p) { swr_close(p); swr_free(&p); }};
 	std::unique_ptr<SwsContext, void(*)(SwsContext*)> m_swsContext{nullptr, sws_freeContext};
 	int m_rate = 0;

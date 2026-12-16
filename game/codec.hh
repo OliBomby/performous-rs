@@ -11,7 +11,6 @@ namespace playback {
 	struct StreamInfo;
 	struct EncodedPacket;
 	struct DecodedFrame;
-	struct AudioBlock;
 	struct GainTags;
 	struct LibraryVersions;
 
@@ -31,8 +30,10 @@ namespace playback {
 		virtual rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str) const = 0;
 		virtual std::int32_t send_packet(bool drain) = 0;
 		virtual DecodedFrame receive_frame(bool video) = 0;
-		// The output slice borrows the codec until its next mutable call.
-		virtual AudioBlock convert_audio() = 0;
+		// Counts are stereo frames or a negative FFmpeg error. Conversion
+		// borrows the interleaved destination only for the duration of the call.
+		virtual std::int32_t audio_capacity() = 0;
+		virtual std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) = 0;
 		virtual std::int32_t configure_audio() = 0;
 		virtual std::int32_t init_audio() = 0;
 		virtual std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;

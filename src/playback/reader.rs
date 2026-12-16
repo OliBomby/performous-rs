@@ -103,6 +103,29 @@ impl Codec {
     }
 }
 
+/// One interleaved S16 stereo buffer per reader. Keep the alignment of
+/// native sample planes and lend only the requested frames to the codec.
+#[derive(Default)]
+struct Pcm(Vec<i16>);
+
+impl Pcm {
+    fn prepare(&mut self, frames: i32) -> DecodeResult<&mut [i16]> {
+        // AVFrame linesize is a signed byte count.
+        if !(1..=i32::MAX / 4).contains(&frames) {
+            return Err("Invalid converted audio frame".into());
+        }
+        let samples = frames as usize * 2;
+        const ALIGN: usize = 64;
+        let size = samples + ALIGN / size_of::<i16>() - 1;
+        if size > self.0.len() {
+            self.0.try_reserve(size - self.0.len())?;
+            self.0.resize(size, 0);
+        }
+        let start = self.0.as_ptr().align_offset(ALIGN);
+        Ok(&mut self.0[start..start + samples])
+    }
+}
+
 struct AudioFrame {
     input: i32,
     rate: i32,
@@ -110,6 +133,7 @@ struct AudioFrame {
 }
 
 trait Sink: Send + Sync + 'static {
+    type Buffer: Default;
     const VIDEO: bool;
     fn request(&self, eof: bool) -> Request;
     fn convert(
@@ -118,6 +142,7 @@ trait Sink: Send + Sync + 'static {
         time: &mut Timeline,
         frame: &DecodedFrame,
         time_base: f64,
+        buffer: &mut Self::Buffer,
     ) -> DecodeResult<()>;
     fn stop(&self);
     fn end(&self) {}
@@ -155,6 +180,7 @@ impl Stream {
 }
 
 impl Sink for Stream {
+    type Buffer = Pcm;
     const VIDEO: bool = false;
 
     fn request(&self, eof: bool) -> Request {
@@ -166,6 +192,7 @@ impl Sink for Stream {
         time: &mut Timeline,
         frame: &DecodedFrame,
         time_base: f64,
+        pcm: &mut Pcm,
     ) -> DecodeResult<()> {
         let frame = AudioFrame {
             input: frame.input,
@@ -174,12 +201,17 @@ impl Sink for Stream {
         };
         let mut retry = false;
         loop {
-            let block = codec.as_mut().convert_audio()?;
-            if block.result < 0 {
-                let error = block.result;
-                if block.skipped {
-                    return Err(codec.failure(error, "swr_get_out_samples"));
-                }
+            let capacity = codec.as_mut().audio_capacity()?;
+            if capacity < 0 {
+                return Err(codec.failure(capacity, "swr_get_out_samples"));
+            }
+            if capacity == 0 {
+                break;
+            }
+            let samples = pcm.prepare(capacity)?;
+            let count = codec.as_mut().convert_audio(samples)?;
+            if count < 0 {
+                let error = count;
                 if retry || error != codec.codes().input_changed {
                     return Err(codec.failure(error, "swr_convert_frame"));
                 }
@@ -190,14 +222,12 @@ impl Sink for Stream {
                 retry = true;
                 continue;
             }
-            // Only a call to swr_convert_frame consumes input time,
-            // even if it did not yet produce any samples.
-            if block.skipped {
-                break;
-            }
-            // This slice borrows the codec until the stereo ring has
-            // copied it. No native object can mutate it in the meantime.
-            if let Some(issue) = self.publish_pcm(time, &frame, block.samples)? {
+            // A successful conversion advances input time even if the
+            // resampler buffered the whole frame. Never replay a stale tail.
+            let written = samples
+                .get(..count as usize * 2)
+                .ok_or("Invalid converted audio frame")?;
+            if let Some(issue) = self.publish_pcm(time, &frame, written)? {
                 let (level, message) = match issue {
                     AudioIssue::Negative(at) => (
                         Level::Warning,
@@ -220,6 +250,7 @@ impl Sink for Stream {
 }
 
 impl Sink for Video {
+    type Buffer = ();
     const VIDEO: bool = true;
 
     fn request(&self, eof: bool) -> Request {
@@ -231,6 +262,7 @@ impl Sink for Video {
         time: &mut Timeline,
         frame: &DecodedFrame,
         _time_base: f64,
+        _: &mut (),
     ) -> DecodeResult<()> {
         if let Some(mut rgb) = self.acquire(frame.width, frame.height, time.position)? {
             let rows = codec
@@ -480,6 +512,7 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
     };
     let codes = codec.codes();
     let mut time = timeline();
+    let mut buffer = Q::Buffer::default();
     let mut eof = false;
     while !quit.load(Ordering::Relaxed) {
         let request = out.request(eof);
@@ -500,7 +533,15 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
                     eof = time.failed(true);
                 }
             },
-            Action::Decode => match decode(codec.as_mut(), codes, out, &mut time, mode, quit) {
+            Action::Decode => match decode(
+                codec.as_mut(),
+                codes,
+                out,
+                &mut time,
+                mode,
+                quit,
+                &mut buffer,
+            ) {
                 Ok(Status::End) => eof = true,
                 Ok(_) => time.errors = 0,
                 Err(error) => {
@@ -524,6 +565,7 @@ fn decode<Q: Sink>(
     time: &mut Timeline,
     mode: TimestampMode,
     quit: &AtomicBool,
+    buffer: &mut Q::Buffer,
 ) -> DecodeResult {
     while !quit.load(Ordering::Relaxed) {
         let read = codec.as_mut().read_packet()?;
@@ -566,7 +608,7 @@ fn decode<Q: Sink>(
                         let scale =
                             super::decoder::seconds_per_tick(frame.numerator, frame.denominator);
                         time.timestamp(frame.pts, frame.start, scale);
-                        out.convert(codec.as_mut(), time, &frame, scale)?;
+                        out.convert(codec.as_mut(), time, &frame, scale, buffer)?;
                     }
                     _ => break,
                 }
@@ -587,6 +629,23 @@ fn decode<Q: Sink>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pcm_reuses_aligned_storage_but_exposes_only_the_current_stereo_frames() {
+        let mut pcm = Pcm::default();
+        for frames in [1, 257, 2048] {
+            let buffer = pcm.prepare(frames).unwrap();
+            assert_eq!(buffer.len(), frames as usize * 2);
+            let base = buffer.as_ptr();
+            assert_eq!(base.align_offset(64), 0);
+            let short = pcm.prepare(1).unwrap();
+            assert_eq!(short.as_ptr(), base);
+            assert_eq!(short.len(), 2);
+        }
+        for invalid in [0, -1, i32::MAX / 4 + 1] {
+            assert!(pcm.prepare(invalid).is_err());
+        }
+    }
 
     #[test]
     fn only_a_selected_keyframe_resumes_after_a_transport_seek() {

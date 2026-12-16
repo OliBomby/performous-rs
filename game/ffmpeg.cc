@@ -238,7 +238,7 @@ std::int32_t FFmpeg::init_audio() {
 	return swr_init(m_resampleContext.get());
 }
 
-playback::AudioBlock FFmpeg::convert_audio() {
+std::int32_t FFmpeg::audio_capacity() {
 	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
 	auto* frame = m_frame.get();
 	// Channel counts, sample rates and formats can change at packet
@@ -256,41 +256,40 @@ playback::AudioBlock FFmpeg::convert_audio() {
 	if (channels <= 0 || !av_get_bytes_per_sample(format) || frame->sample_rate <= 0 ||
 	    frame->nb_samples < 0 || !frame->extended_data)
 		throw std::runtime_error("Invalid decoded audio frame");
-	if (frame->nb_samples == 0) return {0, true, {}};
+	if (frame->nb_samples == 0) return 0;
 	auto planes = av_sample_fmt_is_planar(format) ? channels : 1;
 	for (int i = 0; i < planes; ++i)
 		if (!frame->extended_data[i]) throw std::runtime_error("Missing decoded audio plane");
 
-	if (!m_converted) m_converted.reset(av_frame_alloc());
-	if (!m_converted) throw std::bad_alloc();
-	auto* converted = m_converted.get();
-	auto* context = m_resampleContext.get();
-	int capacity = swr_get_out_samples(context, frame->nb_samples);
-	if (capacity <= 0) return {capacity, true, {}};
-	if (capacity > m_capacity) {
-		av_frame_unref(converted);
-		m_capacity = 0;
-		converted->format = AV_SAMPLE_FMT_S16;
-		converted->sample_rate = m_rate;
-		converted->nb_samples = capacity;
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57,28,100)
-		av_channel_layout_default(&converted->ch_layout, AUDIO_CHANNELS);
-#else
-		converted->channel_layout = AV_CH_LAYOUT_STEREO;
-		converted->channels = AUDIO_CHANNELS;
-#endif
-		check(av_frame_get_buffer(converted, 0), "av_frame_get_buffer");
-		m_capacity = capacity;
-	}
-	converted->nb_samples = capacity;
-	int result = swr_convert_frame(context, converted, frame);
-	if (result < 0) return {result, false, {}};
-	auto count = converted->nb_samples;
-	if (count < 0 || count > capacity || !converted->data[0] ||
-	    std::int64_t(count) * AUDIO_CHANNELS * 2 > converted->linesize[0])
+	return swr_get_out_samples(m_resampleContext.get(), frame->nb_samples);
+}
+
+std::int32_t FFmpeg::convert_audio(rust::Slice<std::int16_t> stereo) {
+	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
+	if (stereo.empty() || stereo.size() % AUDIO_CHANNELS || stereo.size() > INT_MAX / sizeof(std::int16_t))
 		throw std::runtime_error("Invalid converted audio frame");
-	return {result, false, {reinterpret_cast<std::int16_t const*>(converted->data[0]),
-		static_cast<std::size_t>(count) * AUDIO_CHANNELS}};
+	if (!m_converted) {
+		m_converted.reset(av_frame_alloc());
+		if (!m_converted) throw std::bad_alloc();
+		m_converted->format = AV_SAMPLE_FMT_S16;
+		m_converted->sample_rate = m_rate;
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57,28,100)
+		av_channel_layout_default(&m_converted->ch_layout, AUDIO_CHANNELS);
+#else
+		m_converted->channel_layout = AV_CH_LAYOUT_STEREO;
+		m_converted->channels = AUDIO_CHANNELS;
+#endif
+	}
+	// av_frame_alloc aliases extended_data to data for packed audio.
+	// Keep only the format descriptor between calls to swr_convert_frame.
+	auto& out = *m_converted;
+	out.nb_samples = static_cast<int>(stereo.size() / AUDIO_CHANNELS);
+	out.linesize[0] = static_cast<int>(stereo.size() * sizeof(std::int16_t));
+	out.data[0] = reinterpret_cast<std::uint8_t*>(stereo.data());
+	auto result = swr_convert_frame(m_resampleContext.get(), &out, m_frame.get());
+	out.data[0] = nullptr;
+	out.linesize[0] = 0;
+	return result < 0 ? result : out.nb_samples;
 }
 
 #if defined(__GNUC__)

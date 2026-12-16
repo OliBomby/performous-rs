@@ -154,23 +154,30 @@ namespace {
 			m_reconfigured = true;
 			return 0;
 		}
-		playback::AudioBlock convert_audio() override {
-			if (m_scenario == Scenario::Clicks) {
-				m_pulse.resize(2 * clickFrames);
-				for (unsigned i = 0; i < clickFrames; ++i) m_pulse[2*i] = m_pulse[2*i+1] = click(i);
-				return {0, false, {m_pulse.data(), m_pulse.size()}};
-			}
-			auto retry = m_reconfigured;
-			m_reconfigured = false;
+		std::int32_t audio_capacity() override {
+			if (m_scenario == Scenario::Clicks) return clickFrames;
 			m_trace->calls += 'c';
 			// A capacity failure can have the same code as a format change.
 			if (m_scenario == Scenario::Capacity && m_packets <= 2)
-				return {m_packets == 1 ? -8 : 0, true, {}};
+				return m_packets == 1 ? -8 : 0;
+			return 2;
+		}
+		std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) override {
+			if (m_scenario == Scenario::Clicks) {
+				if (stereo.size() != 2 * clickFrames) throw std::logic_error("Wrong click buffer size");
+				for (unsigned i = 0; i < clickFrames; ++i) stereo[2*i] = stereo[2*i+1] = click(i);
+				return clickFrames;
+			}
+			if (stereo.size() != 4) throw std::logic_error("Wrong output buffer size");
+			auto retry = m_reconfigured;
+			m_reconfigured = false;
 			if ((m_frames == 3 && !retry) || (m_packets == 1 &&
 			    (m_scenario == Scenario::ChangeTwice || m_scenario == Scenario::ConfigError || m_scenario == Scenario::InitError)))
-				return {-8, false, {}};
-			m_pair[0] = retry ? 32767 : -32767;
-			return {0, false, {m_pair, 2}};
+				return -8;
+			stereo[0] = retry ? 32767 : -32767;
+			stereo[1] = 0;
+			stereo[2] = stereo[3] = 32767; // An unused tail must not reach the ring.
+			return 1;
 		}
 		playback::DecodedFrame receive_frame(bool video) override {
 			if (!video) {
@@ -209,8 +216,6 @@ namespace {
 		unsigned m_submissions = 0;
 		bool m_reconfigured = false;
 		unsigned m_frames = 0;
-		std::int16_t m_pair[2]{};
-		std::vector<std::int16_t> m_pulse;
 	};
 }
 
