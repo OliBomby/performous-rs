@@ -87,8 +87,8 @@ impl DeviceScreen {
             let mut mic = painter.area(&self.mic);
             let mut output = painter.area(&self.output);
             grid.size_icons(&mut mic, &mut output);
-            self.mic.set_area(painter, &mic)?;
-            self.output.set_area(painter, &output)?;
+            self.mic.place(mic);
+            self.output.place(output);
         }
         Ok(())
     }

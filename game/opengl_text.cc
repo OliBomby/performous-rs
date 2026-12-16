@@ -10,22 +10,8 @@
 
 encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUtil::codecs(); }
 
-std::shared_ptr<Texture> TextRenderer::blank_texture() const { return std::make_shared<Texture>(); }
+std::unique_ptr<textures::DeviceTexture> TextRenderer::allocate_texture() const { return std::make_unique<Texture>(); }
 
-textures::Storage TextRenderer::storage(Texture const& image) const noexcept { return image.storage; }
-textures::ImageTarget const& TextRenderer::direct_target(Texture const& image) const noexcept {
-	return image;
-}
-std::shared_ptr<textures::ImageTarget> TextRenderer::upload_target(std::shared_ptr<Texture> const& image) const noexcept {
-	return image;
-}
-void TextRenderer::ensure_levels(std::shared_ptr<Texture> const& image, std::uint8_t levels) const {
-	image->ensureLevels(levels);
-}
-void TextRenderer::set_area(std::shared_ptr<Texture> const& image, textures::Layout const& area) const {
-	if (!image) throw std::logic_error("Missing image");
-	image->storage.area = area;
-}
 std::uint32_t TextRenderer::draw_error() const noexcept { return glGetError(); }
 void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
 	if (clear) glClear(GL_DEPTH_BUFFER_BIT);
@@ -39,14 +25,8 @@ void TextRenderer::use_program(std::uint32_t program, bool restoring) const noex
 	if (restoring) glUseProgram(program);
 	else useProgram(program);
 }
-void TextRenderer::bind_texture(Texture const& image) const noexcept { image.bind(); }
-bool TextRenderer::blend_image(Window& window, Texture const& image) const noexcept {
-	if (image.storage.blend == textures::Blend::Empty) return false;
-	window.blend(image.storage.blend);
-	return true;
-}
-void TextRenderer::wrap_quad(Texture const& image, textures::Quad const& quad) const noexcept {
-	image.setWrap(quad.wrap);
+void TextRenderer::blend_mode(Window& window, textures::Blend mode) const noexcept {
+	window.blend(mode);
 }
 static_assert(GL_TRIANGLES == 0x0004 && GL_TRIANGLE_STRIP == 0x0005);
 // A complete strip or triangle list needs a single trip to the driver.
@@ -61,12 +41,6 @@ static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA ==
 void TextRenderer::upload_vertices(rust::Slice<textures::Vertex const> vertices) const noexcept {
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);
-}
-
-void TextRenderer::draw_glyph(Texture const& image, std::int32_t first) const noexcept {
-	image.bind();
-	image.setWrap(textures::Wrap::Clamp);
-	glDrawArrays(GL_TRIANGLE_STRIP, first, 4);
 }
 
 void TextRenderer::draw_ranges(rust::Slice<std::int32_t const> first, rust::Slice<std::int32_t const> counts) const noexcept {

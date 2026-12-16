@@ -63,7 +63,7 @@ impl<const N: usize> Drop for Scope<'_, N> {
 
 impl Painter {
     pub(crate) fn area(&self, image: &Texture) -> Layout {
-        self.storage(image).area
+        image.storage().area
     }
 
     pub(crate) fn screen_width(&self) -> f32 {
@@ -79,11 +79,20 @@ impl Painter {
     pub(crate) fn place_image(
         &self,
         window: Pin<&mut Window>,
-        image: &super::Image,
+        image: &Texture,
         area: &Layout,
     ) -> Result<(), cxx::Exception> {
-        image.set_area(self, area)?;
+        image.place(*area);
         self.image_at(window, image, area)
+    }
+
+    pub(super) fn blend_image(&self, window: Pin<&mut Window>, image: &Texture) -> bool {
+        let mode = image.storage().blend;
+        if mode == crate::textures::ffi::Blend::Empty {
+            return false;
+        }
+        self.blend_mode(window, mode);
+        true
     }
 
     pub(crate) fn image_at(

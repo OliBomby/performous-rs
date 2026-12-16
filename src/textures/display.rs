@@ -1,6 +1,8 @@
 //! The desktop owns the decoder and all OpenGL callbacks. A pending
 //! texture must never cancel a request from a later desktop session.
-use super::{Loader, Prefetch, ffi::ImageTarget, placeholder, upload_image};
+use super::{Loader, Prefetch, Texture, placeholder, worker::Target};
+#[cfg(feature = "native-tests")]
+use super::{ffi::ImageTarget, upload_image};
 use crate::{
     assets,
     logging::{
@@ -9,6 +11,7 @@ use crate::{
     },
     settings::Registry,
 };
+#[cfg(feature = "native-tests")]
 use cxx::SharedPtr;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -56,24 +59,30 @@ impl Drop for Ticket {
     }
 }
 
+#[cfg(feature = "native-tests")]
 pub fn request(
     path: &[u8],
     image: &SharedPtr<ImageTarget>,
 ) -> Result<Box<Ticket>, Box<dyn std::error::Error>> {
-    Ticket::start(path, image).map(Box::new)
+    let target = image.as_ref().ok_or("Missing texture upload")?;
+    upload_image(target, &placeholder(), false, 4)?;
+    Ticket::queue(path, Target::Fixture(image.downgrade())).map(Box::new)
 }
 
 impl Ticket {
     pub(crate) fn start(
         path: &[u8],
-        image: &SharedPtr<ImageTarget>,
+        image: &Rc<Texture>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let target = image.as_ref().ok_or("Missing texture upload")?;
-        upload_image(target, &placeholder(), false, 4)?;
+        image.upload(&placeholder(), false, 4)?;
+        Self::queue(path, Target::Display(Rc::downgrade(image)))
+    }
+
+    fn queue(path: &[u8], image: Target) -> Result<Self, Box<dyn std::error::Error>> {
         let loader = current()?;
         Ok(Self {
             target: Rc::downgrade(&loader),
-            id: loader.push(path, image)?,
+            id: loader.enqueue(path, image)?,
         })
     }
 }

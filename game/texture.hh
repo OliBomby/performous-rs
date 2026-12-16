@@ -37,16 +37,11 @@ inline void OpenGLTexture::setWrap(textures::Wrap mode) const {
 	}
 }
 
-/**
-* @short High level texture/image wrapper on top of OpenGLTexture
-**/
-class Texture: public OpenGLTexture, public textures::ImageTarget {
+class Texture final: public OpenGLTexture, public textures::DeviceTexture {
 public:
-	mutable textures::Storage storage{};
-	Texture() = default;
-	void ensureLevels(std::uint8_t levels);
-private:
-	textures::Storage snapshot() const noexcept override { return storage; }
-	void upload(textures::Raster const&, textures::Storage const&, textures::Transfer const&) const override;
+	void upload(textures::Raster const&, textures::Transfer const&, std::uint8_t levels) const override;
+	void ensure_levels(std::uint8_t levels) const override;
+	void bind_texture() const noexcept override { bind(); }
+	void wrap(textures::Wrap mode) const noexcept override { setWrap(mode); }
+	void draw_glyph(std::int32_t first) const noexcept override;
 };
-

@@ -85,7 +85,7 @@ mod backend {
         #[namespace = "textures"]
         type Layout = crate::textures::ffi::Layout;
         #[namespace = "textures"]
-        type Storage = crate::textures::ffi::Storage;
+        type Blend = crate::textures::ffi::Blend;
         #[namespace = "textures"]
         type Gauge = crate::textures::ffi::Gauge;
         #[namespace = "textures"]
@@ -93,7 +93,7 @@ mod backend {
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
         #[namespace = "textures"]
-        type ImageTarget = crate::textures::ffi::ImageTarget;
+        type DeviceTexture = crate::textures::ffi::DeviceTexture;
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
@@ -137,26 +137,16 @@ mod backend {
         fn uses_freetype() -> bool;
         fn switch_to_freetype() -> Result<String>;
         type Painter;
-        #[namespace = ""]
-        type Texture;
         fn codecs(self: &Painter) -> &Codecs;
-        fn blank_texture(self: &Painter) -> Result<SharedPtr<Texture>>;
-        fn storage(self: &Painter, image: &Texture) -> Storage;
-        fn direct_target<'a>(self: &Painter, image: &'a Texture) -> &'a ImageTarget;
-        fn upload_target(self: &Painter, image: &SharedPtr<Texture>) -> SharedPtr<ImageTarget>;
-        fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
-        fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;
+        fn allocate_texture(self: &Painter) -> Result<UniquePtr<DeviceTexture>>;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);
         // A draw releases this borrow before submitting any GL commands.
         fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Binding;
         fn use_program(self: &Painter, program: u32, restoring: bool);
-        fn bind_texture(self: &Painter, image: &Texture);
-        fn blend_image(self: &Painter, window: Pin<&mut Window>, image: &Texture) -> bool;
-        fn wrap_quad(self: &Painter, image: &Texture, quad: &Quad);
+        fn blend_mode(self: &Painter, window: Pin<&mut Window>, mode: Blend);
         fn draw_arrays(self: &Painter, mode: u32, vertices: &[Vertex]);
         fn upload_vertices(self: &Painter, vertices: &[Vertex]);
-        fn draw_glyph(self: &Painter, image: &Texture, first: i32);
         fn draw_sprite(self: &Painter, window: &Window, draw: &SpriteDraw);
         fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);
         fn layers<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Transforms;
@@ -178,6 +168,7 @@ mod model;
 pub mod ffi {
     pub use super::{backend::*, model::*};
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
+    pub use crate::textures::Texture;
 }
 
 use crate::charts::ffi::SungNote;

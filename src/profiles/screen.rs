@@ -188,7 +188,7 @@ impl PlayerArt {
             } else {
                 self.portraits.load(painter, path)?
             };
-            let storage = painter.storage(image);
+            let storage = image.storage();
             if storage.empty() {
                 continue;
             }

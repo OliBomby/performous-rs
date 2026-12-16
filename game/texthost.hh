@@ -6,10 +6,9 @@
 
 struct _FcConfig;
 class Window;
-class Texture;
 namespace shaders { struct Binding; }
 namespace encoding { struct Codecs; }
-namespace textures { struct ImageTarget; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
+namespace textures { struct DeviceTexture; enum class Blend : std::uint8_t; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
@@ -39,23 +38,15 @@ namespace notegraph {
 	struct Painter {
 		virtual ~Painter() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
-		virtual std::shared_ptr<Texture> blank_texture() const = 0;
-		virtual textures::Storage storage(Texture const&) const noexcept = 0;
-		virtual textures::ImageTarget const& direct_target(Texture const&) const noexcept = 0;
-		virtual std::shared_ptr<textures::ImageTarget> upload_target(std::shared_ptr<Texture> const&) const noexcept = 0;
-		virtual void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const = 0;
-		virtual void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const = 0;
+		virtual std::unique_ptr<textures::DeviceTexture> allocate_texture() const = 0;
 		virtual std::uint32_t draw_error() const noexcept = 0;
 		virtual void depth_test(bool, bool) const noexcept = 0;
 		virtual shaders::Binding& shader_state(Window&) const noexcept = 0;
 		virtual void use_program(std::uint32_t, bool) const noexcept = 0;
-		virtual void bind_texture(Texture const&) const noexcept = 0;
-		virtual bool blend_image(Window&, Texture const&) const noexcept = 0;
-		virtual void wrap_quad(Texture const&, textures::Quad const&) const noexcept = 0;
+		virtual void blend_mode(Window&, textures::Blend) const noexcept = 0;
 		virtual void draw_arrays(std::uint32_t, rust::Slice<textures::Vertex const>) const noexcept = 0;
 		virtual void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept = 0;
 		virtual void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept = 0;
-		virtual void draw_glyph(Texture const&, std::int32_t) const noexcept = 0;
 		virtual void draw_sprite(Window const&, notegraph::SpriteDraw const&) const noexcept = 0;
 		virtual display::Transforms& layers(Window&) const noexcept = 0;
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;

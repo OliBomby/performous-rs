@@ -5165,3 +5165,19 @@ Rust as one byte slice per string. The focused Rust test covers embedded
 zeros and non-UTF-8 data. Four desktop tests passed for score dates,
 backend labels, screenshots and catalog locale changes. The Windows
 logging adapter passed the MinGW syntax check.
+
+### Display texture ownership
+
+Rust owns the storage, blend mode, placement and mip chain of glyphs,
+covers, backgrounds, video and camera frames. Each texture owns one GL
+handle. Labels share repeated glyphs with Rc and the decoder queue holds
+only weak references on the display thread. Video and camera images live
+directly in their streams. The old shared C++ upload target serves the
+native queue fixtures only. The driver still binds and deletes GL names
+and applies the transfer plan synchronously.
+
+Sixteen Rust checks passed for texture state, transfers and glyph reuse.
+Five native queue tests passed for cancellation, lifetime, failed uploads,
+raster delivery and display-thread affinity. A generated H.264 AVI
+played behind the vocal track on Linux. All 96,000 RGB bytes in the lyric
+strip matched the previous reference and the game exited normally.

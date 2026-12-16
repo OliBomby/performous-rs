@@ -2,43 +2,31 @@
 //! allocates a texture ID without queuing a file, as on the singing screen.
 use super::{AssetResult, Text, ffi::*};
 use crate::textures::Ticket;
-use cxx::SharedPtr;
 use std::pin::Pin;
+use std::rc::Rc;
 
 /// A screen image owns its pending request. Cancel the queued work before
 /// releasing the last strong reference to the GL upload target.
+#[derive(Default)]
 pub struct Image {
     _load: Option<Ticket>,
-    texture: SharedPtr<Texture>,
-}
-
-impl Default for Image {
-    fn default() -> Self {
-        Self {
-            _load: None,
-            texture: SharedPtr::null(),
-        }
-    }
+    texture: Option<Rc<Texture>>,
 }
 
 impl Image {
     pub(crate) fn as_ref(&self) -> Option<&Texture> {
-        self.texture.as_ref()
+        self.texture.as_deref()
     }
 
     pub(crate) fn is_null(&self) -> bool {
-        self.texture.is_null()
-    }
-
-    pub(crate) fn set_area(&self, painter: &Painter, area: &Layout) -> Result<(), cxx::Exception> {
-        painter.set_area(&self.texture, area)
+        self.texture.is_none()
     }
 }
 
 impl std::ops::Deref for Image {
     type Target = Texture;
     fn deref(&self) -> &Self::Target {
-        &self.texture
+        self.as_ref().expect("Missing image")
     }
 }
 
@@ -60,10 +48,14 @@ impl Painter {
         Ok(self.settings().theme_path(name)?)
     }
 
+    pub(crate) fn blank_texture(&self) -> Result<Texture, cxx::Exception> {
+        Ok(Texture::new(self.allocate_texture()?))
+    }
+
     pub(crate) fn image(&self, name: &str) -> AssetResult<Image> {
         if name.is_empty() {
             return Ok(Image {
-                texture: self.blank_texture()?,
+                texture: Some(Rc::new(self.blank_texture()?)),
                 _load: None,
             });
         }
@@ -71,11 +63,11 @@ impl Painter {
     }
 
     pub(crate) fn open_image(&self, path: &[u8]) -> AssetResult<Image> {
-        let texture = self.blank_texture()?;
-        let ticket = Ticket::start(path, &self.upload_target(&texture))?;
+        let texture = Rc::new(self.blank_texture()?);
+        let ticket = Ticket::start(path, &texture)?;
         Ok(Image {
             _load: Some(ticket),
-            texture,
+            texture: Some(texture),
         })
     }
 

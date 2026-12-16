@@ -7,13 +7,18 @@ mod display;
 pub(crate) use capture::camera_available;
 pub use capture::{Capture, open_camera};
 pub(crate) use display::prefetch_skin;
-pub use display::{DisplayLoader, Ticket, display_loader, request, upload_frame};
+#[cfg(feature = "native-tests")]
+pub use display::request;
+pub use display::{DisplayLoader, Ticket, display_loader, upload_frame};
 mod geometry;
 pub(crate) use geometry::append_quad;
 pub use geometry::{layout, rectangle, solid, song_icon};
 mod mesh;
+mod resident;
+pub use resident::Texture;
 mod upload;
-pub(crate) use upload::upload_image;
+#[cfg(feature = "native-tests")]
+use upload::upload_image;
 mod worker;
 pub use camera::{Camera, camera};
 use ffi::{Format, Load, Raster};
@@ -23,7 +28,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 #[cfg(feature = "desktop-sdl")]
 pub(crate) use upload::set_anisotropy;
 pub use upload::{placeholder, text_raster, video_levels};
-pub use worker::{Loader, Worker, loader, worker};
+#[cfg(feature = "native-tests")]
+pub use worker::loader;
+pub use worker::{Loader, Worker, worker};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "textures")]
@@ -217,8 +224,22 @@ pub mod ffi {
     // consumes the raster synchronously on the display thread.
     unsafe extern "C++" {
         include!("texturedecode.hh");
+        type DeviceTexture;
+        fn bind_texture(self: &DeviceTexture);
+        fn wrap(self: &DeviceTexture, mode: Wrap);
+        fn draw_glyph(self: &DeviceTexture, first: i32);
+        fn upload(
+            self: &DeviceTexture,
+            frame: &Raster,
+            transfer: &Transfer,
+            levels: u8,
+        ) -> Result<()>;
+        fn ensure_levels(self: &DeviceTexture, levels: u8) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         type ImageTarget;
+        #[cfg(feature = "native-tests")]
         fn snapshot(self: &ImageTarget) -> Storage;
+        #[cfg(feature = "native-tests")]
         fn submit(
             self: &ImageTarget,
             frame: &Raster,
@@ -236,7 +257,9 @@ pub mod ffi {
         fn webp_rgba(data: &[u8], pixels: &mut [u8], stride: i32) -> bool;
     }
 
+    #[cfg(feature = "native-tests")]
     impl WeakPtr<ImageTarget> {}
+    impl UniquePtr<DeviceTexture> {}
 
     extern "Rust" {
         fn select_wrap(self: &mut Sampler, mode: Wrap, error: u32) -> bool;
@@ -276,16 +299,23 @@ pub mod ffi {
         fn take(self: &Camera) -> Raster;
         fn recycle(self: &Camera, pixels: Vec<u8>);
 
+        #[cfg(feature = "native-tests")]
         type Loader;
         #[derive(ExternType)]
         type DisplayLoader;
+        #[cfg(feature = "native-tests")]
         type Ticket;
         fn display_loader() -> Result<Box<DisplayLoader>>;
+        #[cfg(feature = "native-tests")]
         fn request(path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<Box<Ticket>>;
         fn upload_frame() -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn loader() -> Result<Box<Loader>>;
+        #[cfg(feature = "native-tests")]
         fn push(self: &Loader, path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<u64>;
+        #[cfg(feature = "native-tests")]
         fn remove(self: &Loader, ticket: u64);
+        #[cfg(feature = "native-tests")]
         fn apply(self: &Loader) -> Result<()>;
         fn resize(self: &mut Raster, width: u32, height: u32) -> Result<()>;
         fn jpeg_layout(

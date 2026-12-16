@@ -7,19 +7,18 @@ use crate::{
     settings::ffi::Item,
     textures::{self, Capture},
 };
-use cxx::SharedPtr;
 use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Movie {
-    image: SharedPtr<Texture>,
+    image: Texture,
     reader: VideoReader,
 }
 
 struct Camera {
     capture: Box<Capture>,
-    image: SharedPtr<Texture>,
+    image: Texture,
 }
 
 #[derive(Default)]
@@ -36,19 +35,6 @@ fn levels(painter: &Painter, width: u32) -> Result<u8> {
         painter.screen_width(),
         stereo,
     ))
-}
-
-impl Painter {
-    pub(super) fn upload_image(
-        &self,
-        image: &SharedPtr<Texture>,
-        frame: &textures::ffi::Raster,
-        premultiplied: bool,
-        levels: u8,
-    ) -> Result<()> {
-        let texture = image.as_ref().ok_or("Missing texture upload")?;
-        textures::upload_image(self.direct_target(texture), frame, premultiplied, levels)
-    }
 }
 
 impl Media {
@@ -77,7 +63,9 @@ impl Media {
         };
         let frame = movie.reader.frames().take(time);
         if !frame.pixels.is_empty() {
-            painter.upload_image(&movie.image, &frame, false, levels(painter, frame.width)?)?;
+            movie
+                .image
+                .upload(&frame, false, levels(painter, frame.width)?)?;
             // Only a successful upload can affect the fade clock. Recycle the
             // pixel buffer after the last read by OpenGL.
             movie.reader.uploaded(frame);
@@ -94,14 +82,12 @@ impl Media {
         let movie = self.movie.as_mut().ok_or("Missing video")?;
         let alpha = movie.reader.opacity(time);
         let image = &movie.image;
-        let mut storage = painter.storage(image);
+        let storage = image.storage();
         let area = storage.area;
         if alpha != 0. {
             // A window resize can expose a different mip level even while paused.
             let count = levels(painter, storage.width)?;
-            if storage.extend_levels(count) {
-                painter.ensure_levels(image, storage.levels)?;
-            }
+            image.ensure_levels(count)?;
             painter.alpha(window, alpha, |window| {
                 painter.image_at(window, image, &area)
             })?;
@@ -145,7 +131,7 @@ impl Media {
             return Ok(());
         };
         if frame.width != 0 {
-            painter.upload_image(&camera.image, &frame, false, 4)?;
+            camera.image.upload(&frame, false, 4)?;
             frames.recycle(frame.pixels);
         }
         let mirror = display::scale(-1., 1., 1.);
@@ -173,7 +159,7 @@ impl Media {
     }
 
     pub fn fallback(&mut self, painter: &Painter, choices: &mut Backgrounds) -> Result<()> {
-        if !self.has_picture() || painter.storage(&self.picture).empty() {
+        if !self.has_picture() || self.picture.storage().empty() {
             self.load_picture(painter, choices.random()?)?;
         }
         Ok(())

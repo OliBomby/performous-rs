@@ -50,7 +50,7 @@ impl Painter {
     ) -> Change {
         let _check = image.map(|image| {
             let check = self.check(Marker::Texture);
-            self.bind_texture(image);
+            image.device.bind_texture();
             check
         });
         let state = self.shader_state(window);
@@ -164,19 +164,16 @@ impl Painter {
     pub(crate) fn glyph_quads(
         &self,
         window: Pin<&mut Window>,
-        images: &[cxx::SharedPtr<Texture>],
+        images: &[std::rc::Rc<Texture>],
         vertices: &[Vertex],
     ) -> Result<(), String> {
         self.draw_with(window, Program::Texture, None, |mut window| {
             let offsets = glyph_offsets(images.len(), vertices.len())?;
             self.vertex_batch(vertices, || {
                 for (image, first) in images.iter().zip(offsets) {
-                    let Some(texture) = image.as_ref() else {
-                        continue;
-                    };
-                    if self.blend_image(window.as_mut(), texture) {
+                    if self.blend_image(window.as_mut(), image) {
                         let _check = self.check(Marker::Quad);
-                        self.draw_glyph(texture, first);
+                        image.device.draw_glyph(first);
                     }
                 }
             });
@@ -192,7 +189,7 @@ impl Painter {
     ) -> Result<(), cxx::Exception> {
         let _check = self.check(Marker::Quad);
         self.draw_with(window, Program::Texture, Some(image), |_| {
-            self.wrap_quad(image, quad);
+            image.device.wrap(quad.wrap);
             self.quad_vertices(quad);
             Ok(())
         })

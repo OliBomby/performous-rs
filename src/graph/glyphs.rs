@@ -68,7 +68,7 @@ pub struct Text {
     colors: LyricColors,
     area: Layout,
     run: TextRun,
-    images: Vec<cxx::SharedPtr<Texture>>,
+    images: Vec<std::rc::Rc<Texture>>,
     label_layout: Option<cxx::UniquePtr<TextLayout>>,
     vertices: Vec<Vertex>,
 }
@@ -228,15 +228,10 @@ impl Text {
             let (size, bitmap) = renderer.rasterize(bytes).map_err(|e| e.to_string())?;
             let image = match previous.take() {
                 Some(image) => image,
-                None => painter.blank_texture().map_err(|e| e.to_string())?,
+                None => std::rc::Rc::new(painter.blank_texture().map_err(|e| e.to_string())?),
             };
-            if image.is_null() {
-                return Err("Failed to render text".to_owned());
-            }
-            painter
-                .upload_image(&image, bitmap, true, 0)
-                .map_err(|e| e.to_string())?;
-            Ok((image, size))
+            image.upload(bitmap, true, 0).map_err(|e| e.to_string())?;
+            Ok::<_, String>((image, size))
         })?;
         // Static menu labels need no persistent layout. Keep only the
         // configured Pango layout of a changing label, never its pixels.
@@ -246,7 +241,7 @@ impl Text {
         // The last part can reuse an earlier image. In that case the
         // scratch bitmap belongs to a different part.
         if uploaded && let Some(image) = self.images.last() {
-            self.area = painter.storage(image).area;
+            self.area = image.storage().area;
         }
         Ok(())
     }

@@ -152,6 +152,7 @@ impl BlendState {
 
 /// Compute the upload against the last committed texture, including the
 /// initial placeholder. No target state changes if preparing the frame fails.
+#[cfg(feature = "native-tests")]
 pub(crate) fn upload_image(
     image: &super::ffi::ImageTarget,
     frame: &Raster,
