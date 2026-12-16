@@ -285,3 +285,45 @@ fn video_countdown_preserves_first_picture_and_never_seeks_before_zero() {
     queue.take(-0.5);
     assert_eq!(queue.request(false).action, Action::Decode);
 }
+
+#[test]
+fn full_level_mix_matches_the_stereo_fade_loop_bit_for_bit() {
+    // All signed PCM values plus a trailing left sample.
+    let mut pcm: Vec<_> = (i16::MIN..=i16::MAX)
+        .map(|s| f32::from(s) / 32767.)
+        .collect();
+    pcm.push(-0.);
+    for percent in [0, 1, 37, 73, 100, 147] {
+        let volume = percent as f32 / 100.;
+        for suppress in [false, true] {
+            let mut actual: Vec<_> = (0..pcm.len())
+                .map(|i| [-0., -0.75, 0.125, 0.][i % 4])
+                .collect();
+            let mut expected = actual.clone();
+            for (dest, sample) in expected.iter_mut().zip(&pcm) {
+                *dest += (f64::from(*sample) * 1.0 * f64::from(volume)) as f32;
+            }
+            if suppress {
+                for pair in expected.chunks_exact_mut(2) {
+                    pair.fill(pair[0] - pair[1]);
+                }
+            }
+            let (mut level, mut rate) = (1., 0.);
+            assert!(playback::fade(
+                &mut actual,
+                &pcm,
+                &mut level,
+                &mut rate,
+                volume,
+                suppress
+            ));
+            assert_eq!((level, rate), (1., 0.));
+            assert!(
+                actual
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.to_bits() == b.to_bits())
+            );
+        }
+    }
+}

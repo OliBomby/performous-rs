@@ -4126,3 +4126,13 @@ Nine focused mixer, callback and stream checks passed, including a sample
 bit comparison with the previous two-pass mix. Median Linux release time
 for one active effect at 128, 512 and 2048 samples went from 57, 215 and
 779 ns to 33, 117 and 424 ns over eleven runs of 20,000 blocks each.
+
+### Steady song volume
+
+Once the fade reaches exactly one with zero slope, the mixer can apply
+the volume directly. The full stereo fade loop still handles ramps and
+early stops. Four focused checks passed. The reference-loop comparison
+covered every signed 16-bit value, six volume levels, both center-channel
+modes and a trailing left sample. For 128, 512 and 2048 samples, median
+release time for the steady volume pass alone went from 89, 331 and
+1361 ns to 10, 35 and 140 ns over eleven runs of 20,000 blocks each.

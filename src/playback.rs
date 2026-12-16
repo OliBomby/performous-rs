@@ -540,17 +540,23 @@ pub fn fade(
     volume: f32,
     suppress: bool,
 ) -> bool {
-    for (out, input) in output.chunks_mut(2).zip(samples.chunks(2)) {
-        *level += *rate;
-        if *level <= 0.0 {
-            return false;
-        }
-        if *level > 1.0 {
-            *level = 1.0;
-            *rate = 0.0;
-        }
-        for (dest, src) in out.iter_mut().zip(input) {
-            *dest += (f64::from(*src) * *level * f64::from(volume)) as f32;
+    if *level == 1.0 && *rate == 0.0 {
+        // The product of two finite f32 values fits exactly in f64. With
+        // unity fade, both paths round just once before adding the sample.
+        add(output, samples, volume);
+    } else {
+        for (out, input) in output.chunks_mut(2).zip(samples.chunks(2)) {
+            *level += *rate;
+            if *level <= 0.0 {
+                return false;
+            }
+            if *level > 1.0 {
+                *level = 1.0;
+                *rate = 0.0;
+            }
+            for (dest, src) in out.iter_mut().zip(input) {
+                *dest += (f64::from(*src) * *level * f64::from(volume)) as f32;
+            }
         }
     }
     if suppress {
