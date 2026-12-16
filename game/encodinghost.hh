@@ -27,7 +27,6 @@ namespace encoding {
 	using Decoder = std::unique_ptr<Converter>;
 	struct Codecs {
 		virtual ~Codecs() = default;
-		virtual rust::String guess(Bytes, bool& reliable) const = 0;
 		virtual Decoder open(rust::Str name) const = 0;
 		virtual rust::String decode(Bytes, Converter const&) const = 0;
 		virtual rust::String mapped(Bytes, Decoder const&, Mapping) const = 0;

@@ -74,7 +74,7 @@ set(rust_main "${rust_output}/performous-main.o")
 set(main_script "${CMAKE_CURRENT_LIST_DIR}/PerformousMain.cmake")
 set(main_source "${CMAKE_SOURCE_DIR}/game/main.rs")
 set(rust_settings "${CMAKE_BINARY_DIR}/game/desktop.rs")
-file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs")
+file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" "${CMAKE_SOURCE_DIR}/src/encoding/detector/model.bin")
 # Ninja must know which headers Cargo may replace before checking the
 # C++ dependency files. Otherwise it can link objects built for an older ABI.
 set(bridge_list "${CMAKE_SOURCE_DIR}/src/bridges.txt")

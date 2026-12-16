@@ -32,12 +32,13 @@ Since the cache changes below, Rust owns stereo attachment storage
 (6a050f8cc), more controller filters (12ffa5224), concurrent save names
 (fc5bf3e17), and video cancellation through shutdown (1775bbb3d,
 18eada161). The desktop and tests use Rust for translated counts and
-dates (0cbb5fb60, 5ee0e3689) and GNU message catalogs. The build no
-longer needs fmt or Boost. ICU still provides collation and case mapping,
-and CompactEncDet still identifies chart encodings. Numeric punctuation
-and article byte classification are Rust values (1e4e8cb12). Custom
-article and device expressions use the Rust matcher. Compile with
-native-tests to include C++ references for comparison.
+dates (0cbb5fb60, 5ee0e3689) and GNU message catalogs (52cb2e097).
+The desktop no longer needs fmt, Boost or CompactEncDet. The unhinted
+chart detector lives in src/encoding/detector.rs. ICU still provides
+conversions, collation and case mapping. Numeric punctuation and
+article classification use Rust (1e4e8cb12). Custom article and device
+expressions use the Rust matcher (1d5c590c6). Compile with native-tests
+to include C++ references for comparison.
 
 Since the Windows package, Rust clips offscreen dance and instrument
 beats (db0fe8414, 01ead2948), preserves companion media selection and

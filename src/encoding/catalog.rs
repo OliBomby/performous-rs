@@ -1,19 +1,20 @@
 //! Catalog keys always compare as UTF-8, but unreliable charset guesses
 //! still emit one diagnostic per operand and comparison.
-use super::{BOM, Codecs, Level, System, guess, record, uncertain};
+use super::{BOM, Level, System, detector, record, uncertain};
 use std::cell::RefCell;
 
-pub(super) fn field<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<&'a [u8], cxx::Exception> {
+pub(super) fn field(bytes: &[u8]) -> &[u8] {
     // The scanner and browser can compare unrelated songs concurrently.
     thread_local! {
         static FIELDS: RefCell<Diagnostics> = RefCell::default();
     }
     FIELDS.with_borrow_mut(|fields| {
-        fields.check(
+        let Ok(value) = fields.check(
             bytes,
-            |raw| guess(host, raw),
+            |raw| Ok::<_, std::convert::Infallible>(detector::detect(raw)),
             |msg| record(System::I18N, Level::Info, msg),
-        )
+        );
+        value
     })
 }
 
@@ -33,7 +34,7 @@ impl Diagnostics {
     fn check<'a, E>(
         &mut self,
         bytes: &'a [u8],
-        guess: impl FnOnce(&[u8]) -> Result<(String, bool), E>,
+        guess: impl FnOnce(&[u8]) -> Result<(&'static str, bool), E>,
         report: impl FnOnce(&[u8]),
     ) -> Result<&'a [u8], E> {
         if let Some(text) = bytes.strip_prefix(BOM) {
@@ -47,7 +48,7 @@ impl Diagnostics {
             return Ok(bytes);
         }
         let (charset, reliable) = guess(bytes)?;
-        let warning = (!reliable).then(|| uncertain(bytes, &charset));
+        let warning = (!reliable).then(|| uncertain(bytes, charset));
         if let Some(message) = &warning {
             report(message);
         }
@@ -73,7 +74,7 @@ fn repeated_catalog_fields_keep_each_warning_and_strip_only_one_signature() {
     let mut messages = Vec::new();
     let mut guess = |raw: &[u8]| {
         calls += 1;
-        Ok::<_, ()>(("UTF-8".into(), raw == b"track"))
+        Ok::<_, ()>(("UTF-8", raw == b"track"))
     };
     let mut emit = |msg: &[u8]| messages.push(msg.to_vec());
     for _ in 0..3 {
@@ -96,7 +97,7 @@ fn failed_guesses_and_long_tags_are_never_reused() {
         let exact = fields
             .check(
                 &bytes,
-                |_| Ok::<_, &str>(("UTF-8".into(), true)),
+                |_| Ok::<_, &str>(("UTF-8", true)),
                 |_| unreachable!(),
             )
             .unwrap();

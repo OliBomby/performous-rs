@@ -36,7 +36,7 @@ set(ENV{PKG_CONFIG_SYSROOT_DIR} "${_deps}")
 set(PKG_CONFIG_ARGN "--dont-define-prefix" CACHE STRING "Keep the target prefix for pkg-config sysroot relocation")
 set(PKG_CONFIG_USE_CMAKE_PREFIX_PATH OFF)
 
-foreach(dependency IN ITEMS JSON CED AUBIO)
+foreach(dependency IN ITEMS JSON AUBIO)
   string(TOLOWER "${dependency}" source_dir)
   set(FETCHCONTENT_SOURCE_DIR_${dependency}-SRC "${_deps}/source/${source_dir}" CACHE PATH
     "Mise-provisioned ${dependency} sources")

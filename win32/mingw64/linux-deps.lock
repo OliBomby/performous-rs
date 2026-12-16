@@ -5,7 +5,6 @@
 f0c87cee9a1fb871e66698dc05fe38e0a3e7232eb961b690a8e7dc26f9753813 https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2-16_2.15.2+dfsg-0.1_amd64.deb
 4a8265a62a356698a37b5b1aa4fce3a0146e317bc70ef954ca0d179276cb9cdb https://codeload.github.com/performous/json/tar.gz/4f8fba14066156b73f1189a2b8bd568bde5284c5 json
 29da8e0e4fa9c926c9e6ed17ee2926d91329834fa1cf36271b79eb58338b8fd8 https://codeload.github.com/performous/aubio/tar.gz/44a7228f3862001ff6382360080464d85ecdee9d aubio
-3a1dc470d476d45ed14737798bfa5f85432ac62c60191ba58230cbf0848544a4 https://codeload.github.com/performous/compact_enc_det/tar.gz/28f46c18c60b851773b0ff61f3ce416fb09adcf3 ced
 46d240cdc2d3ce92503e0ff647ac7f7edc385d8affb833903ade15c882a6b6b8 https://deb.debian.org/debian/pool/main/b/binutils-mingw-w64/binutils-mingw-w64-base_2.47-6+13.3+b1_amd64.deb
 7ee8b4c8cce93221606d6eb1ceed01c821eef4f178cceb6f7bccde5757fd6399 https://deb.debian.org/debian/pool/main/b/binutils-mingw-w64/binutils-mingw-w64-x86-64_2.47-6+13.3+b1_amd64.deb
 f09078ea8108135c0b2d501b735d8c1f15f752f1f414dd51a7ebfffb303fca51 https://deb.debian.org/debian/pool/main/g/gcc-mingw-w64/gcc-mingw-w64-base_16.2.0-1+29_amd64.deb

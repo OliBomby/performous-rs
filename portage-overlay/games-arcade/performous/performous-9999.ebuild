@@ -73,7 +73,7 @@ DEPEND="${RDEPEND}
 src_unpack() {
 	if [[ ${PV} == 9999 ]]; then
 		git-r3_src_unpack
-		for dep in compact_enc_det aubio; do
+		for dep in aubio; do
 			git-r3_fetch "${GIT_BASE_URI}/${dep}.git/"
 			git-r3_checkout "${GIT_BASE_URI}/${dep}.git/" "deps/${dep}.git"
 		done
@@ -103,7 +103,6 @@ src_configure() {
 		mycmakeargs+=(
 			-DSELF_BUILT_GIT_BASE=${WORKDIR}/deps/
 			-DSELF_BUILT_AUBIO=NEVER
-			-DSELF_BUILT_CED=ALWAYS
 		)
 	fi
 	cmake_src_configure

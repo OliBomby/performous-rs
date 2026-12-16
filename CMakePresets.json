@@ -20,8 +20,7 @@
         "ENABLE_WEBSERVER": "ON",
         "ENABLE_MIDI": "ON",
         "ENABLE_WEBCAM": "ON",
-        "SELF_BUILT_AUBIO": "ALWAYS",
-        "SELF_BUILT_CED": "ALWAYS"
+        "SELF_BUILT_AUBIO": "ALWAYS"
       }
     },
     {
@@ -41,7 +40,6 @@
         "BUILD_SHARED_LIBS": "ON",
         "ENABLE_WEBSERVER": "AUTO",
         "SELF_BUILT_AUBIO": "ALWAYS",
-        "SELF_BUILT_CED": "ALWAYS",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/${presetName}-install",
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
         "PERFORMOUS_VERSION": "$env{PERFORMOUS_VERSION}"
@@ -62,7 +60,6 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "ENABLE_WEBSERVER": "AUTO",
         "SELF_BUILT_AUBIO": "ALWAYS",
-        "SELF_BUILT_CED": "ALWAYS",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/${presetName}-install"
       },
       "vendor": {
@@ -91,7 +88,6 @@
         "CMAKE_OSX_DEPLOYMENT_TARGET": "13.0",
         "ENABLE_WEBSERVER": "AUTO",
         "SELF_BUILT_AUBIO": "ALWAYS",
-        "SELF_BUILT_CED": "ALWAYS",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/${presetName}-install",
         "PERFORMOUS_VERSION": "$env{PERFORMOUS_VERSION}"
       }

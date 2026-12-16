@@ -120,9 +120,6 @@ pkg_check_modules(deps REQUIRED IMPORTED_TARGET glib-2.0 gio-2.0 gobject-2.0)
 
 set(SELF_BUILT_GIT_BASE "https://github.com/performous" CACHE STRING "base path of the git trees used for self built dependencies")
 set(SELF_BUILT_AUBIO "AUTO" CACHE STRING "rule to allow self build of Aubio dependency library [NEVER|AUTO*|ALWAYS]")
-# This is AUTO cause CED is not available on ubuntu
-set(SELF_BUILT_CED "AUTO" CACHE STRING "rule to allow self build of Ced dependency library [NEVER|AUTO*|ALWAYS]")
-
 set(Aubio_REQUIRED_VERSION "0.4.9")
 
 # Find all the libs that don't require extra parameters
@@ -133,7 +130,7 @@ elseif(WIN32 AND MSVC)
 	target_link_options(performous PRIVATE /ENTRY:mainCRTStartup)
 endif()
 add_definitions(${SDL2_DEFINITIONS})
-foreach(lib PangoCairo LibRSVG AVFormat SWResample SWScale JPEG WebP PortAudio Fontconfig Ced Aubio)
+foreach(lib PangoCairo LibRSVG AVFormat SWResample SWScale JPEG WebP PortAudio Fontconfig Aubio)
 	find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 	message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 	target_include_directories(performous SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})
@@ -215,7 +212,7 @@ endif()
 list(APPEND LIBS ${FFTW3_LIBRARIES})
 
 find_package(Threads)
-target_link_libraries(performous PRIVATE ced aubio ${LIBS} PkgConfig::deps Threads::Threads)
+target_link_libraries(performous PRIVATE aubio ${LIBS} PkgConfig::deps Threads::Threads)
 
 if (NOT APPLE)
 	install(TARGETS performous DESTINATION ${BIN_INSTALL})

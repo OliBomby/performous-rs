@@ -10,7 +10,6 @@
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include <unicode/ubidi.h>
 #endif
-#include "compact_enc_det/compact_enc_det.h"
 
 std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_searchCollator;
 std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_sortCollator;
@@ -44,14 +43,6 @@ namespace {
 	}
 
 	struct Icu final: encoding::Codecs {
-		rust::String guess(Bytes bytes, bool& reliable) const override {
-			int consumed;
-			auto charset = CompactEncDet::DetectEncoding(view(bytes).data(), static_cast<int>(bytes.size()),
-				nullptr, nullptr, nullptr, UNKNOWN_ENCODING, UNKNOWN_LANGUAGE,
-				CompactEncDet::WEB_CORPUS, true, &consumed, &reliable);
-			return MimeEncodingName(charset);
-		}
-
 		Decoder open(rust::Str name) const override { return std::make_unique<Converter>(name); }
 		rust::String decode(Bytes bytes, Converter const& decoder) const override {
 			std::string out;

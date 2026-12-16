@@ -7,6 +7,7 @@ use crate::logging::{
 };
 mod catalog;
 mod common;
+mod detector;
 pub(crate) use common::page;
 mod sort;
 use cxx::UniquePtr;
@@ -33,30 +34,26 @@ pub mod ffi {
 
     // SAFETY: The locale and its compiled expression are owned by one
     // thread. Native operations retain no references to the buffers.
-    // Each converter belongs to the calling thread. The stateless host
-    // borrows its handle only until the current operation returns.
-    // ICU and CompactEncDet consume the byte ranges synchronously.
-    // The host never retains the borrowed text, output or detection flag.
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
-        include!("encodinghost.hh");
-        #[cfg(feature = "native-tests")]
         include!("articleexpression.hh");
-        #[cfg(feature = "native-tests")]
         type SortLocale;
-        #[cfg(feature = "native-tests")]
         fn sort_locale() -> Result<UniquePtr<SortLocale>>;
-        #[cfg(feature = "native-tests")]
         fn current(self: &SortLocale) -> bool;
-        #[cfg(feature = "native-tests")]
         fn alphabet(
             self: &SortLocale,
             lower: &mut [u8; 256],
             space: &mut [bool; 256],
         ) -> Result<()>;
-        #[cfg(feature = "native-tests")]
         fn compile(self: Pin<&mut SortLocale>, pattern: &str) -> Result<()>;
-        #[cfg(feature = "native-tests")]
         fn replace(self: &SortLocale, value: &[u8], format: &str) -> Result<Vec<u8>>;
+    }
+
+    // SAFETY: Each converter belongs to the calling thread. The stateless host
+    // borrows its handle only until the current operation returns.
+    // ICU consumes the byte ranges synchronously and never retains them.
+    unsafe extern "C++" {
+        include!("encodinghost.hh");
         type Search;
         fn codecs(self: &Search) -> &Codecs;
         fn set_term(self: Pin<&mut Search>, text: &str) -> Result<()>;
@@ -65,7 +62,6 @@ pub mod ffi {
         type Converter;
         fn open(self: &Codecs, name: &str) -> Result<UniquePtr<Converter>>;
         fn decode(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<String>;
-        fn guess(self: &Codecs, text: &[u8], reliable: &mut bool) -> Result<String>;
         fn mapped(
             self: &Codecs,
             text: &[u8],
@@ -122,29 +118,20 @@ fn uncertain(bytes: &[u8], charset: &str) -> Vec<u8> {
 
 fn detect(
     bytes: &[u8],
-    guess: impl FnOnce(&[u8]) -> Result<(String, bool), cxx::Exception>,
-) -> Result<(&[u8], Cow<'static, str>), cxx::Exception> {
+    guess: impl FnOnce(&[u8]) -> (&'static str, bool),
+) -> (&[u8], &'static str) {
     if let Some(text) = bytes.strip_prefix(BOM) {
-        return Ok((text, "UTF-8".into()));
+        return (text, "UTF-8");
     }
-    let (charset, reliable) = guess(bytes)?;
+    let (charset, reliable) = guess(bytes);
     if !reliable {
-        record(System::I18N, Level::Info, &uncertain(bytes, &charset));
+        record(System::I18N, Level::Info, &uncertain(bytes, charset));
     }
-    Ok((bytes, Cow::Owned(charset)))
+    (bytes, charset)
 }
 
-fn guess(host: &Codecs, text: &[u8]) -> Result<(String, bool), cxx::Exception> {
-    let mut reliable = false;
-    let charset = host.guess(text, &mut reliable)?;
-    Ok((charset, reliable))
-}
-
-fn source<'a>(
-    host: &Codecs,
-    bytes: &'a [u8],
-) -> Result<(&'a [u8], Cow<'static, str>), cxx::Exception> {
-    detect(bytes, |text| guess(host, text))
+fn source(bytes: &[u8]) -> (&[u8], &'static str) {
+    detect(bytes, detector::detect)
 }
 
 // A comparison can use the same converter on both sides. Retain the
@@ -207,7 +194,7 @@ pub(crate) fn decode<'a>(
     bytes: &'a [u8],
     filename: &[u8],
 ) -> Result<Cow<'a, str>, String> {
-    let (text, charset) = source(host, bytes).map_err(|e| e.to_string())?;
+    let (text, charset) = source(bytes);
     if charset == "UTF-8" {
         return std::str::from_utf8(text).map(Cow::Borrowed).map_err(|_| {
             if filename.is_empty() {
@@ -217,8 +204,8 @@ pub(crate) fn decode<'a>(
             }
         });
     }
-    log_charset(filename, &charset);
-    mapped_text(host, text, &charset, Mapping::Keep).map_err(|e| e.to_string())
+    log_charset(filename, charset);
+    mapped_text(host, text, charset, Mapping::Keep).map_err(|e| e.to_string())
 }
 
 /// One ICU iterator per filter operation. Drop it before the UI can
@@ -242,11 +229,11 @@ impl Matcher {
 // Sort keys are byte strings and preserve the original bytes following
 // a UTF-8 signature, including embedded NULs and invalid sequences.
 fn decode_bytes<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, cxx::Exception> {
-    let (text, charset) = source(host, bytes)?;
+    let (text, charset) = source(bytes);
     if charset == "UTF-8" {
         return Ok(Cow::Borrowed(text));
     }
-    Ok(match mapped_text(host, text, &charset, Mapping::Keep)? {
+    Ok(match mapped_text(host, text, charset, Mapping::Keep)? {
         Cow::Borrowed(s) => Cow::Borrowed(s.as_bytes()),
         Cow::Owned(s) => Cow::Owned(s.into_bytes()),
     })
@@ -282,8 +269,8 @@ pub(crate) fn map_case(
     bytes: &[u8],
     mapping: Mapping,
 ) -> Result<String, cxx::Exception> {
-    let (text, charset) = source(host, bytes)?;
-    mapped_text(host, text, &charset, mapping).map(Cow::into_owned)
+    let (text, charset) = source(bytes);
+    mapped_text(host, text, charset, mapping).map(Cow::into_owned)
 }
 
 pub(crate) fn case_equal(
@@ -297,17 +284,17 @@ pub(crate) fn case_equal(
     }
     let direct = UniquePtr::null();
     if assume_utf8 {
-        let a = catalog::field(host, left)?;
-        let b = catalog::field(host, right)?;
+        let a = catalog::field(left);
+        let b = catalog::field(right);
         return host.equal(a, &direct, b, &direct);
     }
-    let (a, ac) = source(host, left)?;
-    let (b, bc) = source(host, right)?;
+    let (a, ac) = source(left);
+    let (b, bc) = source(right);
     if ac == "UTF-8" && bc == "UTF-8" {
         return host.equal(a, &direct, b, &direct);
     }
-    let left = decoder(host, &ac)?;
-    let right = decoder(host, &bc)?;
+    let left = decoder(host, ac)?;
+    let right = decoder(host, bc)?;
     host.equal(
         a,
         left.as_deref().unwrap_or(&direct),
@@ -318,8 +305,8 @@ pub(crate) fn case_equal(
 
 #[cfg(feature = "native-tests")]
 fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {
-    let (text, charset) = source(host, bytes)?;
-    let source = converter(host, &charset)?;
+    let (text, charset) = source(bytes);
+    let source = converter(host, charset)?;
     let result = host.paragraph(text, &source)?;
     Ok(paragraph_rtl(text, result, |message| {
         record(System::I18N, Level::Warning, message)
@@ -364,16 +351,14 @@ mod tests {
     fn only_a_complete_initial_signature_bypasses_detection() {
         let (bytes, charset) = detect(b"\xef\xbb\xbf\xef\xbb\xbf\x80", |_| {
             panic!("unexpected detection")
-        })
-        .unwrap();
+        });
         assert_eq!(bytes, b"\xef\xbb\xbf\x80");
         assert_eq!(charset, "UTF-8");
         for raw in [b"\xef\xbb".as_slice(), b"x\xef\xbb\xbf", b""] {
             let (bytes, charset) = detect(raw, |s| {
                 assert_eq!(s, raw);
-                Ok(("windows-1252".into(), true))
-            })
-            .unwrap();
+                ("windows-1252", true)
+            });
             assert_eq!(bytes, raw);
             assert_eq!(charset, "windows-1252");
         }

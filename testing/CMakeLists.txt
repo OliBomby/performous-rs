@@ -58,8 +58,7 @@ if(GTest_FOUND)
 	find_package(ICU 65 REQUIRED uc data i18n)
 	target_link_libraries(performous_test PRIVATE ICU::uc ICU::data ICU::i18n)
 
-	find_package(Ced REQUIRED)
-	target_link_libraries(performous_test PRIVATE ced aubio)
+	target_link_libraries(performous_test PRIVATE aubio)
 
 	target_link_libraries(performous_test PRIVATE GTest::gtest GTest::gtest_main GTest::gmock)
 

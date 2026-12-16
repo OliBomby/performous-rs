@@ -6824,3 +6824,32 @@ input comparisons. Twenty focused checks passed with each library,
 five controller integration tests passed without the reference code
 and eight native checks passed. MSVC expression behavior still needs
 verification. The parser bounds expression nesting at 128.
+
+### Remove CompactEncDet from desktop and test builds
+
+Chart, device and catalog text now use the Rust detector. It implements
+the original unhinted WEB_CORPUS call with seven-bit mail encodings
+ignored. It preserves the model's sample limits, rescoring, tie order,
+MIME spelling and confidence flag. The BOM shortcut and the per-operand
+uncertain-encoding diagnostics remain outside the detector. ICU handles
+the remaining conversions, case mapping, collation and search.
+
+The model and state machines are adapted from Google CompactEncDet 2.2
+at 28f46c18c60b851773b0ff61f3ce416fb09adcf3, the revision used by the
+Windows dependency lock and the Linux reference. Copyright 2016 Google
+Inc. The Apache 2.0 license is in docs/license/Apache-2.0-CompactEncDet.txt
+and is installed with the game. The model contains only byte tables.
+In order, model.bin stores the 65,536 kMostLikelyEncoding entries, b1,
+b2 and b12 for each of 67 ranked unigram_table entries, four hires
+selectors per rank (255 for absent), then the 22 distinct 1,024-byte
+hires tables in first-use order. The other tables in data.rs include
+the no-hint starting scores, family and encoding metadata, UTF state
+machines and Latin trigram weights.
+
+The original detector and Rust agreed on both outputs for 107,758
+inputs. These include all zero-, one- and two-byte inputs, chart
+fixtures, multilingual metadata, mixed encodings and 135 cases around
+the 256 KiB sampling boundary. One boundary case exposed a final byte
+outside the capped sample. Rust now uses the full chart end for that
+check. Eleven focused Rust checks and ten native checks passed. Both
+Linux builds linked without the detector library.
