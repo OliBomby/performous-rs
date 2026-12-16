@@ -4136,3 +4136,11 @@ covered every signed 16-bit value, six volume levels, both center-channel
 modes and a trailing left sample. For 128, 512 and 2048 samples, median
 release time for the steady volume pass alone went from 89, 331 and
 1361 ns to 10, 35 and 140 ns over eleven runs of 20,000 blocks each.
+
+### Preloading callback storage
+
+The output remembers the largest interleaved buffer supplied by the
+device. Enqueuing a song prepares its mix buffer on the producer thread
+and reserves space for the new active and retired entries. Larger host
+blocks can still grow the buffer. Four focused checks covered priming,
+variable sizes, replacement, crossfade retirement and concurrent seeks.

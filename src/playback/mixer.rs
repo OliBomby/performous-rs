@@ -99,6 +99,15 @@ pub fn mixer(rate: u32, fade_time: f64) -> Box<Mixer> {
 }
 
 impl Mixer {
+    pub(super) fn prepare_buffer(&mut self, samples: usize) {
+        self.samples.resize(samples, 0.);
+    }
+
+    #[cfg(test)]
+    pub(super) fn buffer_size(&self) -> usize {
+        self.samples.capacity()
+    }
+
     /// Preserve the reference track order for floating point summation.
     /// The decoder and this track share the same PCM ring and wakeups.
     pub fn attach(&mut self, time: &mut Transport, name: String, stream: &Stream) {

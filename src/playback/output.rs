@@ -5,7 +5,7 @@ use super::{AudioReader, Effect, Guide, Mixer, Stream, Transport, ffi::Preparati
 use crate::settings::{effect_volume, music_volume};
 use std::sync::{
     Arc, Mutex, MutexGuard,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 struct Song {
@@ -62,10 +62,19 @@ struct Controls {
     commands: Vec<Command>,
 }
 
-#[derive(Default)]
 struct Renderer {
     playing: Vec<Song>,
     phase: f64,
+}
+
+impl Default for Renderer {
+    fn default() -> Self {
+        Self {
+            // Reserve room for a crossfade and rapid preview replacements.
+            playing: Vec::with_capacity(4),
+            phase: 0.,
+        }
+    }
 }
 
 struct Synth {
@@ -82,6 +91,7 @@ pub struct Output {
     samples: Mutex<Vec<Sample>>,
     guide: Mutex<Option<Synth>>,
     paused: AtomicBool,
+    block_size: AtomicUsize,
 }
 
 pub fn output() -> Box<Output> {
@@ -97,6 +107,11 @@ impl Output {
     }
 
     pub fn begin_block(&self, output: &mut [f32]) -> bool {
+        // PortAudio may vary the block size. Remember the high-water mark
+        // from priming and playback, even while the menu is silent.
+        if output.len() > self.block_size.load(Ordering::Relaxed) {
+            self.block_size.fetch_max(output.len(), Ordering::Relaxed);
+        }
         if let Ok(mut queue) = self.preload.try_lock() {
             queue.update(self);
         }
@@ -107,11 +122,17 @@ impl Output {
         self.controls.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn enqueue(&self, time: Box<Transport>, mixer: Box<Mixer>) -> Box<Ticket> {
+    pub fn enqueue(&self, time: Box<Transport>, mut mixer: Box<Mixer>) -> Box<Ticket> {
+        // The producer can allocate before taking the controls lock.
+        // Mixer::render can still grow for a larger block on a later call.
+        mixer.prepare_buffer(self.block_size.load(Ordering::Relaxed));
         let time: Arc<Transport> = time.into();
         let mut controls = self.controls();
         controls.commands.clear();
         controls.retired.clear();
+        let slots = controls.playing.len() + 1;
+        controls.playing.reserve(1);
+        controls.retired.reserve(slots);
         controls.pending = Some(Song {
             time: Arc::clone(&time),
             mixer,
@@ -432,6 +453,29 @@ mod tests {
         library::empty_chart,
         sing::ffi::Shortcut,
     };
+
+    #[test]
+    fn song_switch_reserves_audio_storage_before_the_callback() {
+        use crate::playback::{mixer, transport};
+        let bus = output();
+        bus.begin_block(&mut [0.; 1024]);
+        bus.begin_block(&mut [0.; 256]);
+        for n in 1..=2 {
+            let _ticket = bus.enqueue(transport(48000, false, false), mixer(48000, 0.1));
+            {
+                let state = bus.controls();
+                assert!(state.pending.as_ref().unwrap().mixer.buffer_size() >= 1024);
+                assert!(state.playing.capacity() >= n);
+                assert!(state.retired.capacity() >= n);
+                assert!(bus.renderer.lock().unwrap().playing.capacity() >= n);
+            }
+            assert!(bus.update(true));
+        }
+        // An unexpectedly large host block still renders and informs the next load.
+        bus.begin_block(&mut [0.; 4096]);
+        let _ticket = bus.enqueue(transport(48000, true, false), mixer(48000, 0.1));
+        assert!(bus.controls().pending.as_ref().unwrap().mixer.buffer_size() >= 4096);
+    }
 
     #[test]
     fn guide_shortcut_always_plays_the_lead_even_with_a_combined_track() {
