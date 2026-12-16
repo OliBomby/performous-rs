@@ -1,6 +1,7 @@
 #include "ffmpeg.hh"
 
 #include <array>
+#include <cerrno>
 #include <climits>
 #include <memory>
 #include <stdexcept>
@@ -37,7 +38,8 @@ void playback::library_versions(LibraryVersions& versions) noexcept {
 #endif
 }
 
-FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(filename) {
+FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename, playback::DecoderStop const& stop):
+	m_filename(filename), m_stop(stop) {
 	if (filename.empty() || filename[filename.size() - 1] != 0)
 		throw std::invalid_argument("Expected a terminated media path");
 }
@@ -52,7 +54,12 @@ playback::ErrorDetails FFmpeg::error_details(std::int32_t code) const noexcept {
 std::int32_t FFmpeg::open_input() {
 	if (m_formatContext) throw std::logic_error("Decoder already open");
 	av_log_set_level(AV_LOG_ERROR);
-	AVFormatContext* context = nullptr;
+	auto* context = avformat_alloc_context();
+	if (!context) return AVERROR(ENOMEM);
+	context->interrupt_callback.opaque = this;
+	context->interrupt_callback.callback = [](void* owner) -> int {
+		return static_cast<FFmpeg const*>(owner)->m_stop.stopped();
+	};
 	auto code = avformat_open_input(&context, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr);
 	m_formatContext.reset(context);
 	return code;

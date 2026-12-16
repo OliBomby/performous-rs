@@ -387,22 +387,31 @@ impl Sink for Video {
     }
 }
 
-// The worker and its owner share one allocation. Cancellation must
-// remain readable between packets without locking the audio/video queue.
-struct Channel<Q> {
-    quit: AtomicBool,
-    queue: Q,
+// FFmpeg can poll this flag while it owns the calling thread, including
+// during discovery, before any packet reaches the Rust decoder loop.
+#[derive(Default)]
+pub(super) struct DecoderStop(AtomicBool);
+
+impl DecoderStop {
+    fn stop(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub(super) fn stopped(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 struct Reader<Q: Sink> {
-    channel: Arc<Channel<Q>>,
+    stop: Arc<DecoderStop>,
+    queue: Arc<Q>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl<Q: Sink> Drop for Reader<Q> {
     fn drop(&mut self) {
-        self.channel.quit.store(true, Ordering::Relaxed);
-        self.channel.queue.stop();
+        self.stop.stop();
+        self.queue.stop();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
@@ -448,7 +457,8 @@ impl Chart {
     pub(crate) fn resolve_duration(&self, opened: Option<f64>) -> f64 {
         duration_with(self, opened, |filename| {
             let filename = media_path(filename)?;
-            let mut codec = make_codec(&filename)?;
+            let stop = DecoderStop::default();
+            let mut codec = make_codec(&filename, &stop)?;
             codec.pin_mut().probe_duration()
         })
     }
@@ -460,8 +470,12 @@ fn media_path(filename: &[u8]) -> io::Result<CString> {
     CString::new(filename).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
-fn make_codec(filename: &CStr) -> io::Result<cxx::UniquePtr<Codec<'_>>> {
-    let codec = super::ffi::make_codec(filename.to_bytes_with_nul()).map_err(io::Error::other)?;
+fn make_codec<'a>(
+    filename: &'a CStr,
+    stop: &'a DecoderStop,
+) -> io::Result<cxx::UniquePtr<Codec<'a>>> {
+    let codec =
+        super::ffi::make_codec(filename.to_bytes_with_nul(), stop).map_err(io::Error::other)?;
     if codec.is_null() {
         return Err(io::Error::other("Missing media decoder"));
     }
@@ -479,27 +493,22 @@ impl<Q: Sink> Reader<Q> {
         // Audio must return the gain and duration or the open error before
         // the mixer attaches. Video still opens asynchronously in run().
         let (ready, result) = mpsc::sync_channel(1);
+        let stop = Arc::new(DecoderStop::default());
+        let cancel = Arc::clone(&stop);
         let worker = thread::Builder::new().name(name.into()).spawn(move || {
             let open = || -> io::Result<_> {
-                let mut codec = make_codec(&filename)?;
+                let mut codec = make_codec(&filename, &cancel)?;
                 let (queue, buffer) = prepare(codec.pin_mut())?;
-                Ok((
-                    codec,
-                    buffer,
-                    Arc::new(Channel {
-                        queue,
-                        quit: AtomicBool::new(false),
-                    }),
-                ))
+                Ok((codec, buffer, Arc::new(queue)))
             };
             match open() {
-                Ok((mut codec, buffer, channel)) => {
-                    if ready.send(Ok(Arc::clone(&channel))).is_ok() {
+                Ok((mut codec, buffer, queue)) => {
+                    if ready.send(Ok(Arc::clone(&queue))).is_ok() {
                         run(
                             codec.pin_mut(),
                             buffer,
-                            &channel.queue,
-                            &channel.quit,
+                            queue.as_ref(),
+                            &cancel,
                             filename.to_bytes(),
                         );
                     }
@@ -513,8 +522,9 @@ impl<Q: Sink> Reader<Q> {
             .recv()
             .unwrap_or_else(|_| Err(io::Error::other("Decoder stopped during startup")));
         match startup {
-            Ok(channel) => Ok(Self {
-                channel,
+            Ok(queue) => Ok(Self {
+                stop,
+                queue,
                 worker: Some(worker),
             }),
             Err(error) => {
@@ -553,7 +563,7 @@ impl AudioReader {
     }
 
     pub fn samples(&self) -> &Stream {
-        &self.0.channel.queue
+        &self.0.queue
     }
 }
 
@@ -573,16 +583,16 @@ impl VideoReader {
     }
 
     pub fn frames(&self) -> &Video {
-        &self.reader.channel.queue
+        &self.reader.queue
     }
 
     pub fn finish_upload(&mut self, frame: Raster, uploaded: bool) {
         self.picture
-            .finish_upload(&self.reader.channel.queue, frame, uploaded);
+            .finish_upload(&self.reader.queue, frame, uploaded);
     }
 
     pub fn opacity(&mut self, time: f64) -> f32 {
-        self.picture.opacity(&self.reader.channel.queue, time)
+        self.picture.opacity(&self.reader.queue, time)
     }
 }
 
@@ -612,16 +622,22 @@ fn run<Q: Sink>(
     mut codec: Pin<&mut Codec>,
     mut buffer: Q::Buffer,
     out: &Q,
-    quit: &AtomicBool,
+    quit: &DecoderStop,
     filename: &[u8],
 ) {
     // Resolve display paths only on errors. Keep platform path bytes intact
     // even when a native filename is not valid UTF-8.
     let report = |codec: &Codec, message: &str| {
-        if let Ok(bytes) = error_message(message, Q::VIDEO.then_some(filename)) {
+        // An interrupted open or read is an ordinary screen transition.
+        if !quit.stopped()
+            && let Ok(bytes) = error_message(message, Q::VIDEO.then_some(filename))
+        {
             let _ = codec.diagnostic(Level::Error, bytes);
         }
     };
+    if quit.stopped() {
+        return;
+    }
     let (track, mode) = match Q::start(codec.as_mut(), &buffer) {
         Ok(info) => info,
         Err(error) => {
@@ -631,7 +647,7 @@ fn run<Q: Sink>(
     };
     let mut time = timeline();
     let mut eof = false;
-    while !quit.load(Ordering::Relaxed) {
+    while !quit.stopped() {
         let request = out.request(eof);
         eof = false;
         match request.action {
@@ -681,10 +697,10 @@ fn decode<Q: Sink>(
     out: &Q,
     time: &mut Timeline,
     mode: TimestampMode,
-    quit: &AtomicBool,
+    quit: &DecoderStop,
     buffer: &mut Q::Buffer,
 ) -> DecodeResult {
-    while !quit.load(Ordering::Relaxed) {
+    while !quit.stopped() {
         let read = codec.as_mut().read_packet()?;
         let packet = track
             .packet(read, time)
@@ -717,7 +733,7 @@ fn decode<Q: Sink>(
             }
             // EAGAIN means the same packet must be sent again after
             // draining all available frames from the codec.
-            while !quit.load(Ordering::Relaxed) {
+            while !quit.stopped() {
                 let frame = Q::receive(codec.as_mut(), buffer)?;
                 match track.check(&codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
@@ -730,7 +746,7 @@ fn decode<Q: Sink>(
                     _ => break,
                 }
             }
-            if status != Status::Again || quit.load(Ordering::Relaxed) {
+            if status != Status::Again || quit.stopped() {
                 return Ok(if dts.is_none() {
                     Status::End
                 } else {

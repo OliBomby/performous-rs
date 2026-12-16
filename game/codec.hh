@@ -30,6 +30,7 @@ namespace playback {
 	};
 
 	enum class AudioOption: std::uint8_t;
+	struct DecoderStop;
 	struct ErrorDetails;
 	struct StreamInfo;
 	struct EncodedPacket;
@@ -74,11 +75,11 @@ namespace playback {
 	// Standalone Cargo tests link the queue and timeline without FFmpeg.
 	// MinGW also resolves unused CXX entry points in this translation unit.
 	inline void library_versions(LibraryVersions&) noexcept {}
-	inline std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const>) {
+	inline std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const>, DecoderStop const&) {
 		throw std::runtime_error("Opening media requires the Performous desktop build");
 	}
 #else
 	void library_versions(LibraryVersions& versions) noexcept;
-	std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const> filename);
+	std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const> filename, DecoderStop const& stop);
 #endif
 }

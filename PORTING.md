@@ -6468,3 +6468,12 @@ SVG is byte-identical. File lookup, decoding, warnings, independent label
 styles and retry after errors are preserved. The 24-row test now parses
 once, previously 24 times. Three focused label checks and two SVG checks
 passed.
+
+Each decoder lends FFmpeg a Rust cancellation flag for its lifetime. A
+preview or song being dropped signals before waking blocked queues and
+joining the worker, so interruptible input operations can finish early.
+A simulated pair of stalled discovery/read operations reached both
+two-second timeouts before the change and completed together in 2 ms
+afterwards. This tests the callback contract, not timing guarantees for
+drivers that never poll. Eleven targeted decoder tests and a live Linux
+song transition passed with the reference lyric strip intact.

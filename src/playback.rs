@@ -5,8 +5,8 @@ mod clock;
 mod decoder;
 mod gain_tag;
 mod reader;
-use reader::AudioReader;
 pub(crate) use reader::VideoReader;
+use reader::{AudioReader, DecoderStop};
 #[cfg(feature = "native-tests")]
 mod fixtures;
 #[cfg(feature = "native-tests")]
@@ -119,7 +119,13 @@ mod native {
         fn beat_period(self: &Tempo) -> f32;
     }
 
-    // SAFETY: Codec borrows the worker's NUL-terminated filename. The
+    extern "Rust" {
+        type DecoderStop;
+        fn stopped(self: &DecoderStop) -> bool;
+    }
+
+    // SAFETY: Codec borrows the worker's filename and cancellation flag.
+    // FFmpeg can poll the atomic flag until the codec is destroyed. The
     // adapter checks the terminator before passing it to FFmpeg. Native
     // conversion writes only to the supplied output slice and drops its
     // pointer before returning. Format names and gain metadata are borrowed
@@ -132,7 +138,10 @@ mod native {
         #[namespace = "logging"]
         type Level = crate::logging::ffi::Level;
         type Codec<'a>;
-        fn make_codec<'a>(filename: &'a [u8]) -> Result<UniquePtr<Codec<'a>>>;
+        fn make_codec<'a>(
+            filename: &'a [u8],
+            stop: &'a DecoderStop,
+        ) -> Result<UniquePtr<Codec<'a>>>;
         fn library_versions(versions: &mut LibraryVersions);
         fn open_input(self: Pin<&mut Codec>) -> Result<i32>;
         fn discover_streams(self: Pin<&mut Codec>) -> Result<i32>;

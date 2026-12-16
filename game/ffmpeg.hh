@@ -25,7 +25,7 @@ extern "C" {
 /// Native FFmpeg handles used exclusively by the owning decoder.
 class FFmpeg final: public playback::Codec {
   public:
-	explicit FFmpeg(rust::Slice<std::uint8_t const> filename);
+	FFmpeg(rust::Slice<std::uint8_t const> filename, playback::DecoderStop const& stop);
 
   private:
 	std::int32_t open_input() override;
@@ -57,6 +57,7 @@ class FFmpeg final: public playback::Codec {
 	static void avcodec_free_context(AVCodecContext *avctx);
 
 	rust::Slice<std::uint8_t const> m_filename;
+	playback::DecoderStop const& m_stop;
 	// libav-specific variables
 	AVStream const* m_stream = nullptr; // owned by m_formatContext
 	std::unique_ptr<AVFormatContext, decltype(&avformat_close_input)> m_formatContext{nullptr, avformat_close_input};

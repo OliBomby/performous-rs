@@ -39,10 +39,11 @@ namespace {
 		std::thread::id created, opened, destroyed, resamplerReleased;
 		std::int64_t timestamp = -1;
 		bool generatePts = false;
+		bool interrupted = false;
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, InputError, DiscoveryError, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
+	enum class Scenario { BlockedDiscovery, BlockedRead, Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, InputError, DiscoveryError, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -60,7 +61,10 @@ namespace {
 	// test inspects the trace only after the Rust worker has been joined.
 	class TestCodec final: public playback::Codec {
 	  public:
-		TestCodec(std::shared_ptr<Trace> trace, Scenario scenario): m_trace(std::move(trace)), m_scenario(scenario) { m_trace->created = std::this_thread::get_id(); }
+		TestCodec(std::shared_ptr<Trace> trace, Scenario scenario, playback::DecoderStop const& stop):
+			m_trace(std::move(trace)), m_scenario(scenario), m_stop(stop) {
+			m_trace->created = std::this_thread::get_id();
+		}
 		~TestCodec() override { m_trace->destroyed = std::this_thread::get_id(); }
 		std::int32_t open_input() override {
 			m_trace->startup += 'i';
@@ -70,6 +74,7 @@ namespace {
 		}
 		std::int32_t discover_streams() override {
 			m_trace->startup += 'd';
+			if (m_scenario == Scenario::BlockedDiscovery) return waitForStop();
 			return m_scenario == Scenario::DiscoveryError ? -16 : 1;
 		}
 		playback::StreamInfo probe(bool video) override {
@@ -115,6 +120,8 @@ namespace {
 			++m_packets;
 			m_submissions = 0;
 			switch (m_scenario) {
+				case Scenario::BlockedDiscovery: throw std::logic_error("Read after interrupted discovery");
+				case Scenario::BlockedRead: return {0, waitForStop(), false};
 				case Scenario::Clicks:
 					if (m_packets == 1) return {0, 3, true};
 					break;
@@ -278,8 +285,22 @@ namespace {
 			return true;
 		}
 	  private:
+		int waitForStop() {
+			m_trace->ready.set_value();
+			auto deadline = std::chrono::steady_clock::now() + 2s;
+			while (std::chrono::steady_clock::now() < deadline) {
+				if (m_stop.stopped()) {
+					m_trace->interrupted = true;
+					break;
+				}
+				std::this_thread::sleep_for(1ms);
+			}
+			return -9;
+		}
+
 		std::shared_ptr<Trace> m_trace;
 		Scenario m_scenario;
+		playback::DecoderStop const& m_stop;
 		unsigned m_packets = 0;
 		unsigned m_submissions = 0;
 		bool m_initialized = false;
@@ -288,16 +309,16 @@ namespace {
 	};
 }
 
-std::unique_ptr<playback::Codec> playback::make_codec(rust::Slice<std::uint8_t const> filename) {
+std::unique_ptr<playback::Codec> playback::make_codec(rust::Slice<std::uint8_t const> filename, playback::DecoderStop const& stop) {
 	if (filename.empty() || filename[filename.size() - 1] != 0)
 		throw std::logic_error("Expected a terminated media path");
 	if (filename.size() > 1) {
 		++fileOpens;
-		return std::make_unique<FFmpeg>(filename);
+		return std::make_unique<FFmpeg>(filename, stop);
 	}
 	std::lock_guard lock(fixtureMutex);
 	if (!nextTrace) throw std::logic_error("No test decoder prepared");
-	return std::make_unique<TestCodec>(std::move(nextTrace), nextScenario);
+	return std::make_unique<TestCodec>(std::move(nextTrace), nextScenario, stop);
 }
 
 TEST(DecoderReader, missingTrackRetainsTheNativeOpenDiagnostic) {
@@ -542,6 +563,20 @@ TEST(DecoderReader, terminatesAfterThreeConsecutiveNativeExceptions) {
 	EXPECT_THAT(trace->errors, ElementsAre(
 		"Error=bad packet, reading file=<blank>.", "Error=bad packet, reading file=<blank>.",
 		"Error=bad packet, reading file=<blank>.", "Error=Terminating due to multiple errors., reading file=<blank>."));
+}
+
+TEST(DecoderReader, cancelsVideoDuringDiscoveryAndPacketReads) {
+	for (auto scenario: {Scenario::BlockedDiscovery, Scenario::BlockedRead}) {
+		auto trace = prepare(scenario);
+		{
+			auto reader = playback::video_reader({}, 0.);
+			ASSERT_EQ(trace->ready.get_future().wait_for(5s), std::future_status::ready);
+		}
+		EXPECT_TRUE(trace->interrupted);
+		EXPECT_EQ(trace->created, trace->destroyed);
+		EXPECT_EQ(trace->startup, scenario == Scenario::BlockedDiscovery ? "id" : "idp");
+		EXPECT_TRUE(trace->errors.empty());
+	}
 }
 
 TEST(DecoderReader, cancelsBlockedWriterAndUnrelatedStreams) {
