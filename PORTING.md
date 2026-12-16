@@ -5646,3 +5646,9 @@ Stereo color and depth attachments now use the same Rust texture
 owner as uploaded images. Rust releases the framebuffer first, then
 depth and color in the original order. Seven focused tests passed.
 A Linux red/cyan vocal scene matched all 96,000 reference bytes.
+
+The Rust launcher now pairs successful PortAudio initialization with
+termination after the last stream and logger are gone. The host exposes
+the three library calls. Five launch tests passed, including a failure
+while resolving folders before logging starts. Linux --version and
+--audiohelp also passed with an isolated home and virtual audio output.

@@ -1,6 +1,6 @@
 use super::{
     audio_usage,
-    ffi::{Application, Argument, FrameHost, Options, Resource},
+    ffi::{Application, Argument, AudioDriver, FrameHost, Options, Resource},
     parse, usage,
 };
 use crate::logging::{
@@ -43,6 +43,27 @@ fn feature_report(package: &str, version: &str, midi: bool, webcam: bool, server
     )
 }
 
+// PortAudio requires one termination per successful initialization.
+// Keep the library alive until every stream and the log have closed.
+struct AudioLibrary(cxx::UniquePtr<AudioDriver>);
+
+impl AudioLibrary {
+    fn open(driver: cxx::UniquePtr<AudioDriver>) -> Result<Self, String> {
+        let code = driver.initialize();
+        if code != 0 {
+            let error = driver.error_text(code);
+            return Err(format!("Pa_Initialize failed: {error} ({code})\n"));
+        }
+        Ok(Self(driver))
+    }
+}
+
+impl Drop for AudioLibrary {
+    fn drop(&mut self) {
+        self.0.terminate();
+    }
+}
+
 // Fields drop in order. Teardown runs after the game, including its
 // last saved settings and the final diagnostic, and before the console.
 pub(super) struct Startup {
@@ -51,7 +72,7 @@ pub(super) struct Startup {
     game: cxx::UniquePtr<FrameHost>,
     platform: cxx::UniquePtr<Resource>,
     logger: cxx::UniquePtr<Resource>,
-    audio: cxx::UniquePtr<Resource>,
+    audio: Option<AudioLibrary>,
     // The standalone desktop discovers its files from the build directories.
     // Embedded hosts prepare their own registry at the same point.
     directories: Option<Directories>,
@@ -63,7 +84,7 @@ impl Default for Startup {
             game: cxx::UniquePtr::null(),
             platform: cxx::UniquePtr::null(),
             logger: cxx::UniquePtr::null(),
-            audio: cxx::UniquePtr::null(),
+            audio: None,
             directories: None,
         }
     }
@@ -112,13 +133,13 @@ fn initialize(
     let upper =
         crate::encoding::map_case(app.codecs(), level, crate::encoding::ffi::Mapping::Upper)?;
     let console = logging::level(&upper);
-    let audio = app.as_mut().initialize_audio();
-    if audio.code != 0 {
-        let message = format!("Pa_Initialize failed: {} ({})\n", audio.message, audio.code);
-        app.print(true, message.as_bytes());
-        return Ok(false);
+    match AudioLibrary::open(app.as_mut().audio_driver()) {
+        Ok(audio) => startup.audio = Some(audio),
+        Err(message) => {
+            app.print(true, message.as_bytes());
+            return Ok(false);
+        }
     }
-    startup.audio = audio.resource;
     let roaming = app.as_mut().roaming_folder()?;
     if let Some(paths) = &startup.directories {
         crate::assets::bootstrap(&paths.shared, &paths.locale, roaming.as_bytes())?;

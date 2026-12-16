@@ -56,11 +56,6 @@ pub mod ffi {
         #[namespace = "settings"]
         type LocaleHost = crate::settings::ffi::LocaleHost;
     }
-    struct AudioInit {
-        code: i32,
-        message: String,
-        resource: UniquePtr<Resource>,
-    }
     struct AudioProbe<'a> {
         devices: &'a Discovery,
         labels: &'a Labels,
@@ -75,7 +70,8 @@ pub mod ffi {
 
     // SAFETY: the application remains pinned for the synchronous launch.
     // Platform calls consume the argument views before returning and never
-    // propagate C++ exceptions through Rust.
+    // propagate C++ exceptions through Rust. Audio error strings are
+    // static PortAudio messages or literals owned by the test driver.
     unsafe extern "C++" {
         include!("application.hh");
         type Application;
@@ -85,7 +81,11 @@ pub mod ffi {
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
         fn codecs(self: &Application) -> &Codecs;
-        fn initialize_audio(self: Pin<&mut Application>) -> AudioInit;
+        type AudioDriver;
+        fn audio_driver(self: Pin<&mut Application>) -> UniquePtr<AudioDriver>;
+        fn initialize(self: &AudioDriver) -> i32;
+        fn error_text(self: &AudioDriver, code: i32) -> &str;
+        fn terminate(self: &AudioDriver);
         fn roaming_folder(self: Pin<&mut Application>) -> Result<String>;
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
         fn finish_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;

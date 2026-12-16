@@ -159,6 +159,7 @@ namespace {
 	public:
 		std::vector<std::string> calls;
 		bool audioAvailable = true;
+		bool failPaths = false;
 		std::vector<std::string> released;
 		struct Resource final : cli::Resource {
 			TestApplication& app;
@@ -174,12 +175,27 @@ namespace {
 			calls.emplace_back((error ? "error " : "out ") + std::string(bytes.begin(), bytes.end()));
 		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-		cli::AudioInit initialize_audio() noexcept override {
-			calls.emplace_back("audio");
-			if (!audioAvailable) return {-9985, "Device unavailable", {}};
-			return {0, {}, std::make_unique<Resource>(*this, "audio")};
+		struct Audio final : cli::AudioDriver {
+			TestApplication& app;
+			explicit Audio(TestApplication& owner): app(owner) {}
+			std::int32_t initialize() const noexcept override {
+				app.calls.emplace_back("audio");
+				return app.audioAvailable ? 0 : -9985;
+			}
+			rust::Str error_text(std::int32_t code) const noexcept override {
+				EXPECT_EQ(code, -9985);
+				return "Device unavailable";
+			}
+			void terminate() const noexcept override { app.released.emplace_back("audio"); }
+		};
+		std::unique_ptr<cli::AudioDriver> audio_driver() noexcept override {
+			return std::make_unique<Audio>(*this);
 		}
-		rust::String roaming_folder() override { calls.emplace_back("paths"); return {}; }
+		rust::String roaming_folder() override {
+			calls.emplace_back("paths");
+			if (failPaths) throw std::runtime_error("path error");
+			return {};
+		}
 		std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {
 			EXPECT_EQ(level, logging::Level::Info);
 			calls.emplace_back("log");
@@ -357,6 +373,14 @@ TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
 		"draw", "ERROR: draw failed",
 		"begin", "draw", "swap", "controllers",
 		"audio/music_volume: 65", "resize", "stop", "drop"));
+}
+
+TEST(Launch, PathFailureReleasesOnlyTheInitializedAudioLibrary) {
+	TestApplication app;
+	app.failPaths = true;
+	EXPECT_THROW(app.run({}), rust::Error);
+	EXPECT_THAT(app.calls, ElementsAre("audio", "paths"));
+	EXPECT_THAT(app.released, ElementsAre("audio"));
 }
 
 TEST(Launch, preservesEarlyReturnOrderAndAudioFailure) {

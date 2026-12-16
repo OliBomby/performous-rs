@@ -121,8 +121,10 @@ class NativeApplication final : public cli::Application {
 #if BOOST_OS_WINDOWS
 	Platform console;
 #endif
-	struct Audio final: cli::Resource {
-		~Audio() override { Pa_Terminate(); }
+	struct Audio final: cli::AudioDriver {
+		std::int32_t initialize() const noexcept override { return Pa_Initialize(); }
+		rust::Str error_text(std::int32_t code) const noexcept override { return Pa_GetErrorText(code); }
+		void terminate() const noexcept override { Pa_Terminate(); }
 	};
 	struct Log final: cli::Resource {
 		explicit Log(logging::Level level): logger(level) {}
@@ -137,10 +139,8 @@ public:
 	}
 
 	encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-	cli::AudioInit initialize_audio() noexcept override {
-		auto code = Pa_Initialize();
-		if (code != paNoError) return {code, Pa_GetErrorText(code), {}};
-		return {0, {}, std::make_unique<Audio>()};
+	std::unique_ptr<cli::AudioDriver> audio_driver() noexcept override {
+		return std::make_unique<Audio>();
 	}
 	rust::String roaming_folder() override { return Platform::roaming_folder(); }
 	std::unique_ptr<cli::Resource> start_logging(logging::Level level) noexcept override {

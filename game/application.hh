@@ -16,7 +16,12 @@ namespace cli {
 	struct Application;
 	std::unique_ptr<Application> start_desktop(Build&) noexcept;
 	struct Resource { virtual ~Resource() = default; };
-	struct AudioInit;
+	struct AudioDriver {
+		virtual ~AudioDriver() = default;
+		virtual std::int32_t initialize() const noexcept = 0;
+		virtual rust::Str error_text(std::int32_t code) const noexcept = 0;
+		virtual void terminate() const noexcept = 0;
+	};
 	struct AudioProbe;
 	struct Features;
 
@@ -36,7 +41,7 @@ namespace cli {
 		virtual ~Application() = default;
 		virtual void print(bool error, rust::Slice<std::uint8_t const> bytes) noexcept = 0;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
-		virtual AudioInit initialize_audio() noexcept = 0;
+		virtual std::unique_ptr<AudioDriver> audio_driver() noexcept = 0;
 		virtual rust::String roaming_folder() = 0;
 		virtual std::unique_ptr<Resource> start_logging(logging::Level level) noexcept = 0;
 		virtual std::unique_ptr<Resource> finish_platform() noexcept = 0;
