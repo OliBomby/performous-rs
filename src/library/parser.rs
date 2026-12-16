@@ -150,7 +150,7 @@ impl Chart {
         let root = std::mem::take(&mut self.folder);
         let result = self.parse_pass(host, &root, format, bytes, &mut details);
         self.folder = root;
-        details.log(self, host);
+        details.log(self);
         *report = details.status;
         result.map_err(|why| {
             if report.warn {

@@ -3976,3 +3976,12 @@ target and only passes control back to Rust between library calls. An
 eleven-row grayscale cover crossed a block boundary with the original
 RGB bytes and padding on every line. The queued color cover, file type,
 row alignment and diagnostic checks passed on Linux.
+
+### Drum and chart numbers
+
+Rust prints drum timestamps, MIDI tempo, note overlap corrections and
+pitch adjustments directly into their log messages. The formatter uses
+the existing zmij dependency for shortest digits at the input precision.
+The native fixed-point and signed-exponent conventions matched for
+50,000 f32 and 50,000 f64 bit patterns, including signed NaNs. Five
+focused Rust checks and three native parser checks passed on Linux.

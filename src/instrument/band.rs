@@ -28,7 +28,6 @@ pub(super) trait Feedback {
     fn random_index(&self) -> u32;
     fn sample(&self, name: &str);
     fn message(&self, key: &str) -> Result<String, cxx::Exception>;
-    fn drum_time(&self, time: f64) -> Result<String, cxx::Exception>;
 }
 
 impl Feedback for BandFrame<'_> {
@@ -43,9 +42,6 @@ impl Feedback for BandFrame<'_> {
     }
     fn message(&self, key: &str) -> Result<String, cxx::Exception> {
         self.painter.translate(key)
-    }
-    fn drum_time(&self, time: f64) -> Result<String, cxx::Exception> {
-        self.locale.decimal(time, false)
     }
 }
 
@@ -141,7 +137,7 @@ impl BandSession {
             let layer = route.button >> 8;
             let fret = route.button & 255;
             if drums && value != 0. && layer < 8 && fret < 5 {
-                let time = signals.drum_time(self.time)?;
+                let time = crate::number::Decimal(self.time);
                 record(
                     System::INSTRUMENTS,
                     Level::Debug,

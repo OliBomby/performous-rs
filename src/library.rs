@@ -57,7 +57,6 @@ pub mod ffi {
         fn locale(self: &ChartText) -> &Text;
         fn together(self: &ChartText) -> Result<String>;
         fn language(self: &ChartText) -> Result<String>;
-        fn decimal(self: &ChartText, value: f64, single: bool) -> Result<String>;
 
         type Visitor;
         fn make_visitor() -> Result<UniquePtr<Visitor>>;

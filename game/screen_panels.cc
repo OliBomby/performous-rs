@@ -101,7 +101,7 @@ class ScreenPanels final: public menus::PanelHost {
 		return {renderer, game.getWindow(), chart(), songs.backgrounds(), audio(), songs.database()};
 	}
 	sing::BandCanvas band_canvas() override {
-		return {game.getWindow(), {renderer, audio().output(), chart(), chartLocale(), views(), banners(), VERSION}};
+		return {game.getWindow(), {renderer, audio().output(), chart(), views(), banners(), VERSION}};
 	}
 	menus::PanelSetup panel_setup() noexcept override {
 		return {*this, renderer, portaudio::apis(), configLabels()};

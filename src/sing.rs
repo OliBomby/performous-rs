@@ -408,7 +408,6 @@ pub mod ffi {
         painter: &'a Painter,
         output: &'a Output,
         chart: &'a Chart,
-        locale: &'a ChartText,
         desktop: &'a Desktop,
         banners: &'a mut Banners,
         version: &'a str,

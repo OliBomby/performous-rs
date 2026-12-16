@@ -51,9 +51,6 @@ impl Feedback for Sounds {
     fn message(&self, key: &str) -> Result<String, cxx::Exception> {
         Ok(key.into())
     }
-    fn drum_time(&self, time: f64) -> Result<String, cxx::Exception> {
-        Ok(time.to_string())
-    }
 }
 
 struct Player {

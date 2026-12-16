@@ -1,12 +1,13 @@
 //! Parser messages use the same path spelling and numeric precision as
 //! the desktop. Keep paths as bytes, including names outside UTF-8.
-use super::ffi::{Chart, ChartText, Discovery, ParseReport};
+use super::ffi::{Chart, Discovery, ParseReport};
 use crate::assets;
 use crate::charts::ffi::Summary;
 use crate::logging::{
     self,
     ffi::{Level, System},
 };
+use crate::number::Decimal;
 use std::{cell::OnceCell, io::Write};
 
 pub(super) const CONTINUE: &str = "             └---";
@@ -60,7 +61,7 @@ fn asset_label(paths: &assets::ffi::SystemPaths, path: &[u8], basename: bool) ->
 }
 
 impl Diagnostics {
-    pub(super) fn log(&self, chart: &Chart, host: &ChartText) {
+    pub(super) fn log(&self, chart: &Chart) {
         self.emit(
             chart,
             || {
@@ -69,10 +70,6 @@ impl Diagnostics {
                     .unwrap_or_else(|_| chart.filename.clone())
             },
             |path, basename| asset_label(assets::locations(), path, basename),
-            |number, single| {
-                host.decimal(number, single)
-                    .unwrap_or_else(|_| number.to_string())
-            },
             |level, bytes| logging::record(System::SONGPARSER, level, bytes),
         );
     }
@@ -82,7 +79,6 @@ impl Diagnostics {
         chart: &Chart,
         filename: impl Fn() -> Vec<u8>,
         asset: impl Fn(&[u8], bool) -> Vec<u8>,
-        decimal: impl Fn(f64, bool) -> String,
         mut log: impl FnMut(Level, &[u8]),
     ) {
         // Canonicalization can touch the disk. Most charts need no messages.
@@ -125,7 +121,7 @@ impl Diagnostics {
         if self.read_midi {
             log(
                 Level::Debug,
-                format!("MIDI Parser --  Got a BPM: {}", decimal(self.bpm, false)).as_bytes(),
+                format!("MIDI Parser --  Got a BPM: {}", Decimal(self.bpm)).as_bytes(),
             );
         }
         for n in &self.short_notes {
@@ -166,8 +162,8 @@ impl Diagnostics {
                     "Overlapping notes=({}, {}). After changing duration, end={}, length={}",
                     c.first,
                     c.second,
-                    decimal(c.end, false),
-                    decimal(c.length, false)
+                    Decimal(c.end),
+                    Decimal(c.length)
                 )
                 .unwrap();
                 if c.join {
@@ -180,7 +176,7 @@ impl Diagnostics {
             }
             if summary.shift != 0. {
                 write!(line, "\n{CONTINUE}Negative notes found, minimum pitch={}. Will transpose the entire song by {} octaves to compensate.",
-                    decimal((adjustment.low - summary.shift).into(), true), decimal((summary.shift / 12.).into(), true)).unwrap();
+                    Decimal(adjustment.low - summary.shift), Decimal(summary.shift / 12.)).unwrap();
             }
             log(Level::Debug, &line);
         }
@@ -230,7 +226,6 @@ mod tests {
         Diagnostics::default().emit(
             &empty_chart(0),
             || panic!(),
-            |_, _| panic!(),
             |_, _| panic!(),
             |_, _| panic!(),
         );
@@ -289,7 +284,6 @@ mod tests {
                 assert_eq!(basename, path.ends_with(b".avi"));
                 path.to_vec()
             },
-            |v, _| v.to_string(),
             |level, bytes| lines.push((level, bytes.to_vec())),
         );
         assert_eq!(calls.get(), 1);

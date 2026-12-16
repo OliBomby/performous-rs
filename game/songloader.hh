@@ -44,6 +44,5 @@ namespace library {
 		catalog::Text const& locale() const noexcept { return *this; }
 		virtual rust::String together() const = 0;
 		virtual rust::String language() const = 0;
-		virtual rust::String decimal(double value, bool single) const = 0;
 	};
 }
