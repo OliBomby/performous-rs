@@ -33,6 +33,7 @@ class FFmpeg final: public playback::Codec {
 		return open(video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO);
 	}
 	playback::StreamInfo open(AVMediaType mediaType);
+	std::int32_t copy_parameters() override;
 	playback::GainTags gain_tags() const override;
 	std::int32_t activate(bool generate_pts) override;
 	std::int32_t set_audio_options(playback::Resampler&) override;

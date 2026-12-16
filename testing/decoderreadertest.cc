@@ -41,7 +41,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, ProbeError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, ProbeError, ParameterError, ActivationError, OpenError, OptionsError, InitialError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -69,6 +69,9 @@ namespace {
 			if (!video) return {"mpegts", false, track, "test open"};
 			m_trace->calls += 'o';
 			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track, "test open"};
+		}
+		std::int32_t copy_parameters() override {
+			return m_scenario == Scenario::ParameterError ? -19 : 0;
 		}
 		playback::GainTags gain_tags() const override { return {}; }
 		std::int32_t activate(bool generatePts) override {
@@ -114,6 +117,7 @@ namespace {
 					if (m_packets > 2) return {0, end, false};
 					return {m_packets == 1 ? 0 : 50, 3, true};
 				case Scenario::ProbeError:
+				case Scenario::ParameterError:
 				case Scenario::ActivationError:
 				case Scenario::OptionsError:
 				case Scenario::InitialError:
@@ -326,6 +330,20 @@ TEST(DecoderReader, rejectedStreamCannotReachResamplerOrPackets) {
 		EXPECT_EQ(trace->created, trace->destroyed);
 		EXPECT_TRUE(trace->calls.empty());
 	}
+}
+
+TEST(DecoderReader, invalidParametersStopBeforeOpeningTheDecoder) {
+	auto trace = prepare(Scenario::ParameterError);
+	try {
+		auto reader = playback::audio_reader({}, 256, 48000);
+		FAIL() << "Audio started with rejected stream parameters";
+	} catch (rust::Error const& error) {
+		EXPECT_STREQ(error.what(), "Error processing file=<blank>, error=-19(rejected), in function=avcodec_parameters_to_context.");
+	}
+	EXPECT_FALSE(trace->generatePts);
+	EXPECT_EQ(trace->rate, 0);
+	EXPECT_EQ(trace->created, trace->destroyed);
+	EXPECT_TRUE(trace->calls.empty());
 }
 
 TEST(DecoderReader, durationProbeSkipsTheResamplerAndWorker) {

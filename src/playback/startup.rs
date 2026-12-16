@@ -43,6 +43,10 @@ impl Codec<'_> {
             return Err(self.codec_failure(track.index, operation));
         }
         let mode = timestamp_mode(stream.format, video, stream.h264);
+        let result = self.as_mut().copy_parameters().map_err(Error::other)?;
+        if result < 0 {
+            return Err(self.codec_failure(result, "avcodec_parameters_to_context"));
+        }
         let gain = if crate::settings::normalize_songs() {
             let tags = self.gain_tags().map_err(Error::other)?;
             track_gain(super::gain_tag::r128(tags.r128), tags.replay)

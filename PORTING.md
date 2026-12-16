@@ -6256,3 +6256,10 @@ state. Only the scripted launcher needs the CLI bridge. The Linux
 release linked without the old CLI header or archive member. Four Rust
 startup tests, five command-line tests and eleven scripted launch tests
 passed. The desktop audio help listed the PulseAudio inputs and outputs.
+
+Rust checks the FFmpeg parameter copy before reading gain tags or
+opening the decoder. A new scripted failure stopped at the expected
+operation with the original error text, no resampler and no packets.
+Fifteen focused decoder checks passed. The three sample rates matched
+all 600,000 reference PCM bytes and the reordered AVI matched all
+460,800 RGB bytes including rewind.

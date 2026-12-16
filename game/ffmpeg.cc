@@ -76,10 +76,13 @@ playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
 
 	m_codecContext.reset(avcodec_alloc_context3(codec));
 	if (!m_codecContext) throw std::bad_alloc();
-	if (auto code = avcodec_parameters_to_context(m_codecContext.get(), m_stream->codecpar); code < 0)
-		return failed(code, "avcodec_parameters_to_context");
 	return {m_formatContext->iformat->name, codec->id == AV_CODEC_ID_H264,
 	        {index, AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED}, operation};
+}
+
+std::int32_t FFmpeg::copy_parameters() {
+	if (!m_codecContext || !m_stream) throw std::logic_error("Decoder is closed");
+	return avcodec_parameters_to_context(m_codecContext.get(), m_stream->codecpar);
 }
 
 std::int32_t FFmpeg::activate(bool generate_pts) {

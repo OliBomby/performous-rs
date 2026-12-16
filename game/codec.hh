@@ -41,6 +41,7 @@ namespace playback {
 	struct Codec {
 		virtual ~Codec() = default;
 		virtual StreamInfo probe(bool video) = 0;
+		virtual std::int32_t copy_parameters() = 0;
 		virtual GainTags gain_tags() const = 0;
 		virtual std::int32_t activate(bool generate_pts) = 0;
 		virtual std::int64_t duration_micros() const noexcept = 0;

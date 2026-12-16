@@ -128,6 +128,7 @@ mod native {
         fn make_codec<'a>(filename: &'a [u8]) -> Result<UniquePtr<Codec<'a>>>;
         fn library_versions(versions: &mut LibraryVersions);
         fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;
+        fn copy_parameters(self: Pin<&mut Codec>) -> Result<i32>;
         fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;
         fn activate(self: Pin<&mut Codec>, generate_pts: bool) -> Result<i32>;
         fn duration_micros(self: &Codec) -> i64;
