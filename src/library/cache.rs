@@ -1,7 +1,7 @@
 use super::ffi::Header;
-use serde::de::{Deserializer, SeqAccess, Visitor};
+use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
@@ -12,97 +12,205 @@ pub struct Cache {
     pub skipped: usize,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Key {
+    Artist,
+    Background,
+    Bass,
+    Bpm,
+    CollateByArtist,
+    CollateByArtistOnly,
+    CollateByTitle,
+    CollateByTitleOnly,
+    Comment,
+    Cover,
+    Creator,
+    DanceTracks,
+    DrumTracks,
+    Drums,
+    DrumsCymbals,
+    DrumsSnare,
+    DrumsToms,
+    Duration,
+    Edition,
+    End,
+    Genre,
+    Guitar,
+    GuitarCoop,
+    GuitarRhythm,
+    GuitarTracks,
+    Instrumental,
+    Keyboard,
+    KeyboardTracks,
+    Language,
+    LoadStatus,
+    MidiFile,
+    Mtime,
+    Preview,
+    PreviewStart,
+    ProvidedBy,
+    SongFile,
+    Start,
+    Tags,
+    Title,
+    TxtFile,
+    TxtFileFolder,
+    Version,
+    VideoFile,
+    VideoGap,
+    VocalTracks,
+    Vocals,
+    VocalsBacking,
+    Year,
+    #[serde(other)]
+    Other,
+}
+
 // JSON property order for Header::music. See media::CACHE_TRACKS.
-const MUSIC: [&str; 14] = [
-    "songFile",
-    "instrumental",
-    "vocals",
-    "vocalsBacking",
-    "preview",
-    "guitar",
-    "bass",
-    "drums",
-    "drumsSnare",
-    "drumsCymbals",
-    "drumsToms",
-    "keyboard",
-    "guitarCoop",
-    "guitarRhythm",
+const MUSIC: [Key; 14] = [
+    Key::SongFile,
+    Key::Instrumental,
+    Key::Vocals,
+    Key::VocalsBacking,
+    Key::Preview,
+    Key::Guitar,
+    Key::Bass,
+    Key::Drums,
+    Key::DrumsSnare,
+    Key::DrumsCymbals,
+    Key::DrumsToms,
+    Key::Keyboard,
+    Key::GuitarCoop,
+    Key::GuitarRhythm,
 ];
 
-fn take<T: serde::de::DeserializeOwned + Default>(
-    row: &mut Map<String, Value>,
-    name: &str,
-) -> Option<T> {
-    match row.remove(name) {
-        Some(value) => serde_json::from_value(value).ok(),
-        None => Some(T::default()),
+struct Fields([Option<Value>; Key::Other as usize]);
+
+impl Fields {
+    fn take<T: serde::de::DeserializeOwned + Default>(&mut self, name: Key) -> Option<T> {
+        match self.0[name as usize].take() {
+            Some(value) => serde_json::from_value(value).ok(),
+            None => Some(T::default()),
+        }
+    }
+
+    fn decode(mut self) -> Option<Header> {
+        let filename: String = self.take(Key::TxtFile)?;
+        let vocals = self.take(Key::VocalTracks)?;
+        // A forged count used to expand into an unbounded loop allocating
+        // dummy tracks. Discard such cache entries and read the original song.
+        if filename.is_empty() || vocals > 65_536 {
+            return None;
+        }
+        let mut music = [const { String::new() }; 14];
+        for (field, name) in music.iter_mut().zip(MUSIC) {
+            *field = self.take(name)?;
+        }
+        Some(Header {
+            info: crate::charts::ffi::SongInfo {
+                title: self.take(Key::Title)?,
+                artist: self.take(Key::Artist)?,
+                edition: self.take(Key::Edition)?,
+                tags: self.take(Key::Tags)?,
+                version: self.take(Key::Version)?,
+                year: self.take(Key::Year)?,
+                language: self.take(Key::Language)?,
+                creator: self.take(Key::Creator)?,
+                provider: self.take(Key::ProvidedBy)?,
+                comment: self.take(Key::Comment)?,
+                genre: self.take(Key::Genre)?,
+                start: self.take(Key::Start)?,
+                end: self.take(Key::End)?,
+                video_gap: self.take(Key::VideoGap)?,
+            },
+            folder: self.take(Key::TxtFileFolder)?,
+            filename,
+            cover: self.take(Key::Cover)?,
+            background: self.take(Key::Background)?,
+            midi: self.take(Key::MidiFile)?,
+            video: self.take(Key::VideoFile)?,
+            preview_start: self.take(Key::PreviewStart)?,
+            duration: self.take(Key::Duration)?,
+            music,
+            has_bpm: self.0[Key::Bpm as usize].is_some(),
+            bpm: self.take(Key::Bpm)?,
+            vocals,
+            keyboard: self.take(Key::KeyboardTracks)?,
+            drums: self.take(Key::DrumTracks)?,
+            dance: self.take(Key::DanceTracks)?,
+            guitars: self.take(Key::GuitarTracks)?,
+            status: self.take::<i32>(Key::LoadStatus)?.min(1),
+            mtime: self.take(Key::Mtime)?,
+            // The current locale and ignore list determine the collation keys
+            // at load time, even if the cached file already contains them.
+            ..Header::default()
+        })
     }
 }
 
-fn decode(value: Value) -> Option<Header> {
-    let Value::Object(mut row) = value else {
-        return None;
-    };
-    let filename: String = take(&mut row, "txtFile")?;
-    let vocals = take(&mut row, "vocalTracks")?;
-    // A forged count used to expand into an unbounded loop allocating
-    // dummy tracks. Discard such cache entries and read the original song.
-    if filename.is_empty() || vocals > 65_536 {
-        return None;
+// Read each value once. A duplicate property replaces even a wrongly typed
+// earlier value. Only after the object ends can we decide to skip a bad row.
+struct ReadRow;
+
+impl<'de> DeserializeSeed<'de> for ReadRow {
+    type Value = Option<Header>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_any(self)
     }
-    let mut music = [const { String::new() }; 14];
-    for (field, name) in music.iter_mut().zip(MUSIC) {
-        *field = take(&mut row, name)?;
+}
+
+impl<'de> Visitor<'de> for ReadRow {
+    type Value = Option<Header>;
+
+    fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("a song cache entry")
     }
-    Some(Header {
-        info: crate::charts::ffi::SongInfo {
-            title: take(&mut row, "title")?,
-            artist: take(&mut row, "artist")?,
-            edition: take(&mut row, "edition")?,
-            tags: take(&mut row, "tags")?,
-            version: take(&mut row, "version")?,
-            year: take(&mut row, "year")?,
-            language: take(&mut row, "language")?,
-            creator: take(&mut row, "creator")?,
-            provider: take(&mut row, "providedBy")?,
-            comment: take(&mut row, "comment")?,
-            genre: take(&mut row, "genre")?,
-            start: take(&mut row, "start")?,
-            end: take(&mut row, "end")?,
-            video_gap: take(&mut row, "videoGap")?,
-        },
-        folder: take(&mut row, "txtFileFolder")?,
-        filename,
-        cover: take(&mut row, "cover")?,
-        background: take(&mut row, "background")?,
-        midi: take(&mut row, "midiFile")?,
-        video: take(&mut row, "videoFile")?,
-        preview_start: take(&mut row, "previewStart")?,
-        duration: take(&mut row, "duration")?,
-        music,
-        has_bpm: row.contains_key("bpm"),
-        bpm: take(&mut row, "bpm")?,
-        vocals,
-        keyboard: take(&mut row, "keyboardTracks")?,
-        drums: take(&mut row, "drumTracks")?,
-        dance: take(&mut row, "danceTracks")?,
-        guitars: take(&mut row, "guitarTracks")?,
-        status: take::<i32>(&mut row, "loadStatus")?.min(1),
-        mtime: take(&mut row, "mtime")?,
-        // The current locale and ignore list determine the collation keys
-        // at load time, even if the cached file already contains them.
-        ..Header::default()
-    })
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut row = Fields([const { None }; Key::Other as usize]);
+        while let Some(key) = map.next_key::<Key>()? {
+            let value = map.next_value::<Value>()?;
+            if !matches!(key, Key::Other) {
+                row.0[key as usize] = Some(value);
+            }
+        }
+        Ok(row.decode())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        while seq.next_element::<Value>()?.is_some() {}
+        Ok(None)
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+    fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+        Ok(None)
+    }
 }
 
 // nlohmann::json wrote objects in key order. Emit that order directly,
 // borrowing the strings from the header until the row is complete.
 pub(super) struct CacheRow<'a>(pub(super) &'a Header);
 
-fn text<M: SerializeMap>(row: &mut M, key: &str, value: &str) -> Result<(), M::Error> {
+fn text<M: SerializeMap>(row: &mut M, key: Key, value: &str) -> Result<(), M::Error> {
     if !value.is_empty() {
-        row.serialize_entry(key, value)?;
+        row.serialize_entry(&key, value)?;
     }
     Ok(())
 }
@@ -128,66 +236,66 @@ impl Serialize for CacheRow<'_> {
             coop,
             rhythm,
         ] = &h.music;
-        text(&mut row, "artist", &info.artist)?;
-        text(&mut row, "background", &h.background)?;
-        text(&mut row, "bass", bass)?;
+        text(&mut row, Key::Artist, &info.artist)?;
+        text(&mut row, Key::Background, &h.background)?;
+        text(&mut row, Key::Bass, bass)?;
         if h.has_bpm {
-            row.serialize_entry("bpm", &h.bpm)?;
+            row.serialize_entry(&Key::Bpm, &h.bpm)?;
         }
-        row.serialize_entry("collateByArtist", &h.by_artist)?;
-        row.serialize_entry("collateByArtistOnly", &h.artist_only)?;
-        row.serialize_entry("collateByTitle", &h.by_title)?;
-        row.serialize_entry("collateByTitleOnly", &h.title_only)?;
-        text(&mut row, "comment", &info.comment)?;
-        text(&mut row, "cover", &h.cover)?;
-        text(&mut row, "creator", &info.creator)?;
-        row.serialize_entry("danceTracks", &h.dance)?;
-        row.serialize_entry("drumTracks", &h.drums)?;
-        text(&mut row, "drums", drums)?;
-        text(&mut row, "drumsCymbals", cymbals)?;
-        text(&mut row, "drumsSnare", snare)?;
-        text(&mut row, "drumsToms", toms)?;
-        text(&mut row, "edition", &info.edition)?;
+        row.serialize_entry(&Key::CollateByArtist, &h.by_artist)?;
+        row.serialize_entry(&Key::CollateByArtistOnly, &h.artist_only)?;
+        row.serialize_entry(&Key::CollateByTitle, &h.by_title)?;
+        row.serialize_entry(&Key::CollateByTitleOnly, &h.title_only)?;
+        text(&mut row, Key::Comment, &info.comment)?;
+        text(&mut row, Key::Cover, &h.cover)?;
+        text(&mut row, Key::Creator, &info.creator)?;
+        row.serialize_entry(&Key::DanceTracks, &h.dance)?;
+        row.serialize_entry(&Key::DrumTracks, &h.drums)?;
+        text(&mut row, Key::Drums, drums)?;
+        text(&mut row, Key::DrumsCymbals, cymbals)?;
+        text(&mut row, Key::DrumsSnare, snare)?;
+        text(&mut row, Key::DrumsToms, toms)?;
+        text(&mut row, Key::Edition, &info.edition)?;
         if !info.end.is_nan() {
-            row.serialize_entry("end", &info.end)?;
+            row.serialize_entry(&Key::End, &info.end)?;
         }
-        text(&mut row, "genre", &info.genre)?;
-        text(&mut row, "guitar", guitar)?;
-        text(&mut row, "guitarCoop", coop)?;
-        text(&mut row, "guitarRhythm", rhythm)?;
-        row.serialize_entry("guitarTracks", &h.guitars)?;
-        text(&mut row, "instrumental", instrumental)?;
-        text(&mut row, "keyboard", keyboard)?;
-        row.serialize_entry("keyboardTracks", &h.keyboard)?;
-        text(&mut row, "language", &info.language)?;
-        row.serialize_entry("loadStatus", &h.status.min(1))?;
-        text(&mut row, "midiFile", &h.midi)?;
-        row.serialize_entry("mtime", &h.mtime)?;
-        text(&mut row, "preview", preview)?;
+        text(&mut row, Key::Genre, &info.genre)?;
+        text(&mut row, Key::Guitar, guitar)?;
+        text(&mut row, Key::GuitarCoop, coop)?;
+        text(&mut row, Key::GuitarRhythm, rhythm)?;
+        row.serialize_entry(&Key::GuitarTracks, &h.guitars)?;
+        text(&mut row, Key::Instrumental, instrumental)?;
+        text(&mut row, Key::Keyboard, keyboard)?;
+        row.serialize_entry(&Key::KeyboardTracks, &h.keyboard)?;
+        text(&mut row, Key::Language, &info.language)?;
+        row.serialize_entry(&Key::LoadStatus, &h.status.min(1))?;
+        text(&mut row, Key::MidiFile, &h.midi)?;
+        row.serialize_entry(&Key::Mtime, &h.mtime)?;
+        text(&mut row, Key::Preview, preview)?;
         if !h.preview_start.is_nan() {
-            row.serialize_entry("previewStart", &h.preview_start)?;
+            row.serialize_entry(&Key::PreviewStart, &h.preview_start)?;
         }
-        text(&mut row, "providedBy", &info.provider)?;
-        text(&mut row, "songFile", song)?;
+        text(&mut row, Key::ProvidedBy, &info.provider)?;
+        text(&mut row, Key::SongFile, song)?;
         if !info.start.is_nan() {
-            row.serialize_entry("start", &info.start)?;
+            row.serialize_entry(&Key::Start, &info.start)?;
         }
-        text(&mut row, "tags", &info.tags)?;
-        text(&mut row, "title", &info.title)?;
-        text(&mut row, "txtFile", &h.filename)?;
-        text(&mut row, "txtFileFolder", &h.folder)?;
-        text(&mut row, "version", &info.version)?;
-        text(&mut row, "videoFile", &h.video)?;
+        text(&mut row, Key::Tags, &info.tags)?;
+        text(&mut row, Key::Title, &info.title)?;
+        text(&mut row, Key::TxtFile, &h.filename)?;
+        text(&mut row, Key::TxtFileFolder, &h.folder)?;
+        text(&mut row, Key::Version, &info.version)?;
+        text(&mut row, Key::VideoFile, &h.video)?;
         if !info.video_gap.is_nan() {
-            row.serialize_entry("videoGap", &info.video_gap)?;
+            row.serialize_entry(&Key::VideoGap, &info.video_gap)?;
         }
         if h.vocals != 0 {
-            row.serialize_entry("vocalTracks", &h.vocals)?;
+            row.serialize_entry(&Key::VocalTracks, &h.vocals)?;
         }
-        text(&mut row, "vocals", vocals)?;
-        text(&mut row, "vocalsBacking", backing)?;
+        text(&mut row, Key::Vocals, vocals)?;
+        text(&mut row, Key::VocalsBacking, backing)?;
         if info.year != 0 {
-            row.serialize_entry("year", &info.year)?;
+            row.serialize_entry(&Key::Year, &info.year)?;
         }
         row.end()
     }
@@ -210,10 +318,10 @@ impl<'de, T: From<Header>, F: FnMut() -> bool> Visitor<'de> for Rows<'_, T, F> {
     fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<usize, A::Error> {
         let mut skipped = 0;
         while (self.running)() {
-            let Some(value) = seq.next_element::<Value>()? else {
+            let Some(row) = seq.next_element_seed(ReadRow)? else {
                 return Ok(skipped);
             };
-            if let Some(header) = decode(value) {
+            if let Some(header) = row {
                 self.songs.push(header.into());
             } else {
                 skipped += 1;

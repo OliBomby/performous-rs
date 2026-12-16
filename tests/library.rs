@@ -100,6 +100,30 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
 }
 
 #[test]
+fn cache_keys_use_last_values_and_skip_non_object_rows() {
+    let dir = Temp::new();
+    let file = dir.0.join("songs.json");
+    fs::write(
+        &file,
+        br#"[
+        [], [true, {"extra":2}], false, -1, 2, 0.1, "string", null,
+        {"txtFile": "a", "year": "bad", "year": 2008, "bpm": 120, "bpm": 130.5},
+        {"txtFile": "b", "title": "first", "title": null},
+        {"txtFile": "c", "extra": [{"nested": true}], "collateByTitle": null}
+    ]"#,
+    )
+    .unwrap();
+    let cache = read_cache(file).unwrap();
+    assert_eq!(cache.skipped, 9);
+    assert_eq!(cache.songs.len(), 2);
+    assert_eq!(cache.songs[0].info.year, 2008);
+    assert_eq!(cache.songs[0].bpm, 130.5);
+    assert!(cache.songs[0].has_bpm);
+    assert_eq!(cache.songs[1].filename, "c");
+    assert!(!cache.songs[1].has_bpm);
+}
+
+#[test]
 fn malformed_entries_do_not_poison_neighbors_or_expand_absurd_track_counts() {
     let dir = Temp::new();
     let file = dir.0.join("songs.json");

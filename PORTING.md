@@ -6660,3 +6660,17 @@ and temporary key allocations. On Linux, saving 12,000 headers took
 matched the prior writer, including Unicode, escaped strings, omitted
 fields, non-finite times, all 14 stems and capped load status. Six loader
 unit tests and five integration checks passed.
+
+### Reading cached song headers
+
+The loader reads keys into fixed slots shared with the writer. It waits
+for the last occurrence of each property before checking types. Non-object
+rows and wrongly typed headers count as skipped. Invalid JSON still fails
+the whole cache. Unknown values are parsed and discarded.
+
+The same 12,000-row file read in 21.36 ms versus 52.26 ms median over
+eleven runs. The writer took 15.22 ms and matched every prior byte. The
+3,000 complete rows round-tripped all 47 properties. The remaining 9,000
+had a deliberately non-finite end time stored as null and were skipped
+by both versions. Six loader unit tests and six integration tests passed,
+including duplicate keys, invalid types, cancellation and syntax errors.

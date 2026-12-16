@@ -23,6 +23,16 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
+
+Since the Windows package, Rust clips offscreen dance and instrument
+beats (db0fe8414, 01ead2948), preserves companion media selection and
+warnings (e991961c2), and cancels in-progress cache I/O (d38601ac0).
+Cache saves handle stale temporary files (3fd81c81d). Header writes
+stream keys in native order (b631ac8c8) and reads use fixed field slots.
+Rust now manages macOS bundle environment values (ced922d77), glyph
+paths on borrowed Cairo canvases (9e6d38366) and both FFmpeg channel
+layouts (e859a320e).
+
 In the latest Windows build Rust cancels FFmpeg discovery and packet reads
 when switching songs (f17cf768c), stops all stems before joining them
 (4e7228bb5) and closes audio devices in order (af7beeda5). Rust drives
@@ -681,7 +691,7 @@ Boost links statically in this build. The package reached the vocal
 stage and exited normally under Wine 10 configured for Windows 11.
 The test used drive-relative paths to 曲/Zoë.ogg and 曲/vidéo-🎤.avi.
 Both preview and gameplay opened the music, and the gameplay capture
-included all seven bars of the generated H.264 fixture. Revision 63355a408 built both macOS
+included all seven bars of the generated H.264 fixture. Revision ced922d77 built both macOS
 Rust core slices and entry objects. Extracting arm64 and x86_64 from
 the combined archive and entry object reproduced both inputs exactly.
 This cross-build does not link a macOS application.
