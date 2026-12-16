@@ -4103,3 +4103,16 @@ on the picker frame are gone. The MSVC path comparison remains separate
 from ICU. Seven catalog tests passed. A Linux session selected the second
 song by text, rescanned, previewed it and entered singing with that song.
 The exported list matched after normalizing the temporary directory.
+
+### Playlist and artwork shuffle
+
+Rust now permutes both lists. With libstdc++ 11 and newer it uses a
+fresh MT19937 and paired uniform draws through length 65,535, then single
+draws. Other STLs supply a permutation of indices only. Rust applies it in
+place without cloning live charts. The seed still comes from the original
+random_device, independent of the shared CRT sequence.
+
+Both Rust paths matched 246 seeded native orders including the pairing
+boundary and multiple engine cycles. Linux and the Windows MinGW reference
+under Wine agreed on all 1,686,342 indices. Playlist snapshot and background
+handoff tests passed. The Linux release target linked successfully.

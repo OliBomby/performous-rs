@@ -98,12 +98,6 @@ pub mod ffi {
         selected: usize,
     }
 
-    // SAFETY: The native random permutation never retains the queue slice.
-    unsafe extern "C++" {
-        include!("playlisthost.hh");
-        fn shuffle_entries(songs: &mut [Entry]) -> Result<()>;
-    }
-
     extern "Rust" {
         #[derive(ExternType)]
         type NowPlaying;

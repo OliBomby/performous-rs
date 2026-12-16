@@ -44,14 +44,6 @@ pub mod ffi {
         cache: Name,
         migrated: bool,
     }
-    // SAFETY: the desktop owns this slice exclusively during the shuffle.
-    // The host permutes the entries in place without retaining any names.
-    unsafe extern "C++" {
-        include!("playlisthost.hh");
-        #[namespace = "playlist"]
-        fn shuffle_backgrounds(names: &mut [Name]) -> Result<()>;
-    }
-
     extern "Rust" {
         #[derive(ExternType)]
         type Installation;

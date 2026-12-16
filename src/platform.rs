@@ -2,6 +2,8 @@
 pub(crate) mod buckets;
 pub(crate) mod order;
 pub(crate) mod random;
+mod shuffle;
+pub(crate) use shuffle::shuffle;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "platform")]
 pub mod ffi {
@@ -15,6 +17,9 @@ pub mod ffi {
         fn gnu_order() -> bool;
         fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
         include!("random.hh");
+        fn shuffle_seed() -> Result<u32>;
+        fn paired_shuffle() -> bool;
+        fn native_shuffle(order: &mut [usize], seed: u32) -> Result<()>;
         fn random_sample() -> [i32; 2];
     }
 

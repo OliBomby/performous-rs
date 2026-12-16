@@ -143,7 +143,7 @@ impl Queue {
 
     pub fn shuffle(&self) -> Result<(), cxx::Exception> {
         let mut state = self.lock();
-        ffi::shuffle_entries(&mut state.songs)?;
+        crate::platform::shuffle(&mut state.songs)?;
         state.frame = SharedPtr::null();
         Ok(())
     }

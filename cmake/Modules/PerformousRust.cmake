@@ -90,7 +90,7 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh game/controllerfilter.cc game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/tempo.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/song_fwd.hh game/songloader.hh game/scorehost.hh game/playlisthost.hh game/introhost.hh game/settingshost.hh game/instruments.hh game/songview.hh game/webhost.hh game/texturedecode.hh ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh game/controllerfilter.cc game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/tempo.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/song_fwd.hh game/songloader.hh game/scorehost.hh game/order.hh game/introhost.hh game/settingshost.hh game/instruments.hh game/songview.hh game/webhost.hh game/texturedecode.hh ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
