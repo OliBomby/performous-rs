@@ -58,9 +58,6 @@ mod backend {
     // the surface adapter used to read them during initialization.
     unsafe extern "C++" {
         include!("surfacehost.hh");
-        #[namespace = "desktop"]
-        #[cxx_name = "Layer"]
-        type SceneLayer = crate::game::ffi::Layer;
         type Surface;
         fn setup(self: &Surface, offset: usize, params: &StereoParams);
         fn view(self: &Surface, view: &DrawView) -> ViewErrors;
@@ -228,6 +225,7 @@ pub mod ffi {
         transforms::{Layer, Transforms},
         uniforms::{Attribute, Diagnostic, VertexLayout},
     };
+    pub use crate::game::ffi::Layer as SceneLayer;
 }
 
 pub use transforms::{Layer, Transforms};

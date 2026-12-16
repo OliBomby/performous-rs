@@ -17,7 +17,6 @@ namespace desktop_sdl {
 	bool read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept;
 #endif
 }
-namespace desktop { enum class Layer: std::uint8_t; }
 namespace display {
 	struct Rect;
 	struct Extent;

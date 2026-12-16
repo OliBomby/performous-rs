@@ -6211,3 +6211,9 @@ previous log intact and exited normally. Rust 1.88 built the arm64 and
 x86_64 macOS cores, and both extracted slices matched the original
 archives. A native Mac application run still requires the Apple SDK
 and desktop libraries.
+
+Banner layouts, dialog geometry and fade results are plain Rust values.
+The display uses the Rust scene layer directly. Only scripted builds
+generate the C++ driver for game.rs. Ten targeted input and rendering
+checks, twelve native launch and navigation checks, and the Linux
+retail link passed.

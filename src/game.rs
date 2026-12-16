@@ -25,15 +25,12 @@ mod scripted;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "desktop")]
-pub mod ffi {
+mod native {
     extern "C++" {
-        include!("performous-core/src/graph.rs.h");
         include!("performous-core/src/settings.rs.h");
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
     }
@@ -78,26 +75,6 @@ pub mod ffi {
         backspace: bool,
         text: &'a [u8],
     }
-    #[derive(Debug, Default)]
-    struct Loading {
-        count: usize,
-        centers: [f32; 21],
-        radius: f32,
-        alpha: f32,
-    }
-    #[derive(Debug, Default)]
-    struct Flash {
-        visible: bool,
-        alpha: f32,
-    }
-    #[derive(Debug)]
-    struct DialogLayout {
-        height: f32,
-        right: f32,
-        top: f32,
-        text_right: f32,
-        text_top: f32,
-    }
     // SAFETY: the scripted application owns this test driver through
     // shutdown. Each callback releases its input and runtime borrows
     // before entering another callback.
@@ -136,6 +113,10 @@ pub mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type Banners;
+    }
+
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    extern "Rust" {
         fn banners() -> Box<Banners>;
         #[cfg(feature = "native-tests")]
         fn current_text(self: &mut Banners) -> &[u8];
@@ -144,13 +125,39 @@ pub mod ffi {
         type Desktop;
         #[derive(ExternType)]
         type EventSource;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource>;
         fn desktop() -> Box<Desktop>;
         fn find(self: &Desktop, name: &str) -> Result<usize>;
         fn activate(self: &Desktop, name: &str) -> Result<()>;
         fn finish(self: &Desktop);
         fn has_stage(self: &Desktop) -> Result<bool>;
+    }
+}
+
+// Only the scripted frame driver needs the generated C++ interface.
+// Banner layout and fade state never cross the display adapter.
+pub mod ffi {
+    pub use super::native::*;
+
+    #[derive(Debug, Default)]
+    pub struct Loading {
+        pub count: usize,
+        pub centers: [f32; 21],
+        pub radius: f32,
+        pub alpha: f32,
+    }
+    #[derive(Debug, Default)]
+    pub struct Flash {
+        pub visible: bool,
+        pub alpha: f32,
+    }
+    #[derive(Debug)]
+    pub struct DialogLayout {
+        pub height: f32,
+        pub right: f32,
+        pub top: f32,
+        pub text_right: f32,
+        pub text_top: f32,
     }
 }
 use ffi::*;

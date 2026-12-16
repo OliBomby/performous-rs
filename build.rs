@@ -1,6 +1,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let bridges = include_str!("src/bridges.txt").lines();
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    let bridges = bridges.chain(["src/game.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain(["src/scores.rs", "src/fixtures.rs"]);
     // CMake links the desktop codecs and image decoder.
