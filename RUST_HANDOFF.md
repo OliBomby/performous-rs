@@ -574,6 +574,17 @@ supersede earlier boundaries.
   retained chart. Keep the shader layout on each context. Use the small
   reordered AVI fixture for packet, seek and delayed-frame checks.
 
+* The current build keeps chart parsing, MIDI events, vocal graph ranges,
+  instrument parts and profile selection in Rust. Shader bindings now live
+  alongside the linked handles. Reset the binding before compilation and
+  preserve the diagnostic order when changing the draw passes.
+
+* The audio callback skips idle effects and searches ordered guide notes
+  by end time. The linear fallback preserves out-of-order notes. On song
+  scans, each valid cache row still consumes a random index after the full
+  JSON file parses. Zero timestamps require a fresh read. Repeated roots
+  use the live chart after publication.
+
 Keep tests focused on changed code and space out Windows packages, as
 requested. Continue moving screen logic, media and host ownership to Rust. Important
 areas include native resource creation and desktop callbacks, screen drawing,
@@ -587,7 +598,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `984f6d502`. All 722 runtime files matched staging.
+root are from `c869d93dc`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.
@@ -603,7 +614,7 @@ install prefix `/tmp/w11stage` when available. The dependency cache in
 this environment needed the pinned OpenCV and PortMidi packages added
 to a temporary copy. On a fresh checkout use `mise run windows:build`.
 
-The scene changes passed 274 Rust tests on stable, release and 1.88.
+Earlier scene changes passed 274 Rust tests on stable, release and 1.88.
 Clippy passed with warnings denied. All 301 desktop tests passed on Linux,
 Linux with ASan/UBSan on the C++ side, and Windows x64 under Wine. The
 nine decoder tests passed 100 consecutive sanitizer repetitions. The
