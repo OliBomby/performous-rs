@@ -454,10 +454,10 @@ impl Progress {
         } else {
             Ok(())
         };
-        record(
+        crate::logging::record_message(
             System::PROFILER,
             Level::Debug,
-            profile.report("songloader").as_bytes(),
+            profile.report("songloader"),
         );
         result
     }

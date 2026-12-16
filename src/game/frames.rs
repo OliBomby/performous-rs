@@ -299,13 +299,9 @@ fn run_frames(
         if benchmark {
             use crate::logging::{
                 ffi::{Level, System},
-                record,
+                record_message,
             };
-            record(
-                System::PROFILER,
-                Level::Debug,
-                profile.report("mainloop").as_bytes(),
-            );
+            record_message(System::PROFILER, Level::Debug, profile.report("mainloop"));
         }
     }
     Ok(())

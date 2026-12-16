@@ -13,6 +13,7 @@ struct Checkpoint {
 pub struct Profile {
     previous: i64,
     checkpoints: Vec<Checkpoint>,
+    active: usize,
 }
 
 impl Profile {
@@ -22,41 +23,50 @@ impl Profile {
 
     #[cfg(test)]
     pub(crate) fn checkpoint_count(&self) -> usize {
-        self.checkpoints.len()
+        self.active
     }
 
     pub fn checkpoint(&mut self, tag: &str, now: i64) {
         let elapsed = now.saturating_sub(self.previous) as f64 / 1e9;
         self.previous = now;
-        // Two tags during a scan, six per benchmark frame. Disabled frames
-        // never allocate, and repeated tags reuse their names.
-        let point = match self.checkpoints.iter_mut().find(|p| p.name == tag) {
-            Some(point) => point,
-            None => {
-                self.checkpoints.push(Checkpoint {
-                    name: tag.to_owned(),
-                    ..Default::default()
-                });
-                self.checkpoints.last_mut().unwrap()
+        // A failed draw may produce a shorter report. Reuse the slots and
+        // their strings, but only sample tags visited since the last dump.
+        let index = self.checkpoints[..self.active]
+            .iter()
+            .position(|p| p.name == tag)
+            .unwrap_or(self.active);
+        if index == self.active {
+            if index == self.checkpoints.len() {
+                self.checkpoints.push(Checkpoint::default());
             }
-        };
+            let point = &mut self.checkpoints[index];
+            point.name.clear();
+            point.name.push_str(tag);
+            point.count = 0;
+            point.total = 0.;
+            point.peak = 0.;
+            self.active += 1;
+        }
+        let point = &mut self.checkpoints[index];
         point.count += 1;
         point.total += elapsed;
         point.peak = point.peak.max(elapsed);
     }
 
     pub fn report(&mut self, name: &str) -> String {
-        if self.checkpoints.is_empty() {
+        if self.active == 0 {
             return String::new();
         }
         // The desktop sorted the name-ordered map by decreasing total time.
-        self.checkpoints.sort_unstable_by(|a, b| {
+        let points = &mut self.checkpoints[..std::mem::take(&mut self.active)];
+        points.sort_unstable_by(|a, b| {
             b.total
                 .total_cmp(&a.total)
                 .then_with(|| a.name.cmp(&b.name))
         });
-        let mut output = format!("PROFILING {name}::: ");
-        for p in self.checkpoints.drain(..) {
+        let mut output = String::with_capacity(16 + name.len() + 32 * points.len());
+        write!(output, "PROFILING {name}::: ").unwrap();
+        for p in points {
             let average = p.total / p.count as f64;
             write!(output, "{}: (", p.name).unwrap();
             if p.count > 1 {
@@ -75,6 +85,27 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shorter_frames_do_not_replay_stale_tags_or_peaks() {
+        let mut profile = Profile::default();
+        for width in [3, 1, 0, 3] {
+            profile.begin_frame(0);
+            for (i, label) in ["draw", "swap", "events"]
+                .into_iter()
+                .take(width)
+                .enumerate()
+            {
+                profile.checkpoint(label, (i as i64 + 1) * 1_000_000);
+            }
+            assert_eq!(profile.checkpoint_count(), width);
+            let report = profile.report("mainloop");
+            assert_eq!(report.matches("(1.00 ms average)").count(), width);
+            assert_eq!(report.contains("swap:"), width == 3);
+            assert_eq!(report.is_empty(), width == 0);
+            assert_eq!(profile.checkpoint_count(), 0);
+        }
+    }
 
     #[test]
     fn report_preserves_ties_peaks_and_clock_across_dumps() {

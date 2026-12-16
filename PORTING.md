@@ -5091,3 +5091,14 @@ With profiling enabled over four seconds of the same vocal chart the
 previous build recorded 1,112 draws at 3.34 ms median and 3.85 ms p90.
 The combined call recorded 1,103 at 3.38 ms and 4.00 ms. Hardware frame
 parity is still open.
+
+### Profiler buffers
+
+The frame profiler reuses checkpoint slots and labels after a report.
+Only the active prefix participates in the next report, so an interrupted
+frame cannot leave old timings in a later one. Frame and loader reports
+transfer their string buffers to the log writer.
+
+The two profiler tests and five frame tests passed. A repeatable release
+microbenchmark of six checkpoints and a report took 637–662 ns before
+and 510–519 ns after over two runs of eleven samples each.
