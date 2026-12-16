@@ -36,7 +36,9 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
 
 pub fn ordered_steps(chart: &Steps) -> Result<Vec<Step>> {
     let mut notes = playable(chart);
-    if notes.len() > 1 {
+    if crate::platform::ffi::gnu_order() {
+        crate::platform::order::sort(&mut notes, |a, b| a.end < b.end);
+    } else if notes.len() > 1 {
         sort_steps(&mut notes)?;
     }
     Ok(notes)
@@ -251,4 +253,47 @@ fn batches_stop_for_judgements_and_texture_changes() {
     assert_eq!(batch.draws[0].counts, [4, 0]);
     assert_eq!(batch.vertices.len(), 4);
     assert_eq!(batch.draws[0].block.kind, 3);
+}
+
+// Compare the complete permutation, including chord notes with equal ends.
+#[test]
+fn same_end_order_matches_the_compiled_standard_library() {
+    if !crate::platform::ffi::gnu_order() {
+        return;
+    }
+    for n in (0..=70).chain([97, 255, 512, 2047, 8192]) {
+        for case in 0..7 {
+            let mut steps: Vec<_> = (0..n)
+                .map(|i| Step {
+                    panel: i as u32,
+                    end: match case {
+                        0 => 3.,
+                        1 => (i / 4) as f64,
+                        2 => ((n - i) / 3) as f64,
+                        3 => (i * 13 % 19) as f64,
+                        4 => i.min(n - i) as f64,
+                        5 => {
+                            if i % 2 == 0 {
+                                -0.
+                            } else {
+                                0.
+                            }
+                        }
+                        _ => (i * 71 % 283) as f64,
+                    },
+                    ..Step::default()
+                })
+                .collect();
+            let mut reference = steps.clone();
+            sort_steps(&mut reference).unwrap();
+            crate::platform::order::sort(&mut steps, |a, b| a.end < b.end);
+            assert!(
+                steps
+                    .iter()
+                    .zip(&reference)
+                    .all(|(a, b)| a.panel == b.panel),
+                "length {n}, case {case}"
+            );
+        }
+    }
 }

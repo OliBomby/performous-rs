@@ -7,7 +7,6 @@
 
 namespace library {
 	struct ChartText;
-	struct ExportSong;
 	struct Chart;
 
 	// The loading thread owns the visitor for the full scan. The desktop
@@ -16,7 +15,7 @@ namespace library {
 		virtual ~Visitor() = default;
 		virtual ChartText const& chart_text() const noexcept = 0;
 		virtual void copy_collator() = 0;
-		virtual rust::Vec<std::size_t> export_order(rust::Slice<ExportSong const>) const = 0;
+		virtual std::int32_t artist_key(rust::Str, rust::Slice<std::uint8_t>) const = 0;
 	};
 #ifdef PERFORMOUS_CORE_ONLY
 	inline std::unique_ptr<Visitor> make_visitor() { return {}; }

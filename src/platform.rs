@@ -1,10 +1,18 @@
 //! Host defaults and platform services.
+pub(crate) mod order;
 pub(crate) mod random;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "platform")]
 pub mod ffi {
-    // SAFETY: noexcept, returns one CRT draw and its upper bound by value.
+    struct SortKey {
+        bytes: Vec<u8>,
+    }
+    // SAFETY: primitive results are copied. The native fallback sorts
+    // indices only, without modifying or retaining the key slice.
     unsafe extern "C++" {
+        include!("order.hh");
+        fn gnu_order() -> bool;
+        fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
         include!("random.hh");
         fn random_sample() -> [i32; 2];
     }

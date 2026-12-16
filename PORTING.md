@@ -3766,3 +3766,18 @@ native save.
 Four targeted Rust checks and three launch cases passed. The Linux
 configuration run recorded both Ctrl+S and the exit save and matched
 the previous XML and screen transitions.
+
+### Equal-key ordering in charts and exports
+
+Rust reproduces the libstdc++ permutation used by the Linux and MinGW
+builds, including its 16-item insertion threshold, pivot tie choices and
+heap fallback. The adapter checks the actual C++ library so builds using
+other standard libraries retain their native ordering. ICU supplies each
+binary artist key once for the Rust export order. An undersized buffer
+is retried before sorting.
+
+Six focused tests passed. The dance test compared every panel index in
+532 arrays against the linked standard library. The standalone MinGW
+comparison matched 55 further cases under Wine. A Linux export of 65
+generated songs matched the previous XML and all 64 cover symlinks
+after normalizing the temporary root.

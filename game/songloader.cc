@@ -1,9 +1,8 @@
 #include "song.hh"
 #include "unicode.hh"
 
-#include <algorithm>
 #include <memory>
-#include <vector>
+#include <limits>
 
 namespace {
 	struct FolderVisitor final : library::Visitor {
@@ -16,24 +15,12 @@ namespace {
 			if (!collator) throw std::runtime_error("unicode/error: Cannot copy song list collator");
 		}
 
-		// Native ordering of equivalent ICU keys determines cover numbers.
-		rust::Vec<std::size_t> export_order(rust::Slice<library::ExportSong const> metadata) const override {
-			std::vector<icu::UnicodeString> keys;
-			keys.reserve(metadata.size());
-			for (auto const& row: metadata) {
-				auto artist = icu::StringPiece(row.artist_key.data(), static_cast<std::int32_t>(row.artist_key.size()));
-				keys.push_back(icu::UnicodeString::fromUTF8(artist));
-			}
-			rust::Vec<std::size_t> order;
-			order.reserve(metadata.size());
-			for (std::size_t i = 0; i < metadata.size(); ++i) order.push_back(i);
-			std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-				icu::ErrorCode error;
-				auto result = collator->compare(keys[a], keys[b], error);
-				if (!error.isSuccess()) throw std::runtime_error("unicode/error: Sorting comparison error in CmpByField<std::string> ");
-				return result == UCOL_LESS;
-			});
-			return order;
+		std::int32_t artist_key(rust::Str text, rust::Slice<std::uint8_t> bytes) const override {
+			if (!collator || text.size() > std::numeric_limits<std::int32_t>::max() ||
+			    bytes.size() > std::numeric_limits<std::int32_t>::max())
+				throw std::runtime_error("unicode/error: Sorting comparison error in CmpByField<std::string> ");
+			auto artist = icu::UnicodeString::fromUTF8({text.data(), static_cast<std::int32_t>(text.size())});
+			return collator->getSortKey(artist, bytes.data(), static_cast<std::int32_t>(bytes.size()));
 		}
 	};
 }

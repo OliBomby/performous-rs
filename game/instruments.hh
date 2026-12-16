@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rust/cxx.h"
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -30,11 +29,4 @@ namespace instrument {
 #else
 	std::unique_ptr<Primitives> primitives();
 #endif
-}
-
-namespace dance {
-	// Equal end times must retain the permutation produced by the platform.
-	template<class Step> void sort_steps(rust::Slice<Step> steps) {
-		std::sort(steps.begin(), steps.end(), [](auto const& a, auto const& b) { return a.end < b.end; });
-	}
 }

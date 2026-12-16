@@ -62,7 +62,7 @@ pub mod ffi {
         type Visitor;
         fn make_visitor() -> Result<UniquePtr<Visitor>>;
         fn copy_collator(self: Pin<&mut Visitor>) -> Result<()>;
-        fn export_order(self: &Visitor, rows: &[ExportSong]) -> Result<Vec<usize>>;
+        fn artist_key(self: &Visitor, text: &str, bytes: &mut [u8]) -> Result<i32>;
         fn chart_text(self: &Visitor) -> &ChartText;
     }
 

@@ -47,7 +47,7 @@ mod native {
     // SAFETY: the painter consumes both slices on the display thread.
     // The sort permutes a uniquely borrowed slice of plain step records.
     unsafe extern "C++" {
-        include!("instruments.hh");
+        include!("order.hh");
         fn sort_steps(steps: &mut [Step]) -> Result<()>;
         fn sprites(
             self: &Painter,

@@ -169,10 +169,11 @@ impl Host for DesktopScan<'_> {
                 .map(|row| row.song.export_row().map_err(io::Error::other))
                 .collect::<io::Result<Vec<_>>>()?
         };
-        let order = self
-            .native
-            .export_order(&metadata)
-            .map_err(io::Error::other)?;
+        let order = super::export::artist_order(&metadata, |text, bytes| {
+            self.native
+                .artist_key(text, bytes)
+                .map_err(io::Error::other)
+        })?;
         for error in super::export_ordered(self.export, &metadata, &order)? {
             let _guard = self.progress.lock_browser();
             let chart = &rows[error.index].song;
