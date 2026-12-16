@@ -51,20 +51,28 @@ pub mod ffi {
 }
 
 pub fn identify(filename: &[u8]) -> Kind {
-    file_kind(filename).unwrap_or(Kind::Unknown)
+    crate::library::native_path(filename)
+        .ok()
+        .filter(|path| path.is_file())
+        .and_then(|path| File::open(path).and_then(detect).ok())
+        .unwrap_or(Kind::Unknown)
 }
 
-/// A regular file with a short or unknown header still exists. Keep that
-/// distinction for texture diagnostics without a second filesystem query.
-pub(crate) fn file_kind(filename: &[u8]) -> Option<Kind> {
-    let path = crate::library::native_path(filename).ok()?;
-    path.is_file()
-        .then(|| File::open(path).and_then(detect).unwrap_or(Kind::Unknown))
+const HEADER: usize = 12;
+
+/// Leave the signature in the buffer for the raster decoder. Other
+/// formats, including SVGs with external references, use their path.
+pub(crate) fn probe<R: Read + io::Seek>(reader: &mut BufReader<R>) -> io::Result<Kind> {
+    let kind = detect(&mut *reader)?;
+    if matches!(kind, Kind::Png | Kind::Jpeg | Kind::Webp) {
+        reader.seek_relative(-(HEADER as i64))?;
+    }
+    Ok(kind)
 }
 
 fn detect(mut file: impl Read) -> io::Result<Kind> {
     let mut buffer = [0; 8192];
-    let head = &mut buffer[..12];
+    let head = &mut buffer[..HEADER];
     file.read_exact(head)?;
     if head.starts_with(&[0xff, 0xd8]) {
         return Ok(Kind::Jpeg);
@@ -87,7 +95,7 @@ fn detect(mut file: impl Read) -> io::Result<Kind> {
 
     // SVG may start after comments or a doctype. Carry the last three
     // bytes across reads instead of storing an entire unbounded text line.
-    let mut len = 12;
+    let mut len = HEADER;
     loop {
         if buffer[..len].windows(4).any(|s| s == b"<svg") {
             return Ok(Kind::Svg);
@@ -150,7 +158,11 @@ pub fn open_png(filename: &[u8]) -> io::Result<Box<Png>> {
             "Expected a regular file",
         ));
     }
-    let mut decoder = png::Decoder::new(BufReader::new(File::open(path)?));
+    read_png(BufReader::new(File::open(path)?))
+}
+
+pub(crate) fn read_png(file: BufReader<File>) -> io::Result<Box<Png>> {
+    let mut decoder = png::Decoder::new(file);
     decoder.set_ignore_text_chunk(true);
     decoder.set_ignore_iccp_chunk(true);
     decoder.set_transformations(

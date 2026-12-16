@@ -5396,3 +5396,14 @@ before passing any row pointers to libjpeg.
 Three Rust checks and two Linux queued artwork tests passed. The latter
 now exercise a truncated JPEG header followed by a valid grayscale
 image, along with padded RGB rows and failed job recovery.
+
+### Single-open raster covers
+
+Queued PNG, WebP and JPEG artwork now reuse the buffered file from
+signature detection. The worker backs up twelve bytes inside the buffer
+and passes it to the decoder. SVG still uses its source path for linked
+resources. Missing files and unsupported headers retain separate errors.
+
+Five artwork unit tests, four image integration cases and the two native
+queued artwork cases passed. The new signature test exercises a buffer
+both larger and smaller than the header and compares every encoded byte.

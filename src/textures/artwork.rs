@@ -13,7 +13,8 @@ use crate::{
     },
     settings,
 };
-use std::io;
+use std::fs::File;
+use std::io::{self, BufReader, Read};
 
 fn label(path: &[u8]) -> String {
     let name = assets::display_path(path, &assets::locations().base.bytes);
@@ -25,13 +26,13 @@ fn log(level: Level, message: String) {
     record(System::IMAGE, level, message.as_bytes());
 }
 
-fn png(path: &[u8]) -> Result<Raster, String> {
+fn png(path: &[u8], open: impl FnOnce() -> io::Result<Box<image::Png>>) -> Result<Raster, String> {
     log(
         Level::Debug,
         format!("Loading PNG file, path={}", label(path)),
     );
     let failed = || "Reading PNG failed".to_owned();
-    let mut image = image::open_png(path).map_err(|_| failed())?;
+    let mut image = open().map_err(|_| failed())?;
     let size = image.size();
     let mut frame = Raster::default();
     frame
@@ -103,7 +104,8 @@ fn svg(
         )
     };
     match &cache {
-        Ok(path) if image::cache_current(source, path) => match png(path) {
+        Ok(path) if image::cache_current(source, path) => match png(path, || image::open_png(path))
+        {
             Ok(frame) => return Ok(frame),
             Err(error) => skipped(&error),
         },
@@ -134,13 +136,15 @@ fn svg(
     Ok(frame)
 }
 
-fn encoded(path: &[u8], kind: &str) -> Result<Vec<u8>, String> {
+fn encoded(path: &[u8], kind: &str, mut file: BufReader<File>) -> Result<Vec<u8>, String> {
     log(
         Level::Debug,
         format!("Loading {kind} file, path={}", label(path)),
     );
-    assets::read_file(path)
-        .map_err(|_| format!("File cannot be read: {}", String::from_utf8_lossy(path)))
+    let mut data = Vec::new();
+    file.read_to_end(&mut data)
+        .map_err(|_| format!("File cannot be read: {}", String::from_utf8_lossy(path)))?;
+    Ok(data)
 }
 
 fn jpeg(path: &[u8], data: &[u8]) -> Result<Raster, String> {
@@ -181,30 +185,35 @@ fn webp(data: &[u8]) -> Result<Raster, String> {
 }
 
 fn decode(path: &[u8]) -> Result<Raster, String> {
-    let kind = image::file_kind(path);
-    match kind.unwrap_or(Kind::Unknown) {
-        Kind::Png => png(path),
-        Kind::Webp => webp(&encoded(path, "WEBP")?),
-        Kind::Jpeg => jpeg(path, &encoded(path, "JPEG")?),
-        Kind::Svg => {
-            let factor = settings::svg_lod();
-            svg(path, cache_name(path, factor), |frame| {
-                render_svg(path, factor, frame)
-            })
-        }
-        _ => {
-            let mut frame = Raster::default();
-            if ffi::decode_other(path, &mut frame).map_err(|e| e.to_string())? {
-                return Ok(frame);
+    let source = native_path(path).ok().filter(|file| file.is_file());
+    if let Some(mut file) = source
+        .and_then(|file| File::open(file).ok())
+        .map(BufReader::new)
+    {
+        match image::probe(&mut file).unwrap_or(Kind::Unknown) {
+            Kind::Png => return png(path, || image::read_png(file)),
+            Kind::Webp => return webp(&encoded(path, "WEBP", file)?),
+            Kind::Jpeg => return jpeg(path, &encoded(path, "JPEG", file)?),
+            Kind::Svg => {
+                drop(file);
+                let factor = settings::svg_lod();
+                return svg(path, cache_name(path, factor), |frame| {
+                    render_svg(path, factor, frame)
+                });
             }
-            let reason = if kind.is_some() {
-                "Unknown image file format: "
-            } else {
-                "File not found: "
-            };
-            file_error(reason, path)
+            _ => {}
         }
     }
+    let mut frame = Raster::default();
+    if ffi::decode_other(path, &mut frame).map_err(|e| e.to_string())? {
+        return Ok(frame);
+    }
+    let reason = if source.is_some() {
+        "Unknown image file format: "
+    } else {
+        "File not found: "
+    };
+    file_error(reason, path)
 }
 
 pub(super) fn load(path: &[u8]) -> Raster {
@@ -221,6 +230,23 @@ pub(super) fn load(path: &[u8]) -> Raster {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn raster_decoders_receive_the_signature_even_across_short_reads() {
+        for (kind, bytes) in [
+            (Kind::Png, &b"\x89PNG\r\n\x1a\n123456"[..]),
+            (Kind::Webp, &b"RIFF1234WEBPdata"[..]),
+            (Kind::Jpeg, &b"\xff\xd8abcdefghijklmnop"[..]),
+        ] {
+            for capacity in [5, 8192] {
+                let mut reader = io::BufReader::with_capacity(capacity, io::Cursor::new(bytes));
+                assert_eq!(image::probe(&mut reader).unwrap(), kind);
+                let mut encoded = Vec::new();
+                io::Read::read_to_end(&mut reader, &mut encoded).unwrap();
+                assert_eq!(encoded, bytes);
+            }
+        }
+    }
 
     #[test]
     fn texture_errors_distinguish_unsupported_files_from_missing_images() {
