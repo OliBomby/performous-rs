@@ -5113,3 +5113,13 @@ and its temporary owner lives until the driver's upload completes.
 The movie reuse test and five queue cases passed. In Linux playback a
 generated H.264 AVI displayed the expected bars and the lyric strip
 matched all 96,000 reference bytes. The game exited without errors.
+
+### Device names
+
+The SDL and PortMidi adapters lend each available name to Rust for one
+copy. Joystick and MIDI labels share the same presence flag and raw
+bytes. A missing descriptor still produces the original fallback text.
+
+Seven controller hardware tests passed. A Linux virtual SDL joystick
+also preserved the six original name bytes, including an invalid UTF-8
+byte, after the device was detached. An absent instance had no name.

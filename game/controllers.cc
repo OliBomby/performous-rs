@@ -2,6 +2,7 @@
 
 #ifndef PERFORMOUS_CORE_ONLY
 #include <SDL_joystick.h>
+#include <cstring>
 #ifdef USE_PORTMIDI
 #include <portmidi.h>
 #endif
@@ -10,20 +11,18 @@
 namespace input {
 #ifndef PERFORMOUS_CORE_ONLY
 	namespace {
-		rust::Vec<std::uint8_t> bytes(char const* name) {
-			rust::Vec<std::uint8_t> result;
-			if (name) for (; *name; ++name) result.push_back(static_cast<std::uint8_t>(*name));
-			return result;
+		DeviceName read_name(char const* name) {
+			if (!name) return {};
+			return named_device({reinterpret_cast<std::uint8_t const*>(name), std::strlen(name)});
 		}
 	}
 
-	JoystickName joystick_name(std::int32_t instance) {
+	DeviceName joystick_name(std::int32_t instance) {
 		auto joy = SDL_JoystickFromInstanceID(instance);
-		auto name = joy ? SDL_JoystickName(joy) : nullptr;
-		return {name != nullptr, bytes(name)};
+		return read_name(joy ? SDL_JoystickName(joy) : nullptr);
 	}
 #else
-	JoystickName joystick_name(std::int32_t) {
+	DeviceName joystick_name(std::int32_t) {
 		throw std::logic_error("recorded events must not open live controller ports");
 	}
 #endif
@@ -40,7 +39,7 @@ namespace input {
 	PortInfo MidiHost::info(std::int32_t id) const {
 		auto device = Pm_GetDeviceInfo(id);
 		if (!device) return {};
-		return {true, device->name != nullptr, bool(device->input), bool(device->opened), bytes(device->name)};
+		return {true, bool(device->input), bool(device->opened), read_name(device->name)};
 	}
 
 	std::unique_ptr<MidiInput> MidiHost::open(std::int32_t id, std::int32_t capacity) {

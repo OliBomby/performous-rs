@@ -9,7 +9,7 @@
 
 namespace input {
 	struct PortInfo;
-	struct JoystickName;
+	struct DeviceName;
 	// Only the index permutation depends on the platform STL. The stream
 	// handles stay with the Rust controller for their entire lifetime.
 	inline rust::Vec<std::size_t> midi_order(rust::Slice<std::uint32_t const> ports) {
@@ -44,7 +44,7 @@ namespace input {
 		std::unique_ptr<MidiInput> open(std::int32_t id, std::int32_t capacity);
 	};
 
-	JoystickName joystick_name(std::int32_t instance);
+	DeviceName joystick_name(std::int32_t instance);
 	std::unique_ptr<MidiHost> start_midi();
 
 	// Only custom expressions outside the portable byte regex subset.

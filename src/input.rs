@@ -10,6 +10,7 @@ pub use devices::{EventQueue, queue};
 pub(crate) use dispatch::idle_controllers;
 pub(crate) use dispatch::{ControllerState, controllers};
 mod hardware;
+use hardware::named_device;
 pub use hardware::{joystick_button, joystick_hat, joystick_motion};
 mod keyboard;
 pub use keyboard::{Key, Keyboard, keyboard};
@@ -51,17 +52,16 @@ mod native {
         B_NEXT,
     }
     #[derive(Default)]
-    struct JoystickName {
+    struct DeviceName {
         present: bool,
         bytes: Vec<u8>,
     }
     #[derive(Default)]
     struct PortInfo {
         valid: bool,
-        named: bool,
         input: bool,
         opened: bool,
-        name: Vec<u8>,
+        name: DeviceName,
     }
     struct MidiRead {
         count: i32,
@@ -71,7 +71,7 @@ mod native {
     // The host returns owned values and never retains a Rust reference.
     unsafe extern "C++" {
         include!("controllerhost.hh");
-        fn joystick_name(instance: i32) -> Result<JoystickName>;
+        fn joystick_name(instance: i32) -> Result<DeviceName>;
         type MidiHost;
         fn start_midi() -> Result<UniquePtr<MidiHost>>;
         fn count(self: &MidiHost) -> i32;
@@ -87,6 +87,7 @@ mod native {
     extern "Rust" {
         #[derive(ExternType)]
         type ControllerState;
+        fn named_device(bytes: &[u8]) -> DeviceName;
         #[cfg(feature = "native-tests")]
         fn idle_controllers() -> Box<ControllerState>;
     }

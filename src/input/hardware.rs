@@ -56,7 +56,16 @@ pub fn joystick_hat(instance: i32, index: u8, value: u8, time: i64) -> InputEven
     joystick(instance).raw(HAT + u32::from(index), f64::from(value), time)
 }
 
-impl JoystickName {
+// Both libraries lend a C string. Copy it once before the next driver
+// call, without replacing bytes that are not valid UTF-8.
+pub(super) fn named_device(bytes: &[u8]) -> DeviceName {
+    DeviceName {
+        present: true,
+        bytes: bytes.to_vec(),
+    }
+}
+
+impl DeviceName {
     // A non-null empty name is meaningful to the profile matcher.
     // Keep the original bytes for diagnostics as well as dispatch.
     pub(crate) fn label(self) -> Vec<u8> {
@@ -70,13 +79,9 @@ impl JoystickName {
 
 #[test]
 fn joystick_labels_only_substitute_for_missing_instances() {
-    let named = |bytes: &[u8]| JoystickName {
-        present: true,
-        bytes: bytes.to_vec(),
-    };
-    assert_eq!(named(b"Gamepad\xff").label(), b"Gamepad\xff");
-    assert_eq!(named(b"").label(), b"");
-    assert_eq!(JoystickName::default().label(), b"Unknown joystick");
+    assert_eq!(named_device(b"Gamepad\xff").label(), b"Gamepad\xff");
+    assert_eq!(named_device(b"").label(), b"");
+    assert_eq!(DeviceName::default().label(), b"Unknown joystick");
 }
 
 impl JoyEvent {
@@ -127,8 +132,8 @@ impl PortList for Pin<&mut MidiHost> {
 
 impl PortInfo {
     fn error(&self, message: &str) -> String {
-        let name = if self.named {
-            self.name.as_slice()
+        let name = if self.name.present {
+            self.name.bytes.as_slice()
         } else {
             b"Unknown MIDI device"
         };
@@ -148,11 +153,13 @@ impl PortInfo {
     }
 
     pub(super) fn label(self, id: i32) -> Vec<u8> {
-        if !self.named {
+        if !self.name.present {
             return b"Unknown MIDI device".to_vec();
         }
-        let mut label = format!("{id}: ").into_bytes();
-        label.extend(self.name);
+        use std::io::Write;
+        let mut label = Vec::with_capacity(13 + self.name.bytes.len());
+        write!(label, "{id}: ").expect("writing to a vector");
+        label.extend_from_slice(&self.name.bytes);
         label
     }
 }
@@ -415,14 +422,9 @@ mod midi_selection {
         fn info(&self, id: i32) -> Result<PortInfo, String> {
             Ok(PortInfo {
                 valid: true,
-                named: true,
                 input: id != 0,
                 opened: id == 1,
-                name: if id == 4 {
-                    b"Other".to_vec()
-                } else {
-                    b"Pad".to_vec()
-                },
+                name: named_device(if id == 4 { b"Other" } else { b"Pad" }),
             })
         }
         fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String> {
@@ -438,8 +440,7 @@ mod midi_selection {
     #[test]
     fn port_labels_keep_raw_bytes_and_distinguish_missing_and_empty_names() {
         let named = |bytes: &[u8]| PortInfo {
-            named: true,
-            name: bytes.to_vec(),
+            name: named_device(bytes),
             ..PortInfo::default()
         };
         assert_eq!(named(b"Pad\xff").label(12), b"12: Pad\xff");
@@ -461,8 +462,7 @@ mod midi_selection {
         );
         info.input = true;
         info.opened = true;
-        info.named = true;
-        info.name = b"Keys".to_vec();
+        info.name = named_device(b"Keys");
         assert_eq!(
             info.check_input().unwrap_err(),
             "Keys: The PortMidi device is already open"
