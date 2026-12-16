@@ -60,6 +60,7 @@ struct Controls {
     playing: Vec<Arc<Transport>>,
     retired: Vec<Song>,
     commands: Vec<Command>,
+    has_triggers: bool,
 }
 
 struct Renderer {
@@ -129,6 +130,7 @@ impl Output {
         let time: Arc<Transport> = time.into();
         let mut controls = self.controls();
         controls.commands.clear();
+        controls.has_triggers = false;
         controls.retired.clear();
         let slots = controls.playing.len() + 1;
         controls.playing.reserve(1);
@@ -223,7 +225,9 @@ impl Output {
             .push(Command::FadeOut(1.0 / rate / duration));
     }
     pub fn trigger(&self, name: String) {
-        self.controls().commands.push(Command::Trigger(name));
+        let mut controls = self.controls();
+        controls.commands.push(Command::Trigger(name));
+        controls.has_triggers = true;
     }
 
     pub fn add_sample(&self, name: String, stream: &Stream, order: Vec<String>) {
@@ -344,14 +348,13 @@ impl Output {
             started = true;
         }
 
-        let mut samples = if controls
-            .commands
-            .iter()
-            .any(|c| matches!(c, Command::Trigger(_)))
-        {
+        // A busy effects bank defers the whole batch. Don't scan or lock it
+        // for the common case of just instrument levels and pitch bends.
+        let mut samples = if controls.has_triggers {
             let Ok(samples) = self.samples.try_lock() else {
                 return started;
             };
+            controls.has_triggers = false;
             Some(samples)
         } else {
             None
@@ -367,10 +370,8 @@ impl Output {
                     }
                 }
                 (Command::Mix(stream), Some(song)) => {
-                    song.mixer.track_level(&stream.name, stream.volume);
-                    if let Some(pitch) = stream.bend {
-                        song.mixer.pitch_bend(&stream.name, pitch);
-                    }
+                    song.mixer
+                        .mix_track(&stream.name, stream.volume, stream.bend);
                 }
                 (Command::Fade(track, level), Some(song)) => song.mixer.track_level(&track, level),
                 (Command::Bend(track, pitch), Some(song)) => song.mixer.pitch_bend(&track, pitch),
@@ -453,6 +454,30 @@ mod tests {
         library::empty_chart,
         sing::ffi::Shortcut,
     };
+
+    #[test]
+    fn busy_effects_defer_an_entire_trigger_batch_until_retry_or_song_change() {
+        use crate::playback::{mixer, transport};
+        let bus = output();
+        let held = bus.samples.lock().unwrap();
+        bus.track_level("guitar".into(), 0.5);
+        bus.update(false);
+        assert!(bus.controls().commands.is_empty());
+        bus.trigger("kick".into());
+        bus.track_level("guitar".into(), 0.);
+        bus.update(false);
+        bus.update(false);
+        assert_eq!(bus.controls().commands.len(), 2);
+        drop(held);
+        bus.update(false);
+        assert!(bus.controls().commands.is_empty());
+        assert!(!bus.controls().has_triggers);
+
+        bus.trigger("kick".into());
+        let _song = bus.enqueue(transport(48000, false, false), mixer(48000, 0.1));
+        assert!(!bus.controls().has_triggers);
+        assert!(bus.controls().commands.is_empty());
+    }
 
     #[test]
     fn song_switch_reserves_audio_storage_before_the_callback() {

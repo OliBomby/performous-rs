@@ -121,8 +121,16 @@ impl Mixer {
     }
 
     pub fn track_level(&mut self, name: &str, level: f64) {
+        self.mix_track(name, level, None);
+    }
+
+    pub(super) fn mix_track(&mut self, name: &str, level: f64, bend: Option<f64>) {
+        // Gain and bend in a stage command address the same first matching stem.
         if let Some(track) = self.tracks.iter_mut().find(|t| t.name == name) {
             track.level = level;
+            if let Some(pitch) = bend {
+                track.pitch = pitch;
+            }
         }
     }
 
@@ -192,6 +200,20 @@ impl Effect {
 mod tests {
     use super::*;
     use crate::playback::stream;
+
+    #[test]
+    fn stage_gain_preserves_the_last_bend_and_the_first_matching_stem() {
+        let mut time = transport(48000, false, false);
+        let mut mix = mixer(48000, 0.);
+        for name in ["bass", "guitar", "guitar"] {
+            mix.attach(&mut time, name.into(), &stream(64, 48000));
+        }
+        mix.mix_track("guitar", 0.25, Some(-0.5));
+        mix.mix_track("missing", 0.125, Some(1.));
+        mix.mix_track("guitar", 0.75, None);
+        let settings: Vec<_> = mix.tracks.iter().map(|t| (t.level, t.pitch)).collect();
+        assert_eq!(settings, [(1., 0.), (0.75, -0.5), (1., 0.)]);
+    }
 
     #[test]
     fn effects_mix_without_per_hit_storage() {

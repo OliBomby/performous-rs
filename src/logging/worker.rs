@@ -106,6 +106,12 @@ pub fn writing_file() -> bool {
 }
 
 pub fn record(system: System, level: Level, message: &[u8]) {
+    record_message(system, level, message);
+}
+
+// A producer with an owned message can hand it straight to the writer.
+// Keep the copy for borrowed messages behind the log-level check.
+pub(crate) fn record_message(system: System, level: Level, message: impl Into<Vec<u8>>) {
     let lock = WORKER.read().unwrap_or_else(|e| e.into_inner());
     if let Some(worker) = lock.as_ref() {
         if level == Level::Trace && !worker.trace {
@@ -115,7 +121,7 @@ pub fn record(system: System, level: Level, message: &[u8]) {
             at: SystemTime::now(),
             system,
             level,
-            bytes: message.to_vec(),
+            bytes: message.into(),
         });
     }
 }

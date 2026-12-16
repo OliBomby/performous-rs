@@ -6,6 +6,7 @@ mod worker;
 pub use file::{LogFile, open_log};
 use redirect::{DesktopLog, StderrPipe};
 pub use redirect::{Redirect, redirect};
+pub(crate) use worker::record_message;
 pub use worker::{active, fatal, finish, level, profile, record, start, stop, writing_file};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]

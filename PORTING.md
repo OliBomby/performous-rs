@@ -4363,3 +4363,15 @@ The PortAudio adapter returns the native API index or error. Rust treats
 only paHostApiNotFound as a missing backend and sets the output priming
 flag for playback and duplex streams. All eight DeviceSetup cases passed,
 including input-only startup, duplex startup and error fallback.
+
+### Audio callback commands
+
+A stage command resolves the stem once for both gain and pitch. The
+producer marks batches containing effects so ordinary mixes skip a
+callback scan. A busy effects bank still defers the entire marked batch.
+The preloader prepares the completion log text and hands its buffer to
+the log writer when playback starts. Three unit and three integration
+checks passed. Median submit-and-update time in a release harness with
+one, three, six and twelve reversed-order stems changed from 23, 40,
+72 and 166 ns to 18, 32, 53 and 109 ns. These timings exclude decoding,
+device latency and PCM mixing.

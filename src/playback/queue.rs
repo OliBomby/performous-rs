@@ -62,12 +62,17 @@ struct Decoders {
     tracks: Vec<Track>,
 }
 
+struct Preload {
+    next: usize,
+    label: usize,
+    started: Vec<u8>,
+}
+
 #[derive(Default)]
 pub struct Queue {
     songs: Vec<Decoders>,
-    pending: Option<usize>,
+    pending: Option<Preload>,
     detector: Option<Detector>,
-    label: Option<usize>,
 }
 
 pub fn queue() -> Box<Queue> {
@@ -78,7 +83,7 @@ impl Queue {
     #[expect(clippy::boxed_local, reason = "CXX transfers the opaque Music by Box")]
     pub fn enqueue(&mut self, output: &Output, song: Box<Music>) {
         let label = std::ptr::from_ref(&*song).addr();
-        if let Some(old) = self.label.replace(label) {
+        if let Some(Preload { label: old, .. }) = self.pending.take() {
             logging::record(
                 System::AUDIO,
                 Level::Debug,
@@ -96,7 +101,13 @@ impl Queue {
         let ticket = output.enqueue(time, mixer);
         self.songs.retain(|d| !d.ticket.expired());
         self.songs.push(Decoders { ticket, tracks });
-        self.pending = Some(0);
+        // The device callback only hands off the completion text. Format
+        // it here, before the first block, with the original song identity.
+        self.pending = Some(Preload {
+            next: 0,
+            label,
+            started: format!("preload done -> playing: {label:#x}").into_bytes(),
+        });
     }
 
     /// The callback holds the queue lock across the PCM handoff. Resume
@@ -104,7 +115,7 @@ impl Queue {
     /// when a decoder has not reached the preload watermark yet.
     pub fn poll(&mut self, output: &Output, analyze: bool) -> Poll {
         let mut ready = false;
-        if let Some(next) = &mut self.pending {
+        if let Some(Preload { next, .. }) = &mut self.pending {
             let Some(song) = self.songs.last() else {
                 return Poll::Idle;
             };
@@ -123,13 +134,8 @@ impl Queue {
         }
         // Even when a new track is waiting, apply commands to the old one.
         if output.update(ready) {
-            self.pending = None;
-            if let Some(label) = self.label.take() {
-                logging::record(
-                    System::AUDIO,
-                    Level::Debug,
-                    format!("preload done -> playing: {label:#x}").as_bytes(),
-                );
+            if let Some(preload) = self.pending.take() {
+                logging::record_message(System::AUDIO, Level::Debug, preload.started);
             }
             Poll::Started
         } else {
@@ -139,7 +145,7 @@ impl Queue {
 
     pub(super) fn update(&mut self, output: &Output) {
         while self.poll(output, self.detector.is_some()) == Poll::Preview {
-            if let Some(stream) = Self::preview_stream(&self.songs, self.pending)
+            if let Some(stream) = Self::preview_stream(&self.songs, self.pending.as_ref())
                 && let Some(detector) = &mut self.detector
             {
                 detector.submit(stream, crate::settings::music_volume(true) as f32 / 100.);
@@ -147,13 +153,13 @@ impl Queue {
         }
     }
 
-    fn preview_stream(songs: &[Decoders], pending: Option<usize>) -> Option<&Stream> {
-        let index = pending?.checked_sub(1)?;
+    fn preview_stream<'a>(songs: &'a [Decoders], pending: Option<&Preload>) -> Option<&'a Stream> {
+        let index = pending?.next.checked_sub(1)?;
         Some(songs.last()?.tracks.get(index)?.reader.samples())
     }
 
     pub fn preview_pcm(&self) -> Vec<f32> {
-        let Some(stream) = Self::preview_stream(&self.songs, self.pending) else {
+        let Some(stream) = Self::preview_stream(&self.songs, self.pending.as_ref()) else {
             return Vec::new();
         };
         let size = stream.lock().data.len() / 2;
@@ -177,9 +183,13 @@ mod tests {
         let mut q = queue();
         let silence = || music(48000, false, false, 0.0, 0.0);
         q.enqueue(&output, silence());
-        q.enqueue(&output, silence());
+        let next = silence();
+        let expected = format!("preload done -> playing: {next:p}");
+        q.enqueue(&output, next);
+        assert_eq!(q.pending.as_ref().unwrap().started, expected.as_bytes());
         assert_eq!(q.songs.len(), 1);
         assert_eq!(q.poll(&output, true), Poll::Started);
+        assert!(q.pending.is_none());
         assert_eq!(q.poll(&output, true), Poll::Idle);
         output.music(&mut [0.0; 512]);
         assert_eq!(q.songs.len(), 1);
