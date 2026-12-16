@@ -247,8 +247,24 @@ pub(super) fn save_while(
     headers: Vec<Header>,
     mut running: impl FnMut() -> bool,
 ) -> io::Result<()> {
-    let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    let file = File::create_new(&temp)?;
+    // A previous process may have exited mid-save and left its name behind.
+    // Claim a fresh file in the same directory so replacement stays atomic.
+    let pid = std::process::id();
+    let mut temp = path.with_extension(format!("json.{pid}.tmp"));
+    let mut retry = 0u64;
+    let file = loop {
+        match File::create_new(&temp) {
+            Ok(file) => break file,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                if !running() {
+                    return Ok(());
+                }
+                retry += 1;
+                temp = path.with_extension(format!("json.{pid}.{retry}.tmp"));
+            }
+            Err(e) => return Err(e),
+        }
+    };
     let result = (|| {
         let mut out = BufWriter::new(file);
         if !write_headers(&mut out, headers, &mut running)? {

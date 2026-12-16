@@ -29,6 +29,26 @@ impl Drop for Temp {
 }
 
 #[test]
+fn cache_write_leaves_prior_runs_temporary_files_alone() {
+    let dir = Temp::new();
+    let path = dir.0.join("songs.json");
+    let pid = std::process::id();
+    let files = [
+        format!("songs.json.{pid}.tmp"),
+        format!("songs.json.{pid}.1.tmp"),
+    ];
+    for file in &files {
+        fs::write(dir.0.join(file), "old data").unwrap();
+    }
+    save_cache(&path, Vec::new()).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"[]");
+    for file in files {
+        assert_eq!(fs::read(dir.0.join(file)).unwrap(), b"old data");
+    }
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 3);
+}
+
+#[test]
 fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     let dir = Temp::new();
     let file = dir.0.join("songs.json");

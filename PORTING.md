@@ -6642,3 +6642,11 @@ one of the six options and at initialization, checking the precise prefix
 and worker-thread cleanup. Both the changing-channel AAC fixture and a
 generated 44.1 kHz mono WAV with no channel layout matched earlier
 output at 32, 44.1 and 48 kHz, all 1,200,000 PCM bytes combined.
+
+### Song cache after an interrupted run
+
+When a previous save leaves a temporary file and the process ID is reused,
+the loader now claims a numbered sibling with exclusive creation. It only
+renames or cleans up its own file. The two-collision fixture reproduced
+AlreadyExists before the change. It passed with both earlier files intact,
+along with four cache integration checks and four cancellation checks.
