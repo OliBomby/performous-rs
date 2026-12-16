@@ -4407,3 +4407,13 @@ synthetic 3840 by 2160 frame, a concurrent running-state query took
 1.64 ms before and 0.35 microseconds after the change, measured as the
 median of nine 32-query runs' 90th percentiles. This measures queue
 contention only. No physical camera was used.
+
+### Windows 11 x64 package at 984f6d502
+
+The incremental MinGW release build includes the revised packet and
+seek handling, microphone feedback, mixer, camera exchange, shader
+layout, lyric uploads and screen shutdown. Wine 10 in Windows 11 mode
+entered vocal gameplay, displayed generated H.264 AVI color bars,
+saved the song database and exited normally. All 722 runtime files in
+the portable folder and root ZIP matched staging. No user video is in
+the package. Physical Windows audio, video and input devices are untested.

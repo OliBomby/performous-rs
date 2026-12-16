@@ -569,6 +569,11 @@ supersede earlier boundaries.
   cases are now in `src/playlist/screen.rs` and `src/menu/preferences.rs`.
   Preserve the order of callbacks when changing a screen or saving.
 
+* Rust now closes the active screen from the frame loop after the final
+  save. Microphone feedback lives on Singers and score entry reads the
+  retained chart. Keep the shader layout on each context. Use the small
+  reordered AVI fixture for packet, seek and delayed-frame checks.
+
 Keep tests focused on changed code and space out Windows packages, as
 requested. Continue moving screen logic, media and host ownership to Rust. Important
 areas include native resource creation and desktop callbacks, screen drawing,
@@ -582,7 +587,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `b94fbf6e6`. All 722 runtime files matched staging.
+root are from `984f6d502`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.
