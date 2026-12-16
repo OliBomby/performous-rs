@@ -263,6 +263,43 @@ fn media_priority_explicit_paths_and_fallbacks() {
 }
 
 #[test]
+fn media_candidates_use_the_last_extension_and_keep_original_names() {
+    use performous_core::library::{discover, ffi::MediaPath};
+    let dir = Temp::new();
+    for file in [
+        "Song Name [co].WeBp",
+        "Z.BG.JpEg",
+        "notes.mID",
+        "background.Avi",
+        "gUiTaR.OGG",
+        "A Song.OpUs",
+        "another.txt",
+        "Z.mov.tmp",
+        "Z.mid.bak",
+        "Z.Guitar.wav",
+        "Z.ogg.bak",
+        "Z.png~",
+        "no-extension",
+    ] {
+        fs::write(dir.0.join(file), "").unwrap();
+    }
+    let fields = std::array::from_fn::<_, 17, _>(|_| MediaPath { bytes: &[] });
+    let result = discover(dir.0.as_os_str().as_encoded_bytes(), &fields).unwrap();
+    assert_eq!(result.found.len(), 6);
+    for (asset, (slot, file)) in result.found.iter().zip([
+        (0, "Song Name [co].WeBp"),
+        (1, "Z.BG.JpEg"),
+        (2, "background.Avi"),
+        (3, "notes.mID"),
+        (5, "gUiTaR.OGG"),
+        (16, "A Song.OpUs"),
+    ]) {
+        assert_eq!(asset.slot, slot);
+        assert_eq!(asset.file, dir.0.join(file).as_os_str().as_encoded_bytes());
+    }
+}
+
+#[test]
 fn chart_read_size_and_format_precedence() {
     use performous_core::charts::{ffi::Format, format, read_chart};
     let dir = Temp::new();

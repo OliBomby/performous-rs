@@ -63,30 +63,59 @@ const MATCHES: &[(usize, Pattern)] = &[
     (16, Audio(&[])),
 ];
 
+enum Kind {
+    Picture(Vec<u8>),
+    Sound(Vec<u8>),
+    Midi { notes: bool },
+    Movie,
+}
+
 struct Candidate {
     file: PathBuf,
-    name: Vec<u8>,
+    kind: Kind,
 }
 
 impl Candidate {
-    fn matches(&self, pattern: &Pattern) -> bool {
-        let Some(dot) = self.name.iter().rposition(|&b| b == b'.') else {
-            return false;
+    // Classify each basename once. A file with an unrelated extension
+    // can never win a slot, so skip its path allocation and sorting.
+    fn from_entry(entry: fs::DirEntry) -> Option<Self> {
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        let dot = name.iter().rposition(|&b| b == b'.')?;
+        let stem = &name[..dot];
+        let ext = &name[dot + 1..];
+        let has_extension =
+            |list: &[&str]| list.iter().any(|e| ext.eq_ignore_ascii_case(e.as_bytes()));
+        let kind = if has_extension(AUDIO) {
+            Kind::Sound(stem.to_ascii_lowercase())
+        } else if has_extension(PICTURES) {
+            Kind::Picture(stem.to_ascii_lowercase())
+        } else if has_extension(MOVIES) {
+            Kind::Movie
+        } else if ext.eq_ignore_ascii_case(b"mid") {
+            Kind::Midi {
+                notes: stem.eq_ignore_ascii_case(b"notes"),
+            }
+        } else {
+            return None;
         };
-        let stem = &self.name[..dot];
-        let ext = &self.name[dot + 1..];
-        let has_extension = |list: &[&str]| list.iter().any(|e| ext == e.as_bytes());
-        match pattern {
-            Image(names) => {
-                has_extension(PICTURES)
-                    && (names.is_empty() || names.iter().any(|n| stem.ends_with(n.as_bytes())))
+        Some(Self {
+            file: entry.path(),
+            kind,
+        })
+    }
+
+    fn matches(&self, pattern: &Pattern) -> bool {
+        match (&self.kind, pattern) {
+            (Kind::Picture(stem), Image(names)) => {
+                names.is_empty() || names.iter().any(|n| stem.ends_with(n.as_bytes()))
             }
-            Audio(names) => {
-                has_extension(AUDIO)
-                    && (names.is_empty() || names.iter().any(|n| stem == n.as_bytes()))
+            (Kind::Sound(stem), Audio(names)) => {
+                names.is_empty() || names.iter().any(|n| stem == n.as_bytes())
             }
-            Midi(notes) => ext == b"mid" && (!notes || stem == b"notes"),
-            Video => has_extension(MOVIES),
+            (Kind::Midi { notes }, Midi(required)) => !required || *notes,
+            (Kind::Movie, Video) => true,
+            _ => false,
         }
     }
 }
@@ -116,15 +145,12 @@ pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> 
         return Ok(result);
     }
 
-    let mut files = fs::read_dir(path(root)?)?
-        .map(|entry| {
-            let entry = entry?;
-            Ok(Candidate {
-                file: entry.path(),
-                name: entry.file_name().as_encoded_bytes().to_ascii_lowercase(),
-            })
-        })
-        .collect::<io::Result<Vec<_>>>()?;
+    let mut files = Vec::new();
+    for entry in fs::read_dir(path(root)?)? {
+        if let Some(file) = Candidate::from_entry(entry?) {
+            files.push(file);
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;

@@ -6124,3 +6124,14 @@ and folder actions are ordinary Rust types in their owning modules.
 Only native tests expose chart parsing and mutation methods to C++.
 Ten focused Rust checks and six native source, cache and reload checks
 passed.
+
+Companion media lookup
+----------------------
+
+Classify each basename once before sorting candidates. Unrelated files
+need no full path or repeated pattern checks. Five discovery cases
+passed, including mixed-case extensions, extra dots, backups, explicit
+missing movies and preview retirement. Linux release medians on tmpfs
+for a seven-file chart were 7.0–7.3 µs, previously 7.4 µs. With 20
+unrelated files the scan took 9.7–9.9 µs, previously 20.3–20.6 µs.
+With 150 unrelated files it took 27.1–27.3 µs, previously 115 µs.
