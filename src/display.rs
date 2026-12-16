@@ -28,7 +28,22 @@ pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
 
-use ffi::{Extent, Matrix, Placement, Rect, Stereo, Viewports};
+use ffi::{Extent, Matrix, Placement, Rect};
+
+#[derive(Debug, Default)]
+pub struct Viewports {
+    pub canvas: Extent,
+    pub eye: Extent,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Default)]
+pub struct Stereo {
+    pub enabled: bool,
+    pub warn: bool,
+    pub composite: bool,
+}
 
 pub struct Eye {
     pub matrix: Matrix,
@@ -85,55 +100,12 @@ mod backend {
         anisotropic: bool,
     }
 
-    #[derive(Debug, Copy, Clone)]
-    struct GlAttribute {
-        id: u32,
-        value: i32,
-        label: &'static str,
-    }
-
-    struct Context {
-        attributes: [GlAttribute; 12],
-        flags: u32,
-        min_width: i32,
-        min_height: i32,
-        version: i32,
-    }
-
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
     struct Rect {
         x: i32,
         y: i32,
         width: i32,
         height: i32,
-    }
-    #[derive(Debug)]
-    struct WindowState {
-        x: i32,
-        y: i32,
-        fullscreen: bool,
-        pending: bool,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum WindowAction {
-        Ignore,
-        SavePosition,
-        Maximize,
-        Restore,
-    }
-    #[derive(Debug)]
-    struct Resize {
-        toggle: bool,
-        restore: bool,
-        update: bool,
-    }
-    #[derive(Debug, Default)]
-    struct Placement {
-        window: Rect,
-        moved: bool,
-        resized: bool,
-        origin_x: i32,
-        origin_y: i32,
     }
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     struct Attachment {
@@ -148,13 +120,6 @@ mod backend {
         height: f32,
     }
     #[derive(Debug, Default)]
-    struct Viewports {
-        canvas: Extent,
-        eye: Extent,
-        x: f32,
-        y: f32,
-    }
-    #[derive(Debug, Default)]
     struct DrawView {
         program: u32,
         bind: bool,
@@ -166,12 +131,6 @@ mod backend {
         eyes: [f32; 8],
         set_screen: bool,
         set_eyes: bool,
-    }
-    #[derive(Debug, Default)]
-    struct Stereo {
-        enabled: bool,
-        warn: bool,
-        composite: bool,
     }
     #[derive(Clone, Copy, Debug, Default)]
     struct Matrix {
@@ -216,9 +175,12 @@ mod backend {
 
 pub mod ffi {
     pub use super::{
+        Stereo, Viewports,
         backend::*,
+        context::{Context, GlAttribute},
         transforms::{Layer, Transforms},
         uniforms::{Attribute, Diagnostic, VertexLayout},
+        window::{Placement, Resize, WindowAction, WindowState},
     };
     pub use crate::game::ffi::Layer as SceneLayer;
     pub use crate::settings::{Registry, ffi::Item};

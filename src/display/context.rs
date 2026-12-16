@@ -3,6 +3,21 @@
 use super::{Eye, channels, ffi::*, place};
 use crate::textures::ffi::{Anchor, Layout, Uv};
 
+#[derive(Debug, Copy, Clone)]
+pub struct GlAttribute {
+    pub id: u32,
+    pub value: i32,
+    pub label: &'static str,
+}
+
+pub struct Context {
+    pub attributes: &'static [GlAttribute; 12],
+    pub flags: u32,
+    pub min_width: i32,
+    pub min_height: i32,
+    pub version: i32,
+}
+
 const fn request(id: u32, value: i32, label: &'static str) -> GlAttribute {
     GlAttribute { id, value, label }
 }
@@ -12,21 +27,22 @@ pub fn context(high_dpi: bool) -> Context {
     const HIDDEN: u32 = 0x08;
     const RESIZABLE: u32 = 0x20;
     const HIGH_DPI: u32 = 0x2000;
+    const ATTRIBUTES: [GlAttribute; 12] = [
+        request(15, 1, "SDL_GL_ACCELERATED_VISUAL"),
+        request(17, 3, "SDL_GL_CONTEXT_MAJOR_VERSION"),
+        request(18, 3, "SDL_GL_CONTEXT_MINOR_VERSION"),
+        request(21, 1, "SDL_GL_CONTEXT_PROFILE_MASK"),
+        request(24, 1, "SDL_GL_CONTEXT_RELEASE_BEHAVIOR"),
+        request(0, 8, "SDL_GL_RED_SIZE"),
+        request(1, 8, "SDL_GL_GREEN_SIZE"),
+        request(2, 8, "SDL_GL_BLUE_SIZE"),
+        request(3, 8, "SDL_GL_ALPHA_SIZE"),
+        request(4, 32, "SDL_GL_BUFFER_SIZE"),
+        request(6, 24, "SDL_GL_DEPTH_SIZE"),
+        request(5, 1, "SDL_GL_DOUBLEBUFFER"),
+    ];
     Context {
-        attributes: [
-            request(15, 1, "SDL_GL_ACCELERATED_VISUAL"),
-            request(17, 3, "SDL_GL_CONTEXT_MAJOR_VERSION"),
-            request(18, 3, "SDL_GL_CONTEXT_MINOR_VERSION"),
-            request(21, 1, "SDL_GL_CONTEXT_PROFILE_MASK"),
-            request(24, 1, "SDL_GL_CONTEXT_RELEASE_BEHAVIOR"),
-            request(0, 8, "SDL_GL_RED_SIZE"),
-            request(1, 8, "SDL_GL_GREEN_SIZE"),
-            request(2, 8, "SDL_GL_BLUE_SIZE"),
-            request(3, 8, "SDL_GL_ALPHA_SIZE"),
-            request(4, 32, "SDL_GL_BUFFER_SIZE"),
-            request(6, 24, "SDL_GL_DEPTH_SIZE"),
-            request(5, 1, "SDL_GL_DOUBLEBUFFER"),
-        ],
+        attributes: &ATTRIBUTES,
         flags: HIDDEN | RESIZABLE | OPENGL | if high_dpi { HIGH_DPI } else { 0 },
         min_width: 640,
         min_height: 360,

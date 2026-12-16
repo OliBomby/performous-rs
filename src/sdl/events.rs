@@ -112,7 +112,7 @@ fn window_event(
             .setting("graphic/fullscreen")
             .edit()
             .set_flag(false)?,
-        _ => (),
+        WindowAction::Ignore => (),
     }
     Ok(())
 }

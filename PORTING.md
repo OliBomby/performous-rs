@@ -6243,3 +6243,9 @@ exported in fixture builds. The release executable linked with the old
 settings header removed. Its bridge archive and dependencies omitted
 the old interface. Five Rust settings checks, thirteen native startup
 and device checks and the core-only compile passed.
+
+Window placement, resize actions, stereo mode, eye viewports and GL
+context attributes are plain Rust values. Context setup borrows a
+fixed attribute table. Eleven Rust window and SDL checks and four
+display integration checks passed. The Linux joystick tester reported
+the expected title and keyboard modifiers and exited normally.

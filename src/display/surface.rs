@@ -40,7 +40,7 @@ fn with_attributes<T>(
     create: impl FnOnce() -> T,
     mut get: impl FnMut(u32, &mut i32) -> bool,
 ) -> T {
-    for attr in setup.attributes {
+    for &attr in setup.attributes {
         if !set(attr) {
             log(
                 Level::Warning,

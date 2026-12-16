@@ -1,6 +1,35 @@
 //! SDL may send several notifications for one resize. Consume them together
 //! after the event queue drains, preserving the last measured windowed origin.
-use super::ffi::{Resize, WindowAction, WindowState};
+use super::ffi::Rect;
+
+#[derive(Debug)]
+pub struct WindowState {
+    pub x: i32,
+    pub y: i32,
+    pub fullscreen: bool,
+    pub pending: bool,
+}
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum WindowAction {
+    Ignore,
+    SavePosition,
+    Maximize,
+    Restore,
+}
+#[derive(Debug)]
+pub struct Resize {
+    pub toggle: bool,
+    pub restore: bool,
+    pub update: bool,
+}
+#[derive(Debug, Default)]
+pub struct Placement {
+    pub window: Rect,
+    pub moved: bool,
+    pub resized: bool,
+    pub origin_x: i32,
+    pub origin_y: i32,
+}
 
 pub fn window_state() -> WindowState {
     WindowState {
