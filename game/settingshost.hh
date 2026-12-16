@@ -24,9 +24,11 @@ namespace settings {
 		virtual void start_catalog() = 0;
 		virtual void preload(rust::Str key) = 0;
 		virtual rust::String system_locale() const = 0;
-		virtual void configure(rust::Str key) = 0;
-		virtual void fallback(rust::Str key) = 0;
-		virtual void collators(rust::Str key) = 0;
+		virtual void select_locale(rust::Str key) = 0;
+		virtual void standard_order() = 0;
+		virtual void search_order() = 0;
+		virtual void install_messages(rust::Str key) = 0;
+		virtual void publish_collators() = 0;
 	};
 
 }

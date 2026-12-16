@@ -193,6 +193,15 @@ pub(super) fn open_catalog(
     Ok(())
 }
 
+// Prepare both ICU orders before changing the message catalog. On a
+// failure, keep the locale and any orders already prepared for this key.
+fn configure_language(mut host: Pin<&mut LocaleHost>, key: &str) -> Result<(), cxx::Exception> {
+    host.as_mut().select_locale(key)?;
+    host.as_mut().standard_order()?;
+    host.as_mut().search_order()?;
+    host.install_messages(key)
+}
+
 pub(crate) fn set_language(
     mut host: Pin<&mut LocaleHost>,
     value: &str,
@@ -214,7 +223,7 @@ pub(crate) fn set_language(
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .clone_from(&chosen.name);
-    match host.as_mut().configure(&chosen.key) {
+    match configure_language(host.as_mut(), &chosen.key) {
         Ok(()) => record(
             System::I18N,
             Level::Notice,
@@ -222,12 +231,12 @@ pub(crate) fn set_language(
         ),
         Err(error) => {
             record(System::I18N, Level::Warning, format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}").as_bytes());
-            host.as_mut().fallback("en_US.UTF-8")?;
+            host.as_mut().install_messages("en_US.UTF-8")?;
         }
     }
     // A fallback only changes the catalog. Keep the requested collation
     // and case mapping for the browser and the chart loader.
-    host.collators(&chosen.key)
+    host.publish_collators()
 }
 
 #[cfg(test)]

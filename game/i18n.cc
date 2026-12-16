@@ -28,6 +28,7 @@ namespace {
 	}
 
 	struct Catalog final: settings::LocaleHost {
+		icu::Locale requested;
 		icu::Locale search;
 		icu::Locale sort;
 
@@ -39,28 +40,32 @@ namespace {
 		void preload(rust::Str key) override { generator(std::string(key)); }
 		rust::String system_locale() const override { return boost::locale::util::get_system_locale(true); }
 
-		void configure(rust::Str key) override {
-			auto name = std::string(key);
-			search = icu::Locale::createCanonical(name.c_str());
-			sort = icu::Locale::createCanonical(name.c_str());
+		void select_locale(rust::Str key) override {
+			requested = icu::Locale::createCanonical(std::string(key).c_str());
+			search = requested;
+			sort = requested;
+		}
+		void standard_order() override {
 			icu::ErrorCode error;
 #if U_ICU_VERSION_MAJOR_NUM >= 63
 			sort.setUnicodeKeywordValue("co", "standard", error);
-			check(error, "sorting");
-			error.reset();
-			search.setUnicodeKeywordValue("co", "search", error);
 #else
 			sort.setKeywordValue("collation", "standard", error);
+#endif
 			check(error, "sorting");
-			error.reset();
+		}
+		void search_order() override {
+			icu::ErrorCode error;
+#if U_ICU_VERSION_MAJOR_NUM >= 63
+			search.setUnicodeKeywordValue("co", "search", error);
+#else
+			// Older Performous builds assigned both keywords to sort.
 			sort.setKeywordValue("collation", "search", error);
 #endif
 			check(error, "search");
-			std::locale::global(generator(name));
 		}
-
-		void fallback(rust::Str key) override { std::locale::global(generator(std::string(key))); }
-		void collators(rust::Str key) override {
+		void install_messages(rust::Str key) override { std::locale::global(generator(std::string(key))); }
+		void publish_collators() override {
 			auto primary = collator(search);
 			auto secondary = collator(sort);
 			primary->setStrength(icu::Collator::PRIMARY);
@@ -68,8 +73,7 @@ namespace {
 			UnicodeUtil::m_searchCollator = std::move(primary);
 			UnicodeUtil::m_sortCollator = std::move(secondary);
 			// A chart may still be converting text with the previous locale.
-			auto locale = icu::Locale::createCanonical(std::string(key).c_str());
-			std::atomic_store(&active, std::make_shared<icu::Locale const>(locale));
+			std::atomic_store(&active, std::make_shared<icu::Locale const>(requested));
 		}
 	};
 }

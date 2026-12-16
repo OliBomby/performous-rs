@@ -182,9 +182,11 @@ mod native {
         fn start_catalog(self: Pin<&mut LocaleHost>) -> Result<()>;
         fn preload(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
         fn system_locale(self: &LocaleHost) -> Result<String>;
-        fn configure(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn fallback(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn collators(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
+        fn select_locale(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
+        fn standard_order(self: Pin<&mut LocaleHost>) -> Result<()>;
+        fn search_order(self: Pin<&mut LocaleHost>) -> Result<()>;
+        fn install_messages(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
+        fn publish_collators(self: Pin<&mut LocaleHost>) -> Result<()>;
     }
 
     impl UniquePtr<LocaleHost> {}

@@ -5717,3 +5717,11 @@ using native Unix bytes or Windows narrow conversion. Rust also reports
 failed SVG opens. Three path and cache tests and two image and queue
 checks passed. The Linux game loaded 39 SVGs, registered ten font files,
 matched the lyric capture and exited without texture errors.
+
+Rust now prepares the requested locale, selects the sorting and search
+orders, installs messages and publishes collators in sequence. ICU
+canonicalizes the locale once. Falling back to English messages does
+not replace the requested sorting locale. Five launch and date tests
+covered a missing catalog, failed sort setup and failed fallback.
+Linux opened the Dutch UI from a path containing Zoë 日本 and exited
+normally.

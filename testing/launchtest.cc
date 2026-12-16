@@ -139,17 +139,29 @@ namespace {
 
 	struct Catalog final: settings::LocaleHost {
 		unsigned warmed = 0;
+		bool failFallback = false;
+		bool failSorting = false;
+		std::string selected;
 		std::vector<std::string> log;
 		void add_path(rust::Slice<std::uint8_t const> bytes) override { log.emplace_back(bytes.begin(), bytes.end()); }
 		void start_catalog() override { log.emplace_back("start"); }
 		void preload(rust::Str key) override { EXPECT_NE(std::string(key), "None"); ++warmed; }
 		rust::String system_locale() const override { return "nl_NL.UTF-8"; }
-		void configure(rust::Str key) override {
+		void select_locale(rust::Str key) override {
+			selected = std::string(key);
+			log.emplace_back("locale " + selected);
+		}
+		void standard_order() override {
+			log.emplace_back("standard");
+			if (failSorting) throw std::runtime_error("no sort order");
+		}
+		void search_order() override { log.emplace_back("search"); }
+		void install_messages(rust::Str key) override {
 			log.emplace_back("catalog " + std::string(key));
 			if (key == "nl_NL.UTF-8") throw std::runtime_error("missing locale");
+			if (failFallback) throw std::runtime_error("fallback unavailable");
 		}
-		void fallback(rust::Str key) override { log.emplace_back("fallback " + std::string(key)); }
-		void collators(rust::Str key) override { log.emplace_back("sort " + std::string(key)); }
+		void publish_collators() override { log.emplace_back("sort " + selected); }
 	};
 
 	class TestApplication final : public cli::Application {
@@ -397,16 +409,34 @@ TEST(Launch, preservesEarlyReturnOrderAndAudioFailure) {
 	EXPECT_THAT(app.calls, ElementsAre("out Game v\n"));
 }
 
+TEST(Launch, LocaleFailureDoesNotPublishCollatorsIfFallbackAlsoFails) {
+	Catalog catalog;
+	catalog.failFallback = true;
+	EXPECT_THROW(settings::set_language(catalog, "Dutch", true), rust::Error);
+	EXPECT_THAT(catalog.log, ElementsAre("locale nl_NL.UTF-8", "standard", "search",
+	    "catalog nl_NL.UTF-8", "catalog en_US.UTF-8"));
+}
+
+TEST(Launch, LocaleSetupFailureSkipsLaterOrdersButKeepsTheRequestedLanguage) {
+	Catalog catalog;
+	catalog.failSorting = true;
+	settings::set_language(catalog, "Dutch", true);
+	EXPECT_THAT(catalog.log, ElementsAre("locale nl_NL.UTF-8", "standard",
+	    "catalog en_US.UTF-8", "sort nl_NL.UTF-8"));
+}
+
 TEST(Launch, LocaleCatalogFallsBackWithoutReplacingTheSelectedCollation) {
 	Catalog catalog;
 	auto language = settings::blank_item("uint");
 	language.name = "game/language";
 	settings::open_catalog(catalog, language, false, {}, {});
 	EXPECT_EQ(catalog.warmed, 17u);
-	EXPECT_THAT(catalog.log, ElementsAre(".", "./lang", "start", "catalog nl_NL.UTF-8", "fallback en_US.UTF-8", "sort nl_NL.UTF-8"));
+	EXPECT_THAT(catalog.log, ElementsAre(".", "./lang", "start", "locale nl_NL.UTF-8",
+	    "standard", "search", "catalog nl_NL.UTF-8", "catalog en_US.UTF-8", "sort nl_NL.UTF-8"));
 	EXPECT_EQ(std::string(settings::current_language()), "Dutch");
 	catalog.log.clear();
 	settings::set_language(catalog, "English", true);
-	EXPECT_THAT(catalog.log, ElementsAre("catalog en_US.UTF-8", "sort en_US.UTF-8"));
+	EXPECT_THAT(catalog.log, ElementsAre("locale en_US.UTF-8", "standard", "search",
+	    "catalog en_US.UTF-8", "sort en_US.UTF-8"));
 	EXPECT_EQ(std::string(settings::current_language()), "English");
 }
