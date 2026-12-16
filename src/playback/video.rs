@@ -93,8 +93,7 @@ impl State {
     fn keep(&mut self, pixels: Vec<u8>) {
         // Keep at most a queue and one in-flight upload. Reuse must never
         // reduce the space available for frames waiting to be presented.
-        if !self.eof
-            && !pixels.is_empty()
+        if !pixels.is_empty()
             && self.frames.len() + self.spares.len() <= MAX_FRAMES
             && self.bytes + self.spare_bytes + pixels.len() <= MAX_BYTES
         {
@@ -148,18 +147,18 @@ impl Video {
 
     pub fn request(&self, eof: bool) -> Request {
         let mut state = self.lock();
-        if eof && !state.seek {
-            // A song can continue long after its video ends. Release the
-            // pool on the decoder thread and let the last frames drain.
+        while eof && !state.quit && !state.seek {
+            // The final uploads can still return large buffers long after
+            // decoding ends. Release them here, outside the queue lock, and
+            // keep sleeping until a seek, shutdown or another upload.
             state.eof = true;
-            state.spare_bytes = 0;
-            let spares = std::mem::take(&mut state.spares);
-            drop(state);
-            drop(spares);
-            state = self
-                .changed
-                .wait_while(self.lock(), |s| !s.quit && !s.seek)
-                .unwrap_or_else(|e| e.into_inner());
+            if let Some(pixels) = state.spare() {
+                drop(state);
+                drop(pixels);
+                state = self.lock();
+            } else {
+                state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
         }
         let action = if state.quit {
             Action::Stop
@@ -222,7 +221,9 @@ impl Video {
             s.discard();
         }
         if s.frames.front().is_some_and(|f| f.timestamp <= position) {
-            self.changed.notify_one();
+            if !s.eof || !s.spares.is_empty() {
+                self.changed.notify_one();
+            }
             return s.pop().unwrap_or_default();
         }
         Raster::default()
@@ -247,7 +248,11 @@ impl Video {
     }
 
     pub(super) fn recycle(&self, pixels: Vec<u8>) {
-        self.lock().keep(pixels);
+        let mut state = self.lock();
+        state.keep(pixels);
+        if state.eof && !state.spares.is_empty() {
+            self.changed.notify_one();
+        }
     }
 
     pub fn fade_target(&self, time: f64, texture_time: f64) -> f32 {
@@ -326,7 +331,35 @@ mod tests {
         assert_eq!(state.spare_bytes, 8);
         state.eof = true;
         state.discard();
-        assert_eq!(state.spare_bytes, 8);
+        assert_eq!(state.bytes + state.spare_bytes, MAX_BYTES);
+    }
+
+    #[test]
+    fn decoder_releases_the_last_uploads_and_waits_for_a_seek() {
+        use std::time::{Duration, Instant};
+        let queue = video_queue(0.);
+        queue.lock().eof = true;
+        queue.recycle(vec![0; 128]);
+        assert_eq!(queue.lock().spare_bytes, 128);
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| queue.request(true));
+            let deadline = Instant::now() + Duration::from_secs(3);
+            let drained = || {
+                while queue.lock().spare_bytes != 0 {
+                    if Instant::now() >= deadline {
+                        return false;
+                    }
+                    std::thread::yield_now();
+                }
+                true
+            };
+            let first = drained();
+            queue.recycle(vec![0; 128]);
+            let last = drained();
+            queue.take(10.);
+            assert_eq!(worker.join().unwrap().action, Action::Seek);
+            assert!(first && last);
+        });
     }
 
     #[test]

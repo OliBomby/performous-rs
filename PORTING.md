@@ -4287,3 +4287,13 @@ header was removed. The corrected default-feature build reached the vocal
 stage and displayed the generated H.264 AVI bars under Wine 10 in Windows
 11 mode, then closed normally. All 722 files in the portable folder and
 ZIP matched staging. Native hardware playback still needs verification.
+
+### End-of-video cleanup
+
+At EOF the decoder wakes to release returned image buffers outside the
+queue lock. Late uploads no longer make the renderer free the final
+pictures in a batch. Five Rust queue checks, four video integration
+checks and four desktop decoder tests passed. In eleven synthetic runs
+with twenty 1080p frames returned 2 ms apart, median total render-thread
+queue time fell from 6.35 to 0.47 ms and the median slowest return fell
+from 5.93 to 0.033 ms. The timing excludes conversion and GL upload.
