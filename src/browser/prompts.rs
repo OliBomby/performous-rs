@@ -146,7 +146,9 @@ impl Screen {
         &self.search
     }
 
-    pub fn present_song(&mut self, chart: &super::Chart, scores: String) {
+    /// Jukebox draws only the caption. In normal mode the caller appends
+    /// the current scores directly into the retained label buffer.
+    pub(super) fn present_song(&mut self, chart: &super::Chart) -> Option<&mut String> {
         let info = &chart.info;
         self.title.clear();
         if self.jukebox {
@@ -158,7 +160,8 @@ impl Screen {
             self.title.push_str(": ");
             self.title.push_str(&info.title);
         }
-        self.scores = scores;
+        self.scores.clear();
+        (!self.jukebox).then_some(&mut self.scores)
     }
 
     pub fn present_empty(&mut self, kind: u16) {
@@ -221,13 +224,15 @@ fn the_browser_and_jukebox_use_different_caption_order_and_clear_scores() {
     let mut chart = crate::library::empty_chart(0);
     chart.info.artist = "Écho".into();
     chart.info.title = "星".into();
-    screen.present_song(&chart, "1. Ada".into());
+    screen.present_song(&chart).unwrap().push_str("1. Ada");
     assert_eq!(screen.caption(), "Écho: 星".as_bytes());
     assert_eq!(screen.score_text(), b"1. Ada");
     screen.present_empty(1);
     assert_eq!(screen.caption(), b"No tracks");
     assert!(screen.score_text().is_empty());
+    screen.present_song(&chart).unwrap().push_str("2. Mei");
     screen.jukebox = true;
-    screen.present_song(&chart, String::new());
+    assert!(screen.present_song(&chart).is_none());
+    assert!(screen.score_text().is_empty());
     assert_eq!(screen.caption(), "星\nÉcho".as_bytes());
 }

@@ -9,6 +9,7 @@ pub use book::{Book, book};
 pub use panel::{ScorePanel, score_panel};
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 pub use store::{Store, open_history, open_store};
 
 #[allow(unsafe_code)]
@@ -113,8 +114,16 @@ const TOP: usize = 16;
 #[derive(Default)]
 pub struct History {
     entries: Vec<Entry>,
-    // Posting lists are descending by score, then ascending by insertion order.
-    by_song: HashMap<(u32, u16), Vec<usize>>,
+    by_song: HashMap<(u32, u16), SongScores>,
+}
+
+#[derive(Default)]
+struct SongScores {
+    // Descending score, then insertion order for ties.
+    order: Vec<usize>,
+    // The browser draws this grouping every frame. Keep dates, players
+    // and localized numbers out of it so those edits are visible at once.
+    panel: OnceLock<Box<[ffi::PanelRow]>>,
 }
 
 pub fn history() -> Box<History> {
@@ -148,24 +157,31 @@ impl History {
     }
 
     pub fn for_song(&self, song: u32, level: u16) -> &[usize] {
-        self.by_song.get(&(song, level)).map_or(&[], Vec::as_slice)
+        self.by_song
+            .get(&(song, level))
+            .map_or(&[], |scores| &scores.order)
     }
 
-    pub fn panel(&self, song: u32, level: u16) -> Vec<ffi::PanelRow> {
-        // The input is already in score order. A stable sort by track keeps
-        // equal scores in insertion order, including across saved games.
-        let mut order = self.for_song(song, level).to_vec();
-        let track = |i: usize| self.entries[i].track.as_str();
-        order.sort_by_key(|&i| track(i));
-        let mut rows = Vec::with_capacity(order.len());
-        for group in order.chunk_by(|&a, &b| track(a) == track(b)).take(8) {
-            rows.extend(group.iter().enumerate().map(|(i, &index)| ffi::PanelRow {
-                index,
-                first: i == 0,
-                last: i + 1 == group.len(),
-            }));
-        }
-        rows
+    pub fn panel(&self, song: u32, level: u16) -> &[ffi::PanelRow] {
+        let Some(scores) = self.by_song.get(&(song, level)) else {
+            return &[];
+        };
+        scores.panel.get_or_init(|| {
+            // The input is already in score order. A stable sort by track keeps
+            // equal scores in insertion order, including across saved games.
+            let mut order = scores.order.clone();
+            let track = |i: usize| self.entries[i].track.as_str();
+            order.sort_by_key(|&i| track(i));
+            let mut rows = Vec::with_capacity(order.len());
+            for group in order.chunk_by(|&a, &b| track(a) == track(b)).take(8) {
+                rows.extend(group.iter().enumerate().map(|(i, &index)| ffi::PanelRow {
+                    index,
+                    first: i == 0,
+                    last: i + 1 == group.len(),
+                }));
+            }
+            rows.into_boxed_slice()
+        })
     }
 
     pub fn top(&self, song: u32, level: u16) -> u32 {
@@ -213,7 +229,9 @@ impl History {
         if self.qualifies(item.score, item.song, item.level, &item.track, minimum)? {
             // The threshold limits new admissions. Existing results survive
             // until the database is saved and read again.
-            let order = self.by_song.entry((item.song, item.level)).or_default();
+            let scores = self.by_song.entry((item.song, item.level)).or_default();
+            scores.panel.take();
+            let order = &mut scores.order;
             let at = order.partition_point(|&i| self.entries[i].score >= item.score);
             order.insert(at, self.entries.len());
             self.entries.push(item);

@@ -170,17 +170,20 @@ impl Book {
         Ok(entry.next_score(qualifies, &mut self.players))
     }
 
-    pub fn panel(
+    pub(crate) fn append_panel(
         &self,
+        chart: &Chart,
         locale: &Text,
-        song: u32,
         level: u16,
         format: &str,
-    ) -> Result<String, cxx::Exception> {
-        let mut text = String::new();
+        text: &mut String,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(song) = self.songs.lookup(chart, locale)? else {
+            return Ok(());
+        };
         let rows = self.history.panel(song, level);
         if rows.is_empty() {
-            return Ok(text);
+            return Ok(());
         }
         let grouping = locale.grouping()?;
         let mut score = String::with_capacity(19);
@@ -194,7 +197,7 @@ impl Book {
             };
             grouping.score_column(&mut score, entry.score);
             line.append(
-                &mut text,
+                text,
                 entry,
                 &score,
                 player.is_some(),
@@ -202,7 +205,7 @@ impl Book {
                 &date,
             );
         }
-        Ok(text)
+        Ok(())
     }
 }
 
@@ -323,13 +326,11 @@ impl Book {
         level: u16,
         format: &str,
     ) -> Result<String, String> {
-        let Some(chart) = song.as_ref() else {
-            return Ok(String::new());
-        };
-        let Some(id) = self.songs.lookup(chart, text)? else {
-            return Ok(String::new());
-        };
-        self.panel(text, id, level, format)
-            .map_err(|e| e.to_string())
+        let mut label = String::new();
+        if let Some(chart) = song.as_ref() {
+            self.append_panel(chart, text, level, format, &mut label)
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(label)
     }
 }

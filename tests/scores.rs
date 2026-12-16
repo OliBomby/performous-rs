@@ -113,6 +113,24 @@ fn awards_use_strict_thresholds_and_the_first_winner_of_a_tie() {
 }
 
 #[test]
+fn browser_reuses_track_groups_until_a_score_for_that_chart_changes() {
+    let mut history = scores::history();
+    history.insert(entry(7000, 3), 0).unwrap();
+    {
+        let first = history.panel(0, 1);
+        let second = history.panel(0, 1);
+        assert!(std::ptr::eq(first, second));
+        assert!(first[0].first && first[0].last);
+    }
+    history.insert(entry(8500, 4), 0).unwrap();
+    let rows = history.panel(0, 1);
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].first && !rows[0].last);
+    assert!(!rows[1].first && rows[1].last);
+    assert_eq!(history.entries()[rows[0].index].player, 4);
+}
+
+#[test]
 fn browser_groups_eight_tracks_without_limiting_players_or_reordering_ties() {
     let mut history = scores::history();
     for (track, score, player) in [

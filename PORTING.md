@@ -5181,3 +5181,14 @@ Five native queue tests passed for cancellation, lifetime, failed uploads,
 raster delivery and display-thread affinity. A generated H.264 AVI
 played behind the vocal track on Linux. All 96,000 RGB bytes in the lyric
 strip matched the previous reference and the game exited normally.
+
+### Browser score redraws
+
+The score history retains the first eight track groups for each displayed
+song and difficulty. A newly admitted score discards that grouping.
+The browser still reads player names, local dates and number formatting
+when drawing, appends into the existing label and skips the hidden panel
+in jukebox mode.
+
+Four Rust score tests, two browser tests and the native browser panel
+test passed, including ties, track headings and timestamp columns.

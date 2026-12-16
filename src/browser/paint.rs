@@ -45,13 +45,15 @@ impl BrowserArt {
 }
 
 impl Frame<'_> {
-    fn scores(&self, painter: &Painter, song: &cxx::SharedPtr<Chart>) -> Result<String> {
+    fn scores(&self, painter: &Painter, song: &Chart, label: &mut String) -> Result<()> {
         let settings = painter.settings();
         let format = settings.setting("game/datetime_format");
         let format = format.get();
         let date = std::str::from_utf8(format.selected_option()?)?;
         let level = settings.read("game/difficulty", Item::count)?;
-        Ok(self.book.live_panel(song, self.locale, level, date)?)
+        Ok(self
+            .book
+            .append_panel(song, self.locale, level, date, label)?)
     }
 }
 
@@ -168,7 +170,9 @@ impl Screen {
         let selected = frame.songs.selection();
         self.media(frame, height, painter, window.as_mut(), art)?;
         if let Some(song) = selected {
-            self.present_song(song, frame.scores(painter, song)?);
+            if let Some(label) = self.present_song(song) {
+                frame.scores(painter, song, label)?;
+            }
         } else {
             self.present_empty(frame.songs.kind());
         }
