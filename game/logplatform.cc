@@ -42,13 +42,11 @@ namespace logging {
 #endif
 
 #include "performous-core/src/catalog.rs.h"
-#include <chrono>
 
-// Preserve the host clock range, local timezone and daylight saving rules.
+// The CRT supplies local timezone and daylight saving rules.
 // Score date patterns and all rendering live in Rust.
 catalog::Calendar catalog::calendar(std::int64_t timestamp, bool utc, bool zone) {
-	using Clock = std::chrono::system_clock;
-	auto time = Clock::to_time_t(Clock::time_point(std::chrono::seconds(timestamp)));
+	auto time = static_cast<std::time_t>(timestamp);
 	std::tm fields{};
 #ifdef _WIN32
 	if ((utc ? gmtime_s(&fields, &time) : localtime_s(&fields, &time)) != 0) return {};

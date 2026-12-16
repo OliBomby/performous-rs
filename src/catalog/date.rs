@@ -29,6 +29,20 @@ const MONTHS: [&str; 12] = [
 ];
 const INVALID: &str = "invalid format";
 
+// Score times originally passed through a signed 64-bit system_clock
+// duration before conversion to time_t. Preserve the target's tick period,
+// including truncation after overflow on imported extreme timestamps.
+fn clock_seconds(seconds: i64) -> i64 {
+    let ticks = if cfg!(performous_libcxx) {
+        1_000_000
+    } else if cfg!(target_env = "msvc") {
+        10_000_000
+    } else {
+        1_000_000_000
+    };
+    seconds.wrapping_mul(ticks) / ticks
+}
+
 impl Calendar {
     // Restrict arithmetic to seconds that fit every supported system
     // clock. Older dates and out-of-range values keep the platform's
@@ -277,6 +291,7 @@ impl<'a> DateColumn<'a> {
     }
 
     pub(crate) fn display(&mut self, timestamp: i64, utc: bool) -> Result<&str, String> {
+        let timestamp = clock_seconds(timestamp);
         self.write_with(timestamp, utc, |universal, zone| {
             super::ffi::calendar(timestamp, universal, zone).map_err(|e| e.to_string())
         })?;
@@ -293,6 +308,30 @@ pub fn format_date(timestamp: i64, pattern: &str, utc: bool) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn score_seconds_pass_through_the_host_clock_before_the_calendar() {
+        // Every supported clock uses an even number of ticks per second.
+        assert_eq!(
+            format_date(i64::MIN + 7260, "%F %T", true).unwrap(),
+            "1970-01-01 02:01:00"
+        );
+        // One second past the last full second wraps to a negative
+        // fractional second. The CRT conversion truncates toward zero.
+        let (limit, wrapped) = if cfg!(performous_libcxx) {
+            (9_223_372_036_854, -9_223_372_036_854)
+        } else if cfg!(target_env = "msvc") {
+            (922_337_203_685, -922_337_203_684)
+        } else {
+            (9_223_372_036, -9_223_372_036)
+        };
+        assert_eq!(clock_seconds(limit), limit);
+        assert_eq!(clock_seconds(limit + 1), wrapped);
+        assert_eq!(
+            format_date(limit + 1, "%F %T", true),
+            format_date(wrapped, "%F %T", true)
+        );
+    }
+
     #[test]
     fn utc_score_dates_cover_leap_years_and_reuse_the_column() {
         let mut column = DateColumn::new("%F %T");

@@ -6951,3 +6951,8 @@ JSON and networking package requests. CMake configuration passed and
 the MinGW runtime dependency check for the retained libraries plus
 libavdevice found no TBB, OpenCV, Boost or fmt imports. No remote
 workflow was run.
+
+Score timestamp conversion now uses the target clock's signed tick
+range in Rust. Only the CRT calendar and timezone query remain native.
+Four date tests each passed on GNU, libc++ and MinGW under Wine,
+including imported times that wrap at the clock boundary.
