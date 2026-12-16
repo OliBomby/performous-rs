@@ -1,7 +1,7 @@
 #pragma once
 
 #include "game/assets.hh"
-#include "game/image.hh"
+#include "performous-core/src/textures.rs.h"
 
 #include <cstdint>
 #include <exception>

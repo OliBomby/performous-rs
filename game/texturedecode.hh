@@ -8,6 +8,7 @@
 
 namespace textures {
 	struct Raster;
+	enum class JpegStatus : std::uint8_t;
 	struct SvgBounds;
 	struct Svg {
 		virtual ~Svg() = default;
@@ -27,13 +28,13 @@ namespace textures {
 #ifdef PERFORMOUS_CORE_ONLY
 	inline bool decode_other(Bytes, Raster&) { return false; }
 	inline std::unique_ptr<Svg> open_svg(Bytes, SvgBounds&) { throw std::runtime_error("Missing SVG renderer"); }
-	inline void decode_jpeg(Bytes, Bytes, Raster&) { throw std::runtime_error("Missing JPEG decoder"); }
+	inline JpegStatus decode_jpeg(Bytes, Raster&) { throw std::runtime_error("Missing JPEG decoder"); }
 	inline bool webp_info(Bytes, int&, int&) { return false; }
 	inline bool webp_rgba(Bytes, rust::Slice<std::uint8_t>, int) { return false; }
 #else
 	bool decode_other(Bytes, Raster&);
 	std::unique_ptr<Svg> open_svg(Bytes path, SvgBounds& bounds);
-	void decode_jpeg(Bytes path, Bytes data, Raster& frame);
+	JpegStatus decode_jpeg(Bytes data, Raster& frame);
 	bool webp_info(Bytes data, int& width, int& height);
 	bool webp_rgba(Bytes data, rust::Slice<std::uint8_t> pixels, int stride);
 #endif

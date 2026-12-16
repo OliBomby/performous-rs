@@ -1,5 +1,5 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Blend, BlendState, Format, Raster, Storage, Transfer};
+use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Storage, Transfer};
 use crate::image::MAX_DIMENSION;
 
 impl Raster {
@@ -22,10 +22,18 @@ impl Raster {
         *super::layout(self.aspect).fixed_width(1.)
     }
 
-    pub fn jpeg_rows(&mut self, width: u32, height: u32) -> Result<usize, String> {
+    pub(super) fn jpeg_layout(
+        &mut self,
+        width: u32,
+        height: u32,
+        components: i32,
+    ) -> Result<JpegLayout, String> {
         self.resize(width, height)?;
         self.format = Format::Rgb;
-        Ok(crate::image::ffi::Size { width, height }.rgb_stride())
+        Ok(JpegLayout {
+            stride: crate::image::ffi::Size { width, height }.rgb_stride(),
+            expand_gray: components == 1,
+        })
     }
 
     /// JPEG writes padded RGB rows, still images and Cairo need four
@@ -296,7 +304,12 @@ mod tests {
     fn jpeg_rows_use_the_gl_rgb_alignment_within_the_raster_allocation() {
         let mut raster = Raster::default();
         for (width, stride) in [(1, 4), (2, 8), (3, 12), (4, 12), (5, 16), (641, 1924)] {
-            assert_eq!(raster.jpeg_rows(width, 3).unwrap(), stride);
+            let rgb = raster.jpeg_layout(width, 3, 3).unwrap();
+            assert!(!rgb.expand_gray);
+            assert_eq!(rgb.stride, stride);
+            let mono = raster.jpeg_layout(width, 3, 1).unwrap();
+            assert!(mono.expand_gray);
+            assert_eq!(mono.stride, stride);
             assert_eq!(raster.format, Format::Rgb);
             assert_eq!(raster.pixels.len(), width as usize * 3 * 4);
             assert!(stride * 3 <= raster.pixels.len());

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "graphic/glutil.hh"
-#include "image.hh"
 #include "graphic/window.hh"
 
 #include <array>

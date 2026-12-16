@@ -184,6 +184,17 @@ pub mod ffi {
         fn read_image(self: Pin<&mut FrameSource>) -> Result<Captured<'_>>;
     }
 
+    #[derive(Debug, PartialEq, Eq)]
+    enum JpegStatus {
+        Decoded,
+        HeaderError,
+        DecodeError,
+    }
+    struct JpegLayout {
+        stride: usize,
+        expand_gray: bool,
+    }
+
     #[derive(Default)]
     struct SvgBounds {
         width: f64,
@@ -205,7 +216,7 @@ pub mod ffi {
         fn view_box(self: &Svg, width: &mut f64, height: &mut f64) -> bool;
         fn rasterize(self: &Svg, bounds: &SvgBounds, factor: f32, frame: &mut Raster)
         -> Result<()>;
-        fn decode_jpeg(path: &[u8], data: &[u8], frame: &mut Raster) -> Result<()>;
+        fn decode_jpeg(data: &[u8], frame: &mut Raster) -> Result<JpegStatus>;
         fn decode_other(path: &[u8], frame: &mut Raster) -> Result<bool>;
         fn webp_info(data: &[u8], width: &mut i32, height: &mut i32) -> bool;
         fn webp_rgba(data: &[u8], pixels: &mut [u8], stride: i32) -> bool;
@@ -268,7 +279,12 @@ pub mod ffi {
         fn remove(self: &Loader, ticket: u64);
         fn apply(self: &Loader) -> Result<()>;
         fn resize(self: &mut Raster, width: u32, height: u32) -> Result<()>;
-        fn jpeg_rows(self: &mut Raster, width: u32, height: u32) -> Result<usize>;
+        fn jpeg_layout(
+            self: &mut Raster,
+            width: u32,
+            height: u32,
+            components: i32,
+        ) -> Result<JpegLayout>;
     }
 }
 

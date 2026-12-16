@@ -143,6 +143,24 @@ fn encoded(path: &[u8], kind: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| format!("File cannot be read: {}", String::from_utf8_lossy(path)))
 }
 
+fn jpeg(path: &[u8], data: &[u8]) -> Result<Raster, String> {
+    let mut frame = Raster::default();
+    let error = match ffi::decode_jpeg(data, &mut frame).map_err(|e| e.to_string())? {
+        ffi::JpegStatus::Decoded => return Ok(frame),
+        ffi::JpegStatus::HeaderError => "Cannot read header of ",
+        _ => "Error in libjpeg when decoding ",
+    };
+    file_error(error, path)
+}
+
+fn file_error(prefix: &str, path: &[u8]) -> Result<Raster, String> {
+    let name = assets::narrow(assets::ffi::Name {
+        bytes: path.to_vec(),
+    })
+    .map_err(|e| e.to_string())?;
+    Err(format!("{prefix}{}", String::from_utf8_lossy(&name)))
+}
+
 fn webp(data: &[u8]) -> Result<Raster, String> {
     let (mut width, mut height) = (0, 0);
     if !ffi::webp_info(data, &mut width, &mut height) || width <= 0 || height <= 0 {
@@ -161,12 +179,7 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
     match kind.unwrap_or(Kind::Unknown) {
         Kind::Png => png(path),
         Kind::Webp => webp(&encoded(path, "WEBP")?),
-        Kind::Jpeg => {
-            let mut frame = Raster::default();
-            ffi::decode_jpeg(path, &encoded(path, "JPEG")?, &mut frame)
-                .map_err(|e| e.to_string())?;
-            Ok(frame)
-        }
+        Kind::Jpeg => jpeg(path, &encoded(path, "JPEG")?),
         Kind::Svg => {
             let factor = settings::svg_lod();
             svg(path, cache_name(path, factor), |frame| {
@@ -179,15 +192,11 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
                 return Ok(frame);
             }
             let reason = if kind.is_some() {
-                "Unknown image file format"
+                "Unknown image file format: "
             } else {
-                "File not found"
+                "File not found: "
             };
-            let name = assets::narrow(assets::ffi::Name {
-                bytes: path.to_vec(),
-            })
-            .map_err(|e| e.to_string())?;
-            Err(format!("{reason}: {}", String::from_utf8_lossy(&name)))
+            file_error(reason, path)
         }
     }
 }

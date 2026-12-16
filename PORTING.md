@@ -3967,3 +3967,12 @@ factors skip glBlendFunc. All uploads and draws use unit zero, selected
 once when initializing the view. Two focused Rust checks passed. In
 Linux gameplay with and without red/cyan stereo, all 96,000 channels of
 each captured lyric strip matched the corresponding pre-change capture.
+
+### JPEG artwork
+
+Rust chooses grayscale expansion, allocates the padded RGB raster and
+formats failures. The synchronous libjpeg adapter retains the error jump
+target and only passes control back to Rust between library calls. An
+eleven-row grayscale cover crossed a block boundary with the original
+RGB bytes and padding on every line. The queued color cover, file type,
+row alignment and diagnostic checks passed on Linux.

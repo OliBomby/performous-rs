@@ -18,7 +18,7 @@
 #endif //#if BOOST_OS_WINDOWS
 
 #include "common.hh"
-#include "game/image.hh"
+#include "performous-core/src/image.rs.h"
 #include "texturejobqueue.hh"
 
 const std::vector<uint8_t> PNG_IMAGE{ 0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d,0x49,0x48,0x44,0x52,0x00,0x00,0x00,0x01,0x00,0x00,0x00,0x01,0x08,0x02,0x00,0x00,0x00,0x90,0x77,0x53,0xde,0x00,0x00,0x00,0x0c,0x49,0x44,0x41,0x54,0x08,0xd7,0x63,0x58,0xca,0xc0,0x00,0x00,0x01,0xf3,0x00,0xa6,0x8e,0x7e,0x59,0x91,0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,0x42,0x60,0x82 };
@@ -84,6 +84,11 @@ std::string tmpTestFile( const std::vector<uint8_t> &image) {
     }
 }
 
+using ImageType = images::Kind;
+static ImageType getImageType(fs::path const& path) {
+    return images::identify(assets::bytes(path.u8string()));
+}
+
 TEST(ImageType, PNGImageDetect) {
     std::string filename = tmpTestFile(PNG_IMAGE);
 
@@ -147,9 +152,25 @@ TEST(Bitmap, ResizeRejectsDimensionsThatWouldOverflow) {
     EXPECT_TRUE(bitmap.pixels.empty());
 }
 
+// Three grayscale samples per line, crossing an eight-line JPEG block.
+static const std::vector<uint8_t> GREY_JPEG{
+    255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1,
+    0, 1, 0, 0, 255, 219, 0, 67, 0, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 255, 192, 0, 11, 8, 0, 11,
+    0, 3, 1, 1, 17, 0, 255, 196, 0, 21, 0, 1, 1, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 255, 196, 0,
+    27, 16, 0, 0, 7, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 1, 5, 8, 9, 57, 119, 182, 255, 218, 0, 8, 1, 1,
+    0, 0, 63, 0, 165, 177, 47, 92, 141, 55, 52, 62, 145, 120, 34, 94,
+    185, 26, 110, 104, 125, 34, 240, 255, 217,
+};
+
 TEST(Bitmap, QueuedArtworkUsesOriginalPixelsAndRowPadding) {
     TextureJobQueue queue;
-    for (auto image: {&JPEG_IMAGE, &WEBP_IMAGE, &PNG_IMAGE}) {
+    for (auto image: {&JPEG_IMAGE, &WEBP_IMAGE, &PNG_IMAGE, &GREY_JPEG}) {
         auto filename = tmpTestFile(*image);
         textures::Raster raster{};
         bool ready = false;
@@ -164,6 +185,18 @@ TEST(Bitmap, QueuedArtworkUsesOriginalPixelsAndRowPadding) {
         }
         fs::remove(filename);
         ASSERT_TRUE(ready);
+        if (image == &GREY_JPEG) {
+            ASSERT_EQ(raster.width, 3u);
+            ASSERT_EQ(raster.height, 11u);
+            ASSERT_EQ(raster.format, pix::Format::RGB);
+            ASSERT_EQ(raster.pixels.size(), 11u * 12u);
+            for (std::size_t row = 0; row < 11; ++row) {
+                auto p = raster.pixels.begin() + 12 * row;
+                EXPECT_THAT(std::vector<uint8_t>(p, p + 12),
+                    ::testing::ElementsAre(25, 25, 25, 100, 100, 100, 200, 200, 200, 0, 0, 0));
+            }
+            continue;
+        }
         EXPECT_EQ(raster.width, 1u);
         EXPECT_EQ(raster.height, 1u);
         bool jpeg = image == &JPEG_IMAGE;

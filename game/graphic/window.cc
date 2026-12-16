@@ -4,6 +4,7 @@
 #include "rust/cxx.h"
 #include "performous-core/src/image.rs.h"
 
+#include "config.hh"
 #include "configuration.hh"
 #include "controllers.hh"
 #include "game.hh"
