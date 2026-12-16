@@ -34,7 +34,7 @@ namespace playback {
 		// The output slice borrows the codec until its next mutable call.
 		virtual AudioBlock convert_audio() = 0;
 		virtual void reconfigure_audio() = 0;
-		virtual void convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
+		virtual std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
 		virtual void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const = 0;
 	};
 #ifdef PERFORMOUS_CORE_ONLY

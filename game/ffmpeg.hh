@@ -49,7 +49,7 @@ class FFmpeg final: public playback::Codec {
 	playback::DecodedFrame receive_frame(bool video) override;
 	playback::AudioBlock convert_audio() override;
 	void reconfigure_audio() override;
-	void convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
+	std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
 	void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override;
 
 	static void avformat_close_input(AVFormatContext *fctx);

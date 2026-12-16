@@ -4431,3 +4431,13 @@ matched all 230,400 RGB bytes across board, bar, tail, model and triangle
 draws. A temporary Rust harness exercised the pass with a recording painter
 and forced errors after an explicit release and during a sustain. It restored
 each binding once and left depth mode last.
+
+### Video conversion results
+
+The FFmpeg adapter checks native frame pointers, formats and buffer sizes,
+then returns the row count from sws_scale. The Rust reader reports a negative
+result with the codec diagnostic and rejects a short frame before publication.
+The new decoder fixture reproduced both bad frames reaching the queue with
+these checks disabled. Four targeted tests passed with the checks enabled,
+including the next frame's AVI timestamp, delayed frames after rewind,
+rejected packets and cancellation while the frame queue is full.

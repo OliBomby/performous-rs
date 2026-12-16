@@ -212,13 +212,23 @@ impl Sink for Video {
     }
     fn convert(
         &self,
-        codec: Pin<&mut Codec>,
+        mut codec: Pin<&mut Codec>,
         time: &mut Timeline,
         frame: &DecodedFrame,
         _time_base: f64,
     ) -> DecodeResult<()> {
         if let Some(mut rgb) = self.acquire(frame.width, frame.height, time.position)? {
-            codec.convert_video(&mut rgb.pixels, rgb.width * 3)?;
+            let rows = codec
+                .as_mut()
+                .convert_video(&mut rgb.pixels, rgb.width * 3)?;
+            // This picture already consumed its presentation timestamp.
+            // Never publish a partial conversion or reuse its slot.
+            if rows < 0 {
+                return Err(codec.failure(rows, "sws_scale"));
+            }
+            if rows != frame.height {
+                return Err("Incomplete video frame".into());
+            }
             self.push(rgb);
         }
         Ok(())

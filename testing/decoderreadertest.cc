@@ -39,7 +39,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Reject, Retry, Busy, ChangeTwice, Seek, SeekError, Corrupt, Full, OtherStream, OpenError };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, Seek, SeekError, Corrupt, Full, OtherStream, OpenError };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -64,7 +64,7 @@ namespace {
 			if (m_scenario == Scenario::OpenError) throw std::runtime_error("audio open failed");
 			if (!video) return {"mpegts", false};
 			m_trace->calls += 'o';
-			return {m_scenario == Scenario::Reject ? "avi" : "mpegts", true};
+			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true};
 		}
 		playback::GainTags gain_tags() const override { return {}; }
 		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
@@ -85,6 +85,11 @@ namespace {
 			switch (m_scenario) {
 				case Scenario::Clicks:
 					if (m_packets == 1) return {0, 0, true, true};
+					break;
+				case Scenario::Scale:
+					m_frames = 0;
+					// Leave a final frame behind the good one for the EOF fade.
+					if (m_packets <= 4) return {25 * m_packets, 0, true, true};
 					break;
 				case Scenario::Reject:
 					if (m_packets > 2) return {0, end, false, false};
@@ -160,6 +165,8 @@ namespace {
 				return {0, 0, 1, 48000, 0, 0, 1, 48000, ++m_frames % 2 ? 0 : again};
 			}
 			m_trace->calls += 'v';
+			if (m_scenario == Scenario::Scale && !m_frames++)
+				return {INT64_MIN, 0, 1, 25, 1, 2, 0, 0, 0};
 			if (m_scenario == Scenario::Reject && m_packets > 2) {
 				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0, 0};
 				m_trace->done.set_value();
@@ -169,7 +176,14 @@ namespace {
 			if (++m_frames == 21) m_trace->ready.set_value();
 			return {0, 0, 1, 1, 1, 1, 0, 0, 0};
 		}
-		void convert_video(rust::Slice<std::uint8_t>, std::uint32_t) override {}
+		std::int32_t convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override {
+			if (m_scenario != Scenario::Scale) return 1;
+			EXPECT_EQ(stride, 48u);
+			pixels[0] = static_cast<std::uint8_t>(m_packets);
+			if (m_packets == 1) return -9;
+			if (m_packets == 2) return 1;
+			return 2;
+		}
 		void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override {
 			EXPECT_EQ(level, logging::Level::Error);
 			m_trace->errors.emplace_back(message.begin(), message.end());
@@ -441,6 +455,23 @@ TEST(DecoderReader, presentsEveryUntimedAviPictureIncludingDelayedFramesAfterRew
 			ASSERT_NEAR(picture.timestamp, i / 25., 1e-9);
 		}
 	}
+}
+
+TEST(DecoderReader, failedAndShortConversionsConsumeTheirOwnAviTimestamps) {
+	auto trace = prepare(Scenario::Scale);
+	{
+		auto reader = playback::video_reader({}, 0.);
+		ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
+		EXPECT_TRUE(reader->frames().take(1.).pixels.empty());
+		EXPECT_TRUE(reader->frames().take(2.).pixels.empty());
+		auto picture = reader->frames().take(3.);
+		ASSERT_FALSE(picture.pixels.empty());
+		EXPECT_EQ(picture.pixels[0], 3);
+		EXPECT_DOUBLE_EQ(picture.timestamp, 3.);
+	}
+	EXPECT_THAT(trace->errors, ElementsAre(
+		"Error=sws_scale, reading file=<blank>.",
+		"Error=Incomplete video frame, reading file=<blank>."));
 }
 
 TEST(DecoderReader, rejectedAviPacketDoesNotShiftDelayedPictures) {
