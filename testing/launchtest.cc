@@ -261,7 +261,7 @@ namespace {
 		desktop::GameSetup game_setup() const override {
 			throw std::logic_error("Scripted startup requested a live device");
 		}
-		std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System>, rust::Box<desktop::GameSession>) const noexcept override {
+		std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop::DesktopSession>) const noexcept override {
 			ADD_FAILURE() << "Scripted startup created a live game";
 			return {};
 		}

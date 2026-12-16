@@ -8,7 +8,7 @@
 namespace encoding { struct Codecs; }
 namespace logging { enum class Level: std::uint8_t; }
 
-namespace desktop { struct EventSource; struct GameSession; struct GameSetup; }
+namespace desktop { struct EventSource; struct DesktopSession; struct GameSetup; }
 
 namespace cli {
 	struct Build;
@@ -48,7 +48,7 @@ namespace cli {
 		virtual settings::Registry const& settings() const noexcept = 0;
 #endif
 		virtual desktop::GameSetup game_setup() const = 0;
-		virtual std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System>, rust::Box<desktop::GameSession>) const noexcept = 0;
+		virtual std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop::DesktopSession>) const noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual std::unique_ptr<TestWindow> joystick_test() { return {}; }
 		virtual std::unique_ptr<desktop::FrameHost> scripted_game(rust::Slice<std::uint8_t const>) noexcept { return {}; }

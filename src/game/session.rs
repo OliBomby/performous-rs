@@ -49,6 +49,14 @@ mod ffi {
         library: Box<Library>,
     }
 
+    // Keep the GL context and event pump alive while the game drops
+    // screens, stops the mixer and drains the library's artwork queue.
+    struct DesktopSession {
+        game: GameSession,
+        system: Box<System>,
+        painter: &'static Painter,
+    }
+
     struct GameSetup {
         driver: UniquePtr<Driver>,
         surface: &'static Surface,
@@ -57,15 +65,11 @@ mod ffi {
     }
 
     // SAFETY: the surface and painter are stateless function-local
-    // statics and the title is a string literal. The host drops the
-    // session before releasing its SDL system on the main thread.
+    // statics and the title is a string literal. The host keeps the
+    // session on the main thread through the final screen callback.
     unsafe extern "C++" {
         fn game_setup(self: &Application) -> Result<GameSetup>;
-        fn attach_game(
-            self: &Application,
-            system: Box<System>,
-            session: Box<GameSession>,
-        ) -> UniquePtr<FrameHost>;
+        fn attach_game(self: &Application, session: Box<DesktopSession>) -> UniquePtr<FrameHost>;
     }
 }
 
@@ -102,7 +106,7 @@ pub(crate) fn open_game(
         crate::logging::ffi::Level::Notice,
         b"Starting the audio subsystem (errors printed on console may be ignored).",
     );
-    let session = Box::new(ffi::GameSession {
+    let game = ffi::GameSession {
         banners,
         art,
         queue,
@@ -113,6 +117,10 @@ pub(crate) fn open_game(
             audio,
         }),
         library,
-    });
-    Ok(app.attach_game(system, session))
+    };
+    Ok(app.attach_game(Box::new(ffi::DesktopSession {
+        game,
+        system,
+        painter: setup.painter,
+    })))
 }

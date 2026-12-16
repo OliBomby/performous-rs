@@ -40,17 +40,13 @@ _("Screenshot taken!") _("Screenshot failed!")
 #endif
 
 class DesktopHost final: public desktop::FrameHost {
-	// The Rust launcher owns one of these for the session. Declaration
-	// order keeps all resources used by screen destructors alive.
-	Window window;
 	Game gm;
-	Window::Target target{window, gm};
+	display::Target target{gm};
 	Songs songs{gm.library()};
 	std::optional<WebServer> server;
 
 public:
-	DesktopHost(rust::Box<desktop_sdl::System> system, rust::Box<desktop::GameSession> session):
-	  window(std::move(system)), gm(window, std::move(session)) {}
+	explicit DesktopHost(rust::Box<desktop::DesktopSession> session): gm(std::move(session)) {}
 
 	desktop::Feedback feedback() noexcept override {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
@@ -75,16 +71,16 @@ public:
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	desktop::InputBatch input_batch() noexcept override {
-		return {window.system().events(), gm.performance(), config.get(), gm.runtime()};
+		return {gm.system().events(), gm.performance(), config.get(), gm.runtime()};
 	}
-	void screenshot() override { window.system().screenshot(); }
-	void swap() noexcept override { window.system().swap(); }
-	void resize() override { window.system().apply_mode(); }
+	void screenshot() override { gm.system().screenshot(); }
+	void swap() noexcept override { gm.system().swap(); }
+	void resize() override { gm.system().apply_mode(); }
 #else
 	desktop::InputBatch input_batch() noexcept override {
-		return {window.system(), gm.performance(), gm.runtime()};
+		return {gm.system(), gm.performance(), gm.runtime()};
 	}
-	desktop_sdl::System& window_system() noexcept override { return window.system(); }
+	desktop_sdl::System& window_system() noexcept override { return gm.system(); }
 #endif
 };
 
@@ -181,9 +177,9 @@ public:
 #endif
 	}
 
-	desktop::GameSetup game_setup() const override { return Window::game_setup(); }
-	std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System> system, rust::Box<desktop::GameSession> session) const noexcept override {
-		return std::make_unique<DesktopHost>(std::move(system), std::move(session));
+	desktop::GameSetup game_setup() const override { return display::game_setup(); }
+	std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop::DesktopSession> session) const noexcept override {
+		return std::make_unique<DesktopHost>(std::move(session));
 	}
 };
 

@@ -32,6 +32,10 @@ preview and score display share the chart locale (e87cd6a59). Rust
 shuffles playlists and backgrounds (3d55737ff), mixes effects directly
 (f82d25e20), optimizes steady song volume (5c0ed759f) and prepares mix
 buffers during preload (d6ca5943f).
+The launcher attaches one DesktopSession to the frame host. Its game
+field must drop before its SDL system, so the GL context remains live
+while the artwork queue drains. The joystick diagnostic owns an SDL
+system directly. Both paths use the same Rust shader setup.
 Keep the library as the last field of GameSession. The screens borrow
 its fields until the final close_screen callback. As of 59565e031 the
 Songs wrapper only serves other list consumers. Rust handles catalog
@@ -43,8 +47,7 @@ glyphs, dance batches and strips from Rust. Direct texture uploads borrow
 the target while queued covers retain weak handles. The Rust worker
 reuses a buffered file for raster covers and borrows each JPEG reader's
 compressed input. Media workers keep native paths alive for FFmpeg.
-Rust owns each
-texture and shares glyphs and covers. The release frame loop borrows
+Rust owns each texture and shares glyphs and covers. The release frame loop borrows
 the SDL system directly for events, swaps, resizing and PNG screenshots.
 Rust keeps drawing state inside the SDL system and reads desktop
 settings directly for input, audio, launch and catalog operations.

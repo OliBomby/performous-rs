@@ -5478,3 +5478,15 @@ The Linux retail joystick run matched the seven reference keyboard
 events and quit normally. Turning stereoscopic mode on and back off
 triggered the two expected shader rebuilds. Four launch cases passed,
 including the scripted joystick and audio help precedence checks.
+
+### Desktop session lifetime
+
+Rust now gives the frame host one desktop session. The embedded game
+drops first, with its library last. The SDL system releases the GL
+context afterward. Removing the native Window owner also lets the frame
+and panel targets share the painter used to create the banner artwork.
+The replay generator still needs the selected song accessor.
+
+Four native launch tests passed. A Linux gameplay run rendered the AVI
+color bars, reproduced the 96,000 reference lyric bytes and exited
+normally. The replay generator patch still applies.

@@ -179,7 +179,6 @@ pub mod ffi {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource>;
         fn desktop() -> Box<Desktop>;
-        fn reload_screen(self: &Desktop) -> Result<()>;
         fn find(self: &Desktop, name: &str) -> Result<usize>;
         fn activate(self: &Desktop, name: &str) -> Result<()>;
         fn finish(self: &Desktop);

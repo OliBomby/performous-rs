@@ -15,31 +15,26 @@
 
 class Game {
   public:
-	Game(Window& window, rust::Box<desktop::GameSession> session):
-	  m_window(window), m_session(std::move(session)) {}
-	browser::Library& library() noexcept { return *m_session->library; }
-	browser::Library const& library() const noexcept { return *m_session->library; }
-	desktop::Desktop const& runtime() const { return *m_session->runtime; }
-	desktop::Desktop& runtime() { return *m_session->runtime; }
-	/// Reload OpenGL resources (after fullscreen toggle etc)
-	void reloadGL() { runtime().reload_screen(); }
-
-	/// Show performous logo
-	desktop::Banners& banners() noexcept { return *m_session->banners; }
-	desktop::BannerArt& bannerArt() noexcept { return *m_session->art; }
-	menus::Performance& performance() noexcept { return *m_session->performance; }
-	playlist::NowPlaying& playing() noexcept { return performance().playing(); }
-	playlist::Queue const& getCurrentPlayList() const { return *m_session->queue; }
+	explicit Game(rust::Box<desktop::DesktopSession> session): m_session(std::move(session)) {}
+	browser::Library& library() noexcept { return *m_session->game.library; }
+	browser::Library const& library() const noexcept { return *m_session->game.library; }
+	desktop::Desktop const& runtime() const { return *m_session->game.runtime; }
+	desktop::Desktop& runtime() { return *m_session->game.runtime; }
+	desktop::Banners& banners() noexcept { return *m_session->game.banners; }
+	desktop::BannerArt& bannerArt() noexcept { return *m_session->game.art; }
+	menus::Performance& performance() noexcept { return *m_session->game.performance; }
+	playlist::NowPlaying& playing() noexcept { return performance().playing(); } // Replay generator
+	playlist::Queue const& getCurrentPlayList() const { return *m_session->game.queue; }
 #ifdef USE_WEBSERVER
 	void notificationFromWebserver(std::string message) { m_webserverMessage = message; }
 	std::string subscribeWebserverMessages() { return m_webserverMessage; }
 #endif
 
-	Window& getWindow() { return m_window; }
+	notegraph::Painter const& painter() const noexcept { return m_session->painter; }
+	desktop_sdl::System& system() noexcept { return *m_session->system; }
 
 private:
-	Window& m_window;
-	rust::Box<desktop::GameSession> m_session;
+	rust::Box<desktop::DesktopSession> m_session;
 #ifdef USE_WEBSERVER
 	std::string m_webserverMessage = "Trying to connect to webserver";
 #endif

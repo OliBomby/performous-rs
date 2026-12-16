@@ -102,9 +102,9 @@ _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way of
 
 class ScreenPanels final: public menus::PanelHost {
 	Game& game;
-	Window::Target target{game.getWindow(), game};
+	display::Target target{game};
 	browser::Library& library;
-	inline static TextRenderer const renderer{};
+	notegraph::Painter const& renderer{game.painter()};
 	menus::Performance const& performance() const noexcept override { return game.performance(); }
 	menus::Performance& performance_mut() noexcept override { return game.performance(); }
 	menus::StageState stage_state() noexcept override {
@@ -114,12 +114,12 @@ class ScreenPanels final: public menus::PanelHost {
 		return {*this, renderer, portaudio::apis(), configLabels()};
 	}
 	menus::PanelFrame panel_frame() noexcept override {
-		return {*this, renderer, game.getWindow().system(), *library.backgrounds, configLabels()};
+		return {*this, renderer, game.system(), *library.backgrounds, configLabels()};
 	}
 
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
-	desktop_sdl::System& system() noexcept override { return game.getWindow().system(); }
+	desktop_sdl::System& system() noexcept override { return game.system(); }
 	browser::Loader const& loader() const noexcept override { return *library.loader; }
 	desktop::Banners& banners() noexcept override { return game.banners(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
