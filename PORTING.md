@@ -4957,3 +4957,17 @@ writers, effect removal, replacing a pending song, preview analysis,
 seeking at EOF and all pictures of the reordered AVI after rewind. The
 macOS Rust archives built for Intel and Apple Silicon and the slices
 extracted from the combined archive matched their separate builds.
+
+### Beat delivery during preview
+
+The picker no longer needs a mutable chart on every frame while waiting
+for tempo analysis. The producer publishes a ready flag while it holds
+the batch lock. A busy read still defers delivery and a successful
+read clears the flag under that same lock. Restarting a preview gives
+the new selection a separate flag and batch.
+
+The restart check now covers the pending flag before and after each
+delivery. Five Rust checks and five native cases passed. The root
+Windows package is from the preceding decoder commit, 9ee060225.
+The 722 files matched staging and the synthetic AVI was visible in
+vocal gameplay under Wine in Windows 11 mode.

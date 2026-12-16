@@ -12,7 +12,7 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Cue {
     seconds: f64,
-    beats: Option<Box<crate::playback::Preview>>,
+    beats: Option<crate::playback::Preview>,
 }
 
 pub(super) struct Timers {
@@ -121,8 +121,11 @@ impl Screen {
         }
     }
 
-    pub(super) fn collecting_beats(&self) -> bool {
-        self.cue.beats.is_some()
+    pub(super) fn has_pending_beats(&self) -> bool {
+        self.cue
+            .beats
+            .as_ref()
+            .is_some_and(crate::playback::Preview::has_pending)
     }
 
     /// The browser pins the original song until the next preview is selected.
@@ -369,14 +372,18 @@ mod selection_tests {
         chart.timeline.preview = 10.;
         assert!(picker.select_preview(Preview::Keep, &chart.music));
         picker.begin_preview(&mut chart, 60.);
+        assert!(!picker.has_pending_beats());
         let first = picker.cue.beats.clone().unwrap();
         first.publish(&[1., 2.], 0.);
+        assert!(picker.has_pending_beats());
         assert!(!picker.select_preview(Preview::Keep, &chart.music));
         picker.collect_beats(&mut chart);
+        assert!(!picker.has_pending_beats());
         assert_eq!(chart.timeline.beats, [11., 12.]);
         assert!(picker.select_preview(Preview::Restart, &chart.music));
         picker.begin_preview(&mut chart, 60.);
         first.publish(&[3.], 0.);
+        assert!(!picker.has_pending_beats());
         picker.cue.beats.as_ref().unwrap().publish(&[4.], 1.);
         picker.collect_beats(&mut chart);
         picker.collect_beats(&mut chart);

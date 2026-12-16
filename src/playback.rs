@@ -10,7 +10,7 @@ use reader::{AudioReader, codec_error};
 #[cfg(feature = "native-tests")]
 mod fixtures;
 #[cfg(feature = "native-tests")]
-use fixtures::{audio_reader, chart_video, queue, video_reader};
+use fixtures::{audio_reader, boxed_preview_beats, chart_video, queue, video_reader};
 mod mixer;
 mod order;
 mod output;
@@ -213,6 +213,7 @@ mod native {
         fn remove_sample(self: &Output, name: &str);
 
         type Preview;
+        #[rust_name = "boxed_preview_beats"]
         fn preview_beats(start: f64, has_beats: bool) -> Box<Preview>;
         fn take_beats(self: &Preview) -> Vec<f64>;
 

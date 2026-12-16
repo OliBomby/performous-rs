@@ -134,7 +134,7 @@ impl Browser {
         output: &Output,
         art: &mut super::BrowserArt,
     ) -> AssetResult<bool> {
-        if picker.collecting_beats() && !art.preview.is_null() {
+        if picker.has_pending_beats() && !art.preview.is_null() {
             picker.collect_beats(super::ffi::preview_chart(access, &mut art.preview)?);
         }
         let mut change = self.preview(picker, access, output)?;

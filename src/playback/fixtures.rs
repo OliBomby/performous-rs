@@ -19,6 +19,10 @@ pub(super) fn video_reader(filename: &[u8], gap: f64) -> io::Result<Box<VideoRea
     VideoReader::open(filename, gap).map(Box::new)
 }
 
+pub(super) fn boxed_preview_beats(start: f64, has_beats: bool) -> Box<super::Preview> {
+    Box::new(super::preview_beats(start, has_beats))
+}
+
 pub(super) fn queue() -> Box<Queue> {
     Box::default()
 }

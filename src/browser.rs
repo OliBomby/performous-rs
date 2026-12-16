@@ -57,6 +57,8 @@ mod native {
         artwork: Box<DisplayLoader>,
     }
 
+    impl Box<Library> {}
+
     struct WebOrder {
         valid: bool,
         order: Order,
@@ -208,6 +210,24 @@ mod native {
     }
 
     extern "Rust" {
+        type Loader;
+        fn progress(self: &Loader) -> &Progress;
+        fn update(self: &mut CatalogView<'_>) -> Result<()>;
+        fn search(self: &mut CatalogView<'_>, query: &str) -> Result<()>;
+        fn filter_kind(self: &mut CatalogView<'_>, direction: i32) -> Result<()>;
+        fn sort_specific(self: &mut CatalogView<'_>, order: u16, descending: bool) -> Result<()>;
+        type Browser;
+        fn order(self: &Browser) -> Order;
+        fn kind(self: &Browser) -> u16;
+        fn rows(self: &Browser) -> &[Live];
+        fn selected(self: &Browser) -> SharedPtr<Chart>;
+        fn visible(self: &Browser) -> &[usize];
+        fn target(self: &Browser) -> usize;
+    }
+
+    // Only native browser tests drive the picker directly.
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
         type BrowserArt;
         fn browser_art() -> Box<BrowserArt>;
         fn replace_preview(self: &mut BrowserArt, song: SharedPtr<Chart>);
@@ -225,23 +245,14 @@ mod native {
             suppress: bool,
         ) -> Result<()>;
 
-        type Loader;
-        fn progress(self: &Loader) -> &Progress;
-        fn update(self: &mut CatalogView<'_>) -> Result<()>;
-        fn search(self: &mut CatalogView<'_>, query: &str) -> Result<()>;
-        fn filter_kind(self: &mut CatalogView<'_>, direction: i32) -> Result<()>;
-        fn sort_specific(self: &mut CatalogView<'_>, order: u16, descending: bool) -> Result<()>;
         fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
         fn collection(
             settings: &Registry,
             index: &SongIndex,
             directory: &[u8],
         ) -> Result<Collection>;
-        type Browser;
         fn new_browser(order: u16) -> Box<Browser>;
         fn search(self: &mut Browser, access: &SongAccess<'_>, query: &str) -> Result<()>;
-        fn order(self: &Browser) -> Order;
-        fn kind(self: &Browser) -> u16;
         fn filter_kind(self: &mut Browser, access: &SongAccess<'_>, direction: i32) -> Result<()>;
         fn update_player(
             self: &mut Browser,
@@ -280,10 +291,6 @@ mod native {
         ) -> Result<PreviewChange>;
         fn refresh(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
         fn sort_view(self: &mut Browser, access: &SongAccess<'_>, descending: bool) -> Result<()>;
-        fn rows(self: &Browser) -> &[Live];
-        fn selected(self: &Browser) -> SharedPtr<Chart>;
-        fn visible(self: &Browser) -> &[usize];
-        fn target(self: &Browser) -> usize;
         fn navigate(self: &mut Browser, amount: i32, relative: bool);
     }
 }
