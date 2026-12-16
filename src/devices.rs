@@ -15,7 +15,7 @@ use startup::{close_error, idle_session, start_streams};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "devices")]
-pub mod ffi {
+mod native {
     // SAFETY: the factory borrows requests synchronously. Each returned
     // name points into PortAudio descriptors for the lifetime of discovery.
     // Streams stay pinned in the session. PortAudio receives
@@ -42,9 +42,6 @@ pub mod ffi {
     }
 
     extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Layout = crate::textures::ffi::Layout;
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Field = crate::settings::ffi::Field;
@@ -54,18 +51,8 @@ pub mod ffi {
         type Item = crate::settings::ffi::Item;
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type NavButton = crate::input::ffi::NavButton;
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum Action {
-        Idle,
-        Save,
-        Cancel,
-        Pause,
-    }
     #[derive(Default, Debug)]
     struct Device {
         id: i32,
@@ -98,28 +85,6 @@ pub mod ffi {
         index: i32,
         name: String,
     }
-    #[derive(Debug)]
-    struct Channel {
-        name: String,
-        output: bool,
-        selected: bool,
-        x: f32,
-        y: f32,
-    }
-    #[derive(Debug)]
-    struct Row {
-        label: String,
-        y: f32,
-        alpha: f32,
-    }
-    #[derive(Default, Debug)]
-    struct Grid {
-        width: f32,
-        text_x: f32,
-        rows: Vec<Row>,
-        channels: Vec<Channel>,
-    }
-
     struct StreamSpec {
         index: i32,
         inputs: i32,
@@ -127,24 +92,6 @@ pub mod ffi {
         rate: u32,
         latency: f32,
         flags: u32,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    struct Request {
-        name: String,
-        inputs: i32,
-        outputs: i32,
-        rate: u32,
-        mics: Vec<String>,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    struct Mic {
-        channel: usize,
-        name: String,
-    }
-    #[derive(Debug)]
-    struct Routing {
-        playback: bool,
-        mics: Vec<Mic>,
     }
     extern "Rust" {
         fn close_error(stream: usize, message: &[u8]);
@@ -195,6 +142,61 @@ pub mod ffi {
     }
 }
 
+// Only the discovery results and opened streams cross the hardware
+// boundary. The routing plan and settings screen stay with the game.
+pub mod ffi {
+    pub use super::native::*;
+    pub use crate::{input::ffi::NavButton, textures::ffi::Layout};
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Action {
+        Idle,
+        Save,
+        Cancel,
+        Pause,
+    }
+    #[derive(Debug)]
+    pub struct Channel {
+        pub name: String,
+        pub output: bool,
+        pub selected: bool,
+        pub x: f32,
+        pub y: f32,
+    }
+    #[derive(Debug)]
+    pub struct Row {
+        pub label: String,
+        pub y: f32,
+        pub alpha: f32,
+    }
+    #[derive(Default, Debug)]
+    pub struct Grid {
+        pub width: f32,
+        pub text_x: f32,
+        pub rows: Vec<Row>,
+        pub channels: Vec<Channel>,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Request {
+        pub name: String,
+        pub inputs: i32,
+        pub outputs: i32,
+        pub rate: u32,
+        pub mics: Vec<String>,
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Mic {
+        pub channel: usize,
+        pub name: String,
+    }
+    #[derive(Debug)]
+    pub struct Routing {
+        pub playback: bool,
+        pub mics: Vec<Mic>,
+    }
+}
+
 impl Grid {
     pub fn size_icons(&self, mic: &mut ffi::Layout, output: &mut ffi::Layout) {
         mic.fixed_width(self.width);
@@ -237,14 +239,15 @@ pub struct Assignment {
 const X: f32 = 0.45;
 const Y: f32 = 0.18;
 
-pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Box<Assignment> {
+pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Assignment {
     let count = colors.len() + 1;
     let height = 2.0 * Y / devices.len().max(1) as f32;
     let step = (X - 0.5 + X) / count as f32;
     let mut grid = Grid {
         width: (X / count as f32 / 1.2).min(height / 1.1),
         text_x: -step * 0.5,
-        ..Grid::default()
+        rows: Vec::with_capacity(devices.len()),
+        channels: Vec::with_capacity(count),
     };
     for (i, device) in devices.iter().enumerate() {
         grid.rows.push(ffi::Row {
@@ -265,12 +268,12 @@ pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Box<Assignment> 
             y: 0.0,
         });
     }
-    let mut assignment = Box::new(Assignment {
+    let mut assignment = Assignment {
         devices,
         positions: vec![None; count],
         column: 0,
         grid,
-    });
+    };
     assignment.update_grid();
     assignment
 }
@@ -571,8 +574,8 @@ pub struct Streams {
     assigned: std::collections::BTreeSet<String>,
 }
 
-pub fn streams() -> Box<Streams> {
-    Box::default()
+pub fn streams() -> Streams {
+    Streams::default()
 }
 
 impl Streams {

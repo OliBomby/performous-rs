@@ -18,7 +18,7 @@ pub struct DeviceScreen {
     mic: Image,
     selector: Image,
     theme: Option<AudioDevicesTheme>,
-    assignment: Box<Assignment>,
+    assignment: Assignment,
 }
 
 pub fn device_screen(painter: &Painter) -> Result<Box<DeviceScreen>> {

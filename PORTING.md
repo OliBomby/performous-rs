@@ -4861,3 +4861,11 @@ All twelve input integration cases and eight focused desktop event, practice,
 join, scoring and drum tests passed. The raw device case checks the joystick
 and MIDI bit fields including the channel. The Practice to Songs desktop
 run also passed with these types.
+
+### Rust audio device settings
+
+The assignment grid, channel choices, command line requests and stream
+routing plan no longer cross CXX. The device screen stores the assignment
+directly and allocates its rows and channel columns from the known counts.
+All eight device integration cases, two capture routing checks and the
+focused device panel and assignment report tests passed.

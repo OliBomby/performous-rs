@@ -134,7 +134,7 @@ impl Assignment {
                     panel.intro()?;
                 }
             }
-            _ => (),
+            Action::Idle => (),
         }
         Ok(())
     }
@@ -242,7 +242,7 @@ mod tests {
             name: "OUT".into(),
         }
     }
-    fn usb() -> Box<Assignment> {
+    fn usb() -> Assignment {
         assignment(
             vec![Device {
                 id: 1,
