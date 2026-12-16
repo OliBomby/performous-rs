@@ -1,7 +1,5 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{
-    Blend, BlendState, Format, JpegLayout, Layout, Raster, Transfer, Wrap, WrapErrors,
-};
+use super::ffi::{Blend, BlendState, Format, Layout, Raster, Transfer, Wrap, WrapErrors};
 use crate::image::MAX_DIMENSION;
 use std::cell::Cell;
 
@@ -48,6 +46,11 @@ impl Sampler {
     fn select_wrap(&self, mode: Wrap) -> bool {
         self.0.replace(Some(mode)) != Some(mode)
     }
+}
+
+pub(super) struct JpegLayout {
+    pub stride: usize,
+    pub expand_gray: bool,
 }
 
 impl Raster {

@@ -170,7 +170,9 @@ static const std::vector<uint8_t> GREY_JPEG{
 
 TEST(Bitmap, QueuedArtworkUsesOriginalPixelsAndRowPadding) {
     TextureJobQueue queue;
-    for (auto image: {&JPEG_IMAGE, &WEBP_IMAGE, &PNG_IMAGE, &GREY_JPEG}) {
+    // A cover that stopped downloading must not stall later artwork.
+    const std::vector<uint8_t> partial(JPEG_IMAGE.begin(), JPEG_IMAGE.begin() + 12);
+    for (auto image: {&JPEG_IMAGE, &WEBP_IMAGE, &PNG_IMAGE, &partial, &GREY_JPEG}) {
         auto filename = tmpTestFile(*image);
         textures::Raster raster{};
         bool ready = false;
@@ -185,6 +187,12 @@ TEST(Bitmap, QueuedArtworkUsesOriginalPixelsAndRowPadding) {
         }
         fs::remove(filename);
         ASSERT_TRUE(ready);
+        if (image == &partial) {
+            EXPECT_TRUE(raster.pixels.empty());
+            EXPECT_EQ(raster.width, 0u);
+            EXPECT_EQ(raster.height, 0u);
+            continue;
+        }
         if (image == &GREY_JPEG) {
             ASSERT_EQ(raster.width, 3u);
             ASSERT_EQ(raster.height, 11u);

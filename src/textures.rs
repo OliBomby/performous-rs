@@ -145,15 +145,12 @@ mod backend {
         fn read_image(self: Pin<&mut FrameSource>) -> Result<Captured<'_>>;
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum JpegStatus {
-        Decoded,
-        HeaderError,
-        DecodeError,
-    }
-    struct JpegLayout {
-        stride: usize,
-        expand_gray: bool,
+    #[derive(Default)]
+    struct JpegHeader {
+        width: u32,
+        height: u32,
+        components: i32,
+        header_error: bool,
     }
 
     #[derive(Default)]
@@ -164,8 +161,9 @@ mod backend {
         intrinsic: bool,
     }
 
-    // SAFETY: the decoder is synchronous and retains neither the path
-    // nor the raster. The worker exclusively owns the raster during I/O.
+    // SAFETY: the worker exclusively owns the raster during I/O. The
+    // JPEG decoder borrows its compressed bytes until it is dropped.
+    // read_rgb checks the writable extent and retains no pixel pointer.
     // The desktop holds the target alive during submit. Its GL driver
     // consumes the raster synchronously on the display thread.
     unsafe extern "C++" {
@@ -197,7 +195,14 @@ mod backend {
         fn view_box(self: &Svg, width: &mut f64, height: &mut f64) -> bool;
         fn rasterize(self: &Svg, bounds: &SvgBounds, factor: f32, frame: &mut Raster)
         -> Result<()>;
-        fn decode_jpeg(data: &[u8], frame: &mut Raster) -> Result<JpegStatus>;
+        type Jpeg<'a>;
+        fn open_jpeg<'a>(data: &'a [u8], header: &mut JpegHeader) -> Result<UniquePtr<Jpeg<'a>>>;
+        fn read_rgb(
+            self: Pin<&mut Jpeg>,
+            expand_gray: bool,
+            stride: usize,
+            pixels: &mut [u8],
+        ) -> bool;
         fn decode_other(path: &[u8], frame: &mut Raster) -> Result<bool>;
         fn webp_info(data: &[u8], width: &mut i32, height: &mut i32) -> bool;
         fn webp_rgba(data: &[u8], pixels: &mut [u8], stride: i32) -> bool;
@@ -244,12 +249,6 @@ mod backend {
         #[cfg(feature = "native-tests")]
         fn apply(self: &Loader) -> Result<()>;
         fn resize(self: &mut Raster, width: u32, height: u32) -> Result<()>;
-        fn jpeg_layout(
-            self: &mut Raster,
-            width: u32,
-            height: u32,
-            components: i32,
-        ) -> Result<JpegLayout>;
     }
 }
 

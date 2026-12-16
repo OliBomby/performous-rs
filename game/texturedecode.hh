@@ -9,7 +9,11 @@
 
 namespace textures {
 	struct Raster;
-	enum class JpegStatus : std::uint8_t;
+	struct JpegHeader;
+	struct Jpeg {
+		virtual ~Jpeg() = default;
+		virtual bool read_rgb(bool expand_gray, std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept = 0;
+	};
 	struct SvgBounds;
 	struct Svg {
 		virtual ~Svg() = default;
@@ -45,13 +49,13 @@ namespace textures {
 #ifdef PERFORMOUS_CORE_ONLY
 	inline bool decode_other(Bytes, Raster&) { return false; }
 	inline std::unique_ptr<Svg> open_svg(Bytes, SvgBounds&) { throw std::runtime_error("Missing SVG renderer"); }
-	inline JpegStatus decode_jpeg(Bytes, Raster&) { throw std::runtime_error("Missing JPEG decoder"); }
+	inline std::unique_ptr<Jpeg> open_jpeg(Bytes, JpegHeader&) { throw std::runtime_error("Missing JPEG decoder"); }
 	inline bool webp_info(Bytes, int&, int&) { return false; }
 	inline bool webp_rgba(Bytes, rust::Slice<std::uint8_t>, int) { return false; }
 #else
 	bool decode_other(Bytes, Raster&);
 	std::unique_ptr<Svg> open_svg(Bytes path, SvgBounds& bounds);
-	JpegStatus decode_jpeg(Bytes data, Raster& frame);
+	std::unique_ptr<Jpeg> open_jpeg(Bytes data, JpegHeader& header);
 	bool webp_info(Bytes data, int& width, int& height);
 	bool webp_rgba(Bytes data, rust::Slice<std::uint8_t> pixels, int stride);
 #endif

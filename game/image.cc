@@ -13,20 +13,21 @@
 namespace {
 	// All setjmp/longjmp calls stay on the native side. The decoder and
 	// its error buffer outlive the stack frame containing the jump target.
-	struct Jpeg {
+	struct Decoder final : textures::Jpeg {
 		struct Error {
 			jpeg_error_mgr base;
 			jmp_buf jump;
 		} error{};
 		jpeg_decompress_struct info{};
-		~Jpeg() { jpeg_destroy_decompress(&info); }
+		~Decoder() override { jpeg_destroy_decompress(&info); }
 
 		static void fail(j_common_ptr cinfo) {
 			auto& handler = *reinterpret_cast<Error*>(cinfo->err);
 			handler.base.output_message(cinfo);
 			longjmp(handler.jump, 1);
 		}
-		textures::JpegStatus decode(textures::Bytes data, textures::Raster& frame);
+		bool open(textures::Bytes data, textures::JpegHeader& header);
+		bool read_rgb(bool expand_gray, std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept override;
 	};
 
 	#if JPEG_LIB_VERSION < 80 && !defined(MEM_SRCDST_SUPPORTED)
@@ -65,38 +66,52 @@ namespace {
 	#endif
 }
 
-textures::JpegStatus Jpeg::decode(textures::Bytes data, textures::Raster& frame) {
-	using textures::JpegStatus;
+bool Decoder::open(textures::Bytes data, textures::JpegHeader& header) {
 	info.err = jpeg_std_error(&error.base);
 	error.base.error_exit = fail;
-	if (setjmp(error.jump)) return JpegStatus::DecodeError;
+	if (setjmp(error.jump)) return false;
 	jpeg_create_decompress(&info);
-	if (data.size() > ULONG_MAX) return JpegStatus::DecodeError;
+	if (data.size() > ULONG_MAX) return false;
 	jpeg_mem_src(&info, data.data(), static_cast<unsigned long>(data.size()));
-	if (jpeg_read_header(&info, TRUE) != JPEG_HEADER_OK) return JpegStatus::HeaderError;
-	auto layout = frame.jpeg_layout(info.image_width, info.image_height, info.num_components);
-	if (layout.expand_gray) info.out_color_space = JCS_RGB;
-	if (!jpeg_start_decompress(&info) || info.output_width != frame.width || info.output_height != frame.height ||
+	if (jpeg_read_header(&info, TRUE) != JPEG_HEADER_OK) {
+		header.header_error = true;
+		return false;
+	}
+	header = {info.image_width, info.image_height, info.num_components, false};
+	return true;
+}
+
+std::unique_ptr<textures::Jpeg> textures::open_jpeg(Bytes data, JpegHeader& header) {
+	auto decoder = std::make_unique<Decoder>();
+	if (!decoder->open(data, header)) return {};
+	return decoder;
+}
+
+bool Decoder::read_rgb(bool expand_gray, std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept {
+	// A fresh jump target in every call keeps libjpeg errors on this stack.
+	if (setjmp(error.jump)) return false;
+	if (expand_gray) info.out_color_space = JCS_RGB;
+	if (!jpeg_start_decompress(&info) || info.output_width != info.image_width ||
+	    info.output_height != info.image_height || !info.output_height ||
 	    info.output_components < 1 || info.output_components > 4)
-		return JpegStatus::DecodeError;
+		return false;
+	auto row = std::uint64_t(info.output_width) * static_cast<unsigned>(info.output_components);
+	if (row > pixels.size() || (info.output_height > 1 && stride > (pixels.size() - row) / (info.output_height - 1)))
+		return false;
 
 	// Reuse the row pointers if libjpeg returns a partial block.
 	std::array<JSAMPROW, 16> rows{};
 	while (info.output_scanline < info.output_height) {
 		auto count = std::min<JDIMENSION>(rows.size(), info.output_height - info.output_scanline);
 		for (JDIMENSION i = 0; i < count; ++i)
-			rows[i] = frame.pixels.data() + (info.output_scanline + i) * layout.stride;
+			rows[i] = pixels.data() + (info.output_scanline + i) * stride;
 		for (JDIMENSION done = 0; done < count; ) {
 			auto read = jpeg_read_scanlines(&info, rows.data() + done, count - done);
-			if (!read) return JpegStatus::DecodeError;
+			if (!read) return false;
 			done += read;
 		}
 	}
-	return JpegStatus::Decoded;
-}
-
-textures::JpegStatus textures::decode_jpeg(Bytes data, Raster& frame) {
-	return Jpeg{}.decode(data, frame);
+	return true;
 }
 
 bool textures::webp_info(Bytes data, int& width, int& height) {

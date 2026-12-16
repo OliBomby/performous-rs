@@ -5383,3 +5383,16 @@ A new 44.1 to 32 kHz seek check puts the first stereo sample at index
 Using the same channel-change.aac file and the previous and current
 Linux release test objects, 50,000 downmixed floats per rate at 32,
 44.1 and 48 kHz matched byte for byte, including the zero tails.
+
+### JPEG artwork reader
+
+The Rust texture worker opens a reader that borrows the compressed
+slice, selects the raster layout from the header and supplies the
+destination to libjpeg. Both libjpeg calls establish their own native
+error target so a malformed image cannot jump across Rust frames.
+The native reader checks the actual output geometry against the slice
+before passing any row pointers to libjpeg.
+
+Three Rust checks and two Linux queued artwork tests passed. The latter
+now exercise a truncated JPEG header followed by a valid grayscale
+image, along with padded RGB rows and failed job recovery.

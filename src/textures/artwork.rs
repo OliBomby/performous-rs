@@ -144,13 +144,19 @@ fn encoded(path: &[u8], kind: &str) -> Result<Vec<u8>, String> {
 }
 
 fn jpeg(path: &[u8], data: &[u8]) -> Result<Raster, String> {
-    let mut frame = Raster::default();
-    let error = match ffi::decode_jpeg(data, &mut frame).map_err(|e| e.to_string())? {
-        ffi::JpegStatus::Decoded => return Ok(frame),
-        ffi::JpegStatus::HeaderError => "Cannot read header of ",
-        _ => "Error in libjpeg when decoding ",
-    };
-    file_error(error, path)
+    let mut header = ffi::JpegHeader::default();
+    let mut decoder = ffi::open_jpeg(data, &mut header).map_err(|e| e.to_string())?;
+    if header.header_error {
+        return file_error("Cannot read header of ", path);
+    }
+    if let Some(decoder) = decoder.as_mut() {
+        let mut frame = Raster::default();
+        let layout = frame.jpeg_layout(header.width, header.height, header.components)?;
+        if decoder.read_rgb(layout.expand_gray, layout.stride, &mut frame.pixels) {
+            return Ok(frame);
+        }
+    }
+    file_error("Error in libjpeg when decoding ", path)
 }
 
 fn file_error(prefix: &str, path: &[u8]) -> Result<Raster, String> {
