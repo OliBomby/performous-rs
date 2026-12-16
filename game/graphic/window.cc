@@ -79,7 +79,7 @@ struct WindowSurface final: display::Surface {
 	}
 };
 
-desktop::GameSetup display::game_setup() {
+desktop::GameSetup desktop::game_setup() {
 	static WindowSurface const surface;
 	static TextRenderer const painter{};
 	return {shaderDriver(), surface, PACKAGE " " VERSION, painter, configLabels(), VERSION};

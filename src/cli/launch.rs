@@ -101,7 +101,9 @@ impl Default for Startup {
 impl Startup {
     fn open_game(
         &self,
-        app: Pin<&mut Application>,
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))] app: Pin<
+            &mut Application,
+        >,
         directory: &[u8],
     ) -> crate::graph::AssetResult<crate::game::Running> {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
@@ -109,7 +111,7 @@ impl Startup {
             return Ok(crate::game::Running::Scripted(app.scripted_game(directory)));
         }
         #[cfg(feature = "desktop-sdl")]
-        return crate::game::open_game(&app, directory).map(crate::game::Running::Live);
+        return crate::game::open_game(directory).map(crate::game::Running::Live);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Desktop startup requires SDL".into())
     }
@@ -274,7 +276,11 @@ pub(super) fn run(
             &mut app.settings().setting("game/language").edit(),
             scripted,
         )?;
-        let game = startup.open_game(app, &options.songlist.bytes)?;
+        let game = startup.open_game(
+            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+            app,
+            &options.songlist.bytes,
+        )?;
         startup.game.insert(game).run(features.webcam)?;
         startup.game = None;
     }

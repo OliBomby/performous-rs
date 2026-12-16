@@ -5739,3 +5739,7 @@ recursive report and aborts with the original frames intact. The C++
 adapter only inspects the active exception. Three Linux launch tests
 passed, including a round trip through nested C++ handlers, a missing
 exception, non-UTF-8 bytes and an empty standard exception.
+
+Live session and joystick setup now use the same static display bindings
+without borrowing the launcher. Five native launch and two CLI unit
+tests passed. The playback instrumentation patch still applies.

@@ -73,7 +73,7 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
     }
     #[cfg(feature = "desktop-sdl")]
     {
-        let mut window = crate::game::diagnostic_window(&app)?;
+        let mut window = crate::game::diagnostic_window()?;
         poll(app.as_mut(), &mut *window)
     }
     #[cfg(not(feature = "desktop-sdl"))]

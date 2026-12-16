@@ -95,13 +95,12 @@ public:
 		return {portaudio::apis(), configLabels()};
 #endif
 	}
-
-	desktop::GameSetup game_setup() const override { return display::game_setup(); }
-	std::unique_ptr<desktop::LiveHost> attach_game(rust::Box<playlist::Queue> queue,
-	                                             rust::Box<browser::Library> library) const noexcept override {
-		return std::make_unique<DesktopHost>(std::move(queue), std::move(library));
-	}
 };
+
+std::unique_ptr<desktop::LiveHost> desktop::attach_game(rust::Box<playlist::Queue> queue,
+                                                       rust::Box<browser::Library> library) noexcept {
+	return std::make_unique<DesktopHost>(std::move(queue), std::move(library));
+}
 
 std::unique_ptr<cli::Application> cli::start_desktop(cli::Build& build) noexcept {
 	// Catch native failures on the throwing thread without unwinding main.

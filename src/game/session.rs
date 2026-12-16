@@ -15,7 +15,7 @@ use crate::{browser, devices, input, playlist};
 #[cxx::bridge(namespace = "desktop")]
 mod ffi {
     extern "C++" {
-        include!("performous-core/src/cli.rs.h");
+        include!("graphic/window.hh");
         include!("performous-core/src/browser.rs.h");
         #[namespace = "browser"]
         type Library = crate::browser::ffi::Library;
@@ -34,8 +34,6 @@ mod ffi {
         type Surface = crate::display::ffi::Surface;
         #[namespace = "shaders"]
         type Driver = crate::shader::ffi::Driver;
-        #[namespace = "cli"]
-        type Application = crate::cli::ffi::Application;
         type LiveHost = crate::menu::ffi::LiveHost;
     }
 
@@ -52,12 +50,8 @@ mod ffi {
     // The host owns the library and queue through the final screen
     // callback. The browser lock protects shared chart access.
     unsafe extern "C++" {
-        fn game_setup(self: &Application) -> Result<GameSetup>;
-        fn attach_game(
-            self: &Application,
-            queue: Box<Queue>,
-            library: Box<Library>,
-        ) -> UniquePtr<LiveHost>;
+        fn game_setup() -> Result<GameSetup>;
+        fn attach_game(queue: Box<Queue>, library: Box<Library>) -> UniquePtr<LiveHost>;
         fn ready(self: Pin<&mut LiveHost>);
         fn stop(self: Pin<&mut LiveHost>);
     }
@@ -168,17 +162,15 @@ impl Frame for Live {
     }
 }
 
-pub(crate) fn diagnostic_window(
-    app: &ffi::Application,
-) -> crate::graph::AssetResult<Box<crate::sdl::System>> {
-    let setup = app.game_setup()?;
+pub(crate) fn diagnostic_window() -> crate::graph::AssetResult<Box<crate::sdl::System>> {
+    let setup = ffi::game_setup()?;
     let mut system = crate::sdl::initialize(setup.driver, setup.surface, setup.painter)?;
     system.start(setup.title)?;
     Ok(system)
 }
 
-pub(crate) fn open_game(app: &ffi::Application, directory: &[u8]) -> AssetResult<Box<Live>> {
-    let setup = app.game_setup()?;
+pub(crate) fn open_game(directory: &[u8]) -> AssetResult<Box<Live>> {
+    let setup = ffi::game_setup()?;
     let mut system = crate::sdl::initialize(setup.driver, setup.surface, setup.painter)?;
     let discovery = setup.labels.audio_apis()?;
     let locale = crate::library::ffi::chart_locale()?;
@@ -208,7 +200,7 @@ pub(crate) fn open_game(app: &ffi::Application, directory: &[u8]) -> AssetResult
             controllers,
             audio,
         },
-        native: app.attach_game(queue, library),
+        native: ffi::attach_game(queue, library),
         system,
         labels: setup.labels,
         version: setup.version,

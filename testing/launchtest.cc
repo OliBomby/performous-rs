@@ -280,13 +280,6 @@ namespace {
 			calls.emplace_back("catalog");
 			return std::make_unique<Catalog>();
 		}
-		desktop::GameSetup game_setup() const override {
-			throw std::logic_error("Scripted startup requested a live device");
-		}
-		std::unique_ptr<desktop::LiveHost> attach_game(rust::Box<playlist::Queue>, rust::Box<browser::Library>) const noexcept override {
-			ADD_FAILURE() << "Scripted startup created a live game";
-			return {};
-		}
 		std::unique_ptr<desktop::FrameHost> scripted_game(Bytes path) noexcept override {
 			calls.emplace_back("game " + std::string(path.begin(), path.end()));
 			auto host = std::make_unique<TestDesktop>(calls, probe);
@@ -309,6 +302,15 @@ namespace {
 
 // The test executable supplies its own process entry and application.
 // No SDL, audio or graphics device is needed for startup diagnostics.
+desktop::GameSetup desktop::game_setup() {
+	throw std::logic_error("Scripted startup requested a live device");
+}
+
+std::unique_ptr<desktop::LiveHost> desktop::attach_game(rust::Box<playlist::Queue>, rust::Box<browser::Library>) noexcept {
+	ADD_FAILURE() << "Scripted startup created a live game";
+	return {};
+}
+
 bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept {
 	ADD_FAILURE() << "Scripted windows must not read an OpenGL framebuffer";
 	return false;

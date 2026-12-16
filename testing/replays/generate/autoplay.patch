@@ -206,7 +206,7 @@ diff --git a/src/game/session.rs b/src/game/session.rs
 --- a/src/game/session.rs
 +++ b/src/game/session.rs
 @@ -40,4 +40,7 @@
-         type Application = crate::cli::ffi::Application;
+         type Driver = crate::shader::ffi::Driver;
          type LiveHost = crate::menu::ffi::LiveHost;
 +        #[namespace = "menus"]
 +        type Performance = crate::menu::Performance;
@@ -214,8 +214,8 @@ diff --git a/src/game/session.rs b/src/game/session.rs
      }
  
 @@ -60,4 +63,5 @@
-             library: Box<Library>,
-         ) -> UniquePtr<LiveHost>;
+         fn game_setup() -> Result<GameSetup>;
+         fn attach_game(queue: Box<Queue>, library: Box<Library>) -> UniquePtr<LiveHost>;
 +        fn begin_frame(self: Pin<&mut LiveHost>, performance: &mut Performance, runtime: &Desktop);
          fn ready(self: Pin<&mut LiveHost>);
          fn stop(self: Pin<&mut LiveHost>);
