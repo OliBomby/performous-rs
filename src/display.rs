@@ -55,12 +55,7 @@ pub mod ffi {
         type Framebuffer;
         fn bind(self: &Framebuffer);
         fn unbind(self: &Framebuffer);
-        fn allocate(
-            self: Pin<&mut Framebuffer>,
-            part: Attachment,
-            size: Extent,
-            program: u32,
-        ) -> Result<()>;
+        fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
         #[namespace = "desktop"]
         type Desktop = crate::game::Desktop;
@@ -175,7 +170,6 @@ pub mod ffi {
     struct StereoBuffer {
         resource: UniquePtr<Framebuffer>,
         size: Extent,
-        texture_program: u32,
     }
 
     #[derive(Debug, Default, PartialEq, Clone, Copy)]

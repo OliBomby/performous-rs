@@ -92,7 +92,6 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
             },
             buffer: ffi::StereoBuffer {
                 resource: cxx::UniquePtr::null(),
-                texture_program: 0,
                 size: Default::default(),
             },
             programs: crate::shader::programs(driver)?,
@@ -125,7 +124,6 @@ impl System {
         // Draw calls keep a compact copy. Never leave deleted IDs there
         // when a theme fails to compile or link.
         *handles = ffi::Handles::default();
-        self.buffer.texture_program = 0;
         self.programs.reset();
         let enabled = crate::display::shader_stereo(
             &mut surface.settings().setting("graphic/stereo3d").edit(),
@@ -137,7 +135,6 @@ impl System {
         *handles =
             self.programs
                 .build(enabled, surface.uniform_blocks(), assets, theme.enum_name())?;
-        self.buffer.texture_program = handles.texture;
         // Compute the loading viewport here. The native GL calls must not
         // borrow this System again while a shader reset is in progress.
         let views = self.viewports(false);

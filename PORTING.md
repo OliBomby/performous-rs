@@ -3888,3 +3888,12 @@ Startup now loads the whole effect bank through one desktop call. Rust
 resolves the theme assets and opens them in drum, guitar, notice order.
 Checks cover all twelve names and paths, bit-exact mixing, and three
 desktop startup and frame cases.
+
+Each window now tracks its draw program in Rust. Repeated texture draws
+skip the driver query and redundant bindings. Rebuilding shaders invalidates
+older guards. Stereo image allocation binds the texture directly. Four
+focused Rust tests passed. A Linux stereo song browser frame matched all
+691,200 RGB channels from the preceding build. In a software OpenGL check
+of 200,000 guards per run, median repeated-program overhead fell from about
+80 to 20 ns. Alternating programs took about 120 ns versus 140 ns. These
+are guard timings only, with no claim about hardware frame rates.

@@ -46,11 +46,11 @@ namespace {
 	}
 }
 void TextRenderer::fill_background(Window& window, textures::Quad const& quad) const {
-	bindShader(window.programs().texture);
+	bindShader(*window.binding(), window.programs().texture);
 	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
 }
 void TextRenderer::solid_triangles(Window& window, rust::Slice<textures::Vertex const> vertices) const {
-	UseShader shader(window.programs().color);
+	UseShader shader(window.binding(), window.programs().color);
 	drawTriangles(vertices);
 }
 void TextRenderer::triangles(Window& window, Texture const& texture, rust::Slice<textures::Vertex const> vertices) const {
@@ -86,7 +86,7 @@ void TextRenderer::strips(Window& window, Texture const& image, rust::Slice<text
 void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<dance::SpriteDraw const> draws,
 		rust::Slice<textures::Vertex const> vertices) const {
 	if (draws.empty()) return;
-	UseTexture bind(window.programs().dance, texture);
+	UseTexture bind(window, window.programs().dance, texture);
 	glutil::GLErrorChecker glerror("VertexArray::draw");
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);

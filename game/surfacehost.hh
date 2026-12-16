@@ -28,7 +28,7 @@ namespace display {
 		virtual ~Framebuffer() = default;
 		virtual void bind() const noexcept = 0;
 		virtual void unbind() const noexcept = 0;
-		virtual void allocate(Attachment part, Extent size, std::uint32_t program) = 0;
+		virtual void allocate(Attachment part, Extent size) = 0;
 		virtual void attach(Attachment part) const noexcept = 0;
 		virtual OpenGLTexture& color() = 0;
 	};

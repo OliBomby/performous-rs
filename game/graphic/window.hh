@@ -31,6 +31,7 @@ class Window {
 	void screenshot();
 
 	shaders::Handles const& programs() const { return m_handles; }
+	std::shared_ptr<shaders::Binding> const& binding() const { return m_binding; }
 	void resetShaders();
 	void updateColor();
 	void updateLyricHighlight(display::LyricColors const& colors);
@@ -49,4 +50,7 @@ class Window {
 	display::Transforms m_transforms = display::transforms();
 	rust::Box<desktop_sdl::System> m_system;
 	shaders::Handles m_handles{};
+	// Batch guards can span several primitive calls. They share only this
+	// context's binding state and never retain the window itself.
+	std::shared_ptr<shaders::Binding> m_binding = std::make_shared<shaders::Binding>();
 };

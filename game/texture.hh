@@ -23,6 +23,10 @@ class OpenGLTexture {
 	OpenGLTexture(): m_id() { glGenTextures(1, &m_id); }
 	~OpenGLTexture() { glDeleteTextures(1, &m_id); }
 	GLuint id() const { return m_id; }
+	void bind() const {
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(type(), id());
+	}
 	void drawQuad(Window& window, textures::Quad const& quad) const;
   private:
 	GLuint m_id;
@@ -36,16 +40,15 @@ class UseTexture {
 	const UseTexture& operator=(const UseTexture&) = delete;
 	/// constructor
 	UseTexture(Window& window, OpenGLTexture const& tex):
-	  UseTexture(window.programs().texture, tex) {}
-	UseTexture(GLuint program, OpenGLTexture const& tex):
-	  m_shader(bind(program, tex)) {}
+	  UseTexture(window, window.programs().texture, tex) {}
+	UseTexture(Window& window, GLuint program, OpenGLTexture const& tex):
+	  m_shader(bind(window, program, tex)) {}
 
   private:
-	static UseShader bind(GLuint program, OpenGLTexture const& tex) {
+	static UseShader bind(Window& window, GLuint program, OpenGLTexture const& tex) {
 		glutil::GLErrorChecker glerror("UseTexture");
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(tex.type(), tex.id());
-		return UseShader(program);
+		tex.bind();
+		return UseShader(window.binding(), program);
 	}
 	UseShader m_shader;
 };

@@ -49,10 +49,7 @@ impl Images for StereoBuffer {
         self.size
     }
     fn allocate_image(&mut self, part: Attachment) -> AssetResult<()> {
-        Ok(self
-            .resource
-            .pin_mut()
-            .allocate(part, self.size, self.texture_program)?)
+        Ok(self.resource.pin_mut().allocate(part, self.size)?)
     }
     fn bind(&self) {
         self.resource.bind()
@@ -157,7 +154,6 @@ impl Target for Pin<&mut RenderTarget> {
         Ok(StereoBuffer {
             resource: self.as_mut().make_buffer()?,
             size,
-            texture_program: self.buffer().texture_program,
         })
     }
     fn render_buffer(&mut self, eye: Extent) -> AssetResult<()> {

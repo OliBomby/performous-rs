@@ -28,6 +28,19 @@ pub mod ffi {
         dance: u32,
     }
 
+    // Per GL context. Kept apart from Handles because linking activates
+    // programs while the replacement handles are still under construction.
+    #[derive(Debug, Default)]
+    struct Binding {
+        active: u32,
+        generation: u32,
+    }
+    struct Change {
+        previous: u32,
+        generation: u32,
+        changed: bool,
+    }
+
     struct Buffers {
         array: u32,
         vertices: u32,
@@ -79,6 +92,9 @@ pub mod ffi {
 
     extern "Rust" {
         type Programs;
+        fn initialized(self: &mut Binding, program: u32);
+        fn select(self: &mut Binding, program: u32) -> Change;
+        fn restore(self: &mut Binding, saved: &Change) -> bool;
         fn programs(driver: UniquePtr<Driver>) -> Result<Box<Programs>>;
         fn build(
             self: &mut Programs,
@@ -171,4 +187,57 @@ pub fn diagnostic(program: &str, text: &[u8], indent: &str) -> String {
         message.push_str(line);
     }
     message
+}
+
+impl ffi::Binding {
+    // Program IDs can be reused by GL on a shader rebuild. A guard for
+    // an older build must never reactivate that build's deleted program.
+    fn initialized(&mut self, program: u32) {
+        self.generation = self.generation.wrapping_add(1);
+        self.active = program;
+    }
+
+    fn select(&mut self, program: u32) -> ffi::Change {
+        let previous = std::mem::replace(&mut self.active, program);
+        ffi::Change {
+            previous,
+            generation: self.generation,
+            changed: previous != program,
+        }
+    }
+
+    fn restore(&mut self, saved: &ffi::Change) -> bool {
+        saved.generation == self.generation && self.select(saved.previous).changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ffi::Binding;
+
+    #[test]
+    fn nested_programs_restore_the_background_without_rebinding_repeated_textures() {
+        let mut gl = Binding::default();
+        gl.initialized(4);
+        assert!(gl.select(7).changed);
+        let quad = gl.select(7);
+        assert!(!quad.changed);
+        let color = gl.select(4);
+        let object = gl.select(10);
+        assert!(gl.restore(&object));
+        assert_eq!(gl.active, 4);
+        assert!(gl.restore(&color));
+        assert!(!gl.restore(&quad));
+        assert_eq!(gl.active, 7);
+    }
+
+    #[test]
+    fn shader_rebuild_invalidates_pending_restores_even_when_ids_are_reused() {
+        let mut gl = Binding::default();
+        gl.initialized(2);
+        let previous = gl.select(3);
+        gl.initialized(3);
+        assert!(!gl.restore(&previous));
+        assert_eq!(gl.active, 3);
+    }
 }

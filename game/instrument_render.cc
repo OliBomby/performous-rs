@@ -36,7 +36,7 @@ namespace {
 			else check.reset();
 		}
 		void bind(Window& window, Texture const& image) override { texture.emplace(window, image); }
-		void solid(Window& window) override { shader.emplace(window.programs().color); }
+		void solid(Window& window) override { shader.emplace(window.binding(), window.programs().color); }
 		void release() noexcept override {
 			shader.reset();
 			texture.reset();
@@ -54,7 +54,7 @@ namespace {
 			glutil::drawVertices(GL_TRIANGLES, vertices.data(), static_cast<GLsizei>(vertices.size()));
 		}
 		void object(Window& window, Vertices vertices) const override {
-			UseShader use(window.programs().object);
+			UseShader use(window.binding(), window.programs().object);
 			triangles(vertices);
 		}
 	};

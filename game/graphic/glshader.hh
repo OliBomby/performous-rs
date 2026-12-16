@@ -6,23 +6,26 @@
 
 std::unique_ptr<shaders::Driver> shaderDriver();
 
-inline void bindShader(GLuint program) {
-	glutil::GLErrorChecker ec("Shader::bind");
-	glUseProgram(program);
+inline shaders::Change bindShader(shaders::Binding& binding, GLuint program) {
+	auto change = binding.select(program);
+	if (change.changed) {
+		glutil::GLErrorChecker ec("Shader::bind");
+		glUseProgram(program);
+	}
+	return change;
 }
 
 /// Restore the previous program after drawing a textured or colored object.
 struct UseShader {
-	explicit UseShader(GLuint program) {
-		GLint current = 0;
-		glGetIntegerv(GL_CURRENT_PROGRAM, &current);
-		m_old = static_cast<GLuint>(current);
-		bindShader(program);
-	}
+	UseShader(std::shared_ptr<shaders::Binding> const& binding, GLuint program):
+	  m_binding(binding), m_saved(bindShader(*binding, program)) {}
 	UseShader(UseShader const&) = delete;
 	UseShader& operator=(UseShader const&) = delete;
-	~UseShader() { glUseProgram(m_old); }
+	~UseShader() {
+		if (m_binding->restore(m_saved)) glUseProgram(m_binding->active);
+	}
 
 private:
-	GLuint m_old;
+	std::shared_ptr<shaders::Binding> m_binding;
+	shaders::Change m_saved;
 };

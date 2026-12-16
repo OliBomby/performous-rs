@@ -50,6 +50,8 @@ struct Window::Backend final: display::Surface {
 	void initialize_view(display::Viewports const& views, std::uint32_t program) const override {
 		owner.updateTransforms();
 		owner.clearLyricHighlight();
+		// Linking changes GL_CURRENT_PROGRAM even when IDs are reused.
+		owner.binding()->initialized(0);
 		owner.applyView(views, false, program);
 	}
 	rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const override {
@@ -181,7 +183,7 @@ void Window::applyView(display::Viewports const& views, bool split, GLuint progr
 	glEnable(GL_BLEND);
 	if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
 	glerror.check("setup");
-	bindShader(program);
+	bindShader(*m_binding, program);
 	if (!split) {
 		glViewport(static_cast<GLint>(views.x), static_cast<GLint>(views.y),
 			static_cast<GLint>(views.eye.width), static_cast<GLint>(views.eye.height));
