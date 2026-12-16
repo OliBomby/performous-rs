@@ -3,6 +3,7 @@ use super::ffi::{
     Align, DrawState, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize,
     TextTheme, Texture, VocalLine,
 };
+use super::text::LabelStyle;
 use crate::textures::{
     ffi::{Uv, Vertex},
     layout, rectangle,
@@ -61,8 +62,7 @@ impl MenuLabels {
 }
 
 pub struct Text {
-    style: TextTheme,
-    factor: f32,
+    style: Result<LabelStyle, String>,
     align: Align,
     colors: LyricColors,
     area: Layout,
@@ -84,8 +84,7 @@ pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
     };
     colors.premultiply();
     Box::new(Text {
-        style,
-        factor,
+        style: LabelStyle::new(style, factor),
         align: origin.align,
         colors,
         area,
@@ -201,9 +200,10 @@ impl Text {
         self.align = align;
     }
     pub fn highlight(&mut self, style: &TextTheme) {
+        let Ok(label) = &self.style else { return };
         self.colors = LyricColors {
-            fill: self.style.fill,
-            stroke: self.style.stroke,
+            fill: label.ink.fill,
+            stroke: label.ink.stroke,
             new_fill: style.fill,
             new_stroke: style.stroke,
         };
@@ -219,8 +219,11 @@ impl Text {
             let renderer = match &mut phrase {
                 Some(renderer) => renderer,
                 None => phrase.insert(
+                    // Keep the original error timing on the first upload.
                     self.style
-                        .phrase(painter, self.factor, self.label_layout.take())
+                        .as_ref()
+                        .map_err(String::clone)?
+                        .phrase(painter, self.label_layout.take())
                         .map_err(|e| e.to_string())?,
                 ),
             };
@@ -507,8 +510,9 @@ mod menu_tests {
                 Ok::<_, &str>(text(crate::graph::text_theme(style).unwrap(), 1.25))
             })
             .unwrap();
-        assert_eq!(label.factor, 1.25);
-        assert_eq!(menu.get(b"Join", |_| Err("changed")).unwrap().factor, 1.25);
+        assert_eq!(label.style.as_ref().unwrap().font.scale, 2.5);
+        let cached = menu.get(b"Join", |_| Err("changed")).unwrap();
+        assert_eq!(cached.style.as_ref().unwrap().font.scale, 2.5);
         assert!(menu.get(b"join", |_| Err("different")).is_err());
         assert!(menu.get(b"Join\0", |_| Err("different")).is_err());
     }

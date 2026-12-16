@@ -5661,3 +5661,10 @@ tests passed. A Linux retail build opened the isolated configuration
 and enumerated audio. The Apple arm64 and x86_64 Rust cores built and
 matched their slices in the combined archive. This excludes the native
 CoreFoundation adapter and running on macOS.
+
+Each Rust text label retains the compiled font and ink, including a
+NUL-terminated family for Pango. New lyric layouts borrow those bytes
+without constructing a C++ string. Tab measurement still applies the
+quality multiplier twice. Invalid styles still surface on first upload.
+Ten glyph and layout cases and seven theme cases passed. The Linux
+vocal capture matched all 96,000 reference bytes over the generated AVI.

@@ -17,5 +17,5 @@ struct TextRenderer final: notegraph::Painter {
 	void upload_color(std::size_t, display::Matrix const&) const noexcept override;
 	void upload_matrices(display::Matrices const&) const noexcept override;
 	void lyric_colors(std::size_t, display::LyricColors const&) const noexcept override;
-	std::unique_ptr<notegraph::TextLayout> text_layout(notegraph::Font const&, rust::Str) const override;
+	std::unique_ptr<notegraph::TextLayout> text_layout(notegraph::Font const&, rust::Slice<std::uint8_t const>) const override;
 };

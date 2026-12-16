@@ -6,7 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <string>
+#include <stdexcept>
 #include <string_view>
 
 namespace {
@@ -20,12 +20,14 @@ namespace {
 		std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layout{nullptr, g_object_unref};
 
 		void paint(notegraph::Ink const&, textures::Raster&) override;
-		Layout(notegraph::Font const& font, rust::Str family) {
+		Layout(notegraph::Font const& font, rust::Slice<std::uint8_t const> family) {
 			std::unique_ptr<PangoFontDescription, decltype(&pango_font_description_free)>
 				desc(pango_font_description_new(), pango_font_description_free);
 			pango_font_description_set_weight(desc.get(), static_cast<PangoWeight>(font.weight));
 			pango_font_description_set_style(desc.get(), static_cast<PangoStyle>(font.style));
-			pango_font_description_set_family(desc.get(), std::string(family).c_str());
+			if (family.empty() || family[family.size() - 1] != 0)
+				throw std::invalid_argument("Unterminated font family");
+			pango_font_description_set_family(desc.get(), reinterpret_cast<char const*>(family.data()));
 			pango_font_description_set_absolute_size(desc.get(), font.absolute_size);
 			std::unique_ptr<PangoContext, decltype(&g_object_unref)>
 				context(pango_font_map_create_context(pango_cairo_font_map_get_default()), g_object_unref);
@@ -56,7 +58,7 @@ namespace {
 	};
 }
 
-std::unique_ptr<notegraph::TextLayout> TextRenderer::text_layout(notegraph::Font const& font, rust::Str family) const {
+std::unique_ptr<notegraph::TextLayout> TextRenderer::text_layout(notegraph::Font const& font, rust::Slice<std::uint8_t const> family) const {
 	return std::make_unique<Layout>(font, family);
 }
 

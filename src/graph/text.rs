@@ -28,22 +28,30 @@ pub fn font(
         "italic" => 2,
         _ => return Err(format!("Unknown font style '{style}'")),
     };
-    let scale = factor * 2.0;
-    let absolute_size = size * 1024.0 * scale;
-    let border = stroke * scale;
-    if !scale.is_finite() || scale <= 0.0 || !absolute_size.is_finite() || !border.is_finite() {
-        return Err("Invalid text scale".into());
-    }
-    Ok(Font {
+    Font {
         alignment,
         weight,
         style,
-        scale,
-        absolute_size,
-        border,
-        join: 0,
-        cap: 0,
-    })
+        ..Font::default()
+    }
+    .scaled(size, stroke, factor)
+}
+
+impl Font {
+    fn scaled(self, size: f32, stroke: f32, factor: f32) -> Result<Self, String> {
+        let scale = factor * 2.0;
+        let absolute_size = size * 1024.0 * scale;
+        let border = stroke * scale;
+        if !scale.is_finite() || scale <= 0.0 || !absolute_size.is_finite() || !border.is_finite() {
+            return Err("Invalid text scale".into());
+        }
+        Ok(Self {
+            scale,
+            absolute_size,
+            border,
+            ..self
+        })
+    }
 }
 
 // Empty fields have never advanced the column number. A line with no
@@ -109,23 +117,55 @@ impl TextTheme {
             stroke_enabled: self.stroke[3] > 0.,
         }
     }
+}
+
+// Labels keep only the raster settings. A changing label can reuse them
+// across frames even when its Pango layout or uploaded image changes.
+pub(super) struct LabelStyle {
+    pub(super) font: Font,
+    pub(super) ink: Ink,
+    family: std::ffi::CString,
+    size: f32,
+    stroke_width: f32,
+}
+
+impl LabelStyle {
+    pub(super) fn new(mut theme: TextTheme, factor: f32) -> Result<Self, String> {
+        let font = theme.raster_font(factor)?;
+        let ink = theme.ink(font);
+        // The native renderer used c_str(), up to the first zero byte.
+        if let Some(end) = theme.font_family.find('\0') {
+            theme.font_family.truncate(end);
+        }
+        let family = std::ffi::CString::new(theme.font_family).expect("family has no interior NUL");
+        Ok(Self {
+            font,
+            ink,
+            family,
+            size: theme.font_size,
+            stroke_width: theme.stroke_width,
+        })
+    }
+
+    fn measurement_font(&self) -> Result<Font, String> {
+        // Column measurement applies the quality multiplier twice.
+        self.font
+            .scaled(self.size, self.stroke_width, self.font.scale)
+    }
 
     pub(super) fn phrase<'a>(
         &'a self,
         painter: &'a Painter,
-        factor: f32,
         layout: Option<cxx::UniquePtr<TextLayout>>,
     ) -> super::AssetResult<Phrase<'a>> {
-        let font = self.raster_font(factor)?;
         Ok(Phrase {
             style: self,
             painter,
             layout: match layout {
                 Some(layout) => layout,
-                None => painter.text_layout(&font, &self.font_family)?,
+                None => painter.text_layout(&self.font, self.family.as_bytes_with_nul())?,
             },
             measurement: cxx::UniquePtr::null(),
-            font,
             bitmap: Raster::default(),
         })
     }
@@ -134,11 +174,10 @@ impl TextTheme {
 /// Each phrase owns a configured drawing layout and, only for tabbed
 /// text, an independent layout for measuring the columns.
 pub(super) struct Phrase<'a> {
-    style: &'a TextTheme,
+    style: &'a LabelStyle,
     painter: &'a Painter,
     layout: cxx::UniquePtr<TextLayout>,
     measurement: cxx::UniquePtr<TextLayout>,
-    font: Font,
     bitmap: Raster,
 }
 
@@ -150,13 +189,14 @@ impl Phrase<'_> {
     pub(super) fn rasterize(&mut self, bytes: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
         let mut layout = self.layout.pin_mut();
         let style = self.style;
-        let font = self.font;
+        let font = style.font;
         let tabbed = bytes.contains(&b'\t');
         if tabbed {
-            // Column measurement applies the quality multiplier twice.
-            let measurement = style.raster_font(font.scale)?;
+            let measurement = style.measurement_font()?;
             if self.measurement.is_null() {
-                self.measurement = self.painter.text_layout(&measurement, &style.font_family)?;
+                self.measurement = self
+                    .painter
+                    .text_layout(&measurement, style.family.as_bytes_with_nul())?;
             }
             let stops = measure_tabs(bytes, font.scale, |field| {
                 self.measurement
@@ -170,7 +210,7 @@ impl Phrase<'_> {
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
         self.bitmap.reset_text(width.into(), height.into())?;
-        layout.as_mut().paint(&style.ink(font), &mut self.bitmap)?;
+        layout.as_mut().paint(&style.ink, &mut self.bitmap)?;
         if tabbed {
             layout.clear_tabs();
         }
@@ -234,4 +274,20 @@ fn tab_measurement_preserves_raw_fields_and_measures_one_spacer() {
     assert_eq!(calls, [b"a".as_slice(), b"xyz", b"\xffz", b"b", b"WWWW"]);
     assert_eq!(stops.count, 2);
     assert_eq!(&stops.positions[..2], &[8, 18]);
+}
+
+#[test]
+fn label_style_preserves_family_bytes_and_tab_measurement_scale() {
+    let mut theme =
+        crate::graph::text_theme(include_str!("../../data/themes/default/score_txt.svg")).unwrap();
+    theme.font_family = "歌 Sans\0ignored".into();
+    let expected = theme.raster_font(2.5).unwrap();
+    let style = LabelStyle::new(theme, 1.25).unwrap();
+    assert_eq!(style.family.as_bytes_with_nul(), "歌 Sans\0".as_bytes());
+    let measured = style.measurement_font().unwrap();
+    assert_eq!(measured.scale, expected.scale);
+    assert_eq!(measured.absolute_size, expected.absolute_size);
+    assert_eq!(measured.border, expected.border);
+    assert_eq!(measured.weight, expected.weight);
+    assert_eq!(style.ink.border, style.font.border);
 }
