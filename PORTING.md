@@ -6017,3 +6017,13 @@ displayed a generated H.264 AVI with reordered frames during singing,
 preserved the previous log on rotation and exited normally. Both
 macOS Rust core slices matched the combined archive. Full Mac linking
 and native hardware checks remain open.
+
+Microphone callback
+-------------------
+
+The input channel and ring now split at the same frame so each span
+copies only whole frames. In alternating Linux release runs, capture
+into both rings for one microphone took 232–235 ns per 512 frames,
+previously 440–442 ns (median of 15 batches of 3,000 calls for 1, 2,
+4 and 8 channels). This measures the callback copy only. All five
+capture tests and the bitwise wrap and overflow check passed.

@@ -100,9 +100,10 @@ impl Samples {
         // A callback crosses the end of the ring at most once. Split
         // there so each span can be copied without per-sample wrap checks.
         let (head, tail) = self.data.split_at((start % capacity as u64) as usize);
-        let mut input = data[(frames - count) * channels..].chunks_exact(channels);
-        for span in [tail, head] {
-            for (slot, frame) in span.iter().zip(&mut input) {
+        let input = &data[(frames - count) * channels..frames * channels];
+        let (first, second) = input.split_at(tail.len().min(count) * channels);
+        for (span, samples) in [(tail, first), (head, second)] {
+            for (slot, frame) in span.iter().zip(samples.chunks_exact(channels)) {
                 slot.store(frame[channel].to_bits(), Ordering::Release);
             }
         }
@@ -149,8 +150,8 @@ fn capture_windows_preserve_channel_bits_through_wrap_and_overflow() {
     for capacity in [0, 1, 3, 16, 200, 2048] {
         let ring = new_samples(capacity);
         let mut expected = VecDeque::new();
-        for channels in [1, 2, 3, 8] {
-            for frames in [0, 1, 2, 127, 480, 1024, 4097] {
+        for channels in [1, 2, 3, 4, 8] {
+            for frames in [0, 1, 2, 127, 480, 512, 1024, 4097] {
                 let input: Vec<_> = (0..frames * channels + channels - 1)
                     .map(|n| f32::from_bits((n as u32).wrapping_mul(0x9e37_79b9)))
                     .collect();
