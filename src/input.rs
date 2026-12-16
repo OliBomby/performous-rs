@@ -127,6 +127,7 @@ mod native {
     unsafe extern "C++" {
         include!("controllerhost.hh");
         type ControllerHost;
+        fn ports() -> Result<UniquePtr<ControllerHost>>;
         fn joystick_name(self: &ControllerHost, instance: i32) -> Result<JoystickName>;
         fn start_midi(self: Pin<&mut ControllerHost>) -> bool;
         fn count(self: &ControllerHost) -> i32;
@@ -143,27 +144,13 @@ mod native {
         fn compile_pattern(expression: &str) -> Result<UniquePtr<NativePattern>>;
         fn matches(self: &NativePattern, name: &[u8]) -> Result<bool>;
     }
-    extern "C++" {
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        include!("encodinghost.hh");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
-    }
     extern "Rust" {
         #[derive(ExternType)]
         type ControllerState;
-        fn controllers(
-            codecs: &Codecs,
-            settings: &Registry,
-            ports: UniquePtr<ControllerHost>,
-        ) -> Result<Box<ControllerState>>;
         #[derive(ExternType)]
         type Router;
         fn router(self: &mut ControllerState) -> &mut Router;
         fn idle_controllers() -> Box<ControllerState>;
-        fn enable_devices(self: &mut Router, enabled: bool);
         #[cxx_name = "empty_router"]
         fn router() -> Box<Router>;
 

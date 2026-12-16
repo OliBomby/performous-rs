@@ -4240,3 +4240,12 @@ of text, typeface, size, style, translucent fills and outlines matched all
 107,290,752 bytes of dimensions and pixels, including tabbed labels followed
 by plain text. Median paint time in those runs was 73.0 versus 65.3 µs.
 A live song matched all 96,000 channels of the reference lyric strip.
+
+### Shared controller startup
+
+Both live entry points open the controller host in Rust after starting
+SDL. Recorded input avoids hardware entirely. The tester starts the
+same window class used in gameplay. Removed the extra window adapter and
+controllers.hh. Two joystick cases and the launch-order test passed. The
+live Linux tester printed the seven expected key and modifier lines and
+closed normally on Escape.

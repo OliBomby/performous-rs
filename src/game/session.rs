@@ -16,8 +16,6 @@ mod ffi {
         #[namespace = "browser"]
         type Library = crate::browser::ffi::Library;
         #[namespace = "input"]
-        type ControllerHost = crate::input::ffi::ControllerHost;
-        #[namespace = "input"]
         type ControllerState = crate::input::ControllerState;
         #[namespace = "devices"]
         type Session = crate::devices::Session;
@@ -67,7 +65,6 @@ mod ffi {
             probe: AudioProbe,
             window: WindowSetup,
             directory: &[u8],
-            ports: UniquePtr<ControllerHost>,
             painter: &Painter,
         ) -> Result<Box<GameSession>>;
     }
@@ -77,7 +74,6 @@ fn open_session(
     probe: ffi::AudioProbe<'_>,
     window: ffi::WindowSetup<'_>,
     directory: &[u8],
-    ports: cxx::UniquePtr<ffi::ControllerHost>,
     painter: &ffi::Painter,
 ) -> crate::graph::AssetResult<Box<ffi::GameSession>> {
     let text = crate::library::ffi::chart_locale()?.locale();
@@ -87,7 +83,7 @@ fn open_session(
         .system
         .start(window.surface, window.title, window.handles)?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
-    let controllers = input::controllers(text.codecs(), probe.config, ports)?;
+    let controllers = input::controllers(text.codecs(), probe.config)?;
     let playing = playlist::now_playing();
     let runtime = desktop();
     let queue = playlist::new_queue();

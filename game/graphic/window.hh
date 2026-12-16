@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application.hh"
 #include "glshader.hh"
 #include "glutil.hh"
 #include "performous-core/src/sdl.rs.h"
@@ -11,20 +12,20 @@ namespace desktop { struct GameSession; enum class Layer: std::uint8_t; }
 class Game;
 
 /// handles the window
-class Window final {
+class Window final: public cli::TestWindow {
 
   public:
 	Window();
 
-	void start();
+	void start() override;
 	rust::Box<desktop::GameSession> openSession(rust::Slice<std::uint8_t const> songlist);
 
 	void render(Game& game, desktop::Layer layer);
 	/// clears window
-	void blank();
+	void blank() override;
 	/// swaps buffers
-	void swap();
-	desktop::EventSource& events() noexcept { return m_system->events(); }
+	void swap() override;
+	desktop::EventSource& events() noexcept override { return m_system->events(); }
 	/// Resize window (contents) / toggle full screen according to config.
 	void resize();
 	/// take a screenshot

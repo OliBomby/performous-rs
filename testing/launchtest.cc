@@ -129,11 +129,11 @@ namespace {
 	public:
 		explicit TestWindow(std::vector<std::string>& log): calls(log) {}
 		~TestWindow() override { calls.emplace_back("close"); }
-		rust::Box<input::ControllerState> open_controllers() override {
-			calls.emplace_back("devices");
-			return input::idle_controllers();
+		void start() override { calls.emplace_back("start"); }
+		desktop::EventSource& events() noexcept override {
+			calls.emplace_back("input");
+			return *input;
 		}
-		desktop::EventSource& events() noexcept override { return *input; }
 		void blank() override { calls.emplace_back("clear"); }
 		void swap() override { calls.emplace_back("swap"); }
 	};
@@ -308,8 +308,8 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	ASSERT_TRUE(app.run({"--log", "info", "--jstest", "dir"}));
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("dir"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre(""));
-	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "test", "devices",
-		"out Keyboard key=4(A), modifier=CTRL.\n", "clear", "swap", "close"));
+	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "test", "start", "input",
+		"out Keyboard key=4(A), modifier=CTRL.\n", "clear", "swap", "input", "close"));
 }
 
 TEST(Launch, FailedScreenshotShowsTheTranslatedNoticeAndStillDraws) {

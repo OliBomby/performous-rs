@@ -2,7 +2,6 @@
 
 #include <memory>
 #include <string>
-#include "controllers.hh"
 #include "performous-core/src/game.rs.h"
 
 #include "opengl_text.hh"

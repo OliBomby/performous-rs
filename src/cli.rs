@@ -53,9 +53,6 @@ pub mod ffi {
         type Labels = crate::settings::ffi::Labels;
         #[namespace = "settings"]
         type LocaleHost = crate::settings::ffi::LocaleHost;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type ControllerState = crate::input::ControllerState;
     }
     struct AudioInit {
         code: i32,
@@ -105,8 +102,8 @@ pub mod ffi {
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         fn settings(self: &Application) -> &Registry;
         type TestWindow;
+        fn start(self: Pin<&mut TestWindow>) -> Result<()>;
         fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
-        fn open_controllers(self: Pin<&mut TestWindow>) -> Result<Box<ControllerState>>;
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
         fn events(self: Pin<&mut TestWindow>) -> &mut EventSource;

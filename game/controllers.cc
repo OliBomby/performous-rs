@@ -1,4 +1,4 @@
-#include "controllers.hh"
+#include "performous-core/src/input.rs.h"
 
 #include <SDL_joystick.h>
 #ifdef USE_PORTMIDI

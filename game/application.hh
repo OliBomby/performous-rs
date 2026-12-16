@@ -23,7 +23,7 @@ namespace cli {
 
 	struct TestWindow {
 		virtual ~TestWindow() = default;
-		virtual rust::Box<input::ControllerState> open_controllers() = 0;
+		virtual void start() = 0;
 		virtual desktop::EventSource& events() noexcept = 0;
 		virtual void blank() = 0;
 		virtual void swap() = 0;

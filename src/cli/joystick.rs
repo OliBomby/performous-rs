@@ -39,21 +39,25 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
     let Some(mut window) = window.as_mut() else {
         return Ok(());
     };
+    window.as_mut().start()?;
     // SDL must be initialized before opening devices. Drop the ports
     // before tearing down the window on Escape, close or a polling error.
-    let mut controls = window.as_mut().open_controllers()?;
+    let mut events = window.as_mut().events();
+    let mut controls = match &events.source {
+        #[cfg(feature = "desktop-sdl")]
+        Source::Live(_) => crate::input::controllers(app.codecs(), app.settings())?,
+        Source::Recorded(_) => crate::input::idle_controllers(),
+    };
     controls.router().enable_devices(true);
     let mut tester = JoystickTest::default();
     while tester.drain(
-        {
-            let events = window.as_mut().events();
-            move || events.diagnostic()
-        },
+        || events.diagnostic(),
         |line| app.as_mut().print(false, line.as_bytes()),
     ) {
         window.as_mut().blank()?;
         window.as_mut().swap()?;
         std::thread::sleep(Duration::from_millis(10));
+        events = window.as_mut().events();
     }
     Ok(())
 }

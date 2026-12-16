@@ -1,7 +1,8 @@
 //! Keep button delivery and the diagnostic for that delivery together.
 //! The platform only looks up the device name on first contact.
-use super::ffi::{Codecs, ControllerHost, JoyEvent, MidiStream, SourceType};
+use super::ffi::{ControllerHost, JoyEvent, MidiStream, SourceType};
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
+use crate::encoding::ffi::Codecs;
 use crate::logging::{
     ffi::{Level, System},
     record,
@@ -46,8 +47,11 @@ pub(crate) fn idle_controllers() -> Box<ControllerState> {
 pub(crate) fn controllers(
     codecs: &Codecs,
     settings: &crate::settings::Registry,
-    ports: UniquePtr<ControllerHost>,
 ) -> Result<Box<ControllerState>, String> {
+    let ports = super::ffi::ports().map_err(|error| error.to_string())?;
+    if ports.is_null() {
+        return Err("Missing controller ports".into());
+    }
     let paths = crate::assets::locations();
     let mut state = idle_controllers();
     state.ports = ports;

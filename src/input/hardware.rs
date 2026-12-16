@@ -3,6 +3,7 @@
 use super::dispatch::report;
 use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, ffi::*, joystick_axis};
 use crate::logging::ffi::Level;
+use crate::settings::Registry;
 use std::fmt::Write;
 use std::pin::Pin;
 

@@ -3,7 +3,6 @@
 #include "unicode.hh"
 #include "game.hh"
 #include "config.hh"
-#include "controllers.hh"
 #include "performous-core/src/scores.rs.h"
 #include "graphic/glutil.hh"
 #include "i18n.hh"
@@ -77,18 +76,6 @@ public:
 	void resize() override { window.resize(); }
 };
 
-class JoystickWindow final : public cli::TestWindow {
-	Window window;
-public:
-	JoystickWindow() { window.start(); }
-	rust::Box<input::ControllerState> open_controllers() override {
-		return input::controllers(UnicodeUtil::codecs(), *config.live, input::ports());
-	}
-	desktop::EventSource& events() noexcept override { return window.events(); }
-	void blank() override { window.blank(); }
-	void swap() override { window.swap(); }
-};
-
 // Keep std::terminate at the original throw site. A catch in main would
 // unwind the frames needed by a debugger and miss other threads entirely.
 [[noreturn]] static void fatalErrorHandler() {
@@ -159,7 +146,11 @@ public:
 	}
 
 	cli::Features features() const noexcept override {
-		return {input::midiEnabled, Webcam::enabled(), WebServer::enabled()};
+		cli::Features available{false, Webcam::enabled(), WebServer::enabled()};
+#ifdef USE_PORTMIDI
+		available.midi = true;
+#endif
+		return available;
 	}
 
 	cli::InitialSettings initial_settings() noexcept override {
@@ -178,7 +169,7 @@ public:
 
 
 	std::unique_ptr<cli::TestWindow> joystick_test() override {
-		return std::make_unique<JoystickWindow>();
+		return std::make_unique<Window>();
 	}
 	std::unique_ptr<desktop::FrameHost> open_game(rust::Slice<std::uint8_t const> songlist) noexcept override {
 		return std::make_unique<DesktopHost>(songlist);

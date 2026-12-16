@@ -4,7 +4,6 @@
 #include "assets.hh"
 #include "performous-core/src/profiles.rs.h"
 #include "audio.hh"
-#include "controllers.hh"
 #include "performous-core/src/scores.rs.h"
 #include "game.hh"
 #include "i18n.hh"

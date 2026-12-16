@@ -6,7 +6,6 @@
 
 #include "config.hh"
 #include "configuration.hh"
-#include "controllers.hh"
 #include "game.hh"
 #include "fbo.hh"
 #include "log.hh"
@@ -74,7 +73,7 @@ rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t con
 	return desktop::open_session(
 	    {portaudio::apis(), configLabels(), *config.live},
 	    {*m_system, Backend(*this), m_handles, PACKAGE " " VERSION},
-	    songlist, input::ports(), TextRenderer{});
+	    songlist, TextRenderer{});
 }
 
 void Window::start() {

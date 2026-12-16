@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <unordered_map>
 
 namespace input {
@@ -35,6 +36,14 @@ namespace input {
 		virtual PortInfo info(std::int32_t id) const = 0;
 		virtual std::unique_ptr<MidiInput> open(std::int32_t id, std::int32_t capacity) = 0;
 	};
+
+#ifdef PERFORMOUS_CORE_ONLY
+	inline std::unique_ptr<ControllerHost> ports() {
+		throw std::logic_error("Controller ports require the Performous desktop build");
+	}
+#else
+	std::unique_ptr<ControllerHost> ports();
+#endif
 
 	// Only custom expressions outside the portable byte regex subset.
 	struct NativePattern {
