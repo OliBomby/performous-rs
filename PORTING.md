@@ -5958,3 +5958,17 @@ entire expression in the native matcher.
 Four Rust checks and four native cases passed. The added comparison
 covers 514 artist and title keys against std::regex_replace, including
 every ASCII value at a wildcard, set, separator and suffix position.
+
+Audio summation on libc++
+-------------------------
+
+On 64-bit little-endian libc++ hosts Rust determines mixer columns for
+stems, microphone names and effects. The first use checks the linked
+library's result for MAIN and background to distinguish the two short-name
+ABIs. Keep the platform operation for unknown variants.
+
+All six focused mixer ordering cases passed with libstdc++ and libc++ on
+Linux. They include bitwise effect output, reloads and 513 UTF-8 names
+with embedded zeros. Separate libc++ 21 and 22 comparisons agreed for
+all name lengths from 0 to 2,048 in each ABI variant. This checks the
+ordering algorithm independently of macOS device playback.

@@ -9,8 +9,8 @@
 #include <unordered_set>
 
 namespace playback {
-	// Use the linked standard library's string hash, including its ABI
-	// choices on Apple platforms. A view hashes the same bytes as a string.
+	// Identify the linked libc++ short-name ABI once. Also serves as a
+	// reference for mixer tests and a fallback for other ABIs.
 	inline std::uint64_t name_hash(rust::Str name) noexcept {
 		return std::hash<std::string_view>{}({name.data(), name.size()});
 	}

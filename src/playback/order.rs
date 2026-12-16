@@ -1,17 +1,36 @@
 //! Preserve the original order of floating point additions, including
 //! growth and removal of effects on both GNU and libc++ desktops.
+mod libcxx;
 use super::ffi;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
 
 use crate::platform::buckets::{Table, host, position};
 
-// std::hash<string> in the 64-bit GNU builds, including MinGW. Names
-// are UTF-8 bytes and may span several full words.
+// Test the linked library, since its short-name ABI can differ from
+// the build headers. Use the native operation on an unknown host.
+fn libcxx_wide() -> Option<bool> {
+    static WIDE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    *WIDE.get_or_init(|| {
+        if !cfg!(all(target_endian = "little", target_pointer_width = "64")) {
+            return None;
+        }
+        let main = ffi::name_hash("MAIN");
+        [false, true].into_iter().find(|&variant| {
+            libcxx::column(b"MAIN", variant) == main
+                && libcxx::column(b"background", variant) == ffi::name_hash("background")
+        })
+    })
+}
+
 fn hash(table: Table, name: &str) -> u64 {
     if table == Table::Libcxx {
-        return ffi::name_hash(name);
+        return libcxx_wide().map_or_else(
+            || ffi::name_hash(name),
+            |wide| libcxx::column(name.as_bytes(), wide),
+        );
     }
+    // std::hash<string> in the 64-bit GNU builds, including MinGW.
     const M: u64 = 0xc6a4_a793_5bd1_e995;
     let mut hash = 0xc70f_6907 ^ (name.len() as u64).wrapping_mul(M);
     let (words, tail) = name.as_bytes().as_chunks::<8>();
@@ -120,6 +139,31 @@ impl Effects {
 mod tests {
     use super::*;
     use crate::library::ffi::Stem;
+    #[test]
+    fn track_names_match_the_linked_desktop_library() {
+        let Some(table) = host() else { return };
+        if table == Table::Libcxx
+            && cfg!(all(target_endian = "little", target_pointer_width = "64"))
+        {
+            assert!(libcxx_wide().is_some());
+        }
+        let mut name = String::new();
+        for i in 0..=512 {
+            assert_eq!(
+                hash(table, &name),
+                ffi::name_hash(&name),
+                "length {}",
+                name.len()
+            );
+            name.push(match i % 13 {
+                0 => '音',
+                1 => 'é',
+                2 => '\0',
+                _ => char::from(b'a' + (i % 26) as u8),
+            });
+        }
+    }
+
     #[test]
     fn song_stems_and_microphone_columns_match_native_traversal() {
         let mut keys = Vec::new();
