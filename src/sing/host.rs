@@ -6,7 +6,7 @@ use crate::playback::Singers;
 
 pub(crate) trait Host {
     fn settings(&self) -> &Registry;
-    fn chart(&self) -> StageResult<&Chart>;
+    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>>;
     fn output(&self) -> &Output;
     fn update(&mut self, stage: &mut Stage, request: &StageUpdate) -> StageResult;
     fn paint(&mut self, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult;
@@ -51,7 +51,7 @@ impl Host for PanelHost<'_> {
     fn settings(&self) -> &Registry {
         crate::settings::desktop_settings()
     }
-    fn chart(&self) -> StageResult<&Chart> {
+    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>> {
         Ok(self.chart()?)
     }
     fn output(&self) -> &Output {
@@ -81,7 +81,7 @@ impl Host for PanelHost<'_> {
         self.views().camera_enabled
     }
     fn load(&mut self, pass: LoadPass) -> Result<(), String> {
-        let load = self.song_edit().map_err(|error| error.to_string())?;
+        let mut load = self.song_edit().map_err(|error| error.to_string())?;
         load.chart
             .load_song(load.locale, pass, pass == LoadPass::Reload)
     }
@@ -96,9 +96,9 @@ impl Host for PanelHost<'_> {
     }
     fn mix(&mut self, stage: &mut Stage, mute: bool) -> StageResult {
         let session = self.performance();
-        let mix = stage.plan_mix(session.playing.stage_chart()?, mute);
+        let mix = stage.plan_mix(&*session.playing.stage_chart()?, mute);
         let audio = if let Some(name) = mix.insert {
-            let frame = self.song_edit()?;
+            let mut frame = self.song_edit()?;
             frame.chart.music.entry(name);
             frame.audio
         } else {

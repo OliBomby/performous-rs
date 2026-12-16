@@ -127,7 +127,7 @@ pub(crate) fn prepare_stage(stage: &mut Stage, host: &mut impl super::Host) -> s
     if !stage.ready() {
         return Ok(());
     }
-    let enabled = stage.controller_events(host.chart()?, stage.has_results());
+    let enabled = stage.controller_events(&*host.chart()?, stage.has_results());
     host.router().enable_devices(enabled);
     // Preparation tracks the audio clock even with a nonzero video delay.
     let time = host.output().position();
@@ -201,7 +201,8 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
         singers: !stage.singers.empty(),
         microphones: inputs.microphones != 0,
     };
-    let hud = stage.hud(inputs.chart, scene);
+    let hud = stage.hud(&inputs.chart, scene);
+    drop(inputs);
     host.paint(stage, &StagePass::Timer(&hud))?;
     finish_stage(stage, host, &hud)
 }

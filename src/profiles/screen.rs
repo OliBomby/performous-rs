@@ -46,8 +46,10 @@ impl PlayerScreen {
         use crate::settings::ffi::Item;
         let settings = painter.settings();
         let mode = settings.read("game/notegraphscalingmode", Item::count)?;
-        let parts = host.song_scores().playing.score_parts()?;
+        let song = host.song_scores().playing.score_chart()?;
+        let parts = &song.vocals;
         self.art = Some(player_art(painter, parts, mode.into())?);
+        drop(song);
         host.audio().fade_music(settings)?;
         self.entry.localize(super::ffi::Labels {
             empty: painter.translate("No Players found!")?,
@@ -79,7 +81,7 @@ impl PlayerScreen {
         input: &crate::game::ffi::ScreenInput<'_>,
     ) -> DrawResult<()> {
         let frame = host.song_scores();
-        frame.playing.score_parts()?;
+        drop(frame.playing.score_chart()?);
         self.entry.type_name(
             frame.store.players(),
             frame.text,
@@ -95,7 +97,7 @@ impl PlayerScreen {
         button: NavButton,
     ) -> DrawResult<()> {
         let mut frame = host.song_scores();
-        frame.playing.score_parts()?;
+        drop(frame.playing.score_chart()?);
         let has_scores = !frame.store.scores().rows().is_empty();
         let action = self
             .entry
@@ -162,7 +164,8 @@ impl PlayerArt {
         frame: SongScores<'_>,
         labels: &crate::settings::ffi::Labels,
     ) -> DrawResult<bool> {
-        let parts = frame.playing.score_parts()?;
+        let song = frame.playing.score_chart()?;
+        let parts = &song.vocals;
         let theme = &mut self.theme;
         painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
         let view = entry.view(

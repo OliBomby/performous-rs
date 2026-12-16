@@ -5,18 +5,18 @@ use super::{
     ffi::{Chart, CoverArt, DrawState, Layout, Matrix, Painter},
 };
 use crate::graph::Image;
+use crate::library::Song;
 use crate::{
     display::{self, ffi::Layer},
     graph::{self, ffi::SongsTheme},
     menu::Popup,
 };
-use cxx::SharedPtr;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub struct BrowserArt {
     pub(super) settings: std::cell::OnceCell<super::paint::FrameSettings>,
-    pub(super) preview: SharedPtr<Chart>,
+    pub(super) preview: Song,
     pub(super) media: graph::Media,
     pub(super) theme: Option<SongsTheme>,
     pub(super) popup: Popup,
@@ -30,7 +30,7 @@ impl Default for BrowserArt {
     fn default() -> Self {
         Self {
             settings: Default::default(),
-            preview: SharedPtr::null(),
+            preview: Song::default(),
             media: graph::Media::default(),
             theme: None,
             popup: Popup::default(),
@@ -57,13 +57,18 @@ impl BrowserArt {
         Ok(())
     }
 
-    pub fn replace_preview(&mut self, song: SharedPtr<Chart>) {
+    #[cfg(feature = "native-tests")]
+    pub(super) fn replace_copy(&mut self, song: Box<Song>) {
+        self.replace_preview(*song)
+    }
+
+    pub fn replace_preview(&mut self, song: Song) {
         self.media.clear();
         self.preview = song;
     }
 
     pub(super) fn show_preview(&mut self, painter: &Painter) -> Result<()> {
-        let Some(chart) = self.preview.as_ref() else {
+        let Some(chart) = self.preview.read() else {
             return Ok(());
         };
 
@@ -75,7 +80,7 @@ impl BrowserArt {
                 .settings()
                 .read("graphic/video", crate::settings::ffi::Item::flag)?
         {
-            self.media.open_movie(painter, chart)?;
+            self.media.open_movie(painter, &chart)?;
         }
         Ok(())
     }
@@ -90,7 +95,7 @@ impl BrowserArt {
         self.default = Image::default();
         self.ground = Image::default();
         picker.stop_preview();
-        self.preview = SharedPtr::null();
+        self.preview = Song::default();
     }
 }
 

@@ -98,7 +98,6 @@ fn playlist_popup_choices_and_move_targets_follow_the_displayed_row() {
                 C::Shuffle => E::Shuffle,
                 C::Clear => E::Clear,
                 C::Back => E::Idle,
-                _ => unreachable!(),
             };
             assert_eq!(action.effect, expected);
             if row != 3 {
@@ -173,7 +172,7 @@ fn stale_play_requests_keep_the_popup_until_the_player_backs_out() {
 }
 
 mod queue {
-    use cxx::SharedPtr;
+    use performous_core::library::Song;
     use performous_core::{
         input::ffi::{NavButton as B, NavMenu as M},
         library::empty_chart,
@@ -183,7 +182,7 @@ mod queue {
     fn filled(size: i32) -> Box<Queue> {
         let queue = new_queue();
         for index in 0..size {
-            queue.push(SharedPtr::new(empty_chart(index)));
+            queue.push(Song::new(empty_chart(index)));
         }
         queue
     }
@@ -208,11 +207,11 @@ mod queue {
         let old = queue.snapshot();
         queue.swap(0, 2);
         let new = queue.snapshot();
-        assert_eq!(new.items()[0].song.as_ptr(), old.items()[2].song.as_ptr());
-        assert_eq!(new.items()[2].song.as_ptr(), old.items()[0].song.as_ptr());
+        assert!(new.items()[0].song.same(&old.items()[2].song));
+        assert!(new.items()[2].song.same(&old.items()[0].song));
         assert!(queue.remove(1));
         assert_eq!(queue.size(), 2);
-        assert_eq!(queue.take(0).as_ptr(), old.items()[2].song.as_ptr());
+        assert!(queue.take(0).same(&old.items()[2].song));
         assert_eq!(queue.size(), 1);
     }
 
@@ -224,9 +223,9 @@ mod queue {
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 queue.move_song(3, 0);
-                assert_eq!(queue.take(0).as_ptr(), frame.items()[3].song.as_ptr());
+                assert!(queue.take(0).same(&frame.items()[3].song));
                 queue.move_song(0, 2);
-                assert_eq!(queue.take(0).as_ptr(), frame.items()[1].song.as_ptr());
+                assert!(queue.take(0).same(&frame.items()[1].song));
                 queue.clear();
                 queue.notify_edit();
             });
@@ -249,7 +248,7 @@ mod queue {
             let mut rows: Vec<_> = frame
                 .items()
                 .iter()
-                .map(|row| row.song.info.title.clone())
+                .map(|row| row.song.read().unwrap().info.title.clone())
                 .collect();
             rows.push("More".into());
             viewer.rebuild(rows);
@@ -269,14 +268,8 @@ mod queue {
             Update::Rebuild
         );
         let moved = queue.snapshot();
-        assert_eq!(
-            moved.items()[0].song.as_ptr(),
-            original.items()[1].song.as_ptr()
-        );
-        assert_eq!(
-            moved.items()[1].song.as_ptr(),
-            original.items()[0].song.as_ptr()
-        );
+        assert!(moved.items()[0].song.same(&original.items()[1].song));
+        assert!(moved.items()[1].song.same(&original.items()[0].song));
         rebuild(&mut viewer);
         assert_eq!(
             queue.dispatch(&mut viewer, B::START, M::NONE).update,
@@ -288,9 +281,10 @@ mod queue {
             Update::Rebuild
         );
         assert_eq!(queue.snapshot().items().len(), 1);
-        assert_eq!(
-            queue.snapshot().items()[0].song.as_ptr(),
-            original.items()[0].song.as_ptr()
+        assert!(
+            queue.snapshot().items()[0]
+                .song
+                .same(&original.items()[0].song)
         );
         rebuild(&mut viewer);
         assert_eq!(
@@ -299,7 +293,7 @@ mod queue {
         );
         let play = queue.dispatch(&mut viewer, B::START, M::NONE);
         assert_eq!(play.update, Update::Play);
-        assert_eq!(play.song.as_ptr(), original.items()[0].song.as_ptr());
+        assert!(play.song.same(&original.items()[0].song));
         assert!(queue.empty());
         assert_eq!(original.items().len(), 2);
         assert_eq!(moved.items().len(), 2);
@@ -315,7 +309,7 @@ mod queue {
         let mut indices: Vec<_> = after
             .items()
             .iter()
-            .map(|row| row.song.random_index)
+            .map(|row| row.song.read().unwrap().random_index)
             .collect();
         indices.sort_unstable();
         assert!(indices.into_iter().eq(0..64));

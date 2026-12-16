@@ -115,7 +115,7 @@ pub(crate) fn stage_input(
             host.output().seek_all(position, false);
         }
     } else if host.output().playback_shortcut(
-        host.chart()?,
+        &*host.chart()?,
         shortcut,
         crate::playback::MIX_RATE.into(),
     ) {

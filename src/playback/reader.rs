@@ -855,8 +855,10 @@ mod duration_tests {
 
     #[test]
     fn playlist_and_preview_share_the_probed_length_without_editing_the_chart() {
-        let song = cxx::SharedPtr::new(empty_chart(0));
+        let song = crate::library::Song::new(empty_chart(0));
         let queued = song.clone();
+        let song = song.read().unwrap();
+        let queued = queued.read().unwrap();
         let info = &song.info;
         assert!(song.needs_preview_duration());
         assert_eq!(duration_with(&queued, None, |_| Ok(78.25)), 78.25);

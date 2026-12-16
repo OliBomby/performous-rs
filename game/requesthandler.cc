@@ -7,12 +7,6 @@
 #include <iterator>
 #include "game.hh"
 
-namespace {
-	remote::Song snapshot(Song const& song, double duration = 0.0) {
-		return remote::snapshot(song.info, song.status == library::LoadStatus::ParserError, duration);
-	}
-}
-
 void WebServer::notify(rust::Str message) const {
 	auto lock = m_songs.lockBrowser();
 	m_game.notificationFromWebserver(std::string(message));
@@ -37,7 +31,7 @@ rust::Vec<remote::Song> WebServer::browse(rust::Str query, bool refresh, browser
 	}
 	rust::Vec<remote::Song> items;
 	items.reserve(m_songs.size());
-	for (std::size_t i = 0; i < m_songs.size(); ++i) items.push_back(snapshot(*m_songs[i]));
+	for (std::size_t i = 0; i < m_songs.size(); ++i) items.push_back(remote::song_snapshot(m_songs[i], false));
 	return items;
 }
 
@@ -47,9 +41,8 @@ rust::Vec<remote::Song> WebServer::playlist() const {
 	auto entries = queue->items();
 	items.reserve(entries.size());
 	for (auto const& row: entries) {
-		auto const& song = row.song;
 		auto lock = m_songs.lockBrowser();
-		items.push_back(snapshot(*song, song->duration_seconds()));
+		items.push_back(remote::song_snapshot(row.song(), true));
 	}
 	return items;
 }
@@ -63,9 +56,9 @@ remote::Added WebServer::add(remote::Song const& wanted) const {
 	m_songs.setFilter("");
 	for (std::size_t i = 0; i < m_songs.size(); ++i) {
 		auto const& song = m_songs[i];
-		if (!wanted.matches(song->info)) continue;
-		if (song->status == library::LoadStatus::ParserError) return remote::Added::Broken;
-		SpdLogger::debug(LogSystem::WEBSERVER, "Adding {} - {} to the playlist.", song->info.artist, song->info.title);
+		if (!wanted.matches_song(song)) continue;
+		if (remote::song_snapshot(song, false).error) return remote::Added::Broken;
+		SpdLogger::debug(LogSystem::WEBSERVER, "Adding {} - {} to the playlist.", wanted.artist, wanted.title);
 		m_game.getCurrentPlayList().push(song);
 		return remote::Added::Queued;
 	}

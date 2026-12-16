@@ -1,8 +1,5 @@
-use super::{
-    Effect, List, NavButton, NavMenu, Selection, Update,
-    ffi::{Chart, Entry},
-};
-use cxx::SharedPtr;
+use super::{Effect, List, NavButton, NavMenu, Selection, Update};
+use crate::library::{ChartRead, Live as Entry, Song, ffi::Chart};
 use std::sync::{
     Arc, Mutex, MutexGuard,
     atomic::{AtomicBool, Ordering},
@@ -10,18 +7,10 @@ use std::sync::{
 
 /// The selection belongs to the desktop, independent of later queue edits.
 /// Keep the original chart for score entry until the next round is graded.
+#[derive(Default)]
 pub struct NowPlaying {
-    stage: SharedPtr<Chart>,
-    scores: SharedPtr<Chart>,
-}
-
-impl Default for NowPlaying {
-    fn default() -> Self {
-        Self {
-            stage: SharedPtr::null(),
-            scores: SharedPtr::null(),
-        }
-    }
+    stage: Song,
+    scores: Song,
 }
 
 pub fn now_playing() -> Box<NowPlaying> {
@@ -29,7 +18,12 @@ pub fn now_playing() -> Box<NowPlaying> {
 }
 
 impl NowPlaying {
-    pub fn select_song(&mut self, song: SharedPtr<Chart>) {
+    #[cfg(feature = "native-tests")]
+    pub(super) fn select_copy(&mut self, song: &Song) {
+        self.select_song(song.clone());
+    }
+
+    pub fn select_song(&mut self, song: Song) {
         self.stage = song;
     }
 
@@ -37,24 +31,27 @@ impl NowPlaying {
         self.scores = self.stage.clone();
     }
 
-    pub fn stage_song(&self) -> &SharedPtr<Chart> {
+    pub fn stage_song(&self) -> &Song {
         &self.stage
     }
 
-    pub(crate) fn stage_chart(&self) -> Result<&Chart, &'static str> {
-        self.stage_song()
-            .as_ref()
-            .ok_or("Missing song for gameplay")
+    pub(crate) fn stage_chart(&self) -> Result<ChartRead<'_>, &'static str> {
+        self.stage.read().ok_or("Missing song for gameplay")
     }
 
-    pub(crate) fn score_parts(&self) -> Result<&crate::charts::ffi::VocalParts, &'static str> {
-        self.score_song()
-            .as_ref()
-            .map(|song| &song.vocals)
+    pub(crate) fn edit_stage(
+        &mut self,
+    ) -> Result<std::sync::RwLockWriteGuard<'_, Chart>, &'static str> {
+        self.stage.edit().ok_or("Missing song for gameplay")
+    }
+
+    pub(crate) fn score_chart(&self) -> Result<ChartRead<'_>, &'static str> {
+        self.scores
+            .read()
             .ok_or("Missing song for player selection")
     }
 
-    pub fn score_song(&self) -> &SharedPtr<Chart> {
+    pub fn score_song(&self) -> &Song {
         &self.scores
     }
 }
@@ -74,14 +71,14 @@ impl Snapshot {
 
 struct State {
     songs: Arc<Vec<Entry>>,
-    current: SharedPtr<Chart>,
+    current: Song,
 }
 
 pub fn new_queue() -> Box<Queue> {
     Box::new(Queue {
         state: Mutex::new(State {
             songs: Arc::default(),
-            current: SharedPtr::null(),
+            current: Song::default(),
         }),
         edited: AtomicBool::new(false),
     })
@@ -122,13 +119,17 @@ impl Queue {
         self.lock().dispatch(list, button, axis)
     }
 
-    pub fn push(&self, song: SharedPtr<Chart>) {
+    pub(super) fn push_copy(&self, song: &Song) {
+        self.push(song.clone());
+    }
+
+    pub fn push(&self, song: Song) {
         if !song.is_null() {
             self.lock().edit().push(Entry { song });
         }
     }
 
-    pub fn take(&self, index: usize) -> SharedPtr<Chart> {
+    pub fn take(&self, index: usize) -> Song {
         self.lock().take(index)
     }
 
@@ -168,7 +169,7 @@ impl State {
     fn dispatch(&mut self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
         let command = list.navigate(button, axis, self.songs.len());
         let index = command.index as usize;
-        let mut song = SharedPtr::null();
+        let mut song = Song::default();
         let mut changed = false;
         let update = match command.effect {
             Effect::Idle => Update::Idle,
@@ -221,9 +222,9 @@ impl State {
         }
     }
 
-    fn take(&mut self, index: usize) -> SharedPtr<Chart> {
+    fn take(&mut self, index: usize) -> Song {
         if index >= self.songs.len() {
-            return SharedPtr::null();
+            return Song::default();
         }
         self.current = self.edit().remove(index).song;
         self.current.clone()

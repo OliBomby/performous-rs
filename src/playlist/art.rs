@@ -110,7 +110,12 @@ impl Art {
         for (index, x) in positions.layers() {
             let matrix = display::cover_transform(x, 0.045, 0., -0.);
             let entry = songs.items().get(index).ok_or("Missing playlist song")?;
-            self.cache.queued(painter, window, &entry.song, &matrix)?;
+            self.cache.queued(
+                painter,
+                window,
+                entry.song.read().as_deref().ok_or("Missing queued song")?,
+                &matrix,
+            )?;
         }
         Ok(())
     }

@@ -600,6 +600,12 @@ supersede earlier boundaries.
   retained chart. Keep the shader layout on each context. Use the small
   reordered AVI fixture for packet, seek and delayed-frame checks.
 
+* Rust library::Song owns the shared chart in the browser, playlist,
+  stage and scores. Limit read guards to the current operation and drop
+  them before expanding or releasing a chart. The scripted replay patch
+  selects a song through the Rust browser. Native test fixtures can edit
+  a draft only before publishing it.
+
 * The current build keeps chart parsing, MIDI events, vocal graph ranges,
   instrument parts and profile selection in Rust. Shader bindings now live
   alongside the linked handles. Reset the binding before compilation and

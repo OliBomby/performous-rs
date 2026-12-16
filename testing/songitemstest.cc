@@ -28,11 +28,13 @@ namespace {
 		}
 		void TearDown() override { original.swap(config); }
 
-		SongPtr example() {
-			auto song = std::make_shared<Song>(library::empty_chart(std::rand()));
-			song->info.artist = "The Band";
-			song->info.title = "Title";
-			song->collate(assets::bytes("Band,The"), assets::bytes("Title"), {});
+		static void release(rust::Box<library::Song>) {}
+
+		rust::Box<library::Song> example() {
+			auto song = library::share_chart(library::empty_chart(std::rand()));
+			song->draft().info.artist = "The Band";
+			song->draft().info.title = "Title";
+			song->draft().collate(assets::bytes("Band,The"), assets::bytes("Title"), {});
 			return song;
 		}
 	};
@@ -46,25 +48,25 @@ TEST_F(SongCatalog, DuplicateIdsAndMatchingOrder) {
 	EXPECT_EQ(items->add("Third", "Track", false, false, 0, chartLocale()), 11u);
 	EXPECT_EQ(items->label(9u), "Band,The - TITLE");
 	EXPECT_TRUE(items->label(0u).empty());
-	EXPECT_FALSE(items->live(2u));
+	EXPECT_TRUE(items->live(2u)->is_null());
 	auto song = example();
-	items->link(song, chartLocale());
-	EXPECT_EQ(items->identify(song), 2u);
+	items->link(*song, chartLocale());
+	EXPECT_EQ(items->identify(*song), 2u);
 }
 
 TEST_F(SongCatalog, LiveSongAndBrokenStateSurviveRescan) {
 	auto items = catalog::song_index();
 	auto first = example();
-	items->link(first, chartLocale());
-	EXPECT_EQ(items->identify(first), 0u);
-	items->set_broken(first, true);
+	items->link(*first, chartLocale());
+	EXPECT_EQ(items->identify(*first), 0u);
+	items->set_broken(*first, true);
 	EXPECT_TRUE(first->is_broken());
 	auto second = example();
-	items->link(second, chartLocale());
+	items->link(*second, chartLocale());
 	EXPECT_EQ(items->count(), 1u);
-	EXPECT_EQ(items->live(0), second);
+	EXPECT_TRUE(items->live(0)->same(*second));
 	EXPECT_TRUE(second->is_broken());
-	EXPECT_THROW(items->identify(first), rust::Error);
+	EXPECT_THROW(items->identify(*first), rust::Error);
 	EXPECT_EQ(items->label(0u), "The Band - Title");
 }
 
@@ -73,8 +75,8 @@ TEST_F(SongCatalog, SavedOrderAndLiveFlag) {
 	items->add("Other", "Title", false, true, 14, chartLocale());
 	items->add("The Band", "Title", false, true, 7, chartLocale());
 	auto song = example();
-	items->link(song, chartLocale());
-	items->set_broken(song, true);
+	items->link(*song, chartLocale());
+	items->set_broken(*song, true);
 	saved::Records records;
 	records.songs = items->saved_songs();
 	auto decoded = saved::decode(records.xml());
@@ -83,9 +85,9 @@ TEST_F(SongCatalog, SavedOrderAndLiveFlag) {
 	auto loaded = catalog::song_index();
 	loaded->restore({decoded.songs.data(), decoded.songs.size()}, chartLocale());
 	auto replacement = example();
-	loaded->link(replacement, chartLocale());
+	loaded->link(*replacement, chartLocale());
 	EXPECT_TRUE(replacement->is_broken());
-	EXPECT_EQ(loaded->identify(replacement), 7u);
+	EXPECT_EQ(loaded->identify(*replacement), 7u);
 	EXPECT_EQ(loaded->count(), 2u);
 }
 
@@ -133,28 +135,28 @@ TEST_F(SongCatalog, CachedHeaderRestoresTracksAndRebuildsCollation) {
 TEST_F(SongCatalog, BrowserSnapshotKeepsReplacedSongsAliveUntilReleased) {
 	auto store = library::store();
 	auto first = example();
-	std::weak_ptr<Song> old = first;
-	store->publish(first);
-	store->publish(first);
-	first.reset();
+	auto old = first->weak();
+	store->publish(*first);
+	store->publish(*first);
+	release(std::move(first));
 	ASSERT_TRUE(store->changed());
 	auto view = store->read_changes();
 	ASSERT_EQ(view.size(), 2u);
-	EXPECT_EQ(view.at(0).song, view.at(1).song);
+	EXPECT_TRUE(view.at(0).song().same(view.at(1).song()));
 	EXPECT_FALSE(store->changed());
 
 	store->clear();
 	auto replacement = example();
-	replacement->info.title = "New";
-	store->publish(replacement);
+	replacement->draft().info.title = "New";
+	store->publish(*replacement);
 	auto exported = store->snapshot();
 	ASSERT_EQ(exported.size(), 1u);
-	EXPECT_EQ(exported.at(0).song, replacement);
+	EXPECT_TRUE(exported.at(0).song().same(*replacement));
 	EXPECT_TRUE(store->changed());
-	EXPECT_EQ(view.at(0).song->info.title, "Title");
-	EXPECT_FALSE(old.expired());
+	EXPECT_EQ(view.at(0).song().title(), "Title");
+	EXPECT_FALSE(old->expired());
 	view.clear();
-	EXPECT_TRUE(old.expired());
+	EXPECT_TRUE(old->expired());
 }
 
 static std::pair<std::string, std::string> articleKeys(std::string const& artist, std::string const& title) {
@@ -222,17 +224,17 @@ TEST_F(SongCatalog, ChangingIgnoredWordsReplacesThePreviousRules) {
 TEST_F(SongCatalog, OldSelectionCannotMarkReplacementBroken) {
 	auto items = catalog::song_index();
 	auto playing = example();
-	items->link(playing, chartLocale());
+	items->link(*playing, chartLocale());
 	auto next = example();
-	items->link(next, chartLocale());
-	items->set_broken(playing, true);
+	items->link(*next, chartLocale());
+	items->set_broken(*playing, true);
 	EXPECT_TRUE(playing->is_broken());
 	EXPECT_FALSE(next->is_broken());
 	saved::Records records;
 	records.songs = items->saved_songs();
 	ASSERT_EQ(records.songs.size(), 1u);
 	EXPECT_FALSE(records.songs.at(0).broken);
-	items->set_broken(next, true);
+	items->set_broken(*next, true);
 	saved::Records updated;
 	updated.songs = items->saved_songs();
 	EXPECT_TRUE(updated.songs.at(0).broken);
@@ -334,43 +336,43 @@ TEST_F(SongCatalog, SearchStripsOneSignatureAndPreservesTheEntireQuery) {
 TEST_F(SongCatalog, RefreshAndSearchKeepTheCurrentSongUntilASuccessfulReplacement) {
 	BrowserAccess source;
 	auto view = browser::new_browser(1);
-	EXPECT_FALSE(view->selected());
+	EXPECT_TRUE(view->selected()->is_null());
 	EXPECT_TRUE(view->rows().empty());
 	auto first = example();
 	auto second = example();
-	source.store->publish(first);
-	source.store->publish(second);
+	source.store->publish(*first);
+	source.store->publish(*second);
 	view->refresh(source);
 	view->navigate(1, false);
-	ASSERT_EQ(view->selected(), second);
+	ASSERT_TRUE(view->selected()->same(*second));
 
 	// A failed ICU search falls back to a complete, fresh snapshot.
 	source.store->clear();
-	source.store->publish(second);
-	source.store->publish(first);
+	source.store->publish(*second);
+	source.store->publish(*first);
 	view->search(source, "title");
 	view->search(source, "title");
 	ASSERT_EQ(source.queries.size(), 1u);
 	EXPECT_EQ(source.queries.front(), "Title\nThe Band\n\n\n<blank>");
 	ASSERT_EQ(view->visible().size(), 2u);
 	EXPECT_EQ(view->target(), 0u);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 	view->sort_view(source, true);
 	EXPECT_EQ(view->target(), 1u);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 
 	source.store->clear();
-	std::weak_ptr<Song> old = second;
-	second.reset();
+	auto old = second->weak();
+	release(std::move(second));
 	source.failSort = true;
 	EXPECT_THROW(view->refresh(source), rust::Error);
 	EXPECT_THROW(view->sort_view(source, false), rust::Error);
-	EXPECT_FALSE(old.expired());
-	EXPECT_EQ(view->selected(), old.lock());
+	EXPECT_FALSE(old->expired());
+	EXPECT_TRUE(old->matches(*view->selected()));
 	source.failSort = false;
 	view->refresh(source);
-	EXPECT_TRUE(old.expired());
-	EXPECT_FALSE(view->selected());
+	EXPECT_TRUE(old->expired());
+	EXPECT_TRUE(view->selected()->is_null());
 }
 
 TEST_F(SongCatalog, PreviewDefersRefreshAndRestartsEqualFilesOnlyAtEnd) {
@@ -381,9 +383,9 @@ TEST_F(SongCatalog, PreviewDefersRefreshAndRestartsEqualFilesOnlyAtEnd) {
 	auto output = playback::output();
 	auto first = example();
 	auto second = example();
-	for (auto const& song : {first, second}) {
-		song->music.set_track("MAIN", assets::bytes("shared.ogg"));
-		source.store->publish(song);
+	for (auto* song : {&*first, &*second}) {
+		song->draft().music.set_track("MAIN", assets::bytes("shared.ogg"));
+		source.store->publish(*song);
 	}
 	view->refresh(source);
 	auto preview = [&] { return view->preview(*picker, source, *output); };
@@ -392,18 +394,18 @@ TEST_F(SongCatalog, PreviewDefersRefreshAndRestartsEqualFilesOnlyAtEnd) {
 	clock.advance(1ms);
 	auto start = preview();
 	ASSERT_TRUE(start.replace);
-	EXPECT_EQ(start.song, first);
+	EXPECT_TRUE(start.song->same(*first));
 	EXPECT_FALSE(start.notes);
 	view->navigate(1, false);
 	EXPECT_FALSE(preview().replace);
 	output->pause(true);
 	clock.advance(800ms);
 	EXPECT_FALSE(preview().replace);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 	output->pause(false);
 	auto restart = preview();
 	EXPECT_TRUE(restart.replace);
-	EXPECT_EQ(restart.song, first);
+	EXPECT_TRUE(restart.song->same(*first));
 	source.store->clear();
 	clock.advance(200ms);
 	EXPECT_FALSE(preview().replace);
@@ -411,7 +413,7 @@ TEST_F(SongCatalog, PreviewDefersRefreshAndRestartsEqualFilesOnlyAtEnd) {
 	clock.advance(300ms);
 	auto silence = preview();
 	EXPECT_TRUE(silence.replace);
-	EXPECT_FALSE(silence.song);
+	EXPECT_TRUE(silence.song->is_null());
 	EXPECT_FALSE(source.store->changed());
 	EXPECT_FALSE(preview().replace);
 }
@@ -433,15 +435,15 @@ TEST_F(SongCatalog, RankingKeepsTimestampTiesAndUnknownSongsInSourceOrder) {
 	ASSERT_TRUE(fs::create_directory(older));
 	ASSERT_TRUE(fs::create_directory(newer));
 	fs::last_write_time(older, fs::last_write_time(newer) - 4s);
-	setSource(*first, older);
-	setSource(*second, newer);
-	setSource(*third, newer);
-	for (auto song: {first, second, third}) source.store->publish(song);
+	setSource(first->draft(), older);
+	setSource(second->draft(), newer);
+	setSource(third->draft(), newer);
+	for (auto* song: {&*first, &*second, &*third}) source.store->publish(*song);
 	auto view = browser::new_browser(static_cast<std::uint16_t>(browser::Order::FileTime));
 	view->refresh(source);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 	view->sort_view(source, true);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 	EXPECT_EQ(view->target(), 2u);
 	EXPECT_EQ(view->visible()[0], 0u);
 	EXPECT_EQ(view->visible()[1], 2u);
@@ -450,7 +452,7 @@ TEST_F(SongCatalog, RankingKeepsTimestampTiesAndUnknownSongsInSourceOrder) {
 		auto ranks = browser::new_browser(static_cast<std::uint16_t>(order));
 		ranks->refresh(source);
 		ASSERT_EQ(ranks->visible().size(), 3u);
-		EXPECT_EQ(ranks->selected(), first);
+		EXPECT_TRUE(ranks->selected()->same(*first));
 		EXPECT_EQ(ranks->visible()[1], 1u);
 	}
 	EXPECT_EQ(source.settingsReads, 2u);
@@ -459,7 +461,7 @@ TEST_F(SongCatalog, RankingKeepsTimestampTiesAndUnknownSongsInSourceOrder) {
 TEST_F(SongCatalog, SortWritesTheOrderBeforeLookingUpCaseSensitivity) {
 	BrowserAccess source;
 	auto view = browser::new_browser(0);
-	source.store->publish(example());
+	source.store->publish(*example());
 	view->refresh(source);
 	config.live->setup_item("game/case-sorting") = settings::blank_item("uint");
 	EXPECT_THROW(view->sort_specific(source, 1, false), rust::Error);
@@ -481,15 +483,15 @@ TEST_F(SongCatalog, NavigationUsesLiveSelectionAndPersistsOnlyExplicitSortChange
 	auto picker = browser::screen();
 	auto first = example();
 	auto second = example();
-	source.store->publish(first);
-	source.store->publish(second);
+	source.store->publish(*first);
+	source.store->publish(*second);
 	view->refresh(source);
 	using Button = input::NavButton;
 	auto press = [&](Button button) {
 		return view->control(*picker, source, button, input::NavMenu::NONE, true);
 	};
 	press(Button::END);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 	desktop::ScreenInput key{};
 	key.pressed = true;
 	auto apply = [&](browser::Shortcut expected) {
@@ -500,7 +502,7 @@ TEST_F(SongCatalog, NavigationUsesLiveSelectionAndPersistsOnlyExplicitSortChange
 	key.code = 43;
 	EXPECT_TRUE(apply(browser::Shortcut::Sort));
 	EXPECT_EQ(config["songs/sort-order"].ui(), 2u);
-	EXPECT_EQ(view->selected(), second);
+	EXPECT_TRUE(view->selected()->same(*second));
 	key.code = 21;
 	EXPECT_FALSE(apply(browser::Shortcut::Ignore));
 	key.modified = true;
@@ -524,11 +526,11 @@ TEST_F(SongCatalog, RestoredUnicodeKeysUseWholeFieldsAndLowestMatchingId) {
 	rows.songs.push_back({3, "É__CHO,THE", "ab__d", false});
 	items->restore({rows.songs.data(), rows.songs.size()}, chartLocale());
 	auto song = example();
-	song->info.artist = "The é__cho";
-	song->info.title = "AB__c";
-	song->collate(assets::bytes("é__cho,The"), assets::bytes("AB__c"), assets::bytes("test.txt"));
-	items->link(song, chartLocale());
-	EXPECT_EQ(items->identify(song), 3u);
+	song->draft().info.artist = "The é__cho";
+	song->draft().info.title = "AB__c";
+	song->draft().collate(assets::bytes("é__cho,The"), assets::bytes("AB__c"), assets::bytes("test.txt"));
+	items->link(*song, chartLocale());
+	EXPECT_EQ(items->identify(*song), 3u);
 	EXPECT_TRUE(song->is_broken());
 	EXPECT_EQ(items->label(20u), "É__CHO,THE - ab__d");
 	EXPECT_EQ(items->count(), 3u);
@@ -541,20 +543,20 @@ TEST_F(SongCatalog, BrowserRetainsPreviewUntilIdleAndReleasesItOnLibraryClear) {
 	auto picker = browser::screen();
 	auto output = playback::output();
 	auto previous = example();
-	std::weak_ptr<Song> preview = previous;
-	previous->music.set_track("MAIN", assets::bytes("old.ogg"));
-	picker->select_preview(browser::Preview::Restart, previous->music);
+	previous->draft().music.set_track("MAIN", assets::bytes("old.ogg"));
+	picker->select_preview(browser::Preview::Restart, previous->draft().music);
 	config.live->setup_item("audio/suppress_center_channel") = settings::blank_item("bool");
 	auto art = browser::browser_art();
+	auto preview = previous->weak();
 	art->replace_preview(std::move(previous));
 	auto update = [&] { EXPECT_FALSE(view->update_player(*picker, source, *output, *art)); };
 	clock.advance(299ms);
 	update();
-	EXPECT_FALSE(preview.expired());
+	EXPECT_FALSE(preview->expired());
 	EXPECT_EQ(source.settingsReads, 0u);
 	clock.advance(1ms);
 	update();
-	EXPECT_TRUE(preview.expired());
+	EXPECT_TRUE(preview->expired());
 	EXPECT_EQ(source.settingsReads, 1u);
 	update();
 	EXPECT_EQ(source.settingsReads, 1u);
@@ -564,12 +566,12 @@ TEST_F(SongCatalog, BrowserCloseReleasesThePlayingSongAndForgetsItsFiles) {
 	auto picker = browser::screen();
 	auto art = browser::browser_art();
 	auto song = example();
-	std::weak_ptr<Song> preview = song;
-	song->music.set_track("MAIN", assets::bytes("old.ogg"));
-	picker->select_preview(browser::Preview::Restart, song->music);
+	song->draft().music.set_track("MAIN", assets::bytes("old.ogg"));
+	picker->select_preview(browser::Preview::Restart, song->draft().music);
+	auto preview = song->weak();
 	art->replace_preview(std::move(song));
-	EXPECT_FALSE(preview.expired());
+	EXPECT_FALSE(preview->expired());
 	art->close(*picker);
-	EXPECT_TRUE(preview.expired());
+	EXPECT_TRUE(preview->expired());
 	EXPECT_TRUE(picker->playing().stems.empty());
 }

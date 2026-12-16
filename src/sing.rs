@@ -72,7 +72,7 @@ pub mod ffi {
     }
 
     pub struct TimerInputs<'a> {
-        pub chart: &'a Chart,
+        pub chart: crate::library::ChartRead<'a>,
         pub output: &'a Output,
         pub microphones: usize,
     }
@@ -309,7 +309,7 @@ pub mod ffi {
     pub struct BandFrame<'a> {
         pub painter: &'a Painter,
         pub output: &'a Output,
-        pub chart: &'a Chart,
+        pub chart: crate::library::ChartRead<'a>,
         pub desktop: &'a Desktop,
         pub banners: &'a Banners,
         pub version: &'a str,

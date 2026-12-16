@@ -11,7 +11,7 @@ pub(crate) fn stage_action(
     event: &Action,
     timeout: u32,
 ) -> super::StageResult {
-    let tracks = Tracks::from(host.chart()?);
+    let tracks = Tracks::from(&*host.chart()?);
     let control = stage.control(tracks, state, event, timeout);
     if control.try_join {
         try_join(stage, host, event)?;
@@ -86,7 +86,7 @@ fn try_join(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> s
             let message = stage.prompts.join_hint(claim.device, keys).to_owned();
             host.join_hint(&message)?
         }
-        Join::Accept => stage.add_player(host.painter()?, host.output(), host.chart()?, claim)?,
+        Join::Accept => stage.add_player(host.painter()?, host.output(), &*host.chart()?, claim)?,
         _ => {}
     }
     Ok(())

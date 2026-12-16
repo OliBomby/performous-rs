@@ -7,6 +7,10 @@ use std::fmt::Write;
 #[cxx::bridge(namespace = "remote")]
 pub mod ffi {
     extern "C++" {
+        include!("performous-core/src/library.rs.h");
+        #[namespace = "library"]
+        #[cxx_name = "Song"]
+        type LiveSong = crate::library::Song;
         include!("performous-core/src/charts.rs.h");
         #[namespace = "charts"]
         type SongInfo = crate::charts::ffi::SongInfo;
@@ -65,8 +69,8 @@ pub mod ffi {
     impl Vec<Translation> {}
 
     extern "Rust" {
-        fn snapshot(info: &SongInfo, error: bool, duration: f64) -> Song;
-        fn matches(self: &Song, info: &SongInfo) -> bool;
+        fn song_snapshot(song: &LiveSong, duration: bool) -> Result<Song>;
+        fn matches_song(self: &Song, song: &LiveSong) -> bool;
     }
 }
 
@@ -109,7 +113,24 @@ pub fn snapshot(info: &SongInfo, error: bool, duration: f64) -> Song {
     }
 }
 
+fn song_snapshot(song: &crate::library::Song, duration: bool) -> Result<Song, &'static str> {
+    let chart = song.read().ok_or("Missing song")?;
+    let seconds = if duration {
+        chart.duration_seconds()
+    } else {
+        0.0
+    };
+    Ok(snapshot(
+        &chart.info,
+        chart.status == crate::library::ffi::LoadStatus::ParserError,
+        seconds,
+    ))
+}
+
 impl Song {
+    fn matches_song(&self, song: &crate::library::Song) -> bool {
+        song.read().is_some_and(|chart| self.matches(&chart.info))
+    }
     pub fn matches(&self, info: &SongInfo) -> bool {
         self.title == info.title
             && self.artist == info.artist

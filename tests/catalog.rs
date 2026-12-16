@@ -1,5 +1,5 @@
-use cxx::SharedPtr;
 use performous_core::catalog::new_catalog;
+use performous_core::library::Song;
 
 #[test]
 fn matching_keeps_byte_lengths_and_ascending_ids() {
@@ -14,8 +14,8 @@ fn matching_keeps_byte_lengths_and_ascending_ids() {
     assert_eq!(songs.ordered(), &[2, 3, 0, 1]);
     assert!(songs.find(99).is_empty());
     assert_eq!(songs.find(30)[0].artist, "The");
-    assert!(!songs.attach(7, SharedPtr::null()));
-    assert!(songs.identify(&SharedPtr::null()).is_err());
+    assert!(!songs.attach(7, Song::default()));
+    assert!(songs.identify(&Song::default()).is_err());
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn database_song_ids_and_flags_survive_without_a_live_chart() {
     songs
         .insert("Second".into(), "Two".into(), false, true, 4)
         .unwrap();
-    songs.set_broken(&SharedPtr::null(), false);
+    songs.set_broken(&Song::default(), false);
     let rows = songs.saved_songs();
     assert_eq!(rows[0].id, 4);
     assert_eq!(rows[1].id, 12);

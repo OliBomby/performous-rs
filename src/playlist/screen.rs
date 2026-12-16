@@ -1,13 +1,13 @@
 //! Between-song screen. Menu labels describe a single queue snapshot.
 //! Deferred edits take effect after drawing the old menu and before covers.
 use super::{Choice, List, MenuFrame, Schedule, Snapshot, Update, art::ArtUpdate, covers};
+use crate::library::Song;
 use crate::{
     graph::ffi::{DrawState, Painter},
     input::ffi::{NavButton, NavMenu},
     menu::ffi::{Caption, PanelHost},
     settings::ffi::Item,
 };
-type Song = cxx::SharedPtr<super::ffi::Chart>;
 
 type ScreenResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -236,8 +236,9 @@ fn titles(
     let mut schedule = Schedule::default();
     let mut titles = Vec::with_capacity(songs.items().len() + 1);
     for (i, entry) in songs.items().iter().enumerate() {
-        let duration = entry.song.duration_seconds();
-        let info = &entry.song.info;
+        let song = entry.song.read().ok_or("Missing queued song")?;
+        let duration = song.duration_seconds();
+        let info = &song.info;
         let caption = schedule.caption(i as u32 + 1, &info.artist, &info.title, duration, timeout);
         titles.push(translate(&caption)?);
     }
@@ -322,7 +323,7 @@ fn edits_change_covers_one_frame_before_the_titles() {
             song.info.artist = "artist".into();
             song.info.title = title.into();
             song.set_cached_duration(3.75);
-            self.queue.push(cxx::SharedPtr::new(song));
+            self.queue.push(crate::library::Song::new(song));
         }
     }
     impl Presentation for Frame {
@@ -586,9 +587,15 @@ mod lifecycle {
         assert_eq!(host.songs.size(), 1);
         host.stage = true;
         assert!(play_next(&mut host)?);
-        assert_eq!(host.selected.take().unwrap().info.title, "queued");
+        assert_eq!(
+            host.selected.take().unwrap().read().unwrap().info.title,
+            "queued"
+        );
         assert!(play_next(&mut host)?);
-        assert_eq!(host.selected.take().unwrap().info.title, "random");
+        assert_eq!(
+            host.selected.take().unwrap().read().unwrap().info.title,
+            "random"
+        );
         assert_eq!(host.log, ["song", "Sing", "clear", "song", "Sing"]);
         Ok(())
     }

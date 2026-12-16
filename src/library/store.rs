@@ -1,13 +1,13 @@
 //! A reload owns its cache index, independent of the last browser snapshot.
-//! Only the loader accesses Refresh. Store synchronizes chart handles, while
-//! the desktop browser lock protects live edits to the charts themselves.
+//! Only the loader accesses Refresh. Store synchronizes publication of
+//! song handles. Each published song guards edits to its own chart.
 use super::{
-    Entry, Event,
-    ffi::{Cache, Chart, Header, Live},
+    Entry, Event, Live,
+    ffi::{Cache, Header},
     save_cache,
 };
+use crate::library::Song;
 use crate::{assets::ffi::Name, settings::ffi::Field};
-use cxx::SharedPtr;
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -142,7 +142,7 @@ pub enum Cached {
         random_index: i32,
     },
     Live {
-        chart: SharedPtr<Chart>,
+        chart: Song,
         mtime: i64,
     },
 }
@@ -243,7 +243,12 @@ impl Store {
         drop(retired);
     }
 
-    pub fn publish(&self, song: SharedPtr<Chart>) {
+    #[cfg(feature = "native-tests")]
+    pub(super) fn publish_copy(&self, song: &Song) {
+        self.publish(song.clone());
+    }
+
+    pub fn publish(&self, song: Song) {
         if song.is_null() {
             return;
         }
@@ -391,7 +396,7 @@ mod snapshot_tests {
     fn loader_publications_during_filtering_remain_pending() {
         let progress = progress();
         let store = progress.songs();
-        let chart = |id| SharedPtr::new(crate::library::empty_chart(id));
+        let chart = |id| Song::new(crate::library::empty_chart(id));
         store.publish(chart(1));
         let previous = store.read_changes();
         assert!(!store.changed());
@@ -403,7 +408,7 @@ mod snapshot_tests {
                 songs.publish(chart(2));
                 songs.publish(chart(3));
             });
-            assert_eq!(previous[0].song.random_index, 1);
+            assert_eq!(previous[0].song.read().unwrap().random_index, 1);
             loader.join().unwrap();
         });
         // A fallback or export reads without acknowledging a browser update.
@@ -411,14 +416,14 @@ mod snapshot_tests {
         assert!(progress.done());
         assert_eq!(export.len(), 2);
         assert!(store.changed());
-        assert_eq!(store.read_changes()[1].song.random_index, 3);
+        assert_eq!(store.read_changes()[1].song.read().unwrap().random_index, 3);
         assert!(!store.changed());
     }
 
     #[test]
     fn unchanged_browser_and_export_views_share_rows_until_publication() {
         let store = Store::default();
-        let chart = |id| SharedPtr::new(crate::library::empty_chart(id));
+        let chart = |id| Song::new(crate::library::empty_chart(id));
         store.publish(chart(1));
         let browser = store.read_changes();
         let export = store.snapshot();
@@ -429,8 +434,8 @@ mod snapshot_tests {
         assert_eq!(export.len(), 1);
         let refreshed = store.read_changes();
         assert_ne!(browser.as_ptr(), refreshed.as_ptr());
-        assert_eq!(refreshed[0].song.as_ptr(), browser[0].song.as_ptr());
-        assert_eq!(refreshed[1].song.random_index, 2);
+        assert_eq!(refreshed[0].song.identity(), browser[0].song.identity());
+        assert_eq!(refreshed[1].song.read().unwrap().random_index, 2);
         store.clear();
         assert!(store.snapshot().is_empty());
         assert_eq!(refreshed.len(), 2);
@@ -439,16 +444,13 @@ mod snapshot_tests {
     #[test]
     fn published_charts_keep_identity_and_survive_a_rescan() {
         let store = Store::default();
-        let chart = SharedPtr::new(crate::library::empty_chart(42));
+        let chart = Song::new(crate::library::empty_chart(42));
         store.publish(chart.clone());
         store.publish(chart);
         let rows = store.read_changes();
         store.clear();
         assert_eq!(rows.len(), 2);
-        assert!(std::ptr::eq(
-            rows[0].song.as_ref().unwrap(),
-            rows[1].song.as_ref().unwrap()
-        ));
-        assert_eq!(rows[0].song.random_index, 42);
+        assert!(rows[0].song.same(&rows[1].song));
+        assert_eq!(rows[0].song.read().unwrap().random_index, 42);
     }
 }

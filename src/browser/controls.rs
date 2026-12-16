@@ -2,21 +2,21 @@
 //! editing the queue. A queue edit may change its size between calls.
 use super::{
     Browser, Screen,
-    ffi::{Action, Chart, Command, Output, PanelHost, Queue, SongAccess},
+    ffi::{Action, Command, Output, PanelHost, Queue, SongAccess},
 };
 use crate::graph::AssetResult;
+use crate::library::Song;
 use crate::library::ffi::{LoadStatus, Music};
 use crate::logging::{
     ffi::{Level, System},
     record,
 };
-use cxx::SharedPtr;
 
 pub(super) trait Controls {
     fn queue(&self) -> &Queue;
     fn output(&self) -> &Output;
     fn has_stage(&self) -> Result<bool, String>;
-    fn select(&mut self, song: SharedPtr<Chart>);
+    fn select(&mut self, song: Song);
     fn activate(&mut self, name: &str) -> AssetResult<()>;
     fn notice(&mut self, message: &str) -> AssetResult<()>;
     fn save(&mut self) -> AssetResult<()>;
@@ -32,7 +32,7 @@ impl Controls for PanelHost<'_> {
     fn has_stage(&self) -> Result<bool, String> {
         self.views().has_stage()
     }
-    fn select(&mut self, song: SharedPtr<Chart>) {
+    fn select(&mut self, song: Song) {
         self.playing().select_song(song);
     }
     fn activate(&mut self, name: &str) -> AssetResult<()> {
@@ -66,7 +66,7 @@ impl Screen {
         &self,
         host: &mut impl Controls,
         command: Command,
-        selected: SharedPtr<Chart>,
+        selected: Song,
     ) -> AssetResult<()> {
         match command.action {
             Action::Pause => {
@@ -100,10 +100,10 @@ impl Screen {
                 }
             }
             Action::Play | Action::Queue => {
-                let Some(song) = selected.as_ref() else {
+                let Some(status) = selected.read().map(|song| song.status) else {
                     return Ok(());
                 };
-                if song.status == LoadStatus::ParserError {
+                if status == LoadStatus::ParserError {
                     host.notice("Song load status is error. Please check what's wrong with it.")?;
                 } else {
                     host.queue().push(selected);
@@ -129,19 +129,21 @@ impl Browser {
         output: &Output,
         art: &mut super::BrowserArt,
     ) -> AssetResult<bool> {
-        if picker.has_pending_beats() && !art.preview.is_null() {
-            picker.collect_beats(super::ffi::preview_chart(access, &mut art.preview)?);
+        if picker.has_pending_beats()
+            && let Some(mut chart) = art.preview.edit()
+        {
+            picker.collect_beats(&mut chart);
         }
         let mut change = self.preview(picker, access, output)?;
         if !change.replace {
             return Ok(false);
         }
         if change.notes {
-            super::ffi::preview_chart(access, &mut change.song)?.load_song(
-                access.charts,
-                crate::library::ffi::LoadPass::Notes,
-                true,
-            )?;
+            change
+                .song
+                .edit()
+                .ok_or("No active song preview")?
+                .load_song(access.charts, crate::library::ffi::LoadPass::Notes, true)?;
         }
         let silent = change.song.is_null();
         art.replace_preview(change.song);
@@ -156,8 +158,8 @@ impl Browser {
 
         // Loading notes may discover different paths. Read them only after
         // the pinned chart has been updated and playback has started.
-        let chart = super::ffi::preview_chart(access, &mut art.preview)?;
-        picker.play_preview(chart, output, suppress)?;
+        let mut chart = art.preview.edit().ok_or("No active song preview")?;
+        picker.play_preview(&mut chart, output, suppress)?;
         Ok(true)
     }
 }
@@ -187,7 +189,7 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
         fn has_stage(&self) -> Result<bool, String> {
             Ok(self.ready)
         }
-        fn select(&mut self, song: SharedPtr<Chart>) {
+        fn select(&mut self, song: Song) {
             self.starts += 1;
             self.selected.select_song(song);
         }
@@ -223,11 +225,11 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     let mut labels = Labels::default();
     labels.playlist[0] = "Play queue".into();
     picker.enter(labels);
-    let song = SharedPtr::new(crate::library::empty_chart(0));
+    let song = Song::new(crate::library::empty_chart(0));
     let mut chart = crate::library::empty_chart(1);
     chart.status = LoadStatus::ParserError;
-    let broken = SharedPtr::new(chart);
-    let mut press = |host: &mut Harness, selected: &SharedPtr<Chart>, button: B, axis: M| {
+    let broken = Song::new(chart);
+    let mut press = |host: &mut Harness, selected: &Song, button: B, axis: M| {
         let command = picker.handle(
             button,
             axis,
@@ -245,31 +247,34 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     press(&mut h, &song, B::NONE, M::B_NEXT)?;
     press(&mut h, &song, B::START, M::NONE)?;
     assert_eq!(h.queued.size(), 1);
-    assert_eq!(h.queued.snapshot().items()[0].song.as_ptr(), song.as_ptr());
+    assert_eq!(
+        h.queued.snapshot().items()[0].song.identity(),
+        song.identity()
+    );
     assert_eq!(h.starts, 0);
 
     press(&mut h, &broken, B::START, M::NONE)?;
     assert_eq!((h.errors, h.starts), (1, 1));
-    assert_eq!(h.selected.stage_song().as_ptr(), song.as_ptr());
+    assert_eq!(h.selected.stage_song().identity(), song.identity());
     assert!(h.selected.score_song().is_null());
     h.selected.begin_entry();
     assert_eq!(h.screen, "Sing");
     assert!(h.queued.empty());
 
     h.screen.clear();
-    let earlier = SharedPtr::new(crate::library::empty_chart(2));
+    let earlier = Song::new(crate::library::empty_chart(2));
     h.queued.push(earlier.clone());
     press(&mut h, &broken, B::NONE, M::B_NEXT)?;
     press(&mut h, &broken, B::START, M::NONE)?;
     press(&mut h, &broken, B::START, M::NONE)?;
     assert_eq!((h.errors, h.starts), (1, 2));
     assert_eq!(h.screen, "Sing");
-    assert_eq!(h.selected.stage_song().as_ptr(), earlier.as_ptr());
-    assert_eq!(h.selected.score_song().as_ptr(), song.as_ptr());
+    assert_eq!(h.selected.stage_song().identity(), earlier.identity());
+    assert_eq!(h.selected.score_song().identity(), song.identity());
     assert_eq!(h.queued.size(), 1);
     assert_eq!(
-        h.queued.snapshot().items()[0].song.as_ptr(),
-        broken.as_ptr()
+        h.queued.snapshot().items()[0].song.identity(),
+        broken.identity()
     );
 
     press(&mut h, &broken, B::NONE, M::B_PREV)?;

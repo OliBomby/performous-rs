@@ -91,7 +91,7 @@ struct DesktopScan<'a> {
 }
 
 impl DesktopScan<'_> {
-    fn publish(&self, chart: &cxx::SharedPtr<Chart>) -> io::Result<()> {
+    fn publish(&self, chart: &crate::library::Song) -> io::Result<()> {
         self.index
             .link(chart.clone(), self.text.locale())
             .map_err(io::Error::other)?;
@@ -122,7 +122,10 @@ impl Host for DesktopScan<'_> {
                 Cached::Live { chart, .. } => {
                     // Preview edits on an earlier visit belong in this copy.
                     let _guard = self.progress.lock_browser();
-                    chart.cache_for_scan(headers);
+                    chart
+                        .read()
+                        .ok_or_else(|| io::Error::other("Missing cached song"))?
+                        .cache_for_scan(headers);
                     self.publish(chart)?;
                 }
                 Cached::Saved {
@@ -136,7 +139,7 @@ impl Host for DesktopScan<'_> {
                     let update = chart
                         .cache_update()
                         .map_err(|error| cache_warning(&chart.filename, error));
-                    let live = cxx::SharedPtr::new(chart);
+                    let live = crate::library::Song::new(chart);
                     let result = self.publish(&live);
                     if let Ok(update) = update {
                         // A failed link still contributes a cache row. Retain
@@ -169,7 +172,7 @@ impl Host for DesktopScan<'_> {
             return Ok(false);
         }
         chart.cache_for_scan(headers);
-        self.publish(&cxx::SharedPtr::new(chart))?;
+        self.publish(&crate::library::Song::new(chart))?;
         Ok(true)
     }
 
@@ -185,7 +188,13 @@ impl Host for DesktopScan<'_> {
             let collator = super::ffi::copy_collator().map_err(io::Error::other)?;
             let metadata = rows
                 .iter()
-                .map(|row| row.song.export_row().map_err(io::Error::other))
+                .map(|row| {
+                    row.song
+                        .read()
+                        .ok_or_else(|| io::Error::other("Missing song"))?
+                        .export_row()
+                        .map_err(io::Error::other)
+                })
                 .collect::<io::Result<Vec<_>>>()?;
             (collator, metadata)
         };
@@ -195,7 +204,10 @@ impl Host for DesktopScan<'_> {
         drop(collator);
         for error in super::export_ordered(self.export, &metadata, &order)? {
             let _guard = self.progress.lock_browser();
-            let chart = &rows[error.index].song;
+            let chart = rows[error.index]
+                .song
+                .read()
+                .ok_or_else(|| io::Error::other("Missing song"))?;
             report(
                 System::SONGS,
                 Level::Error,

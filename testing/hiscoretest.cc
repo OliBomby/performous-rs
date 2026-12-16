@@ -49,25 +49,25 @@ TEST_F(ScoreHistory, BrowserPanelKeepsTrackHeadingsTiesAndTimeColumns) {
 	records.save(assets::bytes(path.u8string()));
 	{
 		auto database = highscores::open_store(assets::bytes(path.u8string()), chartLocale());
-		auto song = std::make_shared<Song>(library::empty_chart(std::rand()));
-		song->info.artist = "Band";
-		song->info.title = "Title";
-		song->collate(assets::bytes("Band"), assets::bytes("Title"), {});
+		auto song = library::share_chart(library::empty_chart(std::rand()));
+		song->draft().info.artist = "Band";
+		song->draft().info.title = "Title";
+		song->draft().collate(assets::bytes("Band"), assets::bytes("Title"), {});
 		auto playing = playlist::now_playing();
-		playing->select_song(song);
+		playing->select_song(*song);
 		auto scores = [&] { return profiles::ScoreFixture{*database, *playing, chartLocale()}; };
 		EXPECT_FALSE(scores().post_scores());
-		EXPECT_EQ(database->history().live_panel(song, chartLocale(), 0, "%%  Date"),
+		EXPECT_EQ(database->history().live_panel(*song, chartLocale(), 0, "%%  Date"),
 			"Bass:\n      2500\tRiver\n\nVocals:\n      5000\tRiver \t%\t\tDate\n"
 			"      5000\tUnknown player ID: 9\n\n");
-		EXPECT_EQ(database->history().live_top(song, 0), 5000u);
-		EXPECT_EQ(database->history().live_count(song, 0), 3u);
+		EXPECT_EQ(database->history().live_top(*song, 0), 5000u);
+		EXPECT_EQ(database->history().live_count(*song, 0), 3u);
 		playing->begin_entry();
 		EXPECT_FALSE(scores().qualifies());
 		EXPECT_FALSE(scores().submit(*profiles::score_entry()));
-		EXPECT_EQ(database->history().live_count(song, 0), 3u);
-		auto other = std::make_shared<Song>(library::empty_chart(std::rand()));
-		EXPECT_TRUE(database->history().live_panel(other, chartLocale(), 0, "").empty());
+		EXPECT_EQ(database->history().live_count(*song, 0), 3u);
+		auto other = library::share_chart(library::empty_chart(std::rand()));
+		EXPECT_TRUE(database->history().live_panel(*other, chartLocale(), 0, "").empty());
 	}
 	auto restored = saved::decode(contents());
 	ASSERT_EQ(restored.scores.size(), 4u);
@@ -109,12 +109,12 @@ TEST_F(ScoreHistory, FailedRestoreProtectsTheOriginalDatabase) {
 TEST_F(ScoreHistory, NewDatabasePersistsLiveCatalogAndBrokenState) {
 	{
 		auto database = highscores::open_store(assets::bytes(path.u8string()), chartLocale());
-		auto song = std::make_shared<Song>(library::empty_chart(std::rand()));
-		song->info.artist = "Band";
-		song->info.title = "Title";
-		song->collate(assets::bytes("Band"), assets::bytes("Title"), {});
+		auto song = library::share_chart(library::empty_chart(std::rand()));
+		song->draft().info.artist = "Band";
+		song->draft().info.title = "Title";
+		song->draft().collate(assets::bytes("Band"), assets::bytes("Title"), {});
 		auto playing = playlist::now_playing();
-		playing->select_song(song);
+		playing->select_song(*song);
 		auto scores = [&] { return profiles::ScoreFixture{*database, *playing, chartLocale()}; };
 		EXPECT_FALSE(scores().post_scores());
 		scores().mark_broken(true);

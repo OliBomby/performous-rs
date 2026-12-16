@@ -15,13 +15,6 @@ namespace desktop { struct Banners; struct Desktop; }
 namespace settings { struct Registry; struct Labels; }
 
 namespace menus {
-	// Only the selected shared chart still needs mutable native access.
-	inline library::Chart& edit_chart(playlist::NowPlaying& playing) {
-		auto const& song = playing.stage_song();
-		if (!song) throw std::logic_error("Missing song for gameplay");
-		return *song;
-	}
-
 	struct Performance;
 
 	struct PanelServices {

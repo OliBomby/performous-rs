@@ -121,7 +121,8 @@ impl Screen {
             height,
             ..Carousel::default()
         };
-        let beats = if let Some(song) = frame.songs.selection()
+        let selection = frame.songs.selection().and_then(crate::library::Song::read);
+        let beats = if let Some(song) = selection.as_deref()
             && self.follow_beats(song, &mut layout)
         {
             layout.seconds = art.delayed(frame.output, painter)?;
@@ -130,6 +131,7 @@ impl Screen {
             &[]
         };
         let covers = self.carousel(layout, beats);
+        drop(selection);
         for cover in &covers.entries[..covers.count] {
             art.covers.carousel(
                 painter,
@@ -137,6 +139,8 @@ impl Screen {
                 frame
                     .songs
                     .song_at(cover.index)
+                    .and_then(crate::library::Song::read)
+                    .as_deref()
                     .ok_or("Missing carousel song")?,
                 &transform(cover),
                 cover.brightness,
@@ -149,8 +153,12 @@ impl Screen {
             let count = playlist.items().len();
             for (index, entry) in playlist.items().iter().enumerate().rev() {
                 let item = queued_cover(index, count);
-                art.covers
-                    .queued(painter, window, &entry.song, &transform(&item))?;
+                art.covers.queued(
+                    painter,
+                    window,
+                    entry.song.read().as_deref().ok_or("Missing queued song")?,
+                    &transform(&item),
+                )?;
             }
             Ok(())
         })
@@ -164,8 +172,9 @@ impl Screen {
         art: &mut BrowserArt,
     ) -> Result<()> {
         let height = painter.screen_height();
-        let selected = frame.songs.selection();
         self.media(frame, height, painter, window, art)?;
+        let selected_chart = frame.songs.selection().and_then(crate::library::Song::read);
+        let selected = selected_chart.as_deref();
         if let Some(song) = selected {
             if let Some(label) = self.present_song(song) {
                 frame.scores(art.bindings(painter), song, label)?;

@@ -118,18 +118,20 @@ pub(crate) fn enter(
                     );
                     host.activate("Songs")?;
                 }
-                let warnings = &host.chart()?.warnings;
-                if !warnings.is_empty() {
-                    let message = format!("{}\n\n{warnings}", text.broken);
+                let warning = {
+                    let song = host.chart()?;
+                    (!song.warnings.is_empty())
+                        .then(|| format!("{}\n\n{}", text.broken, song.warnings))
+                };
+                if let Some(message) = warning {
                     host.warning(&message)?;
                 }
             }
             Loading::Music => {
                 if load.translate_stems {
-                    for index in 0..host.chart()?.music.stems.len() {
-                        let name = host.chart()?.music.stems[index].name.clone();
-                        let label = host.label(&name)?;
-                        stage.translate_stem(&name, label);
+                    for stem in &host.chart()?.music.stems {
+                        let label = host.label(&stem.name)?;
+                        stage.translate_stem(&stem.name, label);
                     }
                     let label = text.instrumental.clone();
                     stage.translate_stem("Instrumental", label);

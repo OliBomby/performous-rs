@@ -26,21 +26,18 @@ impl Browser {
         &self.rows
     }
 
-    pub(super) fn selection(&self) -> Option<&cxx::SharedPtr<Chart>> {
+    pub(super) fn selection(&self) -> Option<&crate::library::Song> {
         self.song_at(self.target)
     }
 
-    pub(super) fn song_at(&self, index: usize) -> Option<&cxx::SharedPtr<Chart>> {
+    pub(super) fn song_at(&self, index: usize) -> Option<&crate::library::Song> {
         self.visible
             .get(index)
             .and_then(|&row| self.rows.get(row))
             .map(|live| &live.song)
     }
 
-    pub(crate) fn playlist_song(
-        &self,
-        draw: impl FnOnce() -> i32,
-    ) -> Option<cxx::SharedPtr<Chart>> {
+    pub(crate) fn playlist_song(&self, draw: impl FnOnce() -> i32) -> Option<crate::library::Song> {
         let count = self.visible.len();
         if count == 0 {
             return None;
@@ -48,10 +45,15 @@ impl Browser {
         self.song_at(draw() as usize % count).cloned()
     }
 
-    pub fn selected(&self) -> cxx::SharedPtr<Chart> {
+    #[cfg(feature = "native-tests")]
+    pub(super) fn selected_copy(&self) -> Box<crate::library::Song> {
+        Box::new(self.selected())
+    }
+
+    pub fn selected(&self) -> crate::library::Song {
         self.selection()
             .cloned()
-            .unwrap_or_else(cxx::SharedPtr::null)
+            .unwrap_or_else(crate::library::Song::default)
     }
 
     pub fn update(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
@@ -116,8 +118,8 @@ impl Browser {
         };
         let mut selected = Vec::new();
         for row in rows {
-            if let Some(song) = row.song.as_ref()
-                && matches(song)?
+            if let Some(song) = row.song.read()
+                && matches(&song)?
             {
                 selected.push(row.clone());
             }
@@ -141,7 +143,7 @@ impl Browser {
     fn sort_rows(
         &mut self,
         rows: &[Live],
-        selected: &cxx::SharedPtr<Chart>,
+        selected: &crate::library::Song,
         access: &SongAccess<'_>,
         refresh: bool,
         descending: bool,
@@ -168,7 +170,16 @@ impl Browser {
                 .set_strength(sensitive)
                 .map_err(|e| e.to_string())?;
         }
-        let selected = selected.as_ref();
+        // Text keys borrow the chart until sorting finishes. Numeric sorts
+        // take short reads only when they actually need chart fields.
+        let charts: Vec<_> = if matches!(
+            mode,
+            Order::Score | Order::MostSung | Order::Random | Order::FileTime
+        ) {
+            Vec::new()
+        } else {
+            rows.iter().map(|row| row.song.read()).collect()
+        };
         let mut keys = self.keys(rows.len(), refresh, |index| {
             let mut key = Key {
                 index,
@@ -176,18 +187,24 @@ impl Browser {
                 number: 0,
                 text: &[],
             };
-            let Some(song) = rows[index].song.as_ref() else {
-                return key;
-            };
-            key.selected = selected.is_some_and(|s| std::ptr::eq(s, song));
+            let handle = &rows[index].song;
+            key.selected = !selected.is_null() && selected.same(handle);
             match mode {
-                Order::Random => key.number = i64::from(song.random_index),
+                Order::Random => {
+                    key.number = handle.read().map_or(0, |song| i64::from(song.random_index))
+                }
                 Order::FileTime | Order::MostSung | Order::Score => (),
-                #[cfg(unix)]
-                Order::Path => key.text = &song.folder,
-                #[cfg(windows)]
-                Order::Path => (),
-                _ => key.text = mode.tag(song),
+                Order::Path => {
+                    if let Some(song) = charts[index].as_deref() {
+                        key.number = 1;
+                        key.text = &song.folder
+                    }
+                }
+                _ => {
+                    if let Some(song) = charts[index].as_deref() {
+                        key.text = mode.tag(song)
+                    }
+                }
             }
             key
         });
@@ -212,7 +229,7 @@ impl Browser {
             }
             Order::FileTime => {
                 for key in &mut keys {
-                    if let Some(song) = rows[key.index].song.as_ref() {
+                    if let Some(song) = rows[key.index].song.read() {
                         key.number =
                             crate::library::sort_time(&song.folder).map_err(|e| e.to_string())?;
                     }
@@ -222,17 +239,14 @@ impl Browser {
             }
             #[cfg(all(windows, target_env = "gnu"))]
             Order::Path => {
-                let ranks = super::wide_path::order(keys.iter().map(|key| {
-                    rows[key.index]
-                        .song
-                        .as_ref()
-                        .map(|song| song.folder.as_slice())
-                }))?;
+                let ranks = super::wide_path::order(
+                    keys.iter().map(|key| (key.number != 0).then_some(key.text)),
+                )?;
                 self.store(ranks.into_iter().map(|i| &keys[i]), descending);
                 return Ok(());
             }
             #[cfg(all(windows, not(target_env = "gnu")))]
-            Order::Path => super::ffi::sort_paths(rows, &mut keys).map_err(|e| e.to_string())?,
+            Order::Path => super::ffi::sort_paths(&mut keys).map_err(|e| e.to_string())?,
             _ => {}
         }
         self.arrange(&mut keys, descending);
@@ -253,7 +267,7 @@ fn log_times(rows: &[Live], keys: &[Key<'_>]) -> Result<(), Box<dyn std::error::
     let mut names = assets::log_paths(base)?;
     let mut message = Vec::new();
     for key in keys {
-        let Some(song) = rows[key.index].song.as_ref() else {
+        let Some(song) = rows[key.index].song.read() else {
             continue;
         };
         let name = names.label(&song.folder)?;
@@ -318,13 +332,37 @@ mod tests {
         );
         for index in 0..4 {
             Arc::make_mut(&mut browser.rows).push(Live {
-                song: cxx::SharedPtr::new(empty_chart(index)),
+                song: crate::library::Song::new(empty_chart(index)),
             });
         }
         browser.visible = vec![3, 0, 2];
-        assert_eq!(browser.playlist_song(|| 7).unwrap().random_index, 0);
-        assert_eq!(browser.playlist_song(|| 3).unwrap().random_index, 3);
-        assert_eq!(browser.playlist_song(|| 5).unwrap().random_index, 2);
+        assert_eq!(
+            browser
+                .playlist_song(|| 7)
+                .unwrap()
+                .read()
+                .unwrap()
+                .random_index,
+            0
+        );
+        assert_eq!(
+            browser
+                .playlist_song(|| 3)
+                .unwrap()
+                .read()
+                .unwrap()
+                .random_index,
+            3
+        );
+        assert_eq!(
+            browser
+                .playlist_song(|| 5)
+                .unwrap()
+                .read()
+                .unwrap()
+                .random_index,
+            2
+        );
     }
 
     #[test]

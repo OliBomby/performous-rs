@@ -40,9 +40,7 @@ mod native {
     // Runtime actions borrow the song list under the browser lock. Startup
     // and teardown run outside the lifetime of the other list consumer.
     // The host releases its input batch before calling a screen. Only
-    // the panel editing the active song can mutate its chart. The selected
-    // shared pointer keeps it alive until the borrow ends, before any
-    // further render, input or screen transition.
+    // the active preview or stage takes the song write guard.
     unsafe extern "C++" {
         include!("introhost.hh");
         include!("framehost.hh");
@@ -70,7 +68,6 @@ mod native {
         type LiveHost;
         #[cfg(feature = "desktop-sdl")]
         fn shared_panel(self: Pin<&mut LiveHost>) -> SharedPanel<'_>;
-        fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
         fn ticks(self: &PanelServices) -> u32;
         #[cfg(feature = "webserver")]
         fn status_text(self: &PanelServices) -> Result<Vec<u8>>;
@@ -480,7 +477,7 @@ impl Performance {
 
 pub(crate) struct SongEdit<'a> {
     pub painter: &'a ffi::Painter,
-    pub chart: &'a mut ffi::Chart,
+    pub chart: std::sync::RwLockWriteGuard<'a, ffi::Chart>,
     pub audio: &'a ffi::Session,
     pub store: &'a mut ffi::Store,
     pub banners: &'a ffi::Banners,
@@ -539,10 +536,10 @@ impl<'host> ffi::PanelHost<'host> {
         self.performance_mut().playing()
     }
 
-    pub(crate) fn song_edit(&mut self) -> Result<SongEdit<'_>, cxx::Exception> {
+    pub(crate) fn song_edit(&mut self) -> Result<SongEdit<'_>, &'static str> {
         Ok(SongEdit {
             painter: self.painter,
-            chart: native::edit_chart(&mut self.performance.playing)?,
+            chart: self.performance.playing.edit_stage()?,
             audio: &self.performance.audio,
             store: self.store,
             banners: self.banners,
@@ -550,7 +547,7 @@ impl<'host> ffi::PanelHost<'host> {
         })
     }
 
-    pub(crate) fn chart(&self) -> Result<&ffi::Chart, &'static str> {
+    pub(crate) fn chart(&self) -> Result<crate::library::ChartRead<'_>, &'static str> {
         self.performance().playing.stage_chart()
     }
 

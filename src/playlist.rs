@@ -15,12 +15,9 @@ pub mod ffi {
     extern "C++" {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-    }
-
-    #[derive(Clone)]
-    struct Entry {
-        song: SharedPtr<Chart>,
+        type Song = crate::library::Song;
+        #[namespace = "library"]
+        type Live = crate::library::Live;
     }
 
     impl Box<Queue> {}
@@ -30,14 +27,16 @@ pub mod ffi {
         type NowPlaying;
         #[cfg(feature = "native-tests")]
         fn now_playing() -> Box<NowPlaying>;
-        fn select_song(self: &mut NowPlaying, song: SharedPtr<Chart>);
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "select_song"]
+        fn select_copy(self: &mut NowPlaying, song: &Song);
         fn begin_entry(self: &mut NowPlaying);
-        fn stage_song(self: &NowPlaying) -> &SharedPtr<Chart>;
         #[derive(ExternType)]
         type Queue;
         type Snapshot;
-        fn items(self: &Snapshot) -> &[Entry];
-        fn push(self: &Queue, song: SharedPtr<Chart>);
+        fn items(self: &Snapshot) -> &[Live];
+        #[cxx_name = "push"]
+        fn push_copy(self: &Queue, song: &Song);
         fn size(self: &Queue) -> usize;
         #[cxx_name = "snapshot"]
         fn native_snapshot(self: &Queue) -> Box<Snapshot>;
@@ -48,9 +47,8 @@ pub mod ffi {
 }
 
 use crate::input::ffi::{NavButton, NavMenu};
+use crate::library::Song;
 use crate::menu::ffi::{Caption, Layout};
-use cxx::SharedPtr;
-use ffi::Chart;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -94,7 +92,7 @@ pub enum Update {
 pub struct Selection {
     pub update: Update,
     pub changed: bool,
-    pub song: SharedPtr<Chart>,
+    pub song: Song,
 }
 #[derive(Default)]
 pub struct Schedule {

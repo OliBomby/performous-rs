@@ -87,9 +87,11 @@ mod native {
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
         #[namespace = "library"]
+        type Song = crate::library::Song;
+        #[namespace = "library"]
         type ChartText = crate::library::ffi::ChartText;
         #[namespace = "library"]
-        type Live = crate::library::ffi::Live;
+        type Live = crate::library::Live;
         #[namespace = "library"]
         type Store = crate::library::Store;
         #[namespace = "library"]
@@ -132,7 +134,7 @@ mod native {
         include!("songview.hh");
         fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
         #[cfg(all(windows, not(target_env = "gnu")))]
-        fn sort_paths(rows: &[Live], keys: &mut [Key<'_>]) -> Result<()>;
+        fn sort_paths(keys: &mut [Key<'_>]) -> Result<()>;
     }
     #[derive(Debug, PartialEq, Eq)]
     enum Shortcut {
@@ -152,10 +154,11 @@ mod native {
         Advance,
         Restart,
     }
+    #[cfg(feature = "native-tests")]
     struct PreviewChange {
         replace: bool,
         notes: bool,
-        song: SharedPtr<Chart>,
+        song: Box<Song>,
     }
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
     enum Action {
@@ -187,17 +190,6 @@ mod native {
         history: &'a History,
         charts: &'a ChartText,
     }
-    // SAFETY: The browser lock pins the disjoint view, matcher and queue.
-    // Only update_player borrows the chart mutably. Its shared owner stays
-    // live and no row reference is held during note loading or beat updates.
-    unsafe extern "C++" {
-        fn preview_chart<'a>(
-            access: &'a SongAccess<'_>,
-            song: &'a mut SharedPtr<Chart>,
-        ) -> Result<&'a mut Chart>;
-
-    }
-
     extern "Rust" {
         #[derive(ExternType)]
         type Loader;
@@ -211,7 +203,9 @@ mod native {
         fn order(self: &Browser) -> Order;
         fn kind(self: &Browser) -> u16;
         fn rows(self: &Browser) -> &[Live];
-        fn selected(self: &Browser) -> SharedPtr<Chart>;
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "selected"]
+        fn selected_copy(self: &Browser) -> Box<Song>;
         fn visible(self: &Browser) -> &[usize];
         fn target(self: &Browser) -> usize;
     }
@@ -221,7 +215,9 @@ mod native {
     extern "Rust" {
         type BrowserArt;
         fn browser_art() -> Box<BrowserArt>;
-        fn replace_preview(self: &mut BrowserArt, song: SharedPtr<Chart>);
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "replace_preview"]
+        fn replace_copy(self: &mut BrowserArt, song: Box<Song>);
         fn close(self: &mut BrowserArt, picker: &mut Screen);
         type Screen;
         fn screen() -> Box<Screen>;
@@ -274,7 +270,9 @@ mod native {
             descending: bool,
         ) -> Result<()>;
         fn update(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
-        fn preview(
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "preview"]
+        fn preview_copy(
             self: &mut Browser,
             picker: &mut Screen,
             access: &SongAccess<'_>,

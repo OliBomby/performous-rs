@@ -27,5 +27,4 @@ struct fmt::formatter<rust::String>: formatter<std::string_view> {
 _("Guitar") _("Coop guitar") _("Rhythm guitar") _("Bass") _("Drums") _("Vocals") _("Harmonic 1") _("Harmonic 2") _("Harmonic 3")
 #endif
 
-using SongPtr = std::shared_ptr<Song>;
 fs::path songFolder(Song const& song);

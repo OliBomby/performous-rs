@@ -5,13 +5,13 @@ use super::{
     ffi::{Chart, SongIndex, Text},
 };
 use crate::database::{decode, ffi::Records};
+use crate::library::Song;
 use crate::logging::{
     ffi::{Level, System},
     record,
 };
 use crate::profiles::Profiles;
 use crate::{profiles::ScoreEntry, settings::Registry};
-use cxx::SharedPtr;
 use std::io;
 
 pub struct Book {
@@ -232,25 +232,25 @@ fn invalid_song(chart: &Chart, reason: Option<&str>) {
 impl Book {
     // Browser rankings use object identity. Score entry and the panel also
     // work for a reloaded chart with the same collated artist and title.
-    pub fn live_count(&self, song: &SharedPtr<Chart>, level: u16) -> Result<usize, &'static str> {
+    pub fn live_count(&self, song: &Song, level: u16) -> Result<usize, &'static str> {
         Ok(self.score_count(self.songs.identify(song)?, level))
     }
 
-    pub fn live_top(&self, song: &SharedPtr<Chart>, level: u16) -> Result<u32, &'static str> {
-        let Some(chart) = song.as_ref() else {
+    pub fn live_top(&self, song: &Song, level: u16) -> Result<u32, &'static str> {
+        let Some(chart) = song.read() else {
             return Ok(0);
         };
         let id = self
             .songs
             .identify(song)
-            .inspect_err(|reason| invalid_song(chart, Some(reason)))?;
+            .inspect_err(|reason| invalid_song(&chart, Some(reason)))?;
         Ok(self.top(id, level))
     }
 
     pub fn qualifies(
         &self,
         board: &Board,
-        song: &SharedPtr<Chart>,
+        song: &Song,
         text: &Text,
         settings: &Registry,
     ) -> Result<bool, String> {
@@ -261,19 +261,19 @@ impl Book {
     fn check_result(
         &self,
         board: &Board,
-        song: &SharedPtr<Chart>,
+        song: &Song,
         text: &Text,
         level: u16,
         minimum: u32,
     ) -> Result<bool, String> {
-        let Some(chart) = song.as_ref() else {
+        let Some(chart) = song.read() else {
             return Ok(false);
         };
         if board.rows().is_empty() {
             return Ok(false);
         }
-        let Some(id) = self.songs.lookup(chart, text)? else {
-            invalid_song(chart, None);
+        let Some(id) = self.songs.lookup(&chart, text)? else {
+            invalid_song(&chart, None);
             return Ok(false);
         };
         self.reached(board, id, level, minimum)
@@ -283,7 +283,7 @@ impl Book {
         &mut self,
         board: &mut Board,
         entry: &mut ScoreEntry,
-        song: &SharedPtr<Chart>,
+        song: &Song,
         text: &Text,
         settings: &Registry,
     ) -> Result<bool, String> {
@@ -291,15 +291,15 @@ impl Book {
         if board.rows().is_empty() {
             return Ok(false);
         }
-        let Some(chart) = song.as_ref() else {
+        let Some(chart) = song.read() else {
             board.advance();
             return Ok(false);
         };
-        if let Some(id) = self.songs.lookup(chart, text)? {
+        if let Some(id) = self.songs.lookup(&chart, text)? {
             return self.submit(board, entry, id, level, minimum);
         }
         if self.players.selected_id().is_some() {
-            invalid_song(chart, None);
+            invalid_song(&chart, None);
         } else {
             self.missing_player();
         }
@@ -321,14 +321,14 @@ impl Book {
 
     pub fn live_panel(
         &self,
-        song: &SharedPtr<Chart>,
+        song: &Song,
         text: &Text,
         level: u16,
         format: &str,
     ) -> Result<String, String> {
         let mut label = String::new();
-        if let Some(chart) = song.as_ref() {
-            self.append_panel(chart, text, level, format, &mut label)
+        if let Some(chart) = song.read() {
+            self.append_panel(&chart, text, level, format, &mut label)
                 .map_err(|error| error.to_string())?;
         }
         Ok(label)

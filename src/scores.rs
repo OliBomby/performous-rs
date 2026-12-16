@@ -26,6 +26,8 @@ mod native {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
+        #[namespace = "library"]
+        type Song = crate::library::Song;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         include!("scorehost.hh");
@@ -40,11 +42,11 @@ mod native {
         #[derive(ExternType)]
         type Book;
         fn book(filename: &[u8]) -> Box<Book>;
-        fn live_count(self: &Book, song: &SharedPtr<Chart>, level: u16) -> Result<usize>;
-        fn live_top(self: &Book, song: &SharedPtr<Chart>, level: u16) -> Result<u32>;
+        fn live_count(self: &Book, song: &Song, level: u16) -> Result<usize>;
+        fn live_top(self: &Book, song: &Song, level: u16) -> Result<u32>;
         fn live_panel(
             self: &Book,
-            song: &SharedPtr<Chart>,
+            song: &Song,
             text: &Text,
             level: u16,
             format: &str,

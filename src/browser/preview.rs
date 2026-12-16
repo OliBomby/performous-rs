@@ -1,7 +1,7 @@
 //! Automatic browsing and the shared browser/playlist cover policy.
 use super::{
     Browser, Screen,
-    ffi::{Background, Carousel, CoverArt, Preview, PreviewChange, SongAccess},
+    ffi::{Background, Carousel, CoverArt, Preview, SongAccess},
 };
 use crate::{
     animation::Animation,
@@ -33,17 +33,38 @@ pub fn poll_library(idle: f64) -> bool {
     idle >= 0.3
 }
 
+pub struct PreviewChange {
+    pub replace: bool,
+    pub notes: bool,
+    pub song: crate::library::Song,
+}
+
 impl PreviewChange {
     fn unchanged() -> Self {
         Self {
             replace: false,
             notes: false,
-            song: cxx::SharedPtr::null(),
+            song: crate::library::Song::default(),
         }
     }
 }
 
 impl Browser {
+    #[cfg(feature = "native-tests")]
+    pub(super) fn preview_copy(
+        &mut self,
+        picker: &mut Screen,
+        access: &SongAccess<'_>,
+        output: &crate::playback::Output,
+    ) -> Result<super::ffi::PreviewChange, String> {
+        let change = self.preview(picker, access, output)?;
+        Ok(super::ffi::PreviewChange {
+            replace: change.replace,
+            notes: change.notes,
+            song: Box::new(change.song),
+        })
+    }
+
     /// Wait for navigation to settle before refreshing the list. An exhausted
     /// decoder must restart even when wrapping to the same song. A timeout
     /// can keep the current decoder if the next entry shares all its stems.
@@ -66,7 +87,8 @@ impl Browser {
             self.navigate(1, true);
         }
         let selected = self.selection();
-        let chart = selected.and_then(|song| song.as_ref());
+        let selected_chart = selected.and_then(crate::library::Song::read);
+        let chart = selected_chart.as_deref();
         let silence = Music::default();
         if !picker.select_preview(action, chart.map_or(&silence, |chart| &chart.music)) {
             return Ok(PreviewChange::unchanged());
@@ -74,7 +96,9 @@ impl Browser {
         Ok(PreviewChange {
             replace: true,
             notes: chart.is_some_and(Chart::has_controllers),
-            song: selected.cloned().unwrap_or_else(cxx::SharedPtr::null),
+            song: selected
+                .cloned()
+                .unwrap_or_else(crate::library::Song::default),
         })
     }
 }

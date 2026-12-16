@@ -38,58 +38,6 @@ diff --git a/game/audio.cc b/game/audio.cc
  			return paContinue;
  		}
  	};
-diff --git a/game/autoplay.hh b/game/autoplay.hh
-new file mode 100644
---- /dev/null
-+++ b/game/autoplay.hh
-@@ -0,0 +1,16 @@
-+#pragma once
-+// TEST HARNESS ONLY (never committed): plays a scripted game so that the old gameplay code produces reports.
-+#include <nlohmann/json.hpp>
-+#include <cstdlib>
-+#include <fstream>
-+#include <optional>
-+
-+inline nlohmann::json const* autoplaySpec() {
-+	static std::optional<nlohmann::json> spec = []() -> std::optional<nlohmann::json> {
-+		char const* file = std::getenv("PERFORMOUS_AUTOPLAY");
-+		if (!file) return std::nullopt;
-+		std::ifstream f(file);
-+		return nlohmann::json::parse(f);
-+	}();
-+	return spec ? &*spec : nullptr;
-+}
-diff --git a/game/main.cc b/game/main.cc
---- a/game/main.cc
-+++ b/game/main.cc
-@@ -14,6 +14,8 @@
- #include "graphic/window.hh"
- #include "webcam.hh"
- #include "webserver.hh"
-+#include "autoplay.hh"
-+#include "song.hh"
- 
- // Screens
- #include "menu.hh"
-@@ -57,3 +59,18 @@
- 	void ready() noexcept override { server.emplace(gm, songs); }
- 	void stop() noexcept override { server.reset(); }
-+	void begin_frame(menus::Performance& performance, desktop::Desktop const& runtime) noexcept override {
-+		if (static bool autoStarted = false; !autoStarted && songs.doneLoading() && autoplaySpec()) {
-+			autoStarted = true;
-+			songs.typeChange(Songs::SortChange::RESET);
-+			bool found = false;
-+			for (std::size_t i = 0; i < songs.size(); ++i) {
-+				if (songFolder(*songs[i]).string().find((*autoplaySpec())["song"].get<std::string>()) == std::string::npos) continue;
-+				performance.playing().select_song(songs[i]);
-+				runtime.activate("Sing");
-+				found = true;
-+				break;
-+			}
-+			if (!found) { SpdLogger::error(LogSystem::LOGGER, "AUTOPLAY: song not found"); std::_Exit(3); }
-+		}
-+	}
- };
 diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs
 +++ b/src/sing/frame.rs
@@ -107,7 +55,7 @@ diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 +            let device = if player["dance"] == true { DevType::DANCEPAD }
 +                else if player["drums"] == true { DevType::DRUMS } else { DevType::GUITAR };
 +            let source = Source { kind, device: 7, channel: i as u32 };
-+            stage.add_player(host.painter()?, host.output(), host.chart(), Claim { source, device, events: queue() })?;
++            stage.add_player(host.painter()?, host.output(), &*host.chart()?, Claim { source, device, events: queue() })?;
 +        }
 +    }
      host.update(stage, &StageUpdate::Prepare(time))?;
@@ -193,37 +141,35 @@ diff --git a/src/instrument/player.rs b/src/instrument/player.rs
          }
          Ok(())
      }
-diff --git a/game/framehost.hh b/game/framehost.hh
---- a/game/framehost.hh
-+++ b/game/framehost.hh
-@@ -22,4 +22,5 @@
- 	struct LiveHost {
- 		virtual ~LiveHost() = default;
-+		virtual void begin_frame(menus::Performance&, Desktop const&) noexcept = 0;
- 		virtual menus::SharedPanel shared_panel() noexcept = 0;
- 		virtual void ready() noexcept = 0;
 diff --git a/src/game/session.rs b/src/game/session.rs
 --- a/src/game/session.rs
 +++ b/src/game/session.rs
-@@ -40,4 +40,7 @@
-         type Driver = crate::shader::ffi::Driver;
-         type LiveHost = crate::menu::ffi::LiveHost;
-+        #[namespace = "menus"]
-+        type Performance = crate::menu::Performance;
-+        type Desktop = crate::game::Desktop;
-     }
- 
-@@ -60,4 +63,5 @@
-         fn game_setup() -> Result<GameSetup>;
-         fn attach_game(queue: Box<Queue>, library: Box<Library>) -> UniquePtr<LiveHost>;
-+        fn begin_frame(self: Pin<&mut LiveHost>, performance: &mut Performance, runtime: &Desktop);
-         fn ready(self: Pin<&mut LiveHost>);
-         fn stop(self: Pin<&mut LiveHost>);
-@@ -105,4 +109,7 @@
+@@ -98,4 +98,28 @@
  
  impl Frame for Live {
 +    fn begin_frame(&mut self) {
-+        self.native.pin_mut().begin_frame(&mut self.performance, &self.runtime);
++        thread_local! { static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
++        if STARTED.get() { return; }
++        let mut host = self.panels();
++        let list = host.browse().list;
++        if !list.loader.progress().done() { return; }
++        STARTED.set(true);
++        let Some(file) = std::env::var_os("PERFORMOUS_AUTOPLAY") else { return };
++        let spec: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
++        let folder = spec["song"].as_str().unwrap();
++        list.songs.filter_kind(&list.access(), 0).unwrap();
++        let found = list.songs.visible().iter().find_map(|&i| {
++            let song = &list.songs.rows()[i].song;
++            let chart = song.read()?;
++            let path = crate::library::path(&chart.folder).ok()?;
++            path.to_string_lossy().contains(folder).then(|| song.clone())
++        });
++        let Some(song) = found else {
++            eprintln!("AUTOPLAY: song not found");
++            std::process::exit(3);
++        };
++        self.performance.playing().select_song(song);
++        self.runtime.activate("Sing").unwrap();
 +    }
      fn views(&self) -> &Desktop {
          &self.runtime

@@ -19,7 +19,7 @@ class Songs {
 	explicit Songs(browser::Library& library): m_library(library) {}
 	void update() { list().update(); }
 	/// array access
-	SongPtr const& operator[](std::size_t pos) const { return view().rows().at(view().visible().at(pos)).song; }
+	library::Song const& operator[](std::size_t pos) const { return view().rows().at(view().visible().at(pos)).song(); }
 	/// number of songs
 	size_t size() const { return view().visible().size(); }
 	/// true if empty

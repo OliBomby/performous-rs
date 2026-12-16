@@ -5770,3 +5770,21 @@ showed the generated H.264 AVI on the vocal stage and exited normally.
 The portable directory and ZIP matched all 722 files in staging. Both
 macOS core architectures also matched the universal archive slices.
 These checks do not cover physical Windows or macOS hardware.
+
+Shared songs and chart edits
+----------------------------
+
+The browser, catalog, preview, queue, stage and score entry now retain
+the same Rust song handle. Reloads publish separate instances even for
+identical metadata. A song guards its chart with an RwLock. Preview and
+stage edits no longer dereference a shared C++ pointer for mutation.
+Native list readers obtain owned metadata and replay selection runs in Rust.
+
+The focused checks covered 29 Rust unit tests, nine catalog and queue
+integration tests and 22 native catalog and score tests. A Linux vocal run
+over the generated AVI matched all 96,000 lyric color samples and exited
+normally. The production Linux game, MinGW list and path adapters and
+the Rust portion of the autoplay fixture compiled. On this Linux host
+the 12,000-row publication median went from 1.30 to 1.09 ms. Reading
+the snapshot still took 7 ns. Detaching a 4096-entry queue for editing
+went from 25.5 to 21.9 microseconds. These are local operation timings.

@@ -68,7 +68,7 @@ impl Picker {
             super::ffi::Action::Play
             | super::ffi::Action::Queue
             | super::ffi::Action::PlayQueue => frame.list.songs.selected(),
-            _ => cxx::SharedPtr::null(),
+            _ => crate::library::Song::default(),
         };
         // Release the browser before a settings save or screen callback.
         self.screen.apply(host, command, selected)

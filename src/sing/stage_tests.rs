@@ -106,8 +106,8 @@ impl Host for Driver {
         }
         &self.config
     }
-    fn chart(&self) -> StageResult<&Chart> {
-        Ok(&self.song)
+    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>> {
+        Ok(crate::library::ChartRead::fixture(&self.song))
     }
     fn output(&self) -> &Output {
         &self.sound
@@ -156,7 +156,7 @@ impl Host for Driver {
     }
     fn timer_inputs(&self) -> StageResult<TimerInputs<'_>> {
         Ok(TimerInputs {
-            chart: &self.song,
+            chart: crate::library::ChartRead::fixture(&self.song),
             output: &self.sound,
             microphones: 1,
         })
@@ -186,8 +186,8 @@ impl Host for Driver {
     fn activate(&mut self, name: &str) -> StageResult {
         if name == "Players" {
             assert_eq!(
-                self.current.score_song().as_ptr(),
-                self.current.stage_song().as_ptr()
+                self.current.score_song().identity(),
+                self.current.stage_song().identity()
             );
         }
         self.event(name);
@@ -361,7 +361,7 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
     assert!(host.current.stage_chart().is_err());
-    let graded = cxx::SharedPtr::new(empty_chart(42));
+    let graded = crate::library::Song::new(empty_chart(42));
     host.current.select_song(graded.clone());
     let state = Playback {
         results: true,
@@ -371,13 +371,13 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&[]);
     assert!(host.current.score_song().is_null());
-    assert!(host.current.score_parts().is_err());
+    assert!(host.current.score_chart().is_err());
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
-    assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
+    assert_eq!(host.current.score_song().identity(), graded.identity());
     host.check(&["scores", "Playlist", "player song", "Players"]);
     host.highscore = true;
     host.current
-        .select_song(cxx::SharedPtr::new(empty_chart(77)));
+        .select_song(crate::library::Song::new(empty_chart(77)));
     host.config
         .setting("game/karaoke_mode")
         .edit()
@@ -386,9 +386,12 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
         .count = 1;
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&["scores", "Playlist"]);
-    assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
+    assert_eq!(host.current.score_song().identity(), graded.identity());
     assert_eq!(host.current.stage_chart()?.random_index, 77);
-    assert!(std::ptr::eq(host.current.score_parts()?, &graded.vocals));
+    assert!(std::ptr::eq(
+        &host.current.score_chart()?.vocals,
+        &graded.read().unwrap().vocals
+    ));
     Ok(())
 }
 

@@ -202,9 +202,9 @@ impl Player {
     fn adjust(&mut self, frame: &BandFrame) -> Result<()> {
         let change = self.tracks.adjust(&self.menu, self.level());
         match change.choice {
-            Choice::Track => self.change_track(frame.painter, frame.chart)?,
+            Choice::Track => self.change_track(frame.painter, &frame.chart)?,
             Choice::Level => {
-                self.select_level(frame.painter, frame.chart, change.level)?;
+                self.select_level(frame.painter, &frame.chart, change.level)?;
             }
             Choice::Rejoin => {
                 self.ui.player.unjoin(&mut self.menu);
@@ -221,7 +221,7 @@ impl Player {
     }
 
     fn write_report(&self, frame: &mut BandFrame) -> Result<()> {
-        let chart = frame.chart;
+        let chart = &frame.chart;
         let root = &assets::locations().data.bytes;
         let settings = frame.painter.settings();
         let mut options = Options {

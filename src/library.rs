@@ -4,6 +4,10 @@ mod cache;
 mod file_clock;
 pub(crate) use file_clock::sort_time;
 mod chart;
+mod song;
+pub use song::{ChartRead, Live, Song};
+#[cfg(feature = "native-tests")]
+use song::{WeakSong, share_chart};
 mod import;
 mod loader;
 mod worker;
@@ -62,11 +66,6 @@ pub mod ffi {
         type ArtistCollator;
         fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
         fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
-    }
-
-    #[derive(Clone)]
-    struct Live {
-        song: SharedPtr<Chart>,
     }
 
     #[derive(Debug, Default)]
@@ -207,8 +206,34 @@ pub mod ffi {
         warn: bool,
     }
 
+    impl Box<Song> {}
     extern "Rust" {
+
         type ChartCache;
+        #[derive(ExternType)]
+        type Song;
+        #[derive(ExternType)]
+        type Live;
+        fn song(self: &Live) -> &Song;
+        fn is_null(self: &Song) -> bool;
+        #[cfg(feature = "native-tests")]
+        fn same(self: &Song, other: &Song) -> bool;
+        #[cfg(feature = "native-tests")]
+        fn share_chart(chart: Chart) -> Box<Song>;
+        #[cfg(feature = "native-tests")]
+        fn draft(self: &mut Song) -> &mut Chart;
+        #[cfg(feature = "native-tests")]
+        fn is_broken(self: &Song) -> bool;
+        #[cfg(feature = "native-tests")]
+        fn title(self: &Song) -> String;
+        #[cfg(feature = "native-tests")]
+        type WeakSong;
+        #[cfg(feature = "native-tests")]
+        fn weak(self: &Song) -> Box<WeakSong>;
+        #[cfg(feature = "native-tests")]
+        fn expired(self: &WeakSong) -> bool;
+        #[cfg(feature = "native-tests")]
+        fn matches(self: &WeakSong, song: &Song) -> bool;
         type Part;
         fn is_broken(self: &Chart) -> bool;
         fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
@@ -254,7 +279,9 @@ pub mod ffi {
         fn songs(self: &Progress) -> &Store;
         fn store() -> Box<Store>;
         fn clear(self: &Store);
-        fn publish(self: &Store, song: SharedPtr<Chart>);
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "publish"]
+        fn publish_copy(self: &Store, song: &Song);
         fn count(self: &Store) -> usize;
         fn changed(self: &Store) -> bool;
         #[cfg(feature = "native-tests")]
