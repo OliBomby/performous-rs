@@ -6362,3 +6362,9 @@ suppression. Four focused playback and mixer tests passed. A Linux release
 microbenchmark of 1,024 interleaved samples took 503 ns instead of 650 ns
 per active ramp (median of eleven batches of 16,000 blocks). This measures
 one part of an audio callback.
+
+Custom song and artist sorting rules now handle counted repetitions,
+non-capturing groups and consistent ASCII ranges in Rust. Mixed ranges
+such as [A-z] stay with the native matcher because the two libraries
+produced different results. Nine checks passed on each of libstdc++
+and libc++, including 3,840 comparisons per library with native keys.
