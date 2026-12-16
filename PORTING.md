@@ -5023,3 +5023,13 @@ interfaces no longer return the registry through C++.
 All six surface and viewport checks passed. During Linux vocal playback
 the window changed from 640×360 to 800×600 and back. The restored lyric
 strip matched the 96,000 reference bytes and playback exited normally.
+
+### Frame setup
+
+The frame loop keeps a binding to the FPS option and reads its current
+value before each draw. Ordinary builds no longer cross into C++ to look
+up the option. Native fixtures retain the scripted frame callback. The
+replay patch enables it explicitly even when tests are off.
+
+Five Rust frame tests and four desktop launch cases passed, including
+draw recovery and failed screenshots. The replay patch applies cleanly.

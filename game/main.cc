@@ -65,9 +65,6 @@ public:
 	void stop() noexcept override { server.reset(); }
 
 	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
-	settings::Registry const& begin_frame() noexcept override {
-		return config.get();
-	}
 
 	void sync_gpu() noexcept override { glFinish(); }
 	void swap() noexcept override { window.swap(); }

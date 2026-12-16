@@ -43,12 +43,11 @@ fn loading(
 fn begin_frame(
     mut host: Pin<&mut FrameHost>,
     progress: &Progress,
+    fps: &crate::settings::Binding,
 ) -> crate::graph::AssetResult<bool> {
-    let benchmark = host
-        .as_mut()
-        .begin_frame()
-        .read("graphic/fps", crate::settings::ffi::Item::flag)
-        .expect("graphic/fps");
+    #[cfg(feature = "native-tests")]
+    host.as_mut().begin_frame();
+    let benchmark = fps.get().flag().expect("graphic/fps");
     if progress.take_notice() {
         let mut panels = host.views().panels.try_borrow_mut()?;
         let setup = panels
@@ -265,10 +264,11 @@ fn run_frames(
 ) -> crate::graph::AssetResult<()> {
     let mut timer = Timer::new(start);
     let mut profile = Profile::default();
+    let fps = host.as_mut().feedback().settings.setting("graphic/fps");
     while !host.views().finished() {
         profile.begin_frame(steady_ticks());
         let mut drawing = Some(progress.lock_browser());
-        let benchmark = begin_frame(host.as_mut(), progress)?;
+        let benchmark = begin_frame(host.as_mut(), progress, &fps)?;
         timer.draw(benchmark, &mut profile, steady_ticks, |op| {
             if op == FrameOp::Swap {
                 drawing.take();

@@ -71,10 +71,10 @@ diff --git a/game/main.cc b/game/main.cc
  
  // Screens
  #include "menu.hh"
-@@ -69,5 +71,18 @@
+@@ -66,3 +68,18 @@
  
  	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
- 	settings::Registry const& begin_frame() noexcept override {
++	void begin_frame() noexcept override {
 +		if (static bool autoStarted = false; !autoStarted && songs.doneLoading() && autoplaySpec()) {
 +			autoStarted = true;
 +			songs.typeChange(Songs::SortChange::RESET);
@@ -88,8 +88,8 @@ diff --git a/game/main.cc b/game/main.cc
 +			}
 +			if (!found) { SpdLogger::error(LogSystem::LOGGER, "AUTOPLAY: song not found"); std::_Exit(3); }
 +		}
- 		return config.get();
- 	}
++	}
+ 
 diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs
 +++ b/src/sing/frame.rs
@@ -193,3 +193,17 @@ diff --git a/src/instrument/player.rs b/src/instrument/player.rs
          }
          Ok(())
      }
+diff --git a/src/game.rs b/src/game.rs
+--- a/src/game.rs
++++ b/src/game.rs
+@@ -115,3 +115,2 @@
+         fn stop(self: Pin<&mut FrameHost>);
+-        #[cfg(feature = "native-tests")]
+         fn begin_frame(self: Pin<&mut FrameHost>);
+diff --git a/src/game/frames.rs b/src/game/frames.rs
+--- a/src/game/frames.rs
++++ b/src/game/frames.rs
+@@ -47,3 +47,2 @@
+ ) -> crate::graph::AssetResult<bool> {
+-    #[cfg(feature = "native-tests")]
+     host.as_mut().begin_frame();

@@ -29,7 +29,7 @@ namespace desktop {
 		virtual void ready() noexcept = 0;
 		virtual void stop() noexcept = 0;
 		virtual library::Progress const& library_progress() const noexcept = 0;
-		virtual settings::Registry const& begin_frame() noexcept = 0;
+		virtual void begin_frame() noexcept {} // Scripted input in test builds.
 		virtual void sync_gpu() noexcept = 0;
 		virtual void swap() noexcept = 0;
 		virtual Desktop& runtime() noexcept = 0;

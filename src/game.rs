@@ -113,7 +113,8 @@ pub mod ffi {
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn ready(self: Pin<&mut FrameHost>);
         fn stop(self: Pin<&mut FrameHost>);
-        fn begin_frame(self: Pin<&mut FrameHost>) -> &Registry;
+        #[cfg(feature = "native-tests")]
+        fn begin_frame(self: Pin<&mut FrameHost>);
         fn sync_gpu(self: Pin<&mut FrameHost>);
         fn swap(self: Pin<&mut FrameHost>);
         fn runtime(self: Pin<&mut FrameHost>) -> &mut Desktop;

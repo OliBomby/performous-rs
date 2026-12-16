@@ -83,13 +83,12 @@ namespace {
 		void ready() noexcept override { calls.emplace_back("ready"); }
 		void stop() noexcept override { calls.emplace_back("stop"); }
 		library::Progress const& library_progress() const noexcept override { return *progress; }
-		settings::Registry const& begin_frame() noexcept override {
+		void begin_frame() noexcept override {
 			observeMessage();
 			state->activate(frames == 0 ? "Songs" : "Sing");
 			if (++frames == 2) state->finish();
 			calls.emplace_back("begin");
 			polling = false;
-			return *config;
 		}
 		void render(desktop::Layer layer) override {
 			observeMessage();
