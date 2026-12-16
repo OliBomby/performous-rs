@@ -23,6 +23,13 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
+Since the last package, Rust cancels FFmpeg discovery and packet reads
+when switching songs (f17cf768c), stops all stems before joining them
+(4e7228bb5) and closes audio devices in order (af7beeda5). Rust drives
+stereo drawing, texture uploads and JPEG row batches (b4a94bed8,
+dc07ad454, c03eff8f1). Pitch cursors avoid rescanning long charts
+(014f04a57). See the end of PORTING.md for focused comparisons.
+
 The latest desktop cross-build is 63355a408. Rust resolves MinGW media
 paths and folder navigation (2aa602825, 5eda20e6b, 9bf89a581). The loader
 copies shared rows outside the write lock (cb0e2662f). Standalone Cargo

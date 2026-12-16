@@ -4,6 +4,7 @@ use super::dispatch::report;
 use super::native;
 use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, ffi::*, joystick_axis};
 use crate::logging::ffi::Level;
+use crate::number::Decimal;
 use crate::settings::Registry;
 use std::fmt::Write;
 
@@ -86,6 +87,19 @@ impl DeviceName {
             b"Unknown joystick".to_vec()
         }
     }
+}
+
+#[test]
+fn controller_values_keep_the_desktop_exponents_and_nan_spelling() {
+    let mut axis = joystick_motion(5, 2, 0, 13);
+    axis.value = 1e-5;
+    assert_eq!(
+        axis.describe().unwrap(),
+        "(Joystick 5) axis hw=2 value=1e-05"
+    );
+    let mut button = joystick_button(5, 2, true, 13);
+    button.value = f64::NAN;
+    assert_eq!(button.describe().unwrap(), "(Joystick 5) button hw=2 nan");
 }
 
 #[test]
@@ -340,7 +354,7 @@ impl InputEvent {
             // Mapped events historically print the hardware ID as the value.
             write!(text, " {label} value={hw}").unwrap();
         } else if (AXIS..=AXIS + 0xffff).contains(&hw) {
-            write!(text, " axis hw={} value={value}", hw - AXIS).unwrap();
+            write!(text, " axis hw={} value={}", hw - AXIS, Decimal(value)).unwrap();
         } else if (HAT..=HAT + 0xffff).contains(&hw) {
             write!(text, " hat hw={} ", hw - HAT).unwrap();
             let mask = value as u32;
@@ -353,7 +367,7 @@ impl InputEvent {
                 }
             }
         } else {
-            write!(text, " button hw={hw} {value}").unwrap();
+            write!(text, " button hw={hw} {}", Decimal(value)).unwrap();
         }
         text.push_str(suffix);
         Ok(text)

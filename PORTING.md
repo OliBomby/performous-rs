@@ -6514,3 +6514,8 @@ test passed. Against the previous optimized library, positions, UVs and
 strip ranges matched in 631 frames with overlaps, gaps and seeks. Median
 time to build one wave on a 4,096-note chart fell from 7.495 to 5.778
 microseconds at 490 seconds and from 5.865 to 5.738 at 20 seconds.
+
+Raw controller logs use the same Rust decimal formatter as the other
+desktop diagnostics. All 65,536 joystick positions and 256 MIDI values
+matched fmt. The original Rust display format differed on small exponents
+and NaN. Three unit and two input checks passed after the change.
