@@ -19,7 +19,7 @@ pub(crate) trait Host {
     fn activate(self: Pin<&mut Self>, name: &str) -> StageResult;
     fn warning(self: Pin<&mut Self>, message: &str) -> StageResult;
     fn label(&self, name: &str) -> StageResult<String>;
-    fn mix_inputs(self: Pin<&mut Self>) -> StageResult<MixInputs<'_>>;
+    fn mix(self: Pin<&mut Self>, stage: &mut Stage, mute: bool) -> StageResult;
     fn router(self: Pin<&mut Self>) -> &mut Router;
     fn join_hint(self: Pin<&mut Self>, message: &str) -> StageResult;
     fn painter(&self) -> StageResult<&Painter>;
@@ -96,12 +96,18 @@ impl Host for PanelHost {
     fn label(&self, name: &str) -> StageResult<String> {
         Ok(self.painter().translate(name)?)
     }
-    fn mix_inputs(self: Pin<&mut Self>) -> StageResult<MixInputs<'_>> {
-        let frame = self.song_edit()?;
-        Ok(MixInputs {
-            chart: frame.chart,
-            output: frame.audio.output(),
-        })
+    fn mix(self: Pin<&mut Self>, stage: &mut Stage, mute: bool) -> StageResult {
+        let session = self.performance();
+        let mix = stage.plan_mix(session.playing.stage_chart()?, mute);
+        let audio = if let Some(name) = mix.insert {
+            let frame = self.song_edit()?;
+            frame.chart.music.entry(name);
+            frame.audio
+        } else {
+            session.audio()
+        };
+        audio.output().apply_mix(mix.streams);
+        Ok(())
     }
     fn router(self: Pin<&mut Self>) -> &mut Router {
         self.performance_mut().controllers.router()

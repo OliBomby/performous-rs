@@ -204,16 +204,14 @@ impl Host for Driver {
         self.event(name);
         Ok(name.into())
     }
-    fn mix_inputs(self: Pin<&mut Self>) -> StageResult<MixInputs<'_>> {
+    fn mix(self: Pin<&mut Self>, stage: &mut Stage, mute: bool) -> StageResult {
         let host = self.get_mut();
         if host.resume_during_mix {
             host.sound.pause(false);
         }
         host.event("mix");
-        Ok(MixInputs {
-            chart: &mut host.song,
-            output: &host.sound,
-        })
+        host.sound.mix_stage(stage, &mut host.song, mute);
+        Ok(())
     }
     fn router(self: Pin<&mut Self>) -> &mut Router {
         self.event("join");

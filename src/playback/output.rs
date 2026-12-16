@@ -223,11 +223,7 @@ impl Output {
         chart: &mut crate::library::ffi::Chart,
         mute: bool,
     ) {
-        let streams = if chart.has_controllers() {
-            stage.band_mix(&mut chart.music, mute)
-        } else {
-            stage.vocal_mix(&mut chart.music, mute)
-        };
+        let streams = stage.plan_mix(chart, mute).commit(&mut chart.music);
         self.apply_mix(streams);
     }
 

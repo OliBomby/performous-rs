@@ -72,11 +72,6 @@ pub mod ffi {
         pub instrumental: String,
     }
 
-    pub struct MixInputs<'a> {
-        pub chart: &'a mut Chart,
-        pub output: &'a Output,
-    }
-
     pub struct TimerInputs<'a> {
         pub chart: &'a Chart,
         pub output: &'a Output,

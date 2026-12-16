@@ -35,9 +35,7 @@ pub(crate) fn play_stage(
             stage.draw_band(host.as_mut().band_canvas()?, time)?;
         }
     }
-    let mix = host.mix_inputs()?;
-    mix.output.mix_stage(stage, mix.chart, mute);
-    Ok(())
+    host.mix(stage, mute)
 }
 
 impl Stage {

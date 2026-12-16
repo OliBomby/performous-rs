@@ -5226,3 +5226,16 @@ pair from the installed registry, which clears the pair on replacement.
 Two targeted Rust tests covered preview boundaries and changes to
 stereo, separation and the schema. The generated AVI gameplay strip
 matched all 96,000 reference bytes on Linux.
+
+### Shared charts during stage mixing
+
+The stage builds vocal and band commands from an immutable chart.
+Only a missing map entry requests a mutable song from the native host.
+An empty entry remains distinct from an absent entry. The first band
+mix uses the old stem count before adding the instrumental placeholder,
+preserving the next frame's order and the original single-track gain.
+
+Three unit checks and three integration checks passed for missing stems,
+pause and help ordering, stream reuse, and actual output samples. The
+Linux desktop loaded a generated dance chart, received the Up and Right
+pad events and exited normally. The replay patch still applies.

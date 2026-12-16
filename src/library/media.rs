@@ -187,8 +187,11 @@ impl Music {
     }
 
     pub fn track(&self, name: &str) -> &[u8] {
-        self.index(name)
-            .map_or(&[], |i| self.stems[i].file.as_slice())
+        self.track_file(name).unwrap_or_default()
+    }
+
+    pub(crate) fn track_file(&self, name: &str) -> Option<&[u8]> {
+        self.index(name).ok().map(|i| self.stems[i].file.as_slice())
     }
 
     // Keep entries in the original map's lexical order for decoder creation,
