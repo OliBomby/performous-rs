@@ -76,7 +76,7 @@ impl Desktop {
         self.dispatch(Some(index), Request::Leave)
     }
 
-    pub fn close_screen(&self) -> AssetResult<()> {
+    pub(super) fn close_screen(&self) -> AssetResult<()> {
         self.dispatch(self.active.get(), Request::Leave)
     }
 

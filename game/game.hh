@@ -19,7 +19,6 @@ class Game {
 	  m_window(window), m_session(window.openSession(songlist)) {}
 	browser::Library& library() noexcept { return *m_session->library; }
 	browser::Library const& library() const noexcept { return *m_session->library; }
-	~Game() { runtime().close_screen(); }
 	desktop::Desktop const& runtime() const { return *m_session->runtime; }
 	desktop::Desktop& runtime() { return *m_session->runtime; }
 	/// Reload OpenGL resources (after fullscreen toggle etc)

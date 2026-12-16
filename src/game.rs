@@ -111,6 +111,7 @@ pub mod ffi {
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn ready(self: Pin<&mut FrameHost>);
+        fn stop(self: Pin<&mut FrameHost>);
         fn begin_frame(self: Pin<&mut FrameHost>) -> &Registry;
         fn sync_gpu(self: Pin<&mut FrameHost>);
         fn swap(self: Pin<&mut FrameHost>);
@@ -144,7 +145,6 @@ pub mod ffi {
         type EventSource;
         fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource>;
         fn desktop() -> Box<Desktop>;
-        fn close_screen(self: &Desktop) -> Result<()>;
         fn reload_screen(self: &Desktop) -> Result<()>;
         fn find(self: &Desktop, name: &str) -> Result<usize>;
         fn activate(self: &Desktop, name: &str) -> Result<()>;

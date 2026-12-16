@@ -82,6 +82,7 @@ namespace {
 			if (failCapture) throw std::runtime_error("capture failed");
 		}
 		void ready() noexcept override { calls.emplace_back("ready"); }
+		void stop() noexcept override { calls.emplace_back("stop"); }
 		library::Progress const& library_progress() const noexcept override { return *progress; }
 		settings::Registry const& begin_frame() noexcept override {
 			observeMessage();
@@ -304,7 +305,7 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 		"Loading audio samples... 50%", "panels", "Creating screens... 70%",
 		"Entering main menu... 80%", "Loading complete! 100%", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume: 65", "resize",
-		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "drop"));
+		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "stop", "drop"));
 	ASSERT_TRUE(app.run({"--log", "info", "--jstest", "dir"}));
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("dir"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre(""));
@@ -319,7 +320,7 @@ TEST(Launch, FailedScreenshotShowsTheTranslatedNoticeAndStillDraws) {
 	auto begin = std::find(app.calls.begin(), app.calls.end(), "capture");
 	ASSERT_NE(begin, app.calls.end());
 	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
-		"capture", "Translated failure", "draw", "swap", "controllers", "resize", "drop"));
+		"capture", "Translated failure", "draw", "swap", "controllers", "resize", "stop", "drop"));
 }
 
 TEST(Launch, LoadingDrawFailureStopsBeforeScreenCreation) {
@@ -345,7 +346,7 @@ TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
 	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
 		"draw", "ERROR: draw failed",
 		"begin", "draw", "swap", "controllers",
-		"audio/music_volume: 65", "resize", "drop"));
+		"audio/music_volume: 65", "resize", "stop", "drop"));
 }
 
 TEST(Launch, preservesEarlyReturnOrderAndAudioFailure) {

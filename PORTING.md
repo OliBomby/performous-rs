@@ -4375,3 +4375,12 @@ checks passed. Median submit-and-update time in a release harness with
 one, three, six and twelve reversed-order stems changed from 23, 40,
 72 and 166 ns to 18, 32, 53 and 109 ns. These timings exclude decoding,
 device latency and PCM mixing.
+
+### Last screen exit
+
+Rust now saves configuration, releases the browser guard, stops the
+optional list consumer and leaves the active screen while the session
+and window are live. The Game destructor no longer calls into the screen.
+Four launch checks passed, including a failed loading draw before the
+consumer starts. A Linux session exited normally from the singing screen
+and matched all 96,000 reference lyric channels.

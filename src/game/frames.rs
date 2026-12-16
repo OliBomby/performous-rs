@@ -244,13 +244,18 @@ pub(crate) fn run(
     // desktop mutably without aliasing the progress object inside it.
     let progress = host.library_progress().clone();
     run_frames(host.as_mut(), start, &progress)?;
-    let _saving = progress.lock_browser();
-    // Keep the scanner out until registry changes and any device restart
-    // have finished. Headless launch probes do not create a panel host.
-    if let Some(panels) = host.views().panels.try_borrow_mut()?.as_mut() {
-        panels.save_config(false)?;
+    {
+        // Keep the scanner out until registry changes and any device restart
+        // have finished. Headless launch probes do not create a panel host.
+        let _saving = progress.lock_browser();
+        if let Some(panels) = host.views().panels.try_borrow_mut()?.as_mut() {
+            panels.save_config(false)?;
+        }
     }
-    Ok(())
+    // Release the browser lock before joining the list consumer. The final
+    // screen can still use the live scanner, audio devices and GL context.
+    host.as_mut().stop();
+    host.views().close_screen()
 }
 
 fn run_frames(
