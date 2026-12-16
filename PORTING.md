@@ -6633,3 +6633,12 @@ covering five tab configurations and all four fill and stroke combinations
 matched the previous renderer in all 1,147,424 bytes. Three paired
 runs put the median outlined two-line score at about 343 microseconds
 before and 344 after, within run-to-run variation.
+
+Rust now configures the FFmpeg input layout and stereo output layout
+separately. The native adapter borrows declared input layouts and makes
+a temporary descriptor only when FFmpeg reports an unspecified layout.
+Seven decoder tests passed. The setup test now injects failure at every
+one of the six options and at initialization, checking the precise prefix
+and worker-thread cleanup. Both the changing-channel AAC fixture and a
+generated 44.1 kHz mono WAV with no channel layout matched earlier
+output at 32, 44.1 and 48 kHz, all 1,200,000 PCM bytes combined.

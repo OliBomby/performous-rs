@@ -67,7 +67,8 @@ mod native {
     }
     #[repr(u8)]
     enum AudioOption {
-        ChannelLayouts,
+        InputLayout,
+        OutputLayout,
         InputRate,
         OutputRate,
         InputFormat,

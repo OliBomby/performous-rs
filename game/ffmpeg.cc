@@ -154,31 +154,35 @@ std::int32_t FFmpeg::set_audio_option(playback::Resampler& audio, playback::Audi
 			return av_opt_set_sample_fmt(audio.context.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0);
 		case AudioOption::OutputFormat:
 			return av_opt_set_sample_fmt(audio.context.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0);
-		case AudioOption::ChannelLayouts: break;
-	}
-
-#if (LIBAVUTIL_VERSION_INT) >= (AV_VERSION_INT(57,28,100)) // ffmpeg 5.1
-	struct Layout: AVChannelLayout {
-		Layout(): AVChannelLayout{} {}
-		~Layout() { av_channel_layout_uninit(this); }
-	};
-	Layout inLayout;
-	if (m_codecContext->ch_layout.order != AV_CHANNEL_ORDER_UNSPEC) {
-		if (auto code = av_channel_layout_copy(&inLayout, &m_codecContext->ch_layout); code < 0) return code;
-	}
-	else {
-		av_channel_layout_default(&inLayout, m_codecContext->ch_layout.nb_channels);
-	}
-	av_channel_layout_default(&audio.output->ch_layout, AUDIO_CHANNELS);
-	if (auto code = av_opt_set_chlayout(audio.context.get(), "in_chlayout", &inLayout, 0); code < 0) return code;
-	if (auto code = av_opt_set_chlayout(audio.context.get(), "out_chlayout", &audio.output->ch_layout, 0); code < 0) return code;
+		case AudioOption::InputLayout: {
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57,28,100)
+			// av_opt_set_chlayout copies the descriptor. Only synthesize a
+			// temporary layout when the decoder reports a channel count alone.
+			auto const& input = m_codecContext->ch_layout;
+			if (input.order != AV_CHANNEL_ORDER_UNSPEC)
+				return av_opt_set_chlayout(audio.context.get(), "in_chlayout", &input, 0);
+			AVChannelLayout fallback{};
+			av_channel_layout_default(&fallback, input.nb_channels);
+			auto code = av_opt_set_chlayout(audio.context.get(), "in_chlayout", &fallback, 0);
+			av_channel_layout_uninit(&fallback);
+			return code;
 #else
-	if (auto code = av_opt_set_int(audio.context.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0); code < 0) return code;
-	audio.output->channel_layout = AV_CH_LAYOUT_STEREO;
-	audio.output->channels = AUDIO_CHANNELS;
-	if (auto code = av_opt_set_int(audio.context.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0); code < 0) return code;
+			auto layout = m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout)
+			    : av_get_default_channel_layout(m_codecContext->channels);
+			return av_opt_set_int(audio.context.get(), "in_channel_layout", layout, 0);
 #endif
-	return 0;
+		}
+		case AudioOption::OutputLayout:
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57,28,100)
+			av_channel_layout_default(&audio.output->ch_layout, AUDIO_CHANNELS);
+			return av_opt_set_chlayout(audio.context.get(), "out_chlayout", &audio.output->ch_layout, 0);
+#else
+			audio.output->channel_layout = AV_CH_LAYOUT_STEREO;
+			audio.output->channels = AUDIO_CHANNELS;
+			return av_opt_set_int(audio.context.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0);
+#endif
+	}
+	return AVERROR(EINVAL);
 }
 
 std::int64_t FFmpeg::duration_micros() const noexcept {

@@ -117,11 +117,12 @@ impl Codec<'_> {
         if resampler.is_null() {
             return Err(Error::other("Cannot create resampling context"));
         }
-        // A failed option stops setup before swr_init. The channel layout
-        // pair uses one temporary FFmpeg descriptor on newer libraries.
+        // A rejected input layout must stop setup before configuring
+        // the stereo output, rates or formats.
         use ffi::AudioOption;
         for option in [
-            AudioOption::ChannelLayouts,
+            AudioOption::InputLayout,
+            AudioOption::OutputLayout,
             AudioOption::InputRate,
             AudioOption::OutputRate,
             AudioOption::InputFormat,

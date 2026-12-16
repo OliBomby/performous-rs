@@ -8,6 +8,7 @@
 #include "performous-core/src/browser.rs.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -34,6 +35,7 @@ namespace {
 		std::promise<void> done;
 		std::string calls, startup;
 		std::vector<playback::AudioOption> options;
+		playback::AudioOption rejected = playback::AudioOption::OutputRate;
 		std::vector<std::string> errors;
 		std::vector<unsigned> scalerStarts;
 		std::thread::id created, opened, destroyed, resamplerReleased;
@@ -191,7 +193,7 @@ namespace {
 		}
 		std::int32_t set_audio_option(playback::Resampler&, playback::AudioOption option) override {
 			m_trace->options.push_back(option);
-			if (m_scenario == Scenario::OptionsError && option == playback::AudioOption::OutputRate) {
+			if (m_scenario == Scenario::OptionsError && option == m_trace->rejected) {
 				m_trace->calls += 'O';
 				return -8;
 			}
@@ -419,8 +421,13 @@ TEST(DecoderReader, failedResamplerStopsBeforeTheFirstPacket) {
 }
 
 TEST(DecoderReader, failedInitialConversionSetupDropsTheConverterOnItsWorker) {
-	for (auto scenario: {Scenario::OptionsError, Scenario::InitialError}) {
-		auto trace = prepare(scenario);
+	using playback::AudioOption;
+	constexpr std::array options{AudioOption::InputLayout, AudioOption::OutputLayout, AudioOption::InputRate,
+	                             AudioOption::OutputRate, AudioOption::InputFormat, AudioOption::OutputFormat};
+	for (std::size_t fail = 0; fail <= options.size(); ++fail) {
+		bool rejectOption = fail < options.size();
+		auto trace = prepare(rejectOption ? Scenario::OptionsError : Scenario::InitialError);
+		if (rejectOption) trace->rejected = options[fail];
 		try {
 			auto reader = playback::audio_reader({}, 256, 44100);
 			FAIL() << "Audio started without initializing the converter";
@@ -430,15 +437,8 @@ TEST(DecoderReader, failedInitialConversionSetupDropsTheConverterOnItsWorker) {
 		EXPECT_EQ(trace->rate, 44100);
 		EXPECT_EQ(trace->resamplerReleased, trace->created);
 		EXPECT_EQ(trace->destroyed, trace->created);
-		EXPECT_EQ(trace->calls, scenario == Scenario::OptionsError ? "O" : "I");
-		using playback::AudioOption;
-		if (scenario == Scenario::OptionsError) {
-			EXPECT_THAT(trace->options, ::testing::ElementsAre(AudioOption::ChannelLayouts,
-				AudioOption::InputRate, AudioOption::OutputRate));
-		} else {
-			EXPECT_THAT(trace->options, ::testing::ElementsAre(AudioOption::ChannelLayouts,
-				AudioOption::InputRate, AudioOption::OutputRate, AudioOption::InputFormat, AudioOption::OutputFormat));
-		}
+		EXPECT_EQ(trace->calls, rejectOption ? "O" : "I");
+		EXPECT_THAT(trace->options, ::testing::ElementsAreArray(options.data(), rejectOption ? fail + 1 : fail));
 	}
 }
 
