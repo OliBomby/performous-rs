@@ -70,7 +70,7 @@ void TextRenderer::strips(Window& window, Texture const& image, rust::Slice<text
 		glutil::drawVertices(GL_TRIANGLE_STRIP, vertices.data(), counts[0]);
 		return;
 	}
-	glutil::GLErrorChecker glerror("VertexArray::draw");
+	glutil::DirectCheck glerror("VertexArray::draw");
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);
 	glerror.check("draw arrays");
@@ -80,7 +80,7 @@ void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<d
 		rust::Slice<textures::Vertex const> vertices) const {
 	if (draws.empty()) return;
 	UseTexture bind(window, window.programs().dance, texture);
-	glutil::GLErrorChecker glerror("VertexArray::draw");
+	glutil::DirectCheck glerror("VertexArray::draw");
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
 	             vertices.data(), GL_DYNAMIC_DRAW);
 	glerror.check("draw arrays");

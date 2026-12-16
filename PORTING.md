@@ -4061,3 +4061,13 @@ the font database and selecting the Pango map. The desktop retains its
 own reference on activation. All 13 font and map log lines matched the
 previous Linux session. The focused text test passed and a live singing
 draw matched all 96,000 channels of the original lyric strip.
+
+### Individual GL checks
+
+The driver is queried at the same points. A successful individual check
+now skips the nested trace allocation and bridge calls. Rust formats
+errors with the same enclosing draw labels. Both diagnostic tests passed
+and all 96,000 lyric color channels matched with no GL errors. In a Linux
+release GL context the median time for five checks around shader binding
+and vertex submission fell from 112 ns to 11 ns across nine runs of
+200,000 pairs. This measures only diagnostics.

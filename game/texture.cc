@@ -20,7 +20,7 @@ static_assert(static_cast<GLint>(textures::Wrap::Clamp) == GL_CLAMP_TO_EDGE);
 static_assert(static_cast<GLint>(textures::Wrap::Repeat) == GL_REPEAT);
 
 void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t levels) {
-	glutil::GLErrorChecker glerror("Texture::load");
+	glutil::DirectCheck glerror("Texture::load");
 	auto transfer = storage.transfer(bitmap, isText, levels);
 
 	bind();
@@ -48,7 +48,7 @@ void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t lev
 
 void Texture::ensureLevels(std::uint8_t levels) {
 	storage.levels = levels;
-	glutil::GLErrorChecker glerror("Texture::ensureLevels");
+	glutil::DirectCheck glerror("Texture::ensureLevels");
 	bind();
 	glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, storage.levels);
 	glGenerateMipmap(type());

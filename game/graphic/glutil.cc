@@ -18,7 +18,7 @@ namespace glutil {
 	}
 
 	void drawVertices(GLint mode, VertexInfo const* vertices, GLsizei count) {
-		GLErrorChecker glerror("VertexArray::draw");
+		DirectCheck glerror("VertexArray::draw");
 		if (!count) return;
 
 		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(VertexInfo)) * count, vertices, GL_DYNAMIC_DRAW);

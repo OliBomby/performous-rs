@@ -9,7 +9,7 @@ namespace {
 	struct OpenGL final: shaders::Driver {
 		shaders::Buffers create_buffers(display::VertexLayout const& layout) const override {
 			shaders::Buffers buffers{};
-			glutil::GLErrorChecker error("Initializing buffers");
+			glutil::DirectCheck error("Initializing buffers");
 			glGenVertexArrays(1, &buffers.array);
 			glBindVertexArray(buffers.array);
 			glGenBuffers(1, &buffers.vertices);
@@ -76,7 +76,7 @@ namespace {
 		void bind_block(GLuint program, GLuint buffer, rust::Str name, GLuint slot, std::size_t offset, std::size_t size) const override {
 			auto index = glGetUniformBlockIndex(program, std::string(name).c_str());
 			if (index == GL_INVALID_INDEX) return;
-			glutil::GLErrorChecker ec("Shader::bindUniformBlocks");
+			glutil::DirectCheck ec("Shader::bindUniformBlocks");
 			ec.check("glBindBufferRange()");
 			glBindBufferRange(GL_UNIFORM_BUFFER, slot, buffer, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(size));
 			ec.check("glUniformBlockBinding()");

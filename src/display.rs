@@ -21,6 +21,7 @@ pub use transforms::{
     transforms, translation,
 };
 mod uniforms;
+use uniforms::report_step;
 pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
@@ -278,6 +279,7 @@ pub mod ffi {
         fn uniforms(alignment: u32) -> Uniforms;
         fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote;
         fn report_gl(action: Diagnostic, label: &str, error: u32);
+        fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32);
         fn configured_background(settings: &Registry) -> Result<Matrix>;
         fn background(separation: f32) -> Matrix;
         fn stereo_depth() -> f32;

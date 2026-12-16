@@ -9,7 +9,7 @@ std::unique_ptr<shaders::Driver> shaderDriver();
 inline shaders::Change bindShader(shaders::Binding& binding, GLuint program) {
 	auto change = binding.select(program);
 	if (change.changed) {
-		glutil::GLErrorChecker ec("Shader::bind");
+		glutil::DirectCheck ec("Shader::bind");
 		glUseProgram(program);
 	}
 	return change;

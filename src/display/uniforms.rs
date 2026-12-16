@@ -104,35 +104,7 @@ impl Trace {
         let Some((current, parents)) = self.levels[..self.depth].split_last_mut() else {
             return String::new();
         };
-        let mut message = String::new();
-        if error != 0 {
-            for (name, stage) in parents {
-                message.push_str(name);
-                if !stage.is_empty() {
-                    message.push_str(" after ");
-                    message.push_str(stage);
-                }
-                message.push_str(": ");
-            }
-            message.push_str(&current.0);
-            message.push(' ');
-            message.push_str(match action {
-                Diagnostic::Enter => "before starting",
-                Diagnostic::Leave => "after finishing",
-                _ => label,
-            });
-            message.push_str(": ");
-            message.push_str(match error {
-                0x0500 => "Invalid enum",
-                0x0501 => "Invalid value",
-                0x0502 => "Invalid operation",
-                0x0503 => "Stack overflow",
-                0x0504 => "Stack underflow",
-                0x0505 => "Out of memory",
-                0x0506 => "FBO is not complete",
-                _ => "Unknown error",
-            });
-        }
+        let message = error_message(parents, &current.0, action, label, error);
         match action {
             Diagnostic::Leave => self.depth -= 1,
             Diagnostic::Checkpoint => label.clone_into(&mut current.1),
@@ -140,6 +112,51 @@ impl Trace {
         }
         message
     }
+
+    // A native call with no nested draws only needs the surrounding
+    // stack on failure. Never push a transient level on the common path.
+    fn step(&self, operation: &str, action: Diagnostic, label: &str, error: u32) -> String {
+        error_message(&self.levels[..self.depth], operation, action, label, error)
+    }
+}
+
+fn error_message(
+    parents: &[(String, String)],
+    operation: &str,
+    action: Diagnostic,
+    label: &str,
+    error: u32,
+) -> String {
+    let mut message = String::new();
+    if error != 0 {
+        for (name, stage) in parents {
+            message.push_str(name);
+            if !stage.is_empty() {
+                message.push_str(" after ");
+                message.push_str(stage);
+            }
+            message.push_str(": ");
+        }
+        message.push_str(operation);
+        message.push(' ');
+        message.push_str(match action {
+            Diagnostic::Enter => "before starting",
+            Diagnostic::Leave => "after finishing",
+            _ => label,
+        });
+        message.push_str(": ");
+        message.push_str(match error {
+            0x0500 => "Invalid enum",
+            0x0501 => "Invalid value",
+            0x0502 => "Invalid operation",
+            0x0503 => "Stack overflow",
+            0x0504 => "Stack underflow",
+            0x0505 => "Out of memory",
+            0x0506 => "FBO is not complete",
+            _ => "Unknown error",
+        });
+    }
+    message
 }
 
 thread_local! {
@@ -151,11 +168,18 @@ pub fn diagnostic(action: Diagnostic, label: &str, error: u32) -> String {
 }
 
 pub fn report_gl(action: Diagnostic, label: &str, error: u32) {
+    log_error(diagnostic(action, label, error));
+}
+
+pub(super) fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32) {
+    log_error(TRACE.with_borrow(|trace| trace.step(operation, action, label, error)));
+}
+
+fn log_error(message: String) {
     use crate::logging::{
         ffi::{Level, System},
         record,
     };
-    let message = diagnostic(action, label, error);
     if !message.is_empty() {
         record(System::OPENGL, Level::Error, message.as_bytes());
     }
@@ -219,6 +243,33 @@ mod tests {
         assert_eq!(note.position, [-0.1, 0.4]);
         assert_eq!(note.clock, 1.25);
         assert_eq!(note.padding, stereo_params(0.5).padding);
+    }
+
+    #[test]
+    fn direct_checks_match_nested_diagnostics_without_changing_parent_state() {
+        let mut trace = Trace::default();
+        trace.check(D::Enter, "Texture", 0);
+        trace.check(D::Checkpoint, "repeat mode", 0);
+        for (stage, point) in [
+            (D::Enter, ""),
+            (D::Checkpoint, "draw arrays"),
+            (D::Leave, ""),
+        ] {
+            let direct = trace.step("VertexArray::draw", stage, point, 0x0502);
+            let start = trace.check(D::Enter, "VertexArray::draw", 0x0502);
+            let inside = trace.check(D::Checkpoint, "draw arrays", 0x0502);
+            let end = trace.check(D::Leave, "", 0x0502);
+            let expected = match stage {
+                D::Enter => start,
+                D::Leave => end,
+                _ => inside,
+            };
+            assert_eq!(direct, expected);
+        }
+        assert_eq!(
+            trace.check(D::Leave, "", 0x0500),
+            "Texture after finishing: Invalid enum"
+        );
     }
 
     #[test]
