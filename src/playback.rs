@@ -450,12 +450,15 @@ impl Stream {
     }
 
     pub fn read(&self, output: &mut [f32], position: i64, volume: f32) -> bool {
-        self.read_block::<false>(output, position, volume).is_some()
+        self.read_block::<false>(output, position, volume, 1.)
+            .is_some()
     }
 
-    fn mix_effect(&self, output: &mut [f32], position: i64, volume: f32) -> bool {
+    // A single steady stem or an effect can contribute directly without
+    // building a separate zeroed mix for the final volume adjustment.
+    fn mix_direct(&self, output: &mut [f32], position: i64, level: f32, volume: f32) -> bool {
         debug_assert!(position >= 0);
-        let mixed = self.read_block::<true>(output, position, volume);
+        let mixed = self.read_block::<true>(output, position, level, volume);
         // A seek or the last partial block contributed a buffer of zeros.
         for value in &mut output[mixed.unwrap_or(0)..] {
             *value += 0.;
@@ -463,10 +466,11 @@ impl Stream {
         mixed.is_some()
     }
 
-    fn read_block<const EFFECT: bool>(
+    fn read_block<const DIRECT: bool>(
         &self,
         output: &mut [f32],
         position: i64,
+        level: f32,
         volume: f32,
     ) -> Option<usize> {
         let mut count = output.len();
@@ -496,7 +500,7 @@ impl Stream {
         let next = pos + count as i64;
         let output = &mut output[..count];
         if pos < b.read || pos - b.read >= (size - count) as i64 {
-            if EFFECT {
+            if DIRECT {
                 count = 0;
             } else {
                 output.fill(0.0);
@@ -506,12 +510,12 @@ impl Stream {
         } else {
             let start = (b.read % size as i64) as usize;
             let (before, after) = b.data.split_at(start);
-            let gain = volume * self.gain;
+            let gain = level * self.gain;
             let mix = |dest: &mut f32, src: &i16| {
-                *dest += if EFFECT {
+                *dest += if DIRECT {
                     // Preserve both roundings and the sign of a silent sample
                     // from the original zeroed intermediate mix.
-                    (0.0 + self.gain * sample(*src)) * volume
+                    (0.0 + gain * sample(*src)) * volume
                 } else {
                     gain * sample(*src)
                 };
@@ -566,12 +570,16 @@ pub fn fade(
         }
     }
     if suppress {
-        for [left, right] in output.as_chunks_mut::<2>().0 {
-            *left -= *right;
-            *right = *left;
-        }
+        suppress_center(output);
     }
     true
+}
+
+fn suppress_center(output: &mut [f32]) {
+    for [left, right] in output.as_chunks_mut::<2>().0 {
+        *left -= *right;
+        *right = *left;
+    }
 }
 
 pub fn add(output: &mut [f32], samples: &[f32], volume: f32) {

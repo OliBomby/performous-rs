@@ -150,6 +150,23 @@ impl Mixer {
 
     pub fn render(&mut self, time: &Transport, output: &mut [f32], volume: u32) -> bool {
         let position = time.advance(output.len());
+        let volume = volume as f32 / 100.;
+        let suppress = || time.suppress.load(Ordering::Relaxed) && !time.preview;
+        // A countdown block may start before zero. Keep the original
+        // buffer clearing and offset rules until playback has started.
+        if let [track] = self.tracks.as_slice()
+            && position >= 0
+            && self.level == 1.
+            && self.speed == 0.
+        {
+            let playing = track
+                .stream
+                .mix_direct(output, position, track.level as f32, volume);
+            if suppress() {
+                super::suppress_center(output);
+            }
+            return playing;
+        }
         self.samples.clear();
         self.samples.resize(output.len(), 0.0);
         let mut playing = false;
@@ -163,8 +180,8 @@ impl Mixer {
             &self.samples,
             &mut self.level,
             &mut self.speed,
-            volume as f32 / 100.0,
-            time.suppress.load(Ordering::Relaxed) && !time.preview,
+            volume,
+            suppress(),
         ) && playing
     }
 }
@@ -194,7 +211,7 @@ impl Effect {
         if output.is_empty() {
             return;
         }
-        if source.mix_effect(output, position, volume as f32 / 100.0) {
+        if source.mix_direct(output, position, 1., volume as f32 / 100.0) {
             self.position = position.checked_add(output.len() as i64);
         }
     }
@@ -217,6 +234,64 @@ mod tests {
         mix.mix_track("guitar", 0.75, None);
         let settings: Vec<_> = mix.tracks.iter().map(|t| (t.level, t.pitch)).collect();
         assert_eq!(settings, [(1., 0.), (0.75, -0.5), (1., 0.)]);
+    }
+
+    #[test]
+    fn steady_single_stem_preserves_both_roundings_without_scratch_space() {
+        for (preview, suppress) in [(false, false), (true, true), (false, true)] {
+            for level in [-0.25, 0., 0.673, 1., 1.58] {
+                let make = || {
+                    let mut source = stream(257, 512);
+                    source.configure(0.55, 1.5848932);
+                    let pcm = (0..257)
+                        .map(|i| (i * 11909 + 32768) as i16)
+                        .collect::<Vec<_>>();
+                    source.write(&pcm, 0);
+                    source
+                };
+                let reference = make();
+                let mut time = transport(512, preview, suppress);
+                let mut mix = mixer(512, 0.);
+                mix.attach(&mut time, "backing".into(), &make());
+                mix.track_level("backing", level);
+                mix.level = 1.;
+                mix.speed = 0.;
+                for (at, n, volume) in [
+                    (0, 30, 0),
+                    (30, 196, 19),
+                    (226, 73, 147),
+                    (299, 64, 100),
+                    (7, 42, 53),
+                    (49, 330, 32),
+                    (562, 8, 77),
+                ] {
+                    time.seek(at as f64 / 1024.);
+                    let mut expected = (0..n)
+                        .map(|j| [-0., 0., -0.07, 0.241][j % 4])
+                        .collect::<Vec<f32>>();
+                    let mut actual = expected.clone();
+                    let mut scratch = vec![0.; n];
+                    let playing = reference.read(&mut scratch, at, level as f32);
+                    fade(
+                        &mut expected,
+                        &scratch,
+                        &mut 1.,
+                        &mut 0.,
+                        volume as f32 / 100.,
+                        suppress && !preview,
+                    );
+                    assert_eq!(mix.render(&time, &mut actual, volume), playing);
+                    assert!(
+                        actual
+                            .iter()
+                            .zip(expected)
+                            .all(|(a, b)| a.to_bits() == b.to_bits()),
+                        "at {at}, level {level}, volume {volume}, preview {preview}, suppress {suppress}"
+                    );
+                }
+                assert_eq!(mix.buffer_size(), 0);
+            }
+        }
     }
 
     #[test]

@@ -6185,3 +6185,12 @@ escapes. Ranges involving high bytes retain the host matcher because
 GNU and libc++ disagree on signed endpoints. Each library agreed with
 the portable matcher in 10,240 byte comparisons. The device name and
 invalid expression checks passed on both libraries.
+
+A single stem at full fade now mixes directly into the audio callback
+after countdown. Track gain and output volume retain separate float
+roundings. Fades, negative positions and multiple stems keep the ordered
+mix buffer. The new comparison checks 105 blocks bit for bit, including
+seeks, ring wrap, preview, center suppression and EOF. Fifteen targeted
+mixer, playback and output checks passed. In a release harness the
+1,024-sample block fell from about 327 to 274 ns, and 4,096 samples from
+about 1,120 to 900 ns.
