@@ -110,12 +110,24 @@ pub mod ffi {
         #[cxx_name = "BGR"]
         Bgr,
     }
+    #[derive(Debug, PartialEq, Eq)]
+    enum Blend {
+        Empty,
+        Alpha,
+        Premultiplied,
+        Additive,
+    }
+    #[derive(Debug, Default)]
+    struct BlendState {
+        source: u32,
+        destination: u32,
+    }
     #[derive(Debug, Copy, Clone, Default)]
     struct Storage {
         area: Layout,
         width: u32,
         height: u32,
-        source_blend: u32,
+        blend: Blend,
         levels: u8,
     }
     struct Transfer {
@@ -202,6 +214,7 @@ pub mod ffi {
     impl WeakPtr<ImageTarget> {}
 
     extern "Rust" {
+        fn blend(self: &mut BlendState, mode: Blend) -> bool;
         fn transfer(
             self: &mut Storage,
             frame: &Raster,

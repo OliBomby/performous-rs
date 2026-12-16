@@ -3958,3 +3958,12 @@ the prior native diagnostic. Before path initialization, an empty base
 can no longer shorten a relative filename to nothing. Three native
 reader checks, the Unix byte-path check and the installed-path check
 passed on Linux.
+
+### Blend state
+
+Rust selects the source and destination factors per window for ordinary
+images, Cairo text and additive stereo. Consecutive draws with the same
+factors skip glBlendFunc. All uploads and draws use unit zero, selected
+once when initializing the view. Two focused Rust checks passed. In
+Linux gameplay with and without red/cyan stereo, all 96,000 channels of
+each captured lyric strip matched the corresponding pre-change capture.

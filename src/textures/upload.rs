@@ -1,5 +1,5 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Format, Raster, Storage, Transfer};
+use super::ffi::{Blend, BlendState, Format, Raster, Storage, Transfer};
 use crate::image::MAX_DIMENSION;
 
 impl Raster {
@@ -64,6 +64,7 @@ pub fn text_raster(width: f64, height: f64) -> Result<Raster, String> {
 // directly to glTexImage2D and glTexSubImage2D.
 const ONE: u32 = 1;
 const SRC_ALPHA: u32 = 0x0302;
+const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 const RGB: u32 = 0x1907;
 const RGBA: u32 = 0x1908;
 const SRGB_ALPHA: i32 = 0x8c42;
@@ -90,6 +91,30 @@ pub fn video_levels(width: u32, screen_width: f32, stereo: bool) -> u8 {
         level += 1;
     }
     level
+}
+
+impl Default for Blend {
+    fn default() -> Self {
+        Self::Empty
+    }
+}
+
+impl BlendState {
+    // The blend factors survive glDisable(GL_BLEND) between stereo eyes.
+    // They belong to the context, independent of the current shader.
+    pub(super) fn blend(&mut self, mode: Blend) -> bool {
+        let factors = match mode {
+            Blend::Alpha => (SRC_ALPHA, ONE_MINUS_SRC_ALPHA),
+            Blend::Premultiplied => (ONE, ONE_MINUS_SRC_ALPHA),
+            Blend::Additive => (ONE, ONE),
+            _ => return false,
+        };
+        if (self.source, self.destination) == factors {
+            return false;
+        }
+        (self.source, self.destination) = factors;
+        true
+    }
 }
 
 impl Storage {
@@ -127,19 +152,18 @@ impl Storage {
             Format::Argb => (BGRA, UNSIGNED_INT_8_8_8_8, true),
             _ => return Err("Unknown pixel format"),
         };
-        // A zero source factor marks an image that cannot be drawn. Text
-        // is already premultiplied by Cairo. All other images use alpha.
-        let source_blend = if width == 0 || height == 0 {
-            0
+        // Cairo already premultiplies the coverage of each glyph.
+        let blend = if width == 0 || height == 0 {
+            Blend::Empty
         } else if premultiplied {
-            ONE
+            Blend::Premultiplied
         } else {
-            SRC_ALPHA
+            Blend::Alpha
         };
-        let reuse = source_blend != 0
+        let reuse = blend != Blend::Empty
             && self.width == width
             && self.height == height
-            && self.source_blend == source_blend;
+            && self.blend == blend;
         // Filter and mip settings live on the texture, whereas byte order
         // belongs to the individual upload. A resized window may change the
         // mip limit even while we reuse the same base image.
@@ -153,7 +177,7 @@ impl Storage {
             area: self.area,
             width,
             height,
-            source_blend,
+            blend,
             levels,
         };
         // Only direct Cairo text is premultiplied and linear. Cached SVGs
@@ -191,7 +215,7 @@ impl Storage {
     }
 
     pub(crate) fn empty(&self) -> bool {
-        self.source_blend == 0
+        self.blend == Blend::Empty
     }
 }
 
@@ -199,19 +223,37 @@ impl Storage {
 mod tests {
     use super::*;
     #[test]
+    fn blend_factors_follow_movies_text_and_stereo_compositing_per_window() {
+        let mut state = BlendState::default();
+        for (mode, changed, source, destination) in [
+            (Blend::Alpha, true, 0x302, 0x303),
+            (Blend::Alpha, false, 0x302, 0x303),
+            (Blend::Premultiplied, true, 1, 0x303),
+            (Blend::Premultiplied, false, 1, 0x303),
+            (Blend::Empty, false, 1, 0x303),
+            (Blend::Additive, true, 1, 1),
+            (Blend::Alpha, true, 0x302, 0x303),
+        ] {
+            assert_eq!(state.blend(mode), changed);
+            assert_eq!((state.source, state.destination), (source, destination));
+        }
+        assert!(BlendState::default().blend(Blend::Alpha));
+    }
+
+    #[test]
     fn upload_selects_blending_and_only_extends_an_existing_mip_chain() {
         let mut storage = Storage::default();
         assert!(storage.empty());
         assert!(!storage.extend_levels(4));
         let mut pixels = placeholder();
         storage.transfer(&pixels, false, 1).unwrap();
-        assert_eq!(storage.source_blend, 0x0302);
+        assert_eq!(storage.blend, Blend::Alpha);
         assert!(!storage.extend_levels(1));
         assert!(storage.extend_levels(7));
         assert_eq!(storage.levels, 4);
         pixels.format = Format::Argb;
         assert!(!storage.transfer(&pixels, true, 4).unwrap().reuse);
-        assert_eq!(storage.source_blend, 1);
+        assert_eq!(storage.blend, Blend::Premultiplied);
         assert_eq!(storage.levels, 0);
         pixels.height = 0;
         storage.transfer(&pixels, false, 1).unwrap();

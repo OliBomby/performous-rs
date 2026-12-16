@@ -23,8 +23,7 @@ void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t lev
 	glutil::GLErrorChecker glerror("Texture::load");
 	auto transfer = storage.transfer(bitmap, isText, levels);
 
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(type(), id());
+	bind();
 
 	if (transfer.configure) {
 		glTexParameteri(type(), GL_TEXTURE_MIN_FILTER, transfer.min_filter);
@@ -50,8 +49,7 @@ void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t lev
 void Texture::ensureLevels(std::uint8_t levels) {
 	storage.levels = levels;
 	glutil::GLErrorChecker glerror("Texture::ensureLevels");
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(type(), id());
+	bind();
 	glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, storage.levels);
 	glGenerateMipmap(type());
 }

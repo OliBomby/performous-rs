@@ -32,6 +32,9 @@ class Window {
 	shaders::Handles const& programs() const { return m_handles; }
 	std::shared_ptr<shaders::Binding> const& binding() const { return m_binding; }
 	void resetShaders();
+	void blend(textures::Blend mode) {
+		if (m_blend.blend(mode)) glBlendFunc(m_blend.source, m_blend.destination);
+	}
 	void updateColor();
 	void updateLyricHighlight(display::LyricColors const& colors);
 	/// Disable lyric recolouring: core.frag recolours texels matching origFill/origStroke, and no texel can match a negative colour (issue #723)
@@ -49,6 +52,7 @@ class Window {
 	display::Transforms m_transforms = display::transforms();
 	rust::Box<desktop_sdl::System> m_system;
 	shaders::Handles m_handles{};
+	textures::BlendState m_blend{};
 	// Batch guards can span several primitive calls. They share only this
 	// context's binding state and never retain the window itself.
 	std::shared_ptr<shaders::Binding> m_binding = std::make_shared<shaders::Binding>();

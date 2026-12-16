@@ -24,7 +24,6 @@ class OpenGLTexture {
 	~OpenGLTexture() { glDeleteTextures(1, &m_id); }
 	GLuint id() const { return m_id; }
 	void bind() const {
-		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(type(), id());
 	}
 	void drawQuad(Window& window, textures::Quad const& quad) const;

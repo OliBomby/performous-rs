@@ -57,10 +57,10 @@ void TextRenderer::triangles(Window& window, Texture const& texture, rust::Slice
 	UseTexture bind(window, texture);
 	drawTriangles(vertices);
 }
-static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1);
+static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA == 0x0303);
 void TextRenderer::blended_quad(Window& window, Texture const& image, textures::Quad const& quad) const {
-	if (!image.storage.source_blend) return;
-	glBlendFunc(image.storage.source_blend, GL_ONE_MINUS_SRC_ALPHA);
+	if (image.storage.blend == textures::Blend::Empty) return;
+	window.blend(image.storage.blend);
 	image.drawQuad(window, quad);
 }
 void TextRenderer::paint_quad(Window& window, Texture const& image, textures::Quad const& quad) const {

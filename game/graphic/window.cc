@@ -52,6 +52,9 @@ struct Window::Backend final: display::Surface {
 		owner.clearLyricHighlight();
 		// Linking changes GL_CURRENT_PROGRAM even when IDs are reused.
 		owner.binding()->initialized(0);
+		owner.m_blend = {};
+		// All draws, framebuffers and texture uploads use the same unit.
+		glActiveTexture(GL_TEXTURE0);
 		owner.applyView(views, false, program);
 	}
 	rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const override {
@@ -137,7 +140,7 @@ struct Window::Painter final: display::RenderTarget {
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 	bool viewport_array() const noexcept override { return Backend(window).viewport_array(); }
 	void setup(display::StereoParams const& params) override {
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		window.blend(textures::Blend::Alpha);
 		window.updateStereo(params);
 	}
 	void view(display::Viewports const& views, bool split) override {
@@ -158,7 +161,7 @@ struct Window::Painter final: display::RenderTarget {
 	void draw_eye(display::Eye const& eye) override {
 		if (eye.additive) {
 			glEnable(GL_BLEND);
-			glBlendFunc(GL_ONE, GL_ONE);
+			window.blend(textures::Blend::Additive);
 		}
 		color().drawQuad(window, eye.quad);
 	}
@@ -179,7 +182,7 @@ void Window::applyView(display::Viewports const& views, bool split, GLuint progr
 	glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_CULL_FACE);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	blend(textures::Blend::Alpha);
 	glEnable(GL_BLEND);
 	if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
 	glerror.check("setup");
