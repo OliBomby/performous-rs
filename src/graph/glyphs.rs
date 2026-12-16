@@ -1,7 +1,7 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, Layout, Line, LyricColors, Painter, Raster, TextRun, TextSize, TextTheme, Texture,
-    VocalLine, Window,
+    Align, Layout, Line, LyricColors, Painter, TextRun, TextSize, TextTheme, Texture, VocalLine,
+    Window,
 };
 use crate::textures::{layout, rectangle};
 use std::collections::BTreeMap;
@@ -167,26 +167,24 @@ impl Text {
     }
 
     fn upload(&mut self, painter: &Painter, changed: bool) -> Result<(), String> {
-        // A cache hit needs no native layout. On a miss, use one layout
-        // adapter for the phrase, configuring Pango once per distinct syllable.
-        let mut layout = cxx::UniquePtr::<super::ffi::TextLayout>::null();
-        // Upload is synchronous. Keep just the largest CPU bitmap in this
-        // phrase and release it before the screen retains the GL textures.
-        let mut bitmap = Raster::default();
+        // A cache hit needs no native layout. Open it on the first miss.
+        let mut phrase = None;
         let uploaded = rebuild(&mut self.run, &mut self.images, changed, |bytes| {
-            if layout.is_null() {
-                layout = painter.text_layout().map_err(|e| e.to_string())?;
-            }
-            let size = self
-                .style
-                .rasterize(layout.pin_mut(), bytes, self.factor, &mut bitmap)
-                .map_err(|e| e.to_string())?;
+            let renderer = match &mut phrase {
+                Some(renderer) => renderer,
+                None => phrase.insert(
+                    self.style
+                        .phrase(painter, self.factor)
+                        .map_err(|e| e.to_string())?,
+                ),
+            };
+            let (size, bitmap) = renderer.rasterize(bytes).map_err(|e| e.to_string())?;
             let image = painter.blank_texture().map_err(|e| e.to_string())?;
             if image.is_null() {
                 return Err("Failed to render text".to_owned());
             }
             painter
-                .upload_image(&image, &bitmap, true, 0)
+                .upload_image(&image, bitmap, true, 0)
                 .map_err(|e| e.to_string())?;
             Ok((image, size))
         })?;

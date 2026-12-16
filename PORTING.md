@@ -3935,3 +3935,9 @@ byte escapes and UTF-8 literals for both SDL and MIDI. The matcher agrees
 with the native engine for 20 patterns across 28 names. Three profile tests
 and MIDI selection passed. Lookaround, backreferences and unsupported
 expressions still use the platform ECMAScript implementation.
+
+Ordinary syllables now reuse the Pango layout and font until a tabbed
+part needs separate measurement. The next plain part clears those tab
+stops. In 360 native comparisons the dimensions and pixels matched for
+multiple scripts, weights and scales. Six Rust checks and all 96,000 RGB
+values of a stationary Linux gameplay lyric strip matched.
