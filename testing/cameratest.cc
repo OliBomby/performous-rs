@@ -15,7 +15,9 @@ namespace {
 		int height = 720;
 		bool recording = false;
 		bool writerOpened = false;
+		bool failFirstWrite = false;
 		unsigned recorded = 0;
+		unsigned published = 0;
 		double fps = 0.;
 		float recordedRate = 0.;
 		int recordedWidth = 0, recordedHeight = 0;
@@ -49,10 +51,15 @@ namespace {
 			trace->recording = true;
 			return trace->writerOpened;
 		}
-		textures::Captured read_image(bool record) override {
+		void capture_image() override {
 			trace->captured = std::this_thread::get_id();
 			if (++trace->images == 1) throw std::runtime_error("bad camera image");
-			if (record) ++trace->recorded;
+		}
+		void record_image() override {
+			if (++trace->recorded == 1 && trace->failFirstWrite) throw std::runtime_error("bad recording");
+		}
+		textures::Captured image_pixels() override {
+			++trace->published;
 			return {1, 1, 3, {pixel, 3}};
 		}
 	};
@@ -128,5 +135,21 @@ TEST(CameraCapture, writesValidFramesAfterSuccessfulRecorderStartup) {
 	}
 	ASSERT_GE(trace->images, 2u);
 	EXPECT_EQ(trace->recorded, trace->images - 1);
+	trace.reset();
+}
+
+TEST(CameraCapture, skipsFailedWritesAndPublishesTheNextFrame) {
+	trace = std::make_shared<CaptureTrace>();
+	trace->writerOpened = true;
+	trace->failFirstWrite = true;
+	{
+		auto capture = textures::open_camera(0, true);
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (!capture->frames().take().width && std::chrono::steady_clock::now() < deadline)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	ASSERT_GE(trace->published, 1u);
+	EXPECT_EQ(trace->published + 1, trace->recorded);
+	EXPECT_EQ(trace->recorded + 1, trace->images);
 	trace.reset();
 }

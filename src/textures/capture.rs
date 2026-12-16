@@ -69,9 +69,7 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
             }
             loop {
                 if let Some(generation) = queue.capture_generation() {
-                    let capture = source
-                        .pin_mut()
-                        .read_image(record)
+                    let capture = next_frame(source.pin_mut(), record)
                         .map_err(|e| e.to_string())
                         .and_then(|image| {
                             queue
@@ -94,6 +92,19 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
     });
     ready.recv().map_err(|e| e.to_string())??;
     Ok(capture)
+}
+
+// Write only successfully captured frames. As in Webcam::operator(), a
+// writer error skips publication of this frame and the worker retries.
+fn next_frame(
+    mut source: std::pin::Pin<&mut ffi::FrameSource>,
+    record: bool,
+) -> Result<ffi::Captured<'_>, cxx::Exception> {
+    source.as_mut().capture_image()?;
+    if record {
+        source.as_mut().record_image()?;
+    }
+    source.image_pixels()
 }
 
 fn warn(message: impl Into<Vec<u8>>) {

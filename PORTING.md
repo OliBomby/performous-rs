@@ -6684,3 +6684,13 @@ receives the dimensions, format and element type for glTexImage2D. Four
 stereo/render checks passed. The stereo vocal gameplay run exited
 normally and all 96,000 RGB bytes in the lyric strip matched the earlier
 red/cyan capture.
+
+### Camera capture and optional recording
+
+The Rust capture worker now orders capture, optional write and borrowing
+of the completed BGR image. A failed capture skips the writer and a
+failed write skips that frame's publication. Both retry on the next
+iteration. Four native worker tests and four Rust camera checks passed,
+including an injected write failure. The MinGW adapter compiled against
+OpenCV 5 with recording enabled and disabled. This host has no physical
+webcam for a device run.
