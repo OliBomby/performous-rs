@@ -6368,3 +6368,11 @@ non-capturing groups and consistent ASCII ranges in Rust. Mixed ranges
 such as [A-z] stay with the native matcher because the two libraries
 produced different results. Nine checks passed on each of libstdc++
 and libc++, including 3,840 comparisons per library with native keys.
+
+The MinGW folder picker now finds parent folders in Rust. It shares the
+browser's drive parsing and recognizes one non-separator UTF-16 unit
+before a colon. Removing the old assumption that a leading slash could
+be a drive fixed ordering differences. All 12,177 parent results and
+stable sort positions matched the MinGW filesystem reference under Wine.
+Three Linux path checks and eleven Windows path and article checks passed.
+Other Windows standard libraries retain native parent handling.

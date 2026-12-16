@@ -83,7 +83,7 @@ mod native {
         fn local_clock(seconds: i64, text: &mut [u8]);
         #[cfg(windows)]
         fn native_path(name: &[u8]) -> Result<Vec<u8>>;
-        #[cfg(windows)]
+        #[cfg(all(windows, not(target_env = "gnu")))]
         fn parent_path(path: &[u8]) -> Result<Vec<u8>>;
         #[cfg(windows)]
         fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
@@ -116,7 +116,9 @@ pub mod ffi {
     pub use super::System;
     pub use super::native::{Level, local_clock};
     #[cfg(windows)]
-    pub use super::native::{narrow_path, native_path, parent_path, windows_console};
+    pub use super::native::{narrow_path, native_path, windows_console};
+    #[cfg(all(windows, not(target_env = "gnu")))]
+    pub use super::native::parent_path;
 }
 
 fn banner_time(clock: &[u8; 20]) -> String {

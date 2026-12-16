@@ -239,7 +239,7 @@ impl Browser {
             }
             #[cfg(all(windows, target_env = "gnu"))]
             Order::Path => {
-                let ranks = super::wide_path::order(
+                let ranks = crate::platform::paths::order(
                     keys.iter().map(|key| (key.number != 0).then_some(key.text)),
                 )?;
                 self.store(ranks.into_iter().map(|i| &keys[i]), descending);

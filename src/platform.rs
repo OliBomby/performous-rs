@@ -2,6 +2,7 @@
 pub(crate) mod buckets;
 mod libcxx_sort;
 pub(crate) mod order;
+pub(crate) mod paths;
 pub(crate) mod random;
 mod shuffle;
 pub(crate) use shuffle::shuffle;

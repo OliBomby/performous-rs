@@ -37,32 +37,14 @@ fn native(path: &[u8]) -> io::Result<Vec<u8>> {
     })
 }
 
-// Path::parent normalizes trailing separators and ".". The menu exposes
-// both as separate steps when a user opens a configured path.
-#[cfg(unix)]
-fn parent(path: &[u8]) -> &[u8] {
-    let Some(last) = path.iter().rposition(|&b| b == b'/') else {
-        return &[];
-    };
-    if let Some(end) = path[..last].iter().rposition(|&b| b != b'/') {
-        &path[..=end]
-    } else if last + 1 == path.len() {
-        path
-    } else {
-        &path[..1]
-    }
-}
-
 impl Location {
     fn new(path: &[u8]) -> io::Result<Self> {
-        #[cfg(windows)]
-        let parent = crate::logging::ffi::parent_path(path).map_err(io::Error::other)?;
-        #[cfg(unix)]
-        let parent = parent(path).to_vec();
+        let native = native(path)?;
+        let parent = crate::platform::paths::folder_parent(path)?;
         Ok(Self {
             root: path.to_vec(),
             parent,
-            native: native(path)?,
+            native,
         })
     }
 
@@ -266,28 +248,4 @@ impl FolderPicker {
             .draw_bytes(painter, window, current.comment.as_bytes())?;
         Ok(())
     }
-}
-
-#[cfg(unix)]
-#[test]
-fn folder_parent_keeps_the_lexical_directory_and_root() {
-    for (input, expected) in [
-        ("", ""),
-        ("abc", ""),
-        ("abc/", "abc"),
-        ("abc//", "abc"),
-        ("/", "/"),
-        ("//", "//"),
-        ("//abc", "/"),
-        ("//abc///def", "//abc"),
-        ("///b", "/"),
-        ("/a//b", "/a"),
-        ("a/./b", "a/."),
-        ("a/../b", "a/.."),
-        ("/a/..", "/a"),
-        ("./dir", "."),
-    ] {
-        assert_eq!(parent(input.as_bytes()), expected.as_bytes(), "{input}");
-    }
-    assert_eq!(parent(b"/songs/\xff/set"), b"/songs/\xff");
 }

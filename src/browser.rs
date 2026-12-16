@@ -13,8 +13,6 @@ mod presentation;
 mod preview;
 mod prompts;
 mod view;
-#[cfg(any(test, all(windows, target_env = "gnu")))]
-mod wide_path;
 use crate::{animation::Animation, library::Loader};
 use cycle::Cycle;
 use ffi::{Chart, Key, Order};
