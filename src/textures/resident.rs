@@ -1,4 +1,7 @@
-use super::ffi::{Layout, Raster, Storage, Transfer};
+use super::{
+    Sampler,
+    ffi::{Layout, Raster, Storage, Transfer, Wrap},
+};
 use std::cell::Cell;
 
 /// Each texture carries its placement and its last successful transfer plan
@@ -41,7 +44,8 @@ impl Resident {
 /// A single GL name with its display-thread state. Only the pixels cross
 /// the decoder thread boundary. Repeated glyphs share the same texture.
 pub struct Texture {
-    pub(crate) device: cxx::UniquePtr<super::ffi::DeviceTexture>,
+    sampler: Sampler,
+    device: cxx::UniquePtr<super::ffi::DeviceTexture>,
     resident: Resident,
 }
 
@@ -50,7 +54,22 @@ impl Texture {
         Self {
             device,
             resident: Resident::default(),
+            sampler: Sampler::default(),
         }
+    }
+
+    pub(crate) fn bind(&self) {
+        self.device.bind_texture();
+    }
+
+    pub(crate) fn wrap(&self, mode: Wrap) {
+        self.device.wrap(mode, self.sampler.select_wrap(mode));
+    }
+
+    pub(crate) fn draw_glyph(&self, first: i32) {
+        let mode = Wrap::Clamp;
+        self.device
+            .draw_glyph(first, mode, self.sampler.select_wrap(mode));
     }
 
     pub(crate) fn storage(&self) -> Storage {

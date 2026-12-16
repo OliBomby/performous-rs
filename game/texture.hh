@@ -23,16 +23,16 @@ class OpenGLTexture {
 	void bind() const {
 		glBindTexture(type(), id());
 	}
-	void setWrap(textures::Wrap mode) const;
+	void setWrap(textures::Wrap mode, bool changed) const;
   private:
 	GLuint m_id;
-	mutable textures::Sampler m_sampler{};
 };
 
-inline void OpenGLTexture::setWrap(textures::Wrap mode) const {
-	if (m_sampler.select_wrap(mode, glGetError())) {
-		glTexParameteri(type(), GL_TEXTURE_WRAP_S, m_sampler.wrap);
-		glTexParameteri(type(), GL_TEXTURE_WRAP_T, m_sampler.wrap);
+inline void OpenGLTexture::setWrap(textures::Wrap mode, bool changed) const {
+	display::report_marker(display::Marker::Bound, glGetError());
+	if (changed) {
+		glTexParameteri(type(), GL_TEXTURE_WRAP_S, static_cast<GLint>(mode));
+		glTexParameteri(type(), GL_TEXTURE_WRAP_T, static_cast<GLint>(mode));
 		display::report_marker(display::Marker::Wrap, glGetError());
 	}
 }
@@ -42,6 +42,6 @@ public:
 	void upload(textures::Raster const&, textures::Transfer const&, std::uint8_t levels) const override;
 	void ensure_levels(std::uint8_t levels) const override;
 	void bind_texture() const noexcept override { bind(); }
-	void wrap(textures::Wrap mode) const noexcept override { setWrap(mode); }
-	void draw_glyph(std::int32_t first) const noexcept override;
+	void wrap(textures::Wrap mode, bool changed) const noexcept override { setWrap(mode, changed); }
+	void draw_glyph(std::int32_t first, textures::Wrap mode, bool changed) const noexcept override;
 };

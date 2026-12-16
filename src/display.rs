@@ -39,6 +39,7 @@ pub struct Eye {
 #[cfg(feature = "desktop-sdl")]
 pub(crate) struct StereoBuffer {
     pub(crate) resource: cxx::UniquePtr<ffi::Framebuffer>,
+    pub(crate) sampler: crate::textures::Sampler,
     pub(crate) size: Extent,
 }
 
@@ -56,7 +57,9 @@ pub mod ffi {
         type Screenshot = crate::image::Screenshot;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
-        type Quad = crate::textures::ffi::Quad;
+        type Wrap = crate::textures::ffi::Wrap;
+        #[namespace = "textures"]
+        type BlendState = crate::textures::ffi::BlendState;
     }
 
     // SAFETY: the surface and render target are stack adapters on the
@@ -72,7 +75,7 @@ pub mod ffi {
         type Framebuffer;
         fn bind(self: &Framebuffer);
         fn bind_color(self: &Framebuffer);
-        fn wrap_color(self: &Framebuffer, quad: &Quad);
+        fn wrap_color(self: &Framebuffer, mode: Wrap, changed: bool);
         fn unbind(self: &Framebuffer);
         fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
@@ -196,6 +199,8 @@ pub mod ffi {
     struct DrawView {
         program: u32,
         bind: bool,
+        set_blend: bool,
+        factors: BlendState,
         initialize: bool,
         screen: Rect,
         // Two contiguous XYWH rectangles for the viewport array.

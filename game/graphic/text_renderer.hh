@@ -9,7 +9,7 @@ struct TextRenderer final: notegraph::Painter {
 	void depth_test(bool, bool) const noexcept override;
 	shaders::Binding& shader_state(Window&) const noexcept override;
 	void use_program(std::uint32_t, bool) const noexcept override;
-	void blend_mode(Window&, textures::Blend) const noexcept override;
+	void blend_func(textures::BlendState const&) const noexcept override;
 	void draw_arrays(std::uint32_t, rust::Slice<textures::Vertex const>) const noexcept override;
 	void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept override;
 	void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept override;

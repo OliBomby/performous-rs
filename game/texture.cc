@@ -45,8 +45,8 @@ void Texture::ensure_levels(std::uint8_t levels) const {
 	glGenerateMipmap(type());
 }
 
-void Texture::draw_glyph(std::int32_t first) const noexcept {
+void Texture::draw_glyph(std::int32_t first, textures::Wrap mode, bool changed) const noexcept {
 	bind();
-	setWrap(textures::Wrap::Clamp);
+	setWrap(mode, changed);
 	glDrawArrays(GL_TRIANGLE_STRIP, first, 4);
 }

@@ -5,7 +5,7 @@
 #include <memory>
 
 class Window;
-namespace textures { struct Quad; }
+namespace textures { enum class Wrap : std::int32_t; }
 namespace notegraph { struct Painter; }
 namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
@@ -28,7 +28,7 @@ namespace display {
 		virtual void allocate(Attachment part, Extent size) = 0;
 		virtual void attach(Attachment part) const noexcept = 0;
 		virtual void bind_color() const noexcept = 0;
-		virtual void wrap_color(textures::Quad const&) const noexcept = 0;
+		virtual void wrap_color(textures::Wrap, bool changed) const noexcept = 0;
 	};
 
 	// The Rust draw scope owns the program change across both eyes.

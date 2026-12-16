@@ -24,8 +24,8 @@ namespace textures {
 		virtual void upload(Raster const&, Transfer const&, std::uint8_t levels) const = 0;
 		virtual void ensure_levels(std::uint8_t levels) const = 0;
 		virtual void bind_texture() const noexcept = 0;
-		virtual void wrap(Wrap) const noexcept = 0;
-		virtual void draw_glyph(std::int32_t first) const noexcept = 0;
+		virtual void wrap(Wrap, bool changed) const noexcept = 0;
+		virtual void draw_glyph(std::int32_t first, Wrap, bool changed) const noexcept = 0;
 	};
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;

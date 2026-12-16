@@ -50,7 +50,7 @@ impl Painter {
     ) -> Change {
         let _check = image.map(|image| {
             let check = self.check(Marker::Texture);
-            image.device.bind_texture();
+            image.bind();
             check
         });
         let state = self.shader_state(window);
@@ -173,7 +173,7 @@ impl Painter {
                 for (image, first) in images.iter().zip(offsets) {
                     if self.blend_image(window.as_mut(), image) {
                         let _check = self.check(Marker::Quad);
-                        image.device.draw_glyph(first);
+                        image.draw_glyph(first);
                     }
                 }
             });
@@ -189,7 +189,7 @@ impl Painter {
     ) -> Result<(), cxx::Exception> {
         let _check = self.check(Marker::Quad);
         self.draw_with(window, Program::Texture, Some(image), |_| {
-            image.device.wrap(quad.wrap);
+            image.wrap(quad.wrap);
             self.quad_vertices(quad);
             Ok(())
         })

@@ -204,6 +204,10 @@ impl Target for Frame<'_> {
         let bits = params.bits();
         let changed = self.target.as_mut().system().stereo != Some(bits);
         if changed {
+            self.painter.blend(
+                self.target.as_mut().draw_window(),
+                crate::textures::ffi::Blend::Alpha,
+            );
             self.target.as_mut().setup(params)?;
         }
         let error = self.painter.draw_error();
@@ -244,6 +248,7 @@ impl Target for Frame<'_> {
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         Ok(StereoBuffer {
             resource: self.target.as_mut().make_buffer()?,
+            sampler: Default::default(),
             size,
         })
     }
@@ -267,10 +272,18 @@ impl Target for Frame<'_> {
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
         if eye.additive {
             self.target.as_mut().additive();
+            self.painter.blend(
+                self.target.as_mut().draw_window(),
+                crate::textures::ffi::Blend::Additive,
+            );
         }
         let painter = self.painter;
         let _check = painter.check(Marker::Quad);
-        self.buffer().resource.wrap_color(&eye.quad);
+        let buffer = self.buffer();
+        let mode = eye.quad.wrap;
+        buffer
+            .resource
+            .wrap_color(mode, buffer.sampler.select_wrap(mode));
         painter.quad_vertices(&eye.quad);
         Ok(())
     }

@@ -86,12 +86,19 @@ impl Painter {
         self.image_at(window, image, area)
     }
 
+    pub(crate) fn blend(&self, window: Pin<&mut Window>, mode: crate::textures::ffi::Blend) {
+        let state = &mut self.shader_state(window).blend;
+        if state.blend(mode) {
+            self.blend_func(state);
+        }
+    }
+
     pub(super) fn blend_image(&self, window: Pin<&mut Window>, image: &Texture) -> bool {
         let mode = image.storage().blend;
         if mode == crate::textures::ffi::Blend::Empty {
             return false;
         }
-        self.blend_mode(window, mode);
+        self.blend(window, mode);
         true
     }
 

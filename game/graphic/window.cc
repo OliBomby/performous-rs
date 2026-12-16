@@ -49,7 +49,6 @@ struct Window::Backend final: display::Surface {
 	void initialize_view(display::DrawView const& view, std::size_t lyricsOffset, display::LyricColors const& colors) const override {
 		owner.updateTransforms();
 		glBufferSubData(GL_UNIFORM_BUFFER, lyricsOffset, sizeof(colors), &colors);
-		owner.m_blend = {};
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
 		owner.applyView(view);
@@ -126,7 +125,6 @@ struct Window::Painter final: display::RenderTarget {
 		return {game.banners(), game.bannerArt(), window};
 	}
 	void setup(display::StereoParams const& params) override {
-		window.blend(textures::Blend::Alpha);
 		window.updateStereo(params);
 	}
 	void view(display::DrawView const& view) override {
@@ -141,7 +139,6 @@ struct Window::Painter final: display::RenderTarget {
 
 	void additive() noexcept override {
 		glEnable(GL_BLEND);
-		window.blend(textures::Blend::Additive);
 	}
 };
 
@@ -167,7 +164,7 @@ void Window::applyView(display::DrawView const& view) {
 		if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
 	glDisable(GL_DEPTH_TEST);
-	blend(textures::Blend::Alpha);
+	if (view.set_blend) glBlendFunc(view.factors.source, view.factors.destination);
 	glEnable(GL_BLEND);
 	glerror.check(display::Marker::Setup);
 	if (view.bind) useProgram(view.program);

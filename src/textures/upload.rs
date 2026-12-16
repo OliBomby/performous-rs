@@ -1,5 +1,5 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Sampler, Storage, Transfer, Wrap};
+use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Storage, Transfer, Wrap};
 use crate::image::MAX_DIMENSION;
 use std::cell::Cell;
 
@@ -14,16 +14,14 @@ pub(crate) fn set_anisotropy(supported: bool) {
     ANISOTROPY.set(if supported { 16 } else { 0 });
 }
 
+/// The wrap mode follows the texture, even when it is rebound after a
+/// different glyph, quad or stereo pass.
+#[derive(Default)]
+pub(crate) struct Sampler(Cell<Option<Wrap>>);
+
 impl Sampler {
-    // Wrapping belongs to the texture object, independent of the bound
-    // unit. Check for an earlier GL error even if the mode stays the same.
-    pub(super) fn select_wrap(&mut self, mode: Wrap, error: u32) -> bool {
-        crate::display::report_marker(crate::display::ffi::Marker::Bound, error);
-        if self.wrap == mode.repr {
-            return false;
-        }
-        self.wrap = mode.repr;
-        true
+    pub(crate) fn select_wrap(&self, mode: Wrap) -> bool {
+        self.0.replace(Some(mode)) != Some(mode)
     }
 }
 
@@ -135,7 +133,7 @@ impl Default for Blend {
 impl BlendState {
     // The blend factors survive glDisable(GL_BLEND) between stereo eyes.
     // They belong to the context, independent of the current shader.
-    pub(super) fn blend(&mut self, mode: Blend) -> bool {
+    pub(crate) fn blend(&mut self, mode: Blend) -> bool {
         let factors = match mode {
             Blend::Alpha => (SRC_ALPHA, ONE_MINUS_SRC_ALPHA),
             Blend::Premultiplied => (ONE, ONE_MINUS_SRC_ALPHA),
@@ -290,14 +288,14 @@ mod tests {
 
     #[test]
     fn texture_wrap_tracks_each_object_across_rebinds() {
-        let mut first = Sampler::default();
-        let mut second = Sampler::default();
-        assert!(first.select_wrap(Wrap::Repeat, 0));
-        assert!(second.select_wrap(Wrap::Repeat, 0));
-        assert!(!first.select_wrap(Wrap::Repeat, 0));
-        assert!(first.select_wrap(Wrap::Clamp, 0));
-        assert!(!second.select_wrap(Wrap::Repeat, 0));
-        assert_eq!(first.wrap, Wrap::Clamp.repr);
+        let first = Sampler::default();
+        let second = Sampler::default();
+        assert!(first.select_wrap(Wrap::Repeat));
+        assert!(second.select_wrap(Wrap::Repeat));
+        assert!(!first.select_wrap(Wrap::Repeat));
+        assert!(first.select_wrap(Wrap::Clamp));
+        assert!(!second.select_wrap(Wrap::Repeat));
+        assert!(!first.select_wrap(Wrap::Clamp));
     }
 
     #[test]

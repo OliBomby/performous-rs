@@ -29,10 +29,17 @@ pub mod ffi {
         blocks: Uniforms,
     }
 
+    extern "C++" {
+        include!("performous-core/src/textures.rs.h");
+        #[namespace = "textures"]
+        type BlendState = crate::textures::ffi::BlendState;
+    }
+
     // Per window. Replacing the handles invalidates every pending restore.
     #[derive(Debug, Default)]
     struct Binding {
         handles: Handles,
+        blend: BlendState,
         active: u32,
         generation: u32,
     }
@@ -203,6 +210,7 @@ impl Program {
 impl ffi::Binding {
     pub(crate) fn reset(&mut self) {
         self.handles = ffi::Handles::default();
+        self.blend = Default::default();
         self.initialized(0);
     }
 
@@ -210,6 +218,8 @@ impl ffi::Binding {
     pub(crate) fn prepare(&mut self, view: &mut crate::display::ffi::DrawView, program: Program) {
         view.program = program.id(&self.handles);
         view.bind = self.select(view.program).changed;
+        view.set_blend = self.blend.blend(crate::textures::ffi::Blend::Alpha);
+        view.factors = self.blend;
     }
 
     // Program IDs can be reused by GL on a shader rebuild. A guard for
@@ -265,6 +275,27 @@ mod tests {
         assert_eq!(gl.active, 7);
         assert!(gl.restore(&dance));
         assert_eq!(gl.active, 3);
+    }
+
+    #[test]
+    fn views_restore_alpha_after_glyphs_stereo_and_shader_resets() {
+        use crate::textures::ffi::Blend;
+        let mut gl = Binding::default();
+        let mut view = crate::display::ffi::DrawView::default();
+        for previous in [Blend::Empty, Blend::Premultiplied, Blend::Additive] {
+            gl.blend.blend(previous);
+            gl.prepare(&mut view, Program::Color);
+            assert!(view.set_blend);
+            assert_eq!(
+                (view.factors.source, view.factors.destination),
+                (0x302, 0x303)
+            );
+            gl.prepare(&mut view, Program::Texture);
+            assert!(!view.set_blend);
+        }
+        gl.reset();
+        gl.prepare(&mut view, Program::Color);
+        assert!(view.set_blend);
     }
 
     #[test]

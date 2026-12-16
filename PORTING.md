@@ -5192,3 +5192,15 @@ in jukebox mode.
 
 Four Rust score tests, two browser tests and the native browser panel
 test passed, including ties, track headings and timestamp columns.
+
+### Window blending and texture wrap modes
+
+Rust tracks blend factors beside each window's shader handles. A shader
+rebuild resets both. Preparing a viewport restores alpha blending after
+text or additive stereo drawing. Each Rust texture and stereo color
+attachment also tracks its own wrap mode. The GL driver applies changes
+and keeps the original error checkpoints after binding and wrapping.
+
+Nine targeted shader, texture and rendering cases passed. Linux gameplay
+with the generated AVI and a separate red/cyan stereo run each matched
+all 96,000 RGB bytes in the corresponding reference strip.

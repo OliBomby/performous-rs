@@ -17,6 +17,7 @@ mod mesh;
 mod resident;
 pub use resident::Texture;
 mod upload;
+pub(crate) use upload::Sampler;
 #[cfg(feature = "native-tests")]
 use upload::upload_image;
 mod worker;
@@ -102,10 +103,6 @@ pub mod ffi {
         Clamp = 0x812f,
         Repeat = 0x2901,
     }
-    #[derive(Default)]
-    struct Sampler {
-        wrap: i32,
-    }
     #[derive(Debug)]
     struct Quad {
         vertices: [Vertex; 4],
@@ -131,7 +128,7 @@ pub mod ffi {
         Premultiplied,
         Additive,
     }
-    #[derive(Debug, Default)]
+    #[derive(Debug, Default, Copy, Clone)]
     struct BlendState {
         source: u32,
         destination: u32,
@@ -226,8 +223,8 @@ pub mod ffi {
         include!("texturedecode.hh");
         type DeviceTexture;
         fn bind_texture(self: &DeviceTexture);
-        fn wrap(self: &DeviceTexture, mode: Wrap);
-        fn draw_glyph(self: &DeviceTexture, first: i32);
+        fn wrap(self: &DeviceTexture, mode: Wrap, changed: bool);
+        fn draw_glyph(self: &DeviceTexture, first: i32, mode: Wrap, changed: bool);
         fn upload(
             self: &DeviceTexture,
             frame: &Raster,
@@ -262,8 +259,6 @@ pub mod ffi {
     impl UniquePtr<DeviceTexture> {}
 
     extern "Rust" {
-        fn select_wrap(self: &mut Sampler, mode: Wrap, error: u32) -> bool;
-        fn blend(self: &mut BlendState, mode: Blend) -> bool;
         fn fill(self: &Gauge, value: f32, width: f32, height: f32) -> Result<Fill>;
         fn layout(aspect: f32) -> Layout;
         fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Layout;

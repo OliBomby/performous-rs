@@ -8,7 +8,7 @@ struct _FcConfig;
 class Window;
 namespace shaders { struct Binding; }
 namespace encoding { struct Codecs; }
-namespace textures { struct DeviceTexture; enum class Blend : std::uint8_t; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
+namespace textures { struct DeviceTexture; struct BlendState; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
@@ -43,7 +43,7 @@ namespace notegraph {
 		virtual void depth_test(bool, bool) const noexcept = 0;
 		virtual shaders::Binding& shader_state(Window&) const noexcept = 0;
 		virtual void use_program(std::uint32_t, bool) const noexcept = 0;
-		virtual void blend_mode(Window&, textures::Blend) const noexcept = 0;
+		virtual void blend_func(textures::BlendState const&) const noexcept = 0;
 		virtual void draw_arrays(std::uint32_t, rust::Slice<textures::Vertex const>) const noexcept = 0;
 		virtual void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept = 0;
 		virtual void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept = 0;

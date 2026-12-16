@@ -98,6 +98,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
             stereo: None,
             buffer: StereoBuffer {
                 resource: cxx::UniquePtr::null(),
+                sampler: Default::default(),
                 size: Default::default(),
             },
             programs: crate::shader::programs(driver)?,

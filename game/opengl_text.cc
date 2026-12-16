@@ -25,8 +25,8 @@ void TextRenderer::use_program(std::uint32_t program, bool restoring) const noex
 	if (restoring) glUseProgram(program);
 	else useProgram(program);
 }
-void TextRenderer::blend_mode(Window& window, textures::Blend mode) const noexcept {
-	window.blend(mode);
+void TextRenderer::blend_func(textures::BlendState const& factors) const noexcept {
+	glBlendFunc(factors.source, factors.destination);
 }
 static_assert(GL_TRIANGLES == 0x0004 && GL_TRIANGLE_STRIP == 0x0005);
 // A complete strip or triangle list needs a single trip to the driver.

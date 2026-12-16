@@ -34,9 +34,6 @@ class Window final: public cli::TestWindow {
 	shaders::Handles const& programs() const { return m_binding.handles; }
 	shaders::Binding& binding() noexcept { return m_binding; }
 	void resetShaders();
-	void blend(textures::Blend mode) {
-		if (m_blend.blend(mode)) glBlendFunc(m_blend.source, m_blend.destination);
-	}
 	void updateColor();
 	void updateLyricHighlight(display::LyricColors const& colors);
 	void updateTransforms();
@@ -51,6 +48,5 @@ class Window final: public cli::TestWindow {
 
 	display::Transforms m_transforms = display::transforms();
 	rust::Box<desktop_sdl::System> m_system;
-	textures::BlendState m_blend{};
 	shaders::Binding m_binding{};
 };

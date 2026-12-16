@@ -85,7 +85,7 @@ mod backend {
         #[namespace = "textures"]
         type Layout = crate::textures::ffi::Layout;
         #[namespace = "textures"]
-        type Blend = crate::textures::ffi::Blend;
+        type BlendState = crate::textures::ffi::BlendState;
         #[namespace = "textures"]
         type Gauge = crate::textures::ffi::Gauge;
         #[namespace = "textures"]
@@ -144,7 +144,7 @@ mod backend {
         // A draw releases this borrow before submitting any GL commands.
         fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Binding;
         fn use_program(self: &Painter, program: u32, restoring: bool);
-        fn blend_mode(self: &Painter, window: Pin<&mut Window>, mode: Blend);
+        fn blend_func(self: &Painter, factors: &BlendState);
         fn draw_arrays(self: &Painter, mode: u32, vertices: &[Vertex]);
         fn upload_vertices(self: &Painter, vertices: &[Vertex]);
         fn draw_sprite(self: &Painter, window: &Window, draw: &SpriteDraw);
