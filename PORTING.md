@@ -6027,3 +6027,11 @@ into both rings for one microphone took 232–235 ns per 512 frames,
 previously 440–442 ns (median of 15 batches of 3,000 calls for 1, 2,
 4 and 8 channels). This measures the callback copy only. All five
 capture tests and the bitwise wrap and overflow check passed.
+
+Texture wrap recovery
+---------------------
+
+The C++ renderer set both wrap axes on each draw. Rust skips unchanged
+settings after success and now retries both axes after either a binding
+or parameter error. The new test reproduced the missed retry before the
+fix. Both error paths, rebinds and repeated glyph checkpoints passed.

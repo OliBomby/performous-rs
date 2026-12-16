@@ -33,6 +33,11 @@ impl Sampler {
         use crate::display::{Marker, report_marker};
         let changed = self.select_wrap(mode);
         let errors = submit(changed);
+        // A failed bind or either rejected axis leaves the effective
+        // parameters unknown. Retry both axes on the next draw.
+        if errors.bound != 0 || errors.wrap != 0 {
+            self.0.set(None);
+        }
         // No nested draw can observe a successful bind before a wrap
         // change. Preserve both checkpoints whenever binding failed.
         if !changed || errors.bound != 0 {
@@ -349,6 +354,35 @@ mod tests {
             assert_eq!((state.source, state.destination), (source, destination));
         }
         assert!(BlendState::default().blend(Blend::Alpha));
+    }
+
+    #[test]
+    fn texture_wrap_retries_after_failed_bind_or_parameter_change() {
+        use crate::display::{diagnostic, ffi::Diagnostic as D};
+        for errors in [
+            WrapErrors {
+                bound: 0x0502,
+                wrap: 0,
+            },
+            WrapErrors {
+                bound: 0,
+                wrap: 0x0500,
+            },
+        ] {
+            let sampler = Sampler::default();
+            diagnostic(D::Enter, "quad", 0);
+            sampler.apply(Wrap::Repeat, |changed| {
+                assert!(changed);
+                errors
+            });
+            for expected in [true, false] {
+                sampler.apply(Wrap::Repeat, |changed| {
+                    assert_eq!(changed, expected);
+                    WrapErrors::default()
+                });
+            }
+            diagnostic(D::Leave, "", 0);
+        }
     }
 
     #[test]
