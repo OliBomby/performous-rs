@@ -5102,3 +5102,14 @@ transfer their string buffers to the log writer.
 The two profiler tests and five frame tests passed. A repeatable release
 microbenchmark of six checkpoints and a report took 637–662 ns before
 and 510–519 ns after over two runs of eleven samples each.
+
+### Synchronous texture uploads
+
+The Rust display code borrows the image target for each movie frame,
+camera frame and glyph. It no longer creates a shared pointer to the
+base class per upload. Asynchronous artwork still uses weak references,
+and its temporary owner lives until the driver's upload completes.
+
+The movie reuse test and five queue cases passed. In Linux playback a
+generated H.264 AVI displayed the expected bars and the lyric strip
+matched all 96,000 reference bytes. The game exited without errors.

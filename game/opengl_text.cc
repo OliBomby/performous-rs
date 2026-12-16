@@ -13,6 +13,9 @@ encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUt
 std::shared_ptr<Texture> TextRenderer::blank_texture() const { return std::make_shared<Texture>(); }
 
 textures::Storage TextRenderer::storage(Texture const& image) const noexcept { return image.storage; }
+textures::ImageTarget const& TextRenderer::direct_target(Texture const& image) const noexcept {
+	return image;
+}
 std::shared_ptr<textures::ImageTarget> TextRenderer::upload_target(std::shared_ptr<Texture> const& image) const noexcept {
 	return image;
 }

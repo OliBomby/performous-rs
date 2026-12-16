@@ -220,7 +220,7 @@ pub mod ffi {
         type ImageTarget;
         fn snapshot(self: &ImageTarget) -> Storage;
         fn submit(
-            image: &SharedPtr<ImageTarget>,
+            self: &ImageTarget,
             frame: &Raster,
             storage: &Storage,
             transfer: &Transfer,

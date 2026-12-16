@@ -57,11 +57,11 @@ namespace {
 	struct Image final: textures::ImageTarget {
 		std::string label;
 		std::vector<std::string>& applied;
-		unsigned calls = 0;
-		textures::Storage storage{};
+		mutable unsigned calls = 0;
+		mutable textures::Storage storage{};
 		Image(std::string name, std::vector<std::string>& log): label(std::move(name)), applied(log) {}
 		textures::Storage snapshot() const noexcept override { return storage; }
-		void upload(textures::Raster const& frame, textures::Storage const& next, textures::Transfer const& transfer) override {
+		void upload(textures::Raster const& frame, textures::Storage const& next, textures::Transfer const& transfer) const override {
 			EXPECT_EQ(next.width, frame.width);
 			EXPECT_EQ(next.height, frame.height);
 			EXPECT_EQ(transfer.reuse, storage.width == frame.width && storage.height == frame.height);

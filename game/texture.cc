@@ -13,7 +13,7 @@ static_assert(GL_EXT_framebuffer_sRGB && GL_SRGB_ALPHA == 0x8c42 && GL_RGBA == 0
 static_assert(static_cast<GLint>(textures::Wrap::Clamp) == GL_CLAMP_TO_EDGE);
 static_assert(static_cast<GLint>(textures::Wrap::Repeat) == GL_REPEAT);
 
-void Texture::upload(textures::Raster const& bitmap, textures::Storage const& next, textures::Transfer const& transfer) {
+void Texture::upload(textures::Raster const& bitmap, textures::Storage const& next, textures::Transfer const& transfer) const {
 	glutil::DirectCheck glerror("Texture::load");
 	storage = next;
 	bind();

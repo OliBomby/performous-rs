@@ -46,7 +46,8 @@ impl Painter {
         premultiplied: bool,
         levels: u8,
     ) -> Result<()> {
-        textures::upload_image(&self.upload_target(image), frame, premultiplied, levels)
+        let texture = image.as_ref().ok_or("Missing texture upload")?;
+        textures::upload_image(self.direct_target(texture), frame, premultiplied, levels)
     }
 }
 

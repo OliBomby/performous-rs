@@ -109,8 +109,8 @@ impl Loader {
             let target = self.targets().remove(&frame.ticket);
             let Some(target) = target else { continue };
             let image = target.upgrade();
-            if !image.is_null() {
-                result = result.and(upload_image(&image, &frame, false, 4));
+            if let Some(target) = image.as_ref() {
+                result = result.and(upload_image(target, &frame, false, 4));
             }
         }
         result

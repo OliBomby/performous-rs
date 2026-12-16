@@ -68,7 +68,8 @@ impl Ticket {
         path: &[u8],
         image: &SharedPtr<ImageTarget>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        upload_image(image, &placeholder(), false, 4)?;
+        let target = image.as_ref().ok_or("Missing texture upload")?;
+        upload_image(target, &placeholder(), false, 4)?;
         let loader = current()?;
         Ok(Self {
             target: Rc::downgrade(&loader),

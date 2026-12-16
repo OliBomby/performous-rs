@@ -108,7 +108,8 @@ mod backend {
     // The returned image owns its texture on the display thread. Painting
     // borrows the window and slice synchronously and retains neither.
     // Uploads and mip changes operate on a screen-owned texture with no
-    // outstanding borrows of its contents. Settings outlive the painter.
+    // outstanding borrows of its contents. The borrowed upload target is
+    // a base of the texture and cannot outlive it.
     // The transform stack belongs to the window. Its mutable borrow ends
     // before uploading uniforms or letting another layer draw.
     unsafe extern "C++" {
@@ -141,6 +142,7 @@ mod backend {
         fn codecs(self: &Painter) -> &Codecs;
         fn blank_texture(self: &Painter) -> Result<SharedPtr<Texture>>;
         fn storage(self: &Painter, image: &Texture) -> Storage;
+        fn direct_target<'a>(self: &Painter, image: &'a Texture) -> &'a ImageTarget;
         fn upload_target(self: &Painter, image: &SharedPtr<Texture>) -> SharedPtr<ImageTarget>;
         fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;

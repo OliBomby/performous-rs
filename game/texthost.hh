@@ -41,6 +41,7 @@ namespace notegraph {
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::shared_ptr<Texture> blank_texture() const = 0;
 		virtual textures::Storage storage(Texture const&) const noexcept = 0;
+		virtual textures::ImageTarget const& direct_target(Texture const&) const noexcept = 0;
 		virtual std::shared_ptr<textures::ImageTarget> upload_target(std::shared_ptr<Texture> const&) const noexcept = 0;
 		virtual void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const = 0;
 		virtual void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const = 0;

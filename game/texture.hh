@@ -42,11 +42,11 @@ inline void OpenGLTexture::setWrap(textures::Wrap mode) const {
 **/
 class Texture: public OpenGLTexture, public textures::ImageTarget {
 public:
-	textures::Storage storage{};
+	mutable textures::Storage storage{};
 	Texture() = default;
 	void ensureLevels(std::uint8_t levels);
 private:
 	textures::Storage snapshot() const noexcept override { return storage; }
-	void upload(textures::Raster const&, textures::Storage const&, textures::Transfer const&) override;
+	void upload(textures::Raster const&, textures::Storage const&, textures::Transfer const&) const override;
 };
 
