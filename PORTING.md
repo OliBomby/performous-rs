@@ -6498,3 +6498,10 @@ groups that can retain an earlier capture stay with the native matcher.
 Five focused tests passed with both libstdc++ and libc++ on Linux. Each
 library matched all 12,800 captured-group inputs and 3,840 ordinary
 variable article keys.
+
+The Rust cover loader starts RGB expansion and advances by the number of
+padded JPEG rows decoded. The adapter limits libjpeg row pointers to a
+single 16-line block and catches jumps within each call. Three Rust and
+two queued artwork or detection checks passed. Three generated covers
+(3 by 35, 137 by 521 and 513 by 513) matched the one-line-at-a-time
+libjpeg reference in all 1,338,604 bytes, including padding.

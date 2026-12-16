@@ -27,7 +27,8 @@ namespace {
 			longjmp(handler.jump, 1);
 		}
 		bool open(textures::Bytes data, textures::JpegHeader& header);
-		bool read_rgb(bool expand_gray, std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept override;
+		bool start_rgb(bool expand_gray) noexcept override;
+		std::size_t read_rows(std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept override;
 	};
 
 	#if JPEG_LIB_VERSION < 80 && !defined(MEM_SRCDST_SUPPORTED)
@@ -87,31 +88,31 @@ std::unique_ptr<textures::Jpeg> textures::open_jpeg(Bytes data, JpegHeader& head
 	return decoder;
 }
 
-bool Decoder::read_rgb(bool expand_gray, std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept {
-	// A fresh jump target in every call keeps libjpeg errors on this stack.
+bool Decoder::start_rgb(bool expand_gray) noexcept {
 	if (setjmp(error.jump)) return false;
 	if (expand_gray) info.out_color_space = JCS_RGB;
-	if (!jpeg_start_decompress(&info) || info.output_width != info.image_width ||
-	    info.output_height != info.image_height || !info.output_height ||
-	    info.output_components < 1 || info.output_components > 4)
-		return false;
-	auto row = std::uint64_t(info.output_width) * static_cast<unsigned>(info.output_components);
-	if (row > pixels.size() || (info.output_height > 1 && stride > (pixels.size() - row) / (info.output_height - 1)))
-		return false;
+	return jpeg_start_decompress(&info) && info.output_width == info.image_width &&
+	       info.output_height == info.image_height && info.output_height &&
+	       info.output_components >= 1 && info.output_components <= 4;
+}
 
-	// Reuse the row pointers if libjpeg returns a partial block.
+std::size_t Decoder::read_rows(std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept {
+	// One native jump target and row-pointer array per block. The pointer
+	// array is valid only for this call, including partial libjpeg reads.
+	if (setjmp(error.jump)) return 0;
+	if (info.output_scanline >= info.output_height) return 0;
 	std::array<JSAMPROW, 16> rows{};
-	while (info.output_scanline < info.output_height) {
-		auto count = std::min<JDIMENSION>(rows.size(), info.output_height - info.output_scanline);
-		for (JDIMENSION i = 0; i < count; ++i)
-			rows[i] = pixels.data() + (info.output_scanline + i) * stride;
-		for (JDIMENSION done = 0; done < count; ) {
-			auto read = jpeg_read_scanlines(&info, rows.data() + done, count - done);
-			if (!read) return false;
-			done += read;
-		}
+	auto count = std::min<JDIMENSION>(rows.size(), info.output_height - info.output_scanline);
+	auto row = std::uint64_t(info.output_width) * static_cast<unsigned>(info.output_components);
+	if (row > pixels.size() || (count > 1 && stride > (pixels.size() - row) / (count - 1)))
+		return 0;
+	for (JDIMENSION i = 0; i < count; ++i) rows[i] = pixels.data() + i * stride;
+	for (JDIMENSION done = 0; done < count; ) {
+		auto read = jpeg_read_scanlines(&info, rows.data() + done, count - done);
+		if (!read) return 0;
+		done += read;
 	}
-	return true;
+	return count;
 }
 
 bool textures::webp_info(Bytes data, int& width, int& height) {

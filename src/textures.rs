@@ -209,12 +209,8 @@ mod backend {
         -> Result<()>;
         type Jpeg<'a>;
         fn open_jpeg<'a>(data: &'a [u8], header: &mut JpegHeader) -> Result<UniquePtr<Jpeg<'a>>>;
-        fn read_rgb(
-            self: Pin<&mut Jpeg>,
-            expand_gray: bool,
-            stride: usize,
-            pixels: &mut [u8],
-        ) -> bool;
+        fn start_rgb(self: Pin<&mut Jpeg>, expand_gray: bool) -> bool;
+        fn read_rows(self: Pin<&mut Jpeg>, stride: usize, pixels: &mut [u8]) -> usize;
         #[cfg(feature = "native-tests")]
         fn decode_other(path: &[u8], frame: &mut Raster) -> Result<bool>;
         fn webp_info(data: &[u8], width: &mut i32, height: &mut i32) -> bool;

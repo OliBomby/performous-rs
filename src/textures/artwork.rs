@@ -151,16 +151,40 @@ fn encoded(path: &[u8], kind: &str, mut file: BufReader<File>) -> Result<Vec<u8>
     Ok(data)
 }
 
+fn jpeg_rows(
+    height: usize,
+    stride: usize,
+    pixels: &mut [u8],
+    mut read: impl FnMut(&mut [u8]) -> usize,
+) -> bool {
+    let mut done = 0;
+    while done < height {
+        let count = read(&mut pixels[done * stride..]);
+        if count == 0 || count > height - done {
+            return false;
+        }
+        done += count;
+    }
+    true
+}
+
 fn jpeg(path: &[u8], data: &[u8]) -> Result<Raster, String> {
     let mut header = ffi::JpegHeader::default();
     let mut decoder = ffi::open_jpeg(data, &mut header).map_err(|e| e.to_string())?;
     if header.header_error {
         return file_error("Cannot read header of ", path);
     }
-    if let Some(decoder) = decoder.as_mut() {
+    if let Some(mut decoder) = decoder.as_mut() {
         let mut frame = Raster::default();
         let layout = frame.jpeg_layout(header.width, header.height, header.components)?;
-        if decoder.read_rgb(layout.expand_gray, layout.stride, &mut frame.pixels) {
+        if decoder.as_mut().start_rgb(layout.expand_gray)
+            && jpeg_rows(
+                header.height as usize,
+                layout.stride,
+                &mut frame.pixels,
+                |pixels| decoder.as_mut().read_rows(layout.stride, pixels),
+            )
+        {
             return Ok(frame);
         }
     }
@@ -234,6 +258,22 @@ pub(super) fn load(path: &[u8]) -> Raster {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn jpeg_batches_resume_at_padded_rows_and_reject_missing_scanlines() {
+        let mut pixels = [0; 12 * 35];
+        let mut counts = [16, 16, 3].into_iter();
+        assert!(jpeg_rows(35, 12, &mut pixels, |data| {
+            let count = counts.next().unwrap();
+            data[0] = count as u8;
+            count
+        }));
+        assert_eq!([pixels[0], pixels[192], pixels[384]], [16, 16, 3]);
+        for invalid in [0, 4] {
+            let mut rows = [16, 16, invalid].into_iter();
+            assert!(!jpeg_rows(35, 12, &mut pixels, |_| rows.next().unwrap()));
+        }
+    }
 
     #[test]
     fn raster_decoders_receive_the_signature_even_across_short_reads() {

@@ -12,7 +12,8 @@ namespace textures {
 	struct JpegHeader;
 	struct Jpeg {
 		virtual ~Jpeg() = default;
-		virtual bool read_rgb(bool expand_gray, std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept = 0;
+		virtual bool start_rgb(bool expand_gray) noexcept = 0;
+		virtual std::size_t read_rows(std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept = 0;
 	};
 	struct SvgBounds;
 	struct Svg {
