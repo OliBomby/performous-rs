@@ -109,8 +109,8 @@ impl Host for Driver {
         }
         &self.config
     }
-    fn chart(&self) -> &Chart {
-        &self.song
+    fn chart(&self) -> StageResult<&Chart> {
+        Ok(&self.song)
     }
     fn output(&self) -> &Output {
         &self.sound
@@ -149,13 +149,13 @@ impl Host for Driver {
         self.event("scoring");
         &mut self.get_mut().singers
     }
-    fn timer_inputs(&self) -> TimerInputs<'_> {
-        TimerInputs {
+    fn timer_inputs(&self) -> StageResult<TimerInputs<'_>> {
+        Ok(TimerInputs {
             chart: &self.song,
             output: &self.sound,
             settings: &self.config,
             microphones: 1,
-        }
+        })
     }
     fn progress(self: Pin<&mut Self>, stage: &Stage, message: &str, fraction: f32) -> StageResult {
         assert_eq!(stage.ready(), fraction == 1.);
@@ -197,16 +197,16 @@ impl Host for Driver {
         self.event(name);
         Ok(name.into())
     }
-    fn mix_inputs(self: Pin<&mut Self>) -> MixInputs<'_> {
+    fn mix_inputs(self: Pin<&mut Self>) -> StageResult<MixInputs<'_>> {
         let host = self.get_mut();
         if host.resume_during_mix {
             host.sound.pause(false);
         }
         host.event("mix");
-        MixInputs {
+        Ok(MixInputs {
             chart: &mut host.song,
             output: &host.sound,
-        }
+        })
     }
     fn router(self: Pin<&mut Self>) -> &mut Router {
         self.event("join");
@@ -358,6 +358,7 @@ fn start() -> Action {
 fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
+    assert!(host.current.stage_chart().is_err());
     let graded = cxx::SharedPtr::new(empty_chart(42));
     host.current.select_song(graded.clone());
     let state = Playback {
@@ -384,6 +385,7 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     stage_action(&mut stage, host.pin(), state, &start(), 5)?;
     host.check(&["scores", "Playlist"]);
     assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
+    assert_eq!(host.current.stage_chart()?.random_index, 77);
     assert!(std::ptr::eq(host.current.score_parts()?, &graded.vocals));
     Ok(())
 }

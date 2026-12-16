@@ -1,10 +1,11 @@
 //! Score entry uses the same cached portrait for its front and reflection.
 use super::{
     Action, NavButton, ScoreEntry,
-    ffi::{Painter, PanelHost, SongScores, Window},
+    ffi::{Painter, SongScores, Window},
 };
 use crate::charts::ffi::VocalParts;
 use crate::graph::Image;
+use crate::menu::ffi::PanelHost;
 use std::pin::Pin;
 
 #[derive(Copy, Clone, Default, Debug)]

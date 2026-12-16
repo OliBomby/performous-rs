@@ -7,19 +7,19 @@ use std::pin::Pin;
 
 pub(crate) trait Host {
     fn settings(&self) -> &Registry;
-    fn chart(&self) -> &Chart;
+    fn chart(&self) -> StageResult<&Chart>;
     fn output(&self) -> &Output;
     fn update(self: Pin<&mut Self>, stage: &mut Stage, request: &StageUpdate) -> StageResult;
     fn paint(self: Pin<&mut Self>, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult;
     fn scoring(self: Pin<&mut Self>) -> &mut Singers;
-    fn timer_inputs(&self) -> TimerInputs<'_>;
+    fn timer_inputs(&self) -> StageResult<TimerInputs<'_>>;
     fn progress(self: Pin<&mut Self>, stage: &Stage, message: &str, fraction: f32) -> StageResult;
     fn camera_enabled(&self) -> bool;
     fn load(self: Pin<&mut Self>, pass: LoadPass) -> Result<(), String>;
     fn activate(self: Pin<&mut Self>, name: &str) -> StageResult;
     fn warning(self: Pin<&mut Self>, message: &str) -> StageResult;
     fn label(&self, name: &str) -> StageResult<String>;
-    fn mix_inputs(self: Pin<&mut Self>) -> MixInputs<'_>;
+    fn mix_inputs(self: Pin<&mut Self>) -> StageResult<MixInputs<'_>>;
     fn router(self: Pin<&mut Self>) -> &mut Router;
     fn join_hint(self: Pin<&mut Self>, message: &str) -> StageResult;
     fn painter(&self) -> StageResult<&Painter>;
@@ -52,8 +52,8 @@ impl Host for PanelHost {
     fn settings(&self) -> &Registry {
         self.painter().settings()
     }
-    fn chart(&self) -> &Chart {
-        self.chart()
+    fn chart(&self) -> StageResult<&Chart> {
+        Ok(self.chart()?)
     }
     fn output(&self) -> &Output {
         self.audio().output()
@@ -68,13 +68,13 @@ impl Host for PanelHost {
     fn scoring(self: Pin<&mut Self>) -> &mut Singers {
         self.song_scores().store.singers()
     }
-    fn timer_inputs(&self) -> TimerInputs<'_> {
-        TimerInputs {
-            chart: self.chart(),
+    fn timer_inputs(&self) -> StageResult<TimerInputs<'_>> {
+        Ok(TimerInputs {
+            chart: self.chart()?,
             output: self.output(),
             settings: self.settings(),
             microphones: self.audio().inputs().count(),
-        }
+        })
     }
     fn progress(self: Pin<&mut Self>, _: &Stage, message: &str, fraction: f32) -> StageResult {
         Ok(self.progress(message, fraction)?)
@@ -83,7 +83,7 @@ impl Host for PanelHost {
         self.views().camera_enabled
     }
     fn load(self: Pin<&mut Self>, pass: LoadPass) -> Result<(), String> {
-        let load = self.song_edit();
+        let load = self.song_edit().map_err(|error| error.to_string())?;
         load.chart
             .load_song(load.locale, pass, pass == LoadPass::Reload)
     }
@@ -97,15 +97,15 @@ impl Host for PanelHost {
     fn label(&self, name: &str) -> StageResult<String> {
         Ok(self.painter().translate(name)?)
     }
-    fn mix_inputs(self: Pin<&mut Self>) -> MixInputs<'_> {
-        let frame = self.song_edit();
-        MixInputs {
+    fn mix_inputs(self: Pin<&mut Self>) -> StageResult<MixInputs<'_>> {
+        let frame = self.song_edit()?;
+        Ok(MixInputs {
             chart: frame.chart,
             output: frame.audio.output(),
-        }
+        })
     }
     fn router(self: Pin<&mut Self>) -> &mut Router {
-        self.router()
+        self.practice_access().router
     }
     fn join_hint(self: Pin<&mut Self>, message: &str) -> StageResult {
         self.banners().join_hint(message);
@@ -122,7 +122,7 @@ impl Host for PanelHost {
             frame: BandFrame {
                 painter: frame.painter,
                 output: state.audio.output(),
-                chart: state.chart,
+                chart: state.playing.stage_chart()?,
                 desktop: state.desktop,
                 banners: state.banners,
                 version: state.version,

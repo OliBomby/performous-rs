@@ -1,7 +1,6 @@
 #include "menu.hh"
 #include "config.hh"
 #include "assets.hh"
-#include "performous-core/src/profiles.rs.h"
 #include "audio.hh"
 #include "performous-core/src/scores.rs.h"
 #include "game.hh"
@@ -104,13 +103,14 @@ class ScreenPanels final: public menus::PanelHost {
 	Game& game;
 	browser::Library& library;
 	inline static TextRenderer const renderer{};
-	Song const& chart() const noexcept override { return *game.playing().stage_song(); }
-	input::Router& router() noexcept override { return game.controllers().router(); }
+	playlist::NowPlaying const& selection() const noexcept override { return game.playing(); }
 	menus::StageState stage_state() noexcept override {
-		return {renderer, chart(), audio(), *library.history, queue(), banners(), labels(), views(), VERSION};
+		return {renderer, selection(), chartLocale(), audio(), *library.history, queue(), banners(), labels(), views(), VERSION};
 	}
-	menus::SongEdit song_edit() noexcept override {
-		return {renderer, *game.playing().stage_song(), audio(), *library.history, banners(), chartLocale()};
+	menus::SongEdit song_edit() override {
+		auto const& song = selection().stage_song();
+		if (!song) throw std::logic_error("Missing song for gameplay");
+		return {renderer, *song, audio(), *library.history, banners(), chartLocale()};
 	}
 	menus::PanelSetup panel_setup() noexcept override {
 		return {*this, renderer, portaudio::apis(), configLabels()};
@@ -149,10 +149,6 @@ class ScreenPanels final: public menus::PanelHost {
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	void render(desktop::Layer layer) override { game.getWindow().render(game, layer); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
-
-	profiles::SongScores song_scores() noexcept override {
-		return {*library.history, game.playing(), chartLocale()};
-	}
 
 public:
 	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}

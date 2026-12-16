@@ -35,6 +35,12 @@ impl NowPlaying {
         &self.stage
     }
 
+    pub(crate) fn stage_chart(&self) -> Result<&Chart, &'static str> {
+        self.stage_song()
+            .as_ref()
+            .ok_or("Missing song for gameplay")
+    }
+
     pub(crate) fn score_parts(&self) -> Result<&crate::charts::ffi::VocalParts, &'static str> {
         self.score_song()
             .as_ref()

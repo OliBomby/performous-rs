@@ -35,12 +35,12 @@ impl StagePass<'_> {
                 stage.draw_voices(
                     painter,
                     window,
-                    &state.chart.vocals,
+                    &state.playing.stage_chart()?.vocals,
                     state.store.singers(),
                     frame,
                 )
             }
-            Self::Timer(hud) => stage.draw_clock(painter, window, host.chart(), hud),
+            Self::Timer(hud) => stage.draw_clock(painter, window, host.chart()?, hud),
             Self::Results => stage.draw_results(painter, window, host.song_scores().store.scores()),
             Self::InstrumentMenus => stage.instruments.draw_menus(painter, window),
             Self::Menu => stage.paint_menu(painter, window, host.audio().inputs()),
@@ -82,8 +82,8 @@ impl StageUpdate {
     pub fn apply(&self, stage: &mut super::Stage, host: Pin<&mut PanelHost>) -> StageResult {
         match *self {
             Self::Camera => stage.media.open_camera(host.painter()),
-            Self::Movie => stage.media.open_movie(host.painter(), host.chart()),
-            Self::Graphics => stage.reload_screen(host.painter(), host.chart()),
+            Self::Movie => stage.media.open_movie(host.painter(), host.chart()?),
+            Self::Graphics => stage.reload_screen(host.painter(), host.chart()?),
             Self::Prepare(time) => stage.media.prepare(host.painter(), time),
             Self::ChooseVoices | Self::StartVoices => {
                 let state = host.stage_state();
@@ -92,7 +92,7 @@ impl StageUpdate {
                     state.painter,
                     state.audio,
                     state.queue,
-                    &state.chart.vocals,
+                    &state.playing.stage_chart()?.vocals,
                     state.store,
                     choose,
                 )?;
@@ -102,7 +102,7 @@ impl StageUpdate {
                 Ok(())
             }
             Self::Leave => {
-                let edit = host.song_edit();
+                let edit = host.song_edit()?;
                 stage.leave_song(
                     edit.painter,
                     edit.store.singers(),

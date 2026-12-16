@@ -22,7 +22,7 @@ pub(crate) fn play_stage(
 ) -> super::StageResult {
     stage.begin_mix();
     let mute = host.option("audio/mute_vocals_track")?;
-    if host.chart().has_controllers() {
+    if host.chart()?.has_controllers() {
         let paused = host.output().paused();
         match stage.begin_band(time, paused) {
             BandAction::TogglePause => host.output().pause(!host.output().paused()),
@@ -35,7 +35,7 @@ pub(crate) fn play_stage(
             stage.draw_band(host.as_mut().band_canvas()?, time)?;
         }
     }
-    let mix = host.mix_inputs();
+    let mix = host.mix_inputs()?;
     mix.output.mix_stage(stage, mix.chart, mute);
     Ok(())
 }

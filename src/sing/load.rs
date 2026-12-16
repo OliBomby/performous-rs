@@ -92,7 +92,7 @@ pub(crate) fn enter(
 ) -> Result<(), Box<dyn std::error::Error>> {
     stage.start();
     loop {
-        let instruments = host.chart().has_controllers();
+        let instruments = host.chart()?.has_controllers();
         let load = stage.advance(instruments);
         match load.step {
             Loading::Camera => {
@@ -103,7 +103,7 @@ pub(crate) fn enter(
             }
             Loading::Video => {
                 host.as_mut().progress(stage, &text.video, load.progress)?;
-                if !host.chart().video.bytes.is_empty() && host.option("graphic/video")? {
+                if !host.chart()?.video.bytes.is_empty() && host.option("graphic/video")? {
                     host.as_mut().update(stage, &StageUpdate::Movie)?;
                 }
                 host.as_mut().update(stage, &StageUpdate::Graphics)?;
@@ -119,7 +119,7 @@ pub(crate) fn enter(
                     );
                     host.as_mut().activate("Songs")?;
                 }
-                let warnings = &host.chart().warnings;
+                let warnings = &host.chart()?.warnings;
                 if !warnings.is_empty() {
                     let message = format!("{}\n\n{warnings}", text.broken);
                     host.as_mut().warning(&message)?;
@@ -127,8 +127,8 @@ pub(crate) fn enter(
             }
             Loading::Music => {
                 if load.translate_stems {
-                    for index in 0..host.chart().music.stems.len() {
-                        let name = host.chart().music.stems[index].name.clone();
+                    for index in 0..host.chart()?.music.stems.len() {
+                        let name = host.chart()?.music.stems[index].name.clone();
                         let label = host.label(&name)?;
                         stage.translate_stem(&name, label);
                     }
@@ -138,7 +138,7 @@ pub(crate) fn enter(
                 host.output().pause(true);
                 let suppress = host.option("audio/suppress_center_channel")?;
                 host.output()
-                    .play_files(&host.chart().music, false, suppress, 0.0, load.delay)?;
+                    .play_files(&host.chart()?.music, false, suppress, 0.0, load.delay)?;
             }
             Loading::Menu => {
                 host.as_mut().progress(stage, &text.menu, load.progress)?;

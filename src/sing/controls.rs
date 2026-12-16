@@ -75,7 +75,7 @@ pub(crate) fn stage_input(
     }
     let input = StageKey::from_event(
         event,
-        !host.chart().dance.tracks.is_empty(),
+        !host.chart()?.dance.tracks.is_empty(),
         stage.has_results(),
         event.pressed && stage.instruments.playing(),
     );
@@ -106,7 +106,7 @@ pub(crate) fn stage_input(
         host.as_mut().load(crate::library::ffi::LoadPass::Reload)?;
         // A failed reload can retain the old flag. Mirror the committed
         // chart in the catalog before re-entering the stage.
-        let broken = host.chart().is_broken();
+        let broken = host.chart()?.is_broken();
         host.as_mut().mark_broken(broken);
         super::load_stage(stage, host.as_mut())?;
         if stage.ready() && shortcut == Shortcut::Reload {
@@ -115,7 +115,7 @@ pub(crate) fn stage_input(
             host.output().seek_all(position, false);
         }
     } else if host.output().playback_shortcut(
-        host.chart(),
+        host.chart()?,
         shortcut,
         crate::playback::MIX_RATE.into(),
     ) {

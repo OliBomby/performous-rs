@@ -14,7 +14,6 @@ namespace assets { struct Backgrounds; }
 namespace playlist { struct Queue; struct NowPlaying; }
 namespace devices { struct Session; }
 namespace desktop { enum class Layer: std::uint8_t; struct Banners; struct Desktop; }
-namespace profiles { struct SongScores; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
 
 namespace menus {
@@ -30,16 +29,14 @@ namespace menus {
 		virtual PanelSetup panel_setup() noexcept = 0;
 		virtual PanelFrame panel_frame() noexcept = 0;
 		virtual StageState stage_state() noexcept = 0;
-		virtual SongEdit song_edit() noexcept = 0;
-		virtual input::Router& router() noexcept = 0;
-		virtual Song const& chart() const noexcept = 0;
+		virtual SongEdit song_edit() = 0;
+		virtual playlist::NowPlaying const& selection() const noexcept = 0;
 		virtual browser::PickerFrame browse() noexcept = 0;
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual playlist::NowPlaying& playing() noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;
 		virtual void render(desktop::Layer) = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
-		virtual profiles::SongScores song_scores() noexcept = 0;
 		virtual PracticeAccess practice_access() noexcept = 0;
 		virtual browser::Loader const& loader() const noexcept = 0;
 		virtual desktop::Banners& banners() noexcept = 0;

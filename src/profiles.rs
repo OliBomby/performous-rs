@@ -29,15 +29,6 @@ mod native {
         type Player = crate::database::ffi::Player;
     }
 
-    // SAFETY: the score book and retained selection are disjoint.
-    // The host keeps both alive for each player-screen operation.
-    unsafe extern "C++" {
-        include!("introhost.hh");
-        #[namespace = "menus"]
-        type PanelHost = crate::menu::ffi::PanelHost;
-        fn song_scores(self: Pin<&mut PanelHost>) -> SongScores<'_>;
-    }
-
     // Keep the live chart and the chart retained for player entry distinct.
     // The host releases this borrow before switching screens or loading notes.
     struct SongScores<'a> {

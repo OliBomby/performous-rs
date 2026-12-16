@@ -4793,3 +4793,17 @@ individual values.
 
 Seven registry tests and five desktop launch, device and sort cases passed.
 The five-value snapshot check with 115 keys stayed near 60 ns per call.
+
+### Stage and retained song selection
+
+Rust resolves the active chart through NowPlaying and constructs the player
+screen's score view from the same session. A missing selection now returns
+a gameplay error before reading the chart or loading notes. The native
+adapter still lends the mutable chart for loading, stem insertion and
+teardown. Input claims use the practice screen's existing router access.
+
+Seven Rust stage tests and four desktop score history tests passed. The
+results test checks that a later selection changes the active chart while
+the retained vocals still belong to the graded song. A Linux desktop run
+rescanned two songs with a filter active, played the selected second song,
+reached vocal layout and exited normally. The exported list matched.

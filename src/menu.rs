@@ -56,10 +56,12 @@ pub mod ffi {
         type Window = crate::graph::ffi::Window;
     }
 
-    // Rendering, scoring and notifications share an immutable chart.
+    // Grading uses the live song. Player entry uses the song retained
+    // when the results screen advanced, even if a new song is queued.
     struct StageState<'a> {
         painter: &'a Painter,
-        chart: &'a Chart,
+        playing: &'a NowPlaying,
+        locale: &'a ChartText,
         audio: &'a Session,
         store: &'a mut Store,
         queue: &'a Queue,
@@ -124,10 +126,9 @@ pub mod ffi {
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
         type PanelHost;
-        fn chart(self: &PanelHost) -> &Chart;
-        fn router(self: Pin<&mut PanelHost>) -> &mut Router;
+        fn selection(self: &PanelHost) -> &NowPlaying;
         fn stage_state(self: Pin<&mut PanelHost>) -> StageState<'_>;
-        fn song_edit(self: Pin<&mut PanelHost>) -> SongEdit<'_>;
+        fn song_edit(self: Pin<&mut PanelHost>) -> Result<SongEdit<'_>>;
         fn painter(self: &PanelHost) -> &Painter;
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
         fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
@@ -592,6 +593,21 @@ mod tests {
 }
 
 impl ffi::PanelHost {
+    pub(crate) fn chart(&self) -> Result<&ffi::Chart, &'static str> {
+        self.selection().stage_chart()
+    }
+
+    pub(crate) fn song_scores(
+        self: std::pin::Pin<&mut Self>,
+    ) -> crate::profiles::ffi::SongScores<'_> {
+        let state = self.stage_state();
+        crate::profiles::ffi::SongScores {
+            store: state.store,
+            playing: state.playing,
+            text: state.locale.locale(),
+        }
+    }
+
     pub(crate) fn save_config(
         mut self: std::pin::Pin<&mut Self>,
         system: bool,

@@ -79,7 +79,7 @@ pub(crate) fn prepare_stage(
     if !stage.ready() {
         return Ok(());
     }
-    let enabled = stage.controller_events(host.chart(), stage.has_results());
+    let enabled = stage.controller_events(host.chart()?, stage.has_results());
     host.as_mut().router().enable_devices(enabled);
     // Preparation tracks the audio clock even with a nonzero video delay.
     let time = host.output().position();
@@ -163,7 +163,7 @@ pub(crate) fn render_stage(
     host.as_mut().paint(stage, &StagePass::Singers(frame))?;
     // The vocal pass can change the stage. Borrow the current state once
     // and finish reading it before handing the timer to the renderer.
-    let inputs = host.timer_inputs();
+    let inputs = host.timer_inputs()?;
     let scene = Scene {
         playback: playback(stage, inputs.output, inputs.settings, time)?,
         length,
