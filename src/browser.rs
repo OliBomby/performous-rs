@@ -62,10 +62,6 @@ mod native {
         type Output = crate::playback::Output;
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
-        type Music = crate::library::ffi::Music;
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        #[namespace = "library"]
         type ChartText = crate::library::ffi::ChartText;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
@@ -81,6 +77,10 @@ mod native {
     #[cfg(feature = "native-tests")]
     extern "C++" {
         include!("performous-core/src/scores.rs.h");
+        #[namespace = "library"]
+        type Music = crate::library::ffi::Music;
+        #[namespace = "library"]
+        type Chart = crate::library::ffi::Chart;
         #[namespace = "library"]
         type Song = crate::library::Song;
         #[namespace = "library"]
@@ -235,6 +235,8 @@ mod native {
 
 pub mod ffi {
     pub use super::{native::*, presentation::*};
+    #[cfg(not(feature = "native-tests"))]
+    pub use crate::library::ffi::{Chart, Music};
     #[cfg(not(feature = "native-tests"))]
     pub use crate::{
         catalog::SongIndex,

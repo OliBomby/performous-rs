@@ -5,8 +5,8 @@ mod clock;
 mod decoder;
 mod gain_tag;
 mod reader;
-pub(crate) use reader::VideoReader;
 use reader::AudioReader;
+pub(crate) use reader::VideoReader;
 #[cfg(feature = "native-tests")]
 mod fixtures;
 #[cfg(feature = "native-tests")]
@@ -168,6 +168,7 @@ mod native {
         Preview,
         Started,
     }
+    #[cfg(feature = "native-tests")]
     extern "C++" {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
@@ -175,13 +176,14 @@ mod native {
         type SongFiles = crate::library::ffi::Music;
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
+    }
+    extern "C++" {
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
         include!("performous-core/src/devices.rs.h");
         #[namespace = "devices"]
         type Route = crate::devices::ffi::Route;
-        include!("performous-core/src/charts.rs.h");
     }
     #[namespace = "microphone"]
     extern "Rust" {
@@ -192,6 +194,10 @@ mod native {
         fn routes(self: &Inputs) -> &[Route];
         fn name(self: &Inputs, index: usize) -> &str;
     }
+    struct MixKey<'a> {
+        name: &'a str,
+        index: usize,
+    }
     // SAFETY: The native containers copy keys on insertion, return owned
     // order vectors, and never retain a reference to the song or a decoder.
     unsafe extern "C++" {
@@ -200,7 +206,7 @@ mod native {
         fn name_hash(name: &str) -> u64;
         #[Self = "SampleOrder"]
         fn columns(keys: &[String]) -> Result<Vec<String>>;
-        fn native_order(files: &SongFiles) -> Result<Vec<usize>>;
+        fn native_order(keys: &[MixKey<'_>]) -> Result<Vec<usize>>;
         fn sample_order(current: &[String]) -> Result<UniquePtr<SampleOrder>>;
         fn insert(self: Pin<&mut SampleOrder>, name: &str) -> Result<Vec<String>>;
         fn erase(self: Pin<&mut SampleOrder>, name: &str) -> Result<()>;
@@ -260,6 +266,8 @@ mod native {
 }
 pub mod ffi {
     pub use super::native::*;
+    #[cfg(not(feature = "native-tests"))]
+    pub use crate::library::ffi::{Chart, Music as SongFiles};
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Action {

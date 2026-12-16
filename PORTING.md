@@ -6145,3 +6145,13 @@ or unsupported expression keeps the entire list in the native matcher
 to preserve group numbering and priority. Five Rust cases and four
 native locale checks passed. The fixed-pattern comparison now covers
 1,030 artist and title keys, including NULs and whitespace bytes.
+
+Chart access and mix order
+--------------------------
+
+The fallback mixer adapter sees borrowed stem names and their original
+indices only. Rust decides which stems have audio on every host.
+Retail rendering, catalog, playback and picker bridges no longer
+import a native chart handle. Vocal and step accessors are exposed only
+to native fixtures. Five stem and ordering checks, four native preview
+and reload checks and the retail Linux link passed.

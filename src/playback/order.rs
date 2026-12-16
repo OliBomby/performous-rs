@@ -49,9 +49,25 @@ fn hash(table: Table, name: &str) -> u64 {
     hash ^ (hash >> 47)
 }
 
+// Only the platform container order is native on unsupported hosts.
+// Never pass filenames or chart storage to the ordering adapter.
+fn native_stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
+    let keys: Vec<_> = files
+        .stems
+        .iter()
+        .enumerate()
+        .filter(|(_, stem)| !stem.file.is_empty())
+        .map(|(index, stem)| ffi::MixKey {
+            name: &stem.name,
+            index,
+        })
+        .collect();
+    ffi::native_order(&keys)
+}
+
 pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
     let Some(table) = host().filter(|order| order.supports(files.stems.len())) else {
-        return ffi::native_order(files);
+        return native_stems(files);
     };
     let stems = &files.stems;
     Ok(table.arrange(
@@ -185,7 +201,7 @@ mod tests {
                         },
                     });
                 }
-                assert_eq!(stems(&files).unwrap(), ffi::native_order(&files).unwrap());
+                assert_eq!(stems(&files).unwrap(), native_stems(&files).unwrap());
                 assert_eq!(
                     microphone_columns(keys.clone()).unwrap(),
                     ffi::SampleOrder::columns(&keys).unwrap()
@@ -213,7 +229,7 @@ mod tests {
                     .collect(),
                 ..Files::default()
             };
-            assert!(stems(&files).unwrap() == ffi::native_order(&files).unwrap());
+            assert!(stems(&files).unwrap() == native_stems(&files).unwrap());
             assert!(
                 microphone_columns(keys.clone()).unwrap()
                     == ffi::SampleOrder::columns(&keys).unwrap()

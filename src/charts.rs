@@ -134,6 +134,7 @@ mod native {
         preview: f64,
     }
 
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn find(self: &VocalParts, id: &str) -> usize;
         fn resolve(self: &VocalParts, id: &str) -> usize;

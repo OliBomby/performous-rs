@@ -112,9 +112,6 @@ mod backend {
         include!("encodinghost.hh");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
     }
     // SAFETY: the painter consumes text, vertices and uniform contents
     // synchronously. All GPU handles belong to the current context on
@@ -172,6 +169,7 @@ mod model;
 pub mod ffi {
     pub use super::{DrawState, backend::*, model::*};
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
+    pub use crate::library::ffi::Chart;
     pub use crate::textures::{
         Texture,
         ffi::{Gauge, Layout, Quad},

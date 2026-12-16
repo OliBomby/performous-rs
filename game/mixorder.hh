@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rust/cxx.h"
-#include "performous-core/src/library.rs.h"
 #include <memory>
 #include <string>
 #include <string_view>
@@ -17,10 +16,9 @@ namespace playback {
 
 	// Floating point summation must follow the platform STL's traversal.
 	// Keep only the names here. All sources and lifetimes belong to Rust.
-	inline rust::Vec<std::size_t> native_order(library::Music const& files) {
+	template<class Key> inline rust::Vec<std::size_t> native_order(rust::Slice<Key const> keys) {
 		std::unordered_map<std::string, std::size_t> tracks;
-		for (std::size_t i = 0; i < files.stems.size(); ++i)
-			if (!files.stems[i].file.empty()) tracks.emplace(std::string(files.stems[i].name), i);
+		for (auto const& key: keys) tracks.emplace(std::string(key.name), key.index);
 		rust::Vec<std::size_t> indices;
 		indices.reserve(tracks.size());
 		for (auto const& track: tracks) indices.push_back(track.second);

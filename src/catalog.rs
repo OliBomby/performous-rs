@@ -8,7 +8,8 @@ pub use date::format_date;
 mod prefixes;
 mod score;
 use crate::library::Song;
-use ffi::{Chart, Text};
+use crate::library::ffi::Chart;
+use ffi::Text;
 pub use prefixes::{Prefixes, prefixes};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
@@ -22,10 +23,10 @@ pub mod ffi {
         #[namespace = "saved"]
         #[cxx_name = "Song"]
         type SavedSong = crate::database::ffi::Song;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "C++" {
         include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        #[cfg(feature = "native-tests")]
         #[namespace = "library"]
         type Song = crate::library::Song;
     }
