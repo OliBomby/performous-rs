@@ -6505,3 +6505,12 @@ single 16-line block and catches jumps within each call. Three Rust and
 two queued artwork or detection checks passed. Three generated covers
 (3 by 35, 137 by 521 and 513 by 513) matched the one-line-at-a-time
 libjpeg reference in all 1,338,604 bytes, including padding.
+
+Each microphone keeps the leftmost pitch note per visible part. The
+cursor resets on rewind, advances across rests and leaves the previous
+note available for interpolation. Texture phase and accumulated clock
+steps still start at the last gap. Four unit checks and the held-pitch
+test passed. Against the previous optimized library, positions, UVs and
+strip ranges matched in 631 frames with overlaps, gaps and seeks. Median
+time to build one wave on a 4,096-note chart fell from 7.495 to 5.778
+microseconds at 490 seconds and from 5.865 to 5.738 at 20 seconds.

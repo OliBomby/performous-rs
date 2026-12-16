@@ -1,7 +1,7 @@
 //! Draw vocal staff layers in order with one wave texture binding for all
 //! microphones on the same part.
 use super::{
-    Graph,
+    Graph, WaveCursor,
     ffi::{
         DrawState, PaintedBar, Painter, Rank, SingerPosition, StaffFrame, Strip, Style, Texture,
         WaveMesh,
@@ -27,6 +27,7 @@ pub(crate) struct VocalArt {
     labels: SingerLabels,
     icon: Image,
     graph: Graph,
+    cursors: Vec<WaveCursor>,
     batch: StripBatch,
     art: StaffArt,
 }
@@ -61,6 +62,7 @@ impl VocalArt {
         Ok(Self {
             art,
             graph: graph(part, mode),
+            cursors: Vec::new(),
             batch: StripBatch::default(),
             labels: singer_labels(painter)?,
             icon: painter.image("sing_pbox.svg")?,
@@ -92,11 +94,13 @@ impl VocalArt {
             self.art.notes(painter, window, staff, &mut self.batch)?;
             if frame.pitch && !part.line.notes.is_empty() {
                 let mesh = self.batch.clear();
-                for &index in singers.wave_order() {
+                let order = singers.wave_order();
+                self.cursors.resize(order.len(), WaveCursor::default());
+                for &index in order {
                     let wave = singers.wave(index);
                     if wave.name == part.name {
                         staff.view.append_wave(
-                            &part.line.notes,
+                            (&part.line.notes, &mut self.cursors[index]),
                             &wave.pitch,
                             part.tuning,
                             staff.wave_width,
@@ -353,6 +357,7 @@ mod tests {
     };
 
     use super::{PaintedBar, Strip, StripBatch, Style, same_run};
+    use crate::graph::WaveCursor;
 
     #[test]
     fn texture_changes_highlights_and_freestyle_end_a_note_batch() {
@@ -421,6 +426,61 @@ mod tests {
     }
 
     #[test]
+    fn pitch_cursor_preserves_vertices_after_silence_rewind_and_overlapping_notes() {
+        let notes: Vec<_> = (0..4096)
+            .map(|i| SungNote {
+                begin: i as f64 * 0.125,
+                end: i as f64 * 0.125 + if i % 23 == 0 { 0.5 } else { 0.0625 },
+                pitch: (60 + i % 13) as f32,
+                kind: if i % 11 == 0 { b'-' } else { b':' },
+                ..Default::default()
+            })
+            .collect();
+        let pitch: Vec<_> = (0..52000)
+            .map(|i| Pitch {
+                frequency: if i % 157 < 3 { f64::NAN } else { 440. },
+                db: -20.,
+            })
+            .collect();
+        let color = StarColor {
+            r: 0.2,
+            g: 0.3,
+            b: 0.4,
+            a: 1.,
+        };
+        let mut cursor = WaveCursor::default();
+        for end in [49000, 49001, 49005, 49009, 174, 178, 899, 52000] {
+            let time = end as f64 * 0.01;
+            let view = project(time, 72., 60., 0.5, 0., 0.);
+            let mut reference = WaveMesh::default();
+            view.wave(&notes, &pitch[..end], 440., 0.5, color, &mut reference);
+            let mut live = WaveMesh::default();
+            view.append_wave(
+                (&notes, &mut cursor),
+                &pitch[..end],
+                440.,
+                0.5,
+                color,
+                &mut live,
+            );
+            assert_eq!(live.vertices.len(), reference.vertices.len());
+            for (a, b) in live.vertices.iter().zip(&reference.vertices) {
+                assert_eq!(a.position.map(f32::to_bits), b.position.map(f32::to_bits));
+                assert_eq!(a.uv.map(f32::to_bits), b.uv.map(f32::to_bits));
+            }
+            assert!(
+                live.strips
+                    .iter()
+                    .map(|s| (s.first, s.count))
+                    .eq(reference.strips.iter().map(|s| (s.first, s.count)))
+            );
+            if time >= 490. {
+                assert!(cursor.first > 3800);
+            }
+        }
+    }
+
+    #[test]
     fn pitch_strips_do_not_join_across_microphones() {
         let view = project(0.06, 72., 60., 0.5, 0., 0.);
         let notes = [SungNote {
@@ -436,7 +496,7 @@ mod tests {
         let mut mesh = WaveMesh::default();
         for r in [0.2, 0.8] {
             view.append_wave(
-                &notes,
+                (&notes, &mut WaveCursor::default()),
                 &pitch,
                 440.,
                 0.5,

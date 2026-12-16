@@ -278,6 +278,30 @@ pub fn placement(position: ffi::SingerPosition) -> ffi::Placement {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct WaveCursor {
+    first: usize,
+    time: f64,
+}
+
+impl WaveCursor {
+    fn start(&mut self, notes: &[SungNote], time: f64) -> usize {
+        // The pitch trace starts earlier than the note bars. Remember
+        // only its left edge, never the end of the last rendered wave.
+        if time < self.time || self.first > notes.len() {
+            self.first = 0;
+        }
+        self.time = time;
+        while notes
+            .get(self.first)
+            .is_some_and(|n| n.kind == b'-' || time > n.end)
+        {
+            self.first += 1;
+        }
+        self.first
+    }
+}
+
 impl View {
     pub fn freestyle(&self, n: &SungNote, aspect: f32) -> ffi::Freestyle {
         ffi::Freestyle {
@@ -345,12 +369,19 @@ impl View {
     ) {
         mesh.vertices.clear();
         mesh.strips.clear();
-        self.append_wave(notes, pitch, tuning, width, color, mesh);
+        self.append_wave(
+            (notes, &mut WaveCursor::default()),
+            pitch,
+            tuning,
+            width,
+            color,
+            mesh,
+        );
     }
 
     fn append_wave(
         &self,
-        notes: &[SungNote],
+        (notes, cursor): (&[SungNote], &mut WaveCursor),
         pitch: &[Pitch],
         tuning: f64,
         width: f32,
@@ -377,9 +408,17 @@ impl View {
         let offset = (2.0 * self.time) as f32;
         let mut u = offset;
         let mut time = start as f64 * STEP;
+        // Advance the clock by the same individual steps as on screen.
+        // Multiplication would change exact note-boundary comparisons.
+        for s in &pitch[start..first] {
+            time += STEP;
+            if !s.frequency.is_nan() {
+                u += (s.frequency * 0.001) as f32;
+            }
+        }
         let mut last = f64::NAN;
-        let mut next = 0;
-        for (index, s) in pitch.iter().enumerate().skip(start) {
+        let mut next = cursor.start(notes, time);
+        for s in &pitch[first..] {
             let t = time;
             time += STEP;
             if s.frequency.is_nan() {
@@ -388,9 +427,6 @@ impl View {
                 continue;
             }
             u += (s.frequency * 0.001) as f32;
-            if index < first {
-                continue;
-            }
             let x = (f64::from(-PIXELS) + (t - self.time) * f64::from(PIXELS)) as f32;
             while notes.get(next).is_some_and(|n| n.kind == b'-' || t > n.end) {
                 next += 1;
