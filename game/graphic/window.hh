@@ -43,7 +43,7 @@ class Window {
 
   private:
 	friend struct TextRenderer;
-	void applyView(display::Viewports const& views, bool split, GLuint program);
+	void applyView(display::DrawView const& view, GLuint program);
 	void updateStereo(display::StereoParams const& stereo);
 
 	struct Backend;

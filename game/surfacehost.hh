@@ -17,7 +17,7 @@ namespace display {
 	struct Rect;
 	struct Extent;
 	struct Uniforms;
-	struct Viewports;
+	struct DrawView;
 	struct Eye;
 	struct Transforms;
 	struct StereoBuffer;
@@ -48,11 +48,9 @@ namespace display {
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual bool viewport_array() const noexcept = 0;
 		virtual void setup(StereoParams const& params) = 0;
-		virtual void view(Viewports const&, bool split) = 0;
+		virtual void view(DrawView const&) = 0;
 		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;
-		virtual void eye_views(Extent eye) = 0;
-		virtual void bind_texture() = 0;
-		virtual void composite(StereoParams const& params) = 0;
+		virtual void composite(DrawView const&, StereoParams const& params) = 0;
 		virtual void draw_eye(Eye const&) = 0;
 	};
 
@@ -65,7 +63,7 @@ namespace display {
 		virtual bool viewport_array() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
 		virtual Uniforms const& uniform_blocks() const noexcept = 0;
-		virtual void initialize_view(Viewports const&, std::uint32_t program) const = 0;
+		virtual void initialize_view(DrawView const&, std::uint32_t program) const = 0;
 		virtual rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const = 0;
 		virtual void read_rgb(images::Screenshot& frame) const noexcept = 0;
 	};

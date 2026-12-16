@@ -8,7 +8,7 @@ mod viewport;
 pub(crate) use render::render_window;
 pub(crate) use viewport::canvas;
 #[cfg(feature = "desktop-sdl")]
-pub(crate) use viewport::select_viewports;
+pub(crate) use viewport::{Pass, draw_view};
 #[cfg(any(feature = "desktop-sdl", test))]
 mod surface;
 pub use context::{composite_eye, context, window_placement};
@@ -80,11 +80,13 @@ pub mod ffi {
         fn settings(self: &RenderTarget) -> &Registry;
         fn viewport_array(self: &RenderTarget) -> bool;
         fn setup(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
-        fn view(self: Pin<&mut RenderTarget>, views: &Viewports, split: bool) -> Result<()>;
+        fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> Result<()>;
         fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
-        fn eye_views(self: Pin<&mut RenderTarget>, eye: Extent) -> Result<()>;
-        fn bind_texture(self: Pin<&mut RenderTarget>) -> Result<()>;
-        fn composite(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
+        fn composite(
+            self: Pin<&mut RenderTarget>,
+            view: &DrawView,
+            params: &StereoParams,
+        ) -> Result<()>;
         fn draw_eye(self: Pin<&mut RenderTarget>, eye: &Eye) -> Result<()>;
         type Surface;
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
@@ -93,7 +95,7 @@ pub mod ffi {
         fn viewport_array(self: &Surface) -> bool;
         fn gl_version(self: &Surface) -> i32;
         fn uniform_blocks(self: &Surface) -> &Uniforms;
-        fn initialize_view(self: &Surface, views: &Viewports, program: u32) -> Result<()>;
+        fn initialize_view(self: &Surface, view: &DrawView, program: u32) -> Result<()>;
         fn gl_info(self: &Surface, field: u32) -> Result<Vec<u8>>;
         fn read_rgb(self: &Surface, frame: &mut Screenshot);
     }
@@ -183,6 +185,14 @@ pub mod ffi {
         eye: Extent,
         x: f32,
         y: f32,
+    }
+    #[derive(Debug, Default)]
+    struct DrawView {
+        screen: Rect,
+        // Two contiguous XYWH rectangles for the viewport array.
+        eyes: [f32; 8],
+        set_screen: bool,
+        set_eyes: bool,
     }
     #[derive(Debug, Default)]
     struct Stereo {

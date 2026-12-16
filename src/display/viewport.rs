@@ -66,6 +66,40 @@ pub(crate) fn select_viewports(width: i32, height: i32, split: bool) -> super::V
     views
 }
 
+#[cfg(any(feature = "desktop-sdl", test))]
+pub(crate) enum Pass {
+    Direct,
+    Split,
+    Buffer(Extent),
+}
+
+#[cfg(any(feature = "desktop-sdl", test))]
+pub(crate) fn draw_view(width: i32, height: i32, pass: Pass) -> super::ffi::DrawView {
+    // The full-window viewport truncates half-pixel margins. Stereo uses
+    // floating coordinates and must keep the HDMI gap or fractional split.
+    let split = matches!(pass, Pass::Split);
+    let views = select_viewports(width, height, split);
+    let mut draw = super::ffi::DrawView {
+        screen: super::ffi::Rect {
+            x: views.x as i32,
+            y: views.y as i32,
+            width: views.eye.width as i32,
+            height: views.eye.height as i32,
+        },
+        set_screen: !split,
+        ..Default::default()
+    };
+    let (x, y, eye) = match pass {
+        Pass::Direct => return draw,
+        Pass::Split => (views.x, views.y, views.eye),
+        // The FBO may predate a resize of the drawable.
+        Pass::Buffer(eye) => (0., eye.height, eye),
+    };
+    draw.set_eyes = true;
+    draw.eyes = [x, y, eye.width, eye.height, 0., 0., eye.width, eye.height];
+    draw
+}
+
 impl Extent {
     pub(crate) fn virtual_height(self) -> f32 {
         self.height / self.width
@@ -75,6 +109,29 @@ impl Extent {
 #[cfg(test)]
 mod canvas_tests {
     use super::*;
+    #[test]
+    fn drawable_and_eye_viewports_keep_distinct_rounding_and_offsets() {
+        set_canvas(super::super::drawable(2561, 720));
+        let direct = draw_view(2561, 720, Pass::Direct);
+        assert!(direct.set_screen && !direct.set_eyes);
+        assert_eq!((direct.screen.x, direct.screen.width), (637, 1286));
+        let eye = Extent {
+            width: 800.,
+            height: 600.,
+        };
+        let buffer = draw_view(2561, 720, Pass::Buffer(eye));
+        assert!(buffer.set_screen && buffer.set_eyes);
+        assert_eq!(buffer.screen, direct.screen);
+        assert_eq!(buffer.eyes, [0., 600., 800., 600., 0., 0., 800., 600.]);
+        set_canvas(super::super::drawable(1920, 2205));
+        let split = draw_view(1920, 2205, Pass::Split);
+        assert!(!split.set_screen && split.set_eyes);
+        assert_eq!(split.eyes, [0., 1125., 1920., 1080., 0., 0., 1920., 1080.]);
+        set_canvas(super::super::drawable(801, 601));
+        let odd = draw_view(801, 601, Pass::Split);
+        assert_eq!(odd.eyes, [0., 300.5, 801., 300.5, 0., 0., 801., 300.5]);
+    }
+
     #[test]
     fn frame_packing_changes_the_active_canvas_until_resize() {
         set_canvas(super::super::drawable(1280, 1470));

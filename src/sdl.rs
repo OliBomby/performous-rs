@@ -1,7 +1,7 @@
 //! SDL and its window belong to the display thread. Drop the OpenGL context
 //! before the native window, then release the subsystem references.
 pub(crate) mod events;
-use crate::display::{ffi::Viewports, render_window};
+use crate::display::{Pass, ffi::DrawView, render_window};
 use crate::logging::{
     ffi::{Level, System as Log},
     record,
@@ -133,7 +133,7 @@ impl System {
                 .build(enabled, surface.uniform_blocks(), assets, theme.enum_name())?;
         // Compute the loading viewport here. The native GL calls must not
         // borrow this System again while a shader reset is in progress.
-        let views = self.viewports(false);
+        let views = self.draw_view(Pass::Direct);
         surface.initialize_view(&views, handles.color)?;
         Ok(())
     }
@@ -166,9 +166,9 @@ impl System {
         (size.0 as i32, size.1 as i32)
     }
 
-    pub(crate) fn viewports(&self, split: bool) -> Viewports {
+    pub(crate) fn draw_view(&self, pass: Pass) -> DrawView {
         let (width, height) = self.native_size();
-        crate::display::select_viewports(width, height, split)
+        crate::display::draw_view(width, height, pass)
     }
 
     fn screenshot(&self, surface: &ffi::Surface) -> Result<(), Box<dyn std::error::Error>> {

@@ -4003,3 +4003,13 @@ before file writes. Removed the native scan visitor. Three focused cache
 and export checks passed. A Linux session filtered two songs, rescanned,
 played the selection and exited normally. Its exported XML matched the
 prior desktop after normalizing the temporary song folder name.
+
+### Stereo viewports and texture lifetime
+
+Rust prepares the integer window rectangle and two floating-point eye
+rectangles for direct, split and framebuffer passes. The GL adapter
+submits the two eyes with one viewport-array call. A single texture
+binding and shader guard now cover both compositing draws, including
+cleanup after a failed eye. Four viewport and rendering tests passed.
+Direct and red/cyan Linux gameplay each matched all 96,000 channels in
+the same stationary lyric region, with no OpenGL errors logged.

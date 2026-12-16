@@ -26,6 +26,7 @@ class OpenGLTexture {
 		glBindTexture(type(), id());
 	}
 	void drawQuad(Window& window, textures::Quad const& quad) const;
+	void drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const;
   private:
 	GLuint m_id;
 	mutable GLint m_wrap = 0;
@@ -54,6 +55,10 @@ class UseTexture {
 inline void OpenGLTexture::drawQuad(Window& window, textures::Quad const& quad) const {
 	glutil::GLErrorChecker glerror("OpenGLTexture::draw()");
 	UseTexture texture(window, *this);
+	drawBoundQuad(quad, glerror);
+}
+
+inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const {
 	glerror.check("texture");
 	// Wrapping belongs to this texture ID, independent of the bound unit.
 	auto const wrap = static_cast<GLint>(quad.wrap);

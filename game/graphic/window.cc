@@ -48,7 +48,7 @@ struct Window::Backend final: display::Surface {
 	bool viewport_array() const noexcept override { return epoxy_has_gl_extension("GL_ARB_viewport_array"); }
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
 	display::Uniforms const& uniform_blocks() const noexcept override { return glutil::uniforms(); }
-	void initialize_view(display::Viewports const& views, std::uint32_t program) const override {
+	void initialize_view(display::DrawView const& view, std::uint32_t program) const override {
 		owner.updateTransforms();
 		owner.clearLyricHighlight();
 		// Linking changes GL_CURRENT_PROGRAM even when IDs are reused.
@@ -56,7 +56,7 @@ struct Window::Backend final: display::Surface {
 		owner.m_blend = {};
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
-		owner.applyView(views, false, program);
+		owner.applyView(view, program);
 	}
 	rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const override {
 		rust::Vec<std::uint8_t> result;
@@ -144,17 +144,15 @@ struct Window::Painter final: display::RenderTarget {
 		window.blend(textures::Blend::Alpha);
 		window.updateStereo(params);
 	}
-	void view(display::Viewports const& views, bool split) override {
-		window.applyView(views, split, window.programs().color);
+	void view(display::DrawView const& view) override {
+		window.applyView(view, window.programs().color);
 	}
 	std::unique_ptr<display::Framebuffer> make_buffer() override { return std::make_unique<FBO>(); }
-	void eye_views(display::Extent eye) override {
-		glViewportIndexedf(1, 0, eye.height, eye.width, eye.height);
-		glViewportIndexedf(2, 0, 0, eye.width, eye.height);
-	}
 	OpenGLTexture& color() { return system().buffer().resource->color(); }
-	void bind_texture() override { texture.emplace(window, color()); }
-	void composite(display::StereoParams const& params) override {
+	void composite(display::DrawView const& view, display::StereoParams const& params) override {
+		// Keep the color attachment and texture program for both eyes.
+		texture.emplace(window, color());
+		window.applyView(view, window.programs().texture);
 		glDisable(GL_BLEND);
 		window.updateStereo(params);
 	}
@@ -164,7 +162,8 @@ struct Window::Painter final: display::RenderTarget {
 			glEnable(GL_BLEND);
 			window.blend(textures::Blend::Additive);
 		}
-		color().drawQuad(window, eye.quad);
+		glutil::GLErrorChecker glerror("OpenGLTexture::draw()");
+		color().drawBoundQuad(eye.quad, glerror);
 	}
 };
 
@@ -177,7 +176,7 @@ void Window::render(Game& game, desktop::Layer layer) {
 	}
 }
 
-void Window::applyView(display::Viewports const& views, bool split, GLuint program) {
+void Window::applyView(display::DrawView const& view, GLuint program) {
 	glutil::GLErrorChecker glerror("Window::view");
 	// Set flags
 	glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
@@ -188,13 +187,9 @@ void Window::applyView(display::Viewports const& views, bool split, GLuint progr
 	if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
 	glerror.check("setup");
 	bindShader(*m_binding, program);
-	if (!split) {
-		glViewport(static_cast<GLint>(views.x), static_cast<GLint>(views.y),
-			static_cast<GLint>(views.eye.width), static_cast<GLint>(views.eye.height));
-	} else {
-		glViewportIndexedf(1, views.x, views.y, views.eye.width, views.eye.height);
-		glViewportIndexedf(2, 0, 0, views.eye.width, views.eye.height);
-	}
+	auto const& rect = view.screen;
+	if (view.set_screen) glViewport(rect.x, rect.y, rect.width, rect.height);
+	if (view.set_eyes) glViewportArrayv(1, 2, view.eyes.data());
 }
 
 void Window::swap() {
