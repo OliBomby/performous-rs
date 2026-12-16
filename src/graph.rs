@@ -149,13 +149,6 @@ mod backend {
         fn blank_texture(self: &Painter) -> Result<SharedPtr<Texture>>;
         fn storage(self: &Painter, image: &Texture) -> Storage;
         fn upload_target(self: &Painter, image: &SharedPtr<Texture>) -> SharedPtr<ImageTarget>;
-        fn upload_image(
-            self: &Painter,
-            image: &SharedPtr<Texture>,
-            frame: &Raster,
-            premultiplied: bool,
-            levels: u8,
-        ) -> Result<()>;
         fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
         fn settings(self: &Painter) -> &Registry;
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;

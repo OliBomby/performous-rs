@@ -1,9 +1,6 @@
 //! The decoder owns one native raster at a time. Delivery and OpenGL
 //! callbacks remain on the desktop thread.
-use super::{
-    Jobs, Prefetch, artwork,
-    ffi::{ImageTarget, submit},
-};
+use super::{Jobs, Prefetch, artwork, ffi::ImageTarget, upload_image};
 use cxx::{SharedPtr, WeakPtr};
 use std::collections::BTreeMap;
 use std::io;
@@ -106,14 +103,14 @@ impl Loader {
     // Drain the whole batch, returning only the first recoverable GL error.
     // The decoder and target locks are both released before entering the driver.
     // A cancelled ticket can disappear even after take_ready drained its frame.
-    pub fn apply(&self) -> Result<(), cxx::Exception> {
+    pub fn apply(&self) -> Result<(), Box<dyn std::error::Error>> {
         let mut result = Ok(());
         for frame in self.worker.jobs.take_ready() {
             let target = self.targets().remove(&frame.ticket);
             let Some(target) = target else { continue };
             let image = target.upgrade();
             if !image.is_null() {
-                result = result.and(submit(&image, &frame));
+                result = result.and(upload_image(&image, &frame, false, 4));
             }
         }
         result

@@ -150,6 +150,19 @@ impl BlendState {
     }
 }
 
+/// Compute the upload against the last committed texture, including the
+/// initial placeholder. No target state changes if preparing the frame fails.
+pub(crate) fn upload_image(
+    image: &cxx::SharedPtr<super::ffi::ImageTarget>,
+    frame: &Raster,
+    premultiplied: bool,
+    levels: u8,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut storage = image.as_ref().ok_or("Missing texture upload")?.snapshot();
+    let transfer = storage.transfer(frame, premultiplied, levels)?;
+    Ok(super::ffi::submit(image, frame, &storage, &transfer)?)
+}
+
 impl Storage {
     /// Use the decoded dimensions for storage and the source aspect for
     /// drawing. A padded row must not stretch the image on screen.

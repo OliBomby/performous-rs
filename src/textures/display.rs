@@ -1,10 +1,6 @@
 //! The desktop owns the decoder and all OpenGL callbacks. A pending
 //! texture must never cancel a request from a later desktop session.
-use super::{
-    Loader, Prefetch,
-    ffi::{ImageTarget, submit},
-    placeholder,
-};
+use super::{Loader, Prefetch, ffi::ImageTarget, placeholder, upload_image};
 use crate::{
     assets,
     logging::{
@@ -72,10 +68,7 @@ impl Ticket {
         path: &[u8],
         image: &SharedPtr<ImageTarget>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        if image.is_null() {
-            return Err("Missing texture upload".into());
-        }
-        submit(image, &placeholder())?;
+        upload_image(image, &placeholder(), false, 4)?;
         let loader = current()?;
         Ok(Self {
             target: Rc::downgrade(&loader),
@@ -84,7 +77,7 @@ impl Ticket {
     }
 }
 
-pub fn upload_frame() -> Result<(), cxx::Exception> {
+pub fn upload_frame() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(loader) = current() {
         loader.apply()?;
     }

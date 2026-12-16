@@ -34,7 +34,8 @@ private:
 		ApplyFunc callback;
 		std::exception_ptr& failure;
 		Target(ApplyFunc f, std::exception_ptr& error): callback(std::move(f)), failure(error) {}
-		void upload(textures::Raster const& frame) override {
+		textures::Storage snapshot() const noexcept override { return {}; }
+		void upload(textures::Raster const& frame, textures::Storage const&, textures::Transfer const&) override {
 			try { callback(frame); }
 			catch (...) { if (!failure) failure = std::current_exception(); }
 		}

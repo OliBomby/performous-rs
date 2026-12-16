@@ -4931,3 +4931,15 @@ calls back into the window to fetch a buffer during a draw.
 The render failure and ordering checks and both stereo layout tests passed.
 A Linux singing frame matched each saved sample in normal and red/cyan
 modes (96,000 RGB bytes per mode) with no reported GL errors.
+
+### Shared texture upload path
+
+Rust now prepares the new texture dimensions, filters, pixel format and
+mipmap count from the last uploaded state before calling the driver.
+Browser artwork and placeholders, video, camera frames and dynamic text
+use the same preparation. A failed transfer plan leaves the target alone.
+
+The native ticket test now inspects the placeholder and decoded image
+metadata. Five queue cases and thirteen Rust texture checks passed.
+The Linux vocal frame matched all 96,000 reference bytes and a separate
+gameplay run displayed the expected colors of a generated H.264 AVI.

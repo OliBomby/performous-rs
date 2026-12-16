@@ -58,8 +58,14 @@ namespace {
 		std::string label;
 		std::vector<std::string>& applied;
 		unsigned calls = 0;
+		textures::Storage storage{};
 		Image(std::string name, std::vector<std::string>& log): label(std::move(name)), applied(log) {}
-		void upload(textures::Raster const& frame) override {
+		textures::Storage snapshot() const noexcept override { return storage; }
+		void upload(textures::Raster const& frame, textures::Storage const& next, textures::Transfer const& transfer) override {
+			EXPECT_EQ(next.width, frame.width);
+			EXPECT_EQ(next.height, frame.height);
+			EXPECT_EQ(transfer.reuse, storage.width == frame.width && storage.height == frame.height);
+			storage = next;
 			if (calls++ == 0) {
 				EXPECT_EQ(frame.width, 1u);
 				EXPECT_EQ(frame.height, 1u);
@@ -189,6 +195,8 @@ TEST_F(TextureJobQueueTest, displayTicketsCancelOnlyTheirOriginalTexture) {
 		EXPECT_TRUE(gate.waitForArrivals(1));
 	}
 	auto live = textures::request(assets::bytes("cover.png"), next);
+	EXPECT_EQ(next->storage.width, 1u);
+	EXPECT_EQ(next->storage.levels, 4u);
 	gate.open();
 	auto deadline = std::chrono::steady_clock::now() + timeout;
 	while (applied.empty() && std::chrono::steady_clock::now() < deadline) {
@@ -196,6 +204,8 @@ TEST_F(TextureJobQueueTest, displayTicketsCancelOnlyTheirOriginalTexture) {
 		std::this_thread::sleep_for(1ms);
 	}
 	EXPECT_THAT(applied, ElementsAre("new: cover.png"));
+	EXPECT_EQ(next->storage.width, 9u);
+	EXPECT_EQ(next->storage.blend, textures::Blend::Alpha);
 }
 
 TEST_F(TextureJobQueueTest, displayDoesNotKeepReleasedImageAlive) {

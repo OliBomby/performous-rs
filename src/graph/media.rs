@@ -38,6 +38,18 @@ fn levels(painter: &Painter, width: u32) -> Result<u8> {
     ))
 }
 
+impl Painter {
+    pub(super) fn upload_image(
+        &self,
+        image: &SharedPtr<Texture>,
+        frame: &textures::ffi::Raster,
+        premultiplied: bool,
+        levels: u8,
+    ) -> Result<()> {
+        textures::upload_image(&self.upload_target(image), frame, premultiplied, levels)
+    }
+}
+
 impl Media {
     pub fn clear(&mut self) {
         self.camera = None;

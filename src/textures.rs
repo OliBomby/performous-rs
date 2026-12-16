@@ -13,6 +13,7 @@ pub(crate) use geometry::append_quad;
 pub use geometry::{layout, rectangle, solid, song_icon};
 mod mesh;
 mod upload;
+pub(crate) use upload::upload_image;
 mod worker;
 pub use camera::{Camera, camera};
 use ffi::{Format, Load, Raster};
@@ -217,7 +218,13 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("texturedecode.hh");
         type ImageTarget;
-        fn submit(image: &SharedPtr<ImageTarget>, frame: &Raster) -> Result<()>;
+        fn snapshot(self: &ImageTarget) -> Storage;
+        fn submit(
+            image: &SharedPtr<ImageTarget>,
+            frame: &Raster,
+            storage: &Storage,
+            transfer: &Transfer,
+        ) -> Result<()>;
         type Svg;
         fn open_svg(path: &[u8], bounds: &mut SvgBounds) -> Result<UniquePtr<Svg>>;
         fn view_box(self: &Svg, width: &mut f64, height: &mut f64) -> bool;
@@ -234,12 +241,6 @@ pub mod ffi {
     extern "Rust" {
         fn select_wrap(self: &mut Sampler, mode: Wrap, error: u32) -> bool;
         fn blend(self: &mut BlendState, mode: Blend) -> bool;
-        fn transfer(
-            self: &mut Storage,
-            frame: &Raster,
-            premultiplied: bool,
-            levels: u8,
-        ) -> Result<Transfer>;
         fn fill(self: &Gauge, value: f32, width: f32, height: f32) -> Result<Fill>;
         fn layout(aspect: f32) -> Layout;
         fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Layout;

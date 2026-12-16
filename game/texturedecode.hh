@@ -15,12 +15,16 @@ namespace textures {
 		virtual bool view_box(double& width, double& height) const noexcept = 0;
 		virtual void rasterize(SvgBounds const&, float factor, Raster&) const = 0;
 	};
+	struct Storage;
+	struct Transfer;
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;
-		virtual void upload(Raster const&) = 0;
+		virtual Storage snapshot() const noexcept = 0;
+		virtual void upload(Raster const&, Storage const&, Transfer const&) = 0;
 	};
-	inline void submit(std::shared_ptr<ImageTarget> const& image, Raster const& frame) {
-		try { image->upload(frame); }
+	inline void submit(std::shared_ptr<ImageTarget> const& image, Raster const& frame,
+	                   Storage const& storage, Transfer const& transfer) {
+		try { image->upload(frame, storage, transfer); }
 		catch (std::runtime_error const&) { throw; }
 		catch (...) { std::terminate(); }
 	}

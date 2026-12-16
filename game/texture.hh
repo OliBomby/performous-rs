@@ -50,10 +50,9 @@ class Texture: public OpenGLTexture, public textures::ImageTarget {
 public:
 	textures::Storage storage{};
 	Texture() = default;
-	/// loads texture into buffer
-	void load(textures::Raster const& bitmap, bool isText = false, std::uint8_t levels = 4);
 	void ensureLevels(std::uint8_t levels);
 private:
-	void upload(textures::Raster const& frame) override { load(frame); }
+	textures::Storage snapshot() const noexcept override { return storage; }
+	void upload(textures::Raster const&, textures::Storage const&, textures::Transfer const&) override;
 };
 

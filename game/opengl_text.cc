@@ -20,9 +20,6 @@ textures::Storage TextRenderer::storage(Texture const& image) const noexcept { r
 std::shared_ptr<textures::ImageTarget> TextRenderer::upload_target(std::shared_ptr<Texture> const& image) const noexcept {
 	return image;
 }
-void TextRenderer::upload_image(std::shared_ptr<Texture> const& image, textures::Raster const& frame, bool premultiplied, std::uint8_t levels) const {
-	image->load(frame, premultiplied, levels);
-}
 void TextRenderer::ensure_levels(std::shared_ptr<Texture> const& image, std::uint8_t levels) const {
 	image->ensureLevels(levels);
 }

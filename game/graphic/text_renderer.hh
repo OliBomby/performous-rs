@@ -7,7 +7,6 @@ struct TextRenderer final: notegraph::Painter {
 	std::shared_ptr<Texture> blank_texture() const override;
 	textures::Storage storage(Texture const&) const noexcept override;
 	std::shared_ptr<textures::ImageTarget> upload_target(std::shared_ptr<Texture> const&) const noexcept override;
-	void upload_image(std::shared_ptr<Texture> const&, textures::Raster const&, bool premultiplied, std::uint8_t) const override;
 	void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const override;
 	settings::Registry const& settings() const noexcept override;
 	void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const override;
