@@ -6720,3 +6720,13 @@ library. Control-letter escapes also stay native because libstdc++ and
 libc++ give different results. All three filter tests passed against
 both libraries, including comparisons over all 256 byte values. Three
 profile integration tests passed for shipped devices and overrides.
+
+### Shared save behavior for game data
+
+The database, settings, song list and image cache now use the same
+exclusive temporary creation and collision retry as song headers.
+Durable saves still sync before renaming. Cache saves still skip that
+sync and song scans can cancel before replacement. An overlapping save
+previously failed with AlreadyExists. The regression test now verifies
+that an outer failure keeps an inner completed save intact. Two cache
+cancellation checks and seven file format integration tests passed.

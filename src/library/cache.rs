@@ -2,8 +2,8 @@ use super::ffi::Header;
 use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use serde_json::Value;
-use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 
 #[derive(Default)]
@@ -391,45 +391,11 @@ pub fn save_cache(path: impl AsRef<Path>, headers: Vec<Header>) -> io::Result<()
 pub(super) fn save_while(
     path: &Path,
     headers: Vec<Header>,
-    mut running: impl FnMut() -> bool,
+    running: impl FnMut() -> bool,
 ) -> io::Result<()> {
-    // A previous process may have exited mid-save and left its name behind.
-    // Claim a fresh file in the same directory so replacement stays atomic.
-    let pid = std::process::id();
-    let mut temp = path.with_extension(format!("json.{pid}.tmp"));
-    let mut retry = 0u64;
-    let file = loop {
-        match File::create_new(&temp) {
-            Ok(file) => break file,
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                if !running() {
-                    return Ok(());
-                }
-                retry += 1;
-                temp = path.with_extension(format!("json.{pid}.{retry}.tmp"));
-            }
-            Err(e) => return Err(e),
-        }
-    };
-    let result = (|| {
-        let mut out = BufWriter::new(file);
-        if !write_headers(&mut out, headers, &mut running)? {
-            // Discard the buffered tail without flushing a cancelled scan.
-            drop(out.into_parts());
-            return Ok(false);
-        }
-        out.flush()?;
-        drop(out);
-        if !running() {
-            return Ok(false);
-        }
-        fs::rename(&temp, path)?;
-        Ok(true)
-    })();
-    if !matches!(result, Ok(true)) {
-        let _ = fs::remove_file(temp);
-    }
-    result.map(|_| ())
+    crate::output::replace_while(path, false, running, |out, running| {
+        write_headers(out, headers, running)
+    })
 }
 
 #[test]
