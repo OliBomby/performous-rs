@@ -258,7 +258,8 @@ TEST_F(SongReload, stageLoadReportsTheMissingChartBeforeReturningToSongs) {
 
 TEST_F(SongReload, successful_reload_replaces_header_and_notes) {
     auto song = makeSong("updated.txt", TXT_CONTENT);
-    std::ofstream(songFolder(song) / "Weezer - Holiday.m4a").put('x');
+    auto folder = assets::path({song.folder.data(), song.folder.size()});
+    std::ofstream(folder / "Weezer - Holiday.m4a").put('x');
     song.info.title = "Old title";
     song.warnings = "old warning";
     auto file = songFilename(song);

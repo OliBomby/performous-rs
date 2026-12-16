@@ -17,37 +17,53 @@ pub enum ProfileAction {
     Stop,
 }
 
+// Use one ordered list for trace startup and each record's label.
+// System names are part of the Performous log format.
+macro_rules! log_systems {
+    ($($name:ident),+ $(,)?) => {
+        #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+        #[allow(clippy::upper_case_acronyms)]
+        pub enum System { $($name),+ }
+
+        impl System {
+            const ALL: &'static [Self] = &[$(Self::$name),+];
+            fn name(self) -> &'static str {
+                match self { $(Self::$name => stringify!($name)),+ }
+            }
+        }
+    };
+}
+
+log_systems!(
+    AUDIO,
+    CONFIG,
+    CONTROLLERS,
+    DANCING,
+    DATABASE,
+    ENGINE,
+    FFMPEG,
+    FILESYSTEM,
+    I18N,
+    IMAGE,
+    INSTRUMENTS,
+    JSON,
+    LOGGER,
+    MIDI,
+    OPENGL,
+    PROFILER,
+    SINGING,
+    SONGCACHE,
+    SONGPARSER,
+    SONGS,
+    STDERR,
+    TEXT,
+    WEBCAM,
+    WEBSERVER,
+);
+
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "logging")]
 mod native {
-    #[repr(u8)]
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum System {
-        AUDIO,
-        CONFIG,
-        CONTROLLERS,
-        DANCING,
-        DATABASE,
-        ENGINE,
-        FFMPEG,
-        FILESYSTEM,
-        I18N,
-        IMAGE,
-        INSTRUMENTS,
-        JSON,
-        LOGGER,
-        MIDI,
-        OPENGL,
-        PROFILER,
-        SINGING,
-        SONGCACHE,
-        SONGPARSER,
-        SONGS,
-        STDERR,
-        TEXT,
-        WEBCAM,
-        WEBSERVER,
-    }
     #[repr(u8)]
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     enum Level {
@@ -93,12 +109,12 @@ mod native {
         #[cfg(feature = "native-tests")]
         fn start_test_log(package: &str, version: &str, level: Level) -> Result<Box<DesktopLog>>;
         fn library_exit() -> bool;
-        fn record(system: System, level: Level, message: &[u8]);
     }
 }
 
 pub mod ffi {
-    pub use super::native::{Level, System, local_clock};
+    pub use super::System;
+    pub use super::native::{Level, local_clock};
     #[cfg(windows)]
     pub use super::native::{narrow_path, native_path, parent_path, windows_console};
 }

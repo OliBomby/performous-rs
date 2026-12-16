@@ -5972,3 +5972,17 @@ Linux. They include bitwise effect output, reloads and 513 UTF-8 names
 with embedded zeros. Separate libc++ 21 and 22 comparisons agreed for
 all name lengths from 0 to 2,048 in each ABI variant. This checks the
 ordering algorithm independently of macOS device playback.
+
+Log record ownership
+--------------------
+
+The Rust logger now has one ordered list of subsystem names shared by
+trace initialization and record formatting. The retired C++ logger,
+its CXX record entry point and the song string formatter have no
+remaining callers and have been removed. The native test runner still
+starts the Rust logger with its original error threshold.
+
+All 24 labels matched in order. The focused log drain test covered
+binary messages, 3,600 concurrent records and profiler switches. The
+desktop and test runner linked and the three selected launch, diagnostic
+and song reload cases passed.

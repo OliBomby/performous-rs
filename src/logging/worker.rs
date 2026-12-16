@@ -16,33 +16,6 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const SYSTEMS: &[(System, &str)] = &[
-    (System::AUDIO, "AUDIO"),
-    (System::CONFIG, "CONFIG"),
-    (System::CONTROLLERS, "CONTROLLERS"),
-    (System::DANCING, "DANCING"),
-    (System::DATABASE, "DATABASE"),
-    (System::ENGINE, "ENGINE"),
-    (System::FFMPEG, "FFMPEG"),
-    (System::FILESYSTEM, "FILESYSTEM"),
-    (System::I18N, "I18N"),
-    (System::IMAGE, "IMAGE"),
-    (System::INSTRUMENTS, "INSTRUMENTS"),
-    (System::JSON, "JSON"),
-    (System::LOGGER, "LOGGER"),
-    (System::MIDI, "MIDI"),
-    (System::OPENGL, "OPENGL"),
-    (System::PROFILER, "PROFILER"),
-    (System::SINGING, "SINGING"),
-    (System::SONGCACHE, "SONGCACHE"),
-    (System::SONGPARSER, "SONGPARSER"),
-    (System::SONGS, "SONGS"),
-    (System::STDERR, "STDERR"),
-    (System::TEXT, "TEXT"),
-    (System::WEBCAM, "WEBCAM"),
-    (System::WEBSERVER, "WEBSERVER"),
-];
-
 impl Level {
     fn name(self) -> &'static str {
         match self {
@@ -220,8 +193,9 @@ pub fn start(
         Destination::Console,
     );
     if level == Level::Trace {
-        for &(system, name) in SYSTEMS {
+        for &system in System::ALL {
             if !matches!(system, System::PROFILER | System::LOGGER) {
+                let name = system.name();
                 let text = format!("Logger subsystem initialized, system: {name}");
                 output.line(
                     SystemTime::now(),
@@ -322,15 +296,12 @@ impl Output {
                         bytes,
                     } => {
                         controllers |= system == System::CONTROLLERS;
-                        let name = SYSTEMS
-                            .get(usize::from(system.repr))
-                            .map_or("UNKNOWN", |entry| entry.1);
                         let dest = if system == System::PROFILER {
                             Destination::Profiler
                         } else {
                             Destination::Normal
                         };
-                        self.line(at, name, level, &bytes, dest);
+                        self.line(at, system.name(), level, &bytes, dest);
                     }
                 }
             }

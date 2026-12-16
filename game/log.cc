@@ -1,6 +1,3 @@
-#include "log.hh"
-
-#include "assets.hh"
 #include "platform.hh"
 #include "performous-core/src/logging.rs.h"
 #include "performous-core/src/cli/exception.rs.h"
@@ -128,8 +125,4 @@ void logging::observe_exit() noexcept {
 		// Avoid running static destructors under still-active game threads.
 		if (logging::library_exit()) std::_Exit(EXIT_FAILURE);
 	});
-}
-
-void SpdLogger::vlog(LogSystem subsystem, LogLevel level, fmt::string_view format, fmt::format_args args) {
-	logging::record(subsystem, level, assets::bytes(fmt::vformat(format, args)));
 }

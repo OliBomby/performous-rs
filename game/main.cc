@@ -5,7 +5,6 @@
 #include "config.hh"
 #include "performous-core/src/scores.rs.h"
 #include "i18n.hh"
-#include "log.hh"
 #include "platform.hh"
 #include "graphic/window.hh"
 #include "webcam.hh"

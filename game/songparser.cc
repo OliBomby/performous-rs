@@ -86,10 +86,6 @@ std::unique_ptr<library::ArtistCollator> library::copy_collator() {
 	return std::make_unique<ArtistKeys>(*source);
 }
 
-fs::path songFolder(Song const& song) {
-	return assets::path({song.folder.data(), song.folder.size()});
-}
-
 #if defined(_WIN32) && !defined(__MINGW32__)
 void browser::sort_paths(rust::Slice<browser::Key> keys) {
 	// Native drive and separator comparisons, with a single UTF-16
