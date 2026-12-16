@@ -5444,3 +5444,12 @@ Five Rust cases covered empty names, Unicode, Unix byte paths, diagnostics
 and duration reuse. Five Linux decoder cases checked failed opens, worker
 shutdown, real stems, preview open counts and every delayed AVI picture
 before and after rewind.
+
+### Windows and macOS builds at c1eca989a
+
+The Windows 11 x64 portable directory and ZIP in the project root match
+all 722 staged runtime files. The staged executable reached the vocal
+stage under Wine 10 in Windows 11 mode, displayed the generated H.264
+AVI color bars and quit normally. Both Rust 1.88 macOS release archives
+built, and splitting the universal archive reproduced each input exactly.
+Physical Windows and macOS device coverage is still outstanding.

@@ -40,9 +40,14 @@ direct text rasterization and controller startup. The decoder owns the
 packet and resampling retry decisions (8f4f6cf8a, e2987799f).
 The frame loop keeps FPS and display bindings, and the renderer submits
 glyphs, dance batches and strips from Rust. Direct texture uploads borrow
-the target while queued covers retain weak handles. Rust owns each
+the target while queued covers retain weak handles. The Rust worker
+reuses a buffered file for raster covers and borrows each JPEG reader's
+compressed input. Media workers keep native paths alive for FFmpeg.
+Rust owns each
 texture and shares glyphs and covers. The release frame loop borrows
 the SDL system directly for events, swaps, resizing and PNG screenshots.
+Rust keeps drawing state inside the SDL system and reads desktop
+settings directly for input, audio, launch and catalog operations.
 Only Rust accesses controller state. The desktop entry and native fixtures use different
 configuration sources. Configure BUILD_TESTS=OFF for a retail build.
 For remaining native code see game/ and the CXX modules in src/bridges.txt.
@@ -612,7 +617,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `66e0c1887`. All 722 runtime files matched staging.
+root are from `c1eca989a`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.
