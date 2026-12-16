@@ -68,14 +68,14 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
                 return;
             }
             loop {
-                if queue.running() {
+                if let Some(generation) = queue.capture_generation() {
                     let capture = source
                         .pin_mut()
                         .read_image()
                         .map_err(|e| e.to_string())
                         .and_then(|image| {
                             queue
-                                .submit(image.width, image.height, image.stride, image.pixels)
+                                .submit_frame(Some(generation), image)
                                 .map_err(String::from)
                         });
                     if let Err(error) = capture {

@@ -4393,3 +4393,17 @@ AVI pictures only at genuine EOF. It flushes video only after a successful
 backward seek. Three unit checks and seven desktop decoder checks passed,
 including failed seeks, the reordered AVI rewind, rejected packets,
 cancellation, retry and stereo/mono transitions.
+
+### Webcam frame exchange
+
+The renderer takes the latest complete frame while the camera worker
+copies BGR rows outside the queue lock. The worker reuses up to two
+spare buffers and checks a generation before and after the copy to
+discard reads superseded by pause, shutdown or another frame. The GL
+thread checks running state and takes the frame in one lock.
+
+Both Rust camera checks and two desktop capture cases passed. With a
+synthetic 3840 by 2160 frame, a concurrent running-state query took
+1.64 ms before and 0.35 microseconds after the change, measured as the
+median of nine 32-query runs' 90th percentiles. This measures queue
+contention only. No physical camera was used.

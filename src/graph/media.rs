@@ -137,10 +137,9 @@ impl Media {
             return Ok(());
         };
         let frames = camera.capture.frames();
-        if !frames.running() {
+        let Some(frame) = frames.take_running() else {
             return Ok(());
-        }
-        let frame = frames.take();
+        };
         if frame.width != 0 {
             painter.upload_image(&camera.image, &frame, false, 4)?;
             frames.recycle(frame.pixels);
