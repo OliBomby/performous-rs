@@ -46,7 +46,6 @@ namespace display {
 		virtual Overlay overlay() noexcept = 0;
 		virtual std::uint32_t gl_error() const noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual bool viewport_array() const noexcept = 0;
 		virtual void setup(StereoParams const& params) = 0;
 		virtual void view(DrawView const&) = 0;
 		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;

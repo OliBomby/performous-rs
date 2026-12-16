@@ -157,6 +157,9 @@ impl crate::sdl::System {
         if surface.gl_version() < setup.version {
             return Err("Performous needs at least OpenGL 3.3+ Core profile to run.".into());
         }
+        // Both shader setup and per-frame eye selection use this context's
+        // extension set, including when a setting changes during a song.
+        self.viewport_array = surface.viewport_array();
         self.programs.init_buffers()?;
         Ok(())
     }

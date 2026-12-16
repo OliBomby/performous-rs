@@ -4615,3 +4615,12 @@ released outside the queue lock. The 20-frame and 512 MiB limits remain.
 Seven queue checks and four reader checks passed. These cover mixed
 strides, a full pool, pixel padding, cancellation, AVI rewind, delayed
 pictures and failed conversions.
+
+### Stereo capability lifetime
+
+Rust queries viewport array support once after creating each supported
+OpenGL context. Shader compilation and frame setup share that result,
+including after a theme reset. The desktop reads the current fullscreen
+state alongside it and avoids a driver lookup on each stereo draw.
+Five viewport and render checks passed. A Linux red/cyan singing frame
+matched the 96,000 reference lyric RGB bytes with no GL error.

@@ -71,6 +71,7 @@ pub struct System {
     pub(crate) stereo: Option<[u32; 4]>,
     pub(crate) programs: Box<crate::shader::Programs>,
     pub(crate) context: Option<GLContext>,
+    pub(crate) viewport_array: bool,
     pub(crate) window: Option<Window>,
     pub(crate) events: crate::game::EventSource,
     pub(crate) joysticks: JoystickSubsystem,
@@ -95,6 +96,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
             },
             programs: crate::shader::programs(driver)?,
             context: None,
+            viewport_array: false,
             window: None,
             joysticks,
             video,
@@ -127,7 +129,7 @@ impl System {
         self.programs.reset();
         let enabled = crate::display::shader_stereo(
             &mut surface.settings().setting("graphic/stereo3d").edit(),
-            surface,
+            self.viewport_array,
         )?;
         let assets = crate::assets::installation()?;
         let theme = surface.settings().setting("game/theme");

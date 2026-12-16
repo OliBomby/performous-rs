@@ -1,12 +1,13 @@
 //! Drawable bounds and stereo options shared across nested draws.
-use super::ffi::{Extent, Item, Matrix, Registry, Surface};
+use super::ffi::{Extent, Item, Matrix, Registry};
 use std::cell::Cell;
 
-fn check_stereo(flag: &mut Item, supported: impl FnOnce() -> bool) -> Result<bool, String> {
+#[cfg(any(feature = "desktop-sdl", test))]
+pub(crate) fn shader_stereo(flag: &mut Item, supported: bool) -> Result<bool, String> {
     if !flag.flag()? {
         return Ok(false);
     }
-    if supported() {
+    if supported {
         return Ok(true);
     }
     crate::logging::record(
@@ -16,10 +17,6 @@ fn check_stereo(flag: &mut Item, supported: impl FnOnce() -> bool) -> Result<boo
     );
     flag.set_flag(false)?;
     Ok(false)
-}
-
-pub fn shader_stereo(flag: &mut Item, surface: &Surface) -> Result<bool, String> {
-    check_stereo(flag, || surface.viewport_array())
 }
 
 fn configured_separation(settings: &Registry) -> Result<f32, String> {
@@ -36,11 +33,11 @@ pub fn configured_background(settings: &Registry) -> Result<Matrix, String> {
 fn disabling_unsupported_stereo_updates_the_saved_flag_once() {
     let mut option = crate::settings::blank_item("bool");
     option.set_flag(true).unwrap();
-    assert!(check_stereo(&mut option, || true).unwrap());
+    assert!(shader_stereo(&mut option, true).unwrap());
     assert!(option.flag().unwrap());
-    assert!(!check_stereo(&mut option, || false).unwrap());
+    assert!(!shader_stereo(&mut option, false).unwrap());
     assert!(!option.flag().unwrap());
-    assert!(!check_stereo(&mut option, || panic!("disabled stereo queried the driver")).unwrap());
+    assert!(!shader_stereo(&mut option, true).unwrap());
 }
 
 // The active GL context and its nested loading frames share one canvas on

@@ -130,11 +130,14 @@ impl Draw {
 
 impl Target for Draw {
     type Buffer = Buffer;
-    fn begin_draw(&mut self) -> AssetResult<bool> {
+    fn begin_draw(&mut self) -> DisplayMode {
         assert!(!self.drawing);
         self.drawing = true;
         self.steps.push("clear");
-        Ok(self.fullscreen)
+        DisplayMode {
+            fullscreen: self.fullscreen,
+            viewport_array: self.supported,
+        }
     }
     fn end_draw(&mut self) {
         assert!(self.drawing);
@@ -175,9 +178,6 @@ impl Target for Draw {
     }
     fn settings(&self) -> &Registry {
         &self.config
-    }
-    fn viewport_array(&self) -> bool {
-        self.supported
     }
     fn setup(&mut self, params: &StereoParams, _: bool) -> AssetResult<()> {
         if params.separation != 0. {

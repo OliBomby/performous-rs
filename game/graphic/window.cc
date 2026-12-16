@@ -146,7 +146,6 @@ struct Window::Painter final: display::RenderTarget {
 	std::uint32_t gl_error() const noexcept override { return glGetError(); }
 
 	settings::Registry const& settings() const noexcept override { return *config.live; }
-	bool viewport_array() const noexcept override { return Backend(window).viewport_array(); }
 	void setup(display::StereoParams const& params) override {
 		window.blend(textures::Blend::Alpha);
 		window.updateStereo(params);

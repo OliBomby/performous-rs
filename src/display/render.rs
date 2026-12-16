@@ -80,9 +80,14 @@ impl Images for StereoBuffer {
     }
 }
 
+struct DisplayMode {
+    fullscreen: bool,
+    viewport_array: bool,
+}
+
 trait Target {
     type Buffer: Images;
-    fn begin_draw(&mut self) -> AssetResult<bool>;
+    fn begin_draw(&mut self) -> DisplayMode;
     fn end_draw(&mut self);
     fn present(&mut self) -> AssetResult<()>;
     fn layers(&mut self) -> &mut Transforms;
@@ -91,7 +96,6 @@ trait Target {
     fn restore_program(&mut self, saved: &Change);
     fn notice(&mut self, message: &str);
     fn settings(&self) -> &Registry;
-    fn viewport_array(&self) -> bool;
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()>;
     fn direct(&mut self, split: bool) -> AssetResult<()>;
     fn draw_screen(&mut self) -> AssetResult<()>;
@@ -106,10 +110,14 @@ trait Target {
 #[cfg(feature = "desktop-sdl")]
 impl Target for Pin<&mut RenderTarget> {
     type Buffer = StereoBuffer;
-    fn begin_draw(&mut self) -> AssetResult<bool> {
+    fn begin_draw(&mut self) -> DisplayMode {
         self.as_mut().clear();
         super::report_gl(Diagnostic::Enter, "Window::render", self.gl_error());
-        Ok(self.as_mut().system().fullscreen())
+        let system = self.as_mut().system();
+        DisplayMode {
+            fullscreen: system.fullscreen(),
+            viewport_array: system.viewport_array,
+        }
     }
     fn end_draw(&mut self) {
         super::report_gl(Diagnostic::Leave, "", self.gl_error());
@@ -136,9 +144,6 @@ impl Target for Pin<&mut RenderTarget> {
     }
     fn settings(&self) -> &Registry {
         self.as_ref().get_ref().settings()
-    }
-    fn viewport_array(&self) -> bool {
-        self.as_ref().get_ref().viewport_array()
     }
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()> {
         // A persistent uniform buffer serves every program. Invalidate
@@ -277,8 +282,8 @@ pub(crate) fn render_window(
 }
 
 fn render(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
-    let fullscreen = target.begin_draw()?;
-    let result = render_scene(target, layer, fullscreen);
+    let display = target.begin_draw();
+    let result = render_scene(target, layer, display);
     target.end_draw();
     result?;
     // A loading pass runs outside the frame loop. Present only after both
@@ -289,12 +294,15 @@ fn render(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
     Ok(())
 }
 
-fn render_scene(target: &mut impl Target, layer: SceneLayer, fullscreen: bool) -> AssetResult<()> {
+fn render_scene(
+    target: &mut impl Target,
+    layer: SceneLayer,
+    display: DisplayMode,
+) -> AssetResult<()> {
     let (requested, mode) = target.settings().read_group(
         ["graphic/stereo3d", "graphic/stereo3dtype"],
         |[enabled, kind]| Ok((enabled.flag()?, u32::from(kind.count()?))),
     )?;
-    let supported = requested && target.viewport_array();
     thread_local! {
         static WARNED: Cell<bool> = const { Cell::new(false) };
     }
@@ -304,7 +312,13 @@ fn render_scene(target: &mut impl Target, layer: SceneLayer, fullscreen: bool) -
     // A loading callback can draw another frame. Publish the warning
     // state before entering any native callbacks.
     let mut warned = WARNED.get();
-    let pass = stereo(requested, supported, mode, fullscreen, &mut warned);
+    let pass = stereo(
+        requested,
+        display.viewport_array,
+        mode,
+        display.fullscreen,
+        &mut warned,
+    );
     WARNED.set(warned);
     if pass.warn {
         crate::logging::record(

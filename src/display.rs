@@ -12,7 +12,9 @@ pub(crate) use viewport::{Pass, draw_view};
 #[cfg(any(feature = "desktop-sdl", test))]
 mod surface;
 pub use context::{composite_eye, context, window_placement};
-pub use viewport::{configured_background, shader_stereo};
+pub use viewport::configured_background;
+#[cfg(feature = "desktop-sdl")]
+pub(crate) use viewport::shader_stereo;
 mod window;
 pub use window::window_state;
 mod transforms;
@@ -89,7 +91,6 @@ pub mod ffi {
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
         fn gl_error(self: &RenderTarget) -> u32;
         fn settings(self: &RenderTarget) -> &Registry;
-        fn viewport_array(self: &RenderTarget) -> bool;
         fn setup(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
         fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> Result<()>;
         fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
