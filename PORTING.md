@@ -4152,3 +4152,14 @@ H.264 AVI with reordered frames during vocal gameplay and exited normally
 under Wine 10 in Windows 11 mode. The captured frame contained all seven
 test colors. The portable folder and ZIP matched all 722 staging files.
 Physical Windows and macOS tests remain outstanding.
+
+### Large audio and MIDI tables
+
+On 64-bit little-endian GNU builds Rust now handles table growth through
+10,273 entries. A rehash traverses the old groups in order and preserves
+the first occurrence of duplicate device IDs or names. A full table
+handed to the STL is restored at its current size before the next growth.
+Other standard libraries still supply their own order. Linux and MinGW
+agreed on all bucket counts used here. Five targeted checks covered
+stems, microphone columns, effect reloads, sample bits, native handoff and
+simultaneous MIDI priority including both sides of the size limit.

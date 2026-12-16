@@ -211,7 +211,7 @@ pub mod ffi {
         #[Self = "SampleOrder"]
         fn columns(keys: &[String]) -> Result<Vec<String>>;
         fn native_order(files: &SongFiles) -> Result<Vec<usize>>;
-        fn sample_order() -> Result<UniquePtr<SampleOrder>>;
+        fn sample_order(current: &[String]) -> Result<UniquePtr<SampleOrder>>;
         fn insert(self: Pin<&mut SampleOrder>, name: &str) -> Result<Vec<String>>;
         fn erase(self: Pin<&mut SampleOrder>, name: &str) -> Result<()>;
     }

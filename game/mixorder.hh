@@ -29,6 +29,14 @@ namespace playback {
 			return order;
 		}
 	public:
+		SampleOrder() = default;
+		explicit SampleOrder(rust::Slice<rust::String const> current) {
+			if (current.empty()) return;
+			// A full GNU table can move here before its next rehash.
+			// Rebuild the current groups without any intermediate growth.
+			names.rehash(current.size());
+			for (auto i = current.size(); i > 0; --i) names.emplace(std::string(current[i - 1]));
+		}
 		static rust::Vec<rust::String> columns(rust::Slice<rust::String const> keys) {
 			SampleOrder order;
 			for (auto const& key: keys) order.names.emplace(std::string(key));
@@ -41,5 +49,7 @@ namespace playback {
 		void erase(rust::Str name) { names.erase(std::string(name)); }
 	};
 
-	inline std::unique_ptr<SampleOrder> sample_order() { return std::make_unique<SampleOrder>(); }
+	inline std::unique_ptr<SampleOrder> sample_order(rust::Slice<rust::String const> current) {
+		return std::make_unique<SampleOrder>(current);
+	}
 }

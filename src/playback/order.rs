@@ -5,11 +5,11 @@ use super::ffi;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
 
-use crate::platform::buckets::{BUCKETS, gnu, position};
+use crate::platform::buckets::{self, BUCKETS, gnu, position};
 
 // std::hash<string> in the 64-bit GNU builds, including MinGW. Names
 // are UTF-8 bytes and may span several full words.
-fn bucket(name: &str) -> u64 {
+fn hash(name: &str) -> u64 {
     const M: u64 = 0xc6a4_a793_5bd1_e995;
     let mut hash = 0xc70f_6907 ^ (name.len() as u64).wrapping_mul(M);
     let (words, tail) = name.as_bytes().as_chunks::<8>();
@@ -25,41 +25,31 @@ fn bucket(name: &str) -> u64 {
     }
     hash ^= hash >> 47;
     hash = hash.wrapping_mul(M);
-    (hash ^ (hash >> 47)) % BUCKETS as u64
+    hash ^ (hash >> 47)
 }
 
 pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
-    if !gnu() || files.stems.len() > BUCKETS {
+    if !gnu() || files.stems.len() > buckets::LIMIT {
         return ffi::native_order(files);
     }
-    let mut indices: Vec<usize> = Vec::with_capacity(files.stems.len());
-    for (i, track) in files.stems.iter().enumerate() {
-        if track.file.is_empty() {
-            continue;
-        }
-        let names = indices.iter().map(|&j| files.stems[j].name.as_str());
-        if let Some(pos) = position(names, track.name.as_str(), bucket) {
-            indices.insert(pos, i);
-        }
-    }
-    Ok(indices)
+    let stems = &files.stems;
+    Ok(buckets::arrange(
+        (0..stems.len()).filter(|&i| !stems[i].file.is_empty()),
+        |&i| hash(&stems[i].name),
+        |&a, &b| stems[a].name == stems[b].name,
+    ))
 }
 
 pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, cxx::Exception> {
-    if !gnu() || keys.len() > BUCKETS {
+    if !gnu() || keys.len() > buckets::LIMIT {
         return ffi::SampleOrder::columns(&keys);
     }
-    let mut order = Vec::with_capacity(keys.len());
-    for key in keys {
-        if let Some(pos) = position(order.iter().map(String::as_str), key.as_str(), bucket) {
-            order.insert(pos, key);
-        }
-    }
-    Ok(order)
+    Ok(buckets::arrange(keys.into_iter(), |s| hash(s), String::eq))
 }
 
 pub(crate) struct Effects {
     names: Vec<String>,
+    capacity: usize,
     native: cxx::UniquePtr<ffi::SampleOrder>,
 }
 
@@ -67,6 +57,7 @@ impl Default for Effects {
     fn default() -> Self {
         Self {
             names: Vec::new(),
+            capacity: BUCKETS,
             native: cxx::UniquePtr::null(),
         }
     }
@@ -75,23 +66,35 @@ impl Default for Effects {
 impl Effects {
     pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, cxx::Exception> {
         if self.native.is_null() && gnu() {
-            let Some(pos) = position(self.names.iter().map(String::as_str), name, bucket) else {
+            let hash_to = |n: usize| move |key: &str| hash(key) % n as u64;
+            let Some(mut pos) = position(
+                self.names.iter().map(String::as_str),
+                name,
+                hash_to(self.capacity),
+                str::eq,
+            ) else {
                 return Ok(Cow::Borrowed(&[]));
             };
-            if self.names.len() < BUCKETS {
+            if self.names.len() == self.capacity
+                && let Some(size) = buckets::next(self.capacity)
+            {
+                buckets::rehash(&mut self.names, size, |s| hash(s));
+                self.capacity = size;
+                let slot = hash_to(size);
+                let wanted = slot(name);
+                pos = self
+                    .names
+                    .iter()
+                    .position(|key| slot(key) == wanted)
+                    .unwrap_or(0);
+            }
+            if self.names.len() < self.capacity {
                 self.names.insert(pos, name.to_owned());
                 return Ok(Cow::Borrowed(&self.names));
             }
         }
         if self.native.is_null() {
-            let mut native = ffi::sample_order()?;
-            // A larger bank rehashes on its next insertion. Replaying the
-            // current groups backwards rebuilds the exact list, including
-            // any deletions, before handing it to the native growth policy.
-            for old in self.names.iter().rev() {
-                native.pin_mut().insert(old)?;
-            }
-            self.native = native;
+            self.native = ffi::sample_order(&self.names)?;
             self.names = Vec::new();
         }
         self.native.pin_mut().insert(name).map(Cow::Owned)
@@ -139,6 +142,31 @@ mod tests {
                 count += 1;
             }
         }
+        // Exercise both sides of successive native rehash points. Empty
+        // tracks and duplicate names must not count towards growth.
+        for len in [
+            14, 29, 30, 60, 128, 258, 542, 1110, 2358, 5088, 10273, 10274,
+        ] {
+            let keys: Vec<_> = (0..len)
+                .map(|i| format!("音声-{}", if i % 23 == 0 { 0 } else { i }))
+                .collect();
+            let files = Files {
+                stems: keys
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| Stem {
+                        name: name.clone(),
+                        file: if i % 11 == 0 { vec![] } else { vec![1] },
+                    })
+                    .collect(),
+                ..Files::default()
+            };
+            assert!(stems(&files).unwrap() == ffi::native_order(&files).unwrap());
+            assert!(
+                microphone_columns(keys.clone()).unwrap()
+                    == ffi::SampleOrder::columns(&keys).unwrap()
+            );
+        }
         let keys = crate::playback::mic_names();
         assert_eq!(
             microphone_columns(keys.clone()).unwrap(),
@@ -152,7 +180,7 @@ mod tests {
         use crate::playback::{Effect, MIX_RATE, stream};
         let samples = crate::game::samples();
         let mut order = Effects::default();
-        let mut native = ffi::sample_order().unwrap();
+        let mut native = ffi::sample_order(&[]).unwrap();
         let mut expected = Vec::new();
         let mut actual = Vec::new();
         for sample in &samples {
@@ -184,9 +212,33 @@ mod tests {
     }
 
     #[test]
+    fn native_bank_restores_the_live_groups_before_growing() {
+        if !gnu() {
+            return;
+        }
+        let mut effects = Effects::default();
+        let mut native = ffi::sample_order(&[]).unwrap();
+        for n in 0..=127 {
+            let name = format!("sound-{n}");
+            if n == 11 {
+                effects.erase("sound-4").unwrap();
+                native.pin_mut().erase("sound-4").unwrap();
+            }
+            effects.insert(&name).unwrap();
+            native.pin_mut().insert(&name).unwrap();
+        }
+        assert_eq!(effects.names.len(), 127);
+        let mut restored = ffi::sample_order(&effects.names).unwrap();
+        assert_eq!(
+            native.pin_mut().insert("next").unwrap(),
+            restored.pin_mut().insert("next").unwrap()
+        );
+    }
+
+    #[test]
     fn effect_sums_keep_the_native_order_through_reload_and_growth() {
         let mut effects = Effects::default();
-        let mut native = ffi::sample_order().unwrap();
+        let mut native = ffi::sample_order(&[]).unwrap();
         let mut names: Vec<_> = crate::game::samples().into_iter().map(|s| s.name).collect();
         names.extend((0..50).map(|i| format!("FX-{i}")));
         for (i, name) in names.iter().enumerate() {
@@ -202,6 +254,6 @@ mod tests {
                 native.pin_mut().erase(&names[i - 1]).unwrap();
             }
         }
-        assert!(!effects.native.is_null());
+        assert_eq!(effects.native.is_null(), gnu());
     }
 }

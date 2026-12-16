@@ -154,18 +154,15 @@ impl PortInfo {
 // If two ports post notes together, this is the order in which the
 // controller sees them. GNU uses the unsigned device ID itself as the hash.
 fn port_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
-    use crate::platform::buckets::{BUCKETS, gnu, position};
-    if !gnu() || streams.len() > BUCKETS {
+    use crate::platform::buckets;
+    if !buckets::gnu() || streams.len() > buckets::LIMIT {
         return midi_order(streams);
     }
-    let mut order: Vec<usize> = Vec::with_capacity(streams.len());
-    for (i, port) in streams.iter().enumerate() {
-        let keys = order.iter().map(|&j| streams[j].device);
-        if let Some(pos) = position(keys, port.device, |id| u64::from(id) % BUCKETS as u64) {
-            order.insert(pos, i);
-        }
-    }
-    Ok(order)
+    Ok(buckets::arrange(
+        0..streams.len(),
+        |&i| u64::from(streams[i].device),
+        |&a, &b| streams[a].device == streams[b].device,
+    ))
 }
 
 pub(super) fn open_midi(
@@ -355,7 +352,9 @@ mod midi_selection {
     #[test]
     fn port_priority_matches_native_polling_for_gaps_and_collisions() {
         for step in [1, 2, 7, 13, 26, 31] {
-            for len in 2..=16 {
+            for len in (2..=16).chain([
+                29, 30, 59, 60, 127, 128, 258, 542, 1110, 2358, 5088, 10273, 10274,
+            ]) {
                 let ports: Vec<_> = (0..len)
                     .map(|i| MidiStream {
                         device: i * step + i / 3,
