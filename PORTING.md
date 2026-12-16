@@ -5239,3 +5239,16 @@ Three unit checks and three integration checks passed for missing stems,
 pause and help ordering, stream reuse, and actual output samples. The
 Linux desktop loaded a generated dance chart, received the Up and Right
 pad events and exited normally. The replay patch still applies.
+
+### SDL frame presentation
+
+With BUILD_TESTS=OFF the frame loop borrows the SDL system for each
+buffer swap and applies window changes directly after event processing.
+Scripted launch fixtures have no SDL window. CMake and Cargo select
+their callback interface together.
+
+Nine focused Rust event and frame checks and four launch cases passed.
+A separate Linux release started at 640×360, resized to 800×450, toggled
+to 1280×1024 fullscreen with F11 and restored the 800×450 window before
+exiting normally. The live check reads console output because the file
+log can still be buffered during the resize.

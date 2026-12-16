@@ -115,9 +115,11 @@ pub mod ffi {
         #[cfg(feature = "native-tests")]
         fn begin_frame(self: Pin<&mut FrameHost>);
         fn sync_gpu(self: Pin<&mut FrameHost>);
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn swap(self: Pin<&mut FrameHost>);
         fn runtime(self: Pin<&mut FrameHost>) -> &mut Desktop;
         fn input_batch(self: Pin<&mut FrameHost>) -> InputBatch<'_>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn resize(self: Pin<&mut FrameHost>) -> Result<()>;
     }
 

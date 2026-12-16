@@ -4,6 +4,7 @@
 #include "rust/cxx.h"
 #include <memory>
 
+namespace desktop_sdl { struct System; }
 namespace menus { struct PanelHost; struct Performance; }
 
 namespace settings { struct Registry; struct Item; }
@@ -30,9 +31,14 @@ namespace desktop {
 		virtual library::Progress const& library_progress() const noexcept = 0;
 		virtual void begin_frame() noexcept {} // Scripted input in test builds.
 		virtual void sync_gpu() noexcept = 0;
-		virtual void swap() noexcept = 0;
 		virtual Desktop& runtime() noexcept = 0;
 		virtual InputBatch input_batch() noexcept = 0;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+		// Scripted launch fixtures have no SDL window.
+		virtual void swap() noexcept = 0;
 		virtual void resize() = 0;
+#else
+		virtual desktop_sdl::System& window_system() noexcept = 0;
+#endif
 	};
 }

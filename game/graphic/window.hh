@@ -26,8 +26,7 @@ class Window final: public cli::TestWindow {
 	/// swaps buffers
 	void swap() override;
 	desktop::EventSource& events() noexcept override { return m_system->events(); }
-	/// Resize window (contents) / toggle full screen according to config.
-	void resize();
+	desktop_sdl::System& system() noexcept { return *m_system; }
 	/// take a screenshot
 	void screenshot();
 

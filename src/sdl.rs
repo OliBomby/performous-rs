@@ -32,6 +32,9 @@ mod ffi {
         include!("performous-core/src/game.rs.h");
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
+        #[cfg(not(feature = "native-tests"))]
+        #[namespace = "desktop"]
+        type FrameHost = crate::game::ffi::FrameHost;
         #[namespace = "desktop"]
         type Desktop = crate::game::Desktop;
         #[namespace = "notegraph"]
@@ -41,6 +44,8 @@ mod ffi {
     // The borrow ends before drawing a screen or calling back into the target.
     unsafe extern "C++" {
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
+        #[cfg(not(feature = "native-tests"))]
+        fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
     }
     extern "Rust" {
         #[derive(ExternType)]
@@ -61,6 +66,7 @@ mod ffi {
             title: &str,
             binding: &mut Binding,
         ) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn apply_mode(self: &mut System) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
         fn swap(self: &System);

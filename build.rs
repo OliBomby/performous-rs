@@ -8,6 +8,8 @@ fn main() {
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     let mut build = cxx_build::bridges(bridges.clone());
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
     println!("cargo:rustc-check-cfg=cfg(performous_desktop)");
     if std::env::var_os("PERFORMOUS_DESKTOP").is_none() {
         build

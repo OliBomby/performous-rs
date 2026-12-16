@@ -108,6 +108,19 @@ fn wait_until(deadline: i64, now: i64, sleep: impl FnOnce(std::time::Duration)) 
     }
 }
 
+// Retail frames borrow the SDL system just for the operation. The
+// native launch fixture supplies its own swap and resize callbacks.
+#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+impl FrameHost {
+    fn swap(self: Pin<&mut Self>) {
+        self.window_system().swap();
+    }
+
+    pub(super) fn resize(self: Pin<&mut Self>) -> crate::graph::AssetResult<()> {
+        self.window_system().apply_mode()
+    }
+}
+
 impl FrameOp {
     fn perform(self, host: Pin<&mut FrameHost>) -> Result<(), Box<dyn std::error::Error>> {
         match self {

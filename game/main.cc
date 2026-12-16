@@ -67,12 +67,16 @@ public:
 	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
 
 	void sync_gpu() noexcept override { glFinish(); }
-	void swap() noexcept override { window.swap(); }
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
 	desktop::InputBatch input_batch() noexcept override {
 		return {window.events(), gm.performance(), config.get(), gm.runtime()};
 	}
-	void resize() override { window.resize(); }
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+	void swap() noexcept override { window.swap(); }
+	void resize() override { window.system().apply_mode(); }
+#else
+	desktop_sdl::System& window_system() noexcept override { return window.system(); }
+#endif
 };
 
 // Keep std::terminate at the original throw site. A catch in main would

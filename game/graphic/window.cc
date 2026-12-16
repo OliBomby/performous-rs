@@ -177,10 +177,6 @@ void Window::swap() {
 	m_system->swap();
 }
 
-void Window::resize() {
-	m_system->apply_mode();
-}
-
 void Window::screenshot() {
 	m_system->screenshot(Backend(*this));
 }
