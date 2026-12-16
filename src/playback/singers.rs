@@ -297,7 +297,9 @@ impl Singers {
                 player.feedback.previous_line,
                 player.flash.get(),
             );
-            let slot = index % 4;
+            // Layout follows active singers, while each microphone keeps
+            // its own digits when another singer goes quiet or comes back.
+            let slot = index;
             if let Some(row) = self.rows.get_mut(active) {
                 row.slot = slot;
                 row.color = color;
@@ -338,6 +340,35 @@ mod tests {
         charts::{ffi::SungNote, vocal_part, vocal_parts},
         vocals::{ffi::Reading, new_session},
     };
+
+    #[test]
+    fn score_textures_keep_distinct_microphones_when_activity_changes() {
+        let mut parts = vocal_parts(0);
+        parts.insert(vocal_part("Vocals", "Choir"));
+        let mut singers = singers();
+        for (index, (name, _)) in PALETTE.iter().enumerate() {
+            singers.add_player(&parts, 0, mic_color(name), index == 0);
+            let player = &mut singers.players[index];
+            player.feedback.activity = 300;
+            player.feedback.score = index as f64 / 16.;
+        }
+        singers.prepare_scores("Choir", SingerPosition::Full);
+        assert_eq!(singers.score_rows().len(), MAX_ANALYZERS);
+        for (index, row) in singers.score_rows().iter().enumerate() {
+            assert_eq!(row.text, format!("{:04}", index * 625));
+            assert_eq!(row.slot, index);
+        }
+        singers.players[0].feedback.activity = 0;
+        singers.prepare_scores("Choir", SingerPosition::Full);
+        let rows = singers.score_rows();
+        assert_eq!(rows.len(), MAX_ANALYZERS - 1);
+        assert_eq!(rows[3].slot, 4);
+        assert_eq!(rows[3].text, "2500");
+        assert_eq!(
+            rows[3].layout.score_x,
+            score_layout(SingerPosition::Full, MAX_ANALYZERS, 3, 0., 0.).score_x
+        );
+    }
 
     #[test]
     fn shared_parts_keep_mic_order_for_equal_scores_and_stars() {

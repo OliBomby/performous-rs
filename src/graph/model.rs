@@ -60,7 +60,7 @@ pub struct Origin {
     pub align: Align,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TextTheme {
     pub width: f32,
     pub height: f32,

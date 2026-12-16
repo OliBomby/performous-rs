@@ -123,10 +123,9 @@ impl VocalArt {
     ) -> DrawResult {
         singers.prepare_scores(name, position);
         for row in singers.score_rows() {
-            let slot = row.slot;
             let color = row.color;
             let layout = &row.layout;
-            let score = &mut self.labels.scores[slot];
+            let score = self.labels.score(row.slot);
             score.prepare(painter, row.text.as_bytes())?;
             let mut area = painter.area(&self.icon);
             layout.place_score(&mut area, score.area());
@@ -135,7 +134,7 @@ impl VocalArt {
                 score.draw_simple(painter, window)
             })?;
             if let Some(key) = rank_text(layout.rank) {
-                let rank = &mut self.labels.ranks[slot];
+                let rank = self.labels.rank(key);
                 rank.prepare(painter, painter.translate(key)?.as_bytes())?;
                 layout.place_rank(rank.area());
                 let mut tint = color;

@@ -116,25 +116,36 @@ fn score_text(painter: &Painter) -> AssetResult<Box<Text>> {
 }
 
 pub(super) struct SingerLabels {
-    pub scores: [Box<Text>; 4],
-    pub ranks: [Box<Text>; 4],
+    style: TextTheme,
+    factor: f32,
+    scores: Vec<Option<Box<Text>>>,
+    ranks: std::collections::BTreeMap<&'static str, Box<Text>>,
 }
 
 pub(super) fn singer_labels(painter: &Painter) -> AssetResult<SingerLabels> {
-    // All four score textures precede all four rank textures. Players
-    // reuse slots in microphone order when more than four are active.
-    let group = || -> AssetResult<_> {
-        Ok([
-            score_text(painter)?,
-            score_text(painter)?,
-            score_text(painter)?,
-            score_text(painter)?,
-        ])
-    };
     Ok(SingerLabels {
-        scores: group()?,
-        ranks: group()?,
+        factor: painter.text_lod()?,
+        style: painter.style("sing_score_text.svg")?,
+        scores: Vec::new(),
+        ranks: Default::default(),
     })
+}
+
+impl SingerLabels {
+    pub fn score(&mut self, slot: usize) -> &mut Text {
+        if self.scores.len() <= slot {
+            self.scores.resize_with(slot + 1, || None);
+        }
+        self.scores[slot].get_or_insert_with(|| super::text(self.style.clone(), self.factor))
+    }
+
+    // Ranks share the same ink. Each draw places and tints its own copy
+    // of the geometry, so the pixels can be reused across singers.
+    pub fn rank(&mut self, key: &'static str) -> &mut Text {
+        self.ranks
+            .entry(key)
+            .or_insert_with(|| super::text(self.style.clone(), self.factor))
+    }
 }
 
 pub(crate) fn counters(painter: &Painter) -> AssetResult<Counters> {
@@ -273,4 +284,24 @@ pub(crate) fn playlist_screen_theme(painter: &Painter) -> AssetResult<PlaylistSc
         comment_bg: painter.image("mainmenu_comment_bg.svg")?,
         short_comment_bg: painter.image("mainmenu_scomment_bg.svg")?,
     })
+}
+
+#[test]
+fn score_labels_are_per_microphone_and_ranks_are_per_caption() {
+    let mut labels = SingerLabels {
+        style: TextTheme::default(),
+        factor: 1.,
+        scores: Vec::new(),
+        ranks: Default::default(),
+    };
+    for slot in 0..crate::playback::MAX_ANALYZERS {
+        labels.score(slot).area().x = slot as f32;
+    }
+    for slot in 0..crate::playback::MAX_ANALYZERS {
+        assert_eq!(labels.score(slot).area().x, slot as f32);
+    }
+    labels.rank("Good").area().x = 0.25;
+    labels.rank("Perfect").area().x = -0.5;
+    assert_eq!(labels.rank("Good").area().x, 0.25);
+    assert_eq!(labels.ranks.len(), 2);
 }

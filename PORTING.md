@@ -6330,3 +6330,11 @@ Unsupported captures, ranges and malformed rules still use the host.
 Seven checks passed on each of libstdc++ and libc++, comparing 2,048
 keys per library against its replace operation. Four native article and
 locale checks passed.
+
+Singer score textures now follow the microphone index across changes in
+activity. The fifth and later inputs previously reused the first four
+textures. Rank captions share one texture per caption, and all labels
+use the same parsed theme. Nine focused Rust checks and two placement
+checks passed. In a Linux game with six synthetic input channels, all
+five visible microphone icons retained the same bounds and pixel counts.
+Scores and fades depend on live timing.
