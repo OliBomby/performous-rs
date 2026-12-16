@@ -35,6 +35,8 @@ pub struct Registry {
     items: BTreeMap<String, Binding>,
     late: RwLock<BTreeMap<String, Binding>>,
     menus: Vec<Menu>,
+    band: OnceLock<[Binding; 6]>,
+    keyboard: OnceLock<[Binding; 4]>,
 }
 
 // Readers, including the scanner and the audio device setup, only see
@@ -87,9 +89,15 @@ impl Registry {
         Ok(())
     }
 
+    fn clear_input_bindings(&mut self) {
+        self.band.take();
+        self.keyboard.take();
+    }
+
     // Install before binding any screen. The registry then retains each
     // handle until teardown, including default entries for unknown keys.
     fn install(&mut self, data: DocumentData) {
+        self.clear_input_bindings();
         self.menus = data.menus;
         self.items
             .append(self.late.get_mut().unwrap_or_else(|e| e.into_inner()));
@@ -123,11 +131,23 @@ impl Registry {
 
     /// Group reads never insert defaults. Release all value guards before
     /// the caller edits any setting or starts another frame.
-    pub(crate) fn read_group<const N: usize, T>(
+    fn read_group<const N: usize, T>(
         &self,
+        cache: &OnceLock<[Binding; N]>,
         names: [&str; N],
         inspect: impl FnOnce([&Item; N]) -> Result<T, String>,
     ) -> Result<T, String> {
+        // Only cache complete groups from the installed schema. Late keys
+        // can still appear after an earlier lookup found nothing.
+        if let Some(group) = cache.get().or_else(|| {
+            names
+                .iter()
+                .all(|key| self.items.contains_key(*key))
+                .then(|| cache.get_or_init(|| names.map(|key| self.items[key].clone())))
+        }) {
+            let guards = group.each_ref().map(Binding::get);
+            return inspect(guards.each_ref().map(|value| &**value));
+        }
         let bindings = names.map(|key| self.lookup(key));
         let values = bindings
             .each_ref()
@@ -142,6 +162,7 @@ impl Registry {
 
     pub(crate) fn band_settings(&self) -> Result<crate::guitar::ffi::Settings, String> {
         self.read_group(
+            &self.band,
             [
                 "game/instrument_miss_penalty",
                 "audio/miss_volume_kids",
@@ -168,6 +189,7 @@ impl Registry {
     /// Sample all four instrument switches when the keyboard is idle.
     pub(crate) fn keyboard_modes(&self) -> Result<crate::input::ffi::Modes, String> {
         self.read_group(
+            &self.keyboard,
             [
                 "game/keyboard_guitar",
                 "game/keyboard_keytar",
@@ -209,6 +231,7 @@ impl Registry {
 
     /// Initialize standalone native fixtures before handing out bindings.
     pub fn setup_item(&mut self, name: String) -> &mut Item {
+        self.clear_input_bindings();
         let existing = self
             .late
             .get_mut()
@@ -379,6 +402,12 @@ mod tests {
             let settings = config.band_settings().unwrap();
             assert_eq!(settings.miss_penalty, penalty);
             assert_eq!(settings.miss_volume_percent, [8, 30, 41, 93, 72]);
+            config
+                .setting("game/instrument_miss_penalty")
+                .edit()
+                .set_flag(!penalty)
+                .unwrap();
+            assert_eq!(config.band_settings().unwrap().miss_penalty, !penalty);
         }
     }
 
@@ -406,6 +435,9 @@ mod tests {
             });
             let modes = config.keyboard_modes().unwrap();
             assert!(modes.enabled);
+            let guitar = config.setting("game/keyboard_guitar");
+            guitar.edit().set_flag(!modes.guitar).unwrap();
+            assert_eq!(config.keyboard_modes().unwrap().guitar, !modes.guitar);
             assert_eq!(
                 [modes.guitar, modes.keytar, modes.drumkit, modes.dancepad],
                 std::array::from_fn(|j| i == j)
@@ -422,6 +454,7 @@ mod tests {
         dynamic.edit().set_flag(true).unwrap();
         let flags = config
             .read_group(
+                &OnceLock::new(),
                 ["graphic/fps", "graphic/late", "missing"],
                 |[fps, late, absent]| {
                     assert!(absent.flag().is_err());

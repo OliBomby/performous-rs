@@ -5147,3 +5147,13 @@ guards before entering another pass.
 Twelve stage and frame tests passed, including a change to karaoke and
 autoplay between the singers and timer. During Linux playback Ctrl+K
 still produced a byte-identical 96,000-byte lyric sample.
+
+### Instrument settings
+
+The registry reuses the four keyboard bindings at chord boundaries and
+the six penalty and volume bindings when updating a band player. Only
+complete schema groups are cached. Installing a schema again or replacing
+a fixture entry releases the old group.
+
+Three focused tests passed for live keyboard and penalty edits, difficulty
+order, schema replacement and missing or late settings.
