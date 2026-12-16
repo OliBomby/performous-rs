@@ -4,9 +4,8 @@
 #include "rust/cxx.h"
 #include <memory>
 
-namespace menus { struct PanelHost; }
+namespace menus { struct PanelHost; struct Performance; }
 
-namespace input { struct ControllerState; }
 namespace settings { struct Registry; struct Item; }
 namespace playback { struct Output; }
 namespace library { struct Progress; }

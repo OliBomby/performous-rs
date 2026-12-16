@@ -46,11 +46,6 @@ impl Default for ControllerState {
     }
 }
 
-#[cfg(feature = "native-tests")]
-pub(crate) fn idle_controllers() -> Box<ControllerState> {
-    Box::default()
-}
-
 pub(crate) fn controllers(
     codecs: &Codecs,
     settings: &crate::settings::Registry,

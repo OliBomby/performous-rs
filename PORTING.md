@@ -5123,3 +5123,16 @@ bytes. A missing descriptor still produces the original fallback text.
 Seven controller hardware tests passed. A Linux virtual SDL joystick
 also preserved the six original name bytes, including an invalid UTF-8
 byte, after the device was detached. An absent instance had no name.
+
+### Controller access during dispatch
+
+The desktop now lends the existing performance object to the event
+router. Only Rust accesses the controller state. A screen callback still
+ends the batch before it can join or release an instrument. Native test
+hosts use an idle performance without opening any devices.
+
+Four routing cases and four native launch cases passed. In a Linux run,
+typing a song filter and rescanning with Ctrl+R retained the second
+selection through playback. Both covers and the normalized song list
+matched the reference. Intel and arm64 macOS Rust cores built and matched
+their combined archive slices. The macOS application has not been run.

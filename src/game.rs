@@ -25,9 +25,8 @@ pub mod ffi {
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type ControllerState = crate::input::ControllerState;
+        #[namespace = "menus"]
+        type Performance = crate::menu::Performance;
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
@@ -49,7 +48,7 @@ pub mod ffi {
     }
     struct InputBatch<'a> {
         events: &'a mut EventSource,
-        controls: &'a mut ControllerState,
+        performance: &'a mut Performance,
         settings: &'a Registry,
         desktop: &'a Desktop,
     }

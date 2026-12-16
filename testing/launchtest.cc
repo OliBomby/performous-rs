@@ -35,7 +35,7 @@ namespace {
 			return desktop::queued_input(std::move(batch));
 		}
 		rust::Box<desktop::EventSource> events = recordedInput();
-		rust::Box<input::ControllerState> controls = input::idle_controllers();
+		rust::Box<menus::Performance> performance = menus::idle_performance();
 		bool polling = false;
 		unsigned frames = 0;
 		rust::Box<library::Progress> progress = library::progress();
@@ -105,7 +105,7 @@ namespace {
 		desktop::Desktop& runtime() noexcept override { return *state; }
 		desktop::InputBatch input_batch() noexcept override {
 			if (!std::exchange(polling, true)) calls.emplace_back("controllers");
-			return {*events, *controls, *config, *state};
+			return {*events, *performance, *config, *state};
 		}
 		void resize() override {
 			EXPECT_TRUE(config->snapshot("graphic/fullscreen").b());

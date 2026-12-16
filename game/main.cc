@@ -70,7 +70,7 @@ public:
 	void swap() noexcept override { window.swap(); }
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
 	desktop::InputBatch input_batch() noexcept override {
-		return {window.events(), gm.performance().controls(), config.get(), gm.runtime()};
+		return {window.events(), gm.performance(), config.get(), gm.runtime()};
 	}
 	void resize() override { window.resize(); }
 };

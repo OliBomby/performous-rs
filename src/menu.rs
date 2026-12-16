@@ -24,9 +24,6 @@ mod native {
         type SceneLayer = crate::game::ffi::Layer;
         #[namespace = "desktop"]
         type Banners = crate::game::Banners;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type ControllerState = crate::input::ControllerState;
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
@@ -117,7 +114,8 @@ mod native {
     extern "Rust" {
         #[derive(ExternType)]
         type Performance;
-        fn controls(self: &mut Performance) -> &mut ControllerState;
+        #[cfg(feature = "native-tests")]
+        fn idle_performance() -> Box<Performance>;
         fn playing(self: &mut Performance) -> &mut NowPlaying;
     }
 }
@@ -467,17 +465,19 @@ mod tests {
 
 // Keep the selected chart and input devices alive until the last screen
 // exits, then release them before shutting down the audio streams.
+#[cfg_attr(any(feature = "native-tests", test), derive(Default))]
 pub struct Performance {
     pub(crate) playing: crate::playlist::NowPlaying,
     pub(crate) controllers: crate::input::ControllerState,
     pub(crate) audio: crate::devices::Session,
 }
 
-impl Performance {
-    pub(crate) fn controls(&mut self) -> &mut crate::input::ControllerState {
-        &mut self.controllers
-    }
+#[cfg(feature = "native-tests")]
+fn idle_performance() -> Box<Performance> {
+    Box::default()
+}
 
+impl Performance {
     pub(crate) fn audio(&self) -> &crate::devices::Session {
         &self.audio
     }

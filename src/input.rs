@@ -6,8 +6,6 @@ pub use assignments::{Bindings, bindings};
 mod devices;
 mod dispatch;
 pub use devices::{EventQueue, queue};
-#[cfg(feature = "native-tests")]
-pub(crate) use dispatch::idle_controllers;
 pub(crate) use dispatch::{ControllerState, controllers};
 mod hardware;
 use hardware::named_device;
@@ -85,11 +83,7 @@ mod native {
         fn matches(self: &NativePattern, name: &[u8]) -> Result<bool>;
     }
     extern "Rust" {
-        #[derive(ExternType)]
-        type ControllerState;
         fn named_device(bytes: &[u8]) -> DeviceName;
-        #[cfg(feature = "native-tests")]
-        fn idle_controllers() -> Box<ControllerState>;
     }
 }
 

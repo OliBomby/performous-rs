@@ -38,7 +38,7 @@ impl InputBatch<'_> {
                 pump,
                 &mut self.events.window,
                 self.settings,
-                self.controls,
+                &mut self.performance.controllers,
                 time,
                 keys_only,
             )?),
@@ -132,7 +132,7 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
     // A single clock sample drives MIDI, repeat timers, joystick motion
     // and keyboard events, even when a screen callback takes a long time.
     let mut batch = host.batch();
-    batch.controls.poll(time)?;
+    batch.performance.controllers.poll(time)?;
     let keys_only = batch.desktop.keys_only();
     loop {
         let raw = batch.poll(time, keys_only)?;
@@ -142,12 +142,13 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
         if let Some(key) = raw.key_press() {
             // Only read the preferences at the start of a chord. Releases
             // reach the keyboard even when a screen ignores key-up events.
-            let modes = if batch.controls.router().needs_modes() {
+            let router = batch.performance.controllers.router();
+            let modes = if router.needs_modes() {
                 batch.settings.keyboard_modes()?
             } else {
                 Default::default()
             };
-            batch.controls.router().dispatch_key(key, modes)?;
+            router.dispatch_key(key, modes)?;
             if keys_only && !key.down {
                 continue;
             }
@@ -170,7 +171,7 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
 
     // Drop the queue borrow before calling a screen. A callback can
     // change the active screen and queue more actions in the same frame.
-    while let Some(action) = batch.controls.router().pop_action() {
+    while let Some(action) = batch.performance.controllers.router().pop_action() {
         if let Some((key, direction)) = batch.desktop.volume(action.button) {
             batch.settings.setting(key).edit().change(direction);
             host.show_setting(key)?;
@@ -188,7 +189,7 @@ mod tests {
     use super::*;
     use crate::{
         game::{desktop, ffi::Key},
-        input::ControllerState,
+        menu::Performance,
         settings::Registry,
     };
 
@@ -201,7 +202,7 @@ mod tests {
         struct Host {
             desktop: Box<Desktop>,
             settings: Box<Registry>,
-            controls: ControllerState,
+            performance: Performance,
             events: Box<EventSource>,
             calls: Vec<&'static str>,
         }
@@ -210,7 +211,7 @@ mod tests {
                 InputBatch {
                     desktop: &self.desktop,
                     settings: &self.settings,
-                    controls: &mut self.controls,
+                    performance: &mut self.performance,
                     events: &mut self.events,
                 }
             }
@@ -286,7 +287,7 @@ mod tests {
         let mut host = Host {
             desktop,
             settings,
-            controls: ControllerState::default(),
+            performance: Performance::default(),
             events: queued_input(events),
             calls: vec![],
         };
