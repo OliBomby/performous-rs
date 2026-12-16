@@ -6933,3 +6933,14 @@ random_device symbols. The MinGW probe chose GNU rules and the Windows
 seed adapter compiled. Both Apple Rust archives chose libc++ and their
 universal slices matched the original archives. The full Apple desktop
 still requires the SDK and native libraries.
+
+### Windows path adapters
+
+MinGW now validates both narrow and UTF-8 filenames in Rust. Wine
+comparisons against 36 native conversions in the C and UTF-8 locales
+gave one identical diagnostic for malformed input in either direction.
+The eight selected Windows path and shuffle checks passed before and
+after removing the converters. The known-folder adapter now returns
+the original UTF-16 units to Rust. The Windows translation units passed
+a MinGW compile check. Non-MinGW Windows builds retain the STL path
+codec and path comparison for their distinct filesystem semantics.

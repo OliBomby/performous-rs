@@ -19,7 +19,7 @@
 #endif
 #include <windows.h>  // Before the other Windows headers, which need its types
 #include <errhandlingapi.h>
-#include <filesystem>
+#include <cwchar>
 #include <shlobj.h>
 #include <fcntl.h>
 #include <intsafe.h>
@@ -89,12 +89,15 @@ cli::Console::Console() {
 	Platform::initWindowsConsole();
 }
 
-rust::String cli::roaming_folder() {
+rust::Vec<std::uint16_t> cli::roaming_folder() {
 	PWSTR folder = nullptr;
-	auto result = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &folder);
+	auto status = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &folder);
 	std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> cleanup(folder, CoTaskMemFree);
-	if (FAILED(result) || !folder) throw std::runtime_error("Unable to determine where Application Data is stored");
-	return std::filesystem::path(folder).u8string();
+	if (FAILED(status) || !folder) throw std::runtime_error("Unable to determine where Application Data is stored");
+	rust::Vec<std::uint16_t> result;
+	result.reserve(std::wcslen(folder));
+	for (auto* p = folder; *p; ++p) result.push_back(static_cast<std::uint16_t>(*p));
+	return result;
 }
 
 cli::Console::~Console() {

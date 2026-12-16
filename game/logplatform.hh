@@ -4,7 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <ctime>
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__MINGW32__)
 #include "performous-core/src/encoding.rs.h"
 #include <filesystem>
 #endif
@@ -22,13 +22,12 @@ namespace logging {
 	void restore_stderr() noexcept;
 	void observe_exit() noexcept;
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__MINGW32__)
 	// Configuration and database strings use the desktop narrow encoding.
 	inline rust::Vec<std::uint8_t> native_path(rust::Slice<std::uint8_t const> name) {
 		auto text = std::filesystem::path(std::string(name.begin(), name.end())).u8string();
 		return encoding::owned_bytes(text);
 	}
-#ifndef __MINGW32__
 	// Keep drive and UNC root boundaries as interpreted by the active
 	// Windows filesystem library, including drive-relative paths.
 	inline rust::Vec<std::uint8_t> parent_path(rust::Slice<std::uint8_t const> path) {
@@ -36,7 +35,6 @@ namespace logging {
 		auto text = std::filesystem::u8path(bytes, bytes + path.size()).parent_path().u8string();
 		return encoding::owned_bytes(text);
 	}
-#endif
 	// Desktop path messages use the filesystem's narrow string conversion.
 	inline rust::Vec<std::uint8_t> narrow_path(rust::Slice<std::uint8_t const> path) {
 		auto bytes = reinterpret_cast<char const*>(path.data());

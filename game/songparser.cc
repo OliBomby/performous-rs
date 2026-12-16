@@ -1,13 +1,11 @@
 #include "icu.hh"
-#include "song.hh"
-
-#include "assets.hh"
 #include "configuration.hh"
 #include "unicode.hh"
 #include "performous-core/src/encoding.rs.h"
 #include "performous-core/src/catalog.rs.h"
 
 #if defined(_WIN32) && !defined(__MINGW32__)
+#include "assets.hh"
 #include "performous-core/src/browser.rs.h"
 #include <algorithm>
 #endif

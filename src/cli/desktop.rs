@@ -58,7 +58,7 @@ mod ffi {
         #[cfg(windows)]
         fn console_write(error: bool, bytes: &[u8]);
         #[cfg(windows)]
-        fn roaming_folder() -> Result<String>;
+        fn roaming_folder() -> Result<Vec<u16>>;
         #[cfg(target_os = "macos")]
         fn bundle_resources() -> String;
         #[cfg(target_os = "macos")]
@@ -140,7 +140,7 @@ impl Host for Desktop<'_> {
     }
     fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()> {
         #[cfg(windows)]
-        let roaming = ffi::roaming_folder()?;
+        let roaming = String::from_utf16(&ffi::roaming_folder()?)?;
         #[cfg(not(windows))]
         let roaming = "";
         crate::assets::bootstrap(self.build.shared, self.build.locale, roaming.as_bytes())?;

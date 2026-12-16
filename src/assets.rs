@@ -63,21 +63,21 @@ fn boxed_installation(paths: ffi::SystemPaths) -> io::Result<Box<Installation>> 
     open_installation(paths).map(Box::new)
 }
 
-// MinGW uses UTF-8 in both directions. Preserve the native diagnostics
-// for invalid sequences, and use the platform codec on other Windows builds.
-#[cfg(windows)]
-fn needs_path_conversion(bytes: &[u8]) -> bool {
-    !cfg!(target_env = "gnu") || std::str::from_utf8(bytes).is_err()
+// MinGW's narrow and UTF-8 path constructors validate the same byte
+// sequences. Neither direction replaces invalid characters.
+#[cfg(all(windows, target_env = "gnu"))]
+pub(crate) fn path_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
+    std::str::from_utf8(bytes).map_err(|_| {
+        io::Error::other("filesystem error: Cannot convert character sequence: Invalid or incomplete multibyte or wide character")
+    })?;
+    Ok(Cow::Borrowed(bytes))
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(target_env = "gnu")))]
 pub(crate) fn path_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
-    if needs_path_conversion(bytes) {
-        return crate::logging::ffi::native_path(bytes)
-            .map(Cow::Owned)
-            .map_err(io::Error::other);
-    }
-    Ok(Cow::Borrowed(bytes))
+    crate::logging::ffi::native_path(bytes)
+        .map(Cow::Owned)
+        .map_err(io::Error::other)
 }
 
 pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
@@ -88,12 +88,13 @@ pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
 }
 
 pub(crate) fn narrow_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
-    #[cfg(windows)]
-    if needs_path_conversion(bytes) {
-        return crate::logging::ffi::narrow_path(bytes)
-            .map(Cow::Owned)
-            .map_err(io::Error::other);
-    }
+    #[cfg(all(windows, target_env = "gnu"))]
+    return path_bytes(bytes);
+    #[cfg(all(windows, not(target_env = "gnu")))]
+    return crate::logging::ffi::narrow_path(bytes)
+        .map(Cow::Owned)
+        .map_err(io::Error::other);
+    #[cfg(not(windows))]
     Ok(Cow::Borrowed(bytes))
 }
 
@@ -343,10 +344,9 @@ fn mingw_folder_and_media_paths_preserve_the_original_utf8_buffer() {
             error.to_string(),
             from_narrow(bytes).unwrap_err().to_string()
         );
-        assert!(
-            error
-                .to_string()
-                .contains("Cannot convert character sequence")
+        assert_eq!(
+            error.to_string(),
+            "filesystem error: Cannot convert character sequence: Invalid or incomplete multibyte or wide character"
         );
     }
 }

@@ -81,11 +81,11 @@ mod native {
     unsafe extern "C++" {
         include!("logplatform.hh");
         fn local_fields(seconds: i64, fields: &mut [i32; 6], fallback: &mut [u8]) -> bool;
-        #[cfg(windows)]
+        #[cfg(all(windows, not(target_env = "gnu")))]
         fn native_path(name: &[u8]) -> Result<Vec<u8>>;
         #[cfg(all(windows, not(target_env = "gnu")))]
         fn parent_path(path: &[u8]) -> Result<Vec<u8>>;
-        #[cfg(windows)]
+        #[cfg(all(windows, not(target_env = "gnu")))]
         fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
         #[cfg(windows)]
         fn write_console(
@@ -124,9 +124,7 @@ pub mod ffi {
     pub use super::local_clock;
     pub use super::native::Level;
     #[cfg(all(windows, not(target_env = "gnu")))]
-    pub use super::native::parent_path;
-    #[cfg(windows)]
-    pub use super::native::{narrow_path, native_path};
+    pub use super::native::{narrow_path, native_path, parent_path};
 
     #[cfg(windows)]
     pub fn windows_console(error: bool, color: u16, line: &[u8], begin: usize, end: usize) {

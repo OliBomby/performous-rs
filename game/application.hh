@@ -13,7 +13,7 @@ namespace desktop { struct EventSource; }
 
 namespace cli {
 #ifdef _WIN32
-	rust::String roaming_folder();
+	rust::Vec<std::uint16_t> roaming_folder();
 #elif defined(__APPLE__)
 	rust::String bundle_resources() noexcept;
 	rust::String preferred_language() noexcept;
