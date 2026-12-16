@@ -24,13 +24,14 @@ Rust owns desktop startup and shutdown. CMake still links a C++ host
 with the Rust core and entry object through CXX. Substantial work remains.
 Start by checking the branch and working tree, then continue implementing.
 The Linux desktop uses one panel host.
-Rust owns the session and its library, screen transitions, playback
-timeline, input dispatch, settings and live library. Recent changes
-include shader and blend tracking (d994b0e57 and 2b3c21899), batched
-stereo eye drawing (fee328c0b), direct song scanning and export
-(edebe8ce7), R128 tag parsing (1e2a69171), startup configuration
-(1b1f7d3e0) and session lifetime (974817ee8). The Rust session opens
-the library and theme fonts before starting the window and audio.
+The launcher holds the session through fatal diagnostics so a failed
+sample load cannot save an incomplete database (ae823a2a6). The session
+starts SDL directly after opening the library and registering fonts.
+Instrument fills and flames use batched drawing (da1d45703). Song search,
+preview and score display share the chart locale (e87cd6a59). Rust
+shuffles playlists and backgrounds (3d55737ff), mixes effects directly
+(f82d25e20), optimizes steady song volume (5c0ed759f) and prepares mix
+buffers during preload (d6ca5943f).
 Keep the library as the last field of GameSession. The borrowed Songs
 object must be available through the final close_screen callback.
 For remaining native code see game/ and the CXX modules in src/bridges.txt.
@@ -577,7 +578,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `466d6f0e3`. All 722 runtime files matched staging.
+root are from `d6ca5943f`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.

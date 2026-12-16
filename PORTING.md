@@ -4144,3 +4144,11 @@ device. Enqueuing a song prepares its mix buffer on the producer thread
 and reserves space for the new active and retired entries. Larger host
 blocks can still grow the buffer. Four focused checks covered priming,
 variable sizes, replacement, crossfade retirement and concurrent seeks.
+
+### Windows desktop refresh at d6ca5943f
+
+The Windows x64 release reached the song browser, played a generated
+H.264 AVI with reordered frames during vocal gameplay and exited normally
+under Wine 10 in Windows 11 mode. The captured frame contained all seven
+test colors. The portable folder and ZIP matched all 722 staging files.
+Physical Windows and macOS tests remain outstanding.
