@@ -40,7 +40,7 @@ RUN <<EOR
 		gcc g++ gettext git help2man libopenblas-dev libfftw3-dev libicu-dev libepoxy-dev \
 		libsdl2-dev libfreetype6-dev libpango1.0-dev librsvg2-dev \
 		libavcodec-dev libavformat-dev libswscale-dev libjpeg-dev \
-		portaudio19-dev libboost-filesystem-dev nlohmann-json3-dev\
+		portaudio19-dev libboost-filesystem-dev\
 		libboost-locale-dev libboost-system-dev \
 		libssl-dev \
 		libportmidi-dev libopencv-dev libaubio-dev libwebp-dev \

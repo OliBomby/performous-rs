@@ -58,17 +58,11 @@ if(GTest_FOUND)
 	target_link_libraries(performous_test PRIVATE Boost::boost Boost::locale)
 
 	find_package(fmt 8.1 REQUIRED CONFIG)
-	target_link_libraries(performous_test PRIVATE fmt::fmt)
-
-	find_package(ICU 65 REQUIRED uc data i18n io)
-	target_link_libraries(performous_test PRIVATE ICU::uc ICU::data ICU::i18n ICU::io)
-
+	find_package(ICU 65 REQUIRED uc data i18n)
+	target_link_libraries(performous_test PRIVATE ICU::uc ICU::data ICU::i18n)
 
 	find_package(Ced REQUIRED)
 	target_link_libraries(performous_test PRIVATE ced aubio)
-
-	find_package(Json REQUIRED)
-	target_include_directories(performous_test SYSTEM PRIVATE ${Json_INCLUDE_DIRS})
 
 	target_link_libraries(performous_test PRIVATE GTest::gtest GTest::gtest_main GTest::gmock)
 
@@ -96,7 +90,7 @@ if(GTest_FOUND)
 		WORKING_DIRECTORY "${blocked_logs}")
 
 	# Media formats
-	foreach(lib PangoCairo Fontconfig LibRSVG AVFormat SWResample SWScale ZLIB JPEG WebP)
+	foreach(lib PangoCairo Fontconfig LibRSVG AVFormat SWResample SWScale JPEG WebP)
 		find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 		message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 		target_include_directories(performous_test SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})

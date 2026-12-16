@@ -108,8 +108,8 @@ endif()
 find_package(Boost 1.70 CONFIG REQUIRED COMPONENTS locale)
 target_link_libraries(performous PRIVATE Boost::boost Boost::locale)
 
-find_package(ICU 65 REQUIRED uc data i18n io)
-target_link_libraries(performous PRIVATE ICU::uc ICU::data ICU::i18n ICU::io)
+find_package(ICU 65 REQUIRED uc data i18n)
+target_link_libraries(performous PRIVATE ICU::uc ICU::data ICU::i18n)
 
 # LibEpoxy < 1.2 crashes with binary drivers (nvidia & fglrx) when creating shaders
 # (see https://github.com/anholt/libepoxy/issues/23 for the exact problem)
@@ -122,7 +122,6 @@ pkg_check_modules(deps REQUIRED IMPORTED_TARGET glib-2.0 gio-2.0 gobject-2.0)
 
 set(SELF_BUILT_GIT_BASE "https://github.com/performous" CACHE STRING "base path of the git trees used for self built dependencies")
 set(SELF_BUILT_AUBIO "AUTO" CACHE STRING "rule to allow self build of Aubio dependency library [NEVER|AUTO*|ALWAYS]")
-set(SELF_BUILT_JSON "AUTO" CACHE STRING "rule to allow self build of Json dependency library [NEVER|AUTO*|ALWAYS]")
 # This is AUTO cause CED is not available on ubuntu
 set(SELF_BUILT_CED "AUTO" CACHE STRING "rule to allow self build of Ced dependency library [NEVER|AUTO*|ALWAYS]")
 
@@ -136,7 +135,7 @@ elseif(WIN32 AND MSVC)
 	target_link_options(performous PRIVATE /ENTRY:mainCRTStartup)
 endif()
 add_definitions(${SDL2_DEFINITIONS})
-foreach(lib PangoCairo LibRSVG AVFormat SWResample SWScale ZLIB JPEG WebP PortAudio Fontconfig Ced Aubio)
+foreach(lib PangoCairo LibRSVG AVFormat SWResample SWScale JPEG WebP PortAudio Fontconfig Ced Aubio)
 	find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 	message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 	target_include_directories(performous SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})

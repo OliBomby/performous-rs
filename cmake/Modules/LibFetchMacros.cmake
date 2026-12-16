@@ -12,7 +12,6 @@ include(FetchContent)
 # - REFERENCE <reference>: a git reference for this repository (tag, branch, or hash)
 # The following attributes are optional:
 # - FIND_PATH <header path>: the path of a file that should be located.
-# Eg: libfetch_git_pkg(Json NAME json REPOSITORY https://github.com/performous/json.git REFERENCE master FIND_PATH json/json.hpp)
 function (libfetch_git_pkg PREFIX)
 	# parse arguments
 	set(argname pkgargs)

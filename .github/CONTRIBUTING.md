@@ -21,7 +21,7 @@ sudo apt-get install git-core cmake build-essential gettext help2man \
    libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev \
    libboost-all-dev libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
    libpng-dev libjpeg-dev portaudio19-dev \
-   libopencv-dev libportmidi-dev nlohmann-json3-dev libfmt-dev \
+   libopencv-dev libportmidi-dev libfmt-dev \
    libwebp-dev
 ```
 
@@ -98,7 +98,7 @@ echo macosx_deployment_target 15.0 | sudo tee -a /opt/local/etc/macports/macport
 ```bash
 sudo port install boost cairo cmake dylibbundler ffmpeg8 \
    fftw-3-single libfmt12 fontconfig freetype help2man icu libepoxy \
-   librsvg libsdl2 nlohmann-json opencv4 openssl pango \
+   librsvg libsdl2 opencv4 openssl pango \
    portaudio portmidi
 ```
 
@@ -184,7 +184,7 @@ MacPorts remains the recommended, CI-verified package manager. Homebrew is commu
 
 ```bash
 brew install boost cairo cmake dylibbundler ffmpeg fftw fmt fontconfig freetype \
-   googletest help2man icu4c libepoxy librsvg nlohmann-json \
+   googletest help2man icu4c libepoxy librsvg \
    opencv pango portaudio portmidi sdl2
 ```
 

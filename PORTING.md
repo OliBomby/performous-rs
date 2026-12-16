@@ -130,7 +130,7 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
 * Rust records instrument events and writes version-one game reports.
   It filters note lanes by difficulty, fingerprints note files and streams
   the event list into numbered reports. The host supplies the original
-  notes and live options. Only the native test suite needs nlohmann/json.
+  notes and live options. Both the game and replay tests use serde_json.
 * Rust translates keyboard, MIDI and joystick events, parses controller
   definitions, maps axes and hats, filters duplicate values, owns player
   event queues and handles device claims, navigation and repeat timing.
@@ -6000,3 +6000,13 @@ after excluding wall-clock timestamps. In two alternating release runs
 with the log worker inactive, median time for a mapped guitar key and
 its delivery fell from 247–256 to 113–117 ns (15 batches of 20,000
 alternating presses and releases). This measures dispatch alone.
+
+Native build dependencies
+-------------------------
+
+The desktop and native test host no longer request nlohmann/json,
+ICU I/O or a separate zlib link. Linked media libraries still carry
+their own compression dependencies. The Mac bundler accepts the legacy
+JSON option for existing invocations. The game and replay readers use
+serde_json. Both Linux executables linked with the reduced package list
+and the version and chart decoding checks passed.
