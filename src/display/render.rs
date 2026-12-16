@@ -2,18 +2,15 @@
 //! a shared buffer before combining them on the drawable surface.
 use super::{
     Eye, canvas, composite_eye,
-    ffi::{
-        Attachment, BufferNames, Extent, Layer, Matrix, Registry, SceneLayer, StereoParams,
-        Transforms,
-    },
+    ffi::{Attachment, Extent, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms},
     stereo,
 };
 #[cfg(feature = "desktop-sdl")]
 use super::{Marker, Pass, ffi::Diagnostic};
 use crate::settings;
-#[cfg(feature = "desktop-sdl")]
-use crate::shader::Program;
 use crate::{graph::AssetResult, shader::Change};
+#[cfg(feature = "desktop-sdl")]
+use crate::{shader::Program, textures::GlTexture};
 use std::cell::Cell;
 use std::ops::DerefMut;
 
@@ -56,12 +53,18 @@ pub(super) trait Images {
     }
 }
 
-impl BufferNames {
-    fn image(&self, part: Attachment) -> u32 {
+struct Attachments<T> {
+    // Drop in the original reverse order of construction.
+    depth: T,
+    color: T,
+}
+
+impl<T> Attachments<T> {
+    fn image(&self, part: Attachment) -> &T {
         if part.target == Attachment::DEPTH.target {
-            self.depth
+            &self.depth
         } else {
-            self.color
+            &self.color
         }
     }
 }
@@ -71,23 +74,21 @@ impl BufferNames {
 #[cfg(feature = "desktop-sdl")]
 struct Framebuffer {
     surface: &'static super::ffi::Surface,
-    names: BufferNames,
+    id: u32,
+    images: Attachments<GlTexture>,
 }
 
 #[cfg(feature = "desktop-sdl")]
 #[derive(Default)]
 pub(crate) struct StereoBuffer {
     resource: Option<Framebuffer>,
-    sampler: crate::textures::Sampler,
     pub(super) size: Extent,
 }
 
 #[cfg(feature = "desktop-sdl")]
-impl Drop for StereoBuffer {
+impl Drop for Framebuffer {
     fn drop(&mut self) {
-        if let Some(buffer) = self.resource.take() {
-            buffer.surface.delete_buffer(buffer.names);
-        }
+        self.surface.delete_buffer(self.id);
     }
 }
 
@@ -112,16 +113,18 @@ impl Images for StereoBuffer {
         let buffer = self.allocated();
         buffer
             .surface
-            .allocate_attachment(buffer.names.image(part), part, self.size);
+            .allocate_attachment(buffer.images.image(part).name(), part, self.size);
         Ok(())
     }
     fn bind(&self) {
         let buffer = self.allocated();
-        buffer.surface.bind_framebuffer(buffer.names.framebuffer)
+        buffer.surface.bind_framebuffer(buffer.id)
     }
     fn attach(&self, part: Attachment) {
         let buffer = self.allocated();
-        buffer.surface.attach(buffer.names.image(part), part.target)
+        buffer
+            .surface
+            .attach(buffer.images.image(part).name(), part.target)
     }
     fn unbind(&self) {
         self.allocated().surface.bind_framebuffer(0)
@@ -244,11 +247,7 @@ impl Target for PanelHost<'_> {
         self.report(Diagnostic::Checkpoint, "Render to FBO");
         let painter = self.painter;
         let _check = painter.check(Marker::Texture);
-        {
-            let buffer = self.buffer();
-            let target = buffer.allocated();
-            target.surface.bind_attachment(target.names.color);
-        }
+        self.buffer().allocated().images.color.bind();
         Ok(painter.select(
             &mut self.system.drawing.borrow_mut(),
             Program::Texture,
@@ -314,12 +313,15 @@ impl Target for PanelHost<'_> {
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         let surface = self.system.surface;
+        let driver = self.painter.texture_driver();
+        let color = GlTexture::new(driver);
+        let depth = GlTexture::new(driver);
         Ok(StereoBuffer {
             resource: Some(Framebuffer {
                 surface,
-                names: surface.create_buffer(),
+                id: surface.create_buffer(),
+                images: Attachments { color, depth },
             }),
-            sampler: Default::default(),
             size,
         })
     }
@@ -355,11 +357,7 @@ impl Target for PanelHost<'_> {
         }
         let painter = self.painter;
         let _check = painter.check(Marker::Quad);
-        let buffer = &mut *self.buffer();
-        let mode = eye.quad.wrap;
-        buffer.sampler.apply(mode, |changed| {
-            buffer.allocated().surface.wrap_attachment(mode, changed)
-        });
+        self.buffer().allocated().images.color.wrap(eye.quad.wrap);
         painter.quad_vertices(&eye.quad);
         Ok(())
     }

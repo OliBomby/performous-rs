@@ -50,10 +50,6 @@ mod backend {
         type Registry = crate::settings::Registry;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
-        type Wrap = crate::textures::ffi::Wrap;
-        #[namespace = "textures"]
-        type WrapErrors = crate::textures::ffi::WrapErrors;
-        #[namespace = "textures"]
         type BlendState = crate::textures::ffi::BlendState;
     }
 
@@ -68,11 +64,9 @@ mod backend {
         type Surface;
         fn setup(self: &Surface, offset: usize, params: &StereoParams);
         fn view(self: &Surface, view: &DrawView) -> ViewErrors;
-        fn create_buffer(self: &Surface) -> BufferNames;
-        fn delete_buffer(self: &Surface, names: BufferNames);
+        fn create_buffer(self: &Surface) -> u32;
+        fn delete_buffer(self: &Surface, id: u32);
         fn bind_framebuffer(self: &Surface, id: u32);
-        fn bind_attachment(self: &Surface, texture: u32);
-        fn wrap_attachment(self: &Surface, mode: Wrap, changed: bool) -> WrapErrors;
         fn allocate_attachment(self: &Surface, texture: u32, part: Attachment, size: Extent);
         fn attach(self: &Surface, texture: u32, target: u32);
         fn enable_blend(self: &Surface, enabled: bool);
@@ -155,14 +149,6 @@ mod backend {
         origin_x: i32,
         origin_y: i32,
     }
-    // A set of GL names moves into the owning window and back to the
-    // driver on release. No other owner can duplicate it.
-    struct BufferNames {
-        color: u32,
-        depth: u32,
-        framebuffer: u32,
-    }
-
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     struct Attachment {
         target: u32,

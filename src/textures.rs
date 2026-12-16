@@ -15,9 +15,10 @@ pub(crate) use geometry::append_quad;
 pub use geometry::{layout, rectangle, solid, song_icon};
 mod mesh;
 mod resident;
+#[cfg(feature = "desktop-sdl")]
+pub(crate) use resident::GlTexture;
 pub use resident::Texture;
 mod upload;
-pub(crate) use upload::Sampler;
 #[cfg(feature = "native-tests")]
 use upload::upload_image;
 mod worker;

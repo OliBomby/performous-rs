@@ -1,6 +1,6 @@
 use super::{
-    Sampler,
     ffi::{Layout, Raster, Storage, TextureDriver, Transfer, Wrap},
+    upload::Sampler,
 };
 use crate::display::report_operation;
 use std::cell::Cell;
@@ -67,27 +67,25 @@ impl Resident {
     }
 }
 
-/// A single GL name with its display-thread state. Only the pixels cross
-/// the decoder thread boundary. Repeated glyphs share the same texture.
-pub struct Texture {
+/// An OpenGL name and its sampling state belong to the display thread.
+/// Both ordinary images and stereo attachments use the same lifetime.
+pub(crate) struct GlTexture {
     sampler: Sampler,
     driver: &'static TextureDriver,
     id: u32,
-    resident: Resident,
 }
 
-impl Drop for Texture {
+impl Drop for GlTexture {
     fn drop(&mut self) {
         self.driver.delete_texture(self.id);
     }
 }
 
-impl Texture {
+impl GlTexture {
     pub(crate) fn new(driver: &'static TextureDriver) -> Self {
         Self {
             driver,
             id: driver.create_texture(),
-            resident: Resident::default(),
             sampler: Sampler::default(),
         }
     }
@@ -101,10 +99,38 @@ impl Texture {
             .apply(mode, |changed| self.driver.wrap(mode, changed));
     }
 
+    #[cfg(feature = "desktop-sdl")]
+    pub(crate) fn name(&self) -> u32 {
+        self.id
+    }
+}
+
+/// Decoded images and glyphs also keep their last successful transfer.
+pub struct Texture {
+    gl: GlTexture,
+    resident: Resident,
+}
+
+impl Texture {
+    pub(crate) fn new(driver: &'static TextureDriver) -> Self {
+        Self {
+            gl: GlTexture::new(driver),
+            resident: Resident::default(),
+        }
+    }
+
+    pub(crate) fn bind(&self) {
+        self.gl.bind()
+    }
+
+    pub(crate) fn wrap(&self, mode: Wrap) {
+        self.gl.wrap(mode)
+    }
+
     pub(crate) fn draw_glyph(&self, first: i32) {
         let mode = Wrap::Clamp;
-        self.sampler.apply(mode, |changed| {
-            self.driver.draw_glyph(self.id, first, mode, changed)
+        self.gl.sampler.apply(mode, |changed| {
+            self.gl.driver.draw_glyph(self.gl.id, first, mode, changed)
         });
     }
 
@@ -125,13 +151,14 @@ impl Texture {
         Ok(self
             .resident
             .upload(frame, premultiplied, levels, |transfer, count| {
-                self.driver.upload(self.id, frame, transfer, count)
+                self.gl.driver.upload(self.gl.id, frame, transfer, count)
             })?)
     }
 
     pub(crate) fn ensure_levels(&self, levels: u8) {
-        self.resident
-            .extend(levels, |count| self.driver.ensure_levels(self.id, count));
+        self.resident.extend(levels, |count| {
+            self.gl.driver.ensure_levels(self.gl.id, count)
+        });
     }
 }
 

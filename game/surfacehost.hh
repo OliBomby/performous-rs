@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <memory>
 
-namespace textures { struct WrapErrors; enum class Wrap : std::int32_t; }
 namespace notegraph { struct Painter; }
 
 namespace desktop_sdl {
@@ -26,7 +25,6 @@ namespace display {
 	struct Matrices;
 	struct StereoParams;
 	struct Attachment;
-	struct BufferNames;
 
 	// An SDL window and GL context on the calling thread.
 	struct Surface {
@@ -34,11 +32,9 @@ namespace display {
 		virtual void blank() const noexcept = 0;
 		virtual void setup(std::size_t offset, StereoParams const& params) const noexcept = 0;
 		virtual ViewErrors view(DrawView const&) const noexcept = 0;
-		virtual BufferNames create_buffer() const noexcept = 0;
-		virtual void delete_buffer(BufferNames) const noexcept = 0;
+		virtual std::uint32_t create_buffer() const noexcept = 0;
+		virtual void delete_buffer(std::uint32_t id) const noexcept = 0;
 		virtual void bind_framebuffer(std::uint32_t id) const noexcept = 0;
-		virtual void bind_attachment(std::uint32_t texture) const noexcept = 0;
-		virtual textures::WrapErrors wrap_attachment(textures::Wrap, bool changed) const noexcept = 0;
 		virtual void allocate_attachment(std::uint32_t texture, Attachment part, Extent size) const noexcept = 0;
 		virtual void attach(std::uint32_t texture, std::uint32_t target) const noexcept = 0;
 		virtual void enable_blend(bool enabled) const noexcept = 0;

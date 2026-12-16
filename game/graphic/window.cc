@@ -5,9 +5,8 @@
 #include "rust/cxx.h"
 
 #include "config.hh"
-#include "game.hh"
-#include "texture.hh"
-#include "log.hh"
+#include "graphic/text_renderer.hh"
+#include "performous-core/src/game/session.rs.h"
 
 #include <cstring>
 #include <SDL.h>
@@ -37,25 +36,17 @@ struct WindowSurface final: display::Surface {
 		glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
 	}
 	display::ViewErrors view(display::DrawView const& view) const noexcept override;
-	display::BufferNames create_buffer() const noexcept override {
-		display::BufferNames names{};
-		glGenTextures(1, &names.color);
-		glGenTextures(1, &names.depth);
-		glGenFramebuffers(1, &names.framebuffer);
-		return names;
+	std::uint32_t create_buffer() const noexcept override {
+		GLuint id{};
+		glGenFramebuffers(1, &id);
+		return id;
 	}
-	void delete_buffer(display::BufferNames names) const noexcept override {
-		if (glIsFramebuffer(names.framebuffer)) glDeleteFramebuffers(1, &names.framebuffer);
-		glDeleteTextures(1, &names.depth);
-		glDeleteTextures(1, &names.color);
+	void delete_buffer(std::uint32_t id) const noexcept override {
+		if (glIsFramebuffer(id)) glDeleteFramebuffers(1, &id);
 	}
 	void bind_framebuffer(std::uint32_t id) const noexcept override { glBindFramebuffer(GL_FRAMEBUFFER, id); }
-	void bind_attachment(std::uint32_t texture) const noexcept override { glBindTexture(GL_TEXTURE_2D, texture); }
-	textures::WrapErrors wrap_attachment(textures::Wrap mode, bool changed) const noexcept override {
-		return GLTextures::setWrap(mode, changed);
-	}
 	void allocate_attachment(std::uint32_t texture, display::Attachment part, display::Extent size) const noexcept override {
-		bind_attachment(texture);
+		glBindTexture(GL_TEXTURE_2D, texture);
 		glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(part.format),
 		             static_cast<GLsizei>(size.width), static_cast<GLsizei>(size.height),
 		             0, part.format, part.element, nullptr);

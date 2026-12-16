@@ -5641,3 +5641,8 @@ were 3.88 and 4.78 ms before, 4.77 and 3.94 ms after. The first run
 was slower in both pairs. This shows no consistent timing advantage
 and does not establish hardware parity. Both pairs matched all 96,000
 lyric bytes and logged no GL errors.
+
+Stereo color and depth attachments now use the same Rust texture
+owner as uploaded images. Rust releases the framebuffer first, then
+depth and color in the original order. Seven focused tests passed.
+A Linux red/cyan vocal scene matched all 96,000 reference bytes.
