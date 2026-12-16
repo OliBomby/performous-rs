@@ -9,6 +9,7 @@
 #include <cstdint>
 
 namespace notegraph { struct Painter; }
+namespace desktop_sdl { struct WindowSetup; }
 namespace browser { struct Loader; struct PickerFrame; }
 namespace assets { struct Backgrounds; }
 namespace desktop { struct Drawing; struct Banners; struct Desktop; }
@@ -45,6 +46,6 @@ namespace menus {
 		virtual rust::Vec<std::uint8_t> status_text() = 0;
 		virtual settings::Labels const& labels() const noexcept = 0;
 		virtual std::unique_ptr<settings::LocaleHost> catalog() = 0;
-		virtual void reset_shaders() = 0;
+		virtual desktop_sdl::WindowSetup window_setup() noexcept = 0;
 	};
 }

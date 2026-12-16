@@ -22,7 +22,7 @@ namespace {
 			glBindVertexArray(buffers.array);
 			glGenBuffers(1, &buffers.vertices);
 			glGenBuffers(1, &buffers.uniforms);
-			// resetShaders writes defaults before the first draw.
+			// Rust writes defaults before the first draw.
 			glBindBuffer(GL_UNIFORM_BUFFER, buffers.uniforms);
 			glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(bytes), nullptr, GL_DYNAMIC_DRAW);
 			glBindBuffer(GL_ARRAY_BUFFER, buffers.vertices);

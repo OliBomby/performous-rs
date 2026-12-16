@@ -119,7 +119,7 @@ class ScreenPanels final: public menus::PanelHost {
 
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
-	void reset_shaders() override { game.getWindow().resetShaders(); }
+	desktop_sdl::WindowSetup window_setup() noexcept override { return game.getWindow().window_setup(); }
 	browser::Loader const& loader() const noexcept override { return *library.loader; }
 	desktop::Banners& banners() noexcept override { return game.banners(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }

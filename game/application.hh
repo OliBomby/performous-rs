@@ -9,6 +9,7 @@ namespace encoding { struct Codecs; }
 namespace logging { enum class Level: std::uint8_t; }
 
 namespace desktop { struct EventSource; }
+namespace desktop_sdl { struct WindowSetup; }
 
 namespace cli {
 	struct Build;
@@ -22,9 +23,10 @@ namespace cli {
 
 	struct TestWindow {
 		virtual ~TestWindow() = default;
-		virtual void start() = 0;
+		virtual desktop_sdl::WindowSetup window_setup() noexcept = 0;
 		virtual void blank() = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual bool scripted_start() { return false; }
 		virtual desktop::EventSource& events() noexcept = 0;
 		virtual void swap() = 0;
 #else

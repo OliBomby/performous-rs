@@ -29,18 +29,7 @@ mod ffi {
         type Queue = crate::playlist::Queue;
         include!("performous-core/src/sdl.rs.h");
         #[namespace = "desktop_sdl"]
-        type System = crate::sdl::System;
-        #[namespace = "display"]
-        type Surface = crate::display::ffi::Surface;
-        #[namespace = "shaders"]
-        type Binding = crate::shader::ffi::Binding;
-    }
-
-    struct WindowSetup<'a> {
-        system: &'a mut System,
-        surface: &'a Surface,
-        binding: &'a mut Binding,
-        title: &'a str,
+        type WindowSetup<'a> = crate::sdl::WindowSetup<'a>;
     }
 
     // Rust drops fields in declaration order. The selected song, controllers
@@ -74,9 +63,7 @@ fn open_session(
     let text = crate::library::ffi::chart_locale()?.locale();
     let library = browser::open_library(text, directory)?;
     crate::graph::load_fonts(probe.config)?;
-    window
-        .system
-        .start(window.surface, window.title, window.binding)?;
+    window.start()?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
     let controllers = input::controllers(text.codecs(), probe.config)?;
     let playing = playlist::NowPlaying::default();

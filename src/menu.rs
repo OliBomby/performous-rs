@@ -109,7 +109,6 @@ mod native {
         fn status_text(self: Pin<&mut PanelHost>) -> Result<Vec<u8>>;
         fn labels(self: &PanelHost) -> &Labels;
         fn catalog(self: Pin<&mut PanelHost>) -> Result<UniquePtr<LocaleHost>>;
-        fn reset_shaders(self: Pin<&mut PanelHost>) -> Result<()>;
     }
 
     extern "Rust" {

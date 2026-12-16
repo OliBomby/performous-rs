@@ -51,7 +51,16 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
     let Some(mut window) = window.as_mut() else {
         return Ok(());
     };
-    window.as_mut().start()?;
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    let scripted = window.as_mut().scripted_start()?;
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    let scripted = false;
+    if !scripted {
+        #[cfg(feature = "desktop-sdl")]
+        window.as_mut().window_setup().start()?;
+        #[cfg(not(feature = "desktop-sdl"))]
+        return Err("Missing scripted joystick window".into());
+    }
     // SDL must be initialized before opening devices. Drop the ports
     // before tearing down the window on Escape, close or a polling error.
     let mut events = window.as_mut().events();

@@ -16,7 +16,7 @@ class Window final: public cli::TestWindow {
   public:
 	Window();
 
-	void start() override;
+	desktop_sdl::WindowSetup window_setup() noexcept override;
 	rust::Box<desktop::GameSession> openSession(rust::Slice<std::uint8_t const> songlist);
 
 	// One target per caller. A nested panel draw must not borrow the
@@ -50,7 +50,6 @@ class Window final: public cli::TestWindow {
 
 	shaders::Handles const& programs() const { return m_binding.handles; }
 	shaders::Binding& binding() noexcept { return m_binding; }
-	void resetShaders();
 	void updateColor();
 	void updateLyricHighlight(display::LyricColors const& colors);
 	void updateTransforms();

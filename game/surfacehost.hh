@@ -25,6 +25,7 @@ namespace display {
 	struct DrawView;
 	struct ViewErrors;
 	struct LyricColors;
+	struct Matrices;
 	struct Overlay;
 	struct StereoParams;
 	struct Attachment;
@@ -59,7 +60,7 @@ namespace display {
 		virtual bool get_attribute(std::uint32_t id, std::int32_t& value) const noexcept = 0;
 		virtual Extensions extensions() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
-		virtual ViewErrors initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const noexcept = 0;
+		virtual ViewErrors initialize_view(DrawView const&, Matrices const&, std::size_t lyrics_offset, LyricColors const&) const noexcept = 0;
 		virtual rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept = 0;
 	};
 }

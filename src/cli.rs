@@ -98,7 +98,8 @@ pub mod ffi {
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         fn settings(self: &Application) -> &Registry;
         type TestWindow;
-        fn start(self: Pin<&mut TestWindow>) -> Result<()>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn scripted_start(self: Pin<&mut TestWindow>) -> Result<bool>;
         fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "desktop"]

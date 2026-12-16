@@ -5317,3 +5317,16 @@ shader scope. Restoring a saved program still skips error reads.
 Thirteen Rust checks and the four native shader cases passed. A Linux
 gameplay run with the generated AVI reproduced the saved RGB lyric
 strip and exited normally.
+
+### Window setup and shader reloads
+
+Game startup, the joystick tester and the preferences menu now borrow
+a common Rust window setup. The GL surface has no owner reference.
+It receives the current matrices for the initial upload, so a shader
+reset cannot borrow the window again through the driver.
+
+The failed stereo reset and diagnostic sequence tests passed, as did
+the native launch override and shader reset cases. In a Linux release,
+the joystick tester reported the expected keys and modifiers. Navigating
+to Configure → Graphic → Stereoscopic 3D and switching it on and off
+triggered two shader rebuilds and a normal exit without GL errors.

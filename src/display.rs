@@ -107,6 +107,7 @@ pub mod ffi {
         fn initialize_view(
             self: &Surface,
             view: &DrawView,
+            matrices: &Matrices,
             lyrics_offset: usize,
             colors: &LyricColors,
         ) -> ViewErrors;

@@ -2,6 +2,7 @@
 #include "game/unicode.hh"
 #include "game/song.hh"
 #include "performous-core/src/display.rs.h"
+#include "performous-core/src/sdl.rs.h"
 #include "performous-core/src/cli.rs.h"
 #include "performous-core/src/cli/desktop.rs.h"
 #include "performous-core/src/game.rs.h"
@@ -130,7 +131,11 @@ namespace {
 	public:
 		explicit TestWindow(std::vector<std::string>& log): calls(log) {}
 		~TestWindow() override { calls.emplace_back("close"); }
-		void start() override { calls.emplace_back("start"); }
+		desktop_sdl::WindowSetup window_setup() noexcept override { std::terminate(); }
+		bool scripted_start() override {
+			calls.emplace_back("start");
+			return true;
+		}
 		desktop::EventSource& events() noexcept override {
 			calls.emplace_back("input");
 			return *input;

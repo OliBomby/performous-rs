@@ -32,8 +32,6 @@ Window::Window(): m_system(desktop_sdl::initialize(shaderDriver())) {}
 
 // Rust owns the window and context. The backend exposes raw GL calls.
 struct Window::Backend final: display::Surface {
-	Window& owner;
-	explicit Backend(Window& window): owner(window) {}
 	bool set_attribute(std::uint32_t id, int value) const noexcept override {
 		return SDL_GL_SetAttribute(static_cast<SDL_GLattr>(id), value) == 0;
 	}
@@ -45,8 +43,9 @@ struct Window::Backend final: display::Surface {
 		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
 	}
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
-	display::ViewErrors initialize_view(display::DrawView const& view, std::size_t lyricsOffset, display::LyricColors const& colors) const noexcept override {
-		owner.updateTransforms();
+	display::ViewErrors initialize_view(display::DrawView const& view,
+	                                    display::Matrices const& matrices, std::size_t lyricsOffset, display::LyricColors const& colors) const noexcept override {
+		glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(matrices), &matrices);
 		glBufferSubData(GL_UNIFORM_BUFFER, lyricsOffset, sizeof(colors), &colors);
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
@@ -62,24 +61,12 @@ struct Window::Backend final: display::Surface {
 rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t const> songlist) {
 	return desktop::open_session(
 	    {portaudio::apis(), configLabels(), config.get()},
-	    {*m_system, Backend(*this), m_binding, PACKAGE " " VERSION},
-	    songlist, TextRenderer{});
+	    window_setup(), songlist, TextRenderer{});
 }
 
-void Window::start() {
-	try {
-		m_system->start(Backend(*this), PACKAGE " " VERSION, m_binding);
-	} catch (rust::Error const& e) {
-		throw std::runtime_error(e.what());
-	}
-}
-
-void Window::resetShaders() {
-	try {
-		m_system->build_shaders(Backend(*this), m_binding);
-	} catch (rust::Error const& e) {
-		throw std::runtime_error(e.what());
-	}
+desktop_sdl::WindowSetup Window::window_setup() noexcept {
+	static Backend const surface;
+	return {*m_system, surface, m_binding, m_transforms.current, PACKAGE " " VERSION};
 }
 
 void Window::blank() {

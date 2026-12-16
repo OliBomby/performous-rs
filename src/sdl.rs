@@ -25,26 +25,40 @@ mod ffi {
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
         #[namespace = "display"]
+        type Matrices = crate::display::ffi::Matrices;
+        #[namespace = "display"]
         type RenderTarget = crate::display::ffi::RenderTarget;
         include!("performous-core/src/game.rs.h");
         #[cfg(feature = "native-tests")]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
         include!("performous-core/src/cli.rs.h");
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        #[namespace = "menus"]
+        type PanelHost = crate::menu::ffi::PanelHost;
         #[namespace = "cli"]
         type TestWindow = crate::cli::ffi::TestWindow;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
     }
-    // SAFETY: the target only lends its window system on the GL thread.
+    struct WindowSetup<'a> {
+        system: &'a mut System,
+        surface: &'a Surface,
+        binding: &'a mut Binding,
+        matrices: &'a Matrices,
+        title: &'a str,
+    }
+
+    // SAFETY: the hosts lend disjoint window fields on the GL thread.
+    // The stateless surface never borrows the system or shader binding.
     // The borrow ends before drawing a screen or calling back into the target.
     // The RGB driver checks the full aligned extent before writing and
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
+        fn window_setup(self: Pin<&mut TestWindow>) -> WindowSetup<'_>;
+        fn window_setup(self: Pin<&mut PanelHost>) -> WindowSetup<'_>;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
@@ -55,14 +69,6 @@ mod ffi {
         type System;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
-        fn build_shaders(self: &mut System, surface: &Surface, binding: &mut Binding)
-        -> Result<()>;
-        fn start(
-            self: &mut System,
-            surface: &Surface,
-            title: &str,
-            binding: &mut Binding,
-        ) -> Result<()>;
         #[cfg(feature = "native-tests")]
         fn apply_mode(self: &mut System) -> Result<()>;
         #[cfg(feature = "native-tests")]
@@ -73,6 +79,8 @@ mod ffi {
         fn screenshot(self: &System) -> Result<()>;
     }
 }
+
+pub(crate) use ffi::WindowSetup;
 
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
@@ -128,33 +136,33 @@ impl System {
     pub fn fullscreen(&self) -> bool {
         self.events.window.fullscreen
     }
-    pub fn build_shaders(
-        &mut self,
-        surface: &ffi::Surface,
-        binding: &mut ffi::Binding,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+}
+
+impl WindowSetup<'_> {
+    pub(crate) fn build_shaders(&mut self) -> crate::graph::AssetResult<()> {
+        let system = &mut *self.system;
+        let binding = &mut *self.binding;
         // Invalidate pending draws before deleting any GL object, including
         // on a theme change that fails partway through compilation.
         binding.reset();
-        self.stereo = None;
-        self.programs.reset();
+        system.stereo = None;
+        system.programs.reset();
         let enabled = crate::display::shader_stereo(
             &mut crate::settings::desktop_settings()
                 .setting("graphic/stereo3d")
                 .edit(),
-            self.viewport_array,
+            system.viewport_array,
         )?;
         let assets = crate::assets::installation()?;
         let theme = crate::settings::desktop_settings().setting("game/theme");
         let theme = theme.get();
-        binding.handles = self.programs.build(enabled, assets, theme.enum_name())?;
-        // Compute the loading viewport here. The native GL calls must not
-        // borrow this System again while a shader reset is in progress.
-        let mut view = self.draw_view(Pass::Initialize);
+        binding.handles = system.programs.build(enabled, assets, theme.enum_name())?;
+        let mut view = system.draw_view(Pass::Initialize);
         binding.prepare(&mut view, crate::shader::Program::Color);
-        surface
+        self.surface
             .initialize_view(
                 &view,
+                self.matrices,
                 binding.handles.blocks.lyrics,
                 &crate::display::no_highlight(),
             )
@@ -162,20 +170,18 @@ impl System {
         Ok(())
     }
 
-    pub(crate) fn start(
-        &mut self,
-        surface: &ffi::Surface,
-        title: &str,
-        binding: &mut ffi::Binding,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        self.open(surface, title)?;
-        self.build_shaders(surface, binding)?;
-        self.apply_mode()?;
-        if let Some(window) = self.window.as_mut() {
+    pub(crate) fn start(mut self) -> crate::graph::AssetResult<()> {
+        self.system.open(self.surface, self.title)?;
+        self.build_shaders()?;
+        self.system.apply_mode()?;
+        if let Some(window) = self.system.window.as_mut() {
             window.show();
         }
         Ok(())
     }
+}
+
+impl System {
     pub fn swap(&self) {
         if let Some(window) = self.window.as_ref() {
             window.gl_swap_window();
