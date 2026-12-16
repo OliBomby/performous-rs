@@ -34,7 +34,20 @@ struct WindowSurface final: display::Surface {
 	void setup(std::size_t offset, display::StereoParams const& params) const noexcept override {
 		glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
 	}
-	display::ViewErrors view(display::DrawView const& view) const noexcept override;
+	void activate_main_texture() const noexcept override { glActiveTexture(GL_TEXTURE0); }
+	void clear_color(std::array<float, 4> const& color) const noexcept override {
+		glClearColor(color[0], color[1], color[2], color[3]);
+	}
+	void disable_culling() const noexcept override { glDisable(GL_CULL_FACE); }
+	void enable_srgb() const noexcept override {
+		if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+	void viewport(display::Rect const& rect) const noexcept override {
+		glViewport(rect.x, rect.y, rect.width, rect.height);
+	}
+	void eye_viewports(std::array<float, 8> const& eyes) const noexcept override {
+		glViewportArrayv(1, 2, eyes.data());
+	}
 	std::uint32_t create_buffer() const noexcept override {
 		GLuint id{};
 		glGenFramebuffers(1, &id);
@@ -80,33 +93,6 @@ desktop_sdl::Drivers desktop_sdl::drivers() {
 	static WindowSurface const surface;
 	static TextRenderer const painter{};
 	return {shaderDriver(), surface, painter};
-}
-
-display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {
-	// Select the shared texture unit before sampling the entry error.
-	if (view.initialize) glActiveTexture(GL_TEXTURE0);
-	display::ViewErrors errors{};
-	errors.entry = glGetError();
-	// These context defaults never change during a frame.
-	if (view.initialize) {
-		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-		glDisable(GL_CULL_FACE);
-		if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
-	}
-	glDisable(GL_DEPTH_TEST);
-	if (view.set_blend) glBlendFunc(view.factors.source, view.factors.destination);
-	glEnable(GL_BLEND);
-	errors.setup = glGetError();
-	if (view.bind) {
-		errors.bind = glGetError();
-		glUseProgram(view.program);
-		errors.bound = glGetError();
-	}
-	auto const& rect = view.screen;
-	if (view.set_screen) glViewport(rect.x, rect.y, rect.width, rect.height);
-	if (view.set_eyes) glViewportArrayv(1, 2, view.eyes.data());
-	errors.finish = glGetError();
-	return errors;
 }
 
 std::uint32_t desktop_sdl::ticks() noexcept { return SDL_GetTicks(); }

@@ -208,7 +208,7 @@ impl PanelHost<'_> {
             .borrow_mut()
             .binding
             .prepare(&mut view, Program::Color);
-        system.surface.view(&view).report();
+        view.apply(system.surface, system.painter).report();
         Ok(())
     }
 }
@@ -339,7 +339,7 @@ impl Target for PanelHost<'_> {
         let offset = binding.handles.blocks.stereo;
         // The first eye replaces the destination. Preserve the view's
         // error checkpoints until the mono parameters have been restored.
-        let errors = system.surface.view(&view);
+        let errors = view.apply(system.surface, system.painter);
         system.surface.enable_blend(false);
         system.surface.setup(offset, params);
         errors.report();

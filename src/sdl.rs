@@ -145,7 +145,7 @@ impl System {
             binding.handles.blocks.lyrics,
             &crate::display::no_highlight(),
         );
-        self.surface.view(&view).report();
+        view.apply(self.surface, self.painter).report();
         Ok(())
     }
 

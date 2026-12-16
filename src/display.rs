@@ -57,12 +57,6 @@ pub(crate) use render::StereoBuffer;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "display")]
 mod backend {
-    extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type BlendState = crate::textures::ffi::BlendState;
-    }
-
     // SAFETY: the surface and framebuffers stay on the display thread.
     // The driver strings belong to the current context, which outlives
     // the surface adapter used to read them during initialization.
@@ -70,7 +64,12 @@ mod backend {
         include!("surfacehost.hh");
         type Surface;
         fn setup(self: &Surface, offset: usize, params: &StereoParams);
-        fn view(self: &Surface, view: &DrawView) -> ViewErrors;
+        fn activate_main_texture(self: &Surface);
+        fn clear_color(self: &Surface, color: &[f32; 4]);
+        fn disable_culling(self: &Surface);
+        fn enable_srgb(self: &Surface);
+        fn viewport(self: &Surface, screen: &Rect);
+        fn eye_viewports(self: &Surface, eyes: &[f32; 8]);
         fn create_buffer(self: &Surface) -> u32;
         fn delete_buffer(self: &Surface, id: u32);
         fn bind_framebuffer(self: &Surface, id: u32);
@@ -84,15 +83,6 @@ mod backend {
         fn extensions(self: &Surface) -> Extensions;
         fn gl_version(self: &Surface) -> i32;
         fn gl_info(self: &Surface, field: u32) -> &[u8];
-    }
-
-    #[derive(Default, PartialEq, Eq)]
-    struct ViewErrors {
-        entry: u32,
-        setup: u32,
-        bind: u32,
-        bound: u32,
-        finish: u32,
     }
 
     struct Extensions {
@@ -118,19 +108,6 @@ mod backend {
     struct Extent {
         width: f32,
         height: f32,
-    }
-    #[derive(Debug, Default)]
-    struct DrawView {
-        program: u32,
-        bind: bool,
-        set_blend: bool,
-        factors: BlendState,
-        initialize: bool,
-        screen: Rect,
-        // Two contiguous XYWH rectangles for the viewport array.
-        eyes: [f32; 8],
-        set_screen: bool,
-        set_eyes: bool,
     }
     #[derive(Clone, Copy, Debug, Default)]
     struct Matrix {
@@ -174,6 +151,28 @@ mod backend {
 }
 
 pub mod ffi {
+    #[derive(Default, PartialEq, Eq)]
+    pub struct ViewErrors {
+        pub entry: u32,
+        pub setup: u32,
+        pub bind: u32,
+        pub bound: u32,
+        pub finish: u32,
+    }
+
+    #[derive(Debug, Default)]
+    pub struct DrawView {
+        pub program: u32,
+        pub bind: bool,
+        pub set_blend: bool,
+        pub factors: crate::textures::ffi::BlendState,
+        pub initialize: bool,
+        pub screen: Rect,
+        // Two contiguous XYWH rectangles for the viewport array.
+        pub eyes: [f32; 8],
+        pub set_screen: bool,
+        pub set_eyes: bool,
+    }
     pub use super::{
         Stereo, Viewports,
         backend::*,

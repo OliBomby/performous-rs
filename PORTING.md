@@ -6437,3 +6437,11 @@ from 60 lookups to one. Four focused Rust checks and three stream/output
 checks passed, covering catalog changes, retry, shared-stem correctness,
 bends and active playback commands. Refreshed the replay patch for the
 application header and checked application and Rust compilation.
+
+Rust now owns DrawView and ViewErrors and executes context initialization,
+blend restoration, shader selection and screen/eye viewport changes. The
+raw driver reuses the same program and error calls as other draws. Seven
+targeted viewport, shader and stereo checks passed. In a Linux vocal game
+the 640 by 50 RGB lyric strip matched all 96,000 reference bytes both
+with stereo disabled and with red/cyan stereo enabled. Both games exited
+normally without GL errors.

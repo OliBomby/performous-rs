@@ -113,6 +113,51 @@ pub(crate) fn draw_view(width: i32, height: i32, pass: Pass) -> super::ffi::Draw
     draw
 }
 
+#[cfg(feature = "desktop-sdl")]
+impl super::ffi::DrawView {
+    pub(crate) fn apply(
+        &self,
+        surface: &super::ffi::Surface,
+        painter: &crate::graph::ffi::Painter,
+    ) -> super::ffi::ViewErrors {
+        // The entry checkpoint includes texture selection, but excludes
+        // the defaults installed only on initialization or shader reload.
+        if self.initialize {
+            surface.activate_main_texture();
+        }
+        let entry = painter.draw_error();
+        if self.initialize {
+            surface.clear_color(&[0., 0., 0., 1.]);
+            surface.disable_culling();
+            surface.enable_srgb();
+        }
+        painter.depth_test(false, false);
+        if self.set_blend {
+            painter.blend_func(&self.factors);
+        }
+        surface.enable_blend(true);
+        let setup = painter.draw_error();
+        let [bind, bound] = if self.bind {
+            painter.use_program(self.program, false)
+        } else {
+            [0; 2]
+        };
+        if self.set_screen {
+            surface.viewport(&self.screen);
+        }
+        if self.set_eyes {
+            surface.eye_viewports(&self.eyes);
+        }
+        super::ffi::ViewErrors {
+            entry,
+            setup,
+            bind,
+            bound,
+            finish: painter.draw_error(),
+        }
+    }
+}
+
 impl Extent {
     pub(crate) fn virtual_height(self) -> f32 {
         self.height / self.width

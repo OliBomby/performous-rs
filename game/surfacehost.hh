@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rust/cxx.h"
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -16,8 +17,6 @@ namespace display {
 	struct Rect;
 	struct Extent;
 	struct Extensions;
-	struct DrawView;
-	struct ViewErrors;
 	struct LyricColors;
 	struct Matrices;
 	struct StereoParams;
@@ -29,7 +28,12 @@ namespace display {
 		virtual void sync_gpu() const noexcept = 0;
 		virtual void blank() const noexcept = 0;
 		virtual void setup(std::size_t offset, StereoParams const& params) const noexcept = 0;
-		virtual ViewErrors view(DrawView const&) const noexcept = 0;
+		virtual void activate_main_texture() const noexcept = 0;
+		virtual void clear_color(std::array<float, 4> const&) const noexcept = 0;
+		virtual void disable_culling() const noexcept = 0;
+		virtual void enable_srgb() const noexcept = 0;
+		virtual void viewport(Rect const&) const noexcept = 0;
+		virtual void eye_viewports(std::array<float, 8> const&) const noexcept = 0;
 		virtual std::uint32_t create_buffer() const noexcept = 0;
 		virtual void delete_buffer(std::uint32_t id) const noexcept = 0;
 		virtual void bind_framebuffer(std::uint32_t id) const noexcept = 0;
