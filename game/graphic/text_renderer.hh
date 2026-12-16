@@ -5,13 +5,11 @@
 struct TextRenderer final: notegraph::Painter {
 	encoding::Codecs const& codecs() const noexcept override;
 	std::shared_ptr<Texture> blank_texture() const override;
-	textures::Layout area(Texture const&) const noexcept override;
+	textures::Storage storage(Texture const&) const noexcept override;
 	std::shared_ptr<Texture> open_image(rust::Slice<std::uint8_t const>) const override;
 	void upload_image(std::shared_ptr<Texture> const&, textures::Raster const&, std::uint8_t) const override;
 	void ensure_levels(std::shared_ptr<Texture> const&, std::uint8_t) const override;
 	settings::Registry const& settings() const noexcept override;
-	float pixel_width(Texture const&) const noexcept override;
-	bool empty_image(Texture const&) const noexcept override;
 	void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const override;
 	void fill_background(Window&, textures::Quad const&) const override;
 	void solid_triangles(Window&, rust::Slice<textures::Vertex const>) const override;

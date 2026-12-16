@@ -20,6 +20,10 @@ impl Drop for Scope<'_> {
 }
 
 impl Painter {
+    pub(crate) fn area(&self, image: &Texture) -> Layout {
+        self.storage(image).area
+    }
+
     pub(crate) fn screen_width(&self) -> f32 {
         crate::display::canvas().width
     }

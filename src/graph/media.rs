@@ -90,11 +90,14 @@ impl Media {
         let movie = self.movie.as_mut().ok_or("Missing video")?;
         let alpha = movie.reader.opacity(time);
         let image = &movie.image;
-        let area = painter.area(image);
+        let mut storage = painter.storage(image);
+        let area = storage.area;
         if alpha != 0. {
             // A window resize can expose a different mip level even while paused.
-            let count = levels(painter, painter.pixel_width(image) as u32)?;
-            painter.ensure_levels(image, count)?;
+            let count = levels(painter, storage.width)?;
+            if storage.extend_levels(count) {
+                painter.ensure_levels(image, storage.levels)?;
+            }
             painter.alpha(window, alpha, |window| {
                 painter.image_at(window, image, &area)
             })?;
@@ -167,7 +170,7 @@ impl Media {
     }
 
     pub fn fallback(&mut self, painter: &Painter, choices: &mut Backgrounds) -> Result<()> {
-        if !self.has_picture() || painter.empty_image(&self.picture) {
+        if !self.has_picture() || painter.storage(&self.picture).empty() {
             self.load_picture(painter, choices.random()?)?;
         }
         Ok(())

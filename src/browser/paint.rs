@@ -76,8 +76,9 @@ impl Screen {
                     painter.image_at(window.as_mut(), &art.default, &painter.area(&art.default))?;
                     if art.media.has_picture() && !art.media.has_movie() {
                         let image = &art.media.picture;
-                        let area = painter.area(image);
-                        let bg = self.backdrop(painter.pixel_width(image), area.aspect);
+                        let storage = painter.storage(image);
+                        let area = storage.area;
+                        let bg = self.backdrop(storage.width as f32, area.aspect);
                         if bg.zoom {
                             let scale = display::scale(bg.scale, bg.scale, bg.scale);
                             painter.transformed(
@@ -184,8 +185,9 @@ impl Screen {
                 let cover = &song.cover.bytes;
                 if !cover.is_empty() {
                     let image = art.covers.load(painter, cover)?;
-                    if !painter.empty_image(image) {
-                        let mut area = painter.area(image);
+                    let storage = painter.storage(image);
+                    if !storage.empty() {
+                        let mut area = storage.area;
                         super::jukebox_cover(&mut area, &theme.song.dimensions, height);
                         painter.place_image(window.as_mut(), image, &area)?;
                     }

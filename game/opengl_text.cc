@@ -25,7 +25,7 @@ encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUt
 
 std::shared_ptr<Texture> TextRenderer::blank_texture() const { return std::make_shared<Texture>(); }
 
-textures::Layout TextRenderer::area(Texture const& image) const noexcept { return image.dimensions; }
+textures::Storage TextRenderer::storage(Texture const& image) const noexcept { return image.storage; }
 std::shared_ptr<Texture> TextRenderer::open_image(rust::Slice<std::uint8_t const> file) const {
 	return Texture::open(file);
 }
@@ -36,11 +36,9 @@ void TextRenderer::ensure_levels(std::shared_ptr<Texture> const& image, std::uin
 	image->ensureLevels(levels);
 }
 settings::Registry const& TextRenderer::settings() const noexcept { return *config.live; }
-float TextRenderer::pixel_width(Texture const& image) const noexcept { return image.width(); }
-bool TextRenderer::empty_image(Texture const& image) const noexcept { return image.empty(); }
 void TextRenderer::set_area(std::shared_ptr<Texture> const& image, textures::Layout const& area) const {
 	if (!image) throw std::logic_error("Missing image");
-	image->dimensions = area;
+	image->storage.area = area;
 }
 namespace {
 	void drawTriangles(rust::Slice<textures::Vertex const> vertices) {
@@ -60,9 +58,10 @@ void TextRenderer::triangles(Window& window, Texture const& texture, rust::Slice
 	UseTexture bind(window, texture);
 	drawTriangles(vertices);
 }
+static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1);
 void TextRenderer::blended_quad(Window& window, Texture const& image, textures::Quad const& quad) const {
-	if (image.empty()) return;
-	glBlendFunc(image.premultiplied() ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	if (!image.storage.source_blend) return;
+	glBlendFunc(image.storage.source_blend, GL_ONE_MINUS_SRC_ALPHA);
 	image.drawQuad(window, quad);
 }
 void TextRenderer::paint_quad(Window& window, Texture const& image, textures::Quad const& quad) const {

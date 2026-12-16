@@ -183,6 +183,8 @@ pub mod ffi {
         #[namespace = "textures"]
         type Layout = crate::textures::ffi::Layout;
         #[namespace = "textures"]
+        type Storage = crate::textures::ffi::Storage;
+        #[namespace = "textures"]
         type Gauge = crate::textures::ffi::Gauge;
         #[namespace = "textures"]
         type Quad = crate::textures::ffi::Quad;
@@ -231,7 +233,7 @@ pub mod ffi {
         type Texture;
         fn codecs(self: &Painter) -> &Codecs;
         fn blank_texture(self: &Painter) -> Result<SharedPtr<Texture>>;
-        fn area(self: &Painter, image: &Texture) -> Layout;
+        fn storage(self: &Painter, image: &Texture) -> Storage;
         fn open_image(self: &Painter, file: &[u8]) -> Result<SharedPtr<Texture>>;
         fn upload_image(
             self: &Painter,
@@ -241,8 +243,6 @@ pub mod ffi {
         ) -> Result<()>;
         fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
         fn settings(self: &Painter) -> &Registry;
-        fn pixel_width(self: &Painter, image: &Texture) -> f32;
-        fn empty_image(self: &Painter, image: &Texture) -> bool;
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;
         fn fill_background(self: &Painter, window: Pin<&mut Window>, quad: &Quad) -> Result<()>;
         fn solid_triangles(

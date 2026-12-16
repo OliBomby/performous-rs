@@ -21,7 +21,7 @@ static_assert(static_cast<GLint>(textures::Wrap::Repeat) == GL_REPEAT);
 
 void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t levels) {
 	glutil::GLErrorChecker glerror("Texture::load");
-	auto transfer = m_storage.transfer(bitmap, isText, levels, dimensions);
+	auto transfer = storage.transfer(bitmap, isText, levels);
 
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(type(), id());
@@ -29,7 +29,7 @@ void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t lev
 	if (transfer.configure) {
 		glTexParameteri(type(), GL_TEXTURE_MIN_FILTER, transfer.min_filter);
 		glTexParameteri(type(), GL_TEXTURE_MAG_FILTER, transfer.mag_filter);
-		if (transfer.set_max_level) glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, m_storage.levels);
+		if (transfer.set_max_level) glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, storage.levels);
 		glerror.check("glTexParameteri");
 		if (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")) {
 			glTexParameterf(type(), GL_TEXTURE_MAX_ANISOTROPY_EXT, 16.0f);
@@ -44,14 +44,14 @@ void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t lev
 		glTexSubImage2D(type(), 0, 0, 0, bitmap.width, bitmap.height, transfer.channels, transfer.element, data);
 	else
 		glTexImage2D(type(), 0, transfer.internal_format, bitmap.width, bitmap.height, 0, transfer.channels, transfer.element, data);
-	if (m_storage.levels) glGenerateMipmap(type());
+	if (storage.levels) glGenerateMipmap(type());
 }
 
 void Texture::ensureLevels(std::uint8_t levels) {
-	if (!m_storage.extend_levels(levels)) return;
+	storage.levels = levels;
 	glutil::GLErrorChecker glerror("Texture::ensureLevels");
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(type(), id());
-	glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, m_storage.levels);
+	glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, storage.levels);
 	glGenerateMipmap(type());
 }

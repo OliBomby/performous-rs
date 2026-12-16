@@ -57,6 +57,12 @@ pub fn song_icon(sprite: u8, left: f32, top: f32, right: f32, bottom: f32) -> Qu
     }
 }
 
+impl Default for Layout {
+    fn default() -> Self {
+        layout(0.)
+    }
+}
+
 pub fn layout(aspect: f32) -> Layout {
     Layout {
         aspect,

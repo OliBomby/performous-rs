@@ -191,10 +191,11 @@ impl PlayerArt {
             } else {
                 self.portraits.load(painter, path)?
             };
-            if painter.empty_image(image) {
+            let storage = painter.storage(image);
+            if storage.empty() {
                 continue;
             }
-            let mut area = painter.area(image);
+            let mut area = storage.area;
             avatar.place(&mut area);
             painter.image_at(window.as_mut(), image, &area)?;
             let uv = avatar.reflect(&mut area);

@@ -3852,3 +3852,16 @@ retains the GL calls and the active texture binding.
 Five focused tests passed. A Linux green and magenta stereo view resized
 from 640 by 360 to 800 by 450 matched the previous release build byte for
 byte across all 1,080,000 RGB channels.
+
+### Texture layout and filtering
+
+A single Rust storage record holds the displayed rectangle, pixel size,
+source blend factor and available mip levels. The browser and video
+renderer read a snapshot once. A paused or playing video asks the driver
+for more mip levels only when the current chain is insufficient.
+
+Three upload unit tests and three texture integration tests passed. A
+generated 1274 by 720 H.264 color-bar video with reordered frames stayed
+visible in singing, after a paused resize and after resuming. The bar colors
+matched the preceding build. The independent captures had different
+playback times, so moving lyrics and menu fades were not pixel references.

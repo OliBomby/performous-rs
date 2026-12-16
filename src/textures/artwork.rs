@@ -222,7 +222,6 @@ mod tests {
     #[test]
     fn texture_transfer_keeps_display_aspect_independent_of_row_padding() {
         let mut image = ffi::Storage::default();
-        let mut area = crate::textures::layout(1.);
         let frame = Raster {
             width: 1276,
             height: 720,
@@ -230,18 +229,24 @@ mod tests {
             format: Format::Rgb,
             ..Raster::default()
         };
-        let first = image.transfer(&frame, false, 1, &mut area).unwrap();
+        let first = image.transfer(&frame, false, 1).unwrap();
         assert!(!first.reuse);
         assert_eq!((image.width, image.height), (1276, 720));
-        assert_eq!((area.width, area.height), (1., 1. / frame.aspect));
-        let next = image.transfer(&frame, false, 1, &mut area).unwrap();
+        assert_eq!(
+            (image.area.width, image.area.height),
+            (1., 1. / frame.aspect)
+        );
+        let next = image.transfer(&frame, false, 1).unwrap();
         assert!(next.reuse && !next.configure);
         let invalid = Raster {
             format: Format { repr: 99 },
             ..Raster::default()
         };
-        assert!(image.transfer(&invalid, true, 0, &mut area).is_err());
-        assert_eq!((area.width, area.height), (1., 1. / frame.aspect));
+        assert!(image.transfer(&invalid, true, 0).is_err());
+        assert_eq!(
+            (image.area.width, image.area.height),
+            (1., 1. / frame.aspect)
+        );
         assert_eq!(image.width, 1276);
     }
 

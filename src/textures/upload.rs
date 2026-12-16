@@ -50,6 +50,8 @@ pub fn text_raster(width: f64, height: f64) -> Result<Raster, String> {
 
 // OpenGL pixel formats and element types. The adapter passes the values
 // directly to glTexImage2D and glTexSubImage2D.
+const ONE: u32 = 1;
+const SRC_ALPHA: u32 = 0x0302;
 const RGB: u32 = 0x1907;
 const RGBA: u32 = 0x1908;
 const SRGB_ALPHA: i32 = 0x8c42;
@@ -86,17 +88,16 @@ impl Storage {
         frame: &Raster,
         premultiplied: bool,
         levels: u8,
-        dimensions: &mut super::ffi::Layout,
     ) -> Result<Transfer, &'static str> {
-        let transfer = self.upload(
+        let plan = self.upload(
             frame.width,
             frame.height,
             frame.format,
             premultiplied,
             levels,
         )?;
-        *dimensions = *super::layout(frame.aspect).fixed_width(1.);
-        Ok(transfer)
+        self.area = *super::layout(frame.aspect).fixed_width(1.);
+        Ok(plan)
     }
 
     pub fn upload(
@@ -114,11 +115,19 @@ impl Storage {
             Format::Argb => (BGRA, UNSIGNED_INT_8_8_8_8, true),
             _ => return Err("Unknown pixel format"),
         };
-        let reuse = width != 0
-            && height != 0
+        // A zero source factor marks an image that cannot be drawn. Text
+        // is already premultiplied by Cairo. All other images use alpha.
+        let source_blend = if width == 0 || height == 0 {
+            0
+        } else if premultiplied {
+            ONE
+        } else {
+            SRC_ALPHA
+        };
+        let reuse = source_blend != 0
             && self.width == width
             && self.height == height
-            && self.premultiplied == premultiplied;
+            && self.source_blend == source_blend;
         // Filter and mip settings live on the texture, whereas byte order
         // belongs to the individual upload. A resized window may change the
         // mip limit even while we reuse the same base image.
@@ -129,9 +138,10 @@ impl Storage {
         };
         let configure = !reuse || self.levels != levels;
         *self = Self {
+            area: self.area,
             width,
             height,
-            premultiplied,
+            source_blend,
             levels,
         };
         // Only direct Cairo text is premultiplied and linear. Cached SVGs
@@ -159,19 +169,44 @@ impl Storage {
 
     /// Resizing a window during a pause can require more levels without
     /// another decoded frame. A larger window can use the current chain.
-    pub fn extend_levels(&mut self, levels: u8) -> bool {
-        let levels = levels.min(MAX_LEVEL);
-        if self.width == 0 || self.height == 0 || levels <= self.levels {
+    pub fn extend_levels(&mut self, requested: u8) -> bool {
+        let levels = requested.min(MAX_LEVEL);
+        if self.empty() || levels <= self.levels {
             return false;
         }
         self.levels = levels;
         true
+    }
+
+    pub(crate) fn empty(&self) -> bool {
+        self.source_blend == 0
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upload_selects_blending_and_only_extends_an_existing_mip_chain() {
+        let mut storage = Storage::default();
+        assert!(storage.empty());
+        assert!(!storage.extend_levels(4));
+        let mut pixels = placeholder();
+        storage.transfer(&pixels, false, 1).unwrap();
+        assert_eq!(storage.source_blend, 0x0302);
+        assert!(!storage.extend_levels(1));
+        assert!(storage.extend_levels(7));
+        assert_eq!(storage.levels, 4);
+        pixels.format = Format::Argb;
+        assert!(!storage.transfer(&pixels, true, 4).unwrap().reuse);
+        assert_eq!(storage.source_blend, 1);
+        assert_eq!(storage.levels, 0);
+        pixels.height = 0;
+        storage.transfer(&pixels, false, 1).unwrap();
+        assert!(storage.empty());
+        assert!(!storage.extend_levels(2));
+    }
+
     #[test]
     fn text_surface_uses_truncated_dimensions_and_native_cairo_format() {
         let bitmap = text_raster(9.999, 5.).unwrap();

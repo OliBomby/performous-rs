@@ -110,11 +110,12 @@ pub mod ffi {
         #[cxx_name = "BGR"]
         Bgr,
     }
-    #[derive(Debug, Default)]
+    #[derive(Debug, Copy, Clone, Default)]
     struct Storage {
+        area: Layout,
         width: u32,
         height: u32,
-        premultiplied: bool,
+        source_blend: u32,
         levels: u8,
     }
     struct Transfer {
@@ -206,9 +207,7 @@ pub mod ffi {
             frame: &Raster,
             premultiplied: bool,
             levels: u8,
-            dimensions: &mut Layout,
         ) -> Result<Transfer>;
-        fn extend_levels(self: &mut Storage, levels: u8) -> bool;
         fn fill(self: &Gauge, value: f32, width: f32, height: f32) -> Result<Fill>;
         fn layout(aspect: f32) -> Layout;
         fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Layout;
