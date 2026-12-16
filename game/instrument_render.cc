@@ -32,7 +32,7 @@ namespace {
 		std::optional<UseShader> shader;
 
 		void check_draw(bool drawing) override {
-			if (drawing) check.emplace("GuitarGraph::draw");
+			if (drawing) check.emplace(display::Marker::Guitar);
 			else check.reset();
 		}
 		void bind(Window& window, Texture const& image) override { texture.emplace(window, image); }

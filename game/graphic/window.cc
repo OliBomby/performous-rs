@@ -169,7 +169,7 @@ struct Window::Painter final: display::RenderTarget {
 			glEnable(GL_BLEND);
 			window.blend(textures::Blend::Additive);
 		}
-		glutil::GLErrorChecker glerror("OpenGLTexture::draw()");
+		glutil::GLErrorChecker glerror(display::Marker::Quad);
 		color().drawBoundQuad(eye.quad, glerror);
 	}
 };
@@ -187,7 +187,7 @@ void Window::render(Game& game, desktop::Layer layer) {
 }
 
 void Window::applyView(display::DrawView const& view, GLuint program) {
-	glutil::GLErrorChecker glerror("Window::view");
+	glutil::GLErrorChecker glerror(display::Marker::View);
 	// Set flags
 	glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
 	glDisable(GL_DEPTH_TEST);
@@ -195,7 +195,7 @@ void Window::applyView(display::DrawView const& view, GLuint program) {
 	blend(textures::Blend::Alpha);
 	glEnable(GL_BLEND);
 	if (GL_EXT_framebuffer_sRGB) glEnable(GL_FRAMEBUFFER_SRGB);
-	glerror.check("setup");
+	glerror.check(display::Marker::Setup);
 	bindShader(*m_binding, program);
 	auto const& rect = view.screen;
 	if (view.set_screen) glViewport(rect.x, rect.y, rect.width, rect.height);

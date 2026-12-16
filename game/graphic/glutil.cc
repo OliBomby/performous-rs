@@ -26,8 +26,4 @@ namespace glutil {
 		glerror.check("draw arrays");
 		glDrawArrays(mode, 0, count);
 	}
-
-	GLErrorChecker::GLErrorChecker(rust::Str info) { display::report_gl(display::Diagnostic::Enter, info, glGetError()); }
-	GLErrorChecker::~GLErrorChecker() { display::report_gl(display::Diagnostic::Leave, "", glGetError()); }
-	void GLErrorChecker::check(rust::Str what) { display::report_gl(display::Diagnostic::Checkpoint, what, glGetError()); }
 }

@@ -45,11 +45,11 @@ namespace glutil {
 	/// Keep enclosing draws on the Rust diagnostic stack for nested errors.
 	class GLErrorChecker {
 	public:
-		explicit GLErrorChecker(rust::Str info);
+		explicit GLErrorChecker(display::Marker point) { check(point); }
 		GLErrorChecker(GLErrorChecker const&) = delete;
 		GLErrorChecker& operator=(GLErrorChecker const&) = delete;
-		~GLErrorChecker();
-		void check(rust::Str what = "check()");
+		~GLErrorChecker() { check(display::Marker::End); }
+		void check(display::Marker point) { display::report_marker(point, glGetError()); }
 	};
 }
 

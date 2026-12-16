@@ -21,10 +21,10 @@ pub use transforms::{
     transforms, translation,
 };
 mod uniforms;
-use uniforms::report_step;
 pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
+use uniforms::{report_marker, report_step};
 
 use ffi::{Extent, Matrix, Placement, Rect, Stereo, Viewports};
 
@@ -266,6 +266,17 @@ pub mod ffi {
         Checkpoint,
         Leave,
     }
+    #[derive(PartialEq, Eq)]
+    enum Marker {
+        View,
+        Quad,
+        Texture,
+        Guitar,
+        Setup,
+        Bound,
+        Wrap,
+        End,
+    }
     extern "Rust" {
         fn translation(x: f32, y: f32, z: f32) -> Matrix;
         fn scale(x: f32, y: f32, z: f32) -> Matrix;
@@ -278,7 +289,7 @@ pub mod ffi {
         fn transforms() -> Transforms;
         fn uniforms(alignment: u32) -> Uniforms;
         fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote;
-        fn report_gl(action: Diagnostic, label: &str, error: u32);
+        fn report_marker(marker: Marker, error: u32);
         fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32);
         fn configured_background(settings: &Registry) -> Result<Matrix>;
         fn background(separation: f32) -> Matrix;

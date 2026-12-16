@@ -57,11 +57,11 @@ enum Object {
 
 struct Check<'a>(&'a Driver);
 impl<'a> Check<'a> {
-    fn enter(driver: &'a Driver, label: &str) -> Self {
+    fn enter(driver: &'a Driver, label: &'static str) -> Self {
         display::report_gl(Diagnostic::Enter, label, driver.error());
         Self(driver)
     }
-    fn at(&self, label: &str) {
+    fn at(&self, label: &'static str) {
         display::report_gl(Diagnostic::Checkpoint, label, self.0.error());
     }
     fn report(&self, name: &str, object: Object) -> Result<(), String> {

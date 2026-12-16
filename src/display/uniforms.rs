@@ -1,6 +1,6 @@
 //! Uniform blocks use the shader's column-major order and std140 sizes.
 //! The driver may require additional alignment *between* blocks.
-use super::ffi::{Attribute, VertexLayout};
+use super::ffi::{Attribute, Marker, VertexLayout};
 use super::ffi::{DanceNote, Diagnostic, LyricColors, Matrices, StereoParams, Uniforms};
 use crate::textures::ffi::Vertex;
 use std::cell::RefCell;
@@ -82,46 +82,54 @@ pub fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -
     }
 }
 
-// Keep storage at the deepest nesting reached. The usual error-free path
-// updates only the current level and does not format the entire call chain.
+// All nested driver operations have fixed names. Keep just the pointers
+// in the per-thread stack and format the call chain only on errors.
 #[derive(Default)]
 struct Trace {
-    levels: Vec<(String, String)>,
-    depth: usize,
+    levels: Vec<(&'static str, &'static str)>,
 }
 
 impl Trace {
-    fn check(&mut self, action: Diagnostic, label: &str, error: u32) -> String {
+    fn check(&mut self, action: Diagnostic, label: &'static str, error: u32) -> String {
         if action == Diagnostic::Enter {
-            if self.depth == self.levels.len() {
-                self.levels.push(Default::default());
-            }
-            let (name, stage) = &mut self.levels[self.depth];
-            label.clone_into(name);
-            stage.clear();
-            self.depth += 1;
+            self.levels.push((label, ""));
         }
-        let Some((current, parents)) = self.levels[..self.depth].split_last_mut() else {
+        let Some((current, parents)) = self.levels.split_last_mut() else {
             return String::new();
         };
-        let message = error_message(parents, &current.0, action, label, error);
+        let message = error_message(parents, current.0, action, label, error);
         match action {
-            Diagnostic::Leave => self.depth -= 1,
-            Diagnostic::Checkpoint => label.clone_into(&mut current.1),
+            Diagnostic::Leave => {
+                self.levels.pop();
+            }
+            Diagnostic::Checkpoint => current.1 = label,
             _ => {}
         }
         message
     }
 
-    // A native call with no nested draws only needs the surrounding
-    // stack on failure. Never push a transient level on the common path.
     fn step(&self, operation: &str, action: Diagnostic, label: &str, error: u32) -> String {
-        error_message(&self.levels[..self.depth], operation, action, label, error)
+        error_message(&self.levels, operation, action, label, error)
+    }
+}
+
+impl Marker {
+    fn label(self) -> (Diagnostic, &'static str) {
+        match self {
+            Self::View => (Diagnostic::Enter, "Window::view"),
+            Self::Quad => (Diagnostic::Enter, "OpenGLTexture::draw()"),
+            Self::Texture => (Diagnostic::Enter, "UseTexture"),
+            Self::Guitar => (Diagnostic::Enter, "GuitarGraph::draw"),
+            Self::Setup => (Diagnostic::Checkpoint, "setup"),
+            Self::Bound => (Diagnostic::Checkpoint, "texture"),
+            Self::Wrap => (Diagnostic::Checkpoint, "repeat mode"),
+            _ => (Diagnostic::Leave, ""),
+        }
     }
 }
 
 fn error_message(
-    parents: &[(String, String)],
+    parents: &[(&str, &str)],
     operation: &str,
     action: Diagnostic,
     label: &str,
@@ -160,14 +168,19 @@ fn error_message(
 }
 
 thread_local! {
-    static TRACE: RefCell<Trace> = RefCell::default();
+    static TRACE: RefCell<Trace> = const { RefCell::new(Trace { levels: Vec::new() }) };
 }
 
-pub fn diagnostic(action: Diagnostic, label: &str, error: u32) -> String {
+pub fn diagnostic(action: Diagnostic, label: &'static str, error: u32) -> String {
     TRACE.with_borrow_mut(|trace| trace.check(action, label, error))
 }
 
-pub fn report_gl(action: Diagnostic, label: &str, error: u32) {
+pub(super) fn report_marker(marker: Marker, error: u32) {
+    let (action, label) = marker.label();
+    report_gl(action, label, error);
+}
+
+pub fn report_gl(action: Diagnostic, label: &'static str, error: u32) {
     log_error(diagnostic(action, label, error));
 }
 
@@ -243,6 +256,32 @@ mod tests {
         assert_eq!(note.position, [-0.1, 0.4]);
         assert_eq!(note.clock, 1.25);
         assert_eq!(note.padding, stereo_params(0.5).padding);
+    }
+
+    #[test]
+    fn quad_markers_preserve_nested_shader_and_wrapping_diagnostics() {
+        let mut trace = Trace::default();
+        for marker in [
+            Marker::Guitar,
+            Marker::Quad,
+            Marker::Texture,
+            Marker::End,
+            Marker::Bound,
+            Marker::Wrap,
+        ] {
+            let (action, name) = marker.label();
+            assert!(trace.check(action, name, 0).is_empty());
+            if marker == Marker::Texture {
+                assert_eq!(
+                    trace.step("Shader::bind", D::Enter, "", 0x0500),
+                    "GuitarGraph::draw: OpenGLTexture::draw(): UseTexture: Shader::bind before starting: Invalid enum"
+                );
+            }
+        }
+        assert_eq!(
+            trace.step("VertexArray::draw", D::Checkpoint, "draw arrays", 0x0502),
+            "GuitarGraph::draw: OpenGLTexture::draw() after repeat mode: VertexArray::draw draw arrays: Invalid operation"
+        );
     }
 
     #[test]

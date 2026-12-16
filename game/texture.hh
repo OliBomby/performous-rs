@@ -45,7 +45,7 @@ class UseTexture {
 
   private:
 	static UseShader bind(Window& window, GLuint program, OpenGLTexture const& tex) {
-		glutil::GLErrorChecker glerror("UseTexture");
+		glutil::GLErrorChecker glerror(display::Marker::Texture);
 		tex.bind();
 		return UseShader(window.binding(), program);
 	}
@@ -53,19 +53,19 @@ class UseTexture {
 };
 
 inline void OpenGLTexture::drawQuad(Window& window, textures::Quad const& quad) const {
-	glutil::GLErrorChecker glerror("OpenGLTexture::draw()");
+	glutil::GLErrorChecker glerror(display::Marker::Quad);
 	UseTexture texture(window, *this);
 	drawBoundQuad(quad, glerror);
 }
 
 inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const {
-	glerror.check("texture");
+	glerror.check(display::Marker::Bound);
 	// Wrapping belongs to this texture ID, independent of the bound unit.
 	auto const wrap = static_cast<GLint>(quad.wrap);
 	if (m_wrap != wrap) {
 		glTexParameteri(type(), GL_TEXTURE_WRAP_S, wrap);
 		glTexParameteri(type(), GL_TEXTURE_WRAP_T, wrap);
-		glerror.check("repeat mode");
+		glerror.check(display::Marker::Wrap);
 		m_wrap = wrap;
 	}
 	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);

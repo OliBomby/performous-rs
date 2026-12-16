@@ -4220,3 +4220,12 @@ nested cover and mirror draws and after both pops. Linux captures of the
 ten-song browser matched outside the selected cover and its reflection.
 That cover pulses with the preview clock. Its channel values differed by
 up to two between these two live runs.
+
+### Nested OpenGL diagnostics
+
+The driver passes a typed marker for each nested draw boundary. Rust
+owns the operation and checkpoint names, keeping static slices in the
+thread-local stack. Three tests passed for nested errors and parent
+restoration. A Linux GL context running ten diagnostic checks per quad
+took a median 66.61 ns per sequence, down from 110.23 ns over nine
+200,000-iteration samples. This excludes geometry and actual draw time.
