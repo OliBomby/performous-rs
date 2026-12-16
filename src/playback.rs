@@ -69,6 +69,8 @@ pub mod ffi {
         result: i32,
     }
     struct AudioBlock<'a> {
+        // A skipped frame carries the output capacity (zero or an error).
+        // Otherwise result is the return code from swr_convert_frame.
         result: i32,
         skipped: bool,
         samples: &'a [i16],

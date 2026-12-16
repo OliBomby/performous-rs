@@ -163,13 +163,11 @@ impl Sink for Stream {
         let mut retry = false;
         loop {
             let block = codec.as_mut().convert_audio()?;
-            // No call to swr_convert_frame means no clock update. A successful
-            // conversion with zero samples still consumes the input frame.
-            if block.skipped {
-                break;
-            }
             if block.result < 0 {
                 let error = block.result;
+                if block.skipped {
+                    return Err(codec.failure(error, "swr_get_out_samples"));
+                }
                 if retry || error != codec.codes().input_changed {
                     return Err(codec.failure(error, "swr_convert_frame"));
                 }
@@ -179,6 +177,11 @@ impl Sink for Stream {
                 codec.as_mut().reconfigure_audio()?;
                 retry = true;
                 continue;
+            }
+            // Only a call to swr_convert_frame consumes input time,
+            // even if it did not yet produce any samples.
+            if block.skipped {
+                break;
             }
             // This slice borrows the codec until the stereo ring has
             // copied it. No native object can mutate it in the meantime.

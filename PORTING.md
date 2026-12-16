@@ -4568,3 +4568,15 @@ sequences and embedded zeros. Median time per 300-line chart over 11
 batches of 700 conversions fell from 9.1 to 6.1 microseconds for Windows-1252,
 7.5 to 6.2 for Latin-1, 7.4 to 0.24 for UTF-8 and 9.2–9.3 to 6.7–6.9 for
 UTF-16 in both byte orders.
+
+### Resampler output capacity
+
+The codec returns a nonpositive output capacity to the Rust reader.
+Zero consumes no input time. A negative capacity reports the original
+swr_get_out_samples error even if the numeric code matches a format
+change. Only an actual conversion can trigger the format retry. Native
+plane checks and allocation still protect the borrowed sample buffer.
+
+Four decoder tests passed, including a failed size query followed by a
+zero capacity and a good packet, repeated format changes, packet retry
+and stereo/mono transitions at two sample rates.

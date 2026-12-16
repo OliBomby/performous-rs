@@ -263,8 +263,7 @@ playback::AudioBlock FFmpeg::convert_audio() {
 	auto* converted = m_converted.get();
 	auto* context = m_resampleContext.get();
 	int capacity = swr_get_out_samples(context, frame->nb_samples);
-	check(capacity, "swr_get_out_samples");
-	if (capacity == 0) return {0, true, {}};
+	if (capacity <= 0) return {capacity, true, {}};
 	if (capacity > m_capacity) {
 		av_frame_unref(converted);
 		m_capacity = 0;
