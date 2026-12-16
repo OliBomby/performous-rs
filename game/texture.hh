@@ -27,7 +27,7 @@ class OpenGLTexture {
 	void drawBoundQuad(textures::Quad const& quad) const;
   private:
 	GLuint m_id;
-	mutable GLint m_wrap = 0;
+	mutable textures::Sampler m_sampler{};
 };
 
 inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad) const {
@@ -36,14 +36,10 @@ inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad) const {
 }
 
 inline void OpenGLTexture::setWrap(textures::Wrap mode) const {
-	display::report_marker(display::Marker::Bound, glGetError());
-	// Wrapping belongs to this texture ID, independent of the bound unit.
-	auto const wrap = static_cast<GLint>(mode);
-	if (m_wrap != wrap) {
-		glTexParameteri(type(), GL_TEXTURE_WRAP_S, wrap);
-		glTexParameteri(type(), GL_TEXTURE_WRAP_T, wrap);
+	if (m_sampler.select_wrap(mode, glGetError())) {
+		glTexParameteri(type(), GL_TEXTURE_WRAP_S, m_sampler.wrap);
+		glTexParameteri(type(), GL_TEXTURE_WRAP_T, m_sampler.wrap);
 		display::report_marker(display::Marker::Wrap, glGetError());
-		m_wrap = wrap;
 	}
 }
 

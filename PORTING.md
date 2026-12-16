@@ -4822,3 +4822,16 @@ The recording codec fills an unused tail with full-scale samples to detect
 an overlong write to the ring. All 33,000 downmixed float samples from the
 stereo to mono to stereo AAC fixture matched the previous Linux build byte
 for byte.
+
+### Texture wrapping
+
+Rust tracks the wrap mode on each allocated texture and records the bound
+texture checkpoint even when the previous mode is reused. The GL adapter
+sets both axes together. A trial cache for the last bound name saved 5 ns
+per repeated bind but added 3 ns when switching textures, so it was removed.
+
+The sampler and nested diagnostic tests passed. The Linux stereo lyric
+capture matched all 96,000 reference channels after removing the cache.
+The final binding and diagnostic benchmark measured 47 ns for repeated
+draws and 50 ns for alternating textures, within 1 ns of the earlier
+medians rounded to whole nanoseconds.

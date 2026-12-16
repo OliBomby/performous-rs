@@ -1,5 +1,5 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Storage, Transfer};
+use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Sampler, Storage, Transfer, Wrap};
 use crate::image::MAX_DIMENSION;
 use std::cell::Cell;
 
@@ -12,6 +12,19 @@ thread_local! {
 #[cfg(any(feature = "desktop-sdl", test))]
 pub(crate) fn set_anisotropy(supported: bool) {
     ANISOTROPY.set(if supported { 16 } else { 0 });
+}
+
+impl Sampler {
+    // Wrapping belongs to the texture object, independent of the bound
+    // unit. Check for an earlier GL error even if the mode stays the same.
+    pub(super) fn select_wrap(&mut self, mode: Wrap, error: u32) -> bool {
+        crate::display::report_marker(crate::display::ffi::Marker::Bound, error);
+        if self.wrap == mode.repr {
+            return false;
+        }
+        self.wrap = mode.repr;
+        true
+    }
 }
 
 impl Raster {
@@ -259,6 +272,18 @@ mod tests {
             assert_eq!((state.source, state.destination), (source, destination));
         }
         assert!(BlendState::default().blend(Blend::Alpha));
+    }
+
+    #[test]
+    fn texture_wrap_tracks_each_object_across_rebinds() {
+        let mut first = Sampler::default();
+        let mut second = Sampler::default();
+        assert!(first.select_wrap(Wrap::Repeat, 0));
+        assert!(second.select_wrap(Wrap::Repeat, 0));
+        assert!(!first.select_wrap(Wrap::Repeat, 0));
+        assert!(first.select_wrap(Wrap::Clamp, 0));
+        assert!(!second.select_wrap(Wrap::Repeat, 0));
+        assert_eq!(first.wrap, Wrap::Clamp.repr);
     }
 
     #[test]

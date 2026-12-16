@@ -94,6 +94,10 @@ pub mod ffi {
         Clamp = 0x812f,
         Repeat = 0x2901,
     }
+    #[derive(Default)]
+    struct Sampler {
+        wrap: i32,
+    }
     #[derive(Debug)]
     struct Quad {
         vertices: [Vertex; 4],
@@ -228,6 +232,7 @@ pub mod ffi {
     impl WeakPtr<ImageTarget> {}
 
     extern "Rust" {
+        fn select_wrap(self: &mut Sampler, mode: Wrap, error: u32) -> bool;
         fn blend(self: &mut BlendState, mode: Blend) -> bool;
         fn transfer(
             self: &mut Storage,
