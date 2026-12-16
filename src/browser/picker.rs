@@ -90,7 +90,7 @@ impl Picker {
         let f = host.browse();
         let output = f.audio.output();
         if f.songs
-            .update_player(&mut self.screen, &f.access, output, f.locale, &mut self.art)?
+            .update_player(&mut self.screen, &f.access, output, &mut self.art)?
         {
             self.art.show_preview(painter)?;
         }
@@ -99,7 +99,7 @@ impl Picker {
             output,
             queue: f.queue,
             book: f.access.book,
-            locale: f.locale.locale(),
+            locale: f.access.text(),
         };
         self.screen.paint(&frame, painter, window, &mut self.art)
     }

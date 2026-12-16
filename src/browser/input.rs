@@ -167,7 +167,7 @@ impl Browser {
     fn reorder(&mut self, access: &SongAccess<'_>, descending: bool) -> Result<(), String> {
         // Expose the new setting before sorting, even if a sort key fails.
         access
-            .locale
+            .text()
             .settings()
             .setting("songs/sort-order")
             .edit()

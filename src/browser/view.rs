@@ -92,7 +92,7 @@ impl Browser {
         rows: &mut Vec<Live>,
         access: &SongAccess<'_>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let mut search = crate::encoding::Matcher::new(access.locale.matcher()?, &self.filter)?;
+        let mut search = crate::encoding::Matcher::new(access.text().matcher()?, &self.filter)?;
         let mut paths = if self.filter.is_empty() {
             None
         } else {
@@ -163,11 +163,11 @@ impl Browser {
                 | Order::Creator
         ) {
             let sensitive = access
-                .locale
+                .text()
                 .settings()
                 .read("game/case-sorting", Item::flag)?;
             access
-                .locale
+                .charts
                 .set_strength(sensitive)
                 .map_err(|e| e.to_string())?;
         }
@@ -198,7 +198,7 @@ impl Browser {
             Order::Score | Order::MostSung if !keys.is_empty() => {
                 let book = access.book;
                 let level = access
-                    .locale
+                    .text()
                     .settings()
                     .read("game/difficulty", Item::count)
                     .ok();
@@ -235,10 +235,7 @@ impl Browser {
                 return Ok(());
             }
             #[cfg(all(windows, not(target_env = "gnu")))]
-            Order::Path => access
-                .locale
-                .sort_paths(rows, &mut keys)
-                .map_err(|e| e.to_string())?,
+            Order::Path => super::ffi::sort_paths(rows, &mut keys).map_err(|e| e.to_string())?,
             _ => {}
         }
         self.arrange(&mut keys, descending);

@@ -12,8 +12,6 @@ namespace library {
 	struct Live;
 }
 
-namespace settings { struct Registry; struct Item; }
-namespace encoding { struct Search; }
 namespace browser {
 	struct Key;
 	struct SongAccess;
@@ -22,13 +20,13 @@ namespace browser {
 		if (!song) throw std::logic_error("No active song preview");
 		return *song;
 	}
-	struct BrowserLocale {
-		virtual ~BrowserLocale() = default;
-		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
-		virtual void set_strength(bool caseSensitive) const = 0;
 #if defined(_WIN32) && !defined(__MINGW32__)
-		virtual void sort_paths(rust::Slice<library::Live const>, rust::Slice<Key>) const = 0;
+#ifdef PERFORMOUS_CORE_ONLY
+	inline void sort_paths(rust::Slice<library::Live const>, rust::Slice<Key>) {
+		throw std::runtime_error("Missing native path comparator");
+	}
+#else
+	void sort_paths(rust::Slice<library::Live const>, rust::Slice<Key>);
 #endif
-	};
+#endif
 }

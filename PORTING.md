@@ -4094,3 +4094,12 @@ on an animated star power texture change. It still samples power per fret
 and clears the kick lane. Four focused Rust checks passed. A Linux GL
 fixture with four independent strips and five overlapping flames produced
 identical values for all 230,400 RGB channels in two draws versus nine.
+
+### Song picker locale
+
+Search and sort now borrow the same chart locale used for preview notes
+and scores. The separate browser locale adapter and second locale field
+on the picker frame are gone. The MSVC path comparison remains separate
+from ICU. Seven catalog tests passed. A Linux session selected the second
+song by text, rescanned, previewed it and entered singing with that song.
+The exported list matched after normalizing the temporary directory.

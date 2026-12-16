@@ -46,6 +46,7 @@ namespace catalog {
 namespace library {
 	struct ChartText: catalog::Text {
 		catalog::Text const& locale() const noexcept { return *this; }
+		virtual void set_strength(bool caseSensitive) const = 0;
 		virtual rust::String together() const = 0;
 		virtual rust::String language() const = 0;
 	};

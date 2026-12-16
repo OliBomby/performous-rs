@@ -191,21 +191,16 @@ pub mod ffi {
     struct SongAccess<'a> {
         store: &'a Store,
         book: &'a Book,
-        locale: &'a BrowserLocale,
+        charts: &'a ChartText,
     }
     // SAFETY: calls are synchronous under the browser lock. Native code
     // borrows each row for the call. Returned metadata and path bytes are
     // owned by that row's live song and remain immutable during sorting.
     unsafe extern "C++" {
         include!("songview.hh");
-        type BrowserLocale;
-        fn settings(self: &BrowserLocale) -> &Registry;
-        #[namespace = "encoding"]
-        type Search = crate::encoding::ffi::Search;
-        fn matcher(self: &BrowserLocale) -> Result<UniquePtr<Search>>;
-        fn set_strength(self: &BrowserLocale, case_sensitive: bool) -> Result<()>;
+        fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
         #[cfg(all(windows, not(target_env = "gnu")))]
-        fn sort_paths(self: &BrowserLocale, rows: &[Live], keys: &mut [Key<'_>]) -> Result<()>;
+        fn sort_paths(rows: &[Live], keys: &mut [Key<'_>]) -> Result<()>;
     }
     #[derive(Debug, PartialEq, Eq)]
     enum Shortcut {
@@ -280,7 +275,6 @@ pub mod ffi {
         access: SongAccess<'a>,
         queue: &'a Queue,
         audio: &'a Session,
-        locale: &'a ChartText,
     }
     // The browser lock pins these sources for the entire draw. Holding
     // references avoids making a native call for each cover or beat.
@@ -345,7 +339,6 @@ pub mod ffi {
             picker: &mut Screen,
             access: &SongAccess<'_>,
             output: &Output,
-            locale: &ChartText,
             art: &mut BrowserArt,
         ) -> Result<bool>;
         fn control(
@@ -410,6 +403,12 @@ pub struct Browser {
     rows: Vec<ffi::Live>,
     visible: Vec<usize>,
     target: usize,
+}
+
+impl ffi::SongAccess<'_> {
+    fn text(&self) -> &ffi::Text {
+        self.charts.locale()
+    }
 }
 
 pub(crate) fn open_library(

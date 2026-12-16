@@ -132,7 +132,6 @@ impl Browser {
         picker: &mut Screen,
         access: &SongAccess<'_>,
         output: &Output,
-        locale: &crate::library::ffi::ChartText,
         art: &mut super::BrowserArt,
     ) -> AssetResult<bool> {
         if picker.collecting_beats() && !art.preview.is_null() {
@@ -144,14 +143,14 @@ impl Browser {
         }
         if change.notes {
             super::ffi::preview_chart(access, &mut change.song)?.load_song(
-                locale,
+                access.charts,
                 crate::library::ffi::LoadPass::Notes,
                 true,
             )?;
         }
         let silent = change.song.is_null();
         art.replace_preview(change.song);
-        let suppress = access.locale.settings().read(
+        let suppress = access.text().settings().read(
             "audio/suppress_center_channel",
             crate::settings::ffi::Item::flag,
         )?;

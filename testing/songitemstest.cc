@@ -230,7 +230,7 @@ TEST_F(SongCatalog, OldSelectionCannotMarkReplacementBroken) {
 }
 
 namespace {
-	struct BrowserAccess final : browser::BrowserLocale {
+	struct BrowserAccess final : library::ChartText {
 		BrowserAccess() {
 			config.live->setup_item("songs/sort-order") = settings::blank_item("uint");
 			config.live->setup_item("game/case-sorting") = settings::blank_item("bool");
@@ -262,9 +262,13 @@ namespace {
 		}
 		rust::Box<highscores::Book> book = highscores::book({});
 		mutable unsigned settingsReads = 0;
-#if defined(_WIN32) && !defined(__MINGW32__)
-		void sort_paths(rust::Slice<library::Live const>, rust::Slice<browser::Key>) const override {}
-#endif
+		encoding::Codecs const& codecs() const noexcept override { return chartLocale().codecs(); }
+		catalog::Grouping grouping() const override { return chartLocale().grouping(); }
+		catalog::Calendar calendar(std::int64_t time, bool utc, rust::Str pattern) const override {
+			return chartLocale().calendar(time, utc, pattern);
+		}
+		rust::String together() const override { return chartLocale().together(); }
+		rust::String language() const override { return chartLocale().language(); }
 	};
 
 	struct PreviewClock {
@@ -535,7 +539,7 @@ TEST_F(SongCatalog, BrowserRetainsPreviewUntilIdleAndReleasesItOnLibraryClear) {
 	config.live->setup_item("audio/suppress_center_channel") = settings::blank_item("bool");
 	auto art = browser::browser_art();
 	art->replace_preview(std::move(previous));
-	auto update = [&] { EXPECT_FALSE(view->update_player(*picker, source, *output, chartLocale(), *art)); };
+	auto update = [&] { EXPECT_FALSE(view->update_player(*picker, source, *output, *art)); };
 	clock.advance(299ms);
 	update();
 	EXPECT_FALSE(preview.expired());
