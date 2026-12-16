@@ -56,6 +56,7 @@ impl NowPlaying {
     }
 }
 
+#[derive(Default)]
 pub struct Queue {
     state: Mutex<State>,
     edited: AtomicBool,
@@ -69,19 +70,14 @@ impl Snapshot {
     }
 }
 
+#[derive(Default)]
 struct State {
     songs: Arc<Vec<Entry>>,
     current: Song,
 }
 
 pub fn new_queue() -> Box<Queue> {
-    Box::new(Queue {
-        state: Mutex::new(State {
-            songs: Arc::default(),
-            current: Song::default(),
-        }),
-        edited: AtomicBool::new(false),
-    })
+    Box::default()
 }
 
 impl Queue {
@@ -103,10 +99,6 @@ impl Queue {
         Snapshot(Arc::clone(&self.lock().songs))
     }
 
-    pub(super) fn native_snapshot(&self) -> Box<Snapshot> {
-        Box::new(self.snapshot())
-    }
-
     pub fn notify_edit(&self) {
         self.edited.store(true, Ordering::Release);
     }
@@ -117,10 +109,6 @@ impl Queue {
 
     pub fn dispatch(&self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
         self.lock().dispatch(list, button, axis)
-    }
-
-    pub(super) fn push_copy(&self, song: &Song) {
-        self.push(song.clone());
     }
 
     pub fn push(&self, song: Song) {

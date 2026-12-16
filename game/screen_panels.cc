@@ -1,14 +1,4 @@
-#include "menu.hh"
-#include "config.hh"
-#include "assets.hh"
-#include "audio.hh"
-#include "performous-core/src/encoding.rs.h"
-#include "performous-core/src/scores.rs.h"
-#include "game.hh"
-#include "i18n.hh"
-#include "opengl_text.hh"
-#include "performous-core/src/browser.rs.h"
-#include "performous-core/src/playlist.rs.h"
+#include "introhost.hh"
 #include <SDL_timer.h>
 
 #if 0 // Translation keys used in the Rust panels
@@ -100,13 +90,4 @@ _("Perfect!") _("Excellent!-") _("Great!-") _(" Good!- ") _("  OK!-  ") _("Late!
 _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way off!")
 #endif
 
-std::uint32_t menus::PanelServices::ticks() const noexcept { return SDL_GetTicks(); }
-rust::Vec<std::uint8_t> menus::PanelServices::status_text() const {
-#ifdef USE_WEBSERVER
-	auto message = game.subscribeWebserverMessages();
-	auto text = std::string(_("Webserver active!\n connect to this computer\nusing: ")) + message;
-	return encoding::owned_bytes(text);
-#else
-	return {};
-#endif
-}
+std::uint32_t menus::ticks() noexcept { return SDL_GetTicks(); }

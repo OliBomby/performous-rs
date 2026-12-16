@@ -16,25 +16,17 @@ use crate::{browser, devices, input, playlist};
 mod ffi {
     extern "C++" {
         include!("graphic/window.hh");
-        include!("performous-core/src/browser.rs.h");
-        #[namespace = "browser"]
-        type Library = crate::browser::ffi::Library;
-        include!("performous-core/src/menu.rs.h");
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
         include!("performous-core/src/library.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
-        include!("performous-core/src/playlist.rs.h");
-        #[namespace = "playlist"]
-        type Queue = crate::playlist::Queue;
         include!("performous-core/src/sdl.rs.h");
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
         #[namespace = "shaders"]
         type Driver = crate::shader::ffi::Driver;
-        type LiveHost = crate::menu::ffi::LiveHost;
     }
 
     struct GameSetup {
@@ -47,13 +39,8 @@ mod ffi {
     }
 
     // SAFETY: the driver, surface, painter, labels and build strings are static.
-    // The host owns the library and queue through the final screen
-    // callback. The browser lock protects shared chart access.
     unsafe extern "C++" {
         fn game_setup() -> Result<GameSetup>;
-        fn attach_game(queue: Box<Queue>, library: Box<Library>) -> UniquePtr<LiveHost>;
-        fn ready(self: Pin<&mut LiveHost>);
-        fn stop(self: Pin<&mut LiveHost>);
     }
 }
 
@@ -64,36 +51,15 @@ pub(crate) struct Live {
     art: Box<BannerArt>,
     runtime: Box<Desktop>,
     performance: Performance,
-    native: cxx::UniquePtr<ffi::LiveHost>,
+    #[cfg(feature = "webserver")]
+    service: Option<crate::http::Service>,
+    queue: std::sync::Arc<playlist::Queue>,
+    library: Box<browser::Library>,
     system: Box<crate::sdl::System>,
     labels: &'static ffi::Labels,
     version: &'static str,
     locale: &'static crate::library::ffi::ChartText,
     discovery: &'static crate::devices::ffi::Discovery,
-}
-
-impl Live {
-    fn panels(&mut self) -> PanelHost<'_> {
-        let shared = self.native.pin_mut().shared_panel();
-        PanelHost {
-            services: shared.services,
-            painter: self.system.painter,
-            performance: &mut self.performance,
-            locale: self.locale,
-            store: shared.store,
-            songs: shared.songs,
-            loader: shared.loader,
-            queue: shared.queue,
-            banners: &self.banners,
-            labels: self.labels,
-            desktop: &self.runtime,
-            version: self.version,
-            discovery: self.discovery,
-            system: &self.system,
-            art: &self.art,
-            backgrounds: shared.backgrounds,
-        }
-    }
 }
 
 impl Frame for Live {
@@ -120,17 +86,45 @@ impl Frame for Live {
             desktop: &self.runtime,
         }
     }
-    fn panel(&mut self) -> Option<PanelHost<'_>> {
-        Some(self.panels())
+    fn panel<T>(
+        &mut self,
+        action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<T>,
+    ) -> AssetResult<Option<T>> {
+        let mut catalog = self
+            .library
+            .catalog
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let catalog = &mut *catalog;
+        action(&mut PanelHost {
+            #[cfg(feature = "webserver")]
+            notice: &catalog.notice,
+            painter: self.system.painter,
+            performance: &mut self.performance,
+            locale: self.locale,
+            store: &mut catalog.history,
+            songs: &mut catalog.view,
+            loader: &self.library.loader,
+            queue: &self.queue,
+            banners: &self.banners,
+            labels: self.labels,
+            desktop: &self.runtime,
+            version: self.version,
+            discovery: self.discovery,
+            system: &self.system,
+            art: &self.art,
+            backgrounds: &mut self.library.backgrounds,
+        })
+        .map(Some)
     }
     fn update_screen(&mut self) -> AssetResult<()> {
         if self.runtime.pending.get().is_none() {
             return Ok(());
         }
-        self.panels().update_screen()
+        self.with_panel(|panel| panel.update_screen())
     }
     fn render(&mut self, layer: Layer) -> AssetResult<()> {
-        self.panels().render(layer)
+        self.with_panel(|panel| panel.render(layer))
     }
     fn screenshot(&mut self) -> AssetResult<()> {
         self.system.screenshot()
@@ -145,20 +139,20 @@ impl Frame for Live {
         self.system.surface.sync_gpu();
     }
     fn ready(&mut self) -> crate::library::Progress {
-        // Borrow the loader before any other consumer can use the browser.
-        // The loop uses only the independent progress handle after startup.
-        let progress = self
-            .native
-            .pin_mut()
-            .shared_panel()
-            .loader
-            .progress()
-            .clone();
-        self.native.pin_mut().ready();
+        let progress = self.library.loader.progress().clone();
+        #[cfg(feature = "webserver")]
+        {
+            self.service = crate::http::Service::start(
+                progress.clone(),
+                self.library.catalog.clone(),
+                self.queue.clone(),
+            );
+        }
         progress
     }
     fn stop(&mut self) {
-        self.native.pin_mut().stop();
+        #[cfg(feature = "webserver")]
+        drop(self.service.take());
     }
 }
 
@@ -183,7 +177,7 @@ pub(crate) fn open_game(directory: &[u8]) -> AssetResult<Box<Live>> {
     let controllers = input::controllers(text.codecs(), config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
-    let queue = playlist::new_queue();
+    let queue = std::sync::Arc::new(playlist::Queue::default());
     let art = super::banners::banner_art(setup.painter)?;
     let banners = banners();
     crate::logging::record(
@@ -200,7 +194,10 @@ pub(crate) fn open_game(directory: &[u8]) -> AssetResult<Box<Live>> {
             controllers,
             audio,
         },
-        native: ffi::attach_game(queue, library),
+        #[cfg(feature = "webserver")]
+        service: None,
+        queue,
+        library,
         system,
         labels: setup.labels,
         version: setup.version,

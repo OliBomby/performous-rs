@@ -144,26 +144,27 @@ diff --git a/src/instrument/player.rs b/src/instrument/player.rs
 diff --git a/src/game/session.rs b/src/game/session.rs
 --- a/src/game/session.rs
 +++ b/src/game/session.rs
-@@ -98,4 +98,28 @@
+@@ -65,4 +65,29 @@
  
  impl Frame for Live {
 +    fn begin_frame(&mut self) {
 +        thread_local! { static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 +        if STARTED.get() { return; }
-+        let mut host = self.panels();
-+        let list = host.browse().list;
-+        if !list.loader.progress().done() { return; }
++        if !self.library.loader.progress().done() { return; }
 +        STARTED.set(true);
 +        let Some(file) = std::env::var_os("PERFORMOUS_AUTOPLAY") else { return };
 +        let spec: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
 +        let folder = spec["song"].as_str().unwrap();
-+        list.songs.filter_kind(&list.access(), 0).unwrap();
-+        let found = list.songs.visible().iter().find_map(|&i| {
-+            let song = &list.songs.rows()[i].song;
-+            let chart = song.read()?;
-+            let path = crate::library::path(&chart.folder).ok()?;
-+            path.to_string_lossy().contains(folder).then(|| song.clone())
-+        });
++        let found = self.panel(|host| {
++            let list = host.browse().list;
++            list.songs.filter_kind(&list.access(), 0).unwrap();
++            Ok(list.songs.visible().iter().find_map(|&i| {
++                let song = &list.songs.rows()[i].song;
++                let chart = song.read()?;
++                let path = crate::library::path(&chart.folder).ok()?;
++                path.to_string_lossy().contains(folder).then(|| song.clone())
++            }))
++        }).unwrap().flatten();
 +        let Some(song) = found else {
 +            eprintln!("AUTOPLAY: song not found");
 +            std::process::exit(3);

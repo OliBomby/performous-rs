@@ -20,8 +20,11 @@ impl Frame for cxx::UniquePtr<FrameHost> {
     fn input_batch(&mut self) -> InputBatch<'_> {
         self.pin_mut().input_batch()
     }
-    fn panel(&mut self) -> Option<PanelHost<'_>> {
-        None
+    fn panel<T>(
+        &mut self,
+        _action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<T>,
+    ) -> AssetResult<Option<T>> {
+        Ok(None)
     }
     fn update_screen(&mut self) -> AssetResult<()> {
         self.views().update_screen()

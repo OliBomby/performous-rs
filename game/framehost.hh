@@ -4,8 +4,6 @@
 #include "rust/cxx.h"
 #include <memory>
 
-namespace menus { struct SharedPanel; struct Performance; }
-
 namespace settings { struct Registry; struct Item; }
 namespace playback { struct Output; }
 namespace library { struct Progress; }
@@ -15,15 +13,6 @@ namespace desktop {
 	struct Desktop;
 	struct InputBatch;
 	struct Feedback;
-
-	// The production host holds only the resources used by other
-	// native consumers. All live window and frame state stays in Rust.
-	struct LiveHost {
-		virtual ~LiveHost() = default;
-		virtual menus::SharedPanel shared_panel() noexcept = 0;
-		virtual void ready() noexcept = 0;
-		virtual void stop() noexcept = 0;
-	};
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct FrameHost {

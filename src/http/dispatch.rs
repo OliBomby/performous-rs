@@ -1,9 +1,6 @@
 //! Serialize remote commands in arrival order. Only the desktop adapter
 //! touches live song objects. JSON encoding happens outside its locks.
-use super::{
-    Event, Kind, Listener, Reply,
-    ffi::{Added, Host},
-};
+use super::{Event, Kind, Listener, Reply, desktop::Host, ffi::Added};
 use crate::{
     browser, image,
     logging::{
@@ -19,7 +16,7 @@ fn log(level: Level, message: &str) {
 }
 
 impl Listener {
-    pub fn dispatch(&self, host: &Host) {
+    pub(super) fn dispatch(&self, host: &Host) {
         loop {
             let mut event = self.receive();
             if event.kind == Kind::Closed {
@@ -36,14 +33,14 @@ impl Listener {
 }
 
 impl Event {
-    fn handle(&mut self, host: &Host) -> Result<(), cxx::Exception> {
+    fn handle(&mut self, host: &Host) -> crate::graph::AssetResult<()> {
         match self.kind {
             Kind::Starting => log(Level::Notice, &self.path),
             Kind::Ready | Kind::Error => {
                 if self.kind == Kind::Error {
                     log(Level::Error, &self.path);
                 }
-                host.notify(&self.path)?;
+                host.notify(&self.path);
             }
             Kind::Get => self.get(host)?,
             Kind::Post => self.post(host)?,
@@ -52,7 +49,7 @@ impl Event {
         Ok(())
     }
 
-    fn get(&mut self, host: &Host) -> Result<(), cxx::Exception> {
+    fn get(&mut self, host: &Host) -> crate::graph::AssetResult<()> {
         let path = self.path.as_str();
         let sep = if self.query.is_empty() { "" } else { "?" };
         log(
@@ -77,12 +74,12 @@ impl Event {
         Ok(())
     }
 
-    fn post(&mut self, host: &Host) -> Result<(), cxx::Exception> {
+    fn post(&mut self, host: &Host) -> crate::graph::AssetResult<()> {
         log(
             Level::Debug,
             &format!("RequestHandler POST request, path={}", self.path),
         );
-        let cmd = web::post(&self.path, &self.body, host.queue_size()?);
+        let cmd = web::post(&self.path, &self.body, host.queue.size());
         match cmd.operation {
             Operation::Search => {
                 let rows = host.browse(&cmd.query, false, &browser::web_order(""))?;
@@ -95,18 +92,20 @@ impl Event {
                 }
             }
             Operation::Remove => {
-                if !host.remove_song(cmd.index)? {
+                if !host.queue.remove(cmd.index as usize) {
                     self.reply.text(400, "Unknown song id.".into());
                     return Ok(());
                 }
             }
-            Operation::Move => host.move_song(cmd.index, cmd.position)?,
+            Operation::Move => host
+                .queue
+                .move_song(cmd.index as usize, cmd.position as usize),
             _ => {
                 self.reply.text(cmd.status, cmd.message);
                 return Ok(());
             }
         }
-        host.edited()?;
+        host.queue.notify_edit();
         self.reply.text(cmd.status, cmd.message);
         Ok(())
     }

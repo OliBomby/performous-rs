@@ -1,5 +1,6 @@
 //! HTTP transport for the remote control. Socket tasks own their requests
 //! and send work to one game adapter. No game reference enters the runtime.
+mod desktop;
 mod dispatch;
 use axum::{
     Router,
@@ -8,6 +9,8 @@ use axum::{
     http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
+#[cfg(feature = "desktop-sdl")]
+pub(crate) use desktop::Service;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::Mutex;
 use std::thread;
@@ -20,11 +23,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 pub mod ffi {
     extern "C++" {
         include!("performous-core/src/web.rs.h");
-        type Song = crate::web::ffi::Song;
         type Translation = crate::web::ffi::Translation;
-        include!("performous-core/src/browser.rs.h");
-        #[namespace = "browser"]
-        type WebOrder = crate::browser::ffi::WebOrder;
     }
     #[derive(Debug, PartialEq, Eq)]
     enum Added {
@@ -32,21 +31,12 @@ pub mod ffi {
         Missing,
         Broken,
     }
-    // SAFETY: Host calls are synchronous on the single dispatch thread.
-    // The host copies every borrowed argument it needs after returning.
+    // SAFETY: the desktop copies the path during the call. Both
+    // adapters return owned data and run under the browser lock.
     unsafe extern "C++" {
         include!("webhost.hh");
-        type Host;
-        fn notify(self: &Host, message: &str) -> Result<()>;
-        fn asset(self: &Host, path: &str) -> Result<Vec<u8>>;
-        fn language(self: &Host) -> Result<Vec<Translation>>;
-        fn browse(self: &Host, query: &str, refresh: bool, order: &WebOrder) -> Result<Vec<Song>>;
-        fn playlist(self: &Host) -> Result<Vec<Song>>;
-        fn queue_size(self: &Host) -> Result<usize>;
-        fn add(self: &Host, song: &Song) -> Result<Added>;
-        fn remove_song(self: &Host, index: u32) -> Result<bool>;
-        fn move_song(self: &Host, index: u32, position: u32) -> Result<()>;
-        fn edited(self: &Host) -> Result<()>;
+        fn asset(path: &str) -> Result<Vec<u8>>;
+        fn language() -> Result<Vec<Translation>>;
     }
     #[derive(Debug, PartialEq, Eq)]
     enum Kind {
@@ -65,12 +55,7 @@ pub mod ffi {
         reply: Box<Reply>,
     }
     extern "Rust" {
-        type Listener;
         type Reply;
-        fn listener(local: bool, port: u16, fallback: u16) -> Result<Box<Listener>>;
-        fn dispatch(self: &Listener, host: &Host);
-        fn stop(self: &Listener);
-
     }
 }
 

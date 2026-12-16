@@ -11,7 +11,6 @@ use song::{WeakSong, share_chart};
 mod import;
 mod loader;
 mod worker;
-use store::BrowserGuard;
 pub(crate) use worker::{Loader, loader};
 mod parser;
 pub use chart::{ChartCache, empty_chart};
@@ -270,8 +269,6 @@ pub mod ffi {
         #[derive(ExternType)]
         type Progress;
         fn progress() -> Box<Progress>;
-        type BrowserGuard<'a>;
-        fn browser_guard(self: &Progress) -> Box<BrowserGuard<'_>>;
         fn done(self: &Progress) -> bool;
 
         #[derive(ExternType)]

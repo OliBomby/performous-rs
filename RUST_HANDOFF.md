@@ -20,8 +20,9 @@ game port and avoid cybersecurity work per the user's explicit direction.
 
 ## Where to resume
 
-Rust owns desktop startup and shutdown. CMake still links a C++ host
-with the Rust core and entry object through CXX. Substantial work remains.
+Rust owns desktop startup, the session and shutdown. CMake links the
+Rust core and entry object with native library adapters through CXX.
+Cross-platform verification and further adapter work remain.
 Start by checking the branch and working tree, then continue implementing.
 Each screen action borrows one Rust panel host. It renders the display,
 including nested loading frames, and borrows the browser under the frame
@@ -37,8 +38,11 @@ buffers during preload (d6ca5943f).
 The launcher owns game::session::Live. Its Rust frame driver handles
 input, screen transitions and SDL operations directly. The scripted
 driver is confined to tests and embedded hosts. Keep Live's screens
-and performance before its native library holder, and keep the SDL
-system after that holder so the GL context survives the artwork queue.
+and performance before the queue and library. Keep the SDL system
+after them so the GL context survives the artwork queue. Only the
+catalog, progress and playlist are shared with the optional list reader.
+Take the frame lock before the catalog mutex and release both before
+joining that reader. The scanner owns neither the UI nor the scorebook.
 The shared queue drops before the library. Screen actions borrow the
 browser only under its existing lock during the main loop. The joystick
 diagnostic owns an SDL system directly with the same shader setup.
@@ -628,8 +632,8 @@ Keep tests focused on changed code and space out Windows packages, as
 requested. Continue moving screen logic, media and host ownership to Rust. Important
 areas include native resource creation and desktop callbacks, screen drawing,
 localization, logging, controller and device access,
-font and image rendering, OpenGL, FFmpeg and PortAudio adapters. The native
-server thread and UI callbacks also remain. Preserve the web frontend. Replace
+font and image rendering, OpenGL, FFmpeg and PortAudio adapters. Rust owns the
+list reader thread and queue operations. Preserve the web frontend. Replace
 temporary bridges and build dependencies and
 verify packaging and native runs on all three platforms. Do not remove
 the reference inputs or substitute approximations to reach a line count.

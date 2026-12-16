@@ -47,19 +47,6 @@ mod native {
         loader: Box<Loader>,
     }
 
-    // Always own this as a Rust Box. Field drop order joins the scanner
-    // before saving the index and keeps the artwork worker alive until
-    // every view and image ticket has been released.
-    struct Library {
-        loader: Box<Loader>,
-        view: Box<Browser>,
-        history: Box<History>,
-        backgrounds: Box<Backgrounds>,
-        artwork: Box<DisplayLoader>,
-    }
-
-    impl Box<Library> {}
-
     struct WebOrder {
         valid: bool,
         order: Order,
@@ -75,9 +62,6 @@ mod native {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        include!("performous-core/src/playlist.rs.h");
-        #[namespace = "playlist"]
-        type Queue = crate::playlist::Queue;
         include!("performous-core/src/playback.rs.h");
         #[namespace = "playback"]
         type Output = crate::playback::Output;
@@ -94,21 +78,11 @@ mod native {
         type Live = crate::library::Live;
         #[namespace = "library"]
         type Store = crate::library::Store;
-        #[namespace = "library"]
-        type Progress = crate::library::Progress;
         #[namespace = "catalog"]
         type SongIndex = crate::catalog::SongIndex;
         include!("performous-core/src/scores.rs.h");
         #[namespace = "highscores"]
         type Book = crate::scores::Book;
-        #[namespace = "highscores"]
-        #[cxx_name = "Store"]
-        type History = crate::scores::Store;
-        include!("performous-core/src/assets.rs.h");
-        #[namespace = "assets"]
-        type Backgrounds = crate::assets::Backgrounds;
-        #[namespace = "textures"]
-        type DisplayLoader = crate::textures::DisplayLoader;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
         include!("performous-core/src/game.rs.h");
@@ -184,20 +158,9 @@ mod native {
         action: Action,
         amount: i32,
     }
-    struct CatalogView<'a> {
-        songs: &'a mut Browser,
-        loader: &'a Loader,
-        history: &'a History,
-        charts: &'a ChartText,
-    }
     extern "Rust" {
         #[derive(ExternType)]
         type Loader;
-        fn progress(self: &Loader) -> &Progress;
-        fn update(self: &mut CatalogView<'_>) -> Result<()>;
-        fn search(self: &mut CatalogView<'_>, query: &str) -> Result<()>;
-        fn filter_kind(self: &mut CatalogView<'_>, direction: i32) -> Result<()>;
-        fn sort_specific(self: &mut CatalogView<'_>, order: u16, descending: bool) -> Result<()>;
         #[derive(ExternType)]
         type Browser;
         fn order(self: &Browser) -> Order;
@@ -232,6 +195,9 @@ mod native {
             suppress: bool,
         ) -> Result<()>;
 
+        #[cfg(feature = "native-tests")]
+        type Library;
+        #[cfg(feature = "native-tests")]
         fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
         fn collection(
             settings: &Registry,
@@ -294,8 +260,15 @@ pub mod ffi {
     };
 }
 
+pub(crate) struct CatalogView<'a> {
+    pub songs: &'a mut Browser,
+    pub loader: &'a Loader,
+    history: &'a crate::scores::Store,
+    charts: &'a ffi::ChartText,
+}
+
 pub(crate) struct PickerFrame<'a> {
-    pub list: ffi::CatalogView<'a>,
+    pub list: CatalogView<'a>,
     pub queue: &'a crate::playlist::Queue,
     pub performance: &'a crate::menu::Performance,
 }
@@ -303,7 +276,7 @@ pub(crate) struct PickerFrame<'a> {
 impl ffi::PanelHost<'_> {
     pub(crate) fn browse(&mut self) -> PickerFrame<'_> {
         PickerFrame {
-            list: ffi::CatalogView {
+            list: CatalogView {
                 songs: self.songs,
                 loader: self.loader,
                 history: self.store,
@@ -341,7 +314,7 @@ pub struct Browser {
     target: usize,
 }
 
-impl<'a> ffi::CatalogView<'a> {
+impl<'a> CatalogView<'a> {
     // The returned references borrow only shared resources. The view
     // remains independently mutable while filtering or updating a preview.
     pub(crate) fn access(&self) -> ffi::SongAccess<'a> {
@@ -352,20 +325,8 @@ impl<'a> ffi::CatalogView<'a> {
         }
     }
 
-    fn update(&mut self) -> Result<(), String> {
-        self.songs.update(&self.access())
-    }
-
     pub(crate) fn search(&mut self, query: &str) -> Result<(), String> {
         self.songs.search(&self.access(), query)
-    }
-
-    fn filter_kind(&mut self, direction: i32) -> Result<(), String> {
-        self.songs.filter_kind(&self.access(), direction)
-    }
-
-    fn sort_specific(&mut self, order: u16, descending: bool) -> Result<(), String> {
-        self.songs.sort_specific(&self.access(), order, descending)
     }
 }
 
@@ -375,20 +336,42 @@ impl ffi::SongAccess<'_> {
     }
 }
 
+// Stop the scanner before saving the scorebook. Release image tickets
+// before joining the display worker, with the GL context still alive.
+pub(crate) struct Library {
+    pub loader: Box<Loader>,
+    pub catalog: Arc<std::sync::Mutex<Catalog>>,
+    pub backgrounds: Box<crate::assets::Backgrounds>,
+    _artwork: Box<crate::textures::DisplayLoader>,
+}
+
+// Only the browser and scores are shared with other list readers. They
+// never receive the image loader, backgrounds or a reference to a screen.
+pub(crate) struct Catalog {
+    pub view: Box<Browser>,
+    pub history: Box<crate::scores::Store>,
+    #[cfg(feature = "webserver")]
+    pub notice: String,
+}
+
 pub(crate) fn open_library(
     text: &ffi::Text,
     directory: &[u8],
-) -> Result<Box<ffi::Library>, Box<dyn std::error::Error>> {
+) -> Result<Box<Library>, Box<dyn std::error::Error>> {
     let artwork = crate::textures::display_loader()?;
     let backgrounds = crate::assets::installation()?.backgrounds()?;
     let history = crate::scores::open_history(text)?;
     let ffi::Collection { loader, view } = collection(text.settings(), history.index(), directory)?;
-    Ok(Box::new(ffi::Library {
+    Ok(Box::new(Library {
         loader,
-        view,
-        history,
+        catalog: Arc::new(std::sync::Mutex::new(Catalog {
+            view,
+            history,
+            #[cfg(feature = "webserver")]
+            notice: "Trying to connect to webserver".into(),
+        })),
         backgrounds,
-        artwork,
+        _artwork: artwork,
     }))
 }
 

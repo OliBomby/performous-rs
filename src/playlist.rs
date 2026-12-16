@@ -16,11 +16,7 @@ pub mod ffi {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Song = crate::library::Song;
-        #[namespace = "library"]
-        type Live = crate::library::Live;
     }
-
-    impl Box<Queue> {}
 
     extern "Rust" {
         #[derive(ExternType)]
@@ -31,18 +27,6 @@ pub mod ffi {
         #[cxx_name = "select_song"]
         fn select_copy(self: &mut NowPlaying, song: &Song);
         fn begin_entry(self: &mut NowPlaying);
-        #[derive(ExternType)]
-        type Queue;
-        type Snapshot;
-        fn items(self: &Snapshot) -> &[Live];
-        #[cxx_name = "push"]
-        fn push_copy(self: &Queue, song: &Song);
-        fn size(self: &Queue) -> usize;
-        #[cxx_name = "snapshot"]
-        fn native_snapshot(self: &Queue) -> Box<Snapshot>;
-        fn notify_edit(self: &Queue);
-        fn remove(self: &Queue, index: usize) -> bool;
-        fn move_song(self: &Queue, from: usize, to: usize);
     }
 }
 

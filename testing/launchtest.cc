@@ -307,11 +307,6 @@ desktop::GameSetup desktop::game_setup() {
 	throw std::logic_error("Scripted startup requested a live device");
 }
 
-std::unique_ptr<desktop::LiveHost> desktop::attach_game(rust::Box<playlist::Queue>, rust::Box<browser::Library>) noexcept {
-	ADD_FAILURE() << "Scripted startup created a live game";
-	return {};
-}
-
 bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept {
 	ADD_FAILURE() << "Scripted windows must not read an OpenGL framebuffer";
 	return false;

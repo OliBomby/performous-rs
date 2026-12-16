@@ -35,6 +35,7 @@ set(GAME_SOURCES
 
 	"../game/i18n.cc"
 	"../game/screen_panels.cc"
+	"../game/requesthandler.cc"
 	"../game/songparser.cc"
 	"../game/unicode.cc"
 )

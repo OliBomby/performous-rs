@@ -1,8 +1,9 @@
 //! Geometry, captions and the song snapshot used to paint one browser frame.
 use super::{
     Browser,
-    native::{Book, Output, Queue, Text},
+    native::{Book, Output, Text},
 };
+use crate::playlist::Queue;
 
 #[derive(Copy, Clone, Default, Debug)]
 pub struct Cover {

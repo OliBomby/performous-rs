@@ -38,19 +38,9 @@ pub fn progress() -> Box<Progress> {
     })))
 }
 
-pub struct BrowserGuard<'a> {
-    _lock: MutexGuard<'a, ()>,
-}
-
 impl Progress {
-    pub fn lock_browser(&self) -> BrowserGuard<'_> {
-        BrowserGuard {
-            _lock: self.0.browser.lock().unwrap_or_else(|e| e.into_inner()),
-        }
-    }
-
-    pub(super) fn browser_guard(&self) -> Box<BrowserGuard<'_>> {
-        Box::new(self.lock_browser())
+    pub fn lock_browser(&self) -> MutexGuard<'_, ()> {
+        self.0.browser.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn songs(&self) -> &Store {

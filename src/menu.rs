@@ -21,37 +21,12 @@ mod native {
     }
 
     impl Box<Performance> {}
-    #[cfg(feature = "desktop-sdl")]
-    impl UniquePtr<LiveHost> {}
-
-    // Only the library, shared queue and external services need a
-    // native borrow. All per-frame state stays in the Rust session.
-    #[cfg(feature = "desktop-sdl")]
-    struct SharedPanel<'a> {
-        services: &'a PanelServices,
-        store: &'a mut Store,
-        songs: &'a mut Browser,
-        loader: &'a Loader,
-        queue: &'a Queue,
-        backgrounds: &'a mut Backgrounds,
-    }
-
-    // SAFETY: dispatch borrows the pinned host exclusively for one action.
-    // Runtime actions borrow the song list under the browser lock. Startup
-    // and teardown run outside the lifetime of the other list consumer.
-    // The host releases its input batch before calling a screen. Only
-    // the active preview or stage takes the song write guard.
+    // SAFETY: SDL returns a scalar timestamp and retains no references.
     unsafe extern "C++" {
         include!("introhost.hh");
-        include!("framehost.hh");
-        #[namespace = "browser"]
-        type Browser = crate::browser::Browser;
-        #[namespace = "browser"]
-        type Loader = crate::library::Loader;
-        #[namespace = "assets"]
-        type Backgrounds = crate::assets::Backgrounds;
-        #[namespace = "playlist"]
-        type Queue = crate::playlist::Queue;
+        fn ticks() -> u32;
+    }
+    extern "C++" {
         #[namespace = "playlist"]
         type NowPlaying = crate::playlist::NowPlaying;
         include!("performous-core/src/library.rs.h");
@@ -62,15 +37,6 @@ mod native {
         include!("scorehost.hh");
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
-        type PanelServices;
-        #[cfg(feature = "desktop-sdl")]
-        #[namespace = "desktop"]
-        type LiveHost;
-        #[cfg(feature = "desktop-sdl")]
-        fn shared_panel(self: Pin<&mut LiveHost>) -> SharedPanel<'_>;
-        fn ticks(self: &PanelServices) -> u32;
-        #[cfg(feature = "webserver")]
-        fn status_text(self: &PanelServices) -> Result<Vec<u8>>;
     }
 
     extern "Rust" {
@@ -86,8 +52,6 @@ mod model;
 
 pub mod ffi {
     pub use super::model::*;
-    #[cfg(feature = "desktop-sdl")]
-    pub(crate) use super::native::LiveHost;
     pub(crate) use super::native::{Chart, ChartText, NowPlaying, Store};
     pub(crate) use crate::{game::Banners, graph::ffi::Painter, settings::ffi::Labels};
 
@@ -95,7 +59,8 @@ pub mod ffi {
     /// releases its mutable chart and browser borrows before the next
     /// action or input batch.
     pub struct PanelHost<'a> {
-        pub(crate) services: &'a super::native::PanelServices,
+        #[cfg(feature = "webserver")]
+        pub(crate) notice: &'a str,
         pub(crate) painter: &'a Painter,
         pub(crate) performance: &'a mut super::Performance,
         pub(crate) locale: &'a ChartText,
@@ -517,11 +482,15 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     fn ticks(&self) -> u32 {
-        self.services.ticks()
+        native::ticks()
     }
     #[cfg(feature = "webserver")]
     fn status_text(&mut self) -> Result<Vec<u8>, cxx::Exception> {
-        self.services.status_text()
+        let mut text = self
+            .labels
+            .translate(b"Webserver active!\n connect to this computer\nusing: ")?;
+        text.extend_from_slice(self.notice.as_bytes());
+        Ok(text)
     }
 
     pub(crate) fn audio(&self) -> &ffi::Session {

@@ -2,7 +2,7 @@
 //! editing the queue. A queue edit may change its size between calls.
 use super::{
     Browser, Screen,
-    ffi::{Action, Command, Output, PanelHost, Queue, SongAccess},
+    ffi::{Action, Command, Output, PanelHost, SongAccess},
 };
 use crate::graph::AssetResult;
 use crate::library::Song;
@@ -11,6 +11,7 @@ use crate::logging::{
     ffi::{Level, System},
     record,
 };
+use crate::playlist::Queue;
 
 pub(super) trait Controls {
     fn queue(&self) -> &Queue;

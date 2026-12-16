@@ -64,14 +64,17 @@ fn begin_frame(
     host.begin_frame();
     let benchmark = fps.get().flag().expect("graphic/fps");
     if progress.take_notice() {
-        let panel = host.panel().ok_or("Missing desktop panels")?;
-        let text = panel.labels().count_message(
-            "Done Loading!\n Loaded {0} songs.",
-            progress.songs().count(),
-        )?;
-        panel
-            .banners()
-            .open_dialog(panel.painter(), text.as_bytes())?;
+        host.panel(|panel| {
+            let text = panel.labels().count_message(
+                "Done Loading!\n Loaded {0} songs.",
+                progress.songs().count(),
+            )?;
+            panel
+                .banners()
+                .open_dialog(panel.painter(), text.as_bytes())?;
+            Ok(())
+        })?
+        .ok_or("Missing desktop panels")?;
     }
     // A screenshot belongs to the previous frame, even when a navigation
     // request and the capture key arrived in the same event batch.
@@ -123,7 +126,6 @@ pub(super) trait Frame {
     fn runtime(&mut self) -> &mut Desktop;
     fn feedback(&mut self) -> Feedback<'_>;
     fn input_batch(&mut self) -> InputBatch<'_>;
-    fn panel(&mut self) -> Option<PanelHost<'_>>;
     fn render(&mut self, layer: Layer) -> AssetResult<()>;
     fn screenshot(&mut self) -> AssetResult<()>;
     fn resize(&mut self) -> AssetResult<()>;
@@ -133,13 +135,16 @@ pub(super) trait Frame {
     fn stop(&mut self);
     fn begin_frame(&mut self) {}
 
+    fn panel<T>(
+        &mut self,
+        action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<T>,
+    ) -> AssetResult<Option<T>>;
+
     fn with_panel(
         &mut self,
-        action: impl FnOnce(&mut PanelHost<'_>) -> crate::graph::AssetResult<()>,
-    ) -> crate::graph::AssetResult<()> {
-        if let Some(mut panel) = self.panel() {
-            action(&mut panel)?;
-        }
+        action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<()>,
+    ) -> AssetResult<()> {
+        self.panel(action)?;
         Ok(())
     }
 
@@ -244,13 +249,12 @@ fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult
     })?;
     loading(host, "Creating screens...", 0.7)?;
     for (kind, name) in SCREENS {
-        let view = host
-            .panel()
-            .map(|panel| match kind {
-                Screen::Stage => Ok(View::Stage(crate::sing::stage())),
-                Screen::Panel(kind) => panel_screen(kind, panel.painter).map(View::Panel),
+        let view = host.panel(|panel| {
+            Ok(match kind {
+                Screen::Stage => View::Stage(crate::sing::stage()),
+                Screen::Panel(kind) => View::Panel(panel_screen(kind, panel.painter)?),
             })
-            .transpose()?;
+        })?;
         host.runtime().register_screen(name.to_owned(), view);
     }
     host.views()

@@ -5788,3 +5788,21 @@ the Rust portion of the autoplay fixture compiled. On this Linux host
 the 12,000-row publication median went from 1.30 to 1.09 ms. Reading
 the snapshot still took 7 ns. Detaching a 4096-entry queue for editing
 went from 25.5 to 21.9 microseconds. These are local operation timings.
+
+Desktop library ownership
+--------------------------
+
+The Rust session now owns the library, scorebook, artwork worker and
+playlist through the last screen exit. Removed the C++ Game, Songs and
+DesktopHost owners and the per-action native panel borrow. Each action
+borrows the catalog within a closure. The queue retains its independent
+snapshot lock, and the optional list reader holds only shared Rust data.
+Release the frame lock before joining that reader. The title animation
+still reads SDL_GetTicks. The frontend and transport are unchanged.
+
+All 12 selected launch and library cleanup tests passed along with 16
+Rust unit tests and six queue cases. A Linux vocal run matched the
+96,000 reference lyric values. A dance run accepted the keyboard pad
+events, drew the chart and exited normally. The Rust autoplay patch
+compiled with the desktop features and the Windows x64 game linked.
+These checks used local playback only.
