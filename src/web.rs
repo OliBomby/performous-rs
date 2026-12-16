@@ -3,16 +3,55 @@ use crate::charts::ffi::SongInfo;
 use serde_json::Value;
 use std::fmt::Write;
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "remote")]
+#[cfg(feature = "webserver")]
+pub(crate) const LABELS: &[&str] = &[
+    "Performous web frontend",
+    "View database",
+    "View playlist",
+    "Search and add",
+    "Sort by",
+    "Artist",
+    "Title",
+    "Language",
+    "Edition",
+    "Creator",
+    "Sort order",
+    "Normal",
+    "Inverted",
+    "Update every 10 sec",
+    "Refresh database",
+    "Upcoming songs",
+    "Refresh playlist",
+    "Web interface by Niek Nooijens and Arjan Speiard, for full credits regarding Performous see /docs/Authors.txt",
+    "Search",
+    "Available songs",
+    "Search for songs",
+    "Yes",
+    "No",
+    "Move up",
+    "Move down",
+    "Set position",
+    "Remove song",
+    "Desired position of song",
+    "Cancel",
+    "Successfully removed song from playlist.",
+    "Failed removing song from playlist!",
+    "Successfully changed position of song.",
+    "Failed changing position of song!",
+    "Successfully moved song up.",
+    "Failed moving song up!",
+    "Successfully moved song down.",
+    "Failed moving song down!",
+    "Successfully added song to the playlist.",
+    "Failed adding song to the playlist!",
+    "No songs found with current filter.",
+    "Has error",
+];
+
 pub mod ffi {
-    extern "C++" {
-        include!("performous-core/src/charts.rs.h");
-        #[namespace = "charts"]
-        type SongInfo = crate::charts::ffi::SongInfo;
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Get {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[repr(u8)]
+    pub enum Get {
         Index,
         Library,
         Language,
@@ -20,8 +59,9 @@ pub mod ffi {
         Timeout,
         File,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Operation {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[repr(u8)]
+    pub enum Operation {
         Reply,
         Add,
         Remove,
@@ -29,40 +69,38 @@ pub mod ffi {
         Search,
     }
     #[derive(Default, Debug)]
-    struct Song {
-        title: String,
-        artist: String,
-        edition: String,
-        language: String,
-        creator: String,
-        provided_by: String,
-        comment: String,
-        error: bool,
-        duration: f64,
+    pub struct Song {
+        pub title: String,
+        pub artist: String,
+        pub edition: String,
+        pub language: String,
+        pub creator: String,
+        pub provided_by: String,
+        pub comment: String,
+        pub error: bool,
+        pub duration: f64,
     }
     #[derive(Debug)]
-    struct Post {
-        operation: Operation,
-        song: Song,
-        index: u32,
-        position: u32,
-        query: String,
-        status: u16,
-        message: String,
+    pub struct Post {
+        pub operation: Operation,
+        pub song: Song,
+        pub index: u32,
+        pub position: u32,
+        pub query: String,
+        pub status: u16,
+        pub message: String,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum List {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[repr(u8)]
+    pub enum List {
         Library,
         Search,
         Playlist,
     }
-    struct Translation {
-        key: String,
-        text: String,
+    pub struct Translation {
+        pub key: String,
+        pub text: String,
     }
-
-    impl Vec<Song> {}
-    impl Vec<Translation> {}
 }
 
 use ffi::{Get, List, Operation, Post, Song, Translation};

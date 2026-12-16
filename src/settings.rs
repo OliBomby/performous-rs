@@ -165,6 +165,10 @@ mod native {
     unsafe extern "C++" {
         include!("settingshost.hh");
         type Labels;
+        #[cfg(feature = "webserver")]
+        #[namespace = ""]
+        #[cxx_name = "configLabels"]
+        fn config_labels() -> Result<&'static Labels>;
         fn translate(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
         fn extended_count(self: &Labels, pattern: &str, count: usize) -> Result<String>;
         fn audio_apis(self: &Labels) -> Result<&Discovery>;

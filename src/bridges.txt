@@ -18,7 +18,6 @@ src/platform.rs
 src/playlist.rs
 src/scores.rs
 src/settings.rs
-src/web.rs
 src/textures.rs
 src/devices.rs
 src/browser.rs

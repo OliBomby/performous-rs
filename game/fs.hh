@@ -15,5 +15,3 @@ namespace fs {
 	using std::fstream;
 	using std::ofstream;
 }
-
-fs::path findFile(fs::path const& filename);  ///< Look for the specified file in theme and data folders.

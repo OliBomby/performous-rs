@@ -16,7 +16,6 @@ class UnicodeUtil {
 	~UnicodeUtil() = delete;
 	static encoding::Codecs const& codecs() noexcept;
 	static std::string convertToUTF8(std::string_view text, std::string_view filename = {});
-	static std::string toLower (std::string_view str);
 
 	static std::unique_ptr<icu::RuleBasedCollator> m_searchCollator;
 	static std::unique_ptr<icu::RuleBasedCollator> m_sortCollator;

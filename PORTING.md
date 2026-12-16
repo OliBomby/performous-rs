@@ -5845,3 +5845,17 @@ the vocal stage, showed the generated H.264 AVI, rotated the existing
 log byte for byte and exited normally. Both macOS Rust core builds
 matched their slices in the combined archive. Physical hardware and
 full macOS application verification are still pending.
+
+Desktop labels and asset lookup
+-------------------------------
+
+Removed the last native list adapter and its two CXX bridges. The Rust
+desktop resolves theme filenames and localizes the 41 interface messages
+through the game settings and ICU. The frontend and transport stay in
+place. The launcher reports the Cargo feature directly. Keep the matching
+gettext extraction entries in game/screen_panels.cc when editing labels.
+
+The message keys and order matched the previous C++ source. Four Rust
+asset and label tests and three native Unicode and startup tests passed.
+Both Linux feature configurations linked. The release executable reported
+the expected version. No network requests were made.

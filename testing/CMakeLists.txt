@@ -28,14 +28,12 @@ set(GAME_SOURCES
 	"../game/tempo.cc"
 	"../game/ffmpeg.cc"
 	"../game/fonts.cc"
-	"../game/fs.cc"
 	"../game/image.cc"
 	"../game/log.cc"
 	"../game/platform.cc"
 
 	"../game/i18n.cc"
 	"../game/screen_panels.cc"
-	"../game/requesthandler.cc"
 	"../game/songparser.cc"
 	"../game/unicode.cc"
 )

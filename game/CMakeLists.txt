@@ -200,10 +200,6 @@ if(OPENCV_VIDEOIO_FOUND)
 	add_definitions("-DUSE_OPENCV")
 endif()
 
-if(ENABLE_WEBSERVER)
-	target_compile_definitions(performous PRIVATE USE_WEBSERVER)
-endif()
-
 if(WIN32)
 	add_definitions("-DEPOXY_SHARED")
 	set(BIN_INSTALL .)  # Straight to Program Files/Performous with no bin subfolder.

@@ -107,7 +107,6 @@ std::string UnicodeUtil::convertToUTF8(std::string_view text, std::string_view f
 	return mappedText(text, Mapping::Keep, filename);
 }
 
-std::string UnicodeUtil::toLower(std::string_view text) { return mappedText(text, Mapping::Lower); }
 
 void UnicodeSearch::set_term(rust::Str text) {
 	search.reset();

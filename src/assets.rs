@@ -313,3 +313,37 @@ fn native_graphics_files_have_one_terminator_and_preserve_path_bytes() {
         io::ErrorKind::InvalidInput
     );
 }
+
+#[cfg(any(test, feature = "webserver"))]
+pub(crate) fn theme_leaf(path: &str) -> io::Result<&str> {
+    // filesystem::path::filename keeps an empty last component after a
+    // separator. On Windows the drive prefix is separate from the name.
+    #[cfg(windows)]
+    let path = match Path::new(path).components().next() {
+        Some(std::path::Component::Prefix(prefix)) => &path[prefix.as_os_str().len()..],
+        _ => path,
+    };
+    path.rsplit(std::path::is_separator)
+        .next()
+        .filter(|leaf| !leaf.is_empty())
+        .ok_or_else(|| io::Error::other("findFile expects a filename."))
+}
+
+#[test]
+fn theme_leaf_keeps_the_native_filename_and_empty_path_diagnostic() {
+    assert_eq!(theme_leaf("cover.png").unwrap(), "cover.png");
+    assert_eq!(theme_leaf("default/Sång.svg").unwrap(), "Sång.svg");
+    for path in ["", "default/"] {
+        assert_eq!(
+            theme_leaf(path).unwrap_err().to_string(),
+            "findFile expects a filename."
+        );
+    }
+    #[cfg(windows)]
+    {
+        assert_eq!(theme_leaf(r"C:\art\title.svg").unwrap(), "title.svg");
+        assert_eq!(theme_leaf("C:title.svg").unwrap(), "title.svg");
+    }
+    #[cfg(unix)]
+    assert_eq!(theme_leaf(r"art\title.svg").unwrap(), r"art\title.svg");
+}

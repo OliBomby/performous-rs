@@ -1,6 +1,6 @@
 //! The optional list reader shares the desktop catalog and queue. Screen
 //! objects and their OpenGL resources stay on the display thread.
-use super::ffi::{self, Added};
+use super::ffi::Added;
 use crate::{
     browser::{
         Catalog,
@@ -39,14 +39,30 @@ impl Host {
         self.with_catalog(|catalog| message.clone_into(&mut catalog.notice));
     }
 
-    pub fn asset(&self, path: &str) -> Result<Vec<u8>, cxx::Exception> {
+    pub fn asset(&self, path: &str) -> AssetResult<Vec<u8>> {
+        let filename = crate::assets::theme_leaf(path)?;
         let _frame = self.progress.lock_browser();
-        ffi::asset(path)
+        Ok(crate::settings::desktop_settings().theme_path(filename)?)
     }
 
-    pub fn language(&self) -> Result<Vec<Translation>, cxx::Exception> {
+    pub fn language(&self) -> AssetResult<Vec<Translation>> {
         let _frame = self.progress.lock_browser();
-        ffi::language()
+        let labels = crate::settings::ffi::config_labels()?;
+        let codecs = crate::library::ffi::chart_locale()?.locale().codecs();
+        web::LABELS
+            .iter()
+            .map(|message| {
+                let bytes = message.as_bytes();
+                Ok(Translation {
+                    key: crate::encoding::map_case(
+                        codecs,
+                        bytes,
+                        crate::encoding::ffi::Mapping::Lower,
+                    )?,
+                    text: String::from_utf8(labels.translate(bytes)?)?,
+                })
+            })
+            .collect()
     }
 
     fn search<T>(

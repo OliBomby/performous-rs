@@ -9,6 +9,12 @@
 #endif
 
 namespace devices { struct Session; struct Discovery; }
+namespace settings { struct Labels; }
+#ifdef PERFORMOUS_CORE_ONLY
+inline settings::Labels const& configLabels() { throw std::runtime_error("Missing desktop labels"); }
+#else
+settings::Labels const& configLabels();
+#endif
 
 namespace settings {
 	struct Item;

@@ -1,8 +1,6 @@
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let bridges = include_str!("src/bridges.txt").lines();
-    #[cfg(feature = "webserver")]
-    let bridges = bridges.chain(["src/http.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain(["src/fixtures.rs"]);
     // CMake links the desktop codecs and image decoder.
@@ -49,7 +47,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/introhost.hh");
     println!("cargo:rerun-if-changed=game/settingshost.hh");
     println!("cargo:rerun-if-changed=game/songview.hh");
-    println!("cargo:rerun-if-changed=game/webhost.hh");
     println!("cargo:rerun-if-changed=game/song_fwd.hh");
     for path in bridges {
         println!("cargo:rerun-if-changed={path}");

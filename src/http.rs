@@ -18,28 +18,18 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "remote")]
 pub mod ffi {
-    extern "C++" {
-        include!("performous-core/src/web.rs.h");
-        type Translation = crate::web::ffi::Translation;
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Added {
+    pub use super::Reply;
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[repr(u8)]
+    pub enum Added {
         Queued,
         Missing,
         Broken,
     }
-    // SAFETY: the desktop copies the path during the call. Both
-    // adapters return owned data and run under the browser lock.
-    unsafe extern "C++" {
-        include!("webhost.hh");
-        fn asset(path: &str) -> Result<Vec<u8>>;
-        fn language() -> Result<Vec<Translation>>;
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Kind {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[repr(u8)]
+    pub enum Kind {
         Get,
         Post,
         Starting,
@@ -47,15 +37,12 @@ pub mod ffi {
         Error,
         Closed,
     }
-    struct Event {
-        kind: Kind,
-        path: String,
-        query: String,
-        body: Vec<u8>,
-        reply: Box<Reply>,
-    }
-    extern "Rust" {
-        type Reply;
+    pub struct Event {
+        pub kind: Kind,
+        pub path: String,
+        pub query: String,
+        pub body: Vec<u8>,
+        pub reply: Box<Reply>,
     }
 }
 

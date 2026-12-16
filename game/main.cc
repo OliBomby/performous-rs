@@ -57,9 +57,6 @@ cli::Build cli::start_desktop() noexcept {
 	build.shared = SHARED_DATA_DIR;
 	build.locale = LOCALE_DIR;
 	build.webcam = Webcam::enabled();
-#ifdef USE_WEBSERVER
-	build.server = true;
-#endif
 #ifdef USE_PORTMIDI
 	build.midi = true;
 #endif

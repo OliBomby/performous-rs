@@ -24,7 +24,6 @@ mod ffi {
         locale: String,
         midi: bool,
         webcam: bool,
-        server: bool,
         #[cfg(windows)]
         console: UniquePtr<Console>,
     }
@@ -147,7 +146,7 @@ impl Host for Desktop<'_> {
         Features {
             midi: self.build.midi,
             webcam: self.build.webcam,
-            server: self.build.server,
+            server: cfg!(feature = "webserver"),
         }
     }
     fn configure(&mut self) -> AssetResult<()> {
