@@ -40,7 +40,7 @@ impl Preferences for Pin<&mut PanelHost> {
     }
     fn rebuild_shaders(&mut self) -> AssetResult<()> {
         #[cfg(feature = "desktop-sdl")]
-        return self.as_mut().window_setup().build_shaders();
+        return self.as_mut().system().build_shaders();
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Shader changes require an SDL display".into())
     }

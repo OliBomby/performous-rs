@@ -132,11 +132,7 @@ namespace {
 	public:
 		explicit TestWindow(std::vector<std::string>& log): calls(log) {}
 		~TestWindow() override { calls.emplace_back("close"); }
-		desktop_sdl::WindowSetup window_setup() noexcept override { std::terminate(); }
-		bool scripted_start() override {
-			calls.emplace_back("start");
-			return true;
-		}
+		void scripted_start() override { calls.emplace_back("start"); }
 		desktop::EventSource& events() noexcept override {
 			calls.emplace_back("input");
 			return *input;

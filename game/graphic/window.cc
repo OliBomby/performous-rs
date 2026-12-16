@@ -27,10 +27,9 @@ namespace {
 
 }
 
-Window::Window(): m_system(desktop_sdl::initialize(shaderDriver())) {}
-
 // Rust owns the window and context. The backend exposes raw GL calls.
 struct Window::Backend final: display::Surface {
+	void blank() const noexcept override { glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
 	bool set_attribute(std::uint32_t id, int value) const noexcept override {
 		return SDL_GL_SetAttribute(static_cast<SDL_GLattr>(id), value) == 0;
 	}
@@ -57,21 +56,13 @@ struct Window::Backend final: display::Surface {
 	}
 };
 
-Window::Backend const& Window::backend() noexcept {
-	static Backend const surface;
-	return surface;
-}
-
 desktop::GameSetup Window::game_setup() {
+	static Backend const surface;
 	static TextRenderer const painter{};
-	return {shaderDriver(), backend(), PACKAGE " " VERSION, painter, portaudio::probe()};
+	return {shaderDriver(), surface, PACKAGE " " VERSION, painter};
 }
 
-desktop_sdl::WindowSetup Window::window_setup() noexcept {
-	return {*m_system, backend(), PACKAGE " " VERSION};
-}
-
-void Window::blank() {
+void Window::Target::clear() noexcept {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 

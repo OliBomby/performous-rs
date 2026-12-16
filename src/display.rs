@@ -100,6 +100,7 @@ mod backend {
         ) -> ViewErrors;
         fn additive(self: Pin<&mut RenderTarget>);
         type Surface;
+        fn blank(self: &Surface);
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
         fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;
         fn extensions(self: &Surface) -> Extensions;

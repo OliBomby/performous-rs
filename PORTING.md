@@ -5466,3 +5466,15 @@ Two startup unit tests and four native launch cases passed, including
 an interrupted loading screen. A Linux session reached vocal gameplay,
 displayed the generated AVI, matched the 96,000-byte lyric reference
 and exited normally. The autoplay patch applies.
+
+### SDL startup and joystick diagnostics
+
+Rust initializes the SDL system for both gameplay and the joystick
+diagnostic. The stateless surface stays with the system through shader
+reloads. Only scripted tests still need a native TestWindow. The live
+diagnostic drops controller ports before releasing SDL.
+
+The Linux retail joystick run matched the seven reference keyboard
+events and quit normally. Turning stereoscopic mode on and back off
+triggered the two expected shader rebuilds. Four launch cases passed,
+including the scripted joystick and audio help precedence checks.

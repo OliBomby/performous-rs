@@ -75,10 +75,10 @@ public:
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	desktop::InputBatch input_batch() noexcept override {
-		return {window.events(), gm.performance(), config.get(), gm.runtime()};
+		return {window.system().events(), gm.performance(), config.get(), gm.runtime()};
 	}
 	void screenshot() override { window.system().screenshot(); }
-	void swap() noexcept override { window.swap(); }
+	void swap() noexcept override { window.system().swap(); }
 	void resize() override { window.system().apply_mode(); }
 #else
 	desktop::InputBatch input_batch() noexcept override {
@@ -174,13 +174,13 @@ public:
 	settings::Registry const& settings() const noexcept override { return config.get(); }
 #endif
 	cli::AudioProbe audio_probe() noexcept override {
-		return portaudio::probe();
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+		return {portaudio::apis(), configLabels(), config.get()};
+#else
+		return {portaudio::apis(), configLabels()};
+#endif
 	}
 
-
-	std::unique_ptr<cli::TestWindow> joystick_test() override {
-		return std::make_unique<Window>();
-	}
 	desktop::GameSetup game_setup() const override { return Window::game_setup(); }
 	std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System> system, rust::Box<desktop::GameSession> session) const noexcept override {
 		return std::make_unique<DesktopHost>(std::move(system), std::move(session));

@@ -11,13 +11,11 @@ namespace desktop { struct GameSetup; enum class Layer: std::uint8_t; }
 class Game;
 
 /// handles the window
-class Window final: public cli::TestWindow {
+class Window final {
 
   public:
-	Window();
 	explicit Window(rust::Box<desktop_sdl::System> system): m_system(std::move(system)) {}
 
-	desktop_sdl::WindowSetup window_setup() noexcept override;
 	static desktop::GameSetup game_setup();
 
 	// One target per caller. A nested panel draw must not borrow the
@@ -28,7 +26,7 @@ class Window final: public cli::TestWindow {
 	public:
 		Target(Window& w, Game& g): window(w), game(g) {}
 		desktop::Drawing drawing() noexcept;
-		void clear() noexcept override { window.blank(); }
+		void clear() noexcept override;
 		desktop_sdl::System& system() noexcept override { return window.system(); }
 		display::Overlay overlay() noexcept override;
 		void setup(std::size_t offset, display::StereoParams const& params) noexcept override;
@@ -38,21 +36,12 @@ class Window final: public cli::TestWindow {
 		void additive() noexcept override { glEnable(GL_BLEND); }
 	};
 
-	/// clears window
-	void blank() override;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-	void swap() override { m_system->swap(); }
-	desktop::EventSource& events() noexcept override { return m_system->events(); }
 	desktop_sdl::System& system() noexcept { return *m_system; }
-#else
-	desktop_sdl::System& system() noexcept override { return *m_system; }
-#endif
 
   private:
 	static display::ViewErrors applyView(display::DrawView const& view) noexcept;
 
 	struct Backend;
-	static Backend const& backend() noexcept;
 
 	rust::Box<desktop_sdl::System> m_system;
 };

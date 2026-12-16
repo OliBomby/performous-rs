@@ -5,14 +5,33 @@ use crate::game::{EventSource, Source};
 use crate::input::ffi::{JoyEvent, JoyKind};
 use std::{pin::Pin, time::Duration};
 
-#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-impl TestWindow {
-    fn events(self: Pin<&mut Self>) -> &mut EventSource {
-        &mut self.system().events
+trait DiagnosticWindow {
+    fn input(&mut self) -> &mut EventSource;
+    fn present(&mut self) -> crate::graph::AssetResult<()>;
+}
+
+#[cfg(feature = "desktop-sdl")]
+impl DiagnosticWindow for crate::sdl::System {
+    fn input(&mut self) -> &mut EventSource {
+        &mut self.events
     }
 
-    fn swap(self: Pin<&mut Self>) -> Result<(), Box<dyn std::error::Error>> {
-        self.system().swap();
+    fn present(&mut self) -> crate::graph::AssetResult<()> {
+        self.blank();
+        self.swap();
+        Ok(())
+    }
+}
+
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+impl DiagnosticWindow for Pin<&mut TestWindow> {
+    fn input(&mut self) -> &mut EventSource {
+        self.as_mut().events()
+    }
+
+    fn present(&mut self) -> crate::graph::AssetResult<()> {
+        self.as_mut().blank()?;
+        self.as_mut().swap()?;
         Ok(())
     }
 }
@@ -47,23 +66,27 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
         .setting("graphic/window_height")
         .edit()
         .set_integer(360)?;
-    let mut window = app.as_mut().joystick_test()?;
-    let Some(mut window) = window.as_mut() else {
-        return Ok(());
-    };
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-    let scripted = window.as_mut().scripted_start()?;
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-    let scripted = false;
-    if !scripted {
-        #[cfg(feature = "desktop-sdl")]
-        window.as_mut().window_setup().start()?;
-        #[cfg(not(feature = "desktop-sdl"))]
-        return Err("Missing scripted joystick window".into());
+    if let Some(mut scripted) = app.as_mut().joystick_test()?.as_mut() {
+        scripted.as_mut().scripted_start()?;
+        return poll(app, &mut scripted);
     }
+    #[cfg(feature = "desktop-sdl")]
+    {
+        let mut window = crate::game::diagnostic_window(&app)?;
+        poll(app.as_mut(), &mut *window)
+    }
+    #[cfg(not(feature = "desktop-sdl"))]
+    Ok(())
+}
+
+fn poll(
+    mut app: Pin<&mut Application>,
+    window: &mut impl DiagnosticWindow,
+) -> crate::graph::AssetResult<()> {
     // SDL must be initialized before opening devices. Drop the ports
     // before tearing down the window on Escape, close or a polling error.
-    let mut events = window.as_mut().events();
+    let mut events = window.input();
     let mut controls = match &events.source {
         #[cfg(feature = "desktop-sdl")]
         Source::Live(_) => crate::input::controllers(app.codecs(), app.settings())?,
@@ -76,10 +99,9 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
         || events.diagnostic(),
         |line| app.as_mut().print(false, line.as_bytes()),
     ) {
-        window.as_mut().blank()?;
-        window.as_mut().swap()?;
+        window.present()?;
         std::thread::sleep(Duration::from_millis(10));
-        events = window.as_mut().events();
+        events = window.input();
     }
     Ok(())
 }

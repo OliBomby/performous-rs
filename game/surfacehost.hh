@@ -54,6 +54,7 @@ namespace display {
 	// An SDL window and GL context on the calling thread.
 	struct Surface {
 		virtual ~Surface() = default;
+		virtual void blank() const noexcept = 0;
 		virtual bool set_attribute(std::uint32_t id, std::int32_t value) const noexcept = 0;
 		virtual bool get_attribute(std::uint32_t id, std::int32_t& value) const noexcept = 0;
 		virtual Extensions extensions() const noexcept = 0;

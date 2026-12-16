@@ -9,7 +9,6 @@ namespace encoding { struct Codecs; }
 namespace logging { enum class Level: std::uint8_t; }
 
 namespace desktop { struct EventSource; struct GameSession; struct GameSetup; }
-namespace desktop_sdl { struct WindowSetup; }
 
 namespace cli {
 	struct Build;
@@ -21,18 +20,15 @@ namespace cli {
 	struct CatalogSetup;
 	struct Features;
 
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct TestWindow {
 		virtual ~TestWindow() = default;
-		virtual desktop_sdl::WindowSetup window_setup() noexcept = 0;
-		virtual void blank() = 0;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		virtual bool scripted_start() { return false; }
+		virtual void scripted_start() = 0;
 		virtual desktop::EventSource& events() noexcept = 0;
+		virtual void blank() = 0;
 		virtual void swap() = 0;
-#else
-		virtual desktop_sdl::System& system() noexcept = 0;
-#endif
 	};
+#endif
 
 	// All calls stay on the SDL main thread. An unhandled platform error
 	// still reaches the game's fatal error handler at its original site.
@@ -51,10 +47,10 @@ namespace cli {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual settings::Registry const& settings() const noexcept = 0;
 #endif
-		virtual std::unique_ptr<TestWindow> joystick_test() = 0;
 		virtual desktop::GameSetup game_setup() const = 0;
 		virtual std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System>, rust::Box<desktop::GameSession>) const noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual std::unique_ptr<TestWindow> joystick_test() { return {}; }
 		virtual std::unique_ptr<desktop::FrameHost> scripted_game(rust::Slice<std::uint8_t const>) noexcept { return {}; }
 #endif
 	};

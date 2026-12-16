@@ -1,9 +1,6 @@
 #include "audio.hh"
 #include "unicode.hh"
 
-#include "configuration.hh"
-#include "performous-core/src/cli.rs.h"
-
 #include <portaudio.h>
 #include <optional>
 #include <stdexcept>
@@ -89,12 +86,4 @@ namespace {
 devices::Discovery const& portaudio::apis() noexcept {
 	static HostApis catalog;
 	return catalog;
-}
-
-cli::AudioProbe portaudio::probe() noexcept {
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-	return {apis(), configLabels(), config.get()};
-#else
-	return {apis(), configLabels()};
-#endif
 }

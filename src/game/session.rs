@@ -10,8 +10,6 @@ use crate::{browser, devices, input, playlist};
 mod ffi {
     extern "C++" {
         include!("performous-core/src/cli.rs.h");
-        #[namespace = "cli"]
-        type AudioProbe<'a> = crate::cli::ffi::AudioProbe<'a>;
         include!("performous-core/src/browser.rs.h");
         #[namespace = "browser"]
         type Library = crate::browser::ffi::Library;
@@ -51,19 +49,18 @@ mod ffi {
         library: Box<Library>,
     }
 
-    struct GameSetup<'a> {
+    struct GameSetup {
         driver: UniquePtr<Driver>,
-        surface: &'a Surface,
-        title: &'a str,
-        painter: &'a Painter,
-        probe: AudioProbe<'a>,
+        surface: &'static Surface,
+        title: &'static str,
+        painter: &'static Painter,
     }
 
-    // SAFETY: the application supplies stateless adapters that outlive
-    // session construction. The host takes both boxes and drops the
+    // SAFETY: the surface and painter are stateless function-local
+    // statics and the title is a string literal. The host drops the
     // session before releasing its SDL system on the main thread.
     unsafe extern "C++" {
-        fn game_setup(self: &Application) -> Result<GameSetup<'_>>;
+        fn game_setup(self: &Application) -> Result<GameSetup>;
         fn attach_game(
             self: &Application,
             system: Box<System>,
@@ -72,23 +69,27 @@ mod ffi {
     }
 }
 
-pub(crate) fn open_game(
+pub(crate) fn diagnostic_window(
     app: &ffi::Application,
+) -> crate::graph::AssetResult<Box<crate::sdl::System>> {
+    let setup = app.game_setup()?;
+    let mut system = crate::sdl::initialize(setup.driver, setup.surface)?;
+    system.start(setup.title)?;
+    Ok(system)
+}
+
+pub(crate) fn open_game(
+    mut app: std::pin::Pin<&mut ffi::Application>,
     directory: &[u8],
 ) -> crate::graph::AssetResult<cxx::UniquePtr<ffi::FrameHost>> {
     let setup = app.game_setup()?;
-    let mut system = crate::sdl::initialize(setup.driver)?;
-    let window = crate::sdl::WindowSetup {
-        system: &mut system,
-        surface: setup.surface,
-        title: setup.title,
-    };
-    let probe = setup.probe;
+    let mut system = crate::sdl::initialize(setup.driver, setup.surface)?;
+    let probe = app.as_mut().audio_probe();
     let text = crate::library::ffi::chart_locale()?.locale();
     let library = browser::open_library(text, directory)?;
     let config = probe.settings();
     crate::graph::load_fonts(config)?;
-    window.start()?;
+    system.start(setup.title)?;
     let audio = devices::open_audio(probe.devices, probe.labels, config)?;
     let controllers = input::controllers(text.codecs(), config)?;
     let playing = playlist::NowPlaying::default();

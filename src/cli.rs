@@ -100,15 +100,18 @@ pub mod ffi {
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn settings(self: &Application) -> &Registry;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         type TestWindow;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        fn scripted_start(self: Pin<&mut TestWindow>) -> Result<bool>;
+        fn scripted_start(self: Pin<&mut TestWindow>) -> Result<()>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn events(self: Pin<&mut TestWindow>) -> &mut EventSource;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn blank(self: Pin<&mut TestWindow>) -> Result<()>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
