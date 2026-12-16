@@ -121,7 +121,7 @@ impl Stage {
     pub fn draw_results(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         board: &Board,
     ) -> Result<()> {
         if let Some(panel) = &mut self.results {

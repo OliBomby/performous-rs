@@ -300,7 +300,7 @@ pub mod ffi {
     pub use super::{native::*, presentation::*};
     pub use crate::{
         display::ffi::Matrix,
-        graph::ffi::{Painter, Window},
+        graph::ffi::{DrawState, Painter},
         textures::ffi::Layout,
     };
 }

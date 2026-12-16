@@ -21,7 +21,7 @@ pub mod ffi {
         pub text: &'a Text,
     }
 
-    pub use crate::graph::ffi::{Painter, Window};
+    pub use crate::graph::ffi::{DrawState, Painter};
     pub use crate::textures::ffi::{Layout, Uv};
 
     pub struct Profile {

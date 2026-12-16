@@ -1,7 +1,7 @@
 //! Score entry uses the same cached portrait for its front and reflection.
 use super::{
     Action, NavButton, ScoreEntry,
-    ffi::{Painter, SongScores, Window},
+    ffi::{DrawState, Painter, SongScores},
 };
 use crate::charts::ffi::VocalParts;
 use crate::graph::Image;
@@ -120,7 +120,7 @@ impl PlayerScreen {
         &mut self,
         mut host: Pin<&mut PanelHost>,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         labels: &crate::settings::ffi::Labels,
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
@@ -168,14 +168,14 @@ impl PlayerArt {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         entry: &mut ScoreEntry,
         frame: SongScores<'_>,
         labels: &crate::settings::ffi::Labels,
     ) -> DrawResult<bool> {
         let parts = frame.playing.score_parts()?;
         let theme = &mut self.theme;
-        painter.image_at(window.as_mut(), &theme.bg, &painter.area(&theme.bg))?;
+        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
         let view = entry.view(
             frame.store.history().profiles(),
             frame.store.scores().rows().first(),
@@ -194,20 +194,20 @@ impl PlayerArt {
             }
             let mut area = storage.area;
             avatar.place(&mut area);
-            painter.image_at(window.as_mut(), image, &area)?;
+            painter.image_at(window, image, &area)?;
             let uv = avatar.reflect(&mut area);
             // The front draw established the blend mode for this image.
             let quad = area.quad(painter.screen_height(), uv, false, &[]);
-            painter.alpha(window.as_mut(), 0.4, |window| {
+            painter.alpha(window, 0.4, |window| {
                 painter.paint_quad(window, image, &quad)
             })?;
         }
         theme
             .song
-            .draw_bytes(painter, window.as_mut(), view.song.as_bytes())?;
+            .draw_bytes(painter, window, view.song.as_bytes())?;
         theme
             .order
-            .draw_bytes(painter, window.as_mut(), view.order.as_bytes())?;
+            .draw_bytes(painter, window, view.order.as_bytes())?;
         if entry.expired() {
             return Ok(true);
         }

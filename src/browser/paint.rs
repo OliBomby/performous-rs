@@ -3,7 +3,7 @@
 use super::{
     BrowserArt, Screen,
     art::Result,
-    ffi::{Carousel, Chart, Cover, Frame, Matrix, Output, Painter, Window},
+    ffi::{Carousel, Chart, Cover, DrawState, Frame, Matrix, Output, Painter},
     jukebox_title, queued_cover,
 };
 use crate::{
@@ -11,7 +11,6 @@ use crate::{
     settings::Binding,
     textures::ffi::Uv,
 };
-use std::pin::Pin;
 
 fn preview_time(time: f64, length: f64) -> f64 {
     // The transport can report NaN while a decoder opens. Preserve the
@@ -73,60 +72,48 @@ impl Screen {
         frame: &Frame<'_>,
         height: f32,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut BrowserArt,
     ) -> Result<()> {
         if !frame.songs.visible().is_empty() {
             let far = display::configured_background(painter.settings())?;
-            painter.transformed(
-                window.as_mut(),
-                Layer::Model,
-                &far,
-                |mut window| -> Result<()> {
-                    let length = frame.output.duration();
-                    let time = preview_time(art.delayed(frame.output, painter)?, length);
-                    painter.image_at(window.as_mut(), &art.default, &painter.area(&art.default))?;
-                    if art.media.has_picture() && !art.media.has_movie() {
-                        let image = &art.media.picture;
-                        let storage = image.storage();
-                        let area = storage.area;
-                        let bg = self.backdrop(storage.width as f32, area.aspect);
-                        if bg.zoom {
-                            let scale = display::scale(bg.scale, bg.scale, bg.scale);
-                            painter.transformed(
-                                window.as_mut(),
-                                Layer::Model,
-                                &scale,
-                                |window| painter.image_at(window, image, &area),
-                            )?;
-                        } else {
-                            // This path uses repeat wrapping with the existing blend mode.
-                            let uv = Uv {
-                                left: bg.left,
-                                top: 0.,
-                                right: bg.right,
-                                bottom: 5.,
-                            };
-                            painter.paint_quad(
-                                window.as_mut(),
-                                image,
-                                &area.quad(height, uv, false, &[]),
-                            )?;
-                        }
+            painter.transformed(window, Layer::Model, &far, |window| -> Result<()> {
+                let length = frame.output.duration();
+                let time = preview_time(art.delayed(frame.output, painter)?, length);
+                painter.image_at(window, &art.default, &painter.area(&art.default))?;
+                if art.media.has_picture() && !art.media.has_movie() {
+                    let image = &art.media.picture;
+                    let storage = image.storage();
+                    let area = storage.area;
+                    let bg = self.backdrop(storage.width as f32, area.aspect);
+                    if bg.zoom {
+                        let scale = display::scale(bg.scale, bg.scale, bg.scale);
+                        painter.transformed(window, Layer::Model, &scale, |window| {
+                            painter.image_at(window, image, &area)
+                        })?;
+                    } else {
+                        // This path uses repeat wrapping with the existing blend mode.
+                        let uv = Uv {
+                            left: bg.left,
+                            top: 0.,
+                            right: bg.right,
+                            bottom: 5.,
+                        };
+                        painter.paint_quad(window, image, &area.quad(height, uv, false, &[]))?;
                     }
-                    if art.media.has_movie() {
-                        art.media.draw_movie(painter, window, time)?;
-                    }
-                    Ok(())
-                },
-            )?;
+                }
+                if art.media.has_movie() {
+                    art.media.draw_movie(painter, window, time)?;
+                }
+                Ok(())
+            })?;
         }
         if self.jukebox() {
             return Ok(());
         }
         let theme = art.theme.as_ref().ok_or("Missing browser theme")?;
         for image in [&art.ground, &theme.bg] {
-            painter.image_at(window.as_mut(), image, &painter.area(image))?;
+            painter.image_at(window, image, &painter.area(image))?;
         }
         let mut layout = Carousel {
             current: frame.songs.target(),
@@ -146,7 +133,7 @@ impl Screen {
         for cover in &covers.entries[..covers.count] {
             art.covers.carousel(
                 painter,
-                window.as_mut(),
+                window,
                 frame
                     .songs
                     .song_at(cover.index)
@@ -158,12 +145,12 @@ impl Screen {
         let playlist = frame.queue.snapshot();
         let c = covers.queue_brightness;
         let tint = display::diagonal(c, c, c, 1.);
-        painter.transformed(window, Layer::Color, &tint, |mut window| {
+        painter.transformed(window, Layer::Color, &tint, |window| {
             let count = playlist.items().len();
             for (index, entry) in playlist.items().iter().enumerate().rev() {
                 let item = queued_cover(index, count);
                 art.covers
-                    .queued(painter, window.as_mut(), &entry.song, &transform(&item))?;
+                    .queued(painter, window, &entry.song, &transform(&item))?;
             }
             Ok(())
         })
@@ -173,12 +160,12 @@ impl Screen {
         &mut self,
         frame: &Frame<'_>,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut BrowserArt,
     ) -> Result<()> {
         let height = painter.screen_height();
         let selected = frame.songs.selection();
-        self.media(frame, height, painter, window.as_mut(), art)?;
+        self.media(frame, height, painter, window, art)?;
         if let Some(song) = selected {
             if let Some(label) = self.present_song(song) {
                 frame.scores(art.bindings(painter), song, label)?;
@@ -203,21 +190,17 @@ impl Screen {
                     if !storage.empty() {
                         let mut area = storage.area;
                         super::jukebox_cover(&mut area, &theme.song.dimensions, height);
-                        painter.place_image(window.as_mut(), image, &area)?;
+                        painter.place_image(window, image, &area)?;
                     }
                 }
-                theme
-                    .song
-                    .draw_bytes(painter, window.as_mut(), self.caption())?;
+                theme.song.draw_bytes(painter, window, self.caption())?;
             }
         } else {
-            theme
-                .song
-                .draw_bytes(painter, window.as_mut(), self.caption())?;
+            theme.song.draw_bytes(painter, window, self.caption())?;
             let queue_empty = self.menu() == 0 && frame.queue.empty();
             theme.order.draw_bytes(
                 painter,
-                window.as_mut(),
+                window,
                 self.order_text(
                     selected.is_none(),
                     frame.songs.kind(),
@@ -227,11 +210,11 @@ impl Screen {
             )?;
             if let Some(song) = selected {
                 self.prepare_instruments(song, height);
-                painter.triangles(window.as_mut(), &art.instruments, self.icon_vertices())?;
+                painter.triangles(window, &art.instruments, self.icon_vertices())?;
             }
             theme
                 .hiscores
-                .draw_bytes(painter, window.as_mut(), self.score_text())?;
+                .draw_bytes(painter, window, self.score_text())?;
         }
         if self.popup_open() {
             art.popup

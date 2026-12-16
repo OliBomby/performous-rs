@@ -1,13 +1,12 @@
 //! Video and camera textures live on the display thread. Decode workers own
 //! the queued pixels until the renderer takes a frame for upload.
-use super::ffi::{Backgrounds, Chart, Painter, Texture, Window};
+use super::ffi::{Backgrounds, Chart, DrawState, Painter, Texture};
 use crate::{
     display::{self, ffi::Layer},
     playback::VideoReader,
     settings::{Binding, ffi::Item},
     textures::{self, Capture},
 };
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -79,7 +78,7 @@ impl Media {
     pub fn draw_movie(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         time: f64,
     ) -> Result<f32> {
         let movie = self.movie.as_mut().ok_or("Missing video")?;
@@ -118,14 +117,14 @@ impl Media {
         }
     }
 
-    pub(crate) fn webcam(&mut self, painter: &Painter, window: Pin<&mut Window>) -> Result<()> {
+    pub(crate) fn webcam(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if self.has_camera() && painter.settings().read("graphic/webcam", Item::flag)? {
             self.draw_camera(painter, window)?;
         }
         Ok(())
     }
 
-    fn draw_camera(&mut self, painter: &Painter, window: Pin<&mut Window>) -> Result<()> {
+    fn draw_camera(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         let Some(camera) = &self.camera else {
             return Ok(());
         };
@@ -168,7 +167,7 @@ impl Media {
         Ok(())
     }
 
-    pub fn draw_picture(&self, painter: &Painter, window: Pin<&mut Window>) -> Result<()> {
+    pub fn draw_picture(&self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if let Some(image) = self.picture.as_ref() {
             painter.image_at(window, image, &painter.area(image))?;
         }

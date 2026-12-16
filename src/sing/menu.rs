@@ -176,7 +176,7 @@ impl Stage {
     pub fn paint_menu(
         &mut self,
         painter: &Painter,
-        window: std::pin::Pin<&mut Window>,
+        window: &mut DrawState,
         inputs: &Inputs,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let cursor = self.cursor();

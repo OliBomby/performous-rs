@@ -21,7 +21,7 @@ pub(crate) use player::Player;
 pub mod ffi {
     pub use super::Artwork;
     pub use crate::{
-        graph::ffi::{Painter, Texture, Window},
+        graph::ffi::{DrawState, Painter, Texture},
         guitar::ffi::{Band, Tint},
         input::ffi::{Claim, DevType, NavButton, SourceType},
         menu::ffi::{Caption, State},

@@ -6,7 +6,6 @@ use crate::{
     textures::ffi::Layout,
 };
 use crate::{input::ffi::DevType, menu, settings::step_option, textures::layout};
-use std::pin::Pin;
 
 pub fn panel() -> Panel {
     Panel {
@@ -97,7 +96,7 @@ impl Panel {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut Artwork,
         overlay: &Overlay,
         device: DevType,
@@ -112,7 +111,7 @@ impl Panel {
     fn draw_rows(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut Artwork,
         overlay: &Overlay,
         device: DevType,
@@ -130,10 +129,10 @@ impl Panel {
             art.theme.option_selected.size.height,
         );
         let transform = display::scale(menu.scale, menu.scale, menu.scale);
-        painter.transformed(window, Layer::Model, &transform, |mut window| {
+        painter.transformed(window, Layer::Model, &transform, |window| {
             let mut background = layout(0.);
             background.centered(0., 0.).stretch(self.width, menu.height);
-            painter.image_at(window.as_mut(), &art.theme.bg, &background)?;
+            painter.image_at(window, &art.theme.bg, &background)?;
             self.paint(&menu, painter, window, art)
         })
     }
@@ -142,7 +141,7 @@ impl Panel {
         &mut self,
         menu: &Menu,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut Artwork,
     ) -> DrawResult {
         let Some(current) = self.rows.get(self.nav.selected as usize) else {
@@ -161,11 +160,11 @@ impl Panel {
                             .arrows
                             .get(mark.kind as usize)
                             .ok_or("Unknown menu arrow")?;
-                        painter.image_at(window.as_mut(), arrow, &area)?;
+                        painter.image_at(window, arrow, &area)?;
                     } else {
                         theme.options.draw_option(
                             painter,
-                            window.as_mut(),
+                            window,
                             &[mark.key],
                             &area,
                             painter.screen_height(),
@@ -176,7 +175,7 @@ impl Panel {
             let mut area = layout(0.);
             area.centered(menu.text, row.y);
             let text = row.caption.name.as_bytes();
-            let width = painter.alpha(window.as_mut(), row.alpha, |window| {
+            let width = painter.alpha(window, row.alpha, |window| {
                 if row.selected {
                     let label = &mut theme.option_selected;
                     label.dimensions = area;

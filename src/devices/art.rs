@@ -7,7 +7,7 @@ use super::{
 use crate::graph::Image;
 use crate::graph::{
     self,
-    ffi::{AudioDevicesTheme, Painter, Window},
+    ffi::{AudioDevicesTheme, DrawState, Painter},
 };
 use std::pin::Pin;
 
@@ -93,10 +93,10 @@ impl DeviceScreen {
         Ok(())
     }
 
-    pub fn paint(&mut self, painter: &Painter, mut window: Pin<&mut Window>) -> Result<()> {
+    pub fn paint(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing device theme")?;
         let height = painter.screen_height();
-        painter.image_at(window.as_mut(), &theme.bg, &painter.area(&theme.bg))?;
+        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
         let grid = &self.assignment.grid;
         let mut mic = painter.area(&self.mic);
         let mut output = painter.area(&self.output);
@@ -107,8 +107,8 @@ impl DeviceScreen {
         }
         for row in &grid.rows {
             background.center(row.y);
-            painter.place_image(window.as_mut(), &theme.device_bg, &background)?;
-            painter.alpha(window.as_mut(), row.alpha, |window| {
+            painter.place_image(window, &theme.device_bg, &background)?;
+            painter.alpha(window, row.alpha, |window| {
                 theme.device.dimensions.centered(grid.text_x, row.y);
                 theme
                     .device
@@ -123,11 +123,11 @@ impl DeviceScreen {
             };
             let tint = crate::playback::mic_color(&channel.name);
             channel.place(area, &mut selector, height);
-            painter.tinted(window.as_mut(), tint, |window| {
+            painter.tinted(window, tint, |window| {
                 painter.place_image(window, icon, area)
             })?;
         }
-        painter.place_image(window.as_mut(), &self.selector, &selector)?;
+        painter.place_image(window, &self.selector, &selector)?;
         let mut bar = painter.area(&theme.comment_bg);
         bar.stretch(1., 0.025);
         for (y, text_y, key) in [
@@ -143,17 +143,15 @@ impl DeviceScreen {
             ),
         ] {
             bar.middle(0.).screen_bottom(y);
-            painter.image_at(window.as_mut(), &theme.comment_bg, &bar)?;
+            painter.image_at(window, &theme.comment_bg, &bar)?;
             theme
                 .comment
                 .dimensions
                 .left_at(-0.48)
                 .screen_bottom(text_y);
-            theme.comment.draw_bytes(
-                painter,
-                window.as_mut(),
-                painter.translate(key)?.as_bytes(),
-            )?;
+            theme
+                .comment
+                .draw_bytes(painter, window, painter.translate(key)?.as_bytes())?;
         }
         Ok(())
     }

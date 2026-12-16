@@ -3,7 +3,6 @@
 use super::{Session, ffi::*, layout, playable};
 use crate::display::{self, ffi::Layer};
 use crate::graph::{Image, ffi::SpriteDraw};
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -94,7 +93,7 @@ impl SpriteBatch {
         Ok(())
     }
 
-    fn paint(&self, painter: &Painter, window: Pin<&mut Window>, image: &Texture) -> Result<()> {
+    fn paint(&self, painter: &Painter, window: &mut DrawState, image: &Texture) -> Result<()> {
         Ok(painter.sprites(window, image, &self.draws, &self.vertices)?)
     }
 }
@@ -117,7 +116,7 @@ impl Lane {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         session: &mut Session,
         art: &mut Artwork,
         overlay: &mut Overlay,
@@ -126,8 +125,8 @@ impl Lane {
         let height = painter.screen_height();
         let area = session.prepare_track(frame.time, &self.layout, frame.beats, overlay, height);
         let view = display::projection(height, area.center, 0., 0.75);
-        painter.transformed(window, Layer::Frustum, &view, |mut window| {
-            painter.transformed(window.as_mut(), Layer::Model, &area.transform, |window| {
+        painter.transformed(window, Layer::Frustum, &view, |window| {
+            painter.transformed(window, Layer::Model, &area.transform, |window| {
                 self.paint(painter, window, session, art)
             })?;
             session.draw_info(painter, window, art, overlay, area.width, frame.menu)
@@ -137,18 +136,18 @@ impl Lane {
     fn paint(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         session: &Session,
         art: &mut Artwork,
     ) -> Result<()> {
         let scene = &session.scene;
-        painter.strip(window.as_mut(), &self.beat, &scene.beats)?;
+        painter.strip(window, &self.beat, &scene.beats)?;
         let batch = &mut self.batch;
         batch.clear();
         for cursor in &scene.cursors {
             batch.push(cursor, None)?;
         }
-        batch.paint(painter, window.as_mut(), &self.cursor)?;
+        batch.paint(painter, window, &self.cursor)?;
         for run in scene.notes.chunk_by(same_run) {
             batch.clear();
             for arrow in run {
@@ -162,11 +161,11 @@ impl Lane {
                 3 => &self.mine,
                 _ => &self.arrows,
             };
-            batch.paint(painter, window.as_mut(), texture)?;
+            batch.paint(painter, window, texture)?;
             if !note.feedback.label.is_empty() {
                 note.feedback.draw(
                     painter,
-                    window.as_mut(),
+                    window,
                     art,
                     block.position[0],
                     session.cursor,

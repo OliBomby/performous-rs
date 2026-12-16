@@ -2,7 +2,6 @@
 //! allocates a texture ID without queuing a file, as on the singing screen.
 use super::{AssetResult, Text, ffi::*};
 use crate::textures::Ticket;
-use std::pin::Pin;
 use std::rc::Rc;
 
 /// A screen image owns its pending request. Cancel the queued work before
@@ -158,7 +157,7 @@ impl Label {
     pub fn draw_bytes(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         bytes: &[u8],
     ) -> Result<(), String> {
         self.size = self.text.label(
@@ -174,7 +173,7 @@ impl Label {
     pub fn draw_lyrics(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         track: &VocalLine,
         line: &Line,
     ) -> Result<(), String> {

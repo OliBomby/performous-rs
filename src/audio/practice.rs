@@ -3,11 +3,10 @@
 use super::Practice;
 use crate::graph::Image;
 use crate::{
-    graph::ffi::{Label, Painter, ProgressBar, Window},
+    graph::ffi::{DrawState, Label, Painter, ProgressBar},
     input::Router,
     playback::Inputs,
 };
-use std::pin::Pin;
 
 struct Theme {
     bg: Image,
@@ -62,13 +61,13 @@ impl PracticePanel {
     pub fn draw(
         &mut self,
         inputs: &Inputs,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         painter: &Painter,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let Some(theme) = &mut self.theme else {
             return Ok(());
         };
-        painter.image_at(window.as_mut(), &theme.bg, &painter.area(&theme.bg))?;
+        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
         let mut note = painter.area(&theme.note);
         let mut sharp = painter.area(&theme.sharp);
         note.fixed_height(0.03);
@@ -82,7 +81,7 @@ impl PracticePanel {
                 .screen_bottom(0.)
                 .left_at(frame.meter_left)
                 .fixed_width(0.04);
-            meter.paint(painter, window.as_mut(), frame.level, true)?;
+            meter.paint(painter, window, frame.level, true)?;
             for (accidental, x, y) in frame.glyphs() {
                 let (area, image) = if accidental {
                     (&mut sharp, &theme.sharp)
@@ -90,7 +89,7 @@ impl PracticePanel {
                     (&mut note, &theme.note)
                 };
                 position(area, accidental, x, y);
-                painter.image_at(window.as_mut(), image, area)?;
+                painter.image_at(window, image, area)?;
             }
         }
         if count != 0 && frame.frequency > 0. {

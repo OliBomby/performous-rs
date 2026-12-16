@@ -1,8 +1,7 @@
 //! Keep nested color and model transforms balanced across drawing errors.
-use super::ffi::{Painter, Texture, Window};
+use super::ffi::{DrawState, Painter, Texture};
 use crate::display::ffi::{Layer, Matrix, Transforms};
 use crate::textures::ffi::{Layout, Uv};
-use std::pin::Pin;
 
 // A model and its tint share the same uniform block. No draw can observe
 // an intermediate value between pushes or during restoration.
@@ -25,7 +24,7 @@ impl Upload {
         }
     }
 
-    fn send(self, painter: &Painter, window: Pin<&mut Window>) {
+    fn send(self, painter: &Painter, window: &mut DrawState) {
         if self != Self::None {
             painter.sync_layers(window, self == Self::Color);
         }
@@ -50,19 +49,19 @@ fn pop<const N: usize>(stack: &mut Transforms, layers: [Layer; N]) -> Upload {
 
 struct Scope<'a, const N: usize> {
     painter: &'a Painter,
-    window: Pin<&'a mut Window>,
+    window: &'a mut DrawState,
     layers: [Layer; N],
 }
 
 impl<const N: usize> Drop for Scope<'_, N> {
     fn drop(&mut self) {
         let stack = &mut self.window.layers;
-        pop(stack, self.layers).send(self.painter, self.window.as_mut());
+        pop(stack, self.layers).send(self.painter, self.window);
     }
 }
 
 impl Painter {
-    pub(crate) fn sync_layers(&self, window: Pin<&mut Window>, color_only: bool) {
+    pub(crate) fn sync_layers(&self, window: &mut DrawState, color_only: bool) {
         let matrices = &window.layers.current;
         if color_only {
             self.upload_color(window.binding.handles.blocks.color, &matrices.color);
@@ -87,7 +86,7 @@ impl Painter {
     // transient image at a supplied rectangle leaves that state untouched.
     pub(crate) fn place_image(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         area: &Layout,
     ) -> Result<(), cxx::Exception> {
@@ -95,14 +94,14 @@ impl Painter {
         self.image_at(window, image, area)
     }
 
-    pub(crate) fn blend(&self, window: Pin<&mut Window>, mode: crate::textures::ffi::Blend) {
-        let state = &mut window.get_mut().binding.blend;
+    pub(crate) fn blend(&self, window: &mut DrawState, mode: crate::textures::ffi::Blend) {
+        let state = &mut window.binding.blend;
         if state.blend(mode) {
             self.blend_func(state);
         }
     }
 
-    pub(super) fn blend_image(&self, window: Pin<&mut Window>, image: &Texture) -> bool {
+    pub(super) fn blend_image(&self, window: &mut DrawState, image: &Texture) -> bool {
         let mode = image.storage().blend;
         if mode == crate::textures::ffi::Blend::Empty {
             return false;
@@ -113,11 +112,11 @@ impl Painter {
 
     pub(crate) fn image_at(
         &self,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         area: &Layout,
     ) -> Result<(), cxx::Exception> {
-        if !self.blend_image(window.as_mut(), image) {
+        if !self.blend_image(window, image) {
             return Ok(());
         }
         let quad = area.quad(self.screen_height(), Uv::FULL, false, &[]);
@@ -126,46 +125,46 @@ impl Painter {
 
     pub(crate) fn transformed<R>(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         layer: Layer,
         matrix: &Matrix,
-        draw: impl FnOnce(Pin<&mut Window>) -> R,
+        draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
         self.with_layers(window, [(layer, matrix)], draw)
     }
 
     pub(crate) fn tinted_model<R>(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         model: &Matrix,
         tint: &Matrix,
-        draw: impl FnOnce(Pin<&mut Window>) -> R,
+        draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
         self.with_layers(window, [(Layer::Model, model), (Layer::Color, tint)], draw)
     }
 
     fn with_layers<const N: usize, R>(
         &self,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         layers: [(Layer, &Matrix); N],
-        draw: impl FnOnce(Pin<&mut Window>) -> R,
+        draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
-        push(&mut window.layers, layers).send(self, window.as_mut());
-        let mut scope = Scope {
+        push(&mut window.layers, layers).send(self, window);
+        let scope = Scope {
             painter: self,
             window,
             layers: layers.map(|(layer, _)| layer),
         };
-        draw(scope.window.as_mut())
+        draw(scope.window)
     }
 }
 
 impl Painter {
     pub(crate) fn alpha<R>(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         alpha: f32,
-        draw: impl FnOnce(Pin<&mut Window>) -> R,
+        draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
         self.transformed(
             window,
@@ -177,9 +176,9 @@ impl Painter {
 
     pub(crate) fn tinted<R>(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         color: crate::vocals::ffi::StarColor,
-        draw: impl FnOnce(Pin<&mut Window>) -> R,
+        draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
         let a = color.a;
         let tint = crate::display::diagonal(a * color.r, a * color.g, a * color.b, a);

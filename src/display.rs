@@ -83,8 +83,7 @@ pub mod ffi {
         #[namespace = "desktop"]
         type BannerArt = crate::game::BannerArt;
         #[namespace = "notegraph"]
-        #[cxx_name = "DrawState"]
-        type Window = crate::graph::DrawState;
+        type DrawState = crate::graph::DrawState;
         type RenderTarget;
         fn clear(self: Pin<&mut RenderTarget>);
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
@@ -187,7 +186,7 @@ pub mod ffi {
     struct Overlay<'a> {
         banners: &'a mut Banners,
         art: &'a mut BannerArt,
-        window: Pin<&'a mut Window>,
+        window: &'a mut DrawState,
     }
 
     #[derive(Debug, Default, PartialEq, Clone, Copy)]

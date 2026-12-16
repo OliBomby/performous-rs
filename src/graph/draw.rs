@@ -1,11 +1,10 @@
 //! Draw with the current window's shader handles. Texture binding persists,
 //! while program changes are scoped to a draw or an instrument pass.
-use super::ffi::{Painter, Quad, SpriteDraw, Texture, Vertex, Window};
+use super::ffi::{DrawState, Painter, Quad, SpriteDraw, Texture, Vertex};
 use crate::{
     display::{Marker, ffi::Diagnostic, report_marker, report_operation, report_step},
     shader::{Change, Program},
 };
-use std::pin::Pin;
 
 type Draw = super::AssetResult<()>;
 
@@ -22,14 +21,13 @@ impl Drop for Check<'_> {
 
 struct Scope<'a> {
     painter: &'a Painter,
-    window: Pin<&'a mut Window>,
+    window: &'a mut DrawState,
     saved: Change,
 }
 
 impl Drop for Scope<'_> {
     fn drop(&mut self) {
-        self.painter
-            .restore_program(self.window.as_mut(), &self.saved);
+        self.painter.restore_program(self.window, &self.saved);
     }
 }
 
@@ -41,7 +39,7 @@ impl Painter {
 
     pub(crate) fn select(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         program: Program,
         image: Option<&Texture>,
     ) -> Change {
@@ -50,7 +48,7 @@ impl Painter {
             image.bind();
             check
         });
-        let state = &mut window.get_mut().binding;
+        let state = &mut window.binding;
         let id = program.id(&state.handles);
         let saved = state.select(id);
         if saved.changed {
@@ -60,8 +58,8 @@ impl Painter {
         saved
     }
 
-    pub(crate) fn restore_program(&self, window: Pin<&mut Window>, saved: &Change) {
-        let binding = &mut window.get_mut().binding;
+    pub(crate) fn restore_program(&self, window: &mut DrawState, saved: &Change) {
+        let binding = &mut window.binding;
         if binding.restore(saved) {
             self.use_program(binding.active, true);
         }
@@ -69,46 +67,46 @@ impl Painter {
 
     fn draw_with<R>(
         &self,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         program: Program,
         image: Option<&Texture>,
-        draw: impl FnOnce(Pin<&mut Window>) -> R,
+        draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
-        let saved = self.select(window.as_mut(), program, image);
+        let saved = self.select(window, program, image);
         // These calls only submit geometry. They cannot change shaders
         // inside a draw, so repeated texture draws need no restore.
         if !saved.changed {
             return draw(window);
         }
-        let mut scope = Scope {
+        let scope = Scope {
             painter: self,
             window,
             saved,
         };
-        draw(scope.window.as_mut())
+        draw(scope.window)
     }
 
-    pub(crate) fn bind_image(&self, window: Pin<&mut Window>, image: &Texture) -> Change {
+    pub(crate) fn bind_image(&self, window: &mut DrawState, image: &Texture) -> Change {
         self.select(window, Program::Texture, Some(image))
     }
 
-    pub(crate) fn fill_background(&self, window: Pin<&mut Window>, quad: &Quad) -> Draw {
+    pub(crate) fn fill_background(&self, window: &mut DrawState, quad: &Quad) -> Draw {
         // The background establishes the default shader for the whole frame.
         self.select(window, Program::Texture, None);
         self.bound_strip(&quad.vertices)
     }
 
-    pub(crate) fn solid_strip(&self, window: Pin<&mut Window>, vertices: &[Vertex]) -> Draw {
+    pub(crate) fn solid_strip(&self, window: &mut DrawState, vertices: &[Vertex]) -> Draw {
         self.draw_with(window, Program::Color, None, |_| self.bound_strip(vertices))
     }
 
-    pub(crate) fn solid_triangles(&self, window: Pin<&mut Window>, vertices: &[Vertex]) -> Draw {
+    pub(crate) fn solid_triangles(&self, window: &mut DrawState, vertices: &[Vertex]) -> Draw {
         self.draw_with(window, Program::Color, None, |_| {
             self.bound_triangles(vertices)
         })
     }
 
-    pub(crate) fn object(&self, window: Pin<&mut Window>, vertices: &[Vertex]) -> Draw {
+    pub(crate) fn object(&self, window: &mut DrawState, vertices: &[Vertex]) -> Draw {
         self.draw_with(window, Program::Object, None, |_| {
             self.bound_triangles(vertices)
         })
@@ -116,7 +114,7 @@ impl Painter {
 
     pub(crate) fn triangles(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         vertices: &[Vertex],
     ) -> Draw {
@@ -168,15 +166,15 @@ impl Painter {
 
     pub(crate) fn glyph_quads(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         images: &[std::rc::Rc<Texture>],
         vertices: &[Vertex],
     ) -> Result<(), String> {
-        self.draw_with(window, Program::Texture, None, |mut window| {
+        self.draw_with(window, Program::Texture, None, |window| {
             let offsets = glyph_offsets(images.len(), vertices.len())?;
             self.vertex_batch(vertices, || {
                 for (image, first) in images.iter().zip(offsets) {
-                    if self.blend_image(window.as_mut(), image) {
+                    if self.blend_image(window, image) {
                         let _check = self.check(Marker::Quad);
                         image.draw_glyph(first);
                     }
@@ -188,7 +186,7 @@ impl Painter {
 
     pub(crate) fn paint_quad(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         quad: &Quad,
     ) -> Result<(), cxx::Exception> {
@@ -202,7 +200,7 @@ impl Painter {
 
     pub(crate) fn strips(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         vertices: &[Vertex],
         first: &[i32],
@@ -220,7 +218,7 @@ impl Painter {
 
     pub(crate) fn sprites(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         draws: &[SpriteDraw],
         vertices: &[Vertex],

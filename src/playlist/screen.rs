@@ -2,7 +2,7 @@
 //! Deferred edits take effect after drawing the old menu and before covers.
 use super::{Choice, List, MenuFrame, Schedule, Snapshot, Update, art::ArtUpdate, covers};
 use crate::{
-    graph::ffi::{Painter, Window},
+    graph::ffi::{DrawState, Painter},
     input::ffi::{NavButton, NavMenu},
     menu::ffi::{Caption, PanelHost},
     settings::ffi::Item,
@@ -193,7 +193,7 @@ impl List {
         host: Pin<&mut PanelHost>,
         art: &mut super::Art,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         choices: &mut crate::assets::Backgrounds,
     ) -> ScreenResult {
         self.present(&mut Canvas {
@@ -270,7 +270,7 @@ struct Canvas<'a> {
     host: Pin<&'a mut PanelHost>,
     art: &'a mut super::Art,
     painter: &'a Painter,
-    window: Pin<&'a mut Window>,
+    window: &'a mut DrawState,
     choices: &'a mut crate::assets::Backgrounds,
 }
 
@@ -286,7 +286,7 @@ impl Presentation for Canvas<'_> {
     }
 
     fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
-        let window = self.window.as_mut();
+        let window = &mut *self.window;
         let painter = self.painter;
         match layer {
             Layer::Background => self.art.background(painter, window, self.choices),

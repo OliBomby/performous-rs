@@ -13,12 +13,11 @@ use crate::{
     display,
     graph::{
         self,
-        ffi::{Painter, PlaylistScreenTheme, Window},
+        ffi::{DrawState, Painter, PlaylistScreenTheme},
     },
     menu::Popup,
     textures::layout,
 };
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -51,14 +50,14 @@ impl Art {
     pub fn background(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         choices: &mut crate::assets::Backgrounds,
     ) -> Result<()> {
         self.media.fallback(painter, choices)?;
         self.media.draw_picture(painter, window)
     }
 
-    pub fn webcam(&mut self, painter: &Painter, window: Pin<&mut Window>) -> Result<()> {
+    pub fn webcam(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         self.media.webcam(painter, window)
     }
 
@@ -71,7 +70,7 @@ impl Art {
     pub(super) fn menu(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         frame: &MenuFrame<'_>,
     ) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing playlist theme")?;
@@ -84,15 +83,13 @@ impl Art {
                     .dimensions
                     .left_at(visible.x)
                     .center(row.y);
-                theme
-                    .option_selected
-                    .draw_bytes(painter, window.as_mut(), bytes)?;
+                theme.option_selected.draw_bytes(painter, window, bytes)?;
             } else {
                 let mut area = layout(0.);
                 area.left_at(visible.x).center(row.y);
                 theme.options.draw_option(
                     painter,
-                    window.as_mut(),
+                    window,
                     bytes,
                     &area,
                     painter.screen_height(),
@@ -106,15 +103,14 @@ impl Art {
     pub fn covers(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         songs: &Snapshot,
         positions: &Covers,
     ) -> Result<()> {
         for (index, x) in positions.layers() {
             let matrix = display::cover_transform(x, 0.045, 0., -0.);
             let entry = songs.items().get(index).ok_or("Missing playlist song")?;
-            self.cache
-                .queued(painter, window.as_mut(), &entry.song, &matrix)?;
+            self.cache.queued(painter, window, &entry.song, &matrix)?;
         }
         Ok(())
     }

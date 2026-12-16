@@ -1,6 +1,6 @@
 //! One live dancer. Reports use unadjusted song time, while input, stepping
 //! and the countdown share the chart time resolved at the start of the frame.
-use super::ffi::{DanceTracks, Feedback, Frame, Layout, Painter, Scene, Step, Viewport, Window};
+use super::ffi::{DanceTracks, DrawState, Feedback, Frame, Layout, Painter, Scene, Step, Viewport};
 use super::{Dance, View, new_view, player};
 use crate::input::ffi::Claim;
 use crate::instrument::{
@@ -12,7 +12,6 @@ use crate::{
     display::{self, ffi::Layer},
     instrument::Artwork,
 };
-use std::pin::Pin;
 
 pub struct Session {
     game: Box<Dance>,
@@ -225,7 +224,7 @@ impl Session {
     pub fn draw_info(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut Artwork,
         overlay: &mut crate::instrument::Overlay,
         width: f32,
@@ -237,7 +236,7 @@ impl Session {
                     .dimensions
                     .screen_bottom(row.bottom)
                     .middle(row.x);
-                art.detail.draw_bytes(painter, window.as_mut(), &row.text)?;
+                art.detail.draw_bytes(painter, window, &row.text)?;
             }
         }
         overlay.paint_popups(painter, window, art)
@@ -248,7 +247,7 @@ impl Feedback {
     pub fn draw(
         &self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut Artwork,
         x: f32,
         y: f32,

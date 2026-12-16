@@ -15,7 +15,6 @@ use crate::{
     menu::Popup,
     playback::Singers,
 };
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -90,25 +89,20 @@ impl Stage {
         self.singers.reset();
     }
 
-    pub fn borders(
-        &self,
-        painter: &Painter,
-        mut window: Pin<&mut Window>,
-        offset: f32,
-    ) -> Result<()> {
+    pub fn borders(&self, painter: &Painter, window: &mut DrawState, offset: f32) -> Result<()> {
         let Some(theme) = &self.visuals.theme else {
             return Ok(());
         };
         let mut bottom = painter.area(&theme.bg_bottom);
         bottom.fixed_width(1.).bottom_at(offset);
-        painter.image_at(window.as_mut(), &theme.bg_bottom, &bottom)?;
+        painter.image_at(window, &theme.bg_bottom, &bottom)?;
         let mut top = painter.area(&theme.bg_top);
         top.fixed_width(1.).top_at(-offset);
         painter.image_at(window, &theme.bg_top, &top)?;
         Ok(())
     }
 
-    pub fn draw_help(&self, painter: &Painter, window: Pin<&mut Window>, alpha: f32) -> Result<()> {
+    pub fn draw_help(&self, painter: &Painter, window: &mut DrawState, alpha: f32) -> Result<()> {
         if let Some(help) = self.visuals.help.as_ref() {
             painter.alpha(window, alpha, |window| {
                 painter.image_at(window, help, &painter.area(help))
@@ -120,7 +114,7 @@ impl Stage {
     pub fn draw_voices(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         parts: &VocalParts,
         singers: &mut Singers,
         frame: VocalFrame,
@@ -140,7 +134,7 @@ impl Stage {
     pub fn draw_clock(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         chart: &Chart,
         hud: &Hud,
     ) -> Result<()> {
@@ -153,12 +147,7 @@ impl Stage {
             &mut theme.timer.dimensions,
             &mut theme.songinfo.dimensions,
         );
-        progress.paint(
-            painter,
-            window.as_mut(),
-            hud.timer.progress,
-            hud.timer.ready,
-        )?;
+        progress.paint(painter, window, hud.timer.progress, hud.timer.ready)?;
         self.prepare_labels(chart, hud);
         if let Some(theme) = &mut self.visuals.theme {
             theme
@@ -168,7 +157,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn draw_title(&mut self, painter: &Painter, window: Pin<&mut Window>) -> Result<()> {
+    pub fn draw_title(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if let Some(theme) = &mut self.visuals.theme {
             theme
                 .songinfo

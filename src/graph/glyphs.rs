@@ -1,14 +1,13 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize, TextTheme,
-    Texture, VocalLine, Window,
+    Align, DrawState, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize,
+    TextTheme, Texture, VocalLine,
 };
 use crate::textures::{
     ffi::{Uv, Vertex},
     layout, rectangle,
 };
 use std::collections::BTreeMap;
-use std::pin::Pin;
 
 /// Each screen retains unselected labels until its theme is dropped.
 /// The animated selection uses a separate texture and style.
@@ -39,7 +38,7 @@ impl MenuLabels {
     pub fn draw_option(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         bytes: &[u8],
         area: &Layout,
 
@@ -254,7 +253,7 @@ impl Text {
     pub fn draw_simple(
         &self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
     ) -> Result<(), cxx::Exception> {
         if let Some(image) = self.images.first() {
             painter.image_at(window, image, &self.area)?;
@@ -265,7 +264,7 @@ impl Text {
     pub fn label(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         bytes: &[u8],
         area: &Layout,
         height: f32,
@@ -277,7 +276,7 @@ impl Text {
     pub fn song_line(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         track: &VocalLine,
         line: &Line,
         area: &Layout,
@@ -291,7 +290,7 @@ impl Text {
     fn draw(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         area: &Layout,
         height: f32,
     ) -> Result<TextSize, String> {
@@ -301,18 +300,18 @@ impl Text {
             let parts = &self.run.parts[range.clone()];
             let images = &self.images[range];
             paint_part(
-                &mut window,
+                window,
                 parts[0].factor,
                 &self.colors,
                 |window, colors| painter.lyric_colors(window.binding.handles.blocks.lyrics, colors),
                 |window| {
                     if let [image] = images {
                         return painter
-                            .image_at(window.as_mut(), image, &bounds(&parts[0], y))
+                            .image_at(window, image, &bounds(&parts[0], y))
                             .map_err(|error| error.to_string());
                     }
                     quads(&mut self.vertices, parts, y, painter.screen_height());
-                    painter.glyph_quads(window.as_mut(), images, &self.vertices)
+                    painter.glyph_quads(window, images, &self.vertices)
                 },
             )?;
         }

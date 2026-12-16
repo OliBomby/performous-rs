@@ -144,14 +144,14 @@ impl Stage {
     pub fn draw_backdrop(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         choices: &mut Backgrounds,
         time: f64,
     ) -> Result<(), Box<dyn std::error::Error>> {
         use crate::display::{self, ffi::Layer};
         use BackgroundLayer::*;
         let transform = display::configured_background(painter.settings())?;
-        painter.transformed(window, Layer::Model, &transform, |mut window| {
+        painter.transformed(window, Layer::Model, &transform, |window| {
             self.media.fallback(painter, choices)?;
             let image = self.media.has_picture();
             let video = self.media.has_movie();
@@ -159,11 +159,12 @@ impl Stage {
             let mut aspect = 0.;
             for layer in bg.layers(image, self.media.has_camera(), video) {
                 match layer {
-                    Fill => painter
-                        .fill_background(window.as_mut(), &bg.fill_quad(painter.screen_height()))?,
-                    Picture => self.media.draw_picture(painter, window.as_mut())?,
-                    Camera => self.media.webcam(painter, window.as_mut())?,
-                    Movie => aspect = self.media.draw_movie(painter, window.as_mut(), time)?,
+                    Fill => {
+                        painter.fill_background(window, &bg.fill_quad(painter.screen_height()))?
+                    }
+                    Picture => self.media.draw_picture(painter, window)?,
+                    Camera => self.media.webcam(painter, window)?,
+                    Movie => aspect = self.media.draw_movie(painter, window, time)?,
                 }
             }
             self.borders(painter, window, bg.border(aspect))

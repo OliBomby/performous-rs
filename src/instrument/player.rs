@@ -17,7 +17,6 @@ use crate::{
     settings::ffi::Item as Setting,
     sing::ffi::BandFrame,
 };
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -374,7 +373,7 @@ impl Player {
         Ok(())
     }
 
-    pub fn draw_menu(&mut self, painter: &Painter, window: Pin<&mut Window>) -> Result<()> {
+    pub fn draw_menu(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         let keyboard = self.keyboard();
         self.menu.draw(
             painter,
@@ -390,7 +389,7 @@ impl Player {
         self.overlay.position(center, width);
     }
 
-    pub fn draw(&mut self, frame: &BandFrame, window: Pin<&mut Window>, time: f64) -> Result<()> {
+    pub fn draw(&mut self, frame: &BandFrame, window: &mut DrawState, time: f64) -> Result<()> {
         let beats = &frame.chart.timeline.beats;
         let menu = self.menu_open();
         match &mut self.performance {

@@ -3,12 +3,11 @@ use super::ffi::Caption;
 use crate::{
     graph::{
         self,
-        ffi::{InstrumentMenuTheme, Painter, Texture, Window},
+        ffi::{DrawState, InstrumentMenuTheme, Painter, Texture},
     },
     textures::layout,
     vocals::ffi::StarColor,
 };
-use std::pin::Pin;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
@@ -31,7 +30,7 @@ impl Popup {
     pub fn titles(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         titles: &[String],
         selected: usize,
     ) -> Result<()> {
@@ -42,7 +41,7 @@ impl Popup {
     pub fn captions(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         captions: &[Caption],
         selected: usize,
     ) -> Result<()> {
@@ -63,7 +62,7 @@ impl Popup {
     pub(crate) fn draw<'a>(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         player: Option<&Texture>,
         labels: impl ExactSizeIterator<Item = (&'a str, Option<StarColor>)>,
         selected: usize,
@@ -83,7 +82,7 @@ impl Popup {
 
 struct Display<'a> {
     painter: &'a Painter,
-    window: Pin<&'a mut Window>,
+    window: &'a mut DrawState,
     theme: &'a mut InstrumentMenuTheme,
     player: Option<&'a Texture>,
 }
@@ -96,8 +95,7 @@ impl Surface for Display<'_> {
     fn backdrop(&mut self, width: f32, height: f32) -> Result<()> {
         let mut area = layout(0.);
         area.centered(0., 0.).stretch(width, height);
-        self.painter
-            .image_at(self.window.as_mut(), &self.theme.bg, &area)?;
+        self.painter.image_at(self.window, &self.theme.bg, &area)?;
         Ok(())
     }
 
@@ -105,12 +103,12 @@ impl Surface for Display<'_> {
         if selected {
             let item = &mut self.theme.option_selected;
             item.dimensions.centered(x, y);
-            item.draw_bytes(self.painter, self.window.as_mut(), text.as_bytes())?;
+            item.draw_bytes(self.painter, self.window, text.as_bytes())?;
             return Ok(item.size.width);
         }
         Ok(self.theme.options.draw_option(
             self.painter,
-            self.window.as_mut(),
+            self.window,
             text.as_bytes(),
             layout(0.).centered(x, y),
             self.painter.screen_height(),
@@ -121,7 +119,7 @@ impl Surface for Display<'_> {
         let player = self.player.ok_or("Missing menu player icon")?;
         let mut area = self.painter.area(player);
         area.right_at(x).fixed_height(0.04).center(y);
-        self.painter.tinted(self.window.as_mut(), color, |window| {
+        self.painter.tinted(self.window, color, |window| {
             self.painter.image_at(window, player, &area)
         })?;
         Ok(())
@@ -135,7 +133,7 @@ impl Surface for Display<'_> {
             .screen_bottom(bottom);
         self.theme
             .comment
-            .draw_bytes(self.painter, self.window.as_mut(), text.as_bytes())?;
+            .draw_bytes(self.painter, self.window, text.as_bytes())?;
         Ok(())
     }
 }

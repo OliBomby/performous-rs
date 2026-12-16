@@ -8,12 +8,11 @@ use crate::{
     display::{self, ffi::Layer},
     graph::{
         self, Text,
-        ffi::{Label, Painter, ProgressBar, Window},
+        ffi::{DrawState, Label, Painter, ProgressBar},
     },
     playback::Singers,
     sing::Band,
 };
-use std::pin::Pin;
 
 pub struct ScorePanel {
     rank: Label,
@@ -54,17 +53,17 @@ impl ScorePanel {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         board: &Board,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let slide = display::translation(0., board.offset(), 0.);
-        painter.transformed(window, Layer::Model, &slide, |mut window| {
+        painter.transformed(window, Layer::Model, &slide, |window| {
             let mut area = painter.area(&self.background);
-            painter.image_at(window.as_mut(), &self.background, area.centered(0., 0.))?;
+            painter.image_at(window, &self.background, area.centered(0., 0.))?;
             for row in board.rows() {
                 let color = &row.color;
                 let tint = display::diagonal(color.r, color.g, color.b, 1.);
-                painter.transformed(window.as_mut(), Layer::Color, &tint, |window| {
+                painter.transformed(window, Layer::Color, &tint, |window| {
                     self.draw_row(painter, window, row)
                 })?;
             }
@@ -77,15 +76,14 @@ impl ScorePanel {
     fn draw_row(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         row: &Placement,
     ) -> Result<(), Box<dyn std::error::Error>> {
         row.bar.place_bar(&mut self.bar.dimensions);
-        self.bar
-            .paint(painter, window.as_mut(), row.bar.fraction, true)?;
+        self.bar.paint(painter, window, row.bar.fraction, true)?;
         self.text.prepare(painter, row.text.as_bytes())?;
         row.bar.place_score(self.text.area());
-        self.text.draw_simple(painter, window.as_mut())?;
+        self.text.draw_simple(painter, window)?;
         self.text.prepare(painter, row.label.as_bytes())?;
         row.bar.place_label(self.text.area());
         self.text.draw_simple(painter, window)?;

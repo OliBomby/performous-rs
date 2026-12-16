@@ -3,7 +3,7 @@
 use super::{
     Artwork,
     art::DrawResult,
-    ffi::{Painter, Participation, Popup, Window},
+    ffi::{DrawState, Painter, Participation, Popup},
     popup,
 };
 use crate::{
@@ -11,7 +11,6 @@ use crate::{
     display::{self, ffi::Layer},
     vocals::ffi::StarColor,
 };
-use std::pin::Pin;
 
 struct Notice {
     message: String,
@@ -98,7 +97,7 @@ impl Overlay {
     pub(crate) fn paint_popups(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         art: &mut Artwork,
     ) -> DrawResult {
         let mut index = 0;
@@ -110,10 +109,10 @@ impl Overlay {
                 b,
                 a: row.frame.alpha,
             };
-            painter.tinted(window.as_mut(), color, |mut window| -> DrawResult {
+            painter.tinted(window, color, |window| -> DrawResult {
                 art.popup.prepare(painter, row.message.as_bytes())?;
                 let depth = display::translation(0., 0., row.frame.depth);
-                painter.transformed(window.as_mut(), Layer::Model, &depth, |window| {
+                painter.transformed(window, Layer::Model, &depth, |window| {
                     art.popup.area().centered(0., row.frame.y).stretch(0.2, 0.2);
                     art.popup.draw_simple(painter, window)
                 })?;

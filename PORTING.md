@@ -5342,3 +5342,18 @@ draw. No shader or transform lookup calls back through a C++ window.
 Fifteen focused Rust checks passed. The Linux release switched stereo
 on and off in the menu and reproduced both the generated AVI and
 red/cyan reference lyric strips exactly.
+
+### Draw state borrows
+
+All rendering code now borrows DrawState directly. Only the native
+hosts, surfaces and drivers still require C++ pinning. Fifteen targeted
+render, transform and shader checks passed. The Linux release loaded
+the generated StepMania chart, accepted Up followed by Right after
+audio preload and rendered the dance lane without GL errors.
+
+An earlier run sent Up during preload and the lane disappeared. At
+d7ed6e21, Audio::getPosition returns NaN while preloading, and
+InstrumentGraph::dead treats a NaN join time as inactive. Rust keeps
+both rules. For a live lane check, wait for the gameplay music's
+preload completion before pressing Up. The existing participation
+test covers a NaN join timestamp.

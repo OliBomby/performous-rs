@@ -2,7 +2,7 @@
 //! expired preview before collecting the cover, progress and score data.
 use super::{
     BrowserArt, Screen,
-    ffi::{Frame, Painter, PanelHost, ScreenInput, Shortcut, Window},
+    ffi::{DrawState, Frame, Painter, PanelHost, ScreenInput, Shortcut},
 };
 use crate::{graph::AssetResult, input::ffi::Action};
 use std::pin::Pin;
@@ -87,7 +87,7 @@ impl Picker {
         &mut self,
         mut host: Pin<&mut PanelHost>,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
     ) -> AssetResult<()> {
         host.as_mut().banners().show_logo(!self.screen.jukebox());
         let f = host.browse();

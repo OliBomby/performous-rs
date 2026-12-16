@@ -1,8 +1,7 @@
 //! The song timer slides its texture into view. The score and microphone
 //! meters reveal a fixed texture from the bottom up.
-use super::ffi::{Painter, ProgressBar, Window};
+use super::ffi::{DrawState, Painter, ProgressBar};
 use crate::textures::ffi::{Direction, Gauge, Layout, Quad, Uv};
-use std::pin::Pin;
 
 const TIMER: Gauge = Gauge {
     direction: Direction::Horizontal,
@@ -69,14 +68,14 @@ impl ProgressBar {
     pub fn paint(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         value: f32,
         ready: bool,
     ) -> Result<(), Box<dyn std::error::Error>> {
         // Bars inherit the current blend mode. Only ordinary images set their own.
         let height = painter.screen_height();
         let background = self.dimensions.quad(height, Uv::FULL, false, &[]);
-        painter.paint_quad(window.as_mut(), &self.bg, &background)?;
+        painter.paint_quad(window, &self.bg, &background)?;
         if let Some(fill) = foreground(self.gauge, self.dimensions, height, value, ready)? {
             painter.paint_quad(window, &self.bar, &fill)?;
         }

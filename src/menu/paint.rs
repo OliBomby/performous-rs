@@ -80,17 +80,16 @@ impl Intro {
     }
 }
 
-use super::ffi::{Labels, Painter, Window};
+use super::ffi::{DrawState, Labels, Painter};
 use crate::graph::IntroTheme;
 use crate::{
     display::{self, ffi::Layer},
     textures::layout,
 };
-use std::pin::Pin;
 
 struct MenuView<'a> {
     painter: &'a Painter,
-    window: Pin<&'a mut Window>,
+    window: &'a mut DrawState,
     labels: &'a Labels,
     images: &'a [Image; 4],
     theme: &'a mut IntroTheme,
@@ -126,7 +125,7 @@ impl Intro {
     pub fn draw_notice(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         text: &[u8],
     ) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing intro theme")?;
@@ -137,7 +136,7 @@ impl Intro {
     pub fn paint(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         labels: &Labels,
         ticks: u32,
     ) -> Result<()> {
@@ -151,13 +150,13 @@ impl Intro {
     fn paint_page(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         theme: &mut IntroTheme,
         labels: &Labels,
         ticks: u32,
     ) -> Result<()> {
         let hue = display::hue_rotation(rotation(ticks));
-        painter.transformed(window.as_mut(), Layer::Color, &hue, |window| {
+        painter.transformed(window, Layer::Color, &hue, |window| {
             painter.image_at(window, &theme.bg, &painter.area(&theme.bg))
         })?;
         let images = self.images.as_ref().ok_or("Missing intro pictures")?;
@@ -185,28 +184,26 @@ impl View for MenuView<'_> {
         let theme = &mut self.theme;
         if let Some(index) = picture {
             let image = self.images.get(index).ok_or("Missing intro picture")?;
-            painter.image_at(self.window.as_mut(), image, &painter.area(image))?;
+            painter.image_at(self.window, image, &painter.area(image))?;
         }
         let mut area = painter.area(&theme.comment_bg);
         area.center(0.).screen_bottom(-0.01);
-        painter.image_at(self.window.as_mut(), &theme.comment_bg, &area)?;
+        painter.image_at(self.window, &theme.comment_bg, &area)?;
         theme
             .comment
             .dimensions
             .left_at(-0.48)
             .screen_bottom(-0.028);
-        theme.comment.draw_bytes(
-            painter,
-            self.window.as_mut(),
-            painter.translate(comment)?.as_bytes(),
-        )?;
+        theme
+            .comment
+            .draw_bytes(painter, self.window, painter.translate(comment)?.as_bytes())?;
         if help {
             // The help panel also uses the previous frame's text extent.
             let mut area = painter.area(&theme.short_comment_bg);
             area.stretch(theme.short_comment.size.width + 0.065, 0.025)
                 .left_at(-0.54)
                 .screen_bottom(-0.054);
-            painter.image_at(self.window.as_mut(), &theme.short_comment_bg, &area)?;
+            painter.image_at(self.window, &theme.short_comment_bg, &area)?;
             theme
                 .short_comment
                 .dimensions
@@ -215,7 +212,7 @@ impl View for MenuView<'_> {
             let text = painter.translate("Ctrl + S to save, Ctrl + R to reset defaults")?;
             theme
                 .short_comment
-                .draw_bytes(painter, self.window.as_mut(), text.as_bytes())?;
+                .draw_bytes(painter, self.window, text.as_bytes())?;
         }
         self.highlight.stretch(width, 0.038);
         Ok(())
@@ -224,38 +221,37 @@ impl View for MenuView<'_> {
     fn row(&mut self, list: &Layout, row: &Row, choice: Choice<'_>) -> Result<f32> {
         let painter = self.painter;
         let theme = &mut self.theme;
-        painter.alpha(self.window.as_mut(), list.alpha, |mut window| {
+        painter.alpha(self.window, list.alpha, |window| {
             if row.selected {
                 let mut area = self.highlight;
                 area.left_at(list.x - list.margin).center(list.highlight);
-                painter.image_at(window.as_mut(), &theme.back_h, &area)?;
+                painter.image_at(window, &theme.back_h, &area)?;
             }
-            let width =
-                painter.alpha(window.as_mut(), choice.opacity, |window| -> Result<f32> {
-                    let title = match choice.title {
-                        Title::Key(key) => painter.translate(key)?.into_bytes(),
-                        Title::Value(item) => item.menu_label(self.labels)?,
-                    };
-                    if row.selected {
-                        theme
-                            .option_selected
-                            .dimensions
-                            .left_at(list.x)
-                            .center(row.y);
-                        theme.option_selected.draw_bytes(painter, window, &title)?;
-                        Ok(theme.option_selected.size.width)
-                    } else {
-                        let mut area = layout(0.);
-                        area.left_at(list.x).center(row.y);
-                        Ok(theme.options.draw_option(
-                            painter,
-                            window,
-                            &title,
-                            &area,
-                            painter.screen_height(),
-                        )?)
-                    }
-                })?;
+            let width = painter.alpha(window, choice.opacity, |window| -> Result<f32> {
+                let title = match choice.title {
+                    Title::Key(key) => painter.translate(key)?.into_bytes(),
+                    Title::Value(item) => item.menu_label(self.labels)?,
+                };
+                if row.selected {
+                    theme
+                        .option_selected
+                        .dimensions
+                        .left_at(list.x)
+                        .center(row.y);
+                    theme.option_selected.draw_bytes(painter, window, &title)?;
+                    Ok(theme.option_selected.size.width)
+                } else {
+                    let mut area = layout(0.);
+                    area.left_at(list.x).center(row.y);
+                    Ok(theme.options.draw_option(
+                        painter,
+                        window,
+                        &title,
+                        &area,
+                        painter.screen_height(),
+                    )?)
+                }
+            })?;
             if let Some(item) = choice.value {
                 theme
                     .option_selected

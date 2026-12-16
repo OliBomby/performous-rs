@@ -2,7 +2,7 @@
 //! its own cache and reloads the four fallback images with the theme.
 use super::{
     Artwork, cover_art,
-    ffi::{Chart, CoverArt, Layout, Matrix, Painter, Window},
+    ffi::{Chart, CoverArt, DrawState, Layout, Matrix, Painter},
 };
 use crate::graph::Image;
 use crate::{
@@ -11,7 +11,6 @@ use crate::{
     menu::Popup,
 };
 use cxx::SharedPtr;
-use std::pin::Pin;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -157,7 +156,7 @@ impl CoverCache {
     pub fn queued(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         song: &Chart,
         matrix: &Matrix,
     ) -> Result<()> {
@@ -172,16 +171,16 @@ impl CoverCache {
     pub(super) fn carousel(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         song: &Chart,
         matrix: &Matrix,
         brightness: f32,
     ) -> Result<()> {
         let image = self.image(painter, song)?;
         let tint = display::diagonal(brightness, brightness, brightness, 1.);
-        painter.tinted_model(window, matrix, &tint, |mut window| {
+        painter.tinted_model(window, matrix, &tint, |window| {
             let area = carousel_area(painter.area(image));
-            painter.place_image(window.as_mut(), image, &area)?;
+            painter.place_image(window, image, &area)?;
             let mirror = display::scale(1., -1., 1.);
             let fade = display::diagonal(0.4, 0.4, 0.4, 0.4);
             painter.tinted_model(window, &mirror, &fade, |window| {

@@ -17,10 +17,9 @@ use crate::{
     instrument::{
         Artwork, Overlay, Tracks,
         art::DrawResult,
-        ffi::{Band, BandInfo, NeckScene, Painter, Texture, Vertex, Window},
+        ffi::{Band, BandInfo, DrawState, NeckScene, Painter, Texture, Vertex},
     },
 };
-use std::pin::Pin;
 
 pub struct Neck {
     alternate: Option<Box<crate::textures::Prefetch>>,
@@ -107,7 +106,7 @@ impl Neck {
 
     pub fn draw(
         &mut self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         session: &mut BandSession,
         art: &mut Artwork,
         overlay: &mut Overlay,
@@ -118,14 +117,14 @@ impl Neck {
         let _check = DrawCheck(painter);
         let height = painter.screen_height();
         let view = display::projection(height, overlay.center(), 0., 0.75);
-        painter.transformed(window, Layer::Frustum, &view, |mut window| {
+        painter.transformed(window, Layer::Frustum, &view, |window| {
             let jump = if session.game.drums() {
                 session.effects.jump()
             } else {
                 0.
             };
             let tilt = display::neck_transform(height, 1.4, overlay.neck_width(), jump);
-            painter.transformed(window.as_mut(), Layer::Projection, &tilt, |window| {
+            painter.transformed(window, Layer::Projection, &tilt, |window| {
                 let mut pass = Pass {
                     painter,
                     window,
@@ -138,18 +137,13 @@ impl Neck {
 
             let glow = session.effects.neck_glow();
             if glow.channels[3] > 0. {
-                painter.transformed(
-                    window.as_mut(),
-                    Layer::Color,
-                    &glow.glow_matrix(),
-                    |window| {
-                        let mut area = painter.area(&self.glow);
-                        area.screen_bottom(0.)
-                            .middle(0.)
-                            .fixed_width(overlay.neck_width());
-                        painter.image_at(window, &self.glow, &area)
-                    },
-                )?;
+                painter.transformed(window, Layer::Color, &glow.glow_matrix(), |window| {
+                    let mut area = painter.area(&self.glow);
+                    area.screen_bottom(0.)
+                        .middle(0.)
+                        .fixed_width(overlay.neck_width());
+                    painter.image_at(window, &self.glow, &area)
+                })?;
             }
             art.band_info(
                 painter,
@@ -176,7 +170,7 @@ impl Drop for DrawCheck<'_> {
 
 struct Pass<'a> {
     painter: &'a Painter,
-    window: Pin<&'a mut Window>,
+    window: &'a mut DrawState,
     bound: Option<crate::shader::Change>,
     depth: bool,
     skin: &'a Neck,
@@ -196,22 +190,20 @@ impl Drop for Pass<'_> {
 impl Pass<'_> {
     fn bind(&mut self, image: &Texture) {
         debug_assert!(self.bound.is_none());
-        self.bound = Some(self.painter.bind_image(self.window.as_mut(), image));
+        self.bound = Some(self.painter.bind_image(self.window, image));
     }
 
     fn release(&mut self) {
         if let Some(saved) = self.bound.take() {
-            self.painter.restore_program(self.window.as_mut(), &saved);
+            self.painter.restore_program(self.window, &saved);
         }
     }
 
     fn bar(&mut self, color: Tint, vertices: &[Vertex]) -> DrawResult {
-        self.painter.transformed(
-            self.window.as_mut(),
-            Layer::Color,
-            &color.tint_matrix(),
-            |window| self.painter.solid_strip(window, vertices),
-        )
+        self.painter
+            .transformed(self.window, Layer::Color, &color.tint_matrix(), |window| {
+                self.painter.solid_strip(window, vertices)
+            })
     }
 
     fn button(
@@ -224,15 +216,13 @@ impl Pass<'_> {
     ) -> Result<(), cxx::Exception> {
         let mut area = self.painter.area(button);
         area.center(y).middle(x);
-        self.painter.transformed(
-            self.window.as_mut(),
-            Layer::Color,
-            &color.tint_matrix(),
-            |window| self.painter.image_at(window, button, &area),
-        )?;
+        self.painter
+            .transformed(self.window, Layer::Color, &color.tint_matrix(), |window| {
+                self.painter.image_at(window, button, &area)
+            })?;
         let tap = display::diagonal(level, level, level, 1.);
         self.painter
-            .transformed(self.window.as_mut(), Layer::Color, &tap, |window| {
+            .transformed(self.window, Layer::Color, &tap, |window| {
                 self.painter.image_at(window, &self.skin.tap, &area)
             })
     }
@@ -246,12 +236,10 @@ impl Pass<'_> {
         color: Tint,
     ) -> DrawResult {
         let transform = display::positioned(x, y, 0., scale);
-        self.painter.tinted_model(
-            self.window.as_mut(),
-            &transform,
-            &color.tint_matrix(),
-            |window| self.painter.object(window, vertices),
-        )
+        self.painter
+            .tinted_model(self.window, &transform, &color.tint_matrix(), |window| {
+                self.painter.object(window, vertices)
+            })
     }
 }
 
@@ -334,7 +322,7 @@ impl BandSession {
             let (first, count) = fill_lanes(drums, strip, vertices);
             let n = pads(drums).len();
             pass.painter.strips(
-                pass.window.as_mut(),
+                pass.window,
                 &skin.fill,
                 vertices,
                 &first[..n],
@@ -394,11 +382,11 @@ impl BandSession {
                 } else {
                     &skin.flame
                 };
-                pass.painter.triangles(pass.window.as_mut(), image, batch)
+                pass.painter.triangles(pass.window, image, batch)
             },
         )?;
         self.effects.meter(vertices);
-        pass.painter.solid_triangles(pass.window.as_mut(), vertices)
+        pass.painter.solid_triangles(pass.window, vertices)
     }
 }
 

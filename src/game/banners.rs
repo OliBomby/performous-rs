@@ -3,11 +3,10 @@
 use super::{Animation, ffi::*};
 use crate::graph::Image;
 use crate::{
-    graph::ffi::{Label, Painter, Window},
+    graph::ffi::{DrawState, Label, Painter},
     textures::ffi::Vertex,
     vocals::ffi::StarColor,
 };
-use std::pin::Pin;
 
 /// A replacement dialog starts its own slide once its assets have loaded.
 /// The separate desktop timeout still runs from the original dialog request.
@@ -292,18 +291,18 @@ impl Banners {
         &mut self,
         art: &mut BannerArt,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         layer: Layer,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if layer != Layer::Notifications {
             let y = self.overlay.logo_y();
             let mut area = painter.area(&art.brand);
             area.fixed_height(0.1).left_at(-0.45).screen_top(y);
-            painter.image_at(window.as_mut(), &art.brand, &area)?;
+            painter.image_at(window, &art.brand, &area)?;
         }
         let flash = self.overlay.message();
         if flash.visible {
-            painter.alpha(window.as_mut(), flash.alpha, |window| {
+            painter.alpha(window, flash.alpha, |window| {
                 art.message.draw_bytes(painter, window, &self.overlay.text)
             })?;
         }
@@ -313,15 +312,13 @@ impl Banners {
             area.fixed_height(layout.height)
                 .right_at(layout.right)
                 .screen_top(layout.top);
-            painter.image_at(window.as_mut(), &dialog.image, &area)?;
+            painter.image_at(window, &dialog.image, &area)?;
             dialog
                 .label
                 .dimensions
                 .right_at(layout.text_right)
                 .screen_top(layout.text_top);
-            dialog
-                .label
-                .draw_bytes(painter, window.as_mut(), &dialog.text)?;
+            dialog.label.draw_bytes(painter, window, &dialog.text)?;
             if self.overlay.dialog_expired() {
                 self.close_dialog();
             }

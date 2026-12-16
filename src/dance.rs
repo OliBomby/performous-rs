@@ -25,7 +25,7 @@ pub mod ffi {
     pub use crate::{
         charts::ffi::{DanceTracks, Steps},
         display::ffi::{DanceNote, Matrix},
-        graph::ffi::{Painter, Texture, Window},
+        graph::ffi::{DrawState, Painter, Texture},
         input::ffi::Claim,
         instrument::{
             Artwork, Overlay, Tracks,

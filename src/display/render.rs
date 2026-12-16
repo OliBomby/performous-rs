@@ -132,8 +132,8 @@ use crate::game::ffi::Drawing;
 
 #[cfg(feature = "desktop-sdl")]
 impl super::ffi::RenderTarget {
-    fn draw_window(self: std::pin::Pin<&mut Self>) -> std::pin::Pin<&mut crate::graph::DrawState> {
-        std::pin::Pin::new(&mut self.system().drawing)
+    fn draw_state(self: std::pin::Pin<&mut Self>) -> &mut crate::graph::DrawState {
+        &mut self.system().drawing
     }
 }
 
@@ -180,18 +180,18 @@ impl Target for Drawing<'_> {
     }
     fn sync_layers(&mut self, color_only: bool) {
         self.painter
-            .sync_layers(self.target.as_mut().draw_window(), color_only)
+            .sync_layers(self.target.as_mut().draw_state(), color_only)
     }
     fn bind_color(&mut self) -> AssetResult<Change> {
         self.report(Diagnostic::Checkpoint, "Render to FBO");
         let painter = self.painter;
         let _check = painter.check(Marker::Texture);
         self.buffer().resource.bind_color();
-        Ok(painter.select(self.target.as_mut().draw_window(), Program::Texture, None))
+        Ok(painter.select(self.target.as_mut().draw_state(), Program::Texture, None))
     }
     fn restore_program(&mut self, saved: &Change) {
         self.painter
-            .restore_program(self.target.as_mut().draw_window(), saved);
+            .restore_program(self.target.as_mut().draw_state(), saved);
     }
     fn notice(&mut self, message: &str) {
         self.target.as_mut().overlay().banners.notice_text(message)
@@ -206,10 +206,8 @@ impl Target for Drawing<'_> {
         let system = self.target.as_mut().system();
         let changed = system.stereo != Some(bits);
         if changed {
-            self.painter.blend(
-                std::pin::Pin::new(&mut system.drawing),
-                crate::textures::ffi::Blend::Alpha,
-            );
+            self.painter
+                .blend(&mut system.drawing, crate::textures::ffi::Blend::Alpha);
             let offset = system.drawing.binding.handles.blocks.stereo;
             self.target.as_mut().setup(offset, params);
         }
@@ -279,7 +277,7 @@ impl Target for Drawing<'_> {
         if eye.additive {
             self.target.as_mut().additive();
             self.painter.blend(
-                self.target.as_mut().draw_window(),
+                self.target.as_mut().draw_state(),
                 crate::textures::ffi::Blend::Additive,
             );
         }

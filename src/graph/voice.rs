@@ -3,8 +3,8 @@
 use super::{
     Graph,
     ffi::{
-        PaintedBar, Painter, Rank, SingerPosition, StaffFrame, Strip, Style, Texture, WaveMesh,
-        Window,
+        DrawState, PaintedBar, Painter, Rank, SingerPosition, StaffFrame, Strip, Style, Texture,
+        WaveMesh,
     },
     graph,
     skins::{SingerLabels, singer_labels},
@@ -20,7 +20,6 @@ use crate::{
         rectangle,
     },
 };
-use std::pin::Pin;
 
 type DrawResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -71,7 +70,7 @@ impl VocalArt {
     pub fn staff(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         (index, part): (usize, &VocalPart),
         singers: &Singers,
         frame: &VocalFrame,
@@ -89,9 +88,8 @@ impl VocalArt {
         if staff.alpha == 0. {
             return Ok(());
         }
-        painter.alpha(window, staff.alpha, |mut window| {
-            self.art
-                .notes(painter, window.as_mut(), staff, &mut self.batch)?;
+        painter.alpha(window, staff.alpha, |window| {
+            self.art.notes(painter, window, staff, &mut self.batch)?;
             if frame.pitch && !part.line.notes.is_empty() {
                 let mesh = self.batch.clear();
                 for &index in singers.wave_order() {
@@ -107,7 +105,7 @@ impl VocalArt {
                         );
                     }
                 }
-                self.batch.draw(painter, window.as_mut(), &self.art.wave)?;
+                self.batch.draw(painter, window, &self.art.wave)?;
             }
             self.art.stars(painter, window, staff)?;
             Ok::<_, Box<dyn std::error::Error>>(())
@@ -118,7 +116,7 @@ impl VocalArt {
     pub fn score(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         singers: &mut Singers,
         name: &str,
         position: SingerPosition,
@@ -132,8 +130,8 @@ impl VocalArt {
             score.prepare(painter, row.text.as_bytes())?;
             let mut area = painter.area(&self.icon);
             layout.place_score(&mut area, score.area());
-            painter.tinted(window.as_mut(), color, |mut window| {
-                painter.image_at(window.as_mut(), &self.icon, &area)?;
+            painter.tinted(window, color, |window| {
+                painter.image_at(window, &self.icon, &area)?;
                 score.draw_simple(painter, window)
             })?;
             if let Some(key) = rank_text(layout.rank) {
@@ -142,9 +140,7 @@ impl VocalArt {
                 layout.place_rank(rank.area());
                 let mut tint = color;
                 tint.a = layout.rank_alpha;
-                painter.tinted(window.as_mut(), tint, |window| {
-                    rank.draw_simple(painter, window)
-                })?;
+                painter.tinted(window, tint, |window| rank.draw_simple(painter, window))?;
             }
         }
         Ok(())
@@ -206,7 +202,7 @@ impl StripBatch {
         Ok(())
     }
 
-    fn draw(&mut self, painter: &Painter, window: Pin<&mut Window>, image: &Texture) -> DrawResult {
+    fn draw(&mut self, painter: &Painter, window: &mut DrawState, image: &Texture) -> DrawResult {
         self.ranges()?;
         Ok(painter.strips(
             window,
@@ -227,7 +223,7 @@ fn same_run(a: &PaintedBar, b: &PaintedBar) -> bool {
 impl Painter {
     pub(crate) fn strip(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         vertices: &[Vertex],
     ) -> DrawResult {
@@ -242,7 +238,7 @@ impl Painter {
 
     fn quad(
         &self,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         image: &Texture,
         area: Layout,
         uv: Uv,
@@ -259,12 +255,12 @@ impl StaffArt {
     fn notes(
         &self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         frame: &StaffFrame,
         batch: &mut StripBatch,
     ) -> DrawResult {
         painter.quad(
-            window.as_mut(),
+            window,
             &self.lines,
             rectangle(frame.x, frame.y, frame.width, frame.height),
             Uv {
@@ -281,7 +277,7 @@ impl StaffArt {
                 let mut paint = |texture: &Texture, offset: f32| {
                     let right = offset + area.aspect / painter.area(texture).aspect;
                     painter.quad(
-                        window.as_mut(),
+                        window,
                         texture,
                         area,
                         Uv {
@@ -307,13 +303,13 @@ impl StaffArt {
             };
             let vertices = &item.bar.vertices;
             if run.len() == 1 {
-                painter.strip(window.as_mut(), base, vertices)?;
+                painter.strip(window, base, vertices)?;
             } else {
                 batch.bars(run);
-                batch.draw(painter, window.as_mut(), base)?;
+                batch.draw(painter, window, base)?;
             }
             if item.power > 0. {
-                painter.alpha(window.as_mut(), item.power, |window| {
+                painter.alpha(window, item.power, |window| {
                     painter.strip(window, highlight, vertices)
                 })?;
             }
@@ -324,15 +320,15 @@ impl StaffArt {
     fn stars(
         &self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         frame: &StaffFrame,
     ) -> Result<(), cxx::Exception> {
         for award in &frame.stars {
             let star = &award.star;
             let transform = display::star_transform(star.x, star.y, star.rotation);
-            painter.transformed(window.as_mut(), Layer::Model, &transform, |mut window| {
+            painter.transformed(window, Layer::Model, &transform, |window| {
                 let size = star.zoom * 1.2;
-                painter.tinted(window.as_mut(), award.color, |window| {
+                painter.tinted(window, award.color, |window| {
                     painter.quad(window, &self.glow, rectangle(0., 0., size, size), Uv::FULL)
                 })?;
                 painter.quad(

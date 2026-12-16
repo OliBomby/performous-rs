@@ -182,14 +182,14 @@ impl PanelScreen {
         let PanelFrame {
             host,
             painter,
-            mut window,
+            window,
             backgrounds,
             labels,
         } = frame;
         match self {
             Self::Intro(intro) => {
                 let ticks = host.ticks();
-                intro.paint(painter, window.as_mut(), labels, ticks)?;
+                intro.paint(painter, window, labels, ticks)?;
                 #[cfg(feature = "webserver")]
                 if intro.notice(intro.notice_access) {
                     intro.draw_notice(painter, window, &host.status_text()?)?;

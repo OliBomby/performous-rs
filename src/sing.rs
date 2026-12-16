@@ -48,7 +48,7 @@ pub mod ffi {
         assets::Backgrounds,
         devices::Session,
         game::{Banners, Desktop, ffi::ScreenInput},
-        graph::ffi::{Painter, Window},
+        graph::ffi::{DrawState, Painter},
         input::{
             Router,
             ffi::{Action, Claim, DevType, NavButton},
@@ -60,7 +60,6 @@ pub mod ffi {
         scores::{Board, Store},
         settings::Registry,
     };
-    use std::pin::Pin;
 
     pub struct LoadText {
         pub camera: String,
@@ -303,7 +302,7 @@ pub mod ffi {
     }
 
     pub struct BandCanvas<'a> {
-        pub window: Pin<&'a mut Window>,
+        pub window: &'a mut DrawState,
         pub frame: BandFrame<'a>,
     }
 

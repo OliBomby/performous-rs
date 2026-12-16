@@ -36,8 +36,7 @@ mod native {
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
         #[namespace = "notegraph"]
-        #[cxx_name = "DrawState"]
-        type Window = crate::graph::DrawState;
+        type DrawState = crate::graph::DrawState;
     }
 
     // Grading uses the live song. Player entry uses the song retained
@@ -63,7 +62,7 @@ mod native {
     struct PanelFrame<'a> {
         host: Pin<&'a mut PanelHost>,
         painter: &'a Painter,
-        window: Pin<&'a mut Window>,
+        window: &'a mut DrawState,
         backgrounds: &'a mut Backgrounds,
         labels: &'a Labels,
     }
@@ -126,8 +125,8 @@ mod model;
 pub mod ffi {
     pub use super::model::*;
     pub(crate) use super::native::{
-        Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelFrame, PanelHost,
-        Store, Window,
+        Banners, Chart, ChartText, Discovery, DrawState, Labels, NowPlaying, Painter, PanelFrame,
+        PanelHost, Store,
     };
     pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;

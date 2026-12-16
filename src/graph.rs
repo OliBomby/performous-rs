@@ -173,7 +173,7 @@ mod backend {
 
 mod model;
 pub mod ffi {
-    pub use super::{DrawState as Window, backend::*, model::*};
+    pub use super::{DrawState, backend::*, model::*};
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
     pub use crate::textures::{
         Texture,

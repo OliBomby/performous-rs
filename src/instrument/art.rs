@@ -11,7 +11,6 @@ use crate::{
     playback::Output,
     vocals::ffi::StarColor,
 };
-use std::pin::Pin;
 
 pub(crate) type DrawResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -51,7 +50,7 @@ impl Artwork {
     pub fn band_info(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         session: &mut BandSession,
         overlay: &mut Overlay,
         counters: &mut Counters,
@@ -59,38 +58,29 @@ impl Artwork {
     ) -> DrawResult {
         if !frame.menu {
             let depth = display::translation(0., 0., -0.5);
-            painter.transformed(
-                window.as_mut(),
-                Layer::Model,
-                &depth,
-                |mut window| -> DrawResult {
-                    let rows = session.counters(overlay.neck_width());
-                    for (target, row) in [&mut counters.score, &mut counters.streak]
-                        .into_iter()
-                        .zip(rows)
-                    {
-                        let [r, g, b, a] = row.color.channels;
-                        painter.tinted(
-                            window.as_mut(),
-                            StarColor { r, g, b, a },
-                            |window| -> DrawResult {
-                                target.prepare(painter, &row.text)?;
-                                target
-                                    .area()
-                                    .middle(row.x)
-                                    .fixed_height(row.height)
-                                    .screen_bottom(row.bottom);
-                                target.draw_simple(painter, window)?;
-                                Ok(())
-                            },
-                        )?;
-                    }
-                    Ok(())
-                },
-            )?;
+            painter.transformed(window, Layer::Model, &depth, |window| -> DrawResult {
+                let rows = session.counters(overlay.neck_width());
+                for (target, row) in [&mut counters.score, &mut counters.streak]
+                    .into_iter()
+                    .zip(rows)
+                {
+                    let [r, g, b, a] = row.color.channels;
+                    painter.tinted(window, StarColor { r, g, b, a }, |window| -> DrawResult {
+                        target.prepare(painter, &row.text)?;
+                        target
+                            .area()
+                            .middle(row.x)
+                            .fixed_height(row.height)
+                            .screen_bottom(row.bottom);
+                        target.draw_simple(painter, window)?;
+                        Ok(())
+                    })?;
+                }
+                Ok(())
+            })?;
         }
         let hint = session.hint(frame.time);
-        painter.alpha(window.as_mut(), hint.alpha, |window| -> DrawResult {
+        painter.alpha(window, hint.alpha, |window| -> DrawResult {
             if !hint.label.is_empty() {
                 self.detail.dimensions.screen_bottom(-0.02).middle(hint.x);
                 self.detail.draw_bytes(

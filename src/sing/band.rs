@@ -1,7 +1,7 @@
 //! Players stay in join order, including equal scores and shared stems.
 use super::{
     Stage,
-    ffi::{BandAction, BandCanvas, Chart, Claim, Output, Painter, Window},
+    ffi::{BandAction, BandCanvas, Chart, Claim, DrawState, Output, Painter},
     lane,
 };
 use crate::instrument::Player;
@@ -17,7 +17,7 @@ pub struct Band {
 /// selected track, pause playback or change the screen for the next frame.
 pub(crate) fn play_stage(
     stage: &mut Stage,
-    mut host: std::pin::Pin<&mut impl super::Host>,
+    mut host: Pin<&mut impl super::Host>,
     time: f64,
 ) -> super::StageResult {
     stage.begin_mix();
@@ -69,10 +69,10 @@ impl Band {
         self.views.iter().any(|view| !view.menu_open())
     }
 
-    pub fn draw_menus(&mut self, painter: &Painter, mut window: Pin<&mut Window>) -> DrawResult {
+    pub fn draw_menus(&mut self, painter: &Painter, window: &mut DrawState) -> DrawResult {
         for view in &mut self.views {
             if view.menu_open() {
-                view.draw_menu(painter, window.as_mut())?;
+                view.draw_menu(painter, window)?;
             }
         }
         Ok(())
@@ -103,10 +103,7 @@ impl Stage {
 
     fn draw_band(
         &mut self,
-        BandCanvas {
-            mut window,
-            mut frame,
-        }: BandCanvas<'_>,
+        BandCanvas { window, mut frame }: BandCanvas<'_>,
         time: f64,
     ) -> DrawResult {
         let count = self.instruments.size();
@@ -115,7 +112,7 @@ impl Stage {
             view.engine(&mut frame)?;
             let lane = lane(index, count);
             view.position(lane.center, lane.width);
-            view.draw(&frame, window.as_mut(), time)?;
+            view.draw(&frame, window, time)?;
             let track = frame.painter.translate(view.track())?;
             let (correctness, whammy) = view.mix();
             self.instrument(&track, correctness, whammy);

@@ -1,6 +1,6 @@
 //! Vocal views keep their own lyric cursors in track selection order.
 use super::{
-    ffi::{VocalFrame, VocalScene, Voices, Window},
+    ffi::{DrawState, VocalFrame, VocalScene, Voices},
     singer_position, skip_to,
 };
 use crate::{
@@ -11,7 +11,6 @@ use crate::{
     },
     playback::Singers,
 };
-use std::pin::Pin;
 
 struct Singer {
     index: usize,
@@ -88,7 +87,7 @@ impl VocalViews {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
         parts: &VocalParts,
         singers: &mut Singers,
         theme: &mut SingTheme,
@@ -102,7 +101,7 @@ impl VocalViews {
             if scene.karaoke == 0 {
                 singer.art.staff(
                     painter,
-                    window.as_mut(),
+                    window,
                     (singer.index, track),
                     singers,
                     &frame,
@@ -115,7 +114,7 @@ impl VocalViews {
                 } else {
                     &mut theme.lyrics_next
                 };
-                painter.alpha(window.as_mut(), line.alpha, |window| {
+                painter.alpha(window, line.alpha, |window| {
                     text.dimensions = line.position();
                     text.draw_lyrics(painter, window, &track.line, line)
                 })?;
@@ -123,7 +122,7 @@ impl VocalViews {
             if scene.karaoke == 0 {
                 singer
                     .art
-                    .score(painter, window.as_mut(), singers, &track.name, position)?;
+                    .score(painter, window, singers, &track.name, position)?;
             }
         }
         Ok(())
@@ -152,7 +151,7 @@ impl PlayerScore {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        window: Pin<&mut Window>,
+        window: &mut DrawState,
         singers: &mut Singers,
         parts: &VocalParts,
     ) -> Result<(), Box<dyn std::error::Error>> {

@@ -3,7 +3,7 @@
 use super::ffi::{Action, Caption, NavButton, PanelHost, State, Style};
 use crate::graph::{
     self,
-    ffi::{AudioDevicesTheme, Painter, Window},
+    ffi::{AudioDevicesTheme, DrawState, Painter},
 };
 use crate::library::{Directory, directory, ffi::FolderAction};
 use crate::{
@@ -228,10 +228,10 @@ impl FolderPicker {
     pub fn paint(
         &mut self,
         painter: &Painter,
-        mut window: Pin<&mut Window>,
+        window: &mut DrawState,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let theme = self.theme.as_mut().ok_or("Missing folder theme")?;
-        painter.image_at(window.as_mut(), &theme.bg, &painter.area(&theme.bg))?;
+        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
         let mut highlight = painter.area(&theme.back_h);
         highlight.stretch(0., 0.065);
         let list = self
@@ -243,10 +243,10 @@ impl FolderPicker {
                 highlight
                     .left_at(list.x - list.margin)
                     .center(list.highlight);
-                painter.image_at(window.as_mut(), &theme.back_h, &highlight)?;
+                painter.image_at(window, &theme.back_h, &highlight)?;
             }
             let alpha = if row.selected { 1. } else { 0.8 };
-            painter.alpha(window.as_mut(), alpha, |window| {
+            painter.alpha(window, alpha, |window| {
                 theme.device.dimensions.left_at(list.x).center(row.y);
                 theme
                     .device
@@ -259,7 +259,7 @@ impl FolderPicker {
             .ok_or("Missing folder selection")?;
         let mut area = painter.area(&theme.comment_bg);
         area.center(0.).screen_bottom(-0.01);
-        painter.image_at(window.as_mut(), &theme.comment_bg, &area)?;
+        painter.image_at(window, &theme.comment_bg, &area)?;
         theme
             .comment
             .dimensions
