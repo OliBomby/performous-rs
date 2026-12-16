@@ -6106,3 +6106,12 @@ Five clock and queue checks, eleven mixer and output cases and four
 focused native preload tests passed. A Linux release benchmark of
 replacing a pending single-stem mixer took 72–75 ns, previously
 88–90 ns, excluding file I/O and decoding.
+
+Controller device expressions
+-----------------------------
+
+Rust now handles quoted separators, punctuation sets, vertical tab
+and word boundaries in joystick and MIDI filters. The new cases
+matched GNU and libc++ native matchers on 4,608 byte patterns per
+library. Unsupported classes and invalid syntax still use the host's
+matcher and diagnostics.

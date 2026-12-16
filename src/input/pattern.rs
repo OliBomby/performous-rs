@@ -35,6 +35,43 @@ impl Filter {
     }
 }
 
+// Quote punctuation explicitly so a pair of separators such as && or
+// ~~ remains two literal bytes, never a set operation in the Rust regex.
+fn byte_class(input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<()> {
+    use std::fmt::Write;
+    pattern.push('[');
+    if input.as_str().starts_with('^') {
+        pattern.push(input.next()?);
+    }
+    let mut empty = true;
+    loop {
+        match input.next()? {
+            ']' if !empty => {
+                pattern.push(']');
+                return Some(());
+            }
+            ']' | '[' => return None,
+            '-' => {
+                if input.as_str().starts_with('-') {
+                    return None;
+                }
+                pattern.push('-');
+            }
+            '\\' => {
+                let literal = input.next()?;
+                if !r"\[]^-".contains(literal) {
+                    return None;
+                }
+                write!(pattern, "\\x{:02x}", literal as u8).ok()?;
+            }
+            c if c.is_ascii_alphanumeric() || c == ' ' => pattern.push(c),
+            c if c.is_ascii_punctuation() => write!(pattern, "\\x{:02x}", c as u8).ok()?,
+            _ => return None,
+        }
+        empty = false;
+    }
+}
+
 // Device names are raw bytes, even on Windows. Translate only constructs
 // whose boolean search agrees with ECMAScript. Locale classes, lookaround,
 // backreferences and unsupported syntax retain the platform matcher.
@@ -82,6 +119,12 @@ fn compile(expression: &str) -> Option<Regex> {
             }
             '.' => pattern.push_str(r"[^\r\n]"),
             '\\' => match input.next()? {
+                c @ ('b' | 'B') => {
+                    atom = false;
+                    pattern.push('\\');
+                    pattern.push(c);
+                }
+                'v' => pattern.push_str(r"\x0b"),
                 's' => pattern.push_str(r"[\x09-\x0d ]"),
                 'S' => pattern.push_str(r"[^\x09-\x0d ]"),
                 'x' => {
@@ -99,20 +142,7 @@ fn compile(expression: &str) -> Option<Regex> {
                 }
                 _ => return None,
             },
-            '[' => {
-                let (class, rest) = input.as_str().split_once(']')?;
-                let body = class.strip_prefix('^').unwrap_or(class);
-                if body.is_empty()
-                    || body.contains("--")
-                    || !body
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b" _-".contains(&b))
-                {
-                    return None;
-                }
-                write!(pattern, "[{class}]").ok()?;
-                input = rest.chars();
-            }
+            '[' => byte_class(&mut input, &mut pattern)?,
             ']' | '}' => return None,
             c if c.is_ascii() => pattern.push(c),
             // A quantifier after a multibyte character applies only to
@@ -199,9 +229,44 @@ mod tests {
     }
 
     #[test]
+    fn port_separators_and_word_boundaries_match_the_driver_for_each_byte() {
+        for expression in [
+            r"^USB[ .:/+_#-]1$",
+            r"^USB[^.,(){}|?*!]1$",
+            r"^USB[\[\]\\]1$",
+            r"^USB[0-9A-Fa-f\-\^]1$",
+            r"^USB[&&~~]1$",
+            r"^USB\v1$",
+            r"\bUSB\b",
+            r"\BUSB\B",
+            r"\b1$",
+        ] {
+            let native = compile_pattern(expression).unwrap();
+            let rust = compile(expression).unwrap_or_else(|| panic!("still native: {expression}"));
+            for byte in 0..=u8::MAX {
+                for name in [
+                    [b'U', b'S', b'B', byte, b'1'],
+                    [byte, b'U', b'S', b'B', byte],
+                ] {
+                    assert_eq!(
+                        rust.is_match(&name),
+                        native.matches(&name).unwrap(),
+                        "{expression} {name:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn platform_specific_expressions_keep_the_original_matcher_and_errors() {
         for expression in [
             r"^Pad(?=1)",
+            r"[a--z]",
+            r"[A-\w]",
+            r"[unclosed",
+            r"[\]",
+            r"\b*",
             r"Z-([0-9])\1",
             "(?i)pad",
             "[[:alnum:]]",
