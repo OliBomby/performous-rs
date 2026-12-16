@@ -103,6 +103,10 @@ add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
 add_dependencies(performous_core performous_cargo)
 target_include_directories(performous_core SYSTEM INTERFACE "${rust_dir}/cxxbridge")
 target_link_libraries(performous_core INTERFACE "${rust_lib}" ${CMAKE_DL_LIBS})
+# CMake links the Rust static library. Carry its platform dependencies
+# reported by rustc --print native-static-libs to both desktop targets.
 if(WIN32)
-    target_link_libraries(performous_core INTERFACE ws2_32 userenv bcrypt ntdll advapi32 synchronization)
+    target_link_libraries(performous_core INTERFACE ws2_32 userenv bcrypt ntdll advapi32 synchronization dbghelp)
+elseif(APPLE)
+    target_link_libraries(performous_core INTERFACE iconv)
 endif()
