@@ -6555,3 +6555,8 @@ for years outside 1000 through 9999. The Linux desktop linked. Across
 six timezones, 74,286 timestamps including clock changes matched every
 byte of the previous strftime output. Two clock and one log sink check
 passed.
+
+The log writer records its label range as it appends the subsystem and
+level. Rust now lends Windows the three checked console slices alongside
+the full redirected line. The range test with binary data and the log
+and profiler sink test passed.

@@ -66,6 +66,8 @@ namespace logging {
 
 #ifdef _WIN32
 namespace logging {
-	void windows_console(bool error, std::uint16_t color, rust::Slice<std::uint8_t const> line, std::size_t begin, std::size_t end) noexcept;
+	void write_console(bool error, std::uint16_t color, rust::Slice<std::uint8_t const> line,
+	                   rust::Slice<std::uint8_t const> prefix, rust::Slice<std::uint8_t const> label,
+	                   rust::Slice<std::uint8_t const> body) noexcept;
 }
 #endif

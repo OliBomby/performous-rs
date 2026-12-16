@@ -88,7 +88,14 @@ mod native {
         #[cfg(windows)]
         fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
         #[cfg(windows)]
-        fn windows_console(error: bool, color: u16, line: &[u8], begin: usize, end: usize);
+        fn write_console(
+            error: bool,
+            color: u16,
+            line: &[u8],
+            prefix: &[u8],
+            label: &[u8],
+            body: &[u8],
+        );
     }
 
     // SAFETY: only the process-wide capture owner can call these
@@ -119,7 +126,14 @@ pub mod ffi {
     #[cfg(all(windows, not(target_env = "gnu")))]
     pub use super::native::parent_path;
     #[cfg(windows)]
-    pub use super::native::{narrow_path, native_path, windows_console};
+    pub use super::native::{narrow_path, native_path};
+
+    #[cfg(windows)]
+    pub fn windows_console(error: bool, color: u16, line: &[u8], begin: usize, end: usize) {
+        if let Some(label) = line.get(begin..end) {
+            super::native::write_console(error, color, line, &line[..begin], label, &line[end..]);
+        }
+    }
 }
 
 /// Write the cached desktop timestamp and its trailing NUL. The file and

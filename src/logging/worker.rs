@@ -334,7 +334,7 @@ impl Output {
         let line = &mut self.buffer;
         line.clear();
         line.push(b'[');
-        if target == Destination::Profiler && self.dated {
+        let label = if target == Destination::Profiler && self.dated {
             line.extend_from_slice(&self.clock[..19]);
             let _ = write!(
                 line,
@@ -342,18 +342,19 @@ impl Output {
                 since.subsec_millis(),
                 level.name()
             );
+            None
         } else {
             line.extend_from_slice(&self.clock[11..19]);
-            let _ = write!(line, "]:::{name} / {}::: ", level.name());
-        }
+            Some(append_label(line, name, level))
+        };
         line.extend_from_slice(bytes);
         if cfg!(windows) {
             line.push(b'\r');
         }
         line.push(b'\n');
-        if target != Destination::Profiler {
-            let begin = 13;
-            let end = begin + name.len() + 3 + level.name().len();
+        if target != Destination::Profiler
+            && let Some((begin, end)) = label
+        {
             if level.repr >= self.level.repr {
                 self.terminal.print(false, level, line, begin, end);
             }
@@ -376,5 +377,28 @@ impl Output {
         {
             *sink = None;
         }
+    }
+}
+
+fn append_label(line: &mut Vec<u8>, name: &str, level: Level) -> (usize, usize) {
+    line.extend_from_slice(b"]:::");
+    let begin = line.len();
+    line.extend_from_slice(name.as_bytes());
+    line.extend_from_slice(b" / ");
+    line.extend_from_slice(level.name().as_bytes());
+    let end = line.len();
+    line.extend_from_slice(b"::: ");
+    (begin, end)
+}
+
+#[test]
+fn console_label_ranges_follow_prefix_and_binary_body() {
+    for prefix in [b"[01:23:45".as_slice(), b"[1970-01-01 01:23:45"] {
+        let mut line = prefix.to_vec();
+        let (begin, end) = append_label(&mut line, "AUDIO", Level::Warning);
+        line.extend_from_slice(b"\xff\0\r\n");
+        assert_eq!(&line[begin..end], b"AUDIO / WARNING");
+        assert_eq!(&line[..begin], [prefix, b"]:::"].concat());
+        assert_eq!(&line[end..], b"::: \xff\0\r\n");
     }
 }
