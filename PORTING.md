@@ -5581,3 +5581,14 @@ message bytes straight to the Rust log writer. The FFmpeg adapter
 no longer calls back into Rust logging. Only the scripted codec needs
 an observer to assert the exact diagnostics in tests. Seven Rust reader
 tests and six targeted decoder failure and recovery cases passed.
+
+A failed initial movie upload or refresh now leaves the last successful
+image metadata and fade time intact. The next frame allocates storage
+again before resuming subimage updates. The frame buffer returns to
+the decoder in either case. Failed mip chain extensions can retry
+during a pause.
+
+A simulated GL failure originally reported success. The regression
+test now passes alongside five focused texture and playback checks.
+The Linux release rendered the generated AVI in vocal play, matched
+the 96,000-byte reference strip and exited normally.

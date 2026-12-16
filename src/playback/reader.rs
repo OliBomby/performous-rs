@@ -486,9 +486,9 @@ impl VideoReader {
         &self.reader.channel.queue
     }
 
-    pub fn uploaded(&mut self, frame: Raster) {
-        self.picture.timestamp = frame.timestamp;
-        self.frames().recycle(frame.pixels);
+    pub fn finish_upload(&mut self, frame: Raster, uploaded: bool) {
+        self.picture
+            .finish_upload(&self.reader.channel.queue, frame, uploaded);
     }
 
     pub fn opacity(&mut self, time: f64) -> f32 {

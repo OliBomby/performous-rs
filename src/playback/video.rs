@@ -292,7 +292,7 @@ impl Video {
 /// Render-thread state. Only a successful texture upload replaces the
 /// timestamp used for fading. Seeking may leave the old texture visible.
 pub(super) struct Picture {
-    pub timestamp: f64,
+    timestamp: f64,
     alpha: Animation,
 }
 
@@ -302,6 +302,13 @@ impl Picture {
             timestamp: 0.0,
             alpha: Animation::new(-0.5, 1.5),
         }
+    }
+
+    pub fn finish_upload(&mut self, frames: &Video, frame: Raster, uploaded: bool) {
+        if uploaded {
+            self.timestamp = frame.timestamp;
+        }
+        frames.recycle(frame.pixels);
     }
 
     pub fn opacity(&mut self, frames: &Video, time: f64) -> f32 {
@@ -456,7 +463,12 @@ mod tests {
         assert_eq!(next.aspect, 32.0 / 9.0);
         WALL.set(1_000_000_000);
         assert_eq!(picture.opacity(&queue, 1.75), 0.0);
-        picture.timestamp = next.timestamp;
+        let pixels = next.pixels.as_ptr();
+        picture.finish_upload(&queue, next, false);
+        assert_eq!(picture.timestamp, 0.);
+        let retry = queue.acquire(17, 9, 2.0).unwrap().unwrap();
+        assert_eq!(retry.pixels.as_ptr(), pixels);
+        picture.finish_upload(&queue, retry, true);
         WALL.set(1_500_000_000);
         assert_eq!(picture.opacity(&queue, 1.75), 0.25);
         WALL.set(2_000_000_000);

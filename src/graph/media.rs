@@ -65,12 +65,9 @@ impl Media {
         };
         let frame = movie.reader.frames().take(time);
         if !frame.pixels.is_empty() {
-            movie
-                .image
-                .upload(&frame, false, movie.levels(painter, frame.width)?)?;
-            // Only a successful upload can affect the fade clock. Recycle the
-            // pixel buffer after the last read by OpenGL.
-            movie.reader.uploaded(frame);
+            let levels = movie.levels(painter, frame.width)?;
+            let uploaded = movie.image.upload(&frame, false, levels)?;
+            movie.reader.finish_upload(frame, uploaded);
         }
         Ok(())
     }
