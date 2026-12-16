@@ -4869,3 +4869,15 @@ routing plan no longer cross CXX. The device screen stores the assignment
 directly and allocates its rows and channel columns from the known counts.
 All eight device integration cases, two capture routing checks and the
 focused device panel and assignment report tests passed.
+
+### Microphone ring copies
+
+The producer and consumer now split each copy at the ring boundary.
+Acquire and release operations and the final cursor check are unchanged.
+The new reference queue test compared sample bits for one, two, three
+and eight channels with partial frames and overflow. Five capture tests
+passed, including the monitored output across pause and the pitch checks.
+
+On Linux, capture of one channel in a 480-frame stereo block took 292 ns
+at the median, down from 633 ns. Reading a 1,024-sample analysis window
+took 167 ns versus 692 ns. These measurements cover the sample copies.

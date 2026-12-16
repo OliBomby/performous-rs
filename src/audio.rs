@@ -97,12 +97,13 @@ impl Samples {
         if oldest > self.read.load(Ordering::Acquire) {
             self.read.fetch_max(oldest, Ordering::AcqRel);
         }
-        let mut i = (start % capacity as u64) as usize;
-        for frame in data.chunks_exact(channels).skip(frames - count) {
-            self.data[i].store(frame[channel].to_bits(), Ordering::Release);
-            i += 1;
-            if i == capacity {
-                i = 0;
+        // A callback crosses the end of the ring at most once. Split
+        // there so each span can be copied without per-sample wrap checks.
+        let (head, tail) = self.data.split_at((start % capacity as u64) as usize);
+        let mut input = data[(frames - count) * channels..].chunks_exact(channels);
+        for span in [tail, head] {
+            for (slot, frame) in span.iter().zip(&mut input) {
+                slot.store(frame[channel].to_bits(), Ordering::Release);
             }
         }
         self.written.store(end, Ordering::Release);
@@ -113,15 +114,18 @@ impl Samples {
             return true;
         }
         let start = self.read.load(Ordering::Acquire);
-        if self.written.load(Ordering::Acquire).saturating_sub(start) < data.len() as u64 {
+        if data.len() > self.data.len()
+            || self.written.load(Ordering::Acquire).saturating_sub(start) < data.len() as u64
+        {
             return false;
         }
-        let mut i = (start % self.data.len() as u64) as usize;
-        for sample in data {
-            *sample = f32::from_bits(self.data[i].load(Ordering::Acquire));
-            i += 1;
-            if i == self.data.len() {
-                i = 0;
+        let (head, tail) = self
+            .data
+            .split_at((start % self.data.len() as u64) as usize);
+        let (first, rest) = data.split_at_mut(tail.len().min(data.len()));
+        for (samples, span) in [(first, tail), (rest, head)] {
+            for (sample, slot) in samples.iter_mut().zip(span) {
+                *sample = f32::from_bits(slot.load(Ordering::Acquire));
             }
         }
         start == self.read.load(Ordering::Acquire)
@@ -135,6 +139,38 @@ impl Samples {
                 start.saturating_add(count as u64).min(end),
                 Ordering::AcqRel,
             );
+        }
+    }
+}
+
+#[test]
+fn capture_windows_preserve_channel_bits_through_wrap_and_overflow() {
+    use std::collections::VecDeque;
+    for capacity in [0, 1, 3, 16, 200, 2048] {
+        let ring = new_samples(capacity);
+        let mut expected = VecDeque::new();
+        for channels in [1, 2, 3, 8] {
+            for frames in [0, 1, 2, 127, 480, 1024, 4097] {
+                let input: Vec<_> = (0..frames * channels + channels - 1)
+                    .map(|n| f32::from_bits((n as u32).wrapping_mul(0x9e37_79b9)))
+                    .collect();
+                for channel in 0..channels {
+                    ring.insert_channel(&input, channels, channel);
+                    expected.extend(
+                        input
+                            .chunks_exact(channels)
+                            .map(|row| row[channel].to_bits()),
+                    );
+                    expected.drain(..expected.len().saturating_sub(capacity));
+                    let mut out = vec![0.; expected.len()];
+                    assert_eq!(ring.available(), expected.len());
+                    assert!(ring.read(&mut out));
+                    assert!(out.iter().map(|x| x.to_bits()).eq(expected.iter().copied()));
+                    let consumed = expected.len() / 3;
+                    ring.pop(consumed);
+                    expected.drain(..consumed);
+                }
+            }
         }
     }
 }
