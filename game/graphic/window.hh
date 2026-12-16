@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace desktop { struct GameSession; enum class Layer: std::uint8_t; }
+namespace desktop { struct GameSetup; enum class Layer: std::uint8_t; }
 class Game;
 
 /// handles the window
@@ -15,9 +15,10 @@ class Window final: public cli::TestWindow {
 
   public:
 	Window();
+	explicit Window(rust::Box<desktop_sdl::System> system): m_system(std::move(system)) {}
 
 	desktop_sdl::WindowSetup window_setup() noexcept override;
-	rust::Box<desktop::GameSession> openSession(rust::Slice<std::uint8_t const> songlist);
+	static desktop::GameSetup game_setup();
 
 	// One target per caller. A nested panel draw must not borrow the
 	// target used to draw the active screen.
@@ -51,6 +52,7 @@ class Window final: public cli::TestWindow {
 	static display::ViewErrors applyView(display::DrawView const& view) noexcept;
 
 	struct Backend;
+	static Backend const& backend() noexcept;
 
 	rust::Box<desktop_sdl::System> m_system;
 };

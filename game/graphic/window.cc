@@ -57,15 +57,18 @@ struct Window::Backend final: display::Surface {
 	}
 };
 
-rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t const> songlist) {
-	return desktop::open_session(
-	    portaudio::probe(),
-	    window_setup(), songlist, TextRenderer{});
+Window::Backend const& Window::backend() noexcept {
+	static Backend const surface;
+	return surface;
+}
+
+desktop::GameSetup Window::game_setup() {
+	static TextRenderer const painter{};
+	return {shaderDriver(), backend(), PACKAGE " " VERSION, painter, portaudio::probe()};
 }
 
 desktop_sdl::WindowSetup Window::window_setup() noexcept {
-	static Backend const surface;
-	return {*m_system, surface, PACKAGE " " VERSION};
+	return {*m_system, backend(), PACKAGE " " VERSION};
 }
 
 void Window::blank() {

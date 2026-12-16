@@ -69,6 +69,23 @@ impl Default for Startup {
     }
 }
 
+impl Startup {
+    fn open_game(
+        &self,
+        app: Pin<&mut Application>,
+        directory: &[u8],
+    ) -> crate::graph::AssetResult<cxx::UniquePtr<FrameHost>> {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        if self.directories.is_none() {
+            return Ok(app.scripted_game(directory));
+        }
+        #[cfg(feature = "desktop-sdl")]
+        return crate::game::open_game(&app, directory);
+        #[cfg(not(feature = "desktop-sdl"))]
+        Err("Desktop startup requires SDL".into())
+    }
+}
+
 struct Directories {
     shared: String,
     locale: String,
@@ -208,7 +225,7 @@ pub(super) fn run(
                 catalog.root.as_ref().map(cxx::CxxString::as_bytes),
             )?;
         }
-        startup.game = app.open_game(&options.songlist.bytes);
+        startup.game = startup.open_game(app, &options.songlist.bytes)?;
         crate::game::run(startup.game.pin_mut(), features.webcam)?;
         startup.game = cxx::UniquePtr::null();
     }

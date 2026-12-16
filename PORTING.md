@@ -5453,3 +5453,16 @@ stage under Wine 10 in Windows 11 mode, displayed the generated H.264
 AVI color bars and quit normally. Both Rust 1.88 macOS release archives
 built, and splitting the universal archive reproduced each input exactly.
 Physical Windows and macOS device coverage is still outstanding.
+
+### Session construction from the launcher
+
+Desktop startup now builds SDL and the entire Rust game session before
+transferring both boxes to the desktop host. Window construction no
+longer calls back into Rust to open the library, configure inputs or
+create the screens. Embedded launch fixtures supply a scripted host
+without initializing real devices. The game still drops before SDL.
+
+Two startup unit tests and four native launch cases passed, including
+an interrupted loading screen. A Linux session reached vocal gameplay,
+displayed the generated AVI, matched the 96,000-byte lyric reference
+and exited normally. The autoplay patch applies.

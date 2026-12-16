@@ -49,7 +49,8 @@ class DesktopHost final: public desktop::FrameHost {
 	std::optional<WebServer> server;
 
 public:
-	explicit DesktopHost(rust::Slice<std::uint8_t const> songlist): gm(window, songlist) {}
+	DesktopHost(rust::Box<desktop_sdl::System> system, rust::Box<desktop::GameSession> session):
+	  window(std::move(system)), gm(window, std::move(session)) {}
 
 	desktop::Feedback feedback() noexcept override {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
@@ -180,8 +181,9 @@ public:
 	std::unique_ptr<cli::TestWindow> joystick_test() override {
 		return std::make_unique<Window>();
 	}
-	std::unique_ptr<desktop::FrameHost> open_game(rust::Slice<std::uint8_t const> songlist) noexcept override {
-		return std::make_unique<DesktopHost>(songlist);
+	desktop::GameSetup game_setup() const override { return Window::game_setup(); }
+	std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System> system, rust::Box<desktop::GameSession> session) const noexcept override {
+		return std::make_unique<DesktopHost>(std::move(system), std::move(session));
 	}
 };
 

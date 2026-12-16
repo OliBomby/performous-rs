@@ -114,7 +114,8 @@ pub mod ffi {
         fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
-        fn open_game(self: Pin<&mut Application>, songlist: &[u8]) -> UniquePtr<FrameHost>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        fn scripted_game(self: Pin<&mut Application>, songlist: &[u8]) -> UniquePtr<FrameHost>;
     }
 
     impl UniquePtr<Application> {}

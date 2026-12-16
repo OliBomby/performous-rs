@@ -29,7 +29,14 @@ mod ffi {
         type Queue = crate::playlist::Queue;
         include!("performous-core/src/sdl.rs.h");
         #[namespace = "desktop_sdl"]
-        type WindowSetup<'a> = crate::sdl::WindowSetup<'a>;
+        type System = crate::sdl::System;
+        #[namespace = "display"]
+        type Surface = crate::display::ffi::Surface;
+        #[namespace = "shaders"]
+        type Driver = crate::shader::ffi::Driver;
+        #[namespace = "cli"]
+        type Application = crate::cli::ffi::Application;
+        type FrameHost = crate::game::ffi::FrameHost;
     }
 
     // Rust drops fields in declaration order. The selected song, controllers
@@ -44,22 +51,39 @@ mod ffi {
         library: Box<Library>,
     }
 
-    extern "Rust" {
-        fn open_session(
-            probe: AudioProbe,
-            window: WindowSetup,
-            directory: &[u8],
-            painter: &Painter,
-        ) -> Result<Box<GameSession>>;
+    struct GameSetup<'a> {
+        driver: UniquePtr<Driver>,
+        surface: &'a Surface,
+        title: &'a str,
+        painter: &'a Painter,
+        probe: AudioProbe<'a>,
+    }
+
+    // SAFETY: the application supplies stateless adapters that outlive
+    // session construction. The host takes both boxes and drops the
+    // session before releasing its SDL system on the main thread.
+    unsafe extern "C++" {
+        fn game_setup(self: &Application) -> Result<GameSetup<'_>>;
+        fn attach_game(
+            self: &Application,
+            system: Box<System>,
+            session: Box<GameSession>,
+        ) -> UniquePtr<FrameHost>;
     }
 }
 
-fn open_session(
-    probe: ffi::AudioProbe<'_>,
-    window: ffi::WindowSetup<'_>,
+pub(crate) fn open_game(
+    app: &ffi::Application,
     directory: &[u8],
-    painter: &ffi::Painter,
-) -> crate::graph::AssetResult<Box<ffi::GameSession>> {
+) -> crate::graph::AssetResult<cxx::UniquePtr<ffi::FrameHost>> {
+    let setup = app.game_setup()?;
+    let mut system = crate::sdl::initialize(setup.driver)?;
+    let window = crate::sdl::WindowSetup {
+        system: &mut system,
+        surface: setup.surface,
+        title: setup.title,
+    };
+    let probe = setup.probe;
     let text = crate::library::ffi::chart_locale()?.locale();
     let library = browser::open_library(text, directory)?;
     let config = probe.settings();
@@ -70,14 +94,14 @@ fn open_session(
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
     let queue = playlist::new_queue();
-    let art = super::banners::banner_art(painter)?;
+    let art = super::banners::banner_art(setup.painter)?;
     let banners = banners();
     crate::logging::record(
         crate::logging::ffi::System::AUDIO,
         crate::logging::ffi::Level::Notice,
         b"Starting the audio subsystem (errors printed on console may be ignored).",
     );
-    Ok(Box::new(ffi::GameSession {
+    let session = Box::new(ffi::GameSession {
         banners,
         art,
         queue,
@@ -88,5 +112,6 @@ fn open_session(
             audio,
         }),
         library,
-    }))
+    });
+    Ok(app.attach_game(system, session))
 }

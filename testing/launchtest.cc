@@ -6,6 +6,7 @@
 #include "performous-core/src/cli.rs.h"
 #include "performous-core/src/cli/desktop.rs.h"
 #include "performous-core/src/game.rs.h"
+#include "performous-core/src/game/session.rs.h"
 
 #include "performous-core/src/playback.rs.h"
 #include "performous-core/src/playlist.rs.h"
@@ -261,7 +262,14 @@ namespace {
 			calls.emplace_back("catalog");
 			return {std::make_unique<Catalog>(), nullptr};
 		}
-		std::unique_ptr<desktop::FrameHost> open_game(Bytes path) noexcept override {
+		desktop::GameSetup game_setup() const override {
+			throw std::logic_error("Scripted startup requested a live device");
+		}
+		std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop_sdl::System>, rust::Box<desktop::GameSession>) const noexcept override {
+			ADD_FAILURE() << "Scripted startup created a live game";
+			return {};
+		}
+		std::unique_ptr<desktop::FrameHost> scripted_game(Bytes path) noexcept override {
 			calls.emplace_back("game " + std::string(path.begin(), path.end()));
 			auto host = std::make_unique<TestDesktop>(calls, probe);
 			host->failLoading = failLoading;

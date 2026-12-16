@@ -15,8 +15,8 @@
 
 class Game {
   public:
-	Game(Window& window, rust::Slice<std::uint8_t const> songlist):
-	  m_window(window), m_session(window.openSession(songlist)) {}
+	Game(Window& window, rust::Box<desktop::GameSession> session):
+	  m_window(window), m_session(std::move(session)) {}
 	browser::Library& library() noexcept { return *m_session->library; }
 	browser::Library const& library() const noexcept { return *m_session->library; }
 	desktop::Desktop const& runtime() const { return *m_session->runtime; }
