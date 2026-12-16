@@ -110,24 +110,18 @@ pub fn song_index() -> Box<SongIndex> {
 }
 
 impl Text {
-    pub(crate) fn with_keys<T>(
+    pub(crate) fn keys<'a>(
         &self,
-        artist: &str,
-        title: &str,
-        use_keys: impl FnOnce(&[u8], &[u8]) -> Result<T, String>,
-    ) -> Result<T, String> {
-        cxx::let_cxx_string!(artist_key = "");
-        cxx::let_cxx_string!(title_key = "");
+        artist: &'a str,
+        title: &'a str,
+    ) -> Result<crate::encoding::Keys<'a>, String> {
         crate::encoding::sort_keys(
             self.codecs(),
             self.settings(),
             artist.as_bytes(),
             title.as_bytes(),
-            artist_key.as_mut(),
-            title_key.as_mut(),
         )
-        .map_err(|error| error.to_string())?;
-        use_keys(artist_key.as_bytes(), title_key.as_bytes())
+        .map_err(|error| error.to_string())
     }
 
     fn equal(&self, key: &[u8], value: &str) -> Result<bool, cxx::Exception> {
@@ -256,15 +250,18 @@ impl Catalog {
         requested: u32,
         text: &Text,
     ) -> Result<u32, String> {
-        text.with_keys(artist, title, |artist, title| {
-            let field = |key: &[u8]| {
-                std::str::from_utf8(key)
-                    .map(str::to_owned)
-                    .map_err(|_| "data for rust::String is not utf-8")
-            };
-            self.insert(field(artist)?, field(title)?, broken, has_id, requested)
-                .map_err(String::from)
-        })
+        let keys = text.keys(artist, title)?;
+        let field = |key: std::borrow::Cow<'_, [u8]>| {
+            String::from_utf8(key.into_owned()).map_err(|_| "data for rust::String is not utf-8")
+        };
+        self.insert(
+            field(keys.artist)?,
+            field(keys.title)?,
+            broken,
+            has_id,
+            requested,
+        )
+        .map_err(String::from)
     }
 
     fn matching_id(

@@ -8,7 +8,7 @@ use crate::logging::{
 mod sort;
 use cxx::SharedPtr;
 use ffi::{Codecs, Mapping};
-pub(crate) use sort::sort_keys;
+pub(crate) use sort::{Keys, sort_keys};
 use std::{borrow::Cow, cell::RefCell, collections::HashMap, pin::Pin};
 
 #[allow(unsafe_code)]
@@ -20,11 +20,6 @@ pub mod ffi {
         Lower,
         Upper,
         Title,
-    }
-    extern "C++" {
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
     }
     // SAFETY: The locale and its compiled expression are owned by one
     // thread. Native operations retain no references to the buffers.
@@ -43,7 +38,7 @@ pub mod ffi {
             space: &mut [bool; 256],
         ) -> Result<()>;
         fn compile(self: Pin<&mut SortLocale>, pattern: &str) -> Result<()>;
-        fn replace(self: &SortLocale, value: Pin<&mut CxxString>, format: &str) -> Result<()>;
+        fn replace(self: &SortLocale, value: &[u8], format: &str) -> Result<Vec<u8>>;
         type Search;
         fn codecs(self: &Search) -> &Codecs;
         fn set_term(self: Pin<&mut Search>, text: &str) -> Result<()>;
@@ -72,14 +67,6 @@ pub mod ffi {
 
     extern "Rust" {
         fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String>;
-        fn sort_keys(
-            host: &Codecs,
-            settings: &Registry,
-            artist: &[u8],
-            title: &[u8],
-            artist_key: Pin<&mut CxxString>,
-            title_key: Pin<&mut CxxString>,
-        ) -> Result<()>;
         fn convert(
             host: &Codecs,
             bytes: &[u8],
@@ -228,16 +215,26 @@ pub(crate) fn convert(
 ) -> Result<(), cxx::Exception> {
     let (text, charset) = source(host, bytes)?;
     out.as_mut().clear();
-    if charset == "UTF-8" {
-        if mapping == Mapping::Keep {
-            out.push_bytes(text);
-            return Ok(());
-        }
-    } else {
-        log_charset(filename, &charset);
-    }
-    out.push_str(&mapped_text(host, text, &charset, mapping)?);
+    out.push_bytes(&mapped_bytes(host, text, &charset, filename, mapping)?);
     Ok(())
+}
+
+fn mapped_bytes<'a>(
+    host: &Codecs,
+    text: &'a [u8],
+    charset: &str,
+    filename: &[u8],
+    mapping: Mapping,
+) -> Result<Cow<'a, [u8]>, cxx::Exception> {
+    if charset == "UTF-8" && mapping == Mapping::Keep {
+        return Ok(Cow::Borrowed(text));
+    }
+    if charset != "UTF-8" {
+        log_charset(filename, charset);
+    }
+    Ok(Cow::Owned(
+        mapped_text(host, text, charset, mapping)?.into_bytes(),
+    ))
 }
 
 fn mapped_text(

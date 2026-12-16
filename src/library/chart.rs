@@ -157,16 +157,15 @@ impl Chart {
     }
 
     pub(super) fn refresh_keys(&mut self, host: &super::ffi::ChartText) -> Result<(), String> {
-        host.locale()
-            .with_keys(&self.info.artist, &self.info.title, |artist, title| {
-                #[cfg(windows)]
-                let filename =
-                    crate::logging::ffi::narrow_path(&self.filename).map_err(|e| e.to_string())?;
-                #[cfg(not(windows))]
-                let filename = &self.filename;
-                self.cache.rebuild(artist, title, filename.as_slice());
-                Ok(())
-            })
+        let keys = host.locale().keys(&self.info.artist, &self.info.title)?;
+        #[cfg(windows)]
+        let filename =
+            crate::logging::ffi::narrow_path(&self.filename).map_err(|e| e.to_string())?;
+        #[cfg(not(windows))]
+        let filename = &self.filename;
+        self.cache
+            .rebuild(&keys.artist, &keys.title, filename.as_slice());
+        Ok(())
     }
 
     pub fn collate(&mut self, artist: &[u8], title: &[u8], filename: &[u8]) {

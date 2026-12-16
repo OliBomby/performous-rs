@@ -3,6 +3,7 @@
 #include "rust/cxx.h"
 #include <cstdint>
 #include <array>
+#include <iterator>
 #include <locale>
 #include <memory>
 #include <optional>
@@ -30,8 +31,12 @@ namespace encoding {
 		void compile(rust::Str pattern) {
 			expression.emplace(std::string(pattern), std::regex_constants::icase);
 		}
-		void replace(std::string& value, rust::Str format) const {
-			value = std::regex_replace(value, expression.value(), std::string(format));
+		rust::Vec<std::uint8_t> replace(Bytes value, rust::Str format) const {
+			rust::Vec<std::uint8_t> result;
+			result.reserve(value.size());
+			auto start = reinterpret_cast<char const*>(value.data());
+			std::regex_replace(std::back_inserter(result), start, start + value.size(), expression.value(), std::string(format));
+			return result;
 		}
 	};
 	inline std::unique_ptr<SortLocale> sort_locale() { return std::make_unique<SortLocale>(); }

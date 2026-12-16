@@ -1,15 +1,16 @@
 //! Keep one immutable set of article rules per scanning or screen thread.
 //! A locale change or an edit to the word list invalidates it on next use.
 use super::{
-    Codecs, Mapping, convert,
+    Codecs, Mapping,
     ffi::{self, SortLocale},
+    mapped_bytes, source,
 };
 use crate::{
     catalog::{Prefixes, ffi::Alphabet, prefixes},
     settings::{Registry, ffi::Field},
 };
-use cxx::{CxxString, UniquePtr};
-use std::{cell::RefCell, pin::Pin, rc::Rc};
+use cxx::UniquePtr;
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -65,30 +66,35 @@ impl Rules {
         })
     }
 
-    fn key(&self, host: &Codecs, bytes: &[u8], mut out: Pin<&mut CxxString>) -> Result<()> {
-        convert(host, bytes, &[], Mapping::Keep, out.as_mut())?;
-        if self.articles.pattern().is_empty() {
-            let sorted = self.articles.reorder(out.as_bytes());
-            if !sorted.is_empty() {
-                out.as_mut().clear();
-                out.push_bytes(&sorted);
-            }
-        } else {
-            self.locale.replace(out, "$3,$2")?;
+    fn key<'a>(&self, host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
+        let (text, charset) = source(host, bytes)?;
+        let raw = mapped_bytes(host, text, &charset, &[], Mapping::Keep)?;
+        if !self.articles.pattern().is_empty() {
+            return Ok(Cow::Owned(self.locale.replace(&raw, "$3,$2")?));
         }
-        Ok(())
+        let sorted = self.articles.reorder(&raw);
+        Ok(if sorted.is_empty() {
+            raw
+        } else {
+            Cow::Owned(sorted)
+        })
     }
 }
 
-pub(crate) fn sort_keys(
+pub(crate) struct Keys<'a> {
+    pub artist: Cow<'a, [u8]>,
+    pub title: Cow<'a, [u8]>,
+}
+
+pub(crate) fn sort_keys<'a>(
     host: &Codecs,
     settings: &Registry,
-    artist: &[u8],
-    title: &[u8],
-    artist_key: Pin<&mut CxxString>,
-    title_key: Pin<&mut CxxString>,
-) -> Result<()> {
+    artist: &'a [u8],
+    title: &'a [u8],
+) -> Result<Keys<'a>> {
     let rules = Rules::current(settings)?;
-    rules.key(host, artist, artist_key)?;
-    rules.key(host, title, title_key)
+    Ok(Keys {
+        artist: rules.key(host, artist)?,
+        title: rules.key(host, title)?,
+    })
 }

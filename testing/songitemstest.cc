@@ -156,9 +156,16 @@ TEST_F(SongCatalog, BrowserSnapshotKeepsReplacedSongsAliveUntilReleased) {
 }
 
 static std::pair<std::string, std::string> articleKeys(std::string const& artist, std::string const& title) {
-	std::pair<std::string, std::string> keys;
-	encoding::sort_keys(UnicodeUtil::codecs(), *config.live, assets::bytes(artist), assets::bytes(title), keys.first, keys.second);
-	return keys;
+	auto items = catalog::song_index();
+	items->add(artist, title, false, false, 0, chartLocale());
+	auto songs = items->saved_songs();
+	return {std::string(songs.at(0).artist), std::string(songs.at(0).title)};
+}
+
+TEST_F(SongCatalog, ArticleKeysKeepEmbeddedNulsAndStripLeadingSignatures) {
+	auto keys = articleKeys(std::string("\xef\xbb\xbfThe B\0nd", 11), std::string("\xef\xbb\xbfT\0tle", 8));
+	EXPECT_EQ(std::string("B\0nd,The", 8), keys.first);
+	EXPECT_EQ(std::string("T\0tle", 5), keys.second);
 }
 
 TEST_F(SongCatalog, ChangingLocaleRebuildsTheArticleTableWithoutChangingTheWords) {

@@ -4192,3 +4192,12 @@ Rust cases and four native catalog tests passed. In a release benchmark of
 4,096 lookups among 4,096 equal-length numbered titles, median time fell
 from 246 ms to 0.334 ms. Eight titles took 0.583 and 0.584 ms respectively.
 This measures lookup alone, excluding scanning and media reads.
+
+### Song sort keys
+
+The scanner and saved catalog now borrow unchanged UTF-8 fields as Rust
+byte slices. Transcoded, reordered and custom regex results move into
+Rust-owned buffers. Restored records reuse owned bytes when validating
+UTF-8. The C++ test helper now reads the actual saved catalog. Six Rust
+and seven desktop checks passed, including a marked UTF-8 pair with
+embedded NULs, locale changes, custom patterns and cache rebuilding.
