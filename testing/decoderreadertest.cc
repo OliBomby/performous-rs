@@ -34,13 +34,13 @@ namespace {
 		std::string calls;
 		std::vector<std::string> errors;
 		std::vector<unsigned> scalerStarts;
-		std::thread::id created, opened, destroyed;
+		std::thread::id created, opened, destroyed, resamplerReleased;
 		std::int64_t timestamp = -1;
 		bool generatePts = false;
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, OpenError };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, OpenError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -69,7 +69,19 @@ namespace {
 		}
 		playback::GainTags gain_tags() const override { return {}; }
 		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
-		void openAudio(int rate) override { m_trace->rate = rate; }
+		std::unique_ptr<playback::Resampler> resampler(int rate) override {
+			struct Monitor final: playback::Resampler {
+				explicit Monitor(std::shared_ptr<Trace> trace): events(std::move(trace)) {}
+				~Monitor() override {
+					EXPECT_EQ(events->destroyed, std::thread::id{});
+					events->resamplerReleased = std::this_thread::get_id();
+				}
+				std::shared_ptr<Trace> events;
+			};
+			m_trace->rate = rate;
+			if (m_scenario == Scenario::NoResampler) return {};
+			return std::make_unique<Monitor>(m_trace);
+		}
 		std::int64_t duration_micros() const noexcept override { return 2'000'000; }
 		std::int32_t seek_backward(std::int64_t timestamp) override {
 			m_trace->calls += 's';
@@ -146,23 +158,23 @@ namespace {
 			if (m_scenario == Scenario::Busy || (m_scenario == Scenario::Retry && !retry)) return again;
 			return 0;
 		}
-		std::int32_t configure_audio() override {
+		std::int32_t configure_audio(playback::Resampler&) override {
 			m_trace->calls += 'R';
 			return m_scenario == Scenario::ConfigError ? -8 : 0;
 		}
-		std::int32_t init_audio() override {
+		std::int32_t init_audio(playback::Resampler&) override {
 			m_trace->calls += 'I';
 			if (m_scenario == Scenario::InitError) return -8;
 			m_reconfigured = true;
 			return 0;
 		}
-		std::int32_t audio_capacity() override {
+		std::int32_t audio_capacity(playback::Resampler&) override {
 			// A second crossing is only needed after a format change.
 			EXPECT_TRUE(m_reconfigured);
 			m_trace->calls += 'c';
 			return 3;
 		}
-		std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) override {
+		std::int32_t convert_audio(playback::Resampler&, rust::Slice<std::int16_t> stereo) override {
 			if (m_scenario == Scenario::Clicks) {
 				if (stereo.size() != 2 * clickFrames) throw std::logic_error("Wrong click buffer size");
 				for (unsigned i = 0; i < clickFrames; ++i) stereo[2*i] = stereo[2*i+1] = click(i);
@@ -179,19 +191,19 @@ namespace {
 			stereo[2] = stereo[3] = 32767; // An unused tail must not reach the ring.
 			return 1;
 		}
-		playback::DecodedFrame receive_frame(bool video) override {
-			if (!video) {
-				m_trace->calls += 'a';
-				if (++m_frames % 2 == 0) return {0, 0, 1, 48000, 0, 0, 1, again};
-				playback::DecodedFrame frame{0, 0, 1, 48000, 0, 0, 1, 0};
-				frame.capacity = m_scenario == Scenario::Clicks ? clickFrames : 2;
-				// A capacity failure may use the same code as a format change.
-				if (m_scenario == Scenario::Capacity && m_packets <= 2)
-					frame.capacity = m_packets == 1 ? -8 : 0;
-				if (m_scenario == Scenario::InvalidAudio && m_packets <= 2)
-					frame.audio = m_packets == 1 ? playback::AudioStatus::Invalid : playback::AudioStatus::MissingPlane;
-				return frame;
-			}
+		playback::DecodedFrame receive_audio(playback::Resampler&) override {
+			m_trace->calls += 'a';
+			if (++m_frames % 2 == 0) return {0, 0, 1, 48000, 0, 0, 1, again};
+			playback::DecodedFrame frame{0, 0, 1, 48000, 0, 0, 1, 0};
+			frame.capacity = m_scenario == Scenario::Clicks ? clickFrames : 2;
+			// A capacity failure may use the same code as a format change.
+			if (m_scenario == Scenario::Capacity && m_packets <= 2)
+				frame.capacity = m_packets == 1 ? -8 : 0;
+			if (m_scenario == Scenario::InvalidAudio && m_packets <= 2)
+				frame.audio = m_packets == 1 ? playback::AudioStatus::Invalid : playback::AudioStatus::MissingPlane;
+			return frame;
+		}
+		playback::DecodedFrame receive_video() override {
 			m_trace->calls += 'v';
 			if (m_scenario == Scenario::Scale && !m_frames++) {
 				playback::DecodedFrame frame{INT64_MIN, 0, 1, 25, m_packets == 4 ? 2 : 1, 2, 0, 0};
@@ -274,6 +286,30 @@ TEST(DecoderReader, startupFailureJoinsWorkerAndPreservesOpenError) {
 	EXPECT_TRUE(trace->calls.empty());
 }
 
+TEST(DecoderReader, durationProbeSkipsTheResamplerAndWorker) {
+	auto trace = prepare(Scenario::NoResampler);
+	auto chart = library::empty_chart(0);
+	EXPECT_DOUBLE_EQ(chart.duration_seconds(), 2.);
+	EXPECT_EQ(trace->created, std::this_thread::get_id());
+	EXPECT_EQ(trace->destroyed, trace->created);
+	EXPECT_EQ(trace->rate, 0);
+	EXPECT_EQ(trace->resamplerReleased, std::thread::id{});
+	EXPECT_TRUE(trace->calls.empty());
+}
+
+TEST(DecoderReader, failedResamplerStopsBeforeTheFirstPacket) {
+	auto trace = prepare(Scenario::NoResampler);
+	try {
+		auto reader = playback::audio_reader({}, 256, 44100);
+		FAIL() << "Audio started without a converter";
+	} catch (rust::Error const& error) {
+		EXPECT_STREQ(error.what(), "Cannot create resampling context");
+	}
+	EXPECT_EQ(trace->rate, 44100);
+	EXPECT_EQ(trace->destroyed, trace->created);
+	EXPECT_TRUE(trace->calls.empty());
+}
+
 TEST(DecoderReader, drainsFramesThenRetriesTheSamePacket) {
 	auto trace = prepare(Scenario::Retry);
 	{
@@ -290,6 +326,7 @@ TEST(DecoderReader, drainsFramesThenRetriesTheSamePacket) {
 	// Decode and convert before retrying the packet, then reconfigure once.
 	EXPECT_TRUE(trace->generatePts);
 	EXPECT_EQ(trace->rate, 48000);
+	EXPECT_EQ(trace->resamplerReleased, trace->created);
 	EXPECT_EQ(trace->calls, "paaraRIca");
 	EXPECT_TRUE(trace->errors.empty());
 	EXPECT_NE(trace->destroyed, std::thread::id{});

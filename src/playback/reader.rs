@@ -2,7 +2,9 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, AudioStatus, Codec, CodecCodes, DecodedFrame, EncodedPacket, Request},
+    ffi::{
+        Action, AudioStatus, Codec, CodecCodes, DecodedFrame, EncodedPacket, Request, Resampler,
+    },
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -86,12 +88,15 @@ impl Codec<'_> {
         Ok(())
     }
 
-    fn reconfigure_audio(mut self: Pin<&mut Self>) -> DecodeResult<()> {
-        let code = self.as_mut().configure_audio()?;
+    fn reconfigure_audio(
+        mut self: Pin<&mut Self>,
+        mut audio: Pin<&mut Resampler>,
+    ) -> DecodeResult<()> {
+        let code = self.as_mut().configure_audio(audio.as_mut())?;
         if code < 0 {
             return Err(self.failure(code, "swr_config_frame"));
         }
-        let code = self.as_mut().init_audio()?;
+        let code = self.as_mut().init_audio(audio)?;
         if code < 0 {
             return Err(self.failure(code, "swr_init"));
         }
@@ -146,7 +151,12 @@ struct AudioFrame {
 }
 
 trait Sink: Send + Sync + 'static {
-    type Buffer: Default;
+    // Owned by the decoder thread. Only the queue crosses threads.
+    type Buffer;
+    fn receive(
+        codec: Pin<&mut Codec>,
+        buffer: &mut Self::Buffer,
+    ) -> Result<DecodedFrame, cxx::Exception>;
     const VIDEO: bool;
     fn request(&self, eof: bool) -> Request;
     fn convert(
@@ -195,8 +205,19 @@ impl Stream {
     }
 }
 
+struct AudioConversion {
+    resampler: cxx::UniquePtr<Resampler>,
+    pcm: Pcm,
+}
+
 impl Sink for Stream {
-    type Buffer = Pcm;
+    type Buffer = AudioConversion;
+    fn receive(
+        codec: Pin<&mut Codec>,
+        buffer: &mut Self::Buffer,
+    ) -> Result<DecodedFrame, cxx::Exception> {
+        codec.receive_audio(buffer.resampler.pin_mut())
+    }
     const VIDEO: bool = false;
 
     fn request(&self, eof: bool) -> Request {
@@ -208,13 +229,14 @@ impl Sink for Stream {
         time: &mut Timeline,
         frame: &DecodedFrame,
         time_base: f64,
-        pcm: &mut Pcm,
+        buffer: &mut Self::Buffer,
     ) -> DecodeResult<()> {
         match frame.audio {
             AudioStatus::Ready => {}
             AudioStatus::MissingPlane => return Err("Missing decoded audio plane".into()),
             _ => return Err("Invalid decoded audio frame".into()),
         }
+        let AudioConversion { resampler, pcm } = buffer;
         let mut capacity = frame.capacity;
         let frame = AudioFrame {
             input: frame.input,
@@ -229,7 +251,7 @@ impl Sink for Stream {
                 break;
             }
             let samples = pcm.prepare(capacity)?;
-            let count = codec.as_mut().convert_audio(samples)?;
+            let count = codec.as_mut().convert_audio(resampler.pin_mut(), samples)?;
             if count < 0 {
                 let error = count;
                 if retry || error != codec.codes().input_changed {
@@ -238,10 +260,10 @@ impl Sink for Stream {
                 if time.has_audio() {
                     self.format_changed();
                 }
-                codec.as_mut().reconfigure_audio()?;
+                codec.as_mut().reconfigure_audio(resampler.pin_mut())?;
                 // Only a new resampler invalidates the capacity reported
                 // with the decoded frame. Query again before borrowing PCM.
-                capacity = codec.as_mut().audio_capacity()?;
+                capacity = codec.as_mut().audio_capacity(resampler.pin_mut())?;
                 retry = true;
                 continue;
             }
@@ -281,6 +303,12 @@ struct VideoConversion {
 
 impl Sink for Video {
     type Buffer = Option<VideoConversion>;
+    fn receive(
+        codec: Pin<&mut Codec>,
+        _: &mut Self::Buffer,
+    ) -> Result<DecodedFrame, cxx::Exception> {
+        codec.receive_video()
+    }
     const VIDEO: bool = true;
 
     fn request(&self, eof: bool) -> Request {
@@ -396,10 +424,7 @@ impl Chart {
         duration_with(self, opened, |filename| {
             let filename = media_path(filename)?;
             let mut codec = make_codec(&filename)?;
-            // A zero rate opens only the container and codec. No resampler,
-            // PCM ring or decoding worker is needed for a playlist caption.
-            let info = codec.pin_mut().open_audio(0).map_err(io::Error::other)?;
-            Ok(info.duration)
+            codec.pin_mut().probe_duration().map_err(io::Error::other)
         })
     }
 }
@@ -422,7 +447,7 @@ fn make_codec(filename: &CStr) -> io::Result<cxx::UniquePtr<Codec<'_>>> {
 impl<Q: Sink> Reader<Q> {
     fn start(
         filename: &[u8],
-        prepare: impl FnOnce(Pin<&mut Codec>) -> Result<Q, cxx::Exception> + Send + 'static,
+        prepare: impl FnOnce(Pin<&mut Codec>) -> io::Result<(Q, Q::Buffer)> + Send + 'static,
     ) -> io::Result<Self> {
         let filename = media_path(filename)?;
         let name = if Q::VIDEO { "video" } else { "audio" };
@@ -432,9 +457,10 @@ impl<Q: Sink> Reader<Q> {
         let worker = thread::Builder::new().name(name.into()).spawn(move || {
             let open = || -> io::Result<_> {
                 let mut codec = make_codec(&filename)?;
-                let queue = prepare(codec.pin_mut()).map_err(io::Error::other)?;
+                let (queue, buffer) = prepare(codec.pin_mut())?;
                 Ok((
                     codec,
+                    buffer,
                     Arc::new(Channel {
                         queue,
                         quit: AtomicBool::new(false),
@@ -442,10 +468,11 @@ impl<Q: Sink> Reader<Q> {
                 ))
             };
             match open() {
-                Ok((mut codec, channel)) => {
+                Ok((mut codec, buffer, channel)) => {
                     if ready.send(Ok(Arc::clone(&channel))).is_ok() {
                         run(
                             codec.pin_mut(),
+                            buffer,
                             &channel.queue,
                             &channel.quit,
                             filename.to_bytes(),
@@ -485,10 +512,16 @@ impl AudioReader {
             return Err(io::Error::other("Invalid audio buffer"));
         }
         let reader = Reader::start(filename, move |codec| {
-            let info = codec.open_audio(rate)?;
+            let info = codec.open_audio(rate as i32)?;
             let mut samples = stream(capacity, rate);
             samples.configure(info.duration, info.gain);
-            Ok(samples)
+            Ok((
+                samples,
+                AudioConversion {
+                    resampler: info.resampler,
+                    pcm: Pcm::default(),
+                },
+            ))
         })?;
         Ok(Self(reader))
     }
@@ -506,7 +539,7 @@ impl VideoReader {
     }
 
     pub(super) fn open(filename: &[u8], gap: f64) -> io::Result<Self> {
-        let reader = Reader::start(filename, move |_| Ok(video_queue(gap)))?;
+        let reader = Reader::start(filename, move |_| Ok((video_queue(gap), None)))?;
         Ok(Self {
             reader,
             picture: Picture::new(),
@@ -554,7 +587,13 @@ fn error_message(message: &str, video: Option<&[u8]>) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename: &[u8]) {
+fn run<Q: Sink>(
+    mut codec: Pin<&mut Codec>,
+    mut buffer: Q::Buffer,
+    out: &Q,
+    quit: &AtomicBool,
+    filename: &[u8],
+) {
     // Resolve display paths only on errors. Keep platform path bytes intact
     // even when a native filename is not valid UTF-8.
     let report = |codec: &Codec, message: &str| {
@@ -575,7 +614,6 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
     };
     let codes = codec.codes();
     let mut time = timeline();
-    let mut buffer = Q::Buffer::default();
     let mut eof = false;
     while !quit.load(Ordering::Relaxed) {
         let request = out.request(eof);
@@ -664,7 +702,7 @@ fn decode<Q: Sink>(
             // EAGAIN means the same packet must be sent again after
             // draining all available frames from the codec.
             while !quit.load(Ordering::Relaxed) {
-                let frame = codec.as_mut().receive_frame(Q::VIDEO)?;
+                let frame = Q::receive(codec.as_mut(), buffer)?;
                 match codes.check(&codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
                     Status::Ready => {

@@ -24,6 +24,7 @@ pub(super) fn initialize() {
 }
 
 pub(super) struct AudioInfo {
+    pub resampler: cxx::UniquePtr<ffi::Resampler>,
     pub duration: f64,
     pub gain: f32,
 }
@@ -55,18 +56,25 @@ impl Codec<'_> {
         self.start_decoder(true).map(|(mode, _)| mode)
     }
 
-    pub(super) fn open_audio(
-        mut self: Pin<&mut Self>,
-        rate: u32,
-    ) -> Result<AudioInfo, cxx::Exception> {
-        let (_, gain) = self.as_mut().start_decoder(false)?;
-        // A playlist duration probe opens only the codec. The reader
-        // validates that every nonzero sample rate fits FFmpeg's int.
-        if rate != 0 {
-            self.as_mut().resample(rate as i32)?;
+    fn duration(&self) -> f64 {
+        self.duration_micros() as f64 / super::decoder::MICROS_PER_SECOND
+    }
+
+    pub(super) fn probe_duration(mut self: Pin<&mut Self>) -> Result<f64, cxx::Exception> {
+        self.as_mut().start_decoder(false)?;
+        Ok(self.duration())
+    }
+
+    pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> std::io::Result<AudioInfo> {
+        use std::io::Error;
+        let (_, gain) = self.as_mut().start_decoder(false).map_err(Error::other)?;
+        let resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
+        if resampler.is_null() {
+            return Err(Error::other("Cannot create resampling context"));
         }
         Ok(AudioInfo {
-            duration: self.duration_micros() as f64 / super::decoder::MICROS_PER_SECOND,
+            resampler,
+            duration: self.duration(),
             gain,
         })
     }

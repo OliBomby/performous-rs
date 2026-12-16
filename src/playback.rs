@@ -122,19 +122,25 @@ mod native {
         fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;
         fn activate(self: Pin<&mut Codec>, generate_pts: bool) -> Result<()>;
         fn duration_micros(self: &Codec) -> i64;
-        #[cxx_name = "openAudio"]
-        fn resample(self: Pin<&mut Codec>, rate: i32) -> Result<()>;
+        type Resampler;
+        fn resampler(self: Pin<&mut Codec>, rate: i32) -> Result<UniquePtr<Resampler>>;
         fn seek_backward(self: Pin<&mut Codec>, timestamp: i64) -> Result<i32>;
         fn flush(self: Pin<&mut Codec>) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
         fn codes(self: &Codec) -> CodecCodes;
         fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;
         fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
-        fn receive_frame(self: Pin<&mut Codec>, video: bool) -> Result<DecodedFrame>;
-        fn configure_audio(self: Pin<&mut Codec>) -> Result<i32>;
-        fn init_audio(self: Pin<&mut Codec>) -> Result<i32>;
-        fn audio_capacity(self: Pin<&mut Codec>) -> Result<i32>;
-        fn convert_audio(self: Pin<&mut Codec>, stereo: &mut [i16]) -> Result<i32>;
+        fn receive_video(self: Pin<&mut Codec>) -> Result<DecodedFrame>;
+        fn receive_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>)
+        -> Result<DecodedFrame>;
+        fn configure_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
+        fn init_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
+        fn audio_capacity(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
+        fn convert_audio(
+            self: Pin<&mut Codec>,
+            audio: Pin<&mut Resampler>,
+            stereo: &mut [i16],
+        ) -> Result<i32>;
         type VideoScaler;
         fn video_scaler(self: &Codec) -> Result<UniquePtr<VideoScaler>>;
         fn convert_video(

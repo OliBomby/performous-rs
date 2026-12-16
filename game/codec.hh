@@ -9,12 +9,24 @@
 namespace logging { enum class Level: std::uint8_t; }
 #endif
 struct SwsContext;
+struct SwrContext;
+struct AVFrame;
 
 namespace playback {
 	// Opaque to the reader. A scaler never borrows a decoded picture.
 	struct VideoScaler {
 		std::unique_ptr<SwsContext, void(*)(SwsContext*)> context{nullptr, nullptr};
 		int width = 0, height = 0, format = 0;
+	};
+
+	// The output descriptor carries format information only. Sample storage
+	// belongs to the reader and is lent to convert_audio for a single call.
+	struct Resampler {
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual ~Resampler() = default;
+#endif
+		std::unique_ptr<AVFrame, void(*)(AVFrame*)> output{nullptr, nullptr};
+		std::unique_ptr<SwrContext, void(*)(SwrContext*)> context{nullptr, nullptr};
 	};
 
 	struct CodecCodes;
@@ -32,20 +44,21 @@ namespace playback {
 		virtual GainTags gain_tags() const = 0;
 		virtual void activate(bool generate_pts) = 0;
 		virtual std::int64_t duration_micros() const noexcept = 0;
-		virtual void openAudio(int rate) = 0;
+		virtual std::unique_ptr<Resampler> resampler(int rate) = 0;
 		virtual std::int32_t seek_backward(std::int64_t timestamp) = 0;
 		virtual void flush() = 0;
 		virtual EncodedPacket read_packet() = 0;
 		virtual CodecCodes codes() const noexcept = 0;
 		virtual rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str) const = 0;
 		virtual std::int32_t send_packet(bool drain) = 0;
-		virtual DecodedFrame receive_frame(bool video) = 0;
+		virtual DecodedFrame receive_audio(Resampler&) = 0;
+		virtual DecodedFrame receive_video() = 0;
 		// Counts are stereo frames or a negative FFmpeg error. Conversion
 		// borrows the interleaved destination only for the duration of the call.
-		virtual std::int32_t audio_capacity() = 0;
-		virtual std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) = 0;
-		virtual std::int32_t configure_audio() = 0;
-		virtual std::int32_t init_audio() = 0;
+		virtual std::int32_t audio_capacity(Resampler&) = 0;
+		virtual std::int32_t convert_audio(Resampler&, rust::Slice<std::int16_t> stereo) = 0;
+		virtual std::int32_t configure_audio(Resampler&) = 0;
+		virtual std::int32_t init_audio(Resampler&) = 0;
 		virtual std::unique_ptr<VideoScaler> video_scaler() const = 0;
 		virtual std::int32_t convert_video(VideoScaler& scaler, rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES

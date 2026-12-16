@@ -5822,3 +5822,19 @@ different widths sharing a padded stride, failed and partial conversions,
 rewind, rejection and cancellation. The 25-frame reordered AVI played
 twice. All 460,800 RGB bytes were identical to the earlier native scaler
 run. The Linux vocal stage also matched all 96,000 reference lyric bytes.
+
+Reader-owned resampling
+-----------------------
+
+The Rust worker keeps the resampler and aligned PCM buffer together.
+It opens the converter before publishing the audio queue and drops it
+before destroying the decoder, even on cancellation. Audio receives
+require an exclusive converter borrow and video receives need none.
+The duration-only path opens the codec on the calling thread without
+creating a converter, ring buffer or worker. Keep the FFmpeg adapter's
+openAudio signature for the platform-specific error messages.
+
+Thirteen selected decoder tests passed. They include a missing converter,
+worker teardown order, a duration-only lookup, preview restart, input
+changes and reordered video. The stereo/mono/stereo AAC fixture matched
+all 600,000 reference PCM bytes across 32, 44.1 and 48 kHz.

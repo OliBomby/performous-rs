@@ -121,16 +121,23 @@ playback::GainTags FFmpeg::gain_tags() const {
 	return {r128, bytes};
 }
 
+std::unique_ptr<playback::Resampler> FFmpeg::resampler(int rate) {
+	openAudio(rate);
+	return std::move(m_opening);
+}
+
 void FFmpeg::openAudio(int rate) {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
-	m_resampleContext.reset(swr_alloc());
-	if (!m_resampleContext) throw std::runtime_error("Cannot create resampling context");
+	m_opening = std::make_unique<playback::Resampler>();
+	auto& audio = *m_opening;
+	audio.context = {swr_alloc(), [](auto p) { swr_close(p); swr_free(&p); }};
+	if (!audio.context) throw std::runtime_error("Cannot create resampling context");
 	// Keep the output descriptor across input format changes. PCM storage
 	// is borrowed from the Rust reader only while converting a frame.
-	m_converted.reset(av_frame_alloc());
-	if (!m_converted) throw std::bad_alloc();
-	m_converted->format = AV_SAMPLE_FMT_S16;
-	m_converted->sample_rate = rate;
+	audio.output = {av_frame_alloc(), m_frame.get_deleter()};
+	if (!audio.output) throw std::bad_alloc();
+	audio.output->format = AV_SAMPLE_FMT_S16;
+	audio.output->sample_rate = rate;
 
 #if (LIBAVUTIL_VERSION_INT) >= (AV_VERSION_INT(57,28,100)) // ffmpeg 5.1
 	struct Layout: AVChannelLayout {
@@ -144,20 +151,20 @@ void FFmpeg::openAudio(int rate) {
 	else {
 		av_channel_layout_default(&inLayout, m_codecContext->ch_layout.nb_channels);
 	}
-	av_channel_layout_default(&m_converted->ch_layout, AUDIO_CHANNELS);
-	check(av_opt_set_chlayout(m_resampleContext.get(), "in_chlayout", &inLayout, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_chlayout(m_resampleContext.get(), "out_chlayout", &m_converted->ch_layout, 0), __PRETTY_FUNCTION__);
+	av_channel_layout_default(&audio.output->ch_layout, AUDIO_CHANNELS);
+	check(av_opt_set_chlayout(audio.context.get(), "in_chlayout", &inLayout, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_chlayout(audio.context.get(), "out_chlayout", &audio.output->ch_layout, 0), __PRETTY_FUNCTION__);
 #else
-	check(av_opt_set_int(m_resampleContext.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0), __PRETTY_FUNCTION__);
-	m_converted->channel_layout = AV_CH_LAYOUT_STEREO;
-	m_converted->channels = AUDIO_CHANNELS;
-	check(av_opt_set_int(m_resampleContext.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(audio.context.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0), __PRETTY_FUNCTION__);
+	audio.output->channel_layout = AV_CH_LAYOUT_STEREO;
+	audio.output->channels = AUDIO_CHANNELS;
+	check(av_opt_set_int(audio.context.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0), __PRETTY_FUNCTION__);
 #endif
-	check(av_opt_set_int(m_resampleContext.get(), "in_sample_rate", m_codecContext->sample_rate, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_int(m_resampleContext.get(), "out_sample_rate", rate, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_sample_fmt(m_resampleContext.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_sample_fmt(m_resampleContext.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0), __PRETTY_FUNCTION__);
-	check(swr_init(m_resampleContext.get()), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(audio.context.get(), "in_sample_rate", m_codecContext->sample_rate, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(audio.context.get(), "out_sample_rate", rate, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_sample_fmt(audio.context.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_sample_fmt(audio.context.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0), __PRETTY_FUNCTION__);
+	check(swr_init(audio.context.get()), __PRETTY_FUNCTION__);
 }
 
 std::int64_t FFmpeg::duration_micros() const noexcept {
@@ -198,8 +205,9 @@ void FFmpeg::flush() {
 	avcodec_flush_buffers(m_codecContext.get());
 }
 
-playback::DecodedFrame FFmpeg::receive_frame(bool video) {
-	if (!video && !m_resampleContext) throw std::logic_error("Missing resampler");
+playback::DecodedFrame FFmpeg::receive_frame(playback::Resampler* audio) {
+	bool video = !audio;
+	if (audio && !audio->context) throw std::logic_error("Missing resampler");
 	auto type = video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO;
 	if (!m_codecContext || m_codecContext->codec_type != type) throw std::logic_error("Wrong decoder type");
 	if (!m_frame) m_frame.reset(av_frame_alloc());
@@ -210,7 +218,7 @@ playback::DecodedFrame FFmpeg::receive_frame(bool video) {
 	playback::DecodedFrame result{m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
 	                              m_frame->width, m_frame->height, m_frame->nb_samples, ret, 0, playback::AudioStatus::Ready, 0};
 	if (video) result.pixel_format = m_frame->format;
-	else describe_audio(result);
+	else describe_audio(result, *audio);
 	return result;
 }
 
@@ -245,17 +253,17 @@ std::int32_t FFmpeg::convert_video(playback::VideoScaler& scaler, rust::Slice<st
 		frame->height, planes.data(), strides.data());
 }
 
-std::int32_t FFmpeg::configure_audio() {
-	if (!m_resampleContext || !m_frame || !m_converted) throw std::logic_error("Missing audio frame");
-	return swr_config_frame(m_resampleContext.get(), m_converted.get(), m_frame.get());
+std::int32_t FFmpeg::configure_audio(playback::Resampler& audio) {
+	if (!audio.context || !m_frame || !audio.output) throw std::logic_error("Missing audio frame");
+	return swr_config_frame(audio.context.get(), audio.output.get(), m_frame.get());
 }
 
-std::int32_t FFmpeg::init_audio() {
-	if (!m_resampleContext) throw std::logic_error("Missing audio context");
-	return swr_init(m_resampleContext.get());
+std::int32_t FFmpeg::init_audio(playback::Resampler& audio) {
+	if (!audio.context) throw std::logic_error("Missing audio context");
+	return swr_init(audio.context.get());
 }
 
-void FFmpeg::describe_audio(playback::DecodedFrame& result) {
+void FFmpeg::describe_audio(playback::DecodedFrame& result, playback::Resampler& audio) {
 	using playback::AudioStatus;
 	auto* frame = m_frame.get();
 	// Channel counts, sample rates and formats can change at packet
@@ -283,25 +291,25 @@ void FFmpeg::describe_audio(playback::DecodedFrame& result) {
 			return;
 		}
 	}
-	result.capacity = audio_capacity();
+	result.capacity = audio_capacity(audio);
 }
 
-std::int32_t FFmpeg::audio_capacity() {
-	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
-	return swr_get_out_samples(m_resampleContext.get(), m_frame->nb_samples);
+std::int32_t FFmpeg::audio_capacity(playback::Resampler& audio) {
+	if (!audio.context || !m_frame) throw std::logic_error("Missing audio frame");
+	return swr_get_out_samples(audio.context.get(), m_frame->nb_samples);
 }
 
-std::int32_t FFmpeg::convert_audio(rust::Slice<std::int16_t> stereo) {
-	if (!m_resampleContext || !m_frame || !m_converted) throw std::logic_error("Missing audio frame");
+std::int32_t FFmpeg::convert_audio(playback::Resampler& audio, rust::Slice<std::int16_t> stereo) {
+	if (!audio.context || !m_frame || !audio.output) throw std::logic_error("Missing audio frame");
 	if (stereo.empty() || stereo.size() % AUDIO_CHANNELS || stereo.size() > INT_MAX / sizeof(std::int16_t))
 		throw std::runtime_error("Invalid converted audio frame");
 	// av_frame_alloc aliases extended_data to data for packed audio.
 	// Keep only the format descriptor between calls to swr_convert_frame.
-	auto& out = *m_converted;
+	auto& out = *audio.output;
 	out.nb_samples = static_cast<int>(stereo.size() / AUDIO_CHANNELS);
 	out.linesize[0] = static_cast<int>(stereo.size() * sizeof(std::int16_t));
 	out.data[0] = reinterpret_cast<std::uint8_t*>(stereo.data());
-	auto result = swr_convert_frame(m_resampleContext.get(), &out, m_frame.get());
+	auto result = swr_convert_frame(audio.context.get(), &out, m_frame.get());
 	out.data[0] = nullptr;
 	out.linesize[0] = 0;
 	return result < 0 ? result : out.nb_samples;
