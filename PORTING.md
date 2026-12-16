@@ -6263,3 +6263,11 @@ operation with the original error text, no resampler and no packets.
 Fifteen focused decoder checks passed. The three sample rates matched
 all 600,000 reference PCM bytes and the reordered AVI matched all
 460,800 RGB bytes including rewind.
+
+The output callback skips the preload queue and command locks while
+the queue is idle. Writers publish the flag under the controls lock.
+Busy effects, unavailable controls and preloading songs keep the retry
+active. Seven Rust output and queue tests, six output integration tests
+and six decoder and preview checks passed. In a release microbenchmark
+on this host, beginning a silent 1,024-sample block took 46–50 ns
+before and 32 ns after. This measures callback overhead only.

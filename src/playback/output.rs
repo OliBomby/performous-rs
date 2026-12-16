@@ -110,6 +110,7 @@ impl Synth {
 pub struct Output {
     pub(super) monitors: super::callback::Monitors,
     preload: Mutex<super::Queue>,
+    work_pending: AtomicBool,
     controls: Arc<Mutex<Controls>>,
     renderer: Mutex<Renderer>,
     samples: Mutex<Vec<Sample>>,
@@ -139,7 +140,9 @@ impl Output {
         if output.len() > self.block_size.load(Ordering::Relaxed) {
             self.block_size.fetch_max(output.len(), Ordering::Relaxed);
         }
-        if let Ok(mut queue) = self.preload.try_lock() {
+        if self.work_pending.load(Ordering::Acquire)
+            && let Ok(mut queue) = self.preload.try_lock()
+        {
             queue.update(self);
         }
         self.music(output)
@@ -149,12 +152,20 @@ impl Output {
         self.controls.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    // Publish and clear this flag under the controls lock. A callback
+    // racing a writer skips the busy lock and retries on the next block.
+    fn pending_controls(&self) -> MutexGuard<'_, Controls> {
+        let controls = self.controls();
+        self.work_pending.store(true, Ordering::Release);
+        controls
+    }
+
     pub fn enqueue(&self, time: Transport, mut mixer: Mixer) -> Ticket {
         // The producer can allocate before taking the controls lock.
         // Mixer::render can still grow for a larger block on a later call.
         mixer.prepare_buffer(self.block_size.load(Ordering::Relaxed));
         let time = Arc::new(time);
-        let mut controls = self.controls();
+        let mut controls = self.pending_controls();
         controls.commands.clear();
         controls.has_triggers = false;
         controls.retired.clear();
@@ -229,25 +240,29 @@ impl Output {
 
     pub fn apply_mix(&self, streams: &[crate::sing::Stream]) {
         if !streams.is_empty() {
-            self.controls()
+            self.pending_controls()
                 .commands
                 .extend(streams.iter().cloned().map(Command::Mix));
         }
     }
 
     pub fn track_level(&self, track: String, level: f64) {
-        self.controls().commands.push(Command::Fade(track, level));
+        self.pending_controls()
+            .commands
+            .push(Command::Fade(track, level));
     }
     pub fn pitch_bend(&self, track: String, pitch: f64) {
-        self.controls().commands.push(Command::Bend(track, pitch));
+        self.pending_controls()
+            .commands
+            .push(Command::Bend(track, pitch));
     }
     pub fn fade_out(&self, rate: f64, duration: f64) {
-        self.controls()
+        self.pending_controls()
             .commands
             .push(Command::FadeOut(1.0 / rate / duration));
     }
     pub fn trigger(&self, name: String) {
-        let mut controls = self.controls();
+        let mut controls = self.pending_controls();
         controls.commands.push(Command::Trigger(name));
         controls.has_triggers = true;
     }
@@ -405,6 +420,8 @@ impl Output {
                 (_, None) => (),
             }
         }
+        self.work_pending
+            .store(controls.pending.is_some(), Ordering::Release);
         started
     }
 
@@ -503,6 +520,37 @@ mod tests {
         let _song = bus.enqueue(transport(48000, false, false), mixer(48000, 0.1));
         assert!(!bus.controls().has_triggers);
         assert!(bus.controls().commands.is_empty());
+    }
+
+    #[test]
+    fn block_retries_busy_commands_and_unready_songs_until_idle() {
+        use crate::playback::{mixer, transport};
+        let bus = output();
+        let pending = || bus.work_pending.load(Ordering::Acquire);
+        let mut block = [0.; 64];
+        assert!(!pending());
+        let bank = bus.samples.lock().unwrap();
+        bus.trigger("kick".into());
+        bus.fade_out(48000., 1.);
+        bus.begin_block(&mut block);
+        assert!(pending());
+        assert_eq!(bus.controls().commands.len(), 2);
+        drop(bank);
+        bus.begin_block(&mut block);
+        assert!(bus.controls().commands.is_empty());
+        assert!(!pending());
+
+        let _song = bus.enqueue(transport(48000, false, false), mixer(48000, 0.1));
+        bus.track_level("guitar".into(), 0.5);
+        bus.begin_block(&mut block);
+        assert!(bus.controls().commands.is_empty());
+        assert!(pending());
+        assert!(bus.update(true));
+        assert!(!pending());
+        bus.pitch_bend("guitar".into(), 1.);
+        assert!(pending());
+        bus.update(false);
+        assert!(!pending());
     }
 
     #[test]
