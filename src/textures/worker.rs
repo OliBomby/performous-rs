@@ -143,10 +143,10 @@ impl Loader {
     }
     // Drain the whole batch, returning only the first recoverable GL error.
     // The decoder and target locks are both released before entering the driver.
-    // A cancelled ticket can disappear even after take_ready drained its frame.
+    // A cancelled ticket can disappear even after drain_ready drained its frame.
     pub fn apply(&self) -> Result<(), Box<dyn std::error::Error>> {
         let mut result = Ok(());
-        for frame in self.worker.jobs.take_ready() {
+        for frame in self.worker.jobs.drain_ready() {
             let target = self.targets().remove(&frame.ticket);
             let Some(target) = target else { continue };
             result = result.and(target.upload(&frame));

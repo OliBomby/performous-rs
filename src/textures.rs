@@ -26,6 +26,7 @@ pub use camera::{Camera, camera};
 use ffi::{Format, Load, Raster};
 pub use mesh::load_obj;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 #[cfg(feature = "desktop-sdl")]
 pub(crate) use upload::set_anisotropy;
@@ -328,6 +329,9 @@ impl State {
 
 #[derive(Default)]
 pub struct Jobs {
+    // Only writers holding state change this flag. An idle display can
+    // skip the lock even while the decoder is picking its next ticket.
+    has_ready: AtomicBool,
     state: Mutex<State>,
     wake: Condvar,
 }
@@ -356,6 +360,11 @@ impl Jobs {
         self.request(path, false)
     }
 
+    fn publish(&self, state: &mut State, frame: Raster) {
+        state.ready.insert(frame.ticket, frame);
+        self.has_ready.store(true, Ordering::Release);
+    }
+
     fn request(&self, path: &[u8], reserve: bool) -> Result<u64, &'static str> {
         let mut state = self.lock();
         if state.stopped {
@@ -368,7 +377,7 @@ impl Jobs {
                 .find_map(|(&ticket, r)| (r.path == path).then_some(ticket))
         {
             if let Some(frame) = state.reserved.remove(&ticket).and_then(|r| r.frame) {
-                state.ready.insert(ticket, frame);
+                self.publish(&mut state, frame);
             }
             return Ok(ticket);
         }
@@ -379,8 +388,8 @@ impl Jobs {
         state.last = ticket;
         if path.is_empty() {
             // The host treats an empty path as an already completed bitmap.
-            state.ready.insert(
-                ticket,
+            self.publish(
+                &mut state,
                 Raster {
                     ticket,
                     ..Raster::default()
@@ -407,6 +416,9 @@ impl Jobs {
         // Free decoded pixels after the queue is available again.
         let reserved = state.reserved.remove(&ticket);
         let ready = state.cancel(ticket);
+        if ready.is_some() && state.ready.is_empty() {
+            self.has_ready.store(false, Ordering::Release);
+        }
         drop(state);
         drop((reserved, ready));
     }
@@ -436,19 +448,29 @@ impl Jobs {
             if let Some(slot) = state.reserved.get_mut(&raster.ticket) {
                 slot.frame = Some(raster);
             } else {
-                state.ready.insert(raster.ticket, raster);
+                self.publish(&mut state, raster);
             }
         }
     }
 
     /// One display update applies exactly the set completed at frame start.
+    fn drain_ready(&self) -> impl Iterator<Item = Raster> {
+        if !self.has_ready.load(Ordering::Acquire) {
+            return BTreeMap::new().into_values();
+        }
+        let mut state = self.lock();
+        let ready = std::mem::take(&mut state.ready);
+        self.has_ready.store(false, Ordering::Release);
+        ready.into_values()
+    }
+
     pub fn take_ready(&self) -> Vec<Raster> {
-        let ready = std::mem::take(&mut self.lock().ready);
-        ready.into_values().collect()
+        self.drain_ready().collect()
     }
 
     pub fn stop(&self) {
         let mut state = self.lock();
+        self.has_ready.store(false, Ordering::Release);
         let last = state.last;
         let abandoned = std::mem::replace(
             &mut *state,
@@ -477,6 +499,19 @@ pub fn resize_pixels(pixels: &mut Vec<u8>, size: usize) -> Result<(), &'static s
 mod prefetch_tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn idle_display_does_not_wait_for_the_decoder_queue() {
+        let jobs = Jobs::default();
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let guard = jobs.lock();
+            scope.spawn(|| send.send(jobs.take_ready().len()).unwrap());
+            let batch = receive.recv_timeout(std::time::Duration::from_secs(2));
+            drop(guard);
+            assert_eq!(batch, Ok(0));
+        });
+    }
 
     #[test]
     fn prefetch_waits_for_a_real_texture_and_avoids_a_second_decode() {

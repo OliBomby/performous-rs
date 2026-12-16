@@ -6170,3 +6170,11 @@ output handle. The song picker uses the Rust output, settings and input
 types directly. Only the device fixture borrows the microphone routes and
 count. Three Rust control checks and nine native device and preview checks
 passed, and the Linux release executable linked.
+
+An idle display skips the texture queue lock. The decoder publishes
+readiness under the same lock as the pixels. When images arrive the
+renderer takes the ordered batch and consumes it directly, releasing the
+lock before GL calls. The old path timed out with the decoder lock held.
+The new path passed that test, seven other queue and worker tests and
+six native upload checks. The release idle poll in the Rust queue harness
+took about 11 ns compared with 15 ns previously.
