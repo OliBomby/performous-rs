@@ -3,13 +3,13 @@
 #include "performous-core/src/fixtures.rs.h"
 #include "game/unicode.hh"
 #include <gtest/gtest.h>
+#include <unicode/ucol.h>
 
 TEST(Profiles, FilterMatchesAccentsAndRestoresSelection) {
-	icu::ErrorCode error;
-	std::unique_ptr<icu::RuleBasedCollator> collator(
-		dynamic_cast<icu::RuleBasedCollator*>(icu::Collator::createInstance(icu::Locale::getEnglish(), error)));
-	ASSERT_TRUE(collator && !error.isFailure());
-	collator->setStrength(icu::Collator::PRIMARY);
+	UErrorCode error = U_ZERO_ERROR;
+	UnicodeUtil::Collator collator(ucol_open("en", &error), &ucol_close);
+	ASSERT_TRUE(collator && U_SUCCESS(error));
+	ucol_setStrength(collator.get(), UCOL_PRIMARY);
 	collator.swap(UnicodeUtil::m_searchCollator);
 	auto players = profiles::new_profiles();
 	rust::Vec<saved::Player> people;

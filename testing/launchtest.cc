@@ -144,21 +144,27 @@ namespace {
 		void start_catalog() override { log.emplace_back("start"); }
 		void preload(rust::Str key) override { EXPECT_NE(std::string(key), "None"); ++warmed; }
 		rust::String system_locale() const override { return "nl_NL.UTF-8"; }
-		void select_locale(rust::Str key) override {
+		rust::String select_locale(rust::Str key) override {
 			selected = std::string(key);
 			log.emplace_back("locale " + selected);
+			return selected;
 		}
-		void standard_order() override {
-			log.emplace_back("standard");
-			if (failSorting) throw std::runtime_error("no sort order");
+		rust::String order(rust::Str locale, rust::Str keyword) override {
+			EXPECT_EQ(std::string(locale), selected);
+			log.emplace_back(std::string(keyword));
+			if (keyword == "standard" && failSorting) throw std::runtime_error("no sort order");
+			return std::string(locale) + "@" + std::string(keyword);
 		}
-		void search_order() override { log.emplace_back("search"); }
 		void install_messages(rust::Str key) override {
 			log.emplace_back("catalog " + std::string(key));
 			if (key == "nl_NL.UTF-8") throw std::runtime_error("missing locale");
 			if (failFallback) throw std::runtime_error("fallback unavailable");
 		}
-		void publish_collators() override { log.emplace_back("sort " + selected); }
+		void publish_collators(rust::Str search, rust::Str sort) override {
+			EXPECT_EQ(std::string(search), selected + (failSorting ? "" : "@search"));
+			EXPECT_EQ(std::string(sort), selected + (failSorting ? "" : "@standard"));
+			log.emplace_back("sort " + selected);
+		}
 	};
 
 	class TestApplication final : public cli::Application {

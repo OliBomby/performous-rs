@@ -10,14 +10,17 @@ struct UConverter;
 namespace encoding {
 	enum class Mapping: std::uint8_t;
 	using Bytes = rust::Slice<std::uint8_t const>;
+	using Text = rust::Slice<std::uint16_t const>;
+	using Output = rust::Slice<std::uint16_t>;
+	using Wide = rust::Vec<std::uint16_t>;
 
 	struct Paragraph;
 	struct Codecs;
 	struct Search {
 		virtual ~Search() = default;
 		virtual Codecs const& codecs() const noexcept = 0;
-		virtual void set_term(rust::Str term) = 0;
-		virtual bool matches(Bytes text) = 0;
+		virtual void set_term(Wide term) = 0;
+		virtual bool matches(Wide text) = 0;
 	};
 
 	struct Converter {
@@ -28,11 +31,11 @@ namespace encoding {
 	struct Codecs {
 		virtual ~Codecs() = default;
 		virtual Decoder open(rust::Str name) const = 0;
-		virtual rust::String decode(Bytes, Converter const&) const = 0;
-		virtual rust::String mapped(Bytes, Decoder const&, Mapping) const = 0;
-		virtual bool equal(Bytes, Decoder const&, Bytes, Decoder const&) const = 0;
+		virtual std::size_t convert(Bytes, Converter const&, Output) const = 0;
+		virtual std::size_t map(Text, Output, Mapping, rust::Str locale) const = 0;
+		virtual bool folded_equal(Text, Text) const = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
-		virtual Paragraph paragraph(Bytes, Converter const&) const = 0;
+		virtual Paragraph paragraph(Text) const = 0;
 #endif
 	};
 }

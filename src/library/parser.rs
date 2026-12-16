@@ -188,12 +188,7 @@ impl Chart {
             self.timeline.prepare_tempos()?;
         }
         match format {
-            Format::Txt => self.txt_pass(
-                text,
-                root,
-                matches!(host.language().map_err(message)?.as_str(), "tr" | "az"),
-                report,
-            )?,
+            Format::Txt => self.txt_pass(text, root, crate::settings::turkic_case(), report)?,
             Format::Sm => self.read_sm(text, root, &mut report.status.line)?,
             Format::Xml if full => self.read_xml_notes(text, &mut report.changes)?,
             Format::Xml => self.read_xml_header(text, &crate::settings::translate("Together"))?,

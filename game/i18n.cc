@@ -1,9 +1,7 @@
-#include "i18n.hh"
-
-#include "configuration.hh"
+#include "icu.hh"
+#include "settingshost.hh"
 #include "unicode.hh"
-
-#include <stdexcept>
+#include <unicode/uloc.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -16,69 +14,51 @@ rust::String i18n::user_locale() {
 #endif
 
 namespace {
-	std::shared_ptr<icu::Locale const> active = std::make_shared<icu::Locale>(icu::Locale::getEnglish());
-
-	void check(icu::ErrorCode& error, std::string const& operation) {
-		if (error.isFailure())
-			throw std::runtime_error("Error " + std::to_string(error.get()) + " creating " + operation + " locale: " + error.errorName());
-	}
-
-	std::unique_ptr<icu::RuleBasedCollator> collator(icu::Locale const& locale) {
-		icu::ErrorCode error;
-		std::unique_ptr<icu::Collator> base(icu::Collator::createInstance(locale, error));
-		auto* rules = dynamic_cast<icu::RuleBasedCollator*>(base.get());
-		if (!rules || error.isFailure())
-			throw std::runtime_error("Unable to create search collator. error: " + std::to_string(error.get()) + ": " + error.errorName());
-		base.release();
-		return std::unique_ptr<icu::RuleBasedCollator>(rules);
+	UnicodeUtil::Collator collator(rust::Str locale, UCollationStrength strength) {
+		UErrorCode error = U_ZERO_ERROR;
+		UnicodeUtil::Collator result(ucol_open(std::string(locale).c_str(), &error), &ucol_close);
+		if (!result || U_FAILURE(error))
+			throw std::runtime_error("Unable to create search collator. error: " + encoding::diagnostic(error));
+		ucol_setStrength(result.get(), strength);
+		return result;
 	}
 
 	struct Catalog final: settings::LocaleHost {
-		icu::Locale requested;
-		icu::Locale search;
-		icu::Locale sort;
+		rust::String select_locale(rust::Str key) override {
+			std::string name(key);
+			std::string buffer(name.size() + ULOC_FULLNAME_CAPACITY, 0);
+			UErrorCode error = U_ZERO_ERROR;
+			auto size = uloc_canonicalize(name.c_str(), buffer.data(), encoding::length(buffer.size()), &error);
+			if (error == U_BUFFER_OVERFLOW_ERROR) {
+				buffer.resize(static_cast<std::size_t>(size) + 1);
+				error = U_ZERO_ERROR;
+				size = uloc_canonicalize(name.c_str(), buffer.data(), encoding::length(buffer.size()), &error);
+			}
+			if (U_FAILURE(error)) throw std::runtime_error("unicode/error: " + encoding::diagnostic(error));
+			return {buffer.data(), static_cast<std::size_t>(size)};
+		}
 
-		void select_locale(rust::Str key) override {
-			requested = icu::Locale::createCanonical(std::string(key).c_str());
-			search = requested;
-			sort = requested;
+		rust::String order(rust::Str locale, rust::Str keyword) override {
+			std::string buffer(locale);
+			buffer.resize(buffer.size() + sizeof("@collation=") + keyword.size());
+			UErrorCode error = U_ZERO_ERROR;
+			auto size = uloc_setKeywordValue("collation", std::string(keyword).c_str(), buffer.data(), encoding::length(buffer.size()), &error);
+			if (U_FAILURE(error)) {
+				std::string operation = keyword == "standard" ? "sorting" : "search";
+				throw std::runtime_error("Error " + std::to_string(error) + " creating " + operation + " locale: " + u_errorName(error));
+			}
+			return {buffer.data(), static_cast<std::size_t>(size)};
 		}
-		void standard_order() override {
-			icu::ErrorCode error;
-#if U_ICU_VERSION_MAJOR_NUM >= 63
-			sort.setUnicodeKeywordValue("co", "standard", error);
-#else
-			sort.setKeywordValue("collation", "standard", error);
-#endif
-			check(error, "sorting");
-		}
-		void search_order() override {
-			icu::ErrorCode error;
-#if U_ICU_VERSION_MAJOR_NUM >= 63
-			search.setUnicodeKeywordValue("co", "search", error);
-#else
-			// Older Performous builds assigned both keywords to sort.
-			sort.setKeywordValue("collation", "search", error);
-#endif
-			check(error, "search");
-		}
-		void publish_collators() override {
-			auto primary = collator(search);
-			auto secondary = collator(sort);
-			primary->setStrength(icu::Collator::PRIMARY);
-			secondary->setStrength(icu::Collator::SECONDARY);
+
+		void publish_collators(rust::Str search, rust::Str sort) override {
+			auto primary = collator(search, UCOL_PRIMARY);
+			auto secondary = collator(sort, UCOL_SECONDARY);
 			UnicodeUtil::m_searchCollator = std::move(primary);
 			UnicodeUtil::m_sortCollator = std::move(secondary);
-			// A chart may still be converting text with the previous locale.
-			std::atomic_store(&active, std::make_shared<icu::Locale const>(requested));
 		}
 	};
 }
 
 std::unique_ptr<settings::LocaleHost> i18n::catalog() {
 	return std::make_unique<Catalog>();
-}
-
-std::shared_ptr<icu::Locale const> i18n::locale() {
-	return std::atomic_load(&active);
 }

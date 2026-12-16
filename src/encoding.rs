@@ -56,27 +56,27 @@ pub mod ffi {
         include!("encodinghost.hh");
         type Search;
         fn codecs(self: &Search) -> &Codecs;
-        fn set_term(self: Pin<&mut Search>, text: &str) -> Result<()>;
-        fn matches(self: Pin<&mut Search>, text: &[u8]) -> Result<bool>;
+        fn set_term(self: Pin<&mut Search>, text: Vec<u16>) -> Result<()>;
+        fn matches(self: Pin<&mut Search>, text: Vec<u16>) -> Result<bool>;
         type Codecs;
         type Converter;
         fn open(self: &Codecs, name: &str) -> Result<UniquePtr<Converter>>;
-        fn decode(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<String>;
-        fn mapped(
+        fn convert(
             self: &Codecs,
             text: &[u8],
-            decoder: &UniquePtr<Converter>,
-            mapping: Mapping,
-        ) -> Result<String>;
-        fn equal(
+            decoder: &Converter,
+            dest: &mut [u16],
+        ) -> Result<usize>;
+        fn map(
             self: &Codecs,
-            left: &[u8],
-            left_decoder: &UniquePtr<Converter>,
-            right: &[u8],
-            right_decoder: &UniquePtr<Converter>,
-        ) -> Result<bool>;
+            text: &[u16],
+            dest: &mut [u16],
+            mapping: Mapping,
+            locale: &str,
+        ) -> Result<usize>;
+        fn folded_equal(self: &Codecs, left: &[u16], right: &[u16]) -> Result<bool>;
         #[cfg(feature = "native-tests")]
-        fn paragraph(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<Paragraph>;
+        fn paragraph(self: &Codecs, text: &[u16]) -> Result<Paragraph>;
     }
     impl UniquePtr<Search> {}
 
@@ -86,6 +86,7 @@ pub mod ffi {
 
     #[cfg(feature = "native-tests")]
     extern "Rust" {
+        fn wide(bytes: &[u8]) -> Vec<u16>;
         fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String>;
         fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>>;
         fn map_case(host: &Codecs, bytes: &[u8], mapping: Mapping) -> Result<String>;
@@ -134,8 +135,7 @@ fn source(bytes: &[u8]) -> (&[u8], &'static str) {
     detect(bytes, detector::detect)
 }
 
-// A comparison can use the same converter on both sides. Retain the
-// handle across the second cache lookup without holding a map borrow.
+// Keep the converter alive outside the thread-local cache borrow.
 type CachedConverter = Rc<UniquePtr<ffi::Converter>>;
 
 // ICU converters carry state. Give the scanner, UI and other readers
@@ -154,10 +154,38 @@ fn converter(host: &Codecs, name: &str) -> Result<CachedConverter, cxx::Exceptio
     })
 }
 
-// Mapping and comparison use ICU's direct UTF-8 constructor. Other charsets
-// need a converter when ICU performs these operations.
-fn decoder(host: &Codecs, name: &str) -> Result<Option<CachedConverter>, cxx::Exception> {
-    (name != "UTF-8").then(|| converter(host, name)).transpose()
+// ICU returns the required length, excluding any optional terminator.
+// Expansion (for example ﬃ -> FFI) must retry the entire operation.
+fn fill<E>(
+    size: usize,
+    mut write: impl FnMut(&mut [u16]) -> Result<usize, E>,
+) -> Result<Vec<u16>, E> {
+    let mut output = vec![0; size.max(1)];
+    loop {
+        let written = write(&mut output)?;
+        if written <= output.len() {
+            output.truncate(written);
+            return Ok(output);
+        }
+        output.resize(written, 0);
+    }
+}
+
+fn wide(bytes: &[u8]) -> Vec<u16> {
+    String::from_utf8_lossy(bytes).encode_utf16().collect()
+}
+
+fn legacy(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, cxx::Exception> {
+    let source = converter(host, charset)?;
+    fill(bytes.len(), |dest| host.convert(bytes, &source, dest))
+}
+
+fn unicode(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, cxx::Exception> {
+    if charset == "UTF-8" {
+        Ok(wide(bytes))
+    } else {
+        legacy(host, bytes, charset)
+    }
 }
 
 pub(crate) fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String, cxx::Exception> {
@@ -172,8 +200,9 @@ pub(crate) fn read_as<'a>(
     if let Some(text) = common::decode(bytes, name) {
         return Ok(text);
     }
-    let source = converter(host, name)?;
-    host.decode(bytes, &source).map(Cow::Owned)
+    Ok(Cow::Owned(String::from_utf16_lossy(&legacy(
+        host, bytes, name,
+    )?)))
 }
 
 fn log_charset(filename: &[u8], charset: &str) {
@@ -217,12 +246,14 @@ impl Matcher {
         // Only the query is normalized. Candidates can include native folder bytes.
         let engine = search.as_mut().ok_or("Missing search adapter")?;
         let term = decode(engine.codecs(), query.as_bytes(), &[])?;
-        engine.set_term(&term).map_err(|error| error.to_string())?;
+        engine
+            .set_term(term.encode_utf16().collect())
+            .map_err(|error| error.to_string())?;
         Ok(Self(search))
     }
 
     pub(crate) fn matches(&mut self, text: &[u8]) -> Result<bool, cxx::Exception> {
-        self.0.pin_mut().matches(text)
+        self.0.pin_mut().matches(wide(text))
     }
 }
 
@@ -250,12 +281,17 @@ fn mapped_text<'a>(
     charset: &str,
     mapping: Mapping,
 ) -> Result<Cow<'a, str>, cxx::Exception> {
-    let mut mapped = if mapping == Mapping::Keep && charset != "UTF-8" {
-        read_as(host, text, charset)?
+    let mut mapped = if mapping == Mapping::Keep {
+        if charset == "UTF-8" {
+            String::from_utf8_lossy(text)
+        } else {
+            read_as(host, text, charset)?
+        }
     } else {
-        let direct = UniquePtr::null();
-        let source = decoder(host, charset)?;
-        Cow::Owned(host.mapped(text, source.as_deref().unwrap_or(&direct), mapping)?)
+        let input = unicode(host, text, charset)?;
+        let locale = crate::settings::icu_locale();
+        let result = fill(input.len(), |dest| host.map(&input, dest, mapping, &locale))?;
+        Cow::Owned(String::from_utf16_lossy(&result))
     };
     // A legacy decoder may emit its own leading signature.
     if mapped.as_bytes().starts_with(BOM) {
@@ -282,32 +318,21 @@ pub(crate) fn case_equal(
     if left == right {
         return Ok(true);
     }
-    let direct = UniquePtr::null();
-    if assume_utf8 {
-        let a = catalog::field(left);
-        let b = catalog::field(right);
-        return host.equal(a, &direct, b, &direct);
-    }
-    let (a, ac) = source(left);
-    let (b, bc) = source(right);
-    if ac == "UTF-8" && bc == "UTF-8" {
-        return host.equal(a, &direct, b, &direct);
-    }
-    let left = decoder(host, ac)?;
-    let right = decoder(host, bc)?;
-    host.equal(
-        a,
-        left.as_deref().unwrap_or(&direct),
-        b,
-        right.as_deref().unwrap_or(&direct),
-    )
+    let ((a, ac), (b, bc)) = if assume_utf8 {
+        (
+            (catalog::field(left), "UTF-8"),
+            (catalog::field(right), "UTF-8"),
+        )
+    } else {
+        (source(left), source(right))
+    };
+    host.folded_equal(&unicode(host, a, ac)?, &unicode(host, b, bc)?)
 }
 
 #[cfg(feature = "native-tests")]
 fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {
     let (text, charset) = source(bytes);
-    let source = converter(host, charset)?;
-    let result = host.paragraph(text, &source)?;
+    let result = host.paragraph(&legacy(host, text, charset)?)?;
     Ok(paragraph_rtl(text, result, |message| {
         record(System::I18N, Level::Warning, message)
     }))

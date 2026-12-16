@@ -34,8 +34,9 @@ Since the cache changes below, Rust owns stereo attachment storage
 18eada161). The desktop and tests use Rust for translated counts and
 dates (0cbb5fb60, 5ee0e3689) and GNU message catalogs (52cb2e097).
 The desktop no longer needs fmt, Boost or CompactEncDet. The unhinted
-chart detector lives in src/encoding/detector.rs. ICU still provides
-conversions, collation and case mapping. Numeric punctuation and
+chart detector lives in src/encoding/detector.rs. The desktop uses ICU's
+C interface for legacy conversion, collation and case mapping. Rust owns
+text buffers and the locale snapshot. Only tests use the ICU C++ API. Numeric punctuation and
 article classification use Rust (1e4e8cb12). Custom article and device
 expressions use the Rust matcher (1d5c590c6). Compile with native-tests
 to include C++ references for comparison.

@@ -70,14 +70,13 @@ mod native {
         type ChartText;
         fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
         fn locale(self: &ChartText) -> &Text;
-        fn language(self: &ChartText) -> Result<String>;
 
         #[namespace = ""]
         #[cxx_name = "chartLocale"]
         fn chart_locale() -> Result<&'static ChartText>;
         type ArtistCollator;
         fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
-        fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
+        fn artist_key(self: &ArtistCollator, text: &[u16], bytes: &mut [u8]) -> Result<i32>;
     }
     #[cfg(feature = "native-tests")]
     extern "Rust" {

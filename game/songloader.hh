@@ -10,7 +10,7 @@ namespace library {
 
 	struct ArtistCollator {
 		virtual ~ArtistCollator() = default;
-		virtual std::int32_t artist_key(rust::Str, rust::Slice<std::uint8_t>) const = 0;
+		virtual std::int32_t artist_key(rust::Slice<std::uint16_t const>, rust::Slice<std::uint8_t>) const = 0;
 	};
 #ifdef PERFORMOUS_CORE_ONLY
 	inline std::unique_ptr<ArtistCollator> copy_collator() { throw std::runtime_error("Missing ICU collator"); }
@@ -45,6 +45,5 @@ namespace library {
 	struct ChartText: catalog::Text {
 		catalog::Text const& locale() const noexcept { return *this; }
 		virtual void set_strength(bool caseSensitive) const = 0;
-		virtual rust::String language() const = 0;
 	};
 }

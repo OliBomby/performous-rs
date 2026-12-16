@@ -1,33 +1,28 @@
 #pragma once
 
 #include "encodinghost.hh"
-#include <memory>
-#include <optional>
-#include <unicode/stsearch.h>
-#include <string>
-#include <string_view>
-#include <utility>
-#include <unicode/errorcode.h>
-#include <unicode/tblcoll.h>
+
+struct UCollator;
+struct UStringSearch;
 
 class UnicodeUtil {
-	public:
+public:
 	UnicodeUtil() = delete;
-	~UnicodeUtil() = delete;
+	using Collator = std::unique_ptr<UCollator, void(*)(UCollator*)>;
 	static encoding::Codecs const& codecs() noexcept;
-
-	static std::unique_ptr<icu::RuleBasedCollator> m_searchCollator;
-	static std::unique_ptr<icu::RuleBasedCollator> m_sortCollator;
+	static Collator m_searchCollator;
+	static Collator m_sortCollator;
 };
 
 class UnicodeSearch final: public encoding::Search {
-	icu::UnicodeString term;
-	icu::ErrorCode error;
-	icu::RuleBasedCollator* locale;
-	std::optional<icu::StringSearch> search;
+	// ICU borrows both ranges until replacement or close.
+	encoding::Wide term, candidate;
+	UCollator const* locale;
+	std::unique_ptr<UStringSearch, void(*)(UStringSearch*)> search;
+	bool failed = false;
 public:
-	explicit UnicodeSearch(icu::RuleBasedCollator* collator = UnicodeUtil::m_searchCollator.get()): locale(collator) {}
+	explicit UnicodeSearch(UCollator const* collator = UnicodeUtil::m_searchCollator.get());
 	encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-	void set_term(rust::Str text) override;
-	bool matches(encoding::Bytes bytes) override;
+	void set_term(encoding::Wide text) override;
+	bool matches(encoding::Wide text) override;
 };

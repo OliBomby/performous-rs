@@ -1,7 +1,6 @@
 #pragma once
 
 #include "fs.hh"
-#include "i18n.hh"
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include "performous-core/src/library.rs.h"
 using Song = library::Chart;

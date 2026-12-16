@@ -36,12 +36,11 @@ pub(super) mod ffi {
         fn preload(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
         #[cfg(feature = "native-tests")]
         fn system_locale(self: &LocaleHost) -> Result<String>;
-        fn select_locale(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn standard_order(self: Pin<&mut LocaleHost>) -> Result<()>;
-        fn search_order(self: Pin<&mut LocaleHost>) -> Result<()>;
+        fn select_locale(self: Pin<&mut LocaleHost>, key: &str) -> Result<String>;
+        fn order(self: Pin<&mut LocaleHost>, locale: &str, keyword: &str) -> Result<String>;
         #[cfg(feature = "native-tests")]
         fn install_messages(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
-        fn publish_collators(self: Pin<&mut LocaleHost>) -> Result<()>;
+        fn publish_collators(self: Pin<&mut LocaleHost>, search: &str, sort: &str) -> Result<()>;
     }
 
     impl UniquePtr<LocaleHost> {}

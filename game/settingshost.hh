@@ -31,10 +31,9 @@ namespace settings {
 		virtual rust::String system_locale() const { return {}; }
 		virtual void install_messages(rust::Str) {}
 #endif
-		virtual void select_locale(rust::Str key) = 0;
-		virtual void standard_order() = 0;
-		virtual void search_order() = 0;
-		virtual void publish_collators() = 0;
+		virtual rust::String select_locale(rust::Str key) = 0;
+		virtual rust::String order(rust::Str locale, rust::Str keyword) = 0;
+		virtual void publish_collators(rust::Str search, rust::Str sort) = 0;
 	};
 
 }

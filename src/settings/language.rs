@@ -246,16 +246,43 @@ fn install_messages(
     Ok(())
 }
 
-// Prepare both ICU orders before changing the message catalog. On a
-// failure, keep the locale and any orders already prepared for this key.
-fn configure_language(
-    mut host: Pin<&mut LocaleHost>,
-    key: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    host.as_mut().select_locale(key)?;
-    host.as_mut().standard_order()?;
-    host.as_mut().search_order()?;
-    install_messages(host, key)
+// Case conversion can run on a scanner while the UI switches languages.
+// Hold a single locale across both calls when a mapping outgrows its buffer.
+static ICU_LOCALE: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new("en".to_owned()));
+
+pub(crate) fn icu_locale() -> std::sync::RwLockReadGuard<'static, String> {
+    ICU_LOCALE.read().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn turkic_case() -> bool {
+    matches!(
+        icu_locale().split(['_', '@', '.']).next(),
+        Some("tr" | "az")
+    )
+}
+
+#[derive(Default)]
+struct Orders {
+    locale: String,
+    sort: String,
+    search: String,
+}
+
+// If a later step fails, the fallback catalog still uses the locale
+// and any orders already prepared for the requested language.
+impl Orders {
+    fn configure(
+        &mut self,
+        mut host: Pin<&mut LocaleHost>,
+        key: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.locale = host.as_mut().select_locale(key)?;
+        self.sort.clone_from(&self.locale);
+        self.search.clone_from(&self.locale);
+        self.sort = host.as_mut().order(&self.locale, "standard")?;
+        self.search = host.as_mut().order(&self.locale, "search")?;
+        install_messages(host, key)
+    }
 }
 
 pub(crate) fn set_language(
@@ -279,7 +306,8 @@ pub(crate) fn set_language(
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .clone_from(&chosen.name);
-    match configure_language(host.as_mut(), &chosen.key) {
+    let mut orders = Orders::default();
+    match orders.configure(host.as_mut(), &chosen.key) {
         Ok(()) => record(
             System::I18N,
             Level::Notice,
@@ -293,7 +321,8 @@ pub(crate) fn set_language(
     MESSAGE_REVISION.fetch_add(1, Ordering::Relaxed);
     // A fallback only changes the catalog. Keep the requested collation
     // and case mapping for the browser and the chart loader.
-    host.publish_collators()?;
+    host.publish_collators(&orders.search, &orders.sort)?;
+    *ICU_LOCALE.write().unwrap_or_else(|e| e.into_inner()) = orders.locale;
     Ok(())
 }
 

@@ -1,80 +1,67 @@
+#include "icu.hh"
 #include "unicode.hh"
 #include "application.hh"
-
-#include "i18n.hh"
-
 #include "performous-core/src/encoding.rs.h"
-#include <stdexcept>
-#include <unicode/unistr.h>
 #include <unicode/ucnv.h>
+#include <unicode/usearch.h>
+#include <unicode/ustring.h>
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include <unicode/ubidi.h>
 #endif
 
-std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_searchCollator;
-std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_sortCollator;
+UnicodeUtil::Collator UnicodeUtil::m_searchCollator(nullptr, &ucol_close);
+UnicodeUtil::Collator UnicodeUtil::m_sortCollator(nullptr, &ucol_close);
 
 encoding::Converter::Converter(rust::Str name): handle(nullptr, &ucnv_close) {
-	icu::ErrorCode error;
-	handle.reset(ucnv_open(std::string(name).c_str(), error));
-	if (error.isFailure()) throw std::runtime_error("unicode/error: " + std::to_string(error.get()) + ": " + error.errorName());
+	UErrorCode error = U_ZERO_ERROR;
+	handle.reset(ucnv_open(std::string(name).c_str(), &error));
+	if (U_FAILURE(error)) throw std::runtime_error("unicode/error: " + diagnostic(error));
 }
 
 namespace {
-	using encoding::Bytes;
-	using encoding::Mapping;
-	using encoding::Decoder;
-	using encoding::Converter;
+	using namespace encoding;
 
-	std::string_view view(Bytes bytes) {
-		return {reinterpret_cast<char const*>(bytes.data()), bytes.size()};
-	}
-
-	icu::UnicodeString convert(std::string_view text, Converter const& decoder) {
-		icu::ErrorCode error;
-		icu::UnicodeString result(text.data(), static_cast<int>(text.size()), decoder.handle.get(), error);
-		if (error.isFailure()) throw std::runtime_error("Couldn't convert string: " + std::string(text) + " to UTF-8. Error: " + std::to_string(error.get()) + ": " + error.errorName());
-		return result;
-	}
-
-	icu::UnicodeString unicode(Bytes bytes, Decoder const& decoder) {
-		if (!decoder) return icu::UnicodeString::fromUTF8(view(bytes));
-		return convert(view(bytes), *decoder);
-	}
-
-	struct Icu final: encoding::Codecs {
+	struct Icu final: Codecs {
 		Decoder open(rust::Str name) const override { return std::make_unique<Converter>(name); }
-		rust::String decode(Bytes bytes, Converter const& decoder) const override {
-			std::string out;
-			convert(view(bytes), decoder).toUTF8String(out);
-			return out;
-		}
-		rust::String mapped(Bytes bytes, Decoder const& decoder, Mapping mapping) const override {
-			auto text = unicode(bytes, decoder);
-			switch (mapping) {
-				case Mapping::Lower: text.toLower(*i18n::locale()); break;
-				case Mapping::Upper: text.toUpper(*i18n::locale()); break;
-				case Mapping::Title: text.toTitle(nullptr, *i18n::locale(), 0); break;
-				case Mapping::Keep: break;
-			}
-			std::string out;
-			text.toUTF8String(out);
-			return out;
+		std::size_t convert(Bytes bytes, Converter const& decoder, Output out) const override {
+			UErrorCode error = U_ZERO_ERROR;
+			auto text = reinterpret_cast<char const*>(bytes.data());
+			auto size = ucnv_toUChars(decoder.handle.get(), out.data(), length(out.size()), text, length(bytes.size()), &error);
+			if (error != U_BUFFER_OVERFLOW_ERROR && U_FAILURE(error))
+				throw std::runtime_error("Couldn't convert string: " + std::string(text, bytes.size()) + " to UTF-8. Error: " + diagnostic(error));
+			return static_cast<std::size_t>(size);
 		}
 
-		bool equal(Bytes left, Decoder const& a, Bytes right, Decoder const& b) const override {
-			auto lhs = unicode(left, a);
-			return lhs.caseCompare(unicode(right, b), U_FOLD_CASE_DEFAULT) == 0;
+		std::size_t map(Text in, Output out, Mapping mapping, rust::Str locale) const override {
+			std::string id(locale);
+			UErrorCode error = U_ZERO_ERROR;
+			auto n = length(in.size()), capacity = length(out.size());
+			std::int32_t size;
+			switch (mapping) {
+				case Mapping::Lower: size = u_strToLower(out.data(), capacity, in.data(), n, id.c_str(), &error); break;
+				case Mapping::Upper: size = u_strToUpper(out.data(), capacity, in.data(), n, id.c_str(), &error); break;
+				case Mapping::Title: size = u_strToTitle(out.data(), capacity, in.data(), n, nullptr, id.c_str(), &error); break;
+				default: throw std::logic_error("Invalid case mapping");
+			}
+			if (error != U_BUFFER_OVERFLOW_ERROR && U_FAILURE(error))
+				throw std::runtime_error("unicode/error: " + diagnostic(error));
+			return static_cast<std::size_t>(size);
+		}
+
+		bool folded_equal(Text left, Text right) const override {
+			UErrorCode error = U_ZERO_ERROR;
+			auto diff = u_strCaseCompare(left.data(), length(left.size()), right.data(), length(right.size()), U_FOLD_CASE_DEFAULT, &error);
+			if (U_FAILURE(error)) throw std::runtime_error("unicode/error: " + diagnostic(error));
+			return diff == 0;
 		}
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
-		encoding::Paragraph paragraph(Bytes bytes, Converter const& decoder) const override {
-			auto text = convert(view(bytes), decoder);
-			icu::ErrorCode error;
+		Paragraph paragraph(Text text) const override {
+			UErrorCode error = U_ZERO_ERROR;
 			std::unique_ptr<UBiDi, decltype(&ubidi_close)> bidi(ubidi_open(), &ubidi_close);
-			ubidi_setPara(bidi.get(), text.getBuffer(), text.length(), UBIDI_DEFAULT_LTR, nullptr, error);
+			ubidi_setPara(bidi.get(), text.data(), length(text.size()), UBIDI_DEFAULT_LTR, nullptr, &error);
 			static_assert(UBIDI_LTR == 0);
-			if (error.isFailure()) return {0, static_cast<std::int32_t>(error.get()), error.errorName()};
+			if (U_FAILURE(error)) return {0, static_cast<std::int32_t>(error), u_errorName(error)};
 			return {static_cast<std::int32_t>(ubidi_getDirection(bidi.get())), 0, {}};
 		}
 #endif
@@ -88,15 +75,27 @@ encoding::Codecs const& UnicodeUtil::codecs() noexcept {
 	return icu;
 }
 
-void UnicodeSearch::set_term(rust::Str text) {
+UnicodeSearch::UnicodeSearch(UCollator const* collator): locale(collator), search(nullptr, &usearch_close) {}
+
+void UnicodeSearch::set_term(encoding::Wide text) {
 	search.reset();
-	error.reset();
-	term = icu::UnicodeString::fromUTF8({text.data(), static_cast<std::int32_t>(text.size())});
+	failed = false;
+	term = std::move(text);
 }
 
-bool UnicodeSearch::matches(encoding::Bytes bytes) {
-	auto text = icu::UnicodeString::fromUTF8(view(bytes));
-	if (search) search->setText(text, error);
-	else search.emplace(term, text, locale, nullptr, error);
-	return search->first(error) != USEARCH_DONE;
+bool UnicodeSearch::matches(encoding::Wide text) {
+	if (failed) return false;
+	UErrorCode error = U_ZERO_ERROR;
+	auto n = encoding::length(text.size());
+	if (search) usearch_setText(search.get(), text.data(), n, &error);
+	else search.reset(usearch_openFromCollator(term.data(), encoding::length(term.size()), text.data(), n, locale, nullptr, &error));
+	if (!search || U_FAILURE(error)) {
+		search.reset();
+		failed = true;
+		return false;
+	}
+	candidate = std::move(text);
+	auto index = usearch_first(search.get(), &error);
+	failed = U_FAILURE(error);
+	return index != USEARCH_DONE;
 }

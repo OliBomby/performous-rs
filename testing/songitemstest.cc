@@ -289,8 +289,10 @@ namespace {
 				BrowserAccess const& source;
 				explicit Matcher(BrowserAccess const& owner): source(owner) {}
 				encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-				void set_term(rust::Str text) override { source.term = std::string(text); }
-				bool matches(rust::Slice<std::uint8_t const> text) override {
+				void set_term(encoding::Wide text) override {
+					source.term = std::string(rust::String::lossy(reinterpret_cast<char16_t const*>(text.data()), text.size()));
+				}
+				bool matches(encoding::Wide text) override {
 					source.queries.emplace_back(text.begin(), text.end());
 					throw std::runtime_error("search failed");
 				}
@@ -305,7 +307,6 @@ namespace {
 		rust::Box<highscores::Book> book = highscores::book({});
 		mutable unsigned settingsReads = 0;
 		encoding::Codecs const& codecs() const noexcept override { return chartLocale().codecs(); }
-		rust::String language() const override { return chartLocale().language(); }
 	};
 
 	struct PreviewClock {

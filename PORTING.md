@@ -6853,3 +6853,24 @@ the 256 KiB sampling boundary. One boundary case exposed a final byte
 outside the capped sample. Rust now uses the full chart end for that
 check. Eleven focused Rust checks and ten native checks passed. Both
 Linux builds linked without the detector library.
+
+### Unicode and collation
+
+The desktop now builds with ICU's C++ API disabled in its ICU adapters.
+Rust supplies UTF-16 input, owns the conversion buffers and retry logic,
+prepares both collation orders, and publishes the selected locale for
+chart readers after the collators open. The C interface still provides
+legacy conversion, full folding and locale-sensitive case, search and
+sort operations. Each search keeps the original query and current row
+alive until ICU releases them. Export uses a separate collator snapshot.
+
+The Linux release executable has no undefined ICU C++ symbols. The 15
+Rust encoding tests and 27 focused native checks passed. They include
+direct comparisons with ICU C++ for stateful and damaged text, search
+rows, title and uppercase mapping and both artist key strengths across
+eight locales. All explicit menu locales matched in a separate comparison
+of canonical IDs and order keywords. The C canonicalizer can retain a
+legacy system alias such as iw_IL where the C++ version reports he_IL.
+The game only inspects the language subtag for Turkish and Azerbaijani.
+MinGW compiled the changed translation units. Physical Windows and macOS
+runs remain open.

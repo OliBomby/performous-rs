@@ -7,11 +7,13 @@ mod labels;
 mod language;
 mod locale;
 mod messages;
-pub(crate) use messages::translate;
 use language::current_language;
 #[cfg(feature = "native-tests")]
 use language::open_catalog;
-pub(crate) use language::{message_revision, open_desktop_catalog, set_language};
+pub(crate) use language::{
+    icu_locale, message_revision, open_desktop_catalog, set_language, turkic_case,
+};
+pub(crate) use messages::translate;
 mod live;
 mod pending;
 mod registry;

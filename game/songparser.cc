@@ -1,3 +1,4 @@
+#include "icu.hh"
 #include "song.hh"
 
 #include "assets.hh"
@@ -15,22 +16,27 @@
 
 namespace {
 	struct ArtistKeys final: library::ArtistCollator {
-		explicit ArtistKeys(icu::Collator const& source): collator(source.clone()) {
-			if (!collator) throw std::runtime_error("unicode/error: Cannot copy song list collator");
+		explicit ArtistKeys(UCollator const* source): collator(nullptr, &ucol_close) {
+			UErrorCode error = U_ZERO_ERROR;
+#if U_ICU_VERSION_MAJOR_NUM >= 71
+			collator.reset(ucol_clone(source, &error));
+#else
+			collator.reset(ucol_safeClone(source, nullptr, nullptr, &error));
+#endif
+			if (U_FAILURE(error) || !collator) throw std::runtime_error("unicode/error: Cannot copy song list collator");
 		}
-		std::unique_ptr<icu::Collator> collator;
-		std::int32_t artist_key(rust::Str text, rust::Slice<std::uint8_t> bytes) const override {
+		UnicodeUtil::Collator collator;
+		std::int32_t artist_key(encoding::Text text, rust::Slice<std::uint8_t> bytes) const override {
 			if (text.size() > std::numeric_limits<std::int32_t>::max() ||
 			    bytes.size() > std::numeric_limits<std::int32_t>::max())
 				throw std::runtime_error("unicode/error: Sorting comparison error in CmpByField<std::string> ");
-			auto artist = icu::UnicodeString::fromUTF8({text.data(), static_cast<std::int32_t>(text.size())});
-			return collator->getSortKey(artist, bytes.data(), static_cast<std::int32_t>(bytes.size()));
+			return ucol_getSortKey(collator.get(), text.data(), encoding::length(text.size()), bytes.data(), encoding::length(bytes.size()));
 		}
 	};
 
 	struct ChartLocale final: library::ChartText {
 		void set_strength(bool caseSensitive) const override {
-			UnicodeUtil::m_sortCollator->setStrength(caseSensitive ? icu::Collator::TERTIARY : icu::Collator::SECONDARY);
+			ucol_setStrength(UnicodeUtil::m_sortCollator.get(), caseSensitive ? UCOL_TERTIARY : UCOL_SECONDARY);
 		}
 		std::unique_ptr<encoding::Search> matcher() const override {
 			return std::make_unique<UnicodeSearch>();
@@ -39,15 +45,13 @@ namespace {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		settings::Registry const& settings() const noexcept override { return config.get(); }
 #endif
-
-		rust::String language() const override { return i18n::locale()->getLanguage(); }
 	};
 }
 
 std::unique_ptr<library::ArtistCollator> library::copy_collator() {
 	auto const& source = UnicodeUtil::m_sortCollator;
 	if (!source) throw std::runtime_error("unicode/error: Cannot copy song list collator");
-	return std::make_unique<ArtistKeys>(*source);
+	return std::make_unique<ArtistKeys>(source.get());
 }
 
 #if defined(_WIN32) && !defined(__MINGW32__)

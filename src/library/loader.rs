@@ -201,7 +201,9 @@ impl Host for DesktopScan<'_> {
             (collator, metadata)
         };
         let order = super::export::artist_order(&metadata, |text, bytes| {
-            collator.artist_key(text, bytes).map_err(io::Error::other)
+            collator
+                .artist_key(&text.encode_utf16().collect::<Vec<_>>(), bytes)
+                .map_err(io::Error::other)
         })?;
         drop(collator);
         for error in super::export_ordered(self.export, &metadata, &order)? {
