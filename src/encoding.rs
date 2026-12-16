@@ -5,6 +5,7 @@ use crate::logging::{
     ffi::{Level, System},
     record,
 };
+mod catalog;
 mod common;
 mod sort;
 use cxx::UniquePtr;
@@ -103,6 +104,13 @@ fn sample(bytes: &[u8]) -> &[u8] {
     }
 }
 
+fn uncertain(bytes: &[u8], charset: &str) -> Vec<u8> {
+    let mut msg = format!("Detected encoding={charset}, for text sample='").into_bytes();
+    msg.extend_from_slice(sample(bytes));
+    msg.extend_from_slice(b"' not reliable.");
+    msg
+}
+
 fn detect(
     bytes: &[u8],
     guess: impl FnOnce(&[u8]) -> Result<(String, bool), cxx::Exception>,
@@ -112,23 +120,22 @@ fn detect(
     }
     let (charset, reliable) = guess(bytes)?;
     if !reliable {
-        let mut msg = format!("Detected encoding={charset}, for text sample='").into_bytes();
-        msg.extend_from_slice(sample(bytes));
-        msg.extend_from_slice(b"' not reliable.");
-        record(System::I18N, Level::Info, &msg);
+        record(System::I18N, Level::Info, &uncertain(bytes, &charset));
     }
     Ok((bytes, Cow::Owned(charset)))
+}
+
+fn guess(host: &Codecs, text: &[u8]) -> Result<(String, bool), cxx::Exception> {
+    let mut reliable = false;
+    let charset = host.guess(text, &mut reliable)?;
+    Ok((charset, reliable))
 }
 
 fn source<'a>(
     host: &Codecs,
     bytes: &'a [u8],
 ) -> Result<(&'a [u8], Cow<'static, str>), cxx::Exception> {
-    detect(bytes, |text| {
-        let mut reliable = false;
-        let charset = host.guess(text, &mut reliable)?;
-        Ok((charset, reliable))
-    })
+    detect(bytes, |text| guess(host, text))
 }
 
 // A comparison can use the same converter on both sides. Retain the
@@ -279,12 +286,15 @@ pub(crate) fn case_equal(
     if left == right {
         return Ok(true);
     }
-    // Detection still removes signatures and produces diagnostics in
-    // assume-UTF8 mode. Only the decoder choice is overridden.
+    let direct = UniquePtr::null();
+    if assume_utf8 {
+        let a = catalog::field(host, left)?;
+        let b = catalog::field(host, right)?;
+        return host.equal(a, &direct, b, &direct);
+    }
     let (a, ac) = source(host, left)?;
     let (b, bc) = source(host, right)?;
-    let direct = UniquePtr::null();
-    if assume_utf8 || (ac == "UTF-8" && bc == "UTF-8") {
+    if ac == "UTF-8" && bc == "UTF-8" {
         return host.equal(a, &direct, b, &direct);
     }
     let left = decoder(host, &ac)?;

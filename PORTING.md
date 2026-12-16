@@ -6271,3 +6271,12 @@ active. Seven Rust output and queue tests, six output integration tests
 and six decoder and preview checks passed. In a release microbenchmark
 on this host, beginning a silent 1,024-sample block took 46–50 ns
 before and 32 ns after. This measures callback overhead only.
+
+Catalog comparisons reuse the last four short charset checks per
+thread. They still report unreliable guesses in the original sequence
+and compare through ICU. Errors and fields over 256 bytes are never
+retained. Eleven Rust checks and ten native checks passed, including
+duplicate IDs, rescan, and score panel formatting. Across 8,192
+comparisons of accented names with logging inactive, the median cost
+per pair fell from 1,631 ns to 159 ns for a repeated pair and from
+1,631 ns to 922 ns with 128 different right-hand titles.
