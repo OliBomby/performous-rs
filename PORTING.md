@@ -4183,3 +4183,12 @@ Three launcher tests passed, including both failure paths. A live Linux
 song entered singing through the loading screens and matched all 96,000
 lyric channels. The final fixed-block aubio build also matched the original
 beat loop.
+
+### Catalog lookup
+
+Rust indexes ASCII artist and title pairs once a byte-length group reaches
+32 rows. Lower-ID Unicode candidates still pass through ICU in order. Five
+Rust cases and four native catalog tests passed. In a release benchmark of
+4,096 lookups among 4,096 equal-length numbered titles, median time fell
+from 246 ms to 0.334 ms. Eight titles took 0.583 and 0.584 ms respectively.
+This measures lookup alone, excluding scanning and media reads.

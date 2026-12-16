@@ -2,6 +2,7 @@
 //! routines as the browser. The scan and scorebook share the index, but
 //! no catalog row can escape the read guard on a live index.
 mod date;
+mod matching;
 pub use date::format_date;
 mod prefixes;
 mod score;
@@ -207,7 +208,7 @@ impl SongIndex {
 pub struct Catalog {
     records: Vec<Record>,
     by_id: BTreeMap<u32, usize>,
-    by_length: HashMap<(usize, usize), Vec<usize>>,
+    by_length: HashMap<(usize, usize), matching::Group>,
     // The catalog retains a shared owner for each address. These keys are
     // used for identity only and are removed before the owner is dropped.
     linked: BTreeSet<(usize, u32)>,
@@ -229,7 +230,7 @@ impl Catalog {
     pub fn candidates(&self, artist_bytes: usize, title_bytes: usize) -> &[usize] {
         self.by_length
             .get(&(artist_bytes, title_bytes))
-            .map_or(&[], Vec::as_slice)
+            .map_or(&[], |group| group.rows.as_slice())
     }
 
     pub fn find(&self, id: u32) -> &[Record] {
@@ -289,13 +290,20 @@ impl Catalog {
                 unicode_equal(key, value).map_err(|e| e.to_string())
             }
         };
-        for &index in self.candidates(artist.len(), title.len()) {
+        let Some(group) = self.by_length.get(&(artist.len(), title.len())) else {
+            return Ok(None);
+        };
+        let (candidates, ascii) = group.lookup(artist, title);
+        for &index in candidates {
             let record = &self.records[index];
+            if ascii.is_some_and(|id| id < record.id) {
+                break;
+            }
             if equal(artist, &record.artist)? && equal(title, &record.title)? {
                 return Ok(Some(record.id));
             }
         }
-        Ok(None)
+        Ok(ascii)
     }
 
     pub fn lookup(&self, chart: &Chart, text: &Text) -> Result<ffi::SongMatch, String> {
@@ -343,14 +351,7 @@ impl Catalog {
             self.next_id()?
         };
         let index = self.records.len();
-        // Matching first checks both UTF-8 byte lengths. The first matching
-        // song in ascending ID order wins, even for an unsorted input file.
-        let group = self
-            .by_length
-            .entry((artist.len(), title.len()))
-            .or_default();
-        let pos = group.partition_point(|&i| self.records[i].id < id);
-        group.insert(pos, index);
+        let lengths = (artist.len(), title.len());
         self.by_id.insert(id, index);
         self.records.push(Record {
             id,
@@ -359,6 +360,10 @@ impl Catalog {
             broken,
             song: SharedPtr::null(),
         });
+        self.by_length
+            .entry(lengths)
+            .or_default()
+            .insert(&self.records, index);
         Ok(id)
     }
 
@@ -461,6 +466,43 @@ mod tests {
         index.set_broken(&current, false);
         assert!(!current.is_broken());
         assert!(!index.read().saved_songs()[0].broken);
+    }
+
+    #[test]
+    fn large_groups_preserve_the_first_match_and_unicode_visit_order() {
+        let mut songs = new_catalog();
+        let mut chart = empty_chart(0);
+        chart.collate(b"band", b"SS", b"");
+        for i in 0..100 {
+            songs
+                .insert("Band".into(), format!("{i:02}"), false, true, i + 100)
+                .unwrap();
+        }
+        let mut add = |id, title: &str| {
+            songs
+                .insert("Band".into(), title.into(), false, true, id)
+                .unwrap();
+        };
+        add(50, "ss");
+        add(60, "ß");
+        add(40, "SS");
+        add(41, "é");
+        add(30, "ø");
+        let visit = std::cell::RefCell::new(Vec::new());
+        let fold = |_: &[u8], title: &str| {
+            visit.borrow_mut().push(title.to_string());
+            Ok(title == "ß")
+        };
+        assert_eq!(songs.matching_id(&chart, fold).unwrap(), Some(40));
+        assert_eq!(visit.take(), ["ø"]);
+        songs
+            .insert("Band".into(), "ß".into(), false, true, 35)
+            .unwrap();
+        assert_eq!(songs.matching_id(&chart, fold).unwrap(), Some(35));
+        assert_eq!(visit.take(), ["ø", "ß"]);
+        chart.collate(b"band", "ß".as_bytes(), b"");
+        assert_eq!(songs.matching_id(&chart, fold).unwrap(), Some(35));
+        assert_eq!(visit.take(), ["ø"]);
     }
 
     #[test]
