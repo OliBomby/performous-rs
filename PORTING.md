@@ -6519,3 +6519,10 @@ Raw controller logs use the same Rust decimal formatter as the other
 desktop diagnostics. All 65,536 joystick positions and 256 MIDI values
 matched fmt. The original Rust display format differed on small exponents
 and NaN. Three unit and two input checks passed after the change.
+
+High-score labels now measure tab fields directly into 32 Rust column
+widths without allocating a list of cells. Only the occupied slice of
+pixel positions crosses into Pango. Three focused unit checks and the
+theme tab test passed. The Linux desktop linked, and all 286,856 bytes
+of five rendered score tables matched the previous layout, covering
+zero, one, four and 32 positions and a reset to the default tabs.

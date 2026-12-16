@@ -68,39 +68,59 @@ fn fields(text: &[u8], sep: u8) -> impl Iterator<Item = (usize, &[u8])> {
         .take(32)
 }
 
+fn table_cells(text: &[u8]) -> impl Iterator<Item = Cell> + '_ {
+    fields(text, b'\n')
+        .filter(|(_, line)| line.contains(&b'\t'))
+        .flat_map(|(offset, line)| {
+            fields(line, b'\t')
+                .enumerate()
+                .map(move |(column, (start, part))| Cell {
+                    start: offset + start,
+                    len: part.len(),
+                    column,
+                    width: 0.0,
+                })
+        })
+}
+
 pub fn cells(text: &[u8]) -> Vec<Cell> {
-    let mut cells = Vec::new();
-    for (offset, line) in fields(text, b'\n') {
-        if !line.contains(&b'\t') {
-            continue;
-        }
-        for (column, (start, part)) in fields(line, b'\t').enumerate() {
-            cells.push(Cell {
-                start: offset + start,
-                len: part.len(),
-                column,
-                width: 0.0,
-            });
+    table_cells(text).collect()
+}
+
+#[derive(Default)]
+struct ColumnWidths {
+    widths: [f32; 32],
+    count: usize,
+}
+
+impl ColumnWidths {
+    fn include(&mut self, column: usize, scaled: f32) {
+        if let Some(width) = self.widths.get_mut(column) {
+            *width = width.max(scaled);
+            self.count = self.count.max(column + 1);
         }
     }
-    cells
+
+    fn stops(self, spacer: f32) -> TabStops {
+        let mut tabs = TabStops {
+            count: self.count,
+            ..TabStops::default()
+        };
+        let mut position = 0.0;
+        for (slot, width) in tabs.positions.iter_mut().zip(self.widths).take(self.count) {
+            position += width + spacer;
+            *slot = (position + 0.5) as i32;
+        }
+        tabs
+    }
 }
 
 pub fn tab_stops(cells: &[Cell], scale: f32, spacer: f32) -> TabStops {
-    let mut widths = [0.0_f32; 32];
-    let mut tabs = TabStops::default();
+    let mut columns = ColumnWidths::default();
     for cell in cells {
-        if let Some(width) = widths.get_mut(cell.column) {
-            *width = width.max(scale * cell.width);
-            tabs.count = tabs.count.max(cell.column + 1);
-        }
+        columns.include(cell.column, scale * cell.width);
     }
-    let mut position = 0.0;
-    for (slot, width) in tabs.positions.iter_mut().zip(widths).take(tabs.count) {
-        position += width + spacer;
-        *slot = (position + 0.5) as i32;
-    }
-    tabs
+    columns.stops(spacer)
 }
 
 impl TextTheme {
@@ -204,7 +224,7 @@ impl Phrase<'_> {
                     .extents(field)
                     .map(|size| (size.width + measurement.border) / measurement.scale)
             })?;
-            layout.as_mut().tabs(&stops)?;
+            layout.as_mut().tabs(&stops.positions[..stops.count])?;
         }
         let pixels = layout.as_mut().extents(bytes)?;
         let width = pixels.width + font.border;
@@ -227,11 +247,14 @@ fn measure_tabs<E>(
     scale: f32,
     mut width: impl FnMut(&[u8]) -> Result<f32, E>,
 ) -> Result<TabStops, E> {
-    let mut fields = cells(text);
-    for cell in &mut fields {
-        cell.width = width(&text[cell.start..cell.start + cell.len])?;
+    let mut columns = ColumnWidths::default();
+    for cell in table_cells(text) {
+        columns.include(
+            cell.column,
+            scale * width(&text[cell.start..cell.start + cell.len])?,
+        );
     }
-    Ok(tab_stops(&fields, scale, width(b"WWWW")?))
+    Ok(columns.stops(width(b"WWWW")?))
 }
 
 #[cfg(test)]
@@ -290,4 +313,19 @@ fn label_style_preserves_family_bytes_and_tab_measurement_scale() {
     assert_eq!(measured.border, expected.border);
     assert_eq!(measured.weight, expected.weight);
     assert_eq!(style.ink.border, style.font.border);
+}
+
+#[test]
+fn tab_measurement_caps_rows_and_columns_before_measuring() {
+    let line = "x\t".repeat(33);
+    let text = format!("heading\n{}\nignored\trow", format!("{line}\n").repeat(32));
+    let mut measured = 0;
+    let stops = measure_tabs(text.as_bytes(), 1.25, |field| {
+        measured += 1;
+        Ok::<_, ()>(field.len() as f32)
+    })
+    .unwrap();
+    assert_eq!(measured, 31 * 32 + 1);
+    assert_eq!(stops.count, 32);
+    assert_eq!(stops.positions[31], 168);
 }

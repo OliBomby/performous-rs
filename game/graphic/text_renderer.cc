@@ -48,11 +48,11 @@ namespace {
 
 		void clear_tabs() noexcept override { pango_layout_set_tabs(layout.get(), nullptr); }
 
-		void tabs(notegraph::TabStops const& stops) override {
+		void tabs(rust::Slice<std::int32_t const> stops) override {
 			std::unique_ptr<PangoTabArray, decltype(&pango_tab_array_free)>
-				tabs(pango_tab_array_new(static_cast<int>(stops.count), TRUE), pango_tab_array_free);
-			for (std::size_t i = 0; i < stops.count; ++i)
-				pango_tab_array_set_tab(tabs.get(), static_cast<int>(i), PANGO_TAB_LEFT, stops.positions[i]);
+				tabs(pango_tab_array_new(static_cast<int>(stops.size()), TRUE), pango_tab_array_free);
+			for (std::size_t i = 0; i < stops.size(); ++i)
+				pango_tab_array_set_tab(tabs.get(), static_cast<int>(i), PANGO_TAB_LEFT, stops[i]);
 			pango_layout_set_tabs(layout.get(), tabs.get());
 		}
 	};

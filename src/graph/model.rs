@@ -16,6 +16,12 @@ pub struct Range {
 }
 
 #[derive(Debug, Default, Copy, Clone)]
+pub struct TabStops {
+    pub positions: [i32; 32],
+    pub count: usize,
+}
+
+#[derive(Debug, Default, Copy, Clone)]
 pub struct Cell {
     pub start: usize,
     pub len: usize,

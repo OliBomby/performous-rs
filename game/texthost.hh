@@ -39,14 +39,13 @@ namespace notegraph {
 	struct TextSize;
 	struct Ink;
 	struct Font;
-	struct TabStops;
 
 	struct TextLayout {
 		virtual ~TextLayout() = default;
 		virtual void paint(Ink const&, textures::Raster&) = 0;
 		virtual void clear_tabs() noexcept = 0;
 		virtual TextSize extents(rust::Slice<std::uint8_t const>) = 0;
-		virtual void tabs(TabStops const&) = 0;
+		virtual void tabs(rust::Slice<std::int32_t const>) = 0;
 	};
 
 	struct Painter {

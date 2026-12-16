@@ -66,12 +66,6 @@ mod backend {
         join: u8,
         cap: u8,
     }
-    #[derive(Debug, Default)]
-    struct TabStops {
-        positions: [i32; 32],
-        count: usize,
-    }
-
     struct SpriteDraw {
         block: DanceNote,
         first: [i32; 2],
@@ -157,7 +151,7 @@ mod backend {
         fn paint(self: Pin<&mut TextLayout>, ink: &Ink, bitmap: &mut Raster) -> Result<()>;
         fn clear_tabs(self: Pin<&mut TextLayout>);
         fn extents(self: Pin<&mut TextLayout>, bytes: &[u8]) -> Result<TextSize>;
-        fn tabs(self: Pin<&mut TextLayout>, stops: &TabStops) -> Result<()>;
+        fn tabs(self: Pin<&mut TextLayout>, stops: &[i32]) -> Result<()>;
         fn lyric_colors(self: &Painter, offset: usize, colors: &LyricColors);
     }
 }
