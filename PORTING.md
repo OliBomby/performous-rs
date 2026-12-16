@@ -6586,3 +6586,12 @@ Linux release build submitted 24 vertices instead of 7,944. Median time
 to prepare the lane fell from 35.27 to 1.10 microseconds. The generated
 StepMania chart displayed the lane and hit feedback under Xvfb, took
 dance pad inputs and exited normally with no GL error.
+
+Guitar and drum boards use the actual lane tilt and kick displacement
+before omitting old beat pairs. The first retained row keeps the previous
+beat's rounded time for solo tint and the full strip's texture offset.
+Five focused unit checks and the cropped-neck integration test passed.
+The Linux desktop linked. For an isolated release comparison of the strip
+builder at 990.52 seconds, the submitted vertex count went from 7,940 to
+32. Median CPU time fell from 161 to 1.52 microseconds on guitar and from
+161 to 1.53 on drums. These timings exclude the rest of the frame.

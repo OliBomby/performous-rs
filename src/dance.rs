@@ -399,8 +399,7 @@ pub fn beats(time: f64, times: &[f64], out: &mut Vec<Beat>) {
 }
 
 fn visit_beats(time: f64, times: &[f64], first: usize, mut emit: impl FnMut(Beat)) {
-    // Repeated quarter turns are exact until the f32 mantissa fills up.
-    let mut texture = 0.0 - first.min(1 << 24) as f32 * 0.25;
+    let mut texture = crate::instrument::beat_texture(first, -0.25);
     for beat in &times[first..] {
         let t = beat - time;
         let alpha = (1.0 - t / f64::from(FUTURE)).clamp(0.0, 1.0) as f32;

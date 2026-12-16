@@ -28,14 +28,8 @@ impl View {
         scene: &mut Scene,
     ) {
         let time = game.chart_time(song_time);
-        // The pad starts at the top of the screen. Keep the last pair
-        // above it so triangles crossing the edge still interpolate from
-        // the original vertices. A malformed later beat cannot hide a row.
-        let first = beats
-            .iter()
-            .take_while(|&&beat| beat < time - 0.5)
-            .count()
-            .saturating_sub(1);
+        // A beat half a second behind the cursor is above the pad.
+        let first = crate::instrument::first_beat(beats, time - 0.5);
         strip_from(time, beats, first, layout, &mut scene.beats);
         scene.cursors.clear();
         for (i, &x) in layout.x.iter().take(layout.panels as usize).enumerate() {

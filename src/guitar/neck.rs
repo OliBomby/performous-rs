@@ -94,13 +94,19 @@ pub fn fret_alpha(time: f32) -> f32 {
 
 pub fn neck_beats(time: f64, beats: &[f64], out: &mut Vec<NeckBeat>) {
     out.clear();
-    visit_beats(time, beats, |beat| out.push(beat));
+    visit_beats(time, beats, 0, |beat| out.push(beat));
 }
 
-pub(super) fn visit_beats(time: f64, beats: &[f64], mut emit: impl FnMut(NeckBeat)) {
-    let mut begin = 0.0;
-    let mut texture = 0.0;
-    for beat in beats {
+pub(super) fn visit_beats(time: f64, beats: &[f64], first: usize, mut emit: impl FnMut(NeckBeat)) {
+    // Solo tint uses the start of the segment, including the first one
+    // left after clipping. Preserve the subtraction's rounding to f32.
+    let mut begin = if first == 0 {
+        0.0
+    } else {
+        (beats[first - 1] - time) as f32
+    };
+    let mut texture = crate::instrument::beat_texture(first, TEXTURE_STEP);
+    for beat in &beats[first..] {
         let mut end = (*beat - time) as f32;
         if end > FUTURE {
             texture -= TEXTURE_STEP * (end - FUTURE) / (end - begin);

@@ -132,7 +132,8 @@ impl Neck {
                     depth: false,
                     skin: self,
                 };
-                session.draw_neck(&frame, &art.button, &mut pass)
+                let first = first_neck_beat(&tilt, height, frame.time, frame.beats);
+                session.draw_neck(&frame, first, &art.button, &mut pass)
             })?;
 
             let glow = session.effects.neck_glow();
@@ -275,10 +276,23 @@ fn fill_lanes(drums: bool, rows: &[TailRow], vertices: &mut Vec<Vertex>) -> ([i3
     (first, count)
 }
 
+fn first_neck_beat(tilt: &Matrix, height: f32, time: f64, beats: &[f64]) -> usize {
+    // A kick can lift the board above its usual bottom edge as the lane
+    // grows in. Only clip if a two-second-old row is already below the
+    // screen and older rows project farther down and closer to the eye.
+    let m = &tilt.values;
+    if m[5] > 0. && m[6] >= 0. && m[13] + m[5] * fret_y(-2.) > 0.5 * height + 0.001 {
+        crate::instrument::first_beat(beats, time - 2.)
+    } else {
+        0
+    }
+}
+
 impl BandSession {
     fn draw_neck(
         &mut self,
         frame: &NeckScene<'_>,
+        first: usize,
         button: &Texture,
         pass: &mut Pass<'_>,
     ) -> DrawResult {
@@ -291,7 +305,8 @@ impl BandSession {
             vertices,
         } = &mut self.buffers;
         pass.bind(&skin.board);
-        self.game.neck_strip(time, frame.beats, vertices);
+        self.game
+            .neck_strip_from(time, frame.beats, first, vertices);
         pass.painter.bound_strip(vertices)?;
         pass.release();
 
@@ -439,6 +454,20 @@ fn flame_batches_keep_fret_order_and_split_when_power_expires() {
                 |_, _| Err("expired flames"),
             )
             .unwrap();
+    }
+}
+
+#[test]
+fn clipped_neck_waits_for_a_jumping_lane_to_clear_the_screen() {
+    let beats = [0., 1., 2., 3., 4., 5.];
+    for height in [0.5625, 0.75] {
+        let entering = display::neck_transform(height, 1.4, 0.001, -0.01);
+        assert_eq!(first_neck_beat(&entering, height, 5., &beats), 0);
+        for jump in [-0.01, 0.] {
+            let tilt = display::neck_transform(height, 1.4, 0.25, jump);
+            assert_eq!(first_neck_beat(&tilt, height, 5., &beats), 2);
+            assert_eq!(first_neck_beat(&tilt, height, 0., &beats), 0);
+        }
     }
 }
 

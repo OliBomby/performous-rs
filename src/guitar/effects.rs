@@ -79,9 +79,19 @@ impl Guitar {
     }
 
     pub fn neck_strip(&self, time: f64, beats: &[f64], out: &mut Vec<Vertex>) {
+        self.neck_strip_from(time, beats, 0, out);
+    }
+
+    pub(crate) fn neck_strip_from(
+        &self,
+        time: f64,
+        beats: &[f64],
+        first: usize,
+        out: &mut Vec<Vertex>,
+    ) {
         out.clear();
         let width = if self.drums { 2. } else { 2.5 };
-        super::neck::visit_beats(time, beats, |beat| {
+        super::neck::visit_beats(time, beats, first, |beat| {
             let [r, g, b, a] = self
                 .colorize(
                     Tint {
@@ -578,6 +588,33 @@ mod tests {
         fx.meter(&mut vertices);
         assert_eq!(vertices[0].color, [1., 1., 1., 0.6]);
         assert_eq!(vertices[7].color, [1., 0., 0., 1.]);
+    }
+
+    #[test]
+    fn clipped_neck_preserves_solo_edges_power_and_horizon_interpolation() {
+        WALL.set(0);
+        let beats: Vec<f64> = (0..4096).map(|i| f64::from(i) * 0.25).collect();
+        let mut full = Vec::new();
+        let mut visible = Vec::new();
+        for drums in [true, false] {
+            let mut engine = new_guitar(drums, false, false);
+            engine.power.step(0.25);
+            engine.chart.solos.push(crate::guitar::ffi::Span {
+                begin: 987.,
+                end: 990.,
+            });
+            for time in [990.52, 1.5, 0., -3., 122.0, 1100.] {
+                engine.neck_strip(time, &beats, &mut full);
+                let first = crate::instrument::first_beat(&beats, time - 2.);
+                engine.neck_strip_from(time, &beats, first, &mut visible);
+                assert_eq!(visible.len() + 2 * first, full.len());
+                for (a, b) in visible.iter().zip(&full[first * 2..]) {
+                    assert_eq!(a.position.map(f32::to_bits), b.position.map(f32::to_bits));
+                    assert_eq!(a.uv.map(f32::to_bits), b.uv.map(f32::to_bits));
+                    assert_eq!(a.color.map(f32::to_bits), b.color.map(f32::to_bits));
+                }
+            }
+        }
     }
 
     #[test]

@@ -17,6 +17,22 @@ pub use tracks::{Tracks, level_name, tracks};
 mod player;
 pub(crate) use player::Player;
 
+/// Keep the final beat outside the screen so the crossing triangles
+/// still interpolate from their original endpoints. Stop at the first
+/// visible row even if a chart contains later out-of-order beats.
+pub(crate) fn first_beat(beats: &[f64], before: f64) -> usize {
+    beats
+        .iter()
+        .take_while(|&&beat| beat < before)
+        .count()
+        .saturating_sub(1)
+}
+
+/// Repeated quarter and half turns are exact until the f32 mantissa fills up.
+pub(crate) fn beat_texture(first: usize, step: f32) -> f32 {
+    0.0 + first.min(1 << 24) as f32 * step
+}
+
 /// Player state and drawing parameters shared across the instrument views.
 pub mod ffi {
     pub use super::Artwork;
