@@ -7,7 +7,6 @@
 #include "performous-core/src/game.rs.h"
 
 #include "performous-core/src/playback.rs.h"
-#include "performous-core/src/sing.rs.h"
 #include "performous-core/src/playlist.rs.h"
 #include "performous-core/src/browser.rs.h"
 #include "performous-core/src/menu.rs.h"

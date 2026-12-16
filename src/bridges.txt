@@ -23,7 +23,6 @@ src/profiles.rs
 src/scores.rs
 src/settings.rs
 src/web.rs
-src/sing.rs
 src/textures.rs
 src/vocals.rs
 src/devices.rs

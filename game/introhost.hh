@@ -8,7 +8,6 @@
 #include <cstdint>
 
 namespace input { struct Router; }
-namespace sing { struct StageResources; struct StageCanvas; struct BandCanvas; }
 namespace notegraph { struct Painter; }
 namespace browser { struct Loader; struct PickerFrame; }
 namespace assets { struct Backgrounds; }
@@ -20,6 +19,8 @@ namespace settings { struct Registry; struct Labels; struct LocaleHost; }
 
 namespace menus {
 	struct PracticeAccess;
+	struct StageState;
+	struct SongEdit;
 	struct PanelSetup;
 	struct PanelFrame;
 
@@ -28,9 +29,8 @@ namespace menus {
 		virtual notegraph::Painter const& painter() const noexcept = 0;
 		virtual PanelSetup panel_setup() noexcept = 0;
 		virtual PanelFrame panel_frame() noexcept = 0;
-		virtual sing::StageResources resources() noexcept = 0;
-		virtual sing::StageCanvas canvas() noexcept = 0;
-		virtual sing::BandCanvas band_canvas() = 0;
+		virtual StageState stage_state() noexcept = 0;
+		virtual SongEdit song_edit() noexcept = 0;
 		virtual input::Router& router() noexcept = 0;
 		virtual Song const& chart() const noexcept = 0;
 		virtual browser::PickerFrame browse() noexcept = 0;

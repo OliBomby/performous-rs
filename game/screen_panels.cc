@@ -1,5 +1,4 @@
 #include "menu.hh"
-#include "performous-core/src/sing.rs.h"
 #include "config.hh"
 #include "assets.hh"
 #include "performous-core/src/profiles.rs.h"
@@ -107,15 +106,11 @@ class ScreenPanels final: public menus::PanelHost {
 	inline static TextRenderer const renderer{};
 	Song const& chart() const noexcept override { return *game.playing().stage_song(); }
 	input::Router& router() noexcept override { return game.controllers().router(); }
-	sing::StageResources resources() noexcept override {
-		return {renderer, *game.playing().stage_song(), audio(), *library.history,
-		        queue(), banners(), labels(), chartLocale()};
+	menus::StageState stage_state() noexcept override {
+		return {renderer, chart(), audio(), *library.history, queue(), banners(), labels(), views(), VERSION};
 	}
-	sing::StageCanvas canvas() noexcept override {
-		return {renderer, game.getWindow(), chart(), *library.backgrounds, audio(), *library.history};
-	}
-	sing::BandCanvas band_canvas() override {
-		return {game.getWindow(), {renderer, audio().output(), chart(), views(), banners(), VERSION}};
+	menus::SongEdit song_edit() noexcept override {
+		return {renderer, *game.playing().stage_song(), audio(), *library.history, banners(), chartLocale()};
 	}
 	menus::PanelSetup panel_setup() noexcept override {
 		return {*this, renderer, portaudio::apis(), configLabels()};

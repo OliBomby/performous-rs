@@ -42,137 +42,60 @@ pub use presentation::{backdrop, setup_delay, singer_position, voice_menu, voice
 use std::collections::HashMap;
 pub use views::{PlayerScore, VocalViews, player_score};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "sing")]
 pub mod ffi {
-    extern "C++" {
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Item = crate::settings::ffi::Item;
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        #[namespace = "library"]
-        type ChartText = crate::library::ffi::ChartText;
-        include!("performous-core/src/assets.rs.h");
-        #[namespace = "assets"]
-        type Backgrounds = crate::assets::Backgrounds;
-        include!("performous-core/src/game.rs.h");
-        #[namespace = "desktop"]
-        type ScreenInput<'a> = crate::game::ffi::ScreenInput<'a>;
-        #[namespace = "desktop"]
-        type Banners = crate::game::Banners;
-        include!("performous-core/src/playlist.rs.h");
-        #[namespace = "playlist"]
-        type Queue = crate::playlist::Queue;
-        #[namespace = "playlist"]
-        type NowPlaying = crate::playlist::NowPlaying;
-        include!("performous-core/src/menu.rs.h");
-        #[namespace = "menus"]
-        #[cxx_name = "Caption"]
-        type MenuCaption = crate::menu::ffi::Caption;
-        #[namespace = "highscores"]
-        type Board = crate::scores::Board;
-        #[namespace = "highscores"]
-        type Store = crate::scores::Store;
-        #[namespace = "devices"]
-        type Session = crate::devices::Session;
-        #[namespace = "microphone"]
-        type Inputs = crate::playback::Inputs;
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-        #[namespace = ""]
-        type Window = crate::graph::ffi::Window;
-        include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type DevType = crate::input::ffi::DevType;
-        #[namespace = "input"]
-        type NavButton = crate::input::ffi::NavButton;
-        #[namespace = "input"]
-        type Action = crate::input::ffi::Action;
-        #[namespace = "input"]
-        type Claim = crate::input::ffi::Claim;
-        #[namespace = "input"]
-        type Router = crate::input::Router;
+    pub use crate::{
+        assets::Backgrounds,
+        devices::Session,
+        game::{Banners, Desktop, ffi::ScreenInput},
+        graph::ffi::{Painter, Window},
+        input::{
+            Router,
+            ffi::{Action, Claim, DevType, NavButton},
+        },
+        library::ffi::Chart,
+        menu::ffi::{Caption as MenuCaption, PanelHost},
+        playback::{Inputs, Output},
+        playlist::{NowPlaying, Queue},
+        scores::{Board, Store},
+        settings::{Registry, ffi::Item},
+    };
+    use std::pin::Pin;
+
+    pub struct LoadText {
+        pub camera: String,
+        pub video: String,
+        pub notes: String,
+        pub menu: String,
+        pub complete: String,
+        pub broken: String,
+        pub instrumental: String,
     }
 
-    struct LoadText {
-        camera: String,
-        video: String,
-        notes: String,
-        menu: String,
-        complete: String,
-        broken: String,
-        instrumental: String,
+    pub struct MixInputs<'a> {
+        pub chart: &'a mut Chart,
+        pub output: &'a Output,
     }
 
-    struct MixInputs<'a> {
-        chart: &'a mut Chart,
-        output: &'a Output,
-    }
-
-    struct StageResources<'a> {
-        painter: &'a Painter,
-        chart: &'a mut Chart,
-        audio: &'a Session,
-        store: &'a mut Store,
-        queue: &'a Queue,
-        banners: &'a mut Banners,
-        labels: &'a Labels,
-        locale: &'a ChartText,
-    }
-
-    struct StageCanvas<'a> {
-        painter: &'a Painter,
-        window: Pin<&'a mut Window>,
-        chart: &'a Chart,
-        backgrounds: &'a mut Backgrounds,
-        audio: &'a Session,
-        store: &'a mut Store,
-    }
-
-    struct TimerInputs<'a> {
-        chart: &'a Chart,
-        output: &'a Output,
-        settings: &'a Registry,
-        microphones: usize,
-    }
-
-    // SAFETY: The adapter lends disjoint chart, audio, score and display
-    // resources for one operation. All borrows end before another call
-    // can replace a chart or change the current screen.
-    unsafe extern "C++" {
-        include!("introhost.hh");
-        include!("scorehost.hh");
-        #[namespace = "menus"]
-        type PanelHost = crate::menu::ffi::PanelHost;
-        #[namespace = "settings"]
-        type Labels = crate::settings::ffi::Labels;
-        #[namespace = "playback"]
-        type Output = crate::playback::Output;
-        fn resources(self: Pin<&mut PanelHost>) -> StageResources<'_>;
-        fn canvas(self: Pin<&mut PanelHost>) -> StageCanvas<'_>;
-        fn chart(self: &PanelHost) -> &Chart;
-        fn router(self: Pin<&mut PanelHost>) -> &mut Router;
-        fn band_canvas(self: Pin<&mut PanelHost>) -> Result<BandCanvas<'_>>;
+    pub struct TimerInputs<'a> {
+        pub chart: &'a Chart,
+        pub output: &'a Output,
+        pub settings: &'a Registry,
+        pub microphones: usize,
     }
 
     #[derive(Debug, Copy, Clone)]
-    struct Span {
-        begin: f64,
-        end: f64,
+    pub struct Span {
+        pub begin: f64,
+        pub end: f64,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Phase {
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Phase {
         Normal,
         Break,
         Finished,
     }
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Command {
+    pub enum Command {
         Ignore,
         Fade,
         Advance,
@@ -189,42 +112,42 @@ pub mod ffi {
         Skip,
     }
     #[derive(Debug, Default, Copy, Clone)]
-    struct Playback {
-        time: f64,
-        paused: bool,
-        playing: bool,
-        results: bool,
-        menu: bool,
-        autoplay: bool,
+    pub struct Playback {
+        pub time: f64,
+        pub paused: bool,
+        pub playing: bool,
+        pub results: bool,
+        pub menu: bool,
+        pub autoplay: bool,
     }
     #[derive(Debug, Default, Copy, Clone)]
-    struct Tracks {
-        dance: bool,
-        guitars: bool,
-        drums: bool,
+    pub struct Tracks {
+        pub dance: bool,
+        pub guitars: bool,
+        pub drums: bool,
     }
     #[derive(Debug, PartialEq, Eq)]
-    struct Control {
-        command: Command,
-        try_join: bool,
+    pub struct Control {
+        pub command: Command,
+        pub try_join: bool,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Join {
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Join {
         Ignore,
         Accept,
         Hint,
     }
     #[derive(Debug, Default, Copy, Clone)]
-    struct Grading {
-        karaoke: bool,
-        controllers: bool,
-        has_tracks: bool,
-        length: f64,
-        empty: bool,
-        timeout: bool,
+    pub struct Grading {
+        pub karaoke: bool,
+        pub controllers: bool,
+        pub has_tracks: bool,
+        pub length: f64,
+        pub empty: bool,
+        pub timeout: bool,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Prompt {
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Prompt {
         None,
         Skip,
         Autoplay,
@@ -233,55 +156,55 @@ pub mod ffi {
         Choose,
     }
     #[derive(Debug, Default, Copy, Clone)]
-    struct Scene {
-        playback: Playback,
-        length: f64,
-        karaoke: bool,
-        instruments: bool,
-        singers: bool,
-        microphones: bool,
+    pub struct Scene {
+        pub playback: Playback,
+        pub length: f64,
+        pub karaoke: bool,
+        pub instruments: bool,
+        pub singers: bool,
+        pub microphones: bool,
     }
 
-    struct Hud {
-        scene: Scene,
-        controllers: bool,
-        phase: Phase,
-        timer: Timer,
+    pub struct Hud {
+        pub scene: Scene,
+        pub controllers: bool,
+        pub phase: Phase,
+        pub timer: Timer,
     }
 
     #[derive(Default)]
-    struct Prompts {
-        skip: String,
-        autoplay: String,
-        grading: String,
-        prepare: String,
-        choose: String,
-        dance_join: [String; 2],
-        guitar_join: [String; 2],
-        drum_join: [String; 2],
+    pub struct Prompts {
+        pub skip: String,
+        pub autoplay: String,
+        pub grading: String,
+        pub prepare: String,
+        pub choose: String,
+        pub dance_join: [String; 2],
+        pub guitar_join: [String; 2],
+        pub drum_join: [String; 2],
     }
 
-    struct Caption {
-        prompt: Prompt,
-        restart_timer: bool,
+    pub struct Caption {
+        pub prompt: Prompt,
+        pub restart_timer: bool,
     }
-    struct Timer {
-        seconds: u32,
-        progress: f32,
-        ready: bool,
+    pub struct Timer {
+        pub seconds: u32,
+        pub progress: f32,
+        pub ready: bool,
     }
-    struct Lane {
-        center: f32,
-        width: f32,
+    pub struct Lane {
+        pub center: f32,
+        pub width: f32,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum BandAction {
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum BandAction {
         None,
         Help,
         TogglePause,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Shortcut {
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Shortcut {
         Ignore,
         Suppress,
         Synth,
@@ -303,44 +226,44 @@ pub mod ffi {
         Restart,
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum Voice {
+    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    pub enum Voice {
         Default,
         Lead,
         Second,
         Together,
     }
-    struct VoiceMenu {
-        choose_mode: bool,
-        start: bool,
-        defaults: Vec<Voice>,
+    pub struct VoiceMenu {
+        pub choose_mode: bool,
+        pub start: bool,
+        pub defaults: Vec<Voice>,
     }
     #[derive(Default)]
-    struct Voices {
-        layout_names: String,
-        selected: Vec<u16>,
-        visible: Vec<u16>,
-        combined: bool,
+    pub struct Voices {
+        pub layout_names: String,
+        pub selected: Vec<u16>,
+        pub visible: Vec<u16>,
+        pub combined: bool,
     }
     #[derive(Debug, Default)]
-    struct VoiceLabels {
-        start: MenuCaption,
-        quit: MenuCaption,
-        duet: String,
-        normal: String,
-        mode_help: String,
-        track_help: String,
+    pub struct VoiceLabels {
+        pub start: MenuCaption,
+        pub quit: MenuCaption,
+        pub duet: String,
+        pub normal: String,
+        pub mode_help: String,
+        pub track_help: String,
     }
     #[derive(Debug, Default)]
-    struct PauseLabels {
-        resume: MenuCaption,
-        restart: MenuCaption,
-        skip: MenuCaption,
-        abort: MenuCaption,
-        quit: MenuCaption,
+    pub struct PauseLabels {
+        pub resume: MenuCaption,
+        pub restart: MenuCaption,
+        pub skip: MenuCaption,
+        pub abort: MenuCaption,
+        pub quit: MenuCaption,
     }
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum MenuAction {
+    pub enum MenuAction {
         Idle,
         Begin,
         Mode,
@@ -352,55 +275,50 @@ pub mod ffi {
         Abort,
         Quit,
     }
-    struct Transition {
-        begin: bool,
-        broken: bool,
-        screen: String,
+    pub struct Transition {
+        pub begin: bool,
+        pub broken: bool,
+        pub screen: String,
     }
-    struct StageRow {
-        caption: MenuCaption,
-        action: MenuAction,
-        player: usize,
+    pub struct StageRow {
+        pub caption: MenuCaption,
+        pub action: MenuAction,
+        pub player: usize,
     }
-    struct Backdrop {
-        aspect: f32,
-        fill: bool,
-        fill_aspect: f32,
-    }
-
-    #[derive(Copy, Clone)]
-    struct VocalScene {
-        time: f64,
-        paused: bool,
-        instruments: bool,
-        karaoke: u32,
-        progressive: bool,
+    pub struct Backdrop {
+        pub aspect: f32,
+        pub fill: bool,
+        pub fill_aspect: f32,
     }
 
     #[derive(Copy, Clone)]
-    struct VocalFrame {
-        scene: VocalScene,
-        difficulty: u32,
-        pitch: bool,
+    pub struct VocalScene {
+        pub time: f64,
+        pub paused: bool,
+        pub instruments: bool,
+        pub karaoke: u32,
+        pub progressive: bool,
     }
 
-    extern "C++" {
-        #[namespace = "desktop"]
-        type Desktop = crate::game::Desktop;
+    #[derive(Copy, Clone)]
+    pub struct VocalFrame {
+        pub scene: VocalScene,
+        pub difficulty: u32,
+        pub pitch: bool,
     }
 
-    struct BandCanvas<'a> {
-        window: Pin<&'a mut Window>,
-        frame: BandFrame<'a>,
+    pub struct BandCanvas<'a> {
+        pub window: Pin<&'a mut Window>,
+        pub frame: BandFrame<'a>,
     }
 
-    struct BandFrame<'a> {
-        painter: &'a Painter,
-        output: &'a Output,
-        chart: &'a Chart,
-        desktop: &'a Desktop,
-        banners: &'a mut Banners,
-        version: &'a str,
+    pub struct BandFrame<'a> {
+        pub painter: &'a Painter,
+        pub output: &'a Output,
+        pub chart: &'a Chart,
+        pub desktop: &'a Desktop,
+        pub banners: &'a mut Banners,
+        pub version: &'a str,
     }
 }
 

@@ -56,6 +56,30 @@ pub mod ffi {
         type Window = crate::graph::ffi::Window;
     }
 
+    // Rendering, scoring and notifications share an immutable chart.
+    struct StageState<'a> {
+        painter: &'a Painter,
+        chart: &'a Chart,
+        audio: &'a Session,
+        store: &'a mut Store,
+        queue: &'a Queue,
+        banners: &'a mut Banners,
+        labels: &'a Labels,
+        desktop: &'a Desktop,
+        version: &'a str,
+    }
+
+    // Only the loader, mix (missing stem insertion) and note teardown
+    // change the active song. Release the borrow before the next callback.
+    struct SongEdit<'a> {
+        painter: &'a Painter,
+        chart: &'a mut Chart,
+        audio: &'a Session,
+        store: &'a mut Store,
+        banners: &'a mut Banners,
+        locale: &'a ChartText,
+    }
+
     struct PracticeAccess<'a> {
         desktop: &'a Desktop,
         router: &'a mut Router,
@@ -91,7 +115,19 @@ pub mod ffi {
         type Queue = crate::playlist::Queue;
         #[namespace = "playlist"]
         type NowPlaying = crate::playlist::NowPlaying;
+        include!("performous-core/src/library.rs.h");
+        #[namespace = "library"]
+        type Chart = crate::library::ffi::Chart;
+        #[namespace = "library"]
+        type ChartText = crate::library::ffi::ChartText;
+        include!("scorehost.hh");
+        #[namespace = "highscores"]
+        type Store = crate::scores::Store;
         type PanelHost;
+        fn chart(self: &PanelHost) -> &Chart;
+        fn router(self: Pin<&mut PanelHost>) -> &mut Router;
+        fn stage_state(self: Pin<&mut PanelHost>) -> StageState<'_>;
+        fn song_edit(self: Pin<&mut PanelHost>) -> SongEdit<'_>;
         fn painter(self: &PanelHost) -> &Painter;
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
         fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;

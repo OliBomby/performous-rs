@@ -60,10 +60,10 @@ impl Host for PanelHost {
     }
 
     fn update(self: Pin<&mut Self>, stage: &mut Stage, request: &StageUpdate) -> StageResult {
-        request.apply(stage, self.resources())
+        request.apply(stage, self)
     }
     fn paint(self: Pin<&mut Self>, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult {
-        pass.render(stage, self.canvas())
+        pass.render(stage, self.panel_frame())
     }
     fn scoring(self: Pin<&mut Self>) -> &mut Singers {
         self.song_scores().store.singers()
@@ -83,7 +83,7 @@ impl Host for PanelHost {
         self.views().camera_enabled
     }
     fn load(self: Pin<&mut Self>, pass: LoadPass) -> Result<(), String> {
-        let load = self.resources();
+        let load = self.song_edit();
         load.chart
             .load_song(load.locale, pass, pass == LoadPass::Reload)
     }
@@ -91,14 +91,14 @@ impl Host for PanelHost {
         Ok(self.views().activate(name)?)
     }
     fn warning(self: Pin<&mut Self>, message: &str) -> StageResult {
-        let frame = self.resources();
+        let frame = self.stage_state();
         frame.banners.open_dialog(frame.painter, message.as_bytes())
     }
     fn label(&self, name: &str) -> StageResult<String> {
         Ok(self.painter().translate(name)?)
     }
     fn mix_inputs(self: Pin<&mut Self>) -> MixInputs<'_> {
-        let frame = self.resources();
+        let frame = self.song_edit();
         MixInputs {
             chart: frame.chart,
             output: frame.audio.output(),
@@ -115,7 +115,19 @@ impl Host for PanelHost {
         Ok(self.painter())
     }
     fn band_canvas(self: Pin<&mut Self>) -> StageResult<BandCanvas<'_>> {
-        self.band_canvas().map_err(Into::into)
+        let frame = self.panel_frame();
+        let state = frame.host.stage_state();
+        Ok(BandCanvas {
+            window: frame.window,
+            frame: BandFrame {
+                painter: frame.painter,
+                output: state.audio.output(),
+                chart: state.chart,
+                desktop: state.desktop,
+                banners: state.banners,
+                version: state.version,
+            },
+        })
     }
     fn empty_results(self: Pin<&mut Self>, stage: &Stage) -> bool {
         stage.empty_results(self.song_scores().store.scores())
@@ -130,7 +142,7 @@ impl Host for PanelHost {
         self.playing()
     }
     fn flash(self: Pin<&mut Self>, key: &str) -> StageResult {
-        let frame = self.resources();
+        let frame = self.stage_state();
         Ok(frame
             .banners
             .flash_option(frame.painter.settings(), key, frame.labels)?)

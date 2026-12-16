@@ -2,8 +2,10 @@
 //! an instrument, menu or screen callback can use the same window.
 use super::{
     StageResult,
-    ffi::{Hud, StageCanvas, StageResources, VocalFrame},
+    ffi::{Hud, PanelHost, VocalFrame},
 };
+use crate::menu::ffi::PanelFrame;
+use std::pin::Pin;
 
 pub enum StagePass<'a> {
     Backdrop(f64),
@@ -17,25 +19,31 @@ pub enum StagePass<'a> {
 }
 
 impl StagePass<'_> {
-    pub fn render(&self, stage: &mut super::Stage, canvas: StageCanvas<'_>) -> StageResult {
-        let StageCanvas {
+    pub fn render(&self, stage: &mut super::Stage, frame: PanelFrame<'_>) -> StageResult {
+        let PanelFrame {
+            host,
             painter,
             window,
-            chart,
             backgrounds,
-            audio,
-            store,
-        } = canvas;
+            ..
+        } = frame;
         match *self {
             Self::Backdrop(time) => stage.draw_backdrop(painter, window, backgrounds, time),
             Self::Help(alpha) => stage.draw_help(painter, window, alpha),
             Self::Singers(frame) => {
-                stage.draw_voices(painter, window, &chart.vocals, store.singers(), frame)
+                let state = host.stage_state();
+                stage.draw_voices(
+                    painter,
+                    window,
+                    &state.chart.vocals,
+                    state.store.singers(),
+                    frame,
+                )
             }
-            Self::Timer(hud) => stage.draw_clock(painter, window, chart, hud),
-            Self::Results => stage.draw_results(painter, window, store.scores()),
+            Self::Timer(hud) => stage.draw_clock(painter, window, host.chart(), hud),
+            Self::Results => stage.draw_results(painter, window, host.song_scores().store.scores()),
             Self::InstrumentMenus => stage.instruments.draw_menus(painter, window),
-            Self::Menu => stage.paint_menu(painter, window, audio.inputs()),
+            Self::Menu => stage.paint_menu(painter, window, host.audio().inputs()),
             Self::Title => stage.draw_title(painter, window),
         }
     }
@@ -71,31 +79,42 @@ pub enum StageUpdate {
 }
 
 impl StageUpdate {
-    pub fn apply(&self, stage: &mut super::Stage, resources: StageResources<'_>) -> StageResult {
-        let StageResources {
-            painter,
-            chart,
-            audio,
-            store,
-            queue,
-            banners,
-            ..
-        } = resources;
+    pub fn apply(&self, stage: &mut super::Stage, host: Pin<&mut PanelHost>) -> StageResult {
         match *self {
-            Self::Camera => stage.media.open_camera(painter),
-            Self::Movie => stage.media.open_movie(painter, chart),
-            Self::Graphics => stage.reload_screen(painter, chart),
-            Self::Prepare(time) => stage.media.prepare(painter, time),
+            Self::Camera => stage.media.open_camera(host.painter()),
+            Self::Movie => stage.media.open_movie(host.painter(), host.chart()),
+            Self::Graphics => stage.reload_screen(host.painter(), host.chart()),
+            Self::Prepare(time) => stage.media.prepare(host.painter(), time),
             Self::ChooseVoices | Self::StartVoices => {
+                let state = host.stage_state();
                 let choose = matches!(self, Self::ChooseVoices);
-                stage.open_vocals(painter, audio, queue, &chart.vocals, store, choose)?;
+                stage.open_vocals(
+                    state.painter,
+                    state.audio,
+                    state.queue,
+                    &state.chart.vocals,
+                    state.store,
+                    choose,
+                )?;
                 if choose {
-                    banners.show_logo(false);
+                    state.banners.show_logo(false);
                 }
                 Ok(())
             }
-            Self::Leave => stage.leave_song(painter, store.singers(), chart, audio, banners),
-            Self::Grade => stage.grade_song(painter, store, banners),
+            Self::Leave => {
+                let edit = host.song_edit();
+                stage.leave_song(
+                    edit.painter,
+                    edit.store.singers(),
+                    edit.chart,
+                    edit.audio,
+                    edit.banners,
+                )
+            }
+            Self::Grade => {
+                let state = host.stage_state();
+                stage.grade_song(state.painter, state.store, state.banners)
+            }
             Self::ResetLyrics => {
                 stage.reset_lyrics();
                 Ok(())

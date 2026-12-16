@@ -4441,3 +4441,15 @@ The new decoder fixture reproduced both bad frames reaching the queue with
 these checks disabled. Four targeted tests passed with the checks enabled,
 including the next frame's AVI timestamp, delayed frames after rewind,
 rejected packets and cancellation while the frame queue is full.
+
+### Singing screen state
+
+Removed the singing screen's generated C++ interface. Timing, playback
+shortcuts, grading, menus and instrument frames now use Rust types directly.
+Stage drawing reuses the panel frame. Rendering, preparation and notifications
+borrow the chart immutably. The separate song edit is limited to loading,
+inserting missing mix stems and releasing notes on exit.
+
+Sixteen stage, control and guide tests, eleven singing integration tests and
+the lyric rewind test passed. A Linux desktop run entered vocal playback,
+matched the reference lyric crop (96,000 RGB bytes) and exited normally.

@@ -162,9 +162,6 @@ pub mod ffi {
         type SongFiles = crate::library::ffi::Music;
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
-        include!("performous-core/src/sing.rs.h");
-        #[namespace = "sing"]
-        type Shortcut = crate::sing::ffi::Shortcut;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
@@ -252,7 +249,6 @@ pub mod ffi {
         fn load_sample(self: &Output, name: String, reader: Box<AudioReader>, order: Vec<String>);
         fn remove_sample(self: &Output, name: &str);
         fn stop_synth(self: &Output);
-        fn playback_shortcut(self: &Output, chart: &Chart, key: Shortcut, rate: f64) -> bool;
         fn music(self: &Output, output: &mut [f32]) -> bool;
 
         type Preview;
