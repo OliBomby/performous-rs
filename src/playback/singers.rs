@@ -70,6 +70,7 @@ impl Drop for Live {
 pub(crate) struct ScoreRow {
     pub slot: usize,
     pub color: StarColor,
+    score: u32,
     pub text: String,
     pub layout: ScoreLayout,
 }
@@ -99,6 +100,7 @@ pub struct Singers {
     players: Vec<Player>,
     order: Vec<usize>,
     rows: Vec<ScoreRow>,
+    active_rows: usize,
     updates: Updates,
     // One feedback stream per chart part, even with multiple microphones.
     // Unselected parts need no per-note storage.
@@ -177,6 +179,7 @@ impl Singers {
         self.highlights.clear();
         self.order.clear();
         self.rows.clear();
+        self.active_rows = 0;
         self.updates = Updates::default();
     }
 
@@ -300,27 +303,34 @@ impl Singers {
             // Layout follows active singers, while each microphone keeps
             // its own digits when another singer goes quiet or comes back.
             let slot = index;
+            let score = player.score();
             if let Some(row) = self.rows.get_mut(active) {
                 row.slot = slot;
                 row.color = color;
                 row.layout = layout;
-                row.text.clear();
-                write!(row.text, "{:04}", player.score()).expect("writing to a String");
+                if row.score != score {
+                    row.score = score;
+                    row.text.clear();
+                    write!(row.text, "{score:04}").expect("writing to a String");
+                }
             } else {
                 self.rows.push(ScoreRow {
                     slot,
                     color,
                     layout,
-                    text: format!("{:04}", player.score()),
+                    score,
+                    text: format!("{score:04}"),
                 });
             }
             active += 1;
         }
-        self.rows.truncate(active);
+        // Duets visit each part on every frame, including silent parts.
+        // Keep the high-water mark of text buffers until the song ends.
+        self.active_rows = active;
     }
 
     pub(crate) fn score_rows(&self) -> &[ScoreRow] {
-        &self.rows
+        &self.rows[..self.active_rows]
     }
 
     pub(crate) fn finish(&mut self) -> impl ExactSizeIterator<Item = (u32, StarColor)> {
@@ -432,6 +442,16 @@ mod tests {
         assert_eq!(rows[2].slot, 2);
         players.prepare_scores("Other", SingerPosition::Full);
         assert!(players.score_rows().is_empty());
+        assert_eq!(
+            players.rows.len(),
+            3,
+            "keep text buffers for the next vocal view"
+        );
+        let score = players.players[0].feedback.score;
+        players.players[0].feedback.score = 0.0007;
+        players.prepare_scores("Écho", SingerPosition::Full);
+        assert_eq!(players.score_rows()[0].text, "0007");
+        players.players[0].feedback.score = score;
         let results: Vec<_> = players.finish().collect();
         assert_eq!(results.len(), 2);
         assert_eq!(results[1].1, blue);

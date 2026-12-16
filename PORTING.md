@@ -6338,3 +6338,9 @@ use the same parsed theme. Nine focused Rust checks and two placement
 checks passed. In a Linux game with six synthetic input channels, all
 five visible microphone icons retained the same bounds and pixel counts.
 Scores and fades depend on live timing.
+
+Vocal score rows keep their text buffers between active and silent parts
+of a duet. Only the active prefix is drawn. Each row formats its digits
+again when its numeric value changes, while layout, tint and timing are
+updated on every draw. Four singer tests passed, including a transition
+from three singers to a silent part and back with a changed score.
