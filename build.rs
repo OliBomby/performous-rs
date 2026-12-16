@@ -4,7 +4,17 @@ fn main() {
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     let bridges = bridges.chain(["src/game.rs"]);
     #[cfg(feature = "native-tests")]
-    let bridges = bridges.chain(["src/scores.rs", "src/fixtures.rs"]);
+    let bridges = bridges.chain([
+        "src/charts.rs",
+        "src/library.rs",
+        "src/scores.rs",
+        "src/fixtures.rs",
+    ]);
+    // The MinGW and Unix pickers sort folders directly in Rust.
+    let native_paths = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
+    let bridges =
+        bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/browser.rs"));
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     let mut build = cxx_build::bridges(bridges.clone());

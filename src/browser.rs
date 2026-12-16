@@ -53,13 +53,11 @@ mod native {
         number: i64,
         text: &'a [u8],
     }
+    #[cfg(feature = "native-tests")]
     extern "C++" {
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type ChartText = crate::library::ffi::ChartText;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
@@ -98,13 +96,11 @@ mod native {
         book: &'a Book,
         charts: &'a ChartText,
     }
-    // SAFETY: calls are synchronous under the browser lock. Native code
-    // borrows each row for the call. Returned metadata and path bytes are
-    // owned by that row's live song and remain immutable during sorting.
+    // SAFETY: only the Windows native comparator borrows the keys. It
+    // reorders the slice without modifying or retaining any text.
+    #[cfg(all(windows, not(target_env = "gnu")))]
     unsafe extern "C++" {
         include!("songview.hh");
-        fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
-        #[cfg(all(windows, not(target_env = "gnu")))]
         fn sort_paths(keys: &mut [Key<'_>]) -> Result<()>;
     }
     #[derive(Debug, PartialEq, Eq)]
@@ -236,7 +232,7 @@ mod native {
 pub mod ffi {
     pub use super::{native::*, presentation::*};
     #[cfg(not(feature = "native-tests"))]
-    pub use crate::library::ffi::{Chart, Music};
+    pub use crate::library::ffi::{Chart, ChartText, Music};
     #[cfg(not(feature = "native-tests"))]
     pub use crate::{
         catalog::{SongIndex, ffi::Text},

@@ -16,7 +16,4 @@ src/platform.rs
 src/settings.rs
 src/textures.rs
 src/devices.rs
-src/browser.rs
-src/library.rs
 src/catalog.rs
-src/charts.rs

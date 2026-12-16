@@ -6217,3 +6217,11 @@ The display uses the Rust scene layer directly. Only scripted builds
 generate the C++ driver for game.rs. Ten targeted input and rendering
 checks, twelve native launch and navigation checks, and the Linux
 retail link passed.
+
+The catalog bridge now owns the ICU chart locale and artist collator
+operations. The desktop no longer builds C++ chart or song library
+bindings. Only fixtures and the native Windows path comparator need
+the picker bindings. The MinGW build uses the Rust wide-path order.
+Ten Rust checks and eight native search, sort and preview checks passed.
+The Linux retail archive and Ninja dependencies contained none of the
+former game, chart, library or picker objects or generated headers.

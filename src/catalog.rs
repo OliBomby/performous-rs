@@ -68,6 +68,23 @@ pub mod ffi {
         fn grouping(self: &Text) -> Result<Grouping>;
         fn calendar(self: &Text, timestamp: i64, utc: bool, pattern: &str) -> Result<Calendar>;
     }
+    // SAFETY: chartLocale returns the process-wide stateless adapter.
+    // The scanner owns the ICU clone until all export keys are complete.
+    #[namespace = "library"]
+    unsafe extern "C++" {
+        type ChartText;
+        fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
+        fn locale(self: &ChartText) -> &Text;
+        fn together(self: &ChartText) -> Result<String>;
+        fn language(self: &ChartText) -> Result<String>;
+
+        #[namespace = ""]
+        #[cxx_name = "chartLocale"]
+        fn chart_locale() -> Result<&'static ChartText>;
+        type ArtistCollator;
+        fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
+        fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
+    }
     struct Alphabet {
         lower: [u8; 256],
         space: [bool; 256],

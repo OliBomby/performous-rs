@@ -48,23 +48,10 @@ mod native {
         #[namespace = "charts"]
         type DanceTracks = crate::charts::ffi::DanceTracks;
     }
-    // SAFETY: chartLocale returns the process-wide stateless adapter.
-    // The scanner owns the ICU clone until all export keys are complete.
-    unsafe extern "C++" {
+    #[cfg(feature = "native-tests")]
+    extern "C++" {
         include!("songloader.hh");
-        type ChartText;
-        #[namespace = "catalog"]
-        type Text = crate::catalog::ffi::Text;
-        fn locale(self: &ChartText) -> &Text;
-        fn together(self: &ChartText) -> Result<String>;
-        fn language(self: &ChartText) -> Result<String>;
-
-        #[namespace = ""]
-        #[cxx_name = "chartLocale"]
-        fn chart_locale() -> Result<&'static ChartText>;
-        type ArtistCollator;
-        fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
-        fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
+        type ChartText = crate::catalog::ffi::ChartText;
     }
 
     #[repr(u8)]
@@ -252,4 +239,7 @@ pub mod ffi {
         native::*,
         scan::Folder,
     };
+    #[cfg(not(feature = "native-tests"))]
+    pub use crate::catalog::ffi::ChartText;
+    pub use crate::catalog::ffi::{ArtistCollator, Text, chart_locale, copy_collator};
 }

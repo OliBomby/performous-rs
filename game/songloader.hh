@@ -1,14 +1,12 @@
 #pragma once
 
 #include "rust/cxx.h"
-#include "song_fwd.hh"
 #include <memory>
 #include <stdexcept>
 #include <cstdint>
 
 namespace library {
 	struct ChartText;
-	struct Chart;
 
 	struct ArtistCollator {
 		virtual ~ArtistCollator() = default;
