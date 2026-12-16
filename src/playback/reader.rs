@@ -2,9 +2,7 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{
-        Action, AudioStatus, Codec, CodecCodes, DecodedFrame, EncodedPacket, Request, Resampler,
-    },
+    ffi::{Action, AudioStatus, Codec, DecodedFrame, EncodedPacket, Request, Resampler, Track},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -41,18 +39,18 @@ enum Packet {
     End,
 }
 
-impl CodecCodes {
+impl Track {
     fn packet(self, read: EncodedPacket, time: &mut Timeline) -> Result<Packet, i32> {
         // Demux errors (including EAGAIN) are read failures. Only the
         // codec's send/receive pair uses EAGAIN for flow control.
-        if read.result == self.end {
+        if read.stream == self.end {
             return Ok(Packet::End);
         }
-        if read.result < 0 {
-            return Err(read.result);
+        if read.stream < 0 {
+            return Err(read.stream);
         }
         // A keyframe on another stream cannot resume a transport seek.
-        Ok(if read.selected && time.accept_packet(read.keyframe) {
+        Ok(if read.stream == self.index && time.accept_packet(read.keyframe) {
             Packet::Send(read.dts)
         } else {
             Packet::Skip
@@ -153,6 +151,10 @@ struct AudioFrame {
 trait Sink: Send + Sync + 'static {
     // Owned by the decoder thread. Only the queue crosses threads.
     type Buffer;
+    fn start(
+        codec: Pin<&mut Codec>,
+        buffer: &Self::Buffer,
+    ) -> Result<(Track, TimestampMode), cxx::Exception>;
     fn receive(
         codec: Pin<&mut Codec>,
         buffer: &mut Self::Buffer,
@@ -206,12 +208,20 @@ impl Stream {
 }
 
 struct AudioConversion {
+    track: Track,
     resampler: cxx::UniquePtr<Resampler>,
     pcm: Pcm,
 }
 
 impl Sink for Stream {
     type Buffer = AudioConversion;
+    fn start(
+        _: Pin<&mut Codec>,
+        buffer: &Self::Buffer,
+    ) -> Result<(Track, TimestampMode), cxx::Exception> {
+        // Audio has to be ready before publishing its length and gain.
+        Ok((buffer.track, TimestampMode::Normal))
+    }
     fn receive(
         codec: Pin<&mut Codec>,
         buffer: &mut Self::Buffer,
@@ -236,7 +246,11 @@ impl Sink for Stream {
             AudioStatus::MissingPlane => return Err("Missing decoded audio plane".into()),
             _ => return Err("Invalid decoded audio frame".into()),
         }
-        let AudioConversion { resampler, pcm } = buffer;
+        let AudioConversion {
+            track,
+            resampler,
+            pcm,
+        } = buffer;
         let mut capacity = frame.capacity;
         let frame = AudioFrame {
             input: frame.input,
@@ -254,7 +268,7 @@ impl Sink for Stream {
             let count = codec.as_mut().convert_audio(resampler.pin_mut(), samples)?;
             if count < 0 {
                 let error = count;
-                if retry || error != codec.codes().input_changed {
+                if retry || error != track.input_changed {
                     return Err(codec.failure(error, "swr_convert_frame"));
                 }
                 if time.has_audio() {
@@ -303,6 +317,13 @@ struct VideoConversion {
 
 impl Sink for Video {
     type Buffer = Option<VideoConversion>;
+    fn start(
+        codec: Pin<&mut Codec>,
+        _: &Self::Buffer,
+    ) -> Result<(Track, TimestampMode), cxx::Exception> {
+        // Publish the picture queue before opening a potentially slow file.
+        codec.open_video()
+    }
     fn receive(
         codec: Pin<&mut Codec>,
         _: &mut Self::Buffer,
@@ -518,6 +539,7 @@ impl AudioReader {
             Ok((
                 samples,
                 AudioConversion {
+                    track: info.track,
                     resampler: info.resampler,
                     pcm: Pcm::default(),
                 },
@@ -601,18 +623,13 @@ fn run<Q: Sink>(
             let _ = codec.diagnostic(Level::Error, bytes);
         }
     };
-    let mode = if Q::VIDEO {
-        match codec.as_mut().open_video() {
-            Ok(mode) => mode,
-            Err(error) => {
-                report(&codec, error.what());
-                return;
-            }
+    let (track, mode) = match Q::start(codec.as_mut(), &buffer) {
+        Ok(info) => info,
+        Err(error) => {
+            report(&codec, error.what());
+            return;
         }
-    } else {
-        TimestampMode::Normal
     };
-    let codes = codec.codes();
     let mut time = timeline();
     let mut eof = false;
     while !quit.load(Ordering::Relaxed) {
@@ -636,7 +653,7 @@ fn run<Q: Sink>(
             },
             Action::Decode => match decode(
                 codec.as_mut(),
-                codes,
+                track,
                 out,
                 &mut time,
                 mode,
@@ -661,7 +678,7 @@ fn run<Q: Sink>(
 
 fn decode<Q: Sink>(
     mut codec: Pin<&mut Codec>,
-    codes: CodecCodes,
+    track: Track,
     out: &Q,
     time: &mut Timeline,
     mode: TimestampMode,
@@ -670,7 +687,7 @@ fn decode<Q: Sink>(
 ) -> DecodeResult {
     while !quit.load(Ordering::Relaxed) {
         let read = codec.as_mut().read_packet()?;
-        let packet = codes
+        let packet = track
             .packet(read, time)
             .map_err(|error| codec.failure(error, "av_read_frame"))?;
         let dts = match packet {
@@ -687,7 +704,7 @@ fn decode<Q: Sink>(
         let mut retry = false;
         loop {
             let code = codec.as_mut().send_packet(dts.is_none())?;
-            let status = codes.check(&codec, code, retry, "avcodec_send_packet")?;
+            let status = track.check(&codec, code, retry, "avcodec_send_packet")?;
             if status == Status::End {
                 return Ok(Status::End);
             }
@@ -703,7 +720,7 @@ fn decode<Q: Sink>(
             // draining all available frames from the codec.
             while !quit.load(Ordering::Relaxed) {
                 let frame = Q::receive(codec.as_mut(), buffer)?;
-                match codes.check(&codec, frame.result, false, "avcodec_receive_frame")? {
+                match track.check(&codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
                     Status::Ready => {
                         let scale =
@@ -750,47 +767,50 @@ mod tests {
 
     #[test]
     fn only_a_selected_keyframe_resumes_after_a_transport_seek() {
-        let codes = CodecCodes {
+        let track = Track {
+            index: 3,
             end: -7,
             again: -3,
             input_changed: -8,
         };
         let mut time = timeline();
         time.after_seek(TimestampMode::Transport);
-        let mut read = |result, selected, keyframe| {
-            codes.packet(
+        let mut read = |stream, keyframe| {
+            track.packet(
                 EncodedPacket {
                     dts: -1,
-                    result,
-                    selected,
+                    stream,
                     keyframe,
                 },
                 &mut time,
             )
         };
-        assert_eq!(read(-3, true, true), Err(-3));
-        assert_eq!(read(-7, false, false), Ok(Packet::End));
-        assert_eq!(read(0, false, true), Ok(Packet::Skip));
-        assert_eq!(read(0, true, false), Ok(Packet::Skip));
-        assert_eq!(read(0, true, true), Ok(Packet::Send(-1)));
-        assert_eq!(read(0, true, false), Ok(Packet::Send(-1)));
+        assert_eq!(read(-3, true), Err(-3));
+        assert_eq!(read(-7, false), Ok(Packet::End));
+        assert_eq!(read(0, true), Ok(Packet::Skip));
+        assert_eq!(read(3, false), Ok(Packet::Skip));
+        assert_eq!(read(5, true), Ok(Packet::Skip));
+        assert_eq!(read(3, true), Ok(Packet::Send(-1)));
+        assert_eq!(read(2, false), Ok(Packet::Skip));
+        assert_eq!(read(3, false), Ok(Packet::Send(-1)));
     }
 
     #[test]
     fn retry_rejects_both_terminal_and_busy_codes() {
-        let codes = CodecCodes {
+        let track = Track {
+            index: 3,
             end: -7,
             again: -3,
             input_changed: -8,
         };
         for retry in [false, true] {
-            assert_eq!(codes.status(0, retry), Ok(Status::Ready));
-            assert_eq!(codes.status(-9, retry), Err(-9));
+            assert_eq!(track.status(0, retry), Ok(Status::Ready));
+            assert_eq!(track.status(-9, retry), Err(-9));
         }
-        assert_eq!(codes.status(-3, false), Ok(Status::Again));
-        assert_eq!(codes.status(-7, false), Ok(Status::End));
-        assert_eq!(codes.status(-3, true), Err(-3));
-        assert_eq!(codes.status(-7, true), Err(-7));
+        assert_eq!(track.status(-3, false), Ok(Status::Again));
+        assert_eq!(track.status(-7, false), Ok(Status::End));
+        assert_eq!(track.status(-3, true), Err(-3));
+        assert_eq!(track.status(-7, true), Err(-7));
     }
 
     #[test]

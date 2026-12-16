@@ -43,7 +43,8 @@ pub use video::{Video, rgb_frame, video_queue};
 #[cxx::bridge(namespace = "playback")]
 mod native {
     #[derive(Clone, Copy)]
-    struct CodecCodes {
+    struct Track {
+        index: i32,
         end: i32,
         again: i32,
         input_changed: i32,
@@ -51,11 +52,12 @@ mod native {
     struct StreamInfo<'a> {
         format: &'a str,
         h264: bool,
+        track: Track,
     }
     struct EncodedPacket {
         dts: i64,
-        result: i32,
-        selected: bool,
+        // A nonnegative stream index or a negative av_read_frame result.
+        stream: i32,
         keyframe: bool,
     }
     // A bad audio frame still carries the stream timestamp. Report the
@@ -127,7 +129,6 @@ mod native {
         fn seek_backward(self: Pin<&mut Codec>, timestamp: i64) -> Result<i32>;
         fn flush(self: Pin<&mut Codec>) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
-        fn codes(self: &Codec) -> CodecCodes;
         fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;
         fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
         fn receive_video(self: Pin<&mut Codec>) -> Result<DecodedFrame>;

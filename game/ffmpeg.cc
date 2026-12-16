@@ -48,10 +48,6 @@ void FFmpeg::check(int code, char const* function) const {
 	throw std::runtime_error(std::string(bytes.begin(), bytes.end()));
 }
 
-playback::CodecCodes FFmpeg::codes() const noexcept {
-	return {AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED};
-}
-
 rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operation) const {
 	char message[AV_ERROR_MAX_STRING_SIZE]{};
 	av_strerror(code, message, sizeof(message));
@@ -75,14 +71,16 @@ playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
 	const
 #endif
 	AVCodec* codec = nullptr;
-	m_streamId = av_find_best_stream(m_formatContext.get(), mediaType, -1, -1, &codec, 0);
-	check(m_streamId, __PRETTY_FUNCTION__);
+	auto const index = av_find_best_stream(m_formatContext.get(), mediaType, -1, -1, &codec, 0);
+	check(index, __PRETTY_FUNCTION__);
+	m_stream = m_formatContext->streams[index];
 
 	m_codecContext.reset(avcodec_alloc_context3(codec));
 	if (!m_codecContext) throw std::bad_alloc();
-	check(avcodec_parameters_to_context(m_codecContext.get(), m_formatContext->streams[m_streamId]->codecpar),
+	check(avcodec_parameters_to_context(m_codecContext.get(), m_stream->codecpar),
 		"avcodec_parameters_to_context");
-	return {m_formatContext->iformat->name, codec->id == AV_CODEC_ID_H264};
+	return {m_formatContext->iformat->name, codec->id == AV_CODEC_ID_H264,
+	        {index, AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED}};
 }
 
 void FFmpeg::activate(bool generate_pts) {
@@ -96,7 +94,7 @@ void FFmpeg::activate(bool generate_pts) {
 
 playback::GainTags FFmpeg::gain_tags() const {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
-	auto const& stream = *m_formatContext->streams[m_streamId];
+	auto const& stream = *m_stream;
 	auto* tag = av_dict_get(stream.metadata, "R128_TRACK_GAIN", nullptr, 0);
 	rust::Slice<std::uint8_t const> r128{};
 	if (tag && tag->value)
@@ -186,12 +184,12 @@ playback::EncodedPacket FFmpeg::read_packet() {
 	if (!m_packet) throw std::bad_alloc();
 	av_packet_unref(m_packet.get());
 	auto ret = av_read_frame(m_formatContext.get(), m_packet.get());
-	if (ret < 0) return {0, ret, false, false};
-	return {m_packet->dts, ret, m_packet->stream_index == m_streamId, (m_packet->flags & AV_PKT_FLAG_KEY) != 0};
+	if (ret < 0) return {0, ret, false};
+	return {m_packet->dts, m_packet->stream_index, (m_packet->flags & AV_PKT_FLAG_KEY) != 0};
 }
 
 std::int32_t FFmpeg::send_packet(bool drain) {
-	if (!m_packet || (!drain && m_packet->stream_index != m_streamId)) throw std::logic_error("Missing packet");
+	if (!m_packet || (!drain && m_packet->stream_index != m_stream->index)) throw std::logic_error("Missing packet");
 	return avcodec_send_packet(m_codecContext.get(), drain ? nullptr : m_packet.get());
 }
 
@@ -214,7 +212,7 @@ playback::DecodedFrame FFmpeg::receive_frame(playback::Resampler* audio) {
 	if (!m_frame) throw std::bad_alloc();
 	auto ret = avcodec_receive_frame(m_codecContext.get(), m_frame.get());
 	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, ret, 0, playback::AudioStatus::Ready, 0};
-	auto const& stream = *m_formatContext->streams[m_streamId];
+	auto const& stream = *m_stream;
 	playback::DecodedFrame result{m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
 	                              m_frame->width, m_frame->height, m_frame->nb_samples, ret, 0, playback::AudioStatus::Ready, 0};
 	if (video) result.pixel_format = m_frame->format;

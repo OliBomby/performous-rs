@@ -63,9 +63,10 @@ namespace {
 		playback::StreamInfo probe(bool video) override {
 			m_trace->opened = std::this_thread::get_id();
 			if (m_scenario == Scenario::OpenError) throw std::runtime_error("audio open failed");
-			if (!video) return {"mpegts", false};
+			playback::Track track{3, end, again, -8};
+			if (!video) return {"mpegts", false, track};
 			m_trace->calls += 'o';
-			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true};
+			return {m_scenario == Scenario::Reject || m_scenario == Scenario::Scale ? "avi" : "mpegts", true, track};
 		}
 		playback::GainTags gain_tags() const override { return {}; }
 		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
@@ -97,30 +98,30 @@ namespace {
 			m_submissions = 0;
 			switch (m_scenario) {
 				case Scenario::Clicks:
-					if (m_packets == 1) return {0, 0, true, true};
+					if (m_packets == 1) return {0, 3, true};
 					break;
 				case Scenario::Scale:
 					m_frames = 0;
 					// Leave a final frame behind the good one for the EOF fade.
-					if (m_packets <= 4) return {25 * m_packets, 0, true, true};
+					if (m_packets <= 4) return {25 * m_packets, 3, true};
 					break;
 				case Scenario::Reject:
-					if (m_packets > 2) return {0, end, false, false};
-					return {m_packets == 1 ? 0 : 50, 0, true, true};
+					if (m_packets > 2) return {0, end, false};
+					return {m_packets == 1 ? 0 : 50, 3, true};
 				case Scenario::OpenError: throw std::logic_error("Read after failed open");
 				case Scenario::OtherStream:
 					if (m_packets == 1) m_trace->ready.set_value();
-					return {0, 0, false, true};
+					return {0, 0, true};
 				case Scenario::Corrupt:
 					throw std::runtime_error("bad packet");
 				case Scenario::SeekError:
 				case Scenario::Seek:
 					if (m_packets == 1) {
 						m_trace->ready.set_value();
-						return {0, end, false, false};
+						return {0, end, false};
 					}
-					if (m_packets == 2) return {0, 0, true, false};
-					if (m_packets == 3) return {0, 0, true, true};
+					if (m_packets == 2) return {0, 3, false};
+					if (m_packets == 3) return {0, 3, true};
 					break;
 				case Scenario::Capacity:
 				case Scenario::InvalidAudio:
@@ -129,19 +130,18 @@ namespace {
 				case Scenario::ChangeTwice:
 					if (m_packets <= (m_scenario == Scenario::Capacity || m_scenario == Scenario::InvalidAudio ? 3u : 2u)) {
 						m_frames = 0;
-						return {0, 0, true, true};
+						return {0, 3, true};
 					}
 					break;
 				case Scenario::Busy:
 				case Scenario::Retry:
-					if (m_packets == 1) return {0, 0, true, true};
+					if (m_packets == 1) return {0, 3, true};
 					break;
-				case Scenario::Full: return {0, 0, true, true};
+				case Scenario::Full: return {0, 3, true};
 			}
 			m_trace->done.set_value();
-			return {0, end, false, false};
+			return {0, end, false};
 		}
-		playback::CodecCodes codes() const noexcept override { return {end, again, -8}; }
 		rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str operation) const override {
 			rust::Vec<std::uint8_t> message;
 			for (char ch: std::string(operation)) message.push_back(ch);

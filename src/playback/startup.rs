@@ -2,7 +2,7 @@
 use super::{
     TimestampMode,
     decoder::track_gain,
-    ffi::{self, Codec},
+    ffi::{self, Codec, Track},
     timestamp_mode,
 };
 use crate::logging::{
@@ -24,6 +24,7 @@ pub(super) fn initialize() {
 }
 
 pub(super) struct AudioInfo {
+    pub track: Track,
     pub resampler: cxx::UniquePtr<ffi::Resampler>,
     pub duration: f64,
     pub gain: f32,
@@ -33,8 +34,9 @@ impl Codec<'_> {
     fn start_decoder(
         mut self: Pin<&mut Self>,
         video: bool,
-    ) -> Result<(TimestampMode, f32), cxx::Exception> {
+    ) -> Result<(Track, TimestampMode, f32), cxx::Exception> {
         let stream = self.as_mut().probe(video)?;
+        let track = stream.track;
         let mode = timestamp_mode(stream.format, video, stream.h264);
         let gain = if crate::settings::normalize_songs() {
             let tags = self.gain_tags()?;
@@ -49,11 +51,14 @@ impl Codec<'_> {
         let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
         // Generated timestamps would put reordered AVI pictures in decode order.
         self.activate(mode != TimestampMode::AviH264)?;
-        Ok((mode, gain))
+        Ok((track, mode, gain))
     }
 
-    pub(super) fn open_video(self: Pin<&mut Self>) -> Result<TimestampMode, cxx::Exception> {
-        self.start_decoder(true).map(|(mode, _)| mode)
+    pub(super) fn open_video(
+        self: Pin<&mut Self>,
+    ) -> Result<(Track, TimestampMode), cxx::Exception> {
+        self.start_decoder(true)
+            .map(|(track, mode, _)| (track, mode))
     }
 
     fn duration(&self) -> f64 {
@@ -67,12 +72,13 @@ impl Codec<'_> {
 
     pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> std::io::Result<AudioInfo> {
         use std::io::Error;
-        let (_, gain) = self.as_mut().start_decoder(false).map_err(Error::other)?;
+        let (track, _, gain) = self.as_mut().start_decoder(false).map_err(Error::other)?;
         let resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
         if resampler.is_null() {
             return Err(Error::other("Cannot create resampling context"));
         }
         Ok(AudioInfo {
+            track,
             resampler,
             duration: self.duration(),
             gain,

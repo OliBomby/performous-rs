@@ -5888,3 +5888,18 @@ Three Rust tests and four native date and score panel cases passed.
 Native comparisons cover local formats, epoch zero, February 2000, the
 2038 boundary, February 2100 and the last whole second representable
 by a signed 64-bit nanosecond clock.
+
+Decoder track selection
+-----------------------
+
+Rust keeps the selected stream index and the FFmpeg status codes returned
+by the initial probe. The demuxer now supplies the packet's actual stream
+index or a negative read result. The reader filters other streams before
+applying the transport seek rule, even when they contain keyframes. The
+FFmpeg adapter still checks the stream index at the send boundary.
+
+Two focused Rust tests and twelve DecoderReader cases passed. The scripted
+decoder selects stream 3 to expose accidental assumptions about stream 0.
+The stereo/mono transition fixture matched 600,000 PCM bytes at 32, 44.1
+and 48 kHz. Both passes of the generated reordered AVI matched 460,800 RGB
+bytes including delayed pictures after the rewind.

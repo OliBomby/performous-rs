@@ -42,7 +42,6 @@ class FFmpeg final: public playback::Codec {
 	std::int32_t seek_backward(std::int64_t timestamp) override;
 	void flush() override;
 	playback::EncodedPacket read_packet() override;
-	playback::CodecCodes codes() const noexcept override;
 	rust::Vec<std::uint8_t> error_bytes(std::int32_t code, rust::Str operation) const override;
 	std::int32_t send_packet(bool drain) override;
 	playback::DecodedFrame receive_frame(playback::Resampler* audio);
@@ -62,7 +61,7 @@ class FFmpeg final: public playback::Codec {
 	rust::Slice<std::uint8_t const> m_filename;
 	char const* m_openFunction = nullptr;
 	// libav-specific variables
-	int m_streamId = -1;
+	AVStream const* m_stream = nullptr; // owned by m_formatContext
 	std::unique_ptr<AVFormatContext, decltype(&avformat_close_input)> m_formatContext{nullptr, avformat_close_input};
 	std::unique_ptr<AVCodecContext, decltype(&avcodec_free_context)> m_codecContext{nullptr, avcodec_free_context};
 	std::unique_ptr<AVPacket, void(*)(AVPacket*)> m_packet{nullptr, [](auto p) { av_packet_free(&p); }};
