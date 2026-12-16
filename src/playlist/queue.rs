@@ -146,7 +146,7 @@ impl Queue {
         self.lock().clear();
     }
 
-    pub fn shuffle(&self) -> Result<(), cxx::Exception> {
+    pub fn shuffle(&self) -> std::io::Result<()> {
         crate::platform::shuffle(self.lock().edit())
     }
 }

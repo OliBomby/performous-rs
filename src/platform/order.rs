@@ -25,13 +25,12 @@ pub(crate) enum Sort {
     Libcxx,
 }
 
-pub(crate) fn host() -> Option<Sort> {
-    if super::ffi::gnu_order() {
-        Some(Sort::Gnu)
-    } else if super::ffi::libcxx_introsort() {
-        Some(Sort::Libcxx)
+#[cfg(not(performous_native_sort))]
+pub(crate) fn host() -> Sort {
+    if cfg!(performous_libcxx) {
+        Sort::Libcxx
     } else {
-        None
+        Sort::Gnu
     }
 }
 

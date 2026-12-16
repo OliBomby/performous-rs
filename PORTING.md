@@ -6912,3 +6912,24 @@ no C++ unordered container symbols. The fallback compiled separately.
 Ten focused checks each on GNU and libc++ covered stem and microphone
 tables up to 64,000 entries, MIDI gaps and collisions up to 51,438
 ports, effect removal and reload, and bitwise output of the effect mix.
+
+### Target-specific sorting and shuffling
+
+Cargo now preprocesses the target standard library headers with the
+same cc toolchain used by CXX. Rust selects the hash variant, expression
+rules, tie ordering and shuffle algorithm at build time. The desktop
+omits the reference bridge when the target's algorithms are available.
+Compatibility builds can still call the original algorithms. Playlist
+and artwork shuffles receive independent 32-bit seeds from the Unix
+random device or Windows CRT. The game and audio clock still share
+their original CRT sequence.
+
+Fourteen focused comparisons each passed against GNU and libc++, with
+uniform draws across the 32-bit boundary, full shuffles up to 65,537
+items, dance chords and artist exports. A live queue shuffle test passed.
+The compatibility branches compiled separately. The Linux release
+executable linked without native sort, shuffle, unordered container or
+random_device symbols. The MinGW probe chose GNU rules and the Windows
+seed adapter compiled. Both Apple Rust archives chose libc++ and their
+universal slices matched the original archives. The full Apple desktop
+still requires the SDK and native libraries.

@@ -1,3 +1,13 @@
+// Read the target headers even when cross-compiling. Configure the Rust
+// implementations and build only the reference bridges the target needs.
+fn configure(name: &str, enabled: bool) -> bool {
+    println!("cargo:rustc-check-cfg=cfg(performous_{name})");
+    if enabled {
+        println!("cargo:rustc-cfg=performous_{name}");
+    }
+    enabled
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
@@ -28,16 +38,30 @@ fn main() {
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
     let bridges =
         bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/browser.rs"));
-    // Tests compare against the linked STL. Only different word sizes,
-    // byte orders and the Microsoft STL still require native tables.
-    println!("cargo:rustc-check-cfg=cfg(performous_native_tables)");
-    let native_tables = std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").as_deref() != Ok("64")
-        || std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() != Ok("little")
-        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
-    if native_tables {
-        println!("cargo:rustc-cfg=performous_native_tables");
-    }
-    let bridges = bridges.chain((!desktop || native_tables).then_some("src/platform/tables.rs"));
+    println!("cargo:rerun-if-changed=cmake/stdlib.cpp");
+    let headers = cc::Build::new()
+        .cpp(true)
+        .std("c++17")
+        .file("cmake/stdlib.cpp")
+        .expand();
+    let identifies = |name: &str| {
+        headers
+            .split(u8::is_ascii_whitespace)
+            .any(|s| s == name.as_bytes())
+    };
+    let libcxx = configure("libcxx", identifies("performous_libcxx"));
+    configure("wide_hash", identifies("performous_wide_hash"));
+    let native_sort = configure("native_sort", !identifies("performous_sort"));
+    let native_shuffle = configure("native_shuffle", !identifies("performous_shuffle"));
+    let native_tables = configure(
+        "native_tables",
+        (!libcxx && !identifies("performous_gnu"))
+            || std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").as_deref() != Ok("64")
+            || std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() != Ok("little"),
+    );
+    let bridges = bridges
+        .chain((!desktop || native_tables).then_some("src/platform/tables.rs"))
+        .chain((!desktop || native_sort || native_shuffle).then_some("src/platform/reference.rs"));
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     let mut build = cxx_build::bridges(bridges.clone());

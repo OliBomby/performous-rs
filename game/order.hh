@@ -2,42 +2,17 @@
 
 #include "rust/cxx.h"
 #include <algorithm>
+#include <random>
 #include <cstddef>
 
 namespace platform {
-	// Detect the actual STL, which may differ from the Rust target.
-	inline bool libcxx_order() noexcept {
-#if defined(_LIBCPP_VERSION)
-		return true;
-#else
-		return false;
-#endif
+	inline void native_shuffle(rust::Slice<std::size_t> order, std::uint32_t seed) {
+		std::shuffle(order.begin(), order.end(), std::mt19937(seed));
 	}
 
-	// The short string hash widened the first word on newer libc++ ABIs.
-	inline bool libcxx_wide_hash() noexcept {
-#if defined(_LIBCPP_ABI_FIX_CITYHASH_IMPLEMENTATION)
-		return true;
-#else
-		return false;
-#endif
-	}
-
-	// Older libc++ releases use a different permutation of tied keys.
-	inline bool libcxx_introsort() noexcept {
-#if defined(_LIBCPP_VERSION) && _LIBCPP_VERSION >= 180000 && !defined(_LIBCPP_DEBUG_RANDOMIZE_UNSPECIFIED_STABILITY)
-		return true;
-#else
-		return false;
-#endif
-	}
-
-	inline bool gnu_order() noexcept {
-#if defined(__GLIBCXX__) && !defined(_GLIBCXX_PARALLEL)
-		return true;
-#else
-		return false;
-#endif
+	inline std::uint64_t native_choice(std::uint32_t seed, std::uint64_t count) {
+		std::mt19937 rng(seed);
+		return std::uniform_int_distribution<std::uint64_t>(0, count - 1)(rng);
 	}
 
 	// Reference for tests and tie ordering on other standard libraries.

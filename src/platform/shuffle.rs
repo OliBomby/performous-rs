@@ -1,26 +1,42 @@
 //! Playlist and artwork shuffles each use a fresh MT19937 seed. They
 //! never advance the CRT sequence used by instruments and the audio clock.
-use super::ffi;
+use std::io;
 
 #[derive(Copy, Clone, Debug)]
 enum Scheme {
     Gnu,
     Libcxx,
+    #[cfg(any(test, performous_native_shuffle))]
     Native,
 }
 
 fn host() -> Scheme {
-    if ffi::paired_shuffle() {
-        Scheme::Gnu
-    } else if ffi::libcxx_order() {
+    #[cfg(performous_native_shuffle)]
+    {
+        Scheme::Native
+    }
+    #[cfg(not(performous_native_shuffle))]
+    if cfg!(performous_libcxx) {
         Scheme::Libcxx
     } else {
-        Scheme::Native
+        Scheme::Gnu
     }
 }
 
-pub(crate) fn shuffle<T>(values: &mut [T]) -> Result<(), cxx::Exception> {
-    seeded(values, ffi::shuffle_seed()?, host())
+fn seed() -> io::Result<u32> {
+    #[cfg(windows)]
+    return super::ffi::shuffle_seed().map_err(io::Error::other);
+    #[cfg(not(windows))]
+    {
+        use io::Read;
+        let mut bytes = [0; 4];
+        std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+        Ok(u32::from_ne_bytes(bytes))
+    }
+}
+
+pub(crate) fn shuffle<T>(values: &mut [T]) -> io::Result<()> {
+    seeded(values, seed()?, host()).map_err(io::Error::other)
 }
 
 fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), cxx::Exception> {
@@ -28,9 +44,10 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), cxx::Exc
     if len < 2 {
         return Ok(());
     }
-    if matches!(scheme, Scheme::Native) || len > u32::MAX as usize {
+    #[cfg(any(test, performous_native_shuffle))]
+    if matches!(scheme, Scheme::Native) {
         let mut order: Vec<_> = (0..len).collect();
-        ffi::native_shuffle(&mut order, seed)?;
+        crate::platform::reference::ffi::native_shuffle(&mut order, seed)?;
         super::order::apply(values, order);
         return Ok(());
     }
@@ -40,19 +57,12 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), cxx::Exc
         // libc++ fills from the front. Its distribution draws low bits
         // and retries for values outside the remaining suffix.
         for first in 0..len - 1 {
-            let count = (len - first) as u32;
-            let mask = u32::MAX >> (count - 1).leading_zeros();
-            let offset = loop {
-                let value = engine.word() & mask;
-                if value < count {
-                    break value as usize;
-                }
-            };
+            let offset = engine.suffix((len - first) as u64) as usize;
             values.swap(first, first + offset);
         }
     } else if len > 65535 {
         for i in 1..len {
-            values.swap(i, engine.below(i as u32 + 1) as usize);
+            values.swap(i, engine.prefix(i as u64 + 1) as usize);
         }
     } else {
         // libstdc++ packs two successive Fisher-Yates choices into one
@@ -108,6 +118,43 @@ impl Mt19937 {
         y ^ (y >> 18)
     }
 
+    // libc++ splits ranges wider than the MT word into two draws,
+    // putting the shorter group of bits first.
+    fn suffix(&mut self, count: u64) -> u64 {
+        let bits = u64::BITS - (count - 1).leading_zeros();
+        let high = if bits > 32 { bits / 2 } else { 0 };
+        let low = bits - high;
+        loop {
+            let prefix = if high == 0 {
+                0
+            } else {
+                u64::from(self.word()) & ((1 << high) - 1)
+            };
+            let value = (prefix << low) | (u64::from(self.word()) & ((1 << low) - 1));
+            if value < count {
+                return value;
+            }
+        }
+    }
+
+    // GNU upscales a draw for the high word with a full-width low
+    // word, retrying both together when the result reaches the bound.
+    fn prefix(&mut self, count: u64) -> u64 {
+        if let Ok(bound) = u32::try_from(count) {
+            return self.below(bound).into();
+        }
+        let high = (count - 1) >> 32;
+        if high == 0 {
+            return self.word().into();
+        }
+        loop {
+            let value = (self.prefix(high + 1) << 32) | u64::from(self.word());
+            if value < count {
+                return value;
+            }
+        }
+    }
+
     // Multiply-high reduction with rejection of the incomplete interval.
     fn below(&mut self, bound: u32) -> u32 {
         loop {
@@ -138,12 +185,31 @@ mod tests {
         }
     }
 
+    #[cfg(not(performous_native_shuffle))]
+    #[test]
+    fn large_uniform_ranges_match_the_desktop_distribution() {
+        for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
+            for bits in 1..=62 {
+                for count in [(1u64 << bits) + 1, 1u64 << bits, (1u64 << bits) * 2 - 1] {
+                    let expected = crate::platform::reference::ffi::native_choice(seed, count);
+                    let mut engine = Mt19937::new(seed);
+                    let actual = if cfg!(performous_libcxx) {
+                        engine.suffix(count)
+                    } else {
+                        engine.prefix(count)
+                    };
+                    assert_eq!(actual, expected, "seed {seed}, count {count}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn seeded_queue_and_background_order_matches_the_host() {
         for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
             for n in (0..=32).chain([127, 624, 1251, 16385, 65534, 65535, 65536, 65537]) {
                 let mut expected = (0..n).collect::<Vec<usize>>();
-                ffi::native_shuffle(&mut expected, seed).unwrap();
+                crate::platform::reference::ffi::native_shuffle(&mut expected, seed).unwrap();
                 for scheme in [Scheme::Native, host()] {
                     let mut actual = (0..n).collect::<Vec<_>>();
                     seeded(&mut actual, seed, scheme).unwrap();

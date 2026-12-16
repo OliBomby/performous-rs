@@ -7,7 +7,7 @@ pub(crate) enum Table {
 }
 
 pub(crate) fn host() -> Table {
-    if crate::platform::ffi::libcxx_order() {
+    if cfg!(performous_libcxx) {
         Table::Libcxx
     } else {
         Table::Gnu

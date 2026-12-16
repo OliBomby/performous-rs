@@ -5,6 +5,8 @@ mod libcxx_sort;
 pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
+#[cfg(any(test, performous_native_sort, performous_native_shuffle))]
+pub(crate) mod reference;
 mod shuffle;
 #[cfg(any(test, performous_native_tables))]
 pub(crate) mod tables;
@@ -12,23 +14,11 @@ pub(crate) use shuffle::shuffle;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "platform")]
 mod native {
-    struct SortKey {
-        bytes: Vec<u8>,
-    }
-    // SAFETY: primitive results are copied. The native fallback sorts
-    // indices only, without modifying or retaining the key slice.
+    // SAFETY: the two independent runtime sources return copied values.
     unsafe extern "C++" {
-        include!("order.hh");
-        fn gnu_order() -> bool;
-        fn libcxx_order() -> bool;
-        fn libcxx_wide_hash() -> bool;
-        fn libcxx_introsort() -> bool;
-        fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
-        fn native_step_order(ends: &[f64]) -> Result<Vec<usize>>;
         include!("random.hh");
+        #[cfg(windows)]
         fn shuffle_seed() -> Result<u32>;
-        fn paired_shuffle() -> bool;
-        fn native_shuffle(order: &mut [usize], seed: u32) -> Result<()>;
         fn random_sample() -> [i32; 2];
     }
 

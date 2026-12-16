@@ -30,4 +30,5 @@ dunce = "1"
 zmij = "1"
 
 [build-dependencies]
+cc = "1"
 cxx-build = "1"

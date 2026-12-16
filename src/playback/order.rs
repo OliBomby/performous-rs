@@ -8,7 +8,7 @@ use crate::platform::buckets::{Table, host, position};
 
 fn hash(table: Table, name: &str) -> u64 {
     if table == Table::Libcxx {
-        return libcxx::column(name.as_bytes(), crate::platform::ffi::libcxx_wide_hash());
+        return libcxx::column(name.as_bytes(), cfg!(performous_wide_hash));
     }
     // std::hash<string> in the 64-bit GNU builds, including MinGW.
     const M: u64 = 0xc6a4_a793_5bd1_e995;

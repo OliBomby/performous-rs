@@ -41,6 +41,11 @@ article classification use Rust (1e4e8cb12). Custom article and device
 expressions use the Rust matcher (1d5c590c6). Compile with native-tests
 to include C++ references for comparison.
 
+Mixer, MIDI, dance, artist and playlist ordering use target-specific
+Rust algorithms on current GNU and libc++ desktops. The build probes
+the target headers in cmake/stdlib.cpp. Keep the Cargo reference tests
+and the compatibility paths for other standard libraries and ABIs.
+
 The current webcam uses Rust with FFmpeg libavdevice in place of
 OpenCV. The Linux native tests exercise generated frames and MPEG-1
 recording. Check device negotiation and shutdown on real hardware.

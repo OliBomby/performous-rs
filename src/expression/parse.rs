@@ -13,7 +13,7 @@ const UNCONSUMED: &str = "The parser did not consume the entire regular expressi
 const DEPTH: &str = "Expression nesting limit exceeded";
 
 pub(super) fn compile(pattern: &str, insensitive: bool) -> Result<Expression> {
-    let libcxx = crate::platform::ffi::libcxx_order();
+    let libcxx = cfg!(performous_libcxx);
     let mut parser = Parser {
         rest: pattern.as_bytes(),
         captures: 1,

@@ -52,10 +52,6 @@ pub(super) fn artist_order(
     rows: &[ExportSong],
     mut encode: impl FnMut(&str, &mut [u8]) -> io::Result<i32>,
 ) -> io::Result<Vec<usize>> {
-    use crate::platform::{
-        ffi::{SortKey, native_order},
-        order,
-    };
     let mut keys = Vec::with_capacity(rows.len());
     let invalid =
         || io::Error::other("unicode/error: Sorting comparison error in CmpByField<std::string> ");
@@ -74,14 +70,20 @@ pub(super) fn artist_order(
             }
         }
         bytes.truncate(length);
-        keys.push(SortKey { bytes });
+        keys.push(bytes);
     }
-    let Some(order) = order::host() else {
-        return native_order(&keys).map_err(io::Error::other);
-    };
-    let mut indices: Vec<_> = (0..keys.len()).collect();
-    order.sort(&mut indices, |&a, &b| keys[a].bytes < keys[b].bytes);
-    Ok(indices)
+    #[cfg(performous_native_sort)]
+    {
+        use crate::platform::reference::ffi::{SortKey, native_order};
+        let keys: Vec<_> = keys.into_iter().map(|bytes| SortKey { bytes }).collect();
+        native_order(&keys).map_err(io::Error::other)
+    }
+    #[cfg(not(performous_native_sort))]
+    {
+        let mut indices: Vec<_> = (0..keys.len()).collect();
+        crate::platform::order::host().sort(&mut indices, |&a, &b| keys[a] < keys[b]);
+        Ok(indices)
+    }
 }
 
 /// The collation keys supply a permutation of the snapshot. XML and
@@ -146,7 +148,7 @@ fn write_rows<'a>(
 
 #[test]
 fn export_preserves_equal_artist_order_and_retries_long_collation_keys() {
-    use crate::platform::ffi::{SortKey, native_order};
+    use crate::platform::reference::ffi::{SortKey, native_order};
     let names = ["Ana", "B", "a", "ABC", "A", "B", "C", "Ana"];
     let rows: Vec<_> = names
         .iter()
