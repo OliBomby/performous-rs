@@ -4,20 +4,89 @@ use super::ffi::Alphabet;
 
 pub struct Prefixes {
     alphabet: Alphabet,
-    terms: Vec<Vec<u8>>,
+    terms: Vec<Term>,
     pattern: String,
 }
 
+enum Term {
+    Literal(Vec<u8>),
+    Fixed(Vec<Atom>),
+}
+
+enum Atom {
+    Byte(u8),
+    Dot,
+    Set(Vec<u8>),
+}
+
+impl Term {
+    fn parse(term: &[u8], alphabet: &Alphabet) -> Option<Self> {
+        let fold = |&b: &u8| alphabet.lower[usize::from(b)];
+        const META: &[u8] = br"\^$.|?*+()[]{}";
+        if !term.iter().any(|b| META.contains(b)) {
+            return Some(Self::Literal(term.iter().map(fold).collect()));
+        }
+        // Keep ranges, escapes, captures and variable-length expressions
+        // together in the native matcher. Splitting alternatives between
+        // engines would change which prefix wins.
+        let mut atoms = Vec::new();
+        let mut rest = term;
+        while let Some((byte, tail)) = rest.split_first() {
+            rest = tail;
+            atoms.push(match *byte {
+                b'.' => Atom::Dot,
+                b'[' => {
+                    let end = rest.iter().position(|&b| b == b']')?;
+                    let set = &rest[..end];
+                    if set.is_empty() || !set.iter().all(u8::is_ascii_alphanumeric) {
+                        return None;
+                    }
+                    rest = &rest[end + 1..];
+                    Atom::Set(set.iter().map(fold).collect())
+                }
+                _ if META.contains(byte) => return None,
+                _ => Atom::Byte(fold(byte)),
+            });
+        }
+        Some(Self::Fixed(atoms))
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Literal(bytes) => bytes.len(),
+            Self::Fixed(atoms) => atoms.len(),
+        }
+    }
+
+    fn matches(&self, prefix: &[u8], alphabet: &Alphabet) -> bool {
+        let fold = |c: u8| alphabet.lower[usize::from(c)];
+        match self {
+            Self::Literal(bytes) => prefix.iter().zip(bytes).all(|(&c, &b)| fold(c) == b),
+            Self::Fixed(atoms) => prefix.iter().zip(atoms).all(|(&c, atom)| match atom {
+                Atom::Byte(b) => fold(c) == *b,
+                Atom::Dot => !matches!(c, b'\r' | b'\n'),
+                Atom::Set(set) => set.contains(&fold(c)),
+            }),
+        }
+    }
+}
+
 pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
-    // Configured terms are raw ECMAScript alternatives. The native builder
-    // compares by value with the first and last term when adding delimiters,
-    // so repeated endpoints may produce a different or invalid expression.
+    // The native builder compares by value with the first and last term
+    // when adding delimiters. Repeated endpoints can change the expression.
+    let parsed = terms
+        .iter()
+        .enumerate()
+        .map(|(i, term)| {
+            if (i != 0 && term == &terms[0]) || (i + 1 != terms.len() && Some(term) == terms.last())
+            {
+                return None;
+            }
+            Term::parse(term.as_bytes(), &alphabet)
+        })
+        .collect::<Option<Vec<_>>>();
     let mut pattern = String::new();
-    if terms.iter().enumerate().any(|(i, term)| {
-        (i != 0 && term == &terms[0])
-            || (i + 1 != terms.len() && Some(term) == terms.last())
-            || term.bytes().any(|c| br"\^$.|?*+()[]{}".contains(&c))
-    }) {
+    if parsed.is_none() {
         pattern.push_str("^((");
         for term in &terms {
             if Some(term) != terms.first() {
@@ -29,19 +98,9 @@ pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
             }
         }
     }
-    let folded = terms
-        .into_iter()
-        .map(|term| {
-            let mut bytes = term.into_bytes();
-            for b in &mut bytes {
-                *b = alphabet.lower[usize::from(*b)];
-            }
-            bytes
-        })
-        .collect();
     Box::new(Prefixes {
         alphabet,
-        terms: folded,
+        terms: parsed.unwrap_or_default(),
         pattern,
     })
 }
@@ -61,10 +120,7 @@ impl Prefixes {
             }
             let prefix = &value[..n];
             let rest = &value[n + 1..];
-            if !prefix
-                .iter()
-                .zip(term)
-                .all(|(&c, &b)| self.alphabet.lower[usize::from(c)] == b)
+            if !term.matches(prefix, &self.alphabet)
                 || rest.iter().any(|b| matches!(b, b'\r' | b'\n'))
             {
                 continue;
@@ -106,8 +162,31 @@ mod tests {
     }
 
     #[test]
+    fn fixed_width_patterns_match_bytes_in_alternative_order() {
+        let p = matcher(&["T.e", "T[ah]e Big", "L[Aa]", "A[bc]"]);
+        assert!(p.pattern().is_empty());
+        assert_eq!(p.reorder(b"THE Big Band"), b"Big Band,THE");
+        assert_eq!(p.reorder(b"T\0e\tSong"), b"Song,T\0e");
+        assert_eq!(p.reorder(b"la  Song"), b" Song,la");
+        assert_eq!(p.reorder(b"aC name"), b"name,aC");
+        for v in [
+            "T\ne name",
+            "T\re name",
+            "Ad name",
+            "La ",
+            "The song\n",
+            "Tée Song",
+        ] {
+            assert!(p.reorder(v.as_bytes()).is_empty(), "{v}");
+        }
+    }
+
+    #[test]
     fn custom_expressions_preserve_native_delimiters() {
-        assert_eq!(matcher(&["[Aa]", "b.r"]).pattern(), r"^(([Aa]|b.r)\s(.+))$");
+        assert_eq!(
+            matcher(&["[A-Z]", "b.r"]).pattern(),
+            r"^(([A-Z]|b.r)\s(.+))$"
+        );
         assert_eq!(
             matcher(&["A", "B", "A"]).pattern(),
             r"^((A)\s(.+))$|BA)\s(.+))$"

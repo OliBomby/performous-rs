@@ -5945,3 +5945,16 @@ Four focused Rust and four native cases passed. The native comparison
 covers every byte for all nine pages and four CP aliases. For a generated
 300-line chart, median conversion across nine alternating batches of
 400 was 5.85–5.91 microseconds with Rust and 7.99–9.51 with ICU on Linux.
+
+Fixed-width song articles
+--------------------------
+
+The Rust byte matcher accepts dots and positive sets of ASCII letters
+and digits in configured articles. It applies the current locale's case
+and whitespace tables and preserves alternative order. Ranges, escapes,
+captures, repeated endpoints and other unsupported syntax keep the
+entire expression in the native matcher.
+
+Four Rust checks and four native cases passed. The added comparison
+covers 514 artist and title keys against std::regex_replace, including
+every ASCII value at a wildcard, set, separator and suffix position.

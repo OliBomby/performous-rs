@@ -12,6 +12,7 @@
 #include "performous-core/src/library.rs.h"
 #include <algorithm>
 #include <locale>
+#include <regex>
 #include <gtest/gtest.h>
 
 using namespace std::chrono_literals;
@@ -170,6 +171,28 @@ TEST_F(SongCatalog, ArticleKeysKeepEmbeddedNulsAndStripLeadingSignatures) {
 	auto keys = articleKeys(std::string("\xef\xbb\xbfThe B\0nd", 11), std::string("\xef\xbb\xbfT\0tle", 8));
 	EXPECT_EQ(std::string("B\0nd,The", 8), keys.first);
 	EXPECT_EQ(std::string("T\0tle", 5), keys.second);
+}
+
+TEST_F(SongCatalog, FixedArticlePatternsMatchNativeByteExpressions) {
+	auto& terms = config.live->setup_item("game/sorting_ignore");
+	terms.value.text.clear();
+	terms.value.append(assets::bytes("T.e"));
+	terms.value.append(assets::bytes("L[ae]"));
+	terms.value.append(assets::bytes("The Big"));
+	std::regex pattern(R"(^((T.e|L[ae]|The Big)\s(.+))$)", std::regex_constants::icase);
+	auto compare = [&](std::string const& artist, std::string const& title) {
+		// Avoid charset detection when testing NULs and control bytes.
+		auto keys = articleKeys("\xef\xbb\xbf" + artist, "\xef\xbb\xbf" + title);
+		EXPECT_EQ(std::regex_replace(artist, pattern, "$3,$2"), keys.first);
+		EXPECT_EQ(std::regex_replace(title, pattern, "$3,$2"), keys.second);
+	};
+	for (unsigned i = 0; i < 128; ++i) {
+		SCOPED_TRACE(i);
+		auto ch = static_cast<char>(i);
+		compare("T" + std::string(1, ch) + "e Band", "L" + std::string(1, ch) + " Song");
+		compare("the" + std::string(1, ch) + "Band", "LE song" + std::string(1, ch));
+	}
+	compare("THE Big Band", "Tée Band");
 }
 
 TEST_F(SongCatalog, ChangingLocaleRebuildsTheArticleTableWithoutChangingTheWords) {
