@@ -6526,3 +6526,16 @@ pixel positions crosses into Pango. Three focused unit checks and the
 theme tab test passed. The Linux desktop linked, and all 286,856 bytes
 of five rendered score tables matched the previous layout, covering
 zero, one, four and 32 positions and a reset to the default tabs.
+
+Audio seeks invalidate one flag per 2,048 interleaved samples. The
+first read or write clears just the touched pages, including partial
+pages at a wrap. Tempo analysis substitutes silence for untouched
+pages. This removes a synchronous 8,640,512-byte clear per stem from
+the callback. Across three paired Linux runs the median reset took
+0.41 microseconds versus 118 microseconds. Steady 1,024-sample reads
+remained around 0.19 microseconds. The timings cover the ring operation,
+excluding decoder latency. Six capacities and 1,500 randomized cases
+matched the previous release library in all 14,418,292 output bytes.
+Four unit checks, four playback checks and three real preview checks
+passed. The channel-change fixture matched all 600,000 PCM bytes at
+32, 44.1 and 48 kHz.

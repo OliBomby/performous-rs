@@ -121,8 +121,7 @@ impl Detector {
         // again. Never analyze the same preview twice.
         if let Some((send, mut pcm)) = self.pending.take() {
             pcm.volume = volume;
-            let size = pcm.stereo.len();
-            pcm.stereo.copy_from_slice(&stream.lock().data[..size]);
+            stream.lock().snapshot(&mut pcm.stereo);
             let _ = send.try_send(pcm);
         }
     }

@@ -303,8 +303,14 @@ pub mod ffi {
 }
 use ffi::{Action, Guide, Request};
 
+// One flag per 4 KiB of interleaved audio. A seek invalidates all samples,
+// but the callback should never have to clear several seconds of music.
+const PAGE_SAMPLES: usize = 2048;
+
 struct Buffer {
     data: Box<[i16]>,
+    stale: Box<[bool]>,
+    stale_pages: usize,
     write: i64,
     read: i64,
     eof: Option<i64>,
@@ -314,6 +320,53 @@ struct Buffer {
 }
 
 impl Buffer {
+    fn invalidate(&mut self) {
+        self.stale.fill(true);
+        self.stale_pages = self.stale.len();
+    }
+
+    // Only the first access after a seek needs to initialize a page.
+    // Both ends of a wrapped block may fall on the same page.
+    fn initialize(&mut self, start: usize, len: usize) {
+        if self.stale_pages == 0 || len == 0 {
+            return;
+        }
+        let first = len.min(self.data.len() - start);
+        self.clear_pages(start, start + first);
+        if first < len {
+            self.clear_pages(0, len - first);
+        }
+    }
+
+    fn clear_pages(&mut self, start: usize, end: usize) {
+        for page in start / PAGE_SAMPLES..end.div_ceil(PAGE_SAMPLES) {
+            if std::mem::take(&mut self.stale[page]) {
+                let base = page * PAGE_SAMPLES;
+                let limit = (base + PAGE_SAMPLES).min(self.data.len());
+                self.data[base..limit].fill(0);
+                self.stale_pages -= 1;
+            }
+        }
+    }
+
+    // The preview snapshot needs silence even in areas the decoder has
+    // not reached. Write it directly to the snapshot without paging in
+    // or modifying the rest of the live ring.
+    fn snapshot(&self, out: &mut [i16]) {
+        if self.stale_pages == 0 {
+            out.copy_from_slice(&self.data[..out.len()]);
+            return;
+        }
+        for (page, dest) in out.chunks_mut(PAGE_SAMPLES).enumerate() {
+            if self.stale[page] {
+                dest.fill(0);
+            } else {
+                let base = page * PAGE_SAMPLES;
+                dest.copy_from_slice(&self.data[base..base + dest.len()]);
+            }
+        }
+    }
+
     fn writer_blocked(&self) -> bool {
         !self.quit
             && !self.seek
@@ -348,6 +401,8 @@ pub fn stream(capacity: usize, rate: u32) -> Stream {
         shared: Arc::new(Shared {
             state: Mutex::new(Buffer {
                 data: vec![0; capacity].into_boxed_slice(),
+                stale: vec![false; capacity.div_ceil(PAGE_SAMPLES)].into_boxed_slice(),
+                stale_pages: 0,
                 write: 0,
                 read: 0,
                 eof: None,
@@ -443,6 +498,7 @@ impl Stream {
         }
         let expected = b.write;
         let mut offset = (position % size as i64) as usize;
+        b.initialize(offset, samples.len().min(size));
         // A decoded frame can be larger than the ring. Never copy past a wrap.
         for chunk in samples.chunks(size) {
             let first = chunk.len().min(size - offset);
@@ -529,9 +585,10 @@ impl Stream {
                 output.fill(0.0);
             }
             b.seek = true;
-            b.data.fill(0);
+            b.invalidate();
         } else {
             let start = (b.read % size as i64) as usize;
+            b.initialize(start, count);
             let (before, after) = b.data.split_at(start);
             let gain = level * self.gain;
             let mix = |dest: &mut f32, src: &i16| {
@@ -560,7 +617,9 @@ impl Stream {
     }
 
     pub fn preview(&self, output: &mut [f32], volume: f32) {
-        let b = self.lock();
+        let mut b = self.lock();
+        let count = b.data.len().min(output.len().saturating_mul(2));
+        b.initialize(0, count);
         tempo::downmix(&b.data, output, volume);
     }
 }
@@ -661,6 +720,31 @@ pub fn synth(output: &mut [f32], notes: &[Guide], position: f64, phase: &mut f64
 #[cfg(test)]
 mod buffer_tests {
     use super::*;
+    #[test]
+    fn seeks_invalidate_samples_without_clearing_distant_pages_in_the_callback() {
+        let n = 8194;
+        let s = stream(n, 48000);
+        s.write(&vec![32000; n], 0);
+        let mut out = [1.; 4];
+        assert!(s.read(&mut out, n as i64 * 2 - 6, 1.));
+        assert_eq!(out, [0.; 4]);
+        assert_eq!(s.lock().data[4096], 32000);
+        assert_eq!(s.request(false).action, Action::Seek);
+        s.write(&[12000, 3000, -9000], n as i64 * 2 - 2);
+        let mut snapshot = vec![1; n];
+        s.lock().snapshot(&mut snapshot);
+        assert_eq!(&snapshot[n - 2..], &[12000, 3000]);
+        assert_eq!(snapshot[0], -9000);
+        assert!(snapshot[1..n - 2].iter().all(|&x| x == 0));
+        assert_eq!(s.lock().data[4096], 32000);
+        assert!(s.read(&mut out, n as i64 * 2 - 2, 1.));
+        assert_eq!(out, [12000., 3000., -9000., 0.].map(|x| x / 32767.));
+        out.fill(0.);
+        s.read(&mut [], n as i64 * 2 + 4096, 1.);
+        assert!(s.read(&mut out, n as i64 * 2 + 4096, 1.));
+        assert_eq!(out, [0.; 4]);
+    }
+
     #[test]
     fn ordinary_reads_only_signal_when_a_writer_can_continue() {
         let stream = stream(16, 8);
