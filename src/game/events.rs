@@ -2,7 +2,7 @@
 //! A screen callback may change the next action or the active screen.
 use super::{
     Desktop,
-    ffi::{FrameHost, InputBatch, Key, PlatformInput, ScreenInput},
+    ffi::{FrameHost, Key, PlatformInput, ScreenInput},
 };
 use crate::{
     graph::AssetResult,
@@ -19,9 +19,11 @@ pub struct EventSource {
 pub(crate) enum Source {
     #[cfg(feature = "desktop-sdl")]
     Live(sdl2::EventPump),
+    #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
     Recorded(std::vec::IntoIter<PlatformInput>),
 }
 
+#[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
 pub(crate) fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource> {
     Box::new(EventSource {
         #[cfg(feature = "desktop-sdl")]
@@ -30,7 +32,14 @@ pub(crate) fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource> {
     })
 }
 
-impl InputBatch<'_> {
+struct Batch<'a> {
+    events: &'a mut EventSource,
+    controllers: &'a mut crate::input::ControllerState,
+    settings: &'a crate::settings::Registry,
+    desktop: &'a Desktop,
+}
+
+impl Batch<'_> {
     fn poll(&mut self, time: i64, keys_only: bool) -> AssetResult<PlatformInput> {
         match &mut self.events.source {
             #[cfg(feature = "desktop-sdl")]
@@ -38,10 +47,11 @@ impl InputBatch<'_> {
                 pump,
                 &mut self.events.window,
                 self.settings,
-                &mut self.performance.controllers,
+                self.controllers,
                 time,
                 keys_only,
             )?),
+            #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
             Source::Recorded(events) => {
                 let _ = time; // Recorded keys carry their own timestamps.
                 Ok(events
@@ -97,7 +107,7 @@ pub(super) fn pump(mut host: Pin<&mut FrameHost>, time: i64) -> AssetResult<()> 
 }
 
 trait EventHost {
-    fn batch(&mut self) -> InputBatch<'_>;
+    fn batch(&mut self) -> Batch<'_>;
     fn show_setting(&mut self, key: &str) -> AssetResult<()>;
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()>;
     fn navigate(&mut self, action: &Action) -> AssetResult<()>;
@@ -105,8 +115,17 @@ trait EventHost {
 }
 
 impl EventHost for Pin<&mut FrameHost> {
-    fn batch(&mut self) -> InputBatch<'_> {
-        self.as_mut().input_batch()
+    fn batch(&mut self) -> Batch<'_> {
+        let input = self.as_mut().input_batch();
+        Batch {
+            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+            events: input.events,
+            #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+            events: &mut input.system.events,
+            controllers: &mut input.performance.controllers,
+            settings: input.settings,
+            desktop: input.desktop,
+        }
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {
@@ -132,7 +151,7 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
     // A single clock sample drives MIDI, repeat timers, joystick motion
     // and keyboard events, even when a screen callback takes a long time.
     let mut batch = host.batch();
-    batch.performance.controllers.poll(time)?;
+    batch.controllers.poll(time)?;
     let keys_only = batch.desktop.keys_only();
     loop {
         let raw = batch.poll(time, keys_only)?;
@@ -142,7 +161,7 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
         if let Some(key) = raw.key_press() {
             // Only read the preferences at the start of a chord. Releases
             // reach the keyboard even when a screen ignores key-up events.
-            let router = batch.performance.controllers.router();
+            let router = batch.controllers.router();
             let modes = if router.needs_modes() {
                 batch.settings.keyboard_modes()?
             } else {
@@ -171,7 +190,7 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
 
     // Drop the queue borrow before calling a screen. A callback can
     // change the active screen and queue more actions in the same frame.
-    while let Some(action) = batch.performance.controllers.router().pop_action() {
+    while let Some(action) = batch.controllers.router().pop_action() {
         if let Some((key, direction)) = batch.desktop.volume(action.button) {
             batch.settings.setting(key).edit().change(direction);
             host.show_setting(key)?;
@@ -189,7 +208,7 @@ mod tests {
     use super::*;
     use crate::{
         game::{desktop, ffi::Key},
-        menu::Performance,
+        input::ControllerState,
         settings::Registry,
     };
 
@@ -202,16 +221,16 @@ mod tests {
         struct Host {
             desktop: Box<Desktop>,
             settings: Box<Registry>,
-            performance: Performance,
+            controllers: ControllerState,
             events: Box<EventSource>,
             calls: Vec<&'static str>,
         }
         impl EventHost for Host {
-            fn batch(&mut self) -> InputBatch<'_> {
-                InputBatch {
+            fn batch(&mut self) -> Batch<'_> {
+                Batch {
                     desktop: &self.desktop,
                     settings: &self.settings,
-                    performance: &mut self.performance,
+                    controllers: &mut self.controllers,
                     events: &mut self.events,
                 }
             }
@@ -287,7 +306,7 @@ mod tests {
         let mut host = Host {
             desktop,
             settings,
-            performance: Performance::default(),
+            controllers: ControllerState::default(),
             events: queued_input(events),
             calls: vec![],
         };

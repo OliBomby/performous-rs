@@ -23,9 +23,13 @@ namespace cli {
 	struct TestWindow {
 		virtual ~TestWindow() = default;
 		virtual void start() = 0;
-		virtual desktop::EventSource& events() noexcept = 0;
 		virtual void blank() = 0;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+		virtual desktop::EventSource& events() noexcept = 0;
 		virtual void swap() = 0;
+#else
+		virtual desktop_sdl::System& system() noexcept = 0;
+#endif
 	};
 
 	// All calls stay on the SDL main thread. An unhandled platform error

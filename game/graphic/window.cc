@@ -168,10 +168,6 @@ void Window::applyView(display::DrawView const& view) {
 	if (view.set_eyes) glViewportArrayv(1, 2, view.eyes.data());
 }
 
-void Window::swap() {
-	m_system->swap();
-}
-
 bool desktop_sdl::read_rgb(std::int32_t width, std::int32_t height, rust::Slice<std::uint8_t> pixels) noexcept {
 	if (width <= 0 || height <= 0) return false;
 	// GL_PACK_ALIGNMENT defaults to four bytes for each row.

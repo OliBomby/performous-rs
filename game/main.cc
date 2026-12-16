@@ -67,14 +67,17 @@ public:
 
 	void sync_gpu() noexcept override { glFinish(); }
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	desktop::InputBatch input_batch() noexcept override {
 		return {window.events(), gm.performance(), config.get(), gm.runtime()};
 	}
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	void screenshot() override { window.system().screenshot(); }
 	void swap() noexcept override { window.swap(); }
 	void resize() override { window.system().apply_mode(); }
 #else
+	desktop::InputBatch input_batch() noexcept override {
+		return {window.system(), gm.performance(), config.get(), gm.runtime()};
+	}
 	desktop_sdl::System& window_system() noexcept override { return window.system(); }
 #endif
 };

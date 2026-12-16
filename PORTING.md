@@ -5265,3 +5265,16 @@ The Rust PNG padding and numbering test and two native cases passed.
 Print Screen and Ctrl+F12 both saved 803×451 PNGs after a fullscreen
 round trip under Xvfb. Use X11 keycode 96 for F12 here. The symbolic
 xdotool name also sent Alt, as confirmed by the joystick tester.
+
+### SDL input ownership
+
+The release frame loop and joystick tester now borrow the SDL system
+and read its event pump directly. The controller borrow ends before
+dispatching a screen callback. Recorded queues and fake window swaps
+remain available to scripted hosts. The core-only CXX build also uses
+the scripted interface, since it has no SDL system.
+
+Five SDL input and diagnostic tests, four core-only event tests and
+the native launch override case passed. The Linux release reported
+F12, Ctrl+F12 and Print Screen with the expected modifiers, resized,
+toggled fullscreen twice and exited normally.

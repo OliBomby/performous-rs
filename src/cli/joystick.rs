@@ -5,6 +5,18 @@ use crate::game::{EventSource, Source};
 use crate::input::ffi::{JoyEvent, JoyKind};
 use std::{pin::Pin, time::Duration};
 
+#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+impl TestWindow {
+    fn events(self: Pin<&mut Self>) -> &mut EventSource {
+        &mut self.system().events
+    }
+
+    fn swap(self: Pin<&mut Self>) -> Result<(), Box<dyn std::error::Error>> {
+        self.system().swap();
+        Ok(())
+    }
+}
+
 impl JoystickTest {
     pub fn joystick(&mut self, input: JoyEvent) -> String {
         let JoyEvent {
@@ -46,6 +58,7 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
     let mut controls = match &events.source {
         #[cfg(feature = "desktop-sdl")]
         Source::Live(_) => crate::input::controllers(app.codecs(), app.settings())?,
+        #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
         Source::Recorded(_) => crate::input::ControllerState::default(),
     };
     controls.router().enable_devices(true);
@@ -108,6 +121,7 @@ impl EventSource {
         match &mut self.source {
             #[cfg(feature = "desktop-sdl")]
             Source::Live(pump) => crate::sdl::events::diagnostic(pump.poll_event()),
+            #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
             Source::Recorded(events) => match events.next() {
                 None => Diagnostic::Close,
                 Some(event) if !event.present => Diagnostic::Idle,

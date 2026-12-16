@@ -23,10 +23,13 @@ class Window final: public cli::TestWindow {
 	void render(Game& game, desktop::Layer layer);
 	/// clears window
 	void blank() override;
-	/// swaps buffers
-	void swap() override;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+	void swap() override { m_system->swap(); }
 	desktop::EventSource& events() noexcept override { return m_system->events(); }
 	desktop_sdl::System& system() noexcept { return *m_system; }
+#else
+	desktop_sdl::System& system() noexcept override { return *m_system; }
+#endif
 
 	shaders::Handles const& programs() const { return m_binding.handles; }
 	shaders::Binding& binding() noexcept { return m_binding; }

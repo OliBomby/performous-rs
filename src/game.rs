@@ -12,8 +12,10 @@ mod session;
 mod views;
 use views::View;
 mod events;
+pub(crate) use events::EventSource;
 pub(crate) use events::Source;
-pub(crate) use events::{EventSource, queued_input};
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+pub(crate) use events::queued_input;
 mod frames;
 pub(crate) use frames::run;
 
@@ -47,7 +49,10 @@ pub mod ffi {
         labels: &'a Labels,
     }
     struct InputBatch<'a> {
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         events: &'a mut EventSource,
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        system: &'a mut System,
         performance: &'a mut Performance,
         settings: &'a Registry,
         desktop: &'a Desktop,
@@ -104,6 +109,9 @@ pub mod ffi {
         #[namespace = "library"]
         type Progress = crate::library::Progress;
         type FrameHost;
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        #[namespace = "desktop_sdl"]
+        type System = crate::sdl::System;
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
         fn render(self: Pin<&mut FrameHost>, layer: Layer) -> Result<()>;
@@ -145,8 +153,10 @@ pub mod ffi {
 
         #[derive(ExternType)]
         type Desktop;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[derive(ExternType)]
         type EventSource;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource>;
         fn desktop() -> Box<Desktop>;
         fn reload_screen(self: &Desktop) -> Result<()>;

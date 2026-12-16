@@ -30,9 +30,14 @@ mod ffi {
         #[cxx_name = "Layer"]
         type SceneLayer = crate::game::ffi::Layer;
         include!("performous-core/src/game.rs.h");
+        #[cfg(feature = "native-tests")]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
-        #[cfg(not(feature = "native-tests"))]
+        include!("performous-core/src/cli.rs.h");
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        #[namespace = "cli"]
+        type TestWindow = crate::cli::ffi::TestWindow;
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
         #[namespace = "desktop"]
@@ -47,8 +52,10 @@ mod ffi {
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
-        #[cfg(not(feature = "native-tests"))]
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
+        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        fn system(self: Pin<&mut TestWindow>) -> &mut System;
     }
     extern "Rust" {
         #[derive(ExternType)]
@@ -71,7 +78,9 @@ mod ffi {
         ) -> Result<()>;
         #[cfg(feature = "native-tests")]
         fn apply_mode(self: &mut System) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn events(self: &mut System) -> &mut EventSource;
+        #[cfg(feature = "native-tests")]
         fn swap(self: &System);
         #[cfg(feature = "native-tests")]
         fn screenshot(self: &System) -> Result<()>;
@@ -124,6 +133,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
 }
 
 impl System {
+    #[cfg(feature = "native-tests")]
     fn events(&mut self) -> &mut crate::game::EventSource {
         &mut self.events
     }

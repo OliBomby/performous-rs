@@ -100,10 +100,13 @@ pub mod ffi {
         type TestWindow;
         fn start(self: Pin<&mut TestWindow>) -> Result<()>;
         fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn events(self: Pin<&mut TestWindow>) -> &mut EventSource;
         fn blank(self: Pin<&mut TestWindow>) -> Result<()>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
