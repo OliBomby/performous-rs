@@ -4518,3 +4518,11 @@ Three targeted tests passed on each library. A separate libc++ 21
 reference matched every index of 15,132 generated lists in both normal
 and heap ordering. The corresponding libc++ 22 outputs for sort, MIDI
 tables and shuffle were byte-identical to the libc++ 21 references.
+
+### macOS desktop core at e75796d7f
+
+Cross-compiled the Rust desktop core for aarch64-apple-darwin and
+x86_64-apple-darwin with Rust 1.88, Zig 0.14.1 and the macOS 11 deployment
+target, with the web server disabled. Both LLVM 22 universal archive
+slices matched their corresponding individual builds byte for byte.
+This did not link or run the macOS application.
