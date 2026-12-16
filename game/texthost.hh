@@ -8,7 +8,7 @@ struct _FcConfig;
 class Window;
 class Texture;
 namespace encoding { struct Codecs; }
-namespace dance { struct Sprite; }
+namespace dance { struct SpriteDraw; }
 namespace settings { struct Registry; }
 namespace textures { struct Raster; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
@@ -53,7 +53,7 @@ namespace notegraph {
 		virtual void blended_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void paint_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
-		virtual void sprites(Window&, Texture const&, rust::Slice<dance::Sprite const>, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void sprites(Window&, Texture const&, rust::Slice<dance::SpriteDraw const>, rust::Slice<textures::Vertex const>) const = 0;
 		virtual display::Transforms& layers(Window&) const noexcept = 0;
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;
 		virtual rust::String translate(rust::Str) const = 0;

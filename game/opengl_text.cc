@@ -85,16 +85,19 @@ void TextRenderer::strips(Window& window, Texture const& image, rust::Slice<text
 	glerror.check("draw arrays");
 	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(counts.size()));
 }
-void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<dance::Sprite const> sprites,
-		rust::Slice<textures::Vertex const> tail) const {
-	UseShader shader(window.programs().dance);
-	for (auto const& sprite: sprites) {
-		glBufferSubData(GL_UNIFORM_BUFFER, glutil::uniforms().dance, sizeof(sprite.block), &sprite.block);
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(texture.type(), texture.id());
-		glutil::drawVertices(GL_TRIANGLE_STRIP, sprite.icon.vertices.data(), 4);
+void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<dance::SpriteDraw const> draws,
+		rust::Slice<textures::Vertex const> vertices) const {
+	if (draws.empty()) return;
+	UseTexture bind(window.programs().dance, texture);
+	glutil::GLErrorChecker glerror("VertexArray::draw");
+	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
+	             vertices.data(), GL_DYNAMIC_DRAW);
+	glerror.check("draw arrays");
+	for (auto const& draw: draws) {
+		glBufferSubData(GL_UNIFORM_BUFFER, glutil::uniforms().dance, sizeof(draw.block), &draw.block);
+		if (draw.counts[1]) glMultiDrawArrays(GL_TRIANGLE_STRIP, draw.first.data(), draw.counts.data(), 2);
+		else glDrawArrays(GL_TRIANGLE_STRIP, draw.first[0], draw.counts[0]);
 	}
-	if (!tail.empty()) glutil::drawVertices(GL_TRIANGLE_STRIP, tail.data(), static_cast<GLsizei>(tail.size()));
 }
 
 display::Transforms& TextRenderer::layers(Window& window) const noexcept { return window.m_transforms; }

@@ -39,12 +39,10 @@ mod native {
         score: i32,
     }
 
-    struct Icon {
-        vertices: [Vertex; 4],
-    }
-    struct Sprite {
+    struct SpriteDraw {
         block: DanceNote,
-        icon: Icon,
+        first: [i32; 2],
+        counts: [i32; 2],
     }
     // SAFETY: the painter consumes both slices on the display thread.
     // The sort permutes a uniquely borrowed slice of plain step records.
@@ -55,16 +53,14 @@ mod native {
             self: &Painter,
             window: Pin<&mut Window>,
             texture: &Texture,
-            sprites: &[Sprite],
-            tail: &[Vertex],
+            draws: &[SpriteDraw],
+            vertices: &[Vertex],
         ) -> Result<()>;
     }
 }
 
 pub mod ffi {
-    pub use super::native::{
-        DanceNote, Icon, Painter, Sprite, Step, Texture, Vertex, Window, sort_steps,
-    };
+    pub use super::native::{DanceNote, Painter, Step, Texture, Vertex, Window, sort_steps};
     pub use crate::{
         charts::ffi::{DanceTracks, Steps},
         display::ffi::Matrix,
@@ -118,6 +114,15 @@ pub mod ffi {
         pub length: f32,
         pub glow: bool,
         pub holding: bool,
+    }
+
+    pub struct Icon {
+        pub vertices: [Vertex; 4],
+    }
+
+    pub struct Sprite {
+        pub block: DanceNote,
+        pub icon: Icon,
     }
 
     pub struct Tail {

@@ -3687,3 +3687,16 @@ matched every RGBA pixel for 1, 2, 6, 24 and 80 overlapping strips.
 With rasterization restricted to a small scissor, 80 strips took about
 40 microseconds per group versus 120 in the old loop. Two strips tied
 at the timer resolution. This measures the drawing calls alone.
+
+### Dance lane submission
+
+The icon and sprite types are plain Rust values. Each lane reuses its
+vertex and draw buffers. Rust packs the pad cursors together and splits
+arrows at texture changes and judgements. Hold heads and tails have
+independent strip ranges but share one uniform block. The OpenGL driver
+binds the texture and uploads the group once.
+
+Six focused dance tests passed. A Linux software OpenGL check compared
+the previous individual draws with grouped submission using the game
+dance and fragment shaders. All RGBA pixels matched for eight cursors,
+eight taps, eight holds with tails and eight rotating mines.

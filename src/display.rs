@@ -231,6 +231,7 @@ pub mod ffi {
         new_fill: [f32; 4],
         new_stroke: [f32; 4],
     }
+    #[derive(Clone, Copy)]
     struct DanceNote {
         kind: i32,
         glow: f32,
