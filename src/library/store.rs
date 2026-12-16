@@ -223,7 +223,7 @@ impl Refresh {
 
 #[derive(Default)]
 pub struct Store {
-    songs: RwLock<Vec<Live>>,
+    songs: RwLock<Arc<Vec<Live>>>,
     changed: AtomicBool,
 }
 
@@ -232,20 +232,26 @@ pub fn store() -> Box<Store> {
 }
 
 impl Store {
-    fn edit(&self, edit: impl FnOnce(&mut Vec<Live>)) {
-        let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
-        edit(&mut rows);
-        self.changed.store(true, Ordering::Release);
-    }
-
     pub fn clear(&self) {
-        self.edit(Vec::clear);
+        let retired = {
+            let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
+            self.changed.store(true, Ordering::Release);
+            std::mem::take(&mut *rows)
+        };
+        // Releasing the last chart can free all of its notes. Do that
+        // outside the publication lock, including on an empty rescan.
+        drop(retired);
     }
 
     pub fn publish(&self, song: SharedPtr<Chart>) {
-        if !song.is_null() {
-            self.edit(|rows| rows.push(Live { song }));
+        if song.is_null() {
+            return;
         }
+        let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
+        // A refresh may still be sorting the previous prefix. Detach
+        // only on the first append after another reader retained it.
+        Arc::make_mut(&mut rows).push(Live { song });
+        self.changed.store(true, Ordering::Release);
     }
 
     /// The frame loop can check for publications without waiting for a scan.
@@ -257,16 +263,26 @@ impl Store {
         self.songs.read().unwrap_or_else(|e| e.into_inner()).len()
     }
 
-    pub fn snapshot(&self) -> Vec<Live> {
+    pub fn snapshot(&self) -> Arc<Vec<Live>> {
         self.songs.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub fn read_changes(&self) -> Vec<Live> {
+    pub fn read_changes(&self) -> Arc<Vec<Live>> {
         // Acknowledge only the rows copied under this lock. The loader
         // must publish the next change after the guard is released.
         let rows = self.songs.read().unwrap_or_else(|e| e.into_inner());
         self.changed.store(false, Ordering::Release);
-        rows.clone()
+        Arc::clone(&rows)
+    }
+
+    #[cfg(feature = "native-tests")]
+    pub(super) fn copy_snapshot(&self) -> Vec<Live> {
+        self.snapshot().to_vec()
+    }
+
+    #[cfg(feature = "native-tests")]
+    pub(super) fn copy_changes(&self) -> Vec<Live> {
+        self.read_changes().to_vec()
     }
 }
 
@@ -397,6 +413,27 @@ mod snapshot_tests {
         assert!(store.changed());
         assert_eq!(store.read_changes()[1].song.random_index, 3);
         assert!(!store.changed());
+    }
+
+    #[test]
+    fn unchanged_browser_and_export_views_share_rows_until_publication() {
+        let store = Store::default();
+        let chart = |id| SharedPtr::new(crate::library::empty_chart(id));
+        store.publish(chart(1));
+        let browser = store.read_changes();
+        let export = store.snapshot();
+        assert_eq!(browser.as_ptr(), export.as_ptr());
+        store.publish(chart(2));
+        assert!(store.changed());
+        assert_eq!(browser.len(), 1);
+        assert_eq!(export.len(), 1);
+        let refreshed = store.read_changes();
+        assert_ne!(browser.as_ptr(), refreshed.as_ptr());
+        assert_eq!(refreshed[0].song.as_ptr(), browser[0].song.as_ptr());
+        assert_eq!(refreshed[1].song.random_index, 2);
+        store.clear();
+        assert!(store.snapshot().is_empty());
+        assert_eq!(refreshed.len(), 2);
     }
 
     #[test]

@@ -5,6 +5,7 @@ use super::{
     ffi::{Live, SongAccess},
 };
 use crate::settings::ffi::Item;
+use std::sync::Arc;
 
 impl Order {
     fn tag(self, chart: &Chart) -> &[u8] {
@@ -65,14 +66,16 @@ impl Browser {
 
     pub fn refresh(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
         self.begin_filter();
-        let mut rows = access.store.read_changes();
-        if !self.filter.is_empty() || self.kind() != 0 {
-            if self.filter_rows(&mut rows, access).is_err() {
-                // A failed search can leave a partly filtered list. Include
-                // any new publications without acknowledging their change flag.
-                rows = access.store.snapshot();
-            }
-        }
+        let rows = access.store.read_changes();
+        let rows = if self.filter.is_empty() && self.kind() == 0 {
+            rows
+        } else {
+            // A failed search must include any new publications without
+            // acknowledging their change flag.
+            self.filter_rows(&rows, access)
+                .map(Arc::new)
+                .unwrap_or_else(|_| access.store.snapshot())
+        };
         // Keep the previous rows alive until the new order is committed.
         // Selection follows the same live song even across duplicate roots.
         self.sort_rows(&rows, &self.selected(), access, true, false)?;
@@ -82,17 +85,15 @@ impl Browser {
 
     pub fn sort_view(&mut self, access: &SongAccess<'_>, descending: bool) -> Result<(), String> {
         let selected = self.selected();
-        let rows = std::mem::take(&mut self.rows);
-        let result = self.sort_rows(&rows, &selected, access, false, descending);
-        self.rows = rows;
-        result
+        let rows = Arc::clone(&self.rows);
+        self.sort_rows(&rows, &selected, access, false, descending)
     }
 
     fn filter_rows(
         &self,
-        rows: &mut Vec<Live>,
+        rows: &[Live],
         access: &SongAccess<'_>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<Vec<Live>, Box<dyn std::error::Error>> {
         let mut search = crate::encoding::Matcher::new(access.text().matcher()?, &self.filter)?;
         let mut paths = if self.filter.is_empty() {
             None
@@ -113,20 +114,15 @@ impl Browser {
                 .search_text_into(&paths.label(&song.folder)?, &mut text);
             Ok(search.matches(&text)?)
         };
-        let mut result = Ok(());
-        rows.retain(|row| {
-            let Some(song) = row.song.as_ref() else {
-                return false;
-            };
-            if result.is_err() {
-                return false;
+        let mut selected = Vec::new();
+        for row in rows {
+            if let Some(song) = row.song.as_ref()
+                && matches(song)?
+            {
+                selected.push(row.clone());
             }
-            matches(song).unwrap_or_else(|error| {
-                result = Err(error);
-                false
-            })
-        });
-        result
+        }
+        Ok(selected)
     }
 
     fn keys<'a>(
@@ -321,7 +317,7 @@ mod tests {
                 .is_none()
         );
         for index in 0..4 {
-            browser.rows.push(Live {
+            Arc::make_mut(&mut browser.rows).push(Live {
                 song: cxx::SharedPtr::new(empty_chart(index)),
             });
         }

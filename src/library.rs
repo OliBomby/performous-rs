@@ -257,7 +257,11 @@ pub mod ffi {
         fn publish(self: &Store, song: SharedPtr<Chart>);
         fn count(self: &Store) -> usize;
         fn changed(self: &Store) -> bool;
+        #[cfg(feature = "native-tests")]
+        #[rust_name = "copy_snapshot"]
         fn snapshot(self: &Store) -> Vec<Live>;
+        #[cfg(feature = "native-tests")]
+        #[rust_name = "copy_changes"]
         fn read_changes(self: &Store) -> Vec<Live>;
     }
 }

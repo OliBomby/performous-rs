@@ -4971,3 +4971,21 @@ delivery. Five Rust checks and five native cases passed. The root
 Windows package is from the preceding decoder commit, 9ee060225.
 The 722 files matched staging and the synthetic AVI was visible in
 vocal gameplay under Wine in Windows 11 mode.
+
+### Shared song list snapshots
+
+The browser and exporter can hold the same list of chart handles. The
+first append to a shared list copies the previous prefix. A filtered view
+retains only the matching charts. Clearing the store releases its old
+list outside the publication lock and still signals an empty scan.
+
+Eight Rust checks and six native cases passed. A Linux desktop run kept
+the selected media during a filtered rescan and entered the vocal stage
+with both cover links in order and the same song records. The test
+supplies a working-directory covers folder as the original exporter uses
+relative paths for those links.
+
+On Linux, taking an unchanged 12,000-song snapshot fell from 90.4 µs to
+7 ns at the median. Publishing those handles with a refresh after every
+512 songs took 1.24 ms versus 1.46 ms. This measures list ownership and
+publication separately from disk reads, filtering and sorting.

@@ -22,6 +22,7 @@ pub use layout::{covers, icons, jukebox_cover, jukebox_title, pulse, queued_cove
 pub use preview::{Artwork, artwork, background, cover_art, poll_library};
 pub use prompts::{Screen, screen};
 use std::cmp::Reverse;
+use std::sync::Arc;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "browser")]
@@ -325,7 +326,7 @@ pub struct Browser {
     filter: String,
     order: Cycle<u16>,
     kind: Cycle<u16>,
-    rows: Vec<ffi::Live>,
+    rows: Arc<Vec<ffi::Live>>,
     visible: Vec<usize>,
     target: usize,
 }
@@ -400,7 +401,7 @@ pub fn new_browser(order: u16) -> Box<Browser> {
         filter: String::new(),
         order: Cycle::selector(order, ORDERS.len()),
         kind: Cycle::selector(0, CATEGORIES.len()),
-        rows: Vec::new(),
+        rows: Arc::default(),
         visible: Vec::new(),
         target: 0,
     })
