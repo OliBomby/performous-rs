@@ -7,7 +7,12 @@ namespace {
 	static_assert(GL_GEOMETRY_SHADER == 0x8dd9 && GL_VERTEX_SHADER == 0x8b31 && GL_FRAGMENT_SHADER == 0x8b30);
 
 	struct OpenGL final: shaders::Driver {
-		shaders::Buffers create_buffers(display::VertexLayout const& layout) const override {
+		std::uint32_t uniform_alignment() const noexcept override {
+			GLint alignment = 0;
+			glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &alignment);
+			return static_cast<std::uint32_t>(alignment);
+		}
+		shaders::Buffers create_buffers(display::VertexLayout const& layout, std::size_t bytes) const override {
 			shaders::Buffers buffers{};
 			glutil::DirectCheck error("Initializing buffers");
 			glGenVertexArrays(1, &buffers.array);
@@ -16,7 +21,7 @@ namespace {
 			glGenBuffers(1, &buffers.uniforms);
 			// resetShaders writes defaults before the first draw.
 			glBindBuffer(GL_UNIFORM_BUFFER, buffers.uniforms);
-			glBufferData(GL_UNIFORM_BUFFER, glutil::uniforms().size, nullptr, GL_DYNAMIC_DRAW);
+			glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(bytes), nullptr, GL_DYNAMIC_DRAW);
 			glBindBuffer(GL_ARRAY_BUFFER, buffers.vertices);
 			GLuint index = 0;
 			for (auto const& field : layout.attributes) {

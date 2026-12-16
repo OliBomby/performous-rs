@@ -95,7 +95,6 @@ pub mod ffi {
         fn settings(self: &Surface) -> &Registry;
         fn viewport_array(self: &Surface) -> bool;
         fn gl_version(self: &Surface) -> i32;
-        fn uniform_blocks(self: &Surface) -> &Uniforms;
         fn initialize_view(self: &Surface, view: &DrawView, program: u32) -> Result<()>;
         fn gl_info(self: &Surface, field: u32) -> Result<Vec<u8>>;
         fn read_rgb(self: &Surface, frame: &mut Screenshot);
@@ -228,6 +227,7 @@ pub mod ffi {
         stride: i32,
         attributes: [Attribute; 4],
     }
+    #[derive(Debug, Default, Clone, Copy)]
     struct Uniforms {
         color: usize,
         stereo: usize,
@@ -289,7 +289,6 @@ pub mod ffi {
         fn premultiply(self: &mut LyricColors);
         fn no_highlight() -> LyricColors;
         fn transforms() -> Transforms;
-        fn uniforms(alignment: u32) -> Uniforms;
         fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote;
         fn report_marker(marker: Marker, error: u32);
         fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32);

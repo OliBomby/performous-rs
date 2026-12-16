@@ -9,7 +9,8 @@ namespace shaders {
 	struct Buffers;
 	struct Driver {
 		virtual ~Driver() = default;
-		virtual Buffers create_buffers(display::VertexLayout const&) const = 0;
+		virtual std::uint32_t uniform_alignment() const noexcept = 0;
+		virtual Buffers create_buffers(display::VertexLayout const&, std::size_t) const = 0;
 		virtual void delete_buffers(Buffers const&) const noexcept = 0;
 		virtual std::uint32_t error() const noexcept = 0;
 		virtual std::uint32_t new_stage(std::uint32_t kind) const noexcept = 0;

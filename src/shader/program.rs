@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 pub struct Programs {
     driver: cxx::UniquePtr<Driver>,
-    buffers: Option<Buffers>,
+    buffers: Option<(Buffers, Uniforms)>,
     entries: BTreeMap<String, Program>,
 }
 
@@ -187,34 +187,34 @@ impl Program {
 impl Programs {
     // All programs in this context share the vertex layout and uniform
     // buffer. Resetting shaders must not invalidate either binding.
-    pub(crate) fn init_buffers(&mut self) -> Result<u32, String> {
-        if let Some(buffers) = &self.buffers {
-            return Ok(buffers.uniforms);
+    pub(crate) fn init_buffers(&mut self) -> Result<(u32, Uniforms), String> {
+        if let Some((buffers, blocks)) = &self.buffers {
+            return Ok((buffers.uniforms, *blocks));
         }
+        let blocks = display::uniforms(self.driver.uniform_alignment());
         let buffers = self
             .driver
-            .create_buffers(&display::vertex_layout())
+            .create_buffers(&display::vertex_layout(), blocks.size)
             .map_err(|error| error.to_string())?;
         let uniforms = buffers.uniforms;
-        self.buffers = Some(buffers);
-        Ok(uniforms)
+        self.buffers = Some((buffers, blocks));
+        Ok((uniforms, blocks))
     }
 
     pub fn build(
         &mut self,
         stereo: bool,
-        blocks: &Uniforms,
         assets: &Installation,
         theme: &str,
     ) -> Result<Handles, String> {
-        let buffer = self.init_buffers()?;
+        let (buffer, blocks) = self.init_buffers()?;
         for source in sources(stereo) {
             let program = self.entries.entry(source.program.clone()).or_default();
             let bytes = source.load(assets, theme).map_err(|e| e.to_string())?;
             program.compile(&self.driver, &source, &bytes)?;
             if source.stage == Stage::Fragment {
                 program.link(&self.driver, &source.program)?;
-                program.bind(&self.driver, buffer, blocks)?;
+                program.bind(&self.driver, buffer, &blocks)?;
             }
         }
         // Pass a compact set of handles to the renderer once per rebuild.
@@ -223,6 +223,7 @@ impl Programs {
             texture: self.entries["texture"].id,
             object: self.entries["3dobject"].id,
             dance: self.entries["dancenote"].id,
+            blocks,
         })
     }
 
@@ -261,7 +262,7 @@ impl Programs {
 
 impl Drop for Programs {
     fn drop(&mut self) {
-        if let Some(buffers) = &self.buffers {
+        if let Some((buffers, _)) = &self.buffers {
             if buffers.array != 0 {
                 self.driver.delete_buffers(buffers);
             }

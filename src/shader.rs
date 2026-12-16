@@ -26,6 +26,7 @@ pub mod ffi {
         texture: u32,
         object: u32,
         dance: u32,
+        blocks: Uniforms,
     }
 
     // Per GL context. Kept apart from Handles because linking activates
@@ -57,7 +58,8 @@ pub mod ffi {
         #[namespace = "display"]
         type VertexLayout = crate::display::ffi::VertexLayout;
         type Driver;
-        fn create_buffers(self: &Driver, layout: &VertexLayout) -> Result<Buffers>;
+        fn uniform_alignment(self: &Driver) -> u32;
+        fn create_buffers(self: &Driver, layout: &VertexLayout, bytes: usize) -> Result<Buffers>;
         fn delete_buffers(self: &Driver, buffers: &Buffers);
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
@@ -93,7 +95,6 @@ pub mod ffi {
         fn build(
             self: &mut Programs,
             stereo: bool,
-            blocks: &Uniforms,
             assets: &Installation,
             theme: &str,
         ) -> Result<Handles>;

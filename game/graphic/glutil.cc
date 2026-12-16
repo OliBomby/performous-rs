@@ -8,15 +8,6 @@ namespace glutil {
 	static_assert(sizeof(display::StereoParams) == 16 && sizeof(display::LyricColors) == 64);
 	static_assert(sizeof(display::DanceNote) == 32 && offsetof(display::DanceNote, position) == 16);
 
-	display::Uniforms const& uniforms() {
-		static auto const blocks = [] {
-			GLint alignment = 0;
-			glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &alignment);
-			return display::uniforms(static_cast<std::uint32_t>(alignment));
-		}();
-		return blocks;
-	}
-
 	void drawVertices(GLint mode, VertexInfo const* vertices, GLsizei count) {
 		DirectCheck glerror("VertexArray::draw");
 		if (!count) return;

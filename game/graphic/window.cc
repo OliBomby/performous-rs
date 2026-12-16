@@ -46,7 +46,6 @@ struct Window::Backend final: display::Surface {
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 	bool viewport_array() const noexcept override { return epoxy_has_gl_extension("GL_ARB_viewport_array"); }
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
-	display::Uniforms const& uniform_blocks() const noexcept override { return glutil::uniforms(); }
 	void initialize_view(display::DrawView const& view, std::uint32_t program) const override {
 		owner.updateTransforms();
 		owner.clearLyricHighlight();
@@ -98,17 +97,17 @@ void Window::blank() {
 
 void Window::updateStereo(display::StereoParams const& stereo) {
 	try {
-		glBufferSubData(GL_UNIFORM_BUFFER, glutil::uniforms().stereo, sizeof(stereo), &stereo);
+		glBufferSubData(GL_UNIFORM_BUFFER, m_handles.blocks.stereo, sizeof(stereo), &stereo);
 	} catch(...) {}  // Not fatal if 3d shader is missing
 }
 
 void Window::updateColor() {
 	auto const& color = m_transforms.current.color;
-	glBufferSubData(GL_UNIFORM_BUFFER, glutil::uniforms().color, sizeof(color), &color);
+	glBufferSubData(GL_UNIFORM_BUFFER, m_handles.blocks.color, sizeof(color), &color);
 }
 
 void Window::updateLyricHighlight(display::LyricColors const& colors) {
-	glBufferSubData(GL_UNIFORM_BUFFER, glutil::uniforms().lyrics, sizeof(colors), &colors);
+	glBufferSubData(GL_UNIFORM_BUFFER, m_handles.blocks.lyrics, sizeof(colors), &colors);
 }
 
 void Window::clearLyricHighlight() {

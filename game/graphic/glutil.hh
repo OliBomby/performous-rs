@@ -10,7 +10,6 @@
 namespace glutil {
 
 	using VertexInfo = textures::Vertex;
-	display::Uniforms const& uniforms();
 
 	// Rust produces the interleaved vertices for every draw.
 	void drawVertices(GLint mode, VertexInfo const* vertices, GLsizei count);

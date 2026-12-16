@@ -16,7 +16,6 @@ namespace desktop_sdl { struct System; }
 namespace display {
 	struct Rect;
 	struct Extent;
-	struct Uniforms;
 	struct DrawView;
 	struct Eye;
 	struct Transforms;
@@ -62,7 +61,6 @@ namespace display {
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual bool viewport_array() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
-		virtual Uniforms const& uniform_blocks() const noexcept = 0;
 		virtual void initialize_view(DrawView const&, std::uint32_t program) const = 0;
 		virtual rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const = 0;
 		virtual void read_rgb(images::Screenshot& frame) const noexcept = 0;

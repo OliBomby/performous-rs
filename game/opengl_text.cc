@@ -105,7 +105,7 @@ void TextRenderer::sprites(Window& window, Texture const& texture, rust::Slice<d
 	             vertices.data(), GL_DYNAMIC_DRAW);
 	glerror.check("draw arrays");
 	for (auto const& draw: draws) {
-		glBufferSubData(GL_UNIFORM_BUFFER, glutil::uniforms().dance, sizeof(draw.block), &draw.block);
+		glBufferSubData(GL_UNIFORM_BUFFER, window.programs().blocks.dance, sizeof(draw.block), &draw.block);
 		if (draw.counts[1]) glMultiDrawArrays(GL_TRIANGLE_STRIP, draw.first.data(), draw.counts.data(), 2);
 		else glDrawArrays(GL_TRIANGLE_STRIP, draw.first[0], draw.counts[0]);
 	}

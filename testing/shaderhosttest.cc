@@ -18,7 +18,7 @@ namespace {
 
 	struct Calls {
 		std::vector<unsigned> logs;
-		unsigned created = 0, released = 0;
+		unsigned created = 0, released = 0, alignments = 0;
 		bool compile = true;
 		bool link = true;
 		bool omitStereo = false;
@@ -59,7 +59,12 @@ namespace {
 			for (char ch : std::string("Vertex")) bytes.at(at++) = ch;
 			return 6;
 		}
-		shaders::Buffers create_buffers(display::VertexLayout const& layout) const override {
+		unsigned uniform_alignment() const noexcept override {
+			++calls.alignments;
+			return 256;
+		}
+		shaders::Buffers create_buffers(display::VertexLayout const& layout, std::size_t bytes) const override {
+			EXPECT_EQ(bytes, 800u);
 			EXPECT_GT(layout.stride, 0);
 			++calls.created;
 			return {31, 32, 33};
@@ -103,7 +108,7 @@ TEST(ShaderPrograms, FailedCompileReleasesTheRejectedStage) {
 	calls.compile = false;
 	{
 		auto programs = shaders::programs(std::make_unique<TestDriver>(calls));
-		EXPECT_THROW(programs->build(false, display::uniforms(256), resources(), "default"), rust::Error);
+		EXPECT_THROW(programs->build(false, resources(), "default"), rust::Error);
 	}
 	EXPECT_EQ(calls.created, 1u);
 	EXPECT_EQ(calls.released, 1u);
@@ -116,7 +121,7 @@ TEST(ShaderPrograms, FailedLinkDetachesEveryStageBeforeCleanup) {
 	Calls calls;
 	calls.link = false;
 	auto programs = shaders::programs(std::make_unique<TestDriver>(calls));
-	EXPECT_THROW(programs->build(false, display::uniforms(256), resources(), "default"), rust::Error);
+	EXPECT_THROW(programs->build(false, resources(), "default"), rust::Error);
 	EXPECT_EQ(calls.attached, (std::vector<unsigned>{1, 2}));
 	EXPECT_EQ(calls.detached, calls.attached);
 	programs->reset();
@@ -129,7 +134,7 @@ TEST(ShaderPrograms, MissingStereoBlockLeavesItsSlotUnused) {
 	Calls calls;
 	calls.omitStereo = true;
 	auto programs = shaders::programs(std::make_unique<TestDriver>(calls));
-	programs->build(false, display::uniforms(256), resources(), "default");
+	programs->build(false, resources(), "default");
 	EXPECT_EQ(calls.ranges, (std::vector<unsigned>{7,9,10,7,9,10,7,9,10,7,9,10}));
 	EXPECT_EQ(calls.bindings, calls.ranges);
 }
@@ -137,7 +142,7 @@ TEST(ShaderPrograms, MissingStereoBlockLeavesItsSlotUnused) {
 TEST(ShaderPrograms, StereoResetRebuildsProgramsAndDropsCachedLocations) {
 	Calls calls;
 	auto programs = shaders::programs(std::make_unique<TestDriver>(calls));
-	auto handles = programs->build(true, display::uniforms(256), resources(), "default");
+	auto handles = programs->build(true, resources(), "default");
 	EXPECT_EQ(handles.color, 101u);
 	EXPECT_EQ(handles.texture, 102u);
 	EXPECT_EQ(handles.object, 103u);
@@ -153,8 +158,13 @@ TEST(ShaderPrograms, StereoResetRebuildsProgramsAndDropsCachedLocations) {
 	programs->reset();
 	EXPECT_EQ(calls.programs.size(), 4u);
 	EXPECT_EQ(calls.stages.size(), 12u);
-	handles = programs->build(false, display::uniforms(256), resources(), "default");
+	handles = programs->build(false, resources(), "default");
 	EXPECT_EQ(handles.texture, 106u);
+	EXPECT_EQ(calls.alignments, 1u);
+	EXPECT_EQ(handles.blocks.stereo, 256u);
+	EXPECT_EQ(handles.blocks.lyrics, 512u);
+	EXPECT_EQ(handles.blocks.dance, 768u);
+	EXPECT_EQ(handles.blocks.size, 800u);
 	EXPECT_EQ(programs->uniform("texture", "test"), 7);
 	EXPECT_EQ(calls.queries, 3u);
 	EXPECT_EQ(calls.created, 1u);

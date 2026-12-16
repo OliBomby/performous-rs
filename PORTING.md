@@ -4333,3 +4333,12 @@ A ten-texture GL comparison with overlapping quads matched all 76,800
 RGBA bytes. At 320 by 60, median draw time over 21 alternating samples
 was 58.14 microseconds with separate uploads and 53.92 with one. At a
 one-pixel viewport width the timings were effectively equal.
+
+### Per-context uniform buffers
+
+Each Rust shader collection queries the driver's offset alignment once
+when allocating its buffers. The allocation size, program bindings and
+draw offsets share the same layout through shader resets. This removes
+the native process-wide layout cache. Four ShaderPrograms checks passed,
+including one allocation and alignment query across a stereo reset. The
+Linux red/cyan capture matched all 96,000 reference lyric channels.

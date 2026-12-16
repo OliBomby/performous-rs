@@ -132,9 +132,7 @@ impl System {
         let assets = crate::assets::installation()?;
         let theme = surface.settings().setting("game/theme");
         let theme = theme.get();
-        *handles =
-            self.programs
-                .build(enabled, surface.uniform_blocks(), assets, theme.enum_name())?;
+        *handles = self.programs.build(enabled, assets, theme.enum_name())?;
         // Compute the loading viewport here. The native GL calls must not
         // borrow this System again while a shader reset is in progress.
         let views = self.draw_view(Pass::Initialize);
