@@ -41,6 +41,11 @@ pub struct DrawState {
     pub(crate) binding: crate::shader::Binding,
 }
 
+#[cfg(feature = "desktop-sdl")]
+pub type DrawGuard<'a> = std::cell::RefMut<'a, DrawState>;
+#[cfg(not(feature = "desktop-sdl"))]
+pub type DrawGuard<'a> = &'a mut DrawState;
+
 impl Default for DrawState {
     fn default() -> Self {
         Self {

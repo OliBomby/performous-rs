@@ -48,7 +48,7 @@ pub mod ffi {
         assets::Backgrounds,
         devices::Session,
         game::{Banners, Desktop, ffi::ScreenInput},
-        graph::ffi::{DrawState, Painter},
+        graph::{DrawGuard, DrawState, ffi::Painter},
         input::{
             Router,
             ffi::{Action, Claim, DevType, NavButton},
@@ -302,7 +302,7 @@ pub mod ffi {
     }
 
     pub struct BandCanvas<'a> {
-        pub window: &'a mut DrawState,
+        pub window: DrawGuard<'a>,
         pub frame: BandFrame<'a>,
     }
 

@@ -13,7 +13,7 @@ use crate::{
     playlist,
     profiles::PlayerScreen,
 };
-use std::pin::Pin;
+use std::{ops::DerefMut, pin::Pin};
 
 #[derive(Clone, Copy)]
 pub(crate) enum PanelKind {
@@ -182,10 +182,11 @@ impl PanelScreen {
         let PanelFrame {
             host,
             painter,
-            window,
+            mut window,
             backgrounds,
             labels,
         } = frame;
+        let window = window.deref_mut();
         match self {
             Self::Intro(intro) => {
                 let ticks = host.ticks();

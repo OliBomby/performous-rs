@@ -60,11 +60,12 @@ impl Images for Buffer {
 
 struct Draw {
     steps: Vec<&'static str>,
-    stack: Transforms,
+    stack: RefCell<Transforms>,
     config: Box<Registry>,
     settings: DisplaySettings,
     supported: bool,
-    drawing: bool,
+    depth: usize,
+    nested: bool,
     slot: Buffer,
     allocations: usize,
     released: usize,
@@ -90,11 +91,12 @@ impl Draw {
             .decimal = 25.;
         Self {
             steps: vec![],
-            stack: transforms(),
+            stack: RefCell::new(transforms()),
             settings: DisplaySettings::new(&config),
             config,
             supported: true,
-            drawing: false,
+            depth: 0,
+            nested: false,
             slot: Buffer::default(),
             allocations: 0,
             released: 0,
@@ -123,13 +125,13 @@ impl Draw {
             .edit()
             .set_flag(full)?;
         let result = render(self, layer);
+        assert_eq!(self.depth, 0);
         self.check_restored();
         result
     }
     fn check_restored(&self) {
-        assert!(!self.drawing);
-        assert!(self.stack.projections.is_empty());
-        assert!(self.stack.colors.is_empty());
+        assert_eq!(self.stack.borrow().projections.len(), self.depth);
+        assert!(self.stack.borrow().colors.is_empty());
         assert!(!self.slot.bound.get());
     }
 }
@@ -137,8 +139,8 @@ impl Draw {
 impl Target for Draw {
     type Buffer = Buffer;
     fn begin_draw(&mut self) -> DisplayMode {
-        assert!(!self.drawing);
-        self.drawing = true;
+        assert!(self.depth == 0 || (self.nested && self.depth == 1));
+        self.depth += 1;
         self.steps.push("clear");
         DisplayMode {
             fullscreen: self.settings.fullscreen.get().flag().unwrap(),
@@ -146,8 +148,8 @@ impl Target for Draw {
         }
     }
     fn end_draw(&mut self) {
-        assert!(self.drawing);
-        self.drawing = false;
+        assert!(self.depth > 0);
+        self.depth -= 1;
         self.check_restored();
     }
     fn present(&mut self) -> AssetResult<()> {
@@ -155,8 +157,8 @@ impl Target for Draw {
         self.steps.push("swap");
         Ok(())
     }
-    fn layers(&mut self) -> &mut Transforms {
-        &mut self.stack
+    fn layers(&mut self) -> impl DerefMut<Target = Transforms> {
+        self.stack.borrow_mut()
     }
     fn sync_layers(&mut self, _: bool) {}
     fn bind_color(&mut self) -> AssetResult<Change> {
@@ -175,8 +177,8 @@ impl Target for Draw {
             (saved.previous, saved.generation, saved.changed),
             (13, 7, true)
         );
-        assert!(self.stack.colors.is_empty());
-        assert_eq!(self.stack.projections.len(), 1);
+        assert!(self.stack.borrow().colors.is_empty());
+        assert_eq!(self.stack.borrow().projections.len(), 1);
         self.released += 1;
     }
     fn notice(&mut self, _: &str) {
@@ -200,6 +202,11 @@ impl Target for Draw {
     }
     fn draw_screen(&mut self) -> AssetResult<()> {
         self.steps.push("screen");
+        if self.nested {
+            assert_eq!(self.stack.borrow().projections.len(), 1);
+            render(self, SceneLayer::Loading)?;
+            assert_eq!(self.stack.borrow().projections.len(), 1);
+        }
         if self.failure == "scene" {
             return Err("Scene failed".into());
         }
@@ -213,7 +220,7 @@ impl Target for Draw {
         });
         Ok(())
     }
-    fn buffer(&mut self) -> &mut Buffer {
+    fn buffer(&mut self) -> impl DerefMut<Target = Buffer> {
         &mut self.slot
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<Buffer> {
@@ -246,8 +253,8 @@ impl Target for Draw {
         Ok(())
     }
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
-        assert_eq!(self.stack.colors.len(), 1);
-        assert_eq!(self.stack.projections.len(), 1);
+        assert_eq!(self.stack.borrow().colors.len(), 1);
+        assert_eq!(self.stack.borrow().projections.len(), 1);
         self.steps.push(if eye.additive { "right" } else { "left" });
         if self.failure == "right" && eye.additive {
             return Err("Right eye upload failed".into());
@@ -357,5 +364,21 @@ fn restores_bindings_and_recovers_after_failed_draws() -> AssetResult<()> {
     draw.frame(SceneLayer::Loading, true, true, 1, false)?;
     assert_eq!(draw.allocations, 3);
     assert_eq!(draw.steps.last(), Some(&"swap"));
+    Ok(())
+}
+
+#[test]
+fn nested_loading_frame_releases_drawing_borrows_and_restores_outer_projection() -> AssetResult<()>
+{
+    let mut draw = Draw::new();
+    draw.nested = true;
+    draw.frame(SceneLayer::Screen, false, false, 0, false)?;
+    assert_eq!(
+        draw.steps,
+        [
+            "clear", "mono", "direct", "screen", "clear", "mono", "direct", "loading", "swap",
+            "banners",
+        ]
+    );
     Ok(())
 }

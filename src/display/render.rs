@@ -12,6 +12,7 @@ use crate::settings;
 use crate::shader::Program;
 use crate::{graph::AssetResult, shader::Change};
 use std::cell::Cell;
+use std::ops::DerefMut;
 
 #[cfg(test)]
 mod tests;
@@ -110,7 +111,7 @@ trait Target {
     fn begin_draw(&mut self) -> DisplayMode;
     fn end_draw(&mut self);
     fn present(&mut self) -> AssetResult<()>;
-    fn layers(&mut self) -> &mut Transforms;
+    fn layers(&mut self) -> impl DerefMut<Target = Transforms>;
     fn sync_layers(&mut self, color_only: bool);
     fn bind_color(&mut self) -> AssetResult<Change>;
     fn restore_program(&mut self, saved: &Change);
@@ -120,7 +121,7 @@ trait Target {
     fn direct(&mut self, split: bool) -> AssetResult<()>;
     fn draw_screen(&mut self) -> AssetResult<()>;
     fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()>;
-    fn buffer(&mut self) -> &mut Self::Buffer;
+    fn buffer(&mut self) -> impl DerefMut<Target = Self::Buffer>;
     fn make_buffer(&mut self, size: Extent) -> AssetResult<Self::Buffer>;
     fn render_buffer(&mut self, eye: Extent) -> AssetResult<()>;
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()>;
@@ -129,13 +130,6 @@ trait Target {
 
 #[cfg(feature = "desktop-sdl")]
 use crate::game::ffi::Drawing;
-
-#[cfg(feature = "desktop-sdl")]
-impl super::ffi::RenderTarget {
-    fn draw_state(self: std::pin::Pin<&mut Self>) -> &mut crate::graph::DrawState {
-        &mut self.system().drawing
-    }
-}
 
 #[cfg(feature = "desktop-sdl")]
 impl Drawing<'_> {
@@ -148,12 +142,16 @@ impl Drawing<'_> {
     }
 
     fn scene_view(&mut self, pass: Pass) -> AssetResult<()> {
-        let system = self.target.as_mut().system();
+        let system = self.system;
         if matches!(pass, Pass::Buffer(_)) {
             system.blank();
         }
         let mut view = system.draw_view(pass);
-        system.drawing.binding.prepare(&mut view, Program::Color);
+        system
+            .drawing
+            .borrow_mut()
+            .binding
+            .prepare(&mut view, Program::Color);
         system.surface.view(&view).report();
         Ok(())
     }
@@ -163,7 +161,7 @@ impl Drawing<'_> {
 impl Target for Drawing<'_> {
     type Buffer = StereoBuffer;
     fn begin_draw(&mut self) -> DisplayMode {
-        let system = self.target.as_mut().system();
+        let system = self.system;
         system.blank();
         super::report_gl(
             Diagnostic::Enter,
@@ -179,48 +177,53 @@ impl Target for Drawing<'_> {
         self.report(Diagnostic::Leave, "");
     }
     fn present(&mut self) -> AssetResult<()> {
-        self.target.as_mut().system().swap();
+        self.system.swap();
         Ok(())
     }
-    fn layers(&mut self) -> &mut Transforms {
-        &mut self.target.as_mut().system().drawing.layers
+    fn layers(&mut self) -> impl DerefMut<Target = Transforms> {
+        std::cell::RefMut::map(self.system.drawing.borrow_mut(), |state| &mut state.layers)
     }
     fn sync_layers(&mut self, color_only: bool) {
         self.painter
-            .sync_layers(self.target.as_mut().draw_state(), color_only)
+            .sync_layers(&mut self.system.drawing.borrow_mut(), color_only)
     }
     fn bind_color(&mut self) -> AssetResult<Change> {
         self.report(Diagnostic::Checkpoint, "Render to FBO");
         let painter = self.painter;
         let _check = painter.check(Marker::Texture);
         self.buffer().resource.bind_color();
-        Ok(painter.select(self.target.as_mut().draw_state(), Program::Texture, None))
+        Ok(painter.select(
+            &mut self.system.drawing.borrow_mut(),
+            Program::Texture,
+            None,
+        ))
     }
     fn restore_program(&mut self, saved: &Change) {
         self.painter
-            .restore_program(self.target.as_mut().draw_state(), saved);
+            .restore_program(&mut self.system.drawing.borrow_mut(), saved);
     }
     fn notice(&mut self, message: &str) {
         self.target.as_mut().overlay().banners.notice_text(message)
     }
     fn settings(&mut self) -> &DisplaySettings {
-        &self.target.as_mut().system().settings
+        &self.system.settings
     }
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()> {
         // A persistent uniform buffer serves every program. Invalidate
         // on a driver error so the next draw can retry the upload.
         let bits = params.bits();
-        let system = self.target.as_mut().system();
-        let changed = system.stereo != Some(bits);
+        let system = self.system;
+        let changed = system.stereo.get() != Some(bits);
         if changed {
+            let mut drawing = system.drawing.borrow_mut();
             self.painter
-                .blend(&mut system.drawing, crate::textures::ffi::Blend::Alpha);
-            let offset = system.drawing.binding.handles.blocks.stereo;
+                .blend(&mut drawing, crate::textures::ffi::Blend::Alpha);
+            let offset = drawing.binding.handles.blocks.stereo;
             system.surface.setup(offset, params);
         }
         let error = self.painter.draw_error();
         if changed || error != 0 {
-            system.stereo = (error == 0).then_some(bits);
+            system.stereo.set((error == 0).then_some(bits));
         }
         super::report_gl(Diagnostic::Checkpoint, "setup", error);
         if composite {
@@ -249,16 +252,16 @@ impl Target for Drawing<'_> {
         overlay.banners.draw(
             overlay.art,
             self.painter,
-            &mut overlay.system.drawing,
+            &mut self.system.drawing.borrow_mut(),
             layer,
         )
     }
-    fn buffer(&mut self) -> &mut StereoBuffer {
-        &mut self.target.as_mut().system().buffer
+    fn buffer(&mut self) -> impl DerefMut<Target = StereoBuffer> {
+        self.system.buffer.borrow_mut()
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         Ok(StereoBuffer {
-            resource: self.target.as_mut().system().surface.make_buffer()?,
+            resource: self.system.surface.make_buffer()?,
             sampler: Default::default(),
             size,
         })
@@ -269,10 +272,10 @@ impl Target for Drawing<'_> {
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
         // Combining the eyes installs mono parameters, including after
         // a nested loading screen has changed the cached separation.
-        let system = self.target.as_mut().system();
-        system.stereo = None;
+        let system = self.system;
+        system.stereo.set(None);
         let mut view = system.draw_view(Pass::Direct);
-        let binding = &mut system.drawing.binding;
+        let binding = &mut system.drawing.borrow_mut().binding;
         binding.prepare(&mut view, Program::Texture);
         let offset = binding.handles.blocks.stereo;
         // The first eye replaces the destination. Preserve the view's
@@ -286,14 +289,16 @@ impl Target for Drawing<'_> {
     }
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
         if eye.additive {
-            let system = self.target.as_mut().system();
+            let system = self.system;
             system.surface.enable_blend(true);
-            self.painter
-                .blend(&mut system.drawing, crate::textures::ffi::Blend::Additive);
+            self.painter.blend(
+                &mut system.drawing.borrow_mut(),
+                crate::textures::ffi::Blend::Additive,
+            );
         }
         let painter = self.painter;
         let _check = painter.check(Marker::Quad);
-        let buffer = self.buffer();
+        let buffer = &mut *self.buffer();
         let mode = eye.quad.wrap;
         buffer
             .sampler
@@ -426,9 +431,11 @@ fn render_scene(
         buffer.allocate()?;
         *target.buffer() = buffer;
     }
-    let buffer = target.buffer();
-    buffer.bind();
-    let mut eye = buffer.size();
+    let mut eye = {
+        let buffer = target.buffer();
+        buffer.bind();
+        buffer.size()
+    };
     frame.binding = Binding::Framebuffer;
     eye.height *= 0.5;
     target.render_buffer(eye)?;

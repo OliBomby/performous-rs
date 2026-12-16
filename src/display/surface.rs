@@ -268,7 +268,7 @@ impl crate::sdl::System {
         let canvas = drawable(nw, nh);
         log(Level::Info, dimensions((width, height), (nw, nh), canvas));
         super::viewport::set_canvas(canvas);
-        let buffer = &mut self.buffer;
+        let buffer = self.buffer.get_mut();
         if !buffer.resource.is_null() {
             buffer.size = canvas.stereo_buffer();
             buffer.allocate()?;

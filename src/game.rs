@@ -49,6 +49,7 @@ pub mod ffi {
     #[cfg(feature = "desktop-sdl")]
     struct Drawing<'a> {
         target: Pin<&'a mut RenderTarget>,
+        system: &'a System,
         desktop: &'a Desktop,
         painter: &'a Painter,
     }
@@ -126,7 +127,7 @@ pub mod ffi {
         #[cfg(feature = "desktop-sdl")]
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        #[cfg(feature = "desktop-sdl")]
         #[namespace = "desktop_sdl"]
         type System = crate::sdl::System;
         fn library_progress(self: &FrameHost) -> &Progress;

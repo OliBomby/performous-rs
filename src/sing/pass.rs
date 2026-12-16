@@ -5,7 +5,7 @@ use super::{
     ffi::{Hud, PanelHost, VocalFrame},
 };
 use crate::menu::ffi::PanelFrame;
-use std::pin::Pin;
+use std::{ops::DerefMut, pin::Pin};
 
 pub enum StagePass<'a> {
     Backdrop(f64),
@@ -23,10 +23,11 @@ impl StagePass<'_> {
         let PanelFrame {
             host,
             painter,
-            window,
+            mut window,
             backgrounds,
             ..
         } = frame;
+        let window = window.deref_mut();
         match *self {
             Self::Backdrop(time) => stage.draw_backdrop(painter, window, backgrounds, time),
             Self::Help(alpha) => stage.draw_help(painter, window, alpha),

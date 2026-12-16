@@ -73,16 +73,12 @@ desktop::GameSetup display::game_setup() {
 	return {shaderDriver(), surface, PACKAGE " " VERSION, painter};
 }
 
-desktop_sdl::System& display::Target::system() noexcept {
-	return game.system();
-}
-
 desktop::Drawing display::Target::drawing() noexcept {
-	return {*this, game.runtime(), game.painter()};
+	return {*this, game.system(), game.runtime(), game.painter()};
 }
 
 display::Overlay display::Target::overlay() noexcept {
-	return {game.banners(), game.bannerArt(), system()};
+	return {game.banners(), game.bannerArt()};
 }
 
 display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {

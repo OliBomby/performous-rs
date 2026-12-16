@@ -67,7 +67,7 @@ mod native {
         host: Pin<&'a mut PanelHost>,
         painter: &'a Painter,
         #[cfg(feature = "desktop-sdl")]
-        system: &'a mut System,
+        system: &'a System,
         #[cfg(not(feature = "desktop-sdl"))]
         window: &'a mut DrawState,
         backgrounds: &'a mut Backgrounds,
@@ -508,7 +508,7 @@ pub(crate) struct SongEdit<'a> {
 pub(crate) struct PanelFrame<'a> {
     pub host: Pin<&'a mut ffi::PanelHost>,
     pub painter: &'a ffi::Painter,
-    pub window: &'a mut crate::graph::DrawState,
+    pub window: crate::graph::DrawGuard<'a>,
     pub backgrounds: &'a mut crate::assets::Backgrounds,
     pub labels: &'a ffi::Labels,
 }
@@ -520,7 +520,7 @@ impl ffi::PanelHost {
             host: frame.host,
             painter: frame.painter,
             #[cfg(feature = "desktop-sdl")]
-            window: &mut frame.system.drawing,
+            window: frame.system.drawing.borrow_mut(),
             #[cfg(not(feature = "desktop-sdl"))]
             window: frame.window,
             backgrounds: frame.backgrounds,

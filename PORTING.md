@@ -5501,3 +5501,17 @@ The earlier view errors are still reported after restoring mono settings.
 The two render tests passed. A Linux release reached vocal gameplay and
 quit normally in both normal and red/cyan modes. The two 96,000-byte
 lyric strips each matched their respective saved references.
+
+### Shared SDL access during drawing
+
+A draw receives its SDL system once. Rust borrows the transform stack,
+program binding and framebuffer for individual operations. It releases
+the framebuffer before dispatching a screen, allowing a nested loading
+draw to restore the previous projection. Exclusive SDL access remains
+available between draws for resize, shader refresh and event processing.
+
+Three renderer tests include a nested loading pass, projection recovery
+and the stereo draw order. The core-only check passed. A Linux release
+matched the 96,000-byte lyric references in both normal and red/cyan
+modes. A separate dance run handled Up and Right, showed the scrolling
+arrows and quit normally.

@@ -41,7 +41,6 @@ namespace display {
 	// The Rust draw scope owns the program change across both eyes.
 	struct RenderTarget {
 		virtual ~RenderTarget() = default;
-		virtual desktop_sdl::System& system() noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
 	};
 

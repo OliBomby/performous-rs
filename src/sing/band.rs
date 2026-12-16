@@ -103,7 +103,10 @@ impl Stage {
 
     fn draw_band(
         &mut self,
-        BandCanvas { window, mut frame }: BandCanvas<'_>,
+        BandCanvas {
+            mut window,
+            mut frame,
+        }: BandCanvas<'_>,
         time: f64,
     ) -> DrawResult {
         let count = self.instruments.size();
@@ -112,7 +115,7 @@ impl Stage {
             view.engine(&mut frame)?;
             let lane = lane(index, count);
             view.position(lane.center, lane.width);
-            view.draw(&frame, window, time)?;
+            view.draw(&frame, &mut window, time)?;
             let track = frame.painter.translate(view.track())?;
             let (correctness, whammy) = view.mix();
             self.instrument(&track, correctness, whammy);

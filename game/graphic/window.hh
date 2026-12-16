@@ -20,7 +20,6 @@ namespace display {
 	public:
 		explicit Target(Game& owner): game(owner) {}
 		desktop::Drawing drawing() noexcept;
-		desktop_sdl::System& system() noexcept override;
 		display::Overlay overlay() noexcept override;
 	};
 }

@@ -11,6 +11,7 @@ use sdl2::{
     joystick::Joystick,
     video::{GLContext, Window},
 };
+use std::cell::{Cell, RefCell};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "desktop_sdl")]
@@ -22,8 +23,6 @@ mod ffi {
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
-        #[namespace = "display"]
-        type RenderTarget = crate::display::ffi::RenderTarget;
         include!("performous-core/src/game.rs.h");
         #[cfg(feature = "native-tests")]
         #[namespace = "desktop"]
@@ -42,7 +41,6 @@ mod ffi {
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
-        fn system(self: Pin<&mut RenderTarget>) -> &mut System;
         fn system(self: Pin<&mut PanelHost>) -> &mut System;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
@@ -67,10 +65,12 @@ pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
     pub(crate) surface: &'static ffi::Surface,
-    pub(crate) drawing: crate::graph::DrawState,
+    // A screen can draw a nested loading frame. Release each short
+    // drawing or framebuffer borrow before entering a screen callback.
+    pub(crate) drawing: RefCell<crate::graph::DrawState>,
     pub(crate) settings: DisplaySettings,
-    pub(crate) buffer: StereoBuffer,
-    pub(crate) stereo: Option<[u32; 4]>,
+    pub(crate) buffer: RefCell<StereoBuffer>,
+    pub(crate) stereo: Cell<Option<[u32; 4]>>,
     pub(crate) programs: Box<crate::shader::Programs>,
     pub(crate) context: Option<GLContext>,
     pub(crate) viewport_array: bool,
@@ -97,12 +97,12 @@ pub fn initialize(
             },
             drawing: Default::default(),
             settings: DisplaySettings::new(crate::settings::desktop_settings()),
-            stereo: None,
-            buffer: StereoBuffer {
+            stereo: Cell::new(None),
+            buffer: RefCell::new(StereoBuffer {
                 resource: cxx::UniquePtr::null(),
                 sampler: Default::default(),
                 size: Default::default(),
-            },
+            }),
             programs: crate::shader::programs(driver)?,
             context: None,
             viewport_array: false,
@@ -128,8 +128,8 @@ impl System {
     pub(crate) fn build_shaders(&mut self) -> crate::graph::AssetResult<()> {
         // Invalidate pending draws before deleting any GL object, including
         // on a theme change that fails partway through compilation.
-        self.drawing.binding.reset();
-        self.stereo = None;
+        self.drawing.get_mut().binding.reset();
+        self.stereo.set(None);
         self.programs.reset();
         let enabled = crate::display::shader_stereo(
             &mut crate::settings::desktop_settings()
@@ -142,13 +142,14 @@ impl System {
         let theme = theme.get();
         let handles = self.programs.build(enabled, assets, theme.enum_name())?;
         let mut view = self.draw_view(Pass::Initialize);
-        let binding = &mut self.drawing.binding;
+        let drawing = self.drawing.get_mut();
+        let binding = &mut drawing.binding;
         binding.handles = handles;
         binding.prepare(&mut view, crate::shader::Program::Color);
         self.surface
             .initialize_view(
                 &view,
-                &self.drawing.layers.current,
+                &drawing.layers.current,
                 binding.handles.blocks.lyrics,
                 &crate::display::no_highlight(),
             )

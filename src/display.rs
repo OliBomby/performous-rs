@@ -82,9 +82,6 @@ mod backend {
         type Banners = crate::game::Banners;
         #[namespace = "desktop"]
         type BannerArt = crate::game::BannerArt;
-        #[cfg(feature = "desktop-sdl")]
-        #[namespace = "desktop_sdl"]
-        type System = crate::sdl::System;
         type RenderTarget;
         #[cfg(feature = "desktop-sdl")]
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
@@ -183,7 +180,6 @@ mod backend {
     struct Overlay<'a> {
         banners: &'a mut Banners,
         art: &'a mut BannerArt,
-        system: &'a mut System,
     }
 
     #[derive(Debug, Default, PartialEq, Clone, Copy)]
