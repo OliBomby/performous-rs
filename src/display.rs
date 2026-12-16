@@ -86,20 +86,13 @@ mod backend {
         #[namespace = "desktop_sdl"]
         type System = crate::sdl::System;
         type RenderTarget;
-        fn clear(self: Pin<&mut RenderTarget>);
         #[cfg(feature = "desktop-sdl")]
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
-        fn setup(self: Pin<&mut RenderTarget>, offset: usize, params: &StereoParams);
-        fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> ViewErrors;
-        fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
-        fn composite(
-            self: Pin<&mut RenderTarget>,
-            view: &DrawView,
-            offset: usize,
-            params: &StereoParams,
-        ) -> ViewErrors;
-        fn additive(self: Pin<&mut RenderTarget>);
         type Surface;
+        fn setup(self: &Surface, offset: usize, params: &StereoParams);
+        fn view(self: &Surface, view: &DrawView) -> ViewErrors;
+        fn make_buffer(self: &Surface) -> Result<UniquePtr<Framebuffer>>;
+        fn enable_blend(self: &Surface, enabled: bool);
         fn blank(self: &Surface);
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
         fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;

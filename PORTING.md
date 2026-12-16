@@ -5490,3 +5490,14 @@ The replay generator still needs the selected song accessor.
 Four native launch tests passed. A Linux gameplay run rendered the AVI
 color bars, reproduced the 96,000 reference lyric bytes and exited
 normally. The replay generator patch still applies.
+
+### Stereo compositing on the Rust side
+
+Rust now orders the direct view, blend enable, mono uniform upload and
+per-eye additive blend. The native surface performs the GL operations.
+The renderer reuses the same system borrow through each setup pass.
+The earlier view errors are still reported after restoring mono settings.
+
+The two render tests passed. A Linux release reached vocal gameplay and
+quit normally in both normal and red/cyan modes. The two 96,000-byte
+lyric strips each matched their respective saved references.

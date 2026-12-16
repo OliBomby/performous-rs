@@ -20,13 +20,7 @@ namespace display {
 	public:
 		explicit Target(Game& owner): game(owner) {}
 		desktop::Drawing drawing() noexcept;
-		void clear() noexcept override;
 		desktop_sdl::System& system() noexcept override;
 		display::Overlay overlay() noexcept override;
-		void setup(std::size_t offset, display::StereoParams const& params) noexcept override;
-		display::ViewErrors view(display::DrawView const& view) noexcept override;
-		std::unique_ptr<display::Framebuffer> make_buffer() override;
-		display::ViewErrors composite(display::DrawView const& view, std::size_t offset, display::StereoParams const& params) noexcept override;
-		void additive() noexcept override { glEnable(GL_BLEND); }
 	};
 }

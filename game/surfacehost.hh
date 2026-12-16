@@ -41,20 +41,18 @@ namespace display {
 	// The Rust draw scope owns the program change across both eyes.
 	struct RenderTarget {
 		virtual ~RenderTarget() = default;
-		virtual void clear() noexcept = 0;
 		virtual desktop_sdl::System& system() noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
-		virtual void setup(std::size_t offset, StereoParams const& params) noexcept = 0;
-		virtual ViewErrors view(DrawView const&) noexcept = 0;
-		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;
-		virtual ViewErrors composite(DrawView const&, std::size_t offset, StereoParams const& params) noexcept = 0;
-		virtual void additive() noexcept = 0;
 	};
 
 	// An SDL window and GL context on the calling thread.
 	struct Surface {
 		virtual ~Surface() = default;
 		virtual void blank() const noexcept = 0;
+		virtual void setup(std::size_t offset, StereoParams const& params) const noexcept = 0;
+		virtual ViewErrors view(DrawView const&) const noexcept = 0;
+		virtual std::unique_ptr<Framebuffer> make_buffer() const = 0;
+		virtual void enable_blend(bool enabled) const noexcept = 0;
 		virtual bool set_attribute(std::uint32_t id, std::int32_t value) const noexcept = 0;
 		virtual bool get_attribute(std::uint32_t id, std::int32_t& value) const noexcept = 0;
 		virtual Extensions extensions() const noexcept = 0;

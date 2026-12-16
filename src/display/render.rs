@@ -149,9 +149,12 @@ impl Drawing<'_> {
 
     fn scene_view(&mut self, pass: Pass) -> AssetResult<()> {
         let system = self.target.as_mut().system();
+        if matches!(pass, Pass::Buffer(_)) {
+            system.blank();
+        }
         let mut view = system.draw_view(pass);
         system.drawing.binding.prepare(&mut view, Program::Color);
-        self.target.as_mut().view(&view).report();
+        system.surface.view(&view).report();
         Ok(())
     }
 }
@@ -160,9 +163,13 @@ impl Drawing<'_> {
 impl Target for Drawing<'_> {
     type Buffer = StereoBuffer;
     fn begin_draw(&mut self) -> DisplayMode {
-        self.target.as_mut().clear();
-        self.report(Diagnostic::Enter, "Window::render");
         let system = self.target.as_mut().system();
+        system.blank();
+        super::report_gl(
+            Diagnostic::Enter,
+            "Window::render",
+            self.painter.draw_error(),
+        );
         DisplayMode {
             fullscreen: system.fullscreen(),
             viewport_array: system.viewport_array,
@@ -209,11 +216,11 @@ impl Target for Drawing<'_> {
             self.painter
                 .blend(&mut system.drawing, crate::textures::ffi::Blend::Alpha);
             let offset = system.drawing.binding.handles.blocks.stereo;
-            self.target.as_mut().setup(offset, params);
+            system.surface.setup(offset, params);
         }
         let error = self.painter.draw_error();
         if changed || error != 0 {
-            self.target.as_mut().system().stereo = (error == 0).then_some(bits);
+            system.stereo = (error == 0).then_some(bits);
         }
         super::report_gl(Diagnostic::Checkpoint, "setup", error);
         if composite {
@@ -251,13 +258,12 @@ impl Target for Drawing<'_> {
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         Ok(StereoBuffer {
-            resource: self.target.as_mut().make_buffer()?,
+            resource: self.target.as_mut().system().surface.make_buffer()?,
             sampler: Default::default(),
             size,
         })
     }
     fn render_buffer(&mut self, eye: Extent) -> AssetResult<()> {
-        self.target.as_mut().clear();
         self.scene_view(Pass::Buffer(eye))
     }
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
@@ -269,20 +275,21 @@ impl Target for Drawing<'_> {
         let binding = &mut system.drawing.binding;
         binding.prepare(&mut view, Program::Texture);
         let offset = binding.handles.blocks.stereo;
-        self.target
-            .as_mut()
-            .composite(&view, offset, params)
-            .report();
+        // The first eye replaces the destination. Preserve the view's
+        // error checkpoints until the mono parameters have been restored.
+        let errors = system.surface.view(&view);
+        system.surface.enable_blend(false);
+        system.surface.setup(offset, params);
+        errors.report();
         self.report(Diagnostic::Checkpoint, "FBO->FB setup");
         Ok(())
     }
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
         if eye.additive {
-            self.target.as_mut().additive();
-            self.painter.blend(
-                self.target.as_mut().draw_state(),
-                crate::textures::ffi::Blend::Additive,
-            );
+            let system = self.target.as_mut().system();
+            system.surface.enable_blend(true);
+            self.painter
+                .blend(&mut system.drawing, crate::textures::ffi::Blend::Additive);
         }
         let painter = self.painter;
         let _check = painter.check(Marker::Quad);

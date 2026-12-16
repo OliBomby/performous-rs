@@ -28,10 +28,19 @@ namespace {
 }
 
 // Rust owns the window and context. The backend exposes raw GL calls.
-static display::ViewErrors applyView(display::DrawView const& view) noexcept;
-
 struct WindowSurface final: display::Surface {
 	void blank() const noexcept override { glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
+	void setup(std::size_t offset, display::StereoParams const& params) const noexcept override {
+		glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
+	}
+	display::ViewErrors view(display::DrawView const& view) const noexcept override;
+	std::unique_ptr<display::Framebuffer> make_buffer() const override {
+		return std::make_unique<FBO>();
+	}
+	void enable_blend(bool enabled) const noexcept override {
+		if (enabled) glEnable(GL_BLEND);
+		else glDisable(GL_BLEND);
+	}
 	bool set_attribute(std::uint32_t id, int value) const noexcept override {
 		return SDL_GL_SetAttribute(static_cast<SDL_GLattr>(id), value) == 0;
 	}
@@ -49,7 +58,7 @@ struct WindowSurface final: display::Surface {
 		glBufferSubData(GL_UNIFORM_BUFFER, lyricsOffset, sizeof(colors), &colors);
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
-		return applyView(view);
+		return this->view(view);
 	}
 	rust::Slice<std::uint8_t const> gl_info(std::uint32_t field) const noexcept override {
 		auto text = glGetString(field);
@@ -68,18 +77,6 @@ desktop_sdl::System& display::Target::system() noexcept {
 	return game.system();
 }
 
-display::ViewErrors display::Target::view(display::DrawView const& view) noexcept {
-	return applyView(view);
-}
-
-void display::Target::clear() noexcept {
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-}
-
-void display::Target::setup(std::size_t offset, display::StereoParams const& params) noexcept {
-	glBufferSubData(GL_UNIFORM_BUFFER, offset, sizeof(params), &params);
-}
-
 desktop::Drawing display::Target::drawing() noexcept {
 	return {*this, game.runtime(), game.painter()};
 }
@@ -88,18 +85,7 @@ display::Overlay display::Target::overlay() noexcept {
 	return {game.banners(), game.bannerArt(), system()};
 }
 
-std::unique_ptr<display::Framebuffer> display::Target::make_buffer() {
-	return std::make_unique<FBO>();
-}
-
-display::ViewErrors display::Target::composite(display::DrawView const& view, std::size_t offset, display::StereoParams const& params) noexcept {
-	auto errors = applyView(view);
-	glDisable(GL_BLEND);
-	setup(offset, params);
-	return errors;
-}
-
-display::ViewErrors applyView(display::DrawView const& view) noexcept {
+display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {
 	display::ViewErrors errors{};
 	errors.entry = glGetError();
 	// These context defaults never change during a frame.

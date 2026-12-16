@@ -66,7 +66,7 @@ mod ffi {
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
-    surface: &'static ffi::Surface,
+    pub(crate) surface: &'static ffi::Surface,
     pub(crate) drawing: crate::graph::DrawState,
     pub(crate) settings: DisplaySettings,
     pub(crate) buffer: StereoBuffer,
