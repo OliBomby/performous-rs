@@ -51,6 +51,7 @@ pub mod ffi {
     struct CodecCodes {
         end: i32,
         again: i32,
+        input_changed: i32,
     }
     struct StreamInfo<'a> {
         format: &'a str,
@@ -73,15 +74,9 @@ pub mod ffi {
         rate: i32,
         result: i32,
     }
-    #[repr(u8)]
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    enum Conversion {
-        Ready,
-        Empty,
-        Changed,
-    }
     struct AudioBlock<'a> {
-        conversion: Conversion,
+        result: i32,
+        skipped: bool,
         samples: &'a [i16],
     }
     #[derive(Default)]
@@ -131,7 +126,8 @@ pub mod ffi {
         fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;
         fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
         fn receive_frame(self: Pin<&mut Codec>, video: bool) -> Result<DecodedFrame>;
-        fn convert_audio(self: Pin<&mut Codec>, retry: bool) -> Result<AudioBlock<'_>>;
+        fn reconfigure_audio(self: Pin<&mut Codec>) -> Result<()>;
+        fn convert_audio(self: Pin<&mut Codec>) -> Result<AudioBlock<'_>>;
         fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<()>;
         fn diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<()>;
     }

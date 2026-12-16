@@ -4269,3 +4269,12 @@ raw send and receive results and requires the second submission to
 succeed after draining. Error paths keep the native operation and path.
 Two Rust checks and seven decoder tests passed, including a simulated
 second EAGAIN, the delayed AVI rewind and a rejected packet.
+
+### Resampler recovery
+
+Rust handles swr_convert_frame results, tells the native handle when
+to reconfigure and retries the current frame at most once. A skipped
+conversion leaves the timeline untouched, while a successful conversion
+with no output consumes its input. Two Rust tests and three desktop tests
+passed, including stereo to mono to stereo, two sample rates, and a
+second format-change error followed by a valid packet.

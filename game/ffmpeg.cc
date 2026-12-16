@@ -49,7 +49,7 @@ void FFmpeg::check(int code, char const* function) const {
 }
 
 playback::CodecCodes FFmpeg::codes() const noexcept {
-	return {AVERROR_EOF, AVERROR(EAGAIN)};
+	return {AVERROR_EOF, AVERROR(EAGAIN), AVERROR_INPUT_CHANGED};
 }
 
 rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operation) const {
@@ -228,8 +228,14 @@ void FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t strid
 	if (rows != frame->height) throw std::runtime_error("Incomplete video frame");
 }
 
-playback::AudioBlock FFmpeg::convert_audio(bool retry) {
-	using playback::Conversion;
+void FFmpeg::reconfigure_audio() {
+	if (!m_resampleContext || !m_frame || !m_converted) throw std::logic_error("Missing audio frame");
+	auto* context = m_resampleContext.get();
+	check(swr_config_frame(context, m_converted.get(), m_frame.get()), "swr_config_frame");
+	check(swr_init(context), "swr_init");
+}
+
+playback::AudioBlock FFmpeg::convert_audio() {
 	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
 	auto* frame = m_frame.get();
 	// Channel counts, sample rates and formats can change at packet
@@ -247,7 +253,7 @@ playback::AudioBlock FFmpeg::convert_audio(bool retry) {
 	if (channels <= 0 || !av_get_bytes_per_sample(format) || frame->sample_rate <= 0 ||
 	    frame->nb_samples < 0 || !frame->extended_data)
 		throw std::runtime_error("Invalid decoded audio frame");
-	if (frame->nb_samples == 0) return {Conversion::Empty, {}};
+	if (frame->nb_samples == 0) return {0, true, {}};
 	auto planes = av_sample_fmt_is_planar(format) ? channels : 1;
 	for (int i = 0; i < planes; ++i)
 		if (!frame->extended_data[i]) throw std::runtime_error("Missing decoded audio plane");
@@ -256,13 +262,9 @@ playback::AudioBlock FFmpeg::convert_audio(bool retry) {
 	if (!m_converted) throw std::bad_alloc();
 	auto* converted = m_converted.get();
 	auto* context = m_resampleContext.get();
-	if (retry) {
-		check(swr_config_frame(context, converted, frame), "swr_config_frame");
-		check(swr_init(context), "swr_init");
-	}
 	int capacity = swr_get_out_samples(context, frame->nb_samples);
 	check(capacity, "swr_get_out_samples");
-	if (capacity == 0) return {Conversion::Empty, {}};
+	if (capacity == 0) return {0, true, {}};
 	if (capacity > m_capacity) {
 		av_frame_unref(converted);
 		m_capacity = 0;
@@ -280,13 +282,12 @@ playback::AudioBlock FFmpeg::convert_audio(bool retry) {
 	}
 	converted->nb_samples = capacity;
 	int result = swr_convert_frame(context, converted, frame);
-	if (!retry && result == AVERROR_INPUT_CHANGED) return {Conversion::Changed, {}};
-	check(result, "swr_convert_frame");
+	if (result < 0) return {result, false, {}};
 	auto count = converted->nb_samples;
 	if (count < 0 || count > capacity || !converted->data[0] ||
 	    std::int64_t(count) * AUDIO_CHANNELS * 2 > converted->linesize[0])
 		throw std::runtime_error("Invalid converted audio frame");
-	return {Conversion::Ready, {reinterpret_cast<std::int16_t const*>(converted->data[0]),
+	return {result, false, {reinterpret_cast<std::int16_t const*>(converted->data[0]),
 		static_cast<std::size_t>(count) * AUDIO_CHANNELS}};
 }
 

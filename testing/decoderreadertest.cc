@@ -40,7 +40,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Reject, Retry, Busy, Seek, Corrupt, Full, OtherStream, OpenError };
+	enum class Scenario { Clicks, Reject, Retry, Busy, ChangeTwice, Seek, Corrupt, Full, OtherStream, OpenError };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -100,6 +100,12 @@ namespace {
 					if (m_packets == 2) return {Packet::Predictive, 0};
 					if (m_packets == 3) return {Packet::Keyframe, 0};
 					break;
+				case Scenario::ChangeTwice:
+					if (m_packets <= 2) {
+						m_frames = 0;
+						return {Packet::Keyframe, 0};
+					}
+					break;
 				case Scenario::Busy:
 				case Scenario::Retry:
 					if (m_packets == 1) return {Packet::Keyframe, 0};
@@ -109,7 +115,7 @@ namespace {
 			m_trace->done.set_value();
 			return {Packet::End, 0};
 		}
-		playback::CodecCodes codes() const noexcept override { return {end, again}; }
+		playback::CodecCodes codes() const noexcept override { return {end, again, -8}; }
 		rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str operation) const override {
 			rust::Vec<std::uint8_t> message;
 			for (char ch: std::string(operation)) message.push_back(ch);
@@ -126,16 +132,23 @@ namespace {
 			if (m_scenario == Scenario::Busy || (m_scenario == Scenario::Retry && !retry)) return again;
 			return 0;
 		}
-		playback::AudioBlock convert_audio(bool retry) override {
+		void reconfigure_audio() override {
+			m_trace->calls += 'R';
+			m_reconfigured = true;
+		}
+		playback::AudioBlock convert_audio() override {
 			if (m_scenario == Scenario::Clicks) {
 				m_pulse.resize(2 * clickFrames);
 				for (unsigned i = 0; i < clickFrames; ++i) m_pulse[2*i] = m_pulse[2*i+1] = click(i);
-				return {playback::Conversion::Ready, {m_pulse.data(), m_pulse.size()}};
+				return {0, false, {m_pulse.data(), m_pulse.size()}};
 			}
-			m_trace->calls += retry ? 'R' : 'c';
-			if (m_frames == 3 && !retry) return {playback::Conversion::Changed, {}};
+			auto retry = m_reconfigured;
+			m_reconfigured = false;
+			m_trace->calls += 'c';
+			if ((m_frames == 3 && !retry) || (m_scenario == Scenario::ChangeTwice && m_packets == 1))
+				return {-8, false, {}};
 			m_pair[0] = retry ? 32767 : -32767;
-			return {playback::Conversion::Ready, {m_pair, 2}};
+			return {0, false, {m_pair, 2}};
 		}
 		playback::DecodedFrame receive_frame(bool video) override {
 			if (!video) {
@@ -163,6 +176,7 @@ namespace {
 		Scenario m_scenario;
 		unsigned m_packets = 0;
 		unsigned m_submissions = 0;
+		bool m_reconfigured = false;
 		unsigned m_frames = 0;
 		std::int16_t m_pair[2]{};
 		std::vector<std::int16_t> m_pulse;
@@ -222,10 +236,23 @@ TEST(DecoderReader, drainsFramesThenRetriesTheSamePacket) {
 	// Decode and convert before retrying the packet, then reconfigure once.
 	EXPECT_TRUE(trace->generatePts);
 	EXPECT_EQ(trace->rate, 48000);
-	EXPECT_EQ(trace->calls, "pacaracRa");
+	EXPECT_EQ(trace->calls, "pacaracRca");
 	EXPECT_TRUE(trace->errors.empty());
 	EXPECT_NE(trace->destroyed, std::thread::id{});
 	EXPECT_NE(trace->destroyed, std::this_thread::get_id());
+}
+
+TEST(DecoderReader, repeatedFormatChangeSkipsOnlyTheRejectedFrame) {
+	auto trace = prepare(Scenario::ChangeTwice);
+	{
+		auto reader = playback::audio_reader({}, 256, 48000);
+		ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
+		float sample[1]{};
+		reader->samples().preview({sample, 1}, 1.f);
+		EXPECT_EQ(sample[0], -0.5f);
+	}
+	EXPECT_EQ(trace->calls, "pacRcpaca");
+	EXPECT_THAT(trace->errors, ElementsAre("Error=swr_convert_frame."));
 }
 
 TEST(DecoderReader, repeatedBusyPacketReportsOneErrorAndMovesOn) {

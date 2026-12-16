@@ -2,7 +2,7 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, Codec, CodecCodes, Conversion, DecodedFrame, Packet, Request},
+    ffi::{Action, Codec, CodecCodes, DecodedFrame, Packet, Request},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -41,12 +41,17 @@ impl CodecCodes {
     }
 
     fn check(self, codec: &Codec, code: i32, retry: bool, operation: &str) -> DecodeResult {
-        match self.status(code, retry) {
-            Ok(status) => Ok(status),
-            Err(error) => {
-                let message = codec.error_bytes(error, operation)?;
-                Err(String::from_utf8_lossy(&message).into_owned().into())
-            }
+        self.status(code, retry)
+            .map_err(|error| codec.failure(error, operation))
+    }
+}
+
+impl Codec {
+    #[cold]
+    fn failure(&self, code: i32, operation: &str) -> Box<dyn std::error::Error> {
+        match self.error_bytes(code, operation) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned().into(),
+            Err(error) => Box::new(error),
         }
     }
 }
@@ -122,37 +127,40 @@ impl Sink for Stream {
         };
         let mut retry = false;
         loop {
-            let block = codec.as_mut().convert_audio(retry)?;
-            match block.conversion {
-                Conversion::Empty => break,
-                Conversion::Changed if !retry => {
-                    if time.has_audio() {
-                        self.format_changed();
-                    }
-                    retry = true;
-                }
-                Conversion::Ready => {
-                    // This slice borrows the codec until the stereo ring has
-                    // copied it. No native object can mutate it in the meantime.
-                    if let Some(issue) = self.publish_pcm(time, &frame, block.samples)? {
-                        let (level, message) = match issue {
-                            AudioIssue::Negative(at) => (
-                                Level::Warning,
-                                format!(
-                                    "Negative audio sample_position={at} seconds, frame ignored."
-                                ),
-                            ),
-                            AudioIssue::Gap { expected, received } => (
-                                Level::Debug,
-                                format!("Audio gap: expected={expected}, received={received}."),
-                            ),
-                        };
-                        codec.diagnostic(level, message.as_bytes())?;
-                    }
-                    break;
-                }
-                _ => return Err("Unexpected audio conversion result".into()),
+            let block = codec.as_mut().convert_audio()?;
+            // No call to swr_convert_frame means no clock update. A successful
+            // conversion with zero samples still consumes the input frame.
+            if block.skipped {
+                break;
             }
+            if block.result < 0 {
+                let error = block.result;
+                if retry || error != codec.codes().input_changed {
+                    return Err(codec.failure(error, "swr_convert_frame"));
+                }
+                if time.has_audio() {
+                    self.format_changed();
+                }
+                codec.as_mut().reconfigure_audio()?;
+                retry = true;
+                continue;
+            }
+            // This slice borrows the codec until the stereo ring has
+            // copied it. No native object can mutate it in the meantime.
+            if let Some(issue) = self.publish_pcm(time, &frame, block.samples)? {
+                let (level, message) = match issue {
+                    AudioIssue::Negative(at) => (
+                        Level::Warning,
+                        format!("Negative audio sample_position={at} seconds, frame ignored."),
+                    ),
+                    AudioIssue::Gap { expected, received } => (
+                        Level::Debug,
+                        format!("Audio gap: expected={expected}, received={received}."),
+                    ),
+                };
+                codec.diagnostic(level, message.as_bytes())?;
+            }
+            break;
         }
         Ok(())
     }
@@ -527,7 +535,11 @@ mod tests {
 
     #[test]
     fn retry_rejects_both_terminal_and_busy_codes() {
-        let codes = CodecCodes { end: -7, again: -3 };
+        let codes = CodecCodes {
+            end: -7,
+            again: -3,
+            input_changed: -8,
+        };
         for retry in [false, true] {
             assert_eq!(codes.status(0, retry), Ok(Status::Ready));
             assert_eq!(codes.status(-9, retry), Err(-9));
