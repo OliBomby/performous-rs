@@ -1,12 +1,12 @@
 //! Profile and MIDI port selection use the same device name rules.
 use super::Profile;
-use super::ffi::{NativePattern, compile_pattern};
+use crate::expression::Expression;
 use regex::bytes::{Regex, RegexBuilder};
 
 pub(super) enum Filter {
     Absent,
     Bytes(Regex),
-    Custom(cxx::UniquePtr<NativePattern>),
+    Custom(Expression),
 }
 
 impl Filter {
@@ -21,16 +21,14 @@ impl Filter {
         if let Some(regex) = compile(pattern) {
             return Ok(Self::Bytes(regex));
         }
-        compile_pattern(pattern)
-            .map(Self::Custom)
-            .map_err(|e| e.to_string())
+        Expression::new(pattern, false).map(Self::Custom)
     }
 
     pub(super) fn matches(&self, name: &[u8]) -> Result<bool, String> {
         match self {
             Self::Absent => Ok(false),
             Self::Bytes(regex) => Ok(regex.is_match(name)),
-            Self::Custom(pattern) => pattern.matches(name).map_err(|e| e.to_string()),
+            Self::Custom(pattern) => Ok(pattern.matches(name)),
         }
     }
 }
@@ -136,7 +134,7 @@ fn byte_class(input: &mut std::str::Chars<'_>, pattern: &mut String) -> Option<(
 
 // Device names are raw bytes, even on Windows. Translate only constructs
 // whose boolean search agrees with ECMAScript. Locale classes, lookaround,
-// backreferences and unsupported syntax retain the platform matcher.
+// and backreferences use ordered alternatives in the Rust expression engine.
 fn compile(expression: &str) -> Option<Regex> {
     use std::fmt::Write;
     let mut pattern = String::with_capacity(expression.len());
@@ -204,9 +202,10 @@ fn compile(expression: &str) -> Option<Regex> {
     RegexBuilder::new(&pattern).unicode(false).build().ok()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native-tests"))]
 mod tests {
     use super::*;
+    use crate::input::native::compile_pattern;
 
     #[test]
     fn device_name_expressions_match_the_platform_on_unconverted_bytes() {
@@ -263,7 +262,8 @@ mod tests {
             "^(Pad|Drum).*",
         ] {
             let native = compile_pattern(expression).unwrap();
-            let rust = compile(expression).unwrap_or_else(|| panic!("still native: {expression}"));
+            let rust = compile(expression)
+                .unwrap_or_else(|| panic!("expected a regular expression: {expression}"));
             for &name in names {
                 assert_eq!(
                     rust.is_match(name),
@@ -313,7 +313,8 @@ mod tests {
             r"\b1$",
         ] {
             let native = compile_pattern(expression).unwrap();
-            let rust = compile(expression).unwrap_or_else(|| panic!("still native: {expression}"));
+            let rust = compile(expression)
+                .unwrap_or_else(|| panic!("expected a regular expression: {expression}"));
             for byte in 0..=u8::MAX {
                 for name in [
                     [b'U', b'S', b'B', byte, b'1'],
@@ -330,7 +331,7 @@ mod tests {
     }
 
     #[test]
-    fn platform_specific_expressions_keep_the_original_matcher_and_errors() {
+    fn custom_filters_match_the_platform_for_every_byte_and_preserve_errors() {
         for expression in [
             r"^Pad(?=1)",
             r"[a--z]",
@@ -359,11 +360,24 @@ mod tests {
             r"\x4",
         ] {
             assert!(compile(expression).is_none(), "{expression}");
-            assert_eq!(
-                Filter::expression(expression).is_ok(),
-                compile_pattern(expression).is_ok(),
-                "{expression}"
-            );
+            let rust = Filter::expression(expression);
+            let native = compile_pattern(expression);
+            match (rust, native) {
+                (Ok(filter), Ok(host)) => {
+                    for byte in 0..=u8::MAX {
+                        for prefix in [b"".as_slice(), b"Pad", b"Z-1"] {
+                            let name = [prefix, &[byte]].concat();
+                            assert_eq!(
+                                filter.matches(&name).unwrap(),
+                                host.matches(&name).unwrap(),
+                                "{expression} {name:?}"
+                            );
+                        }
+                    }
+                }
+                (Err(rust), Err(host)) => assert_eq!(rust, host.to_string(), "{expression}"),
+                _ => panic!("compile result differs for {expression}"),
+            }
         }
     }
 }

@@ -1,20 +1,19 @@
 //! Keep one immutable set of article rules per scanning or screen thread.
 //! An edit to the word list invalidates it on next use.
-use super::{
-    Codecs, decode_bytes,
-    ffi::{self, SortLocale},
-};
+use super::{Codecs, decode_bytes};
+use crate::expression::Expression;
 use crate::{
     catalog::{Prefixes, ffi::Alphabet, prefixes},
     settings::{Registry, ffi::Field},
 };
-use cxx::UniquePtr;
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Rules {
-    locale: UniquePtr<SortLocale>,
+    #[cfg(feature = "native-tests")]
+    locale: cxx::UniquePtr<super::ffi::SortLocale>,
+    custom: Option<Expression>,
     words: Vec<Field>,
     articles: Box<Prefixes>,
 }
@@ -24,28 +23,26 @@ impl Rules {
         // Fixture hosts can install an arbitrary ctype facet. The game
         // uses the classic byte alphabet in every interface language.
         #[cfg(feature = "native-tests")]
-        let (mut locale, alphabet) = {
-            let locale = ffi::sort_locale()?;
+        let (locale, alphabet) = {
+            let locale = super::ffi::sort_locale()?;
             let mut alphabet = Alphabet::classic();
             locale.alphabet(&mut alphabet.lower, &mut alphabet.space)?;
             (locale, alphabet)
         };
         #[cfg(not(feature = "native-tests"))]
-        let (mut locale, alphabet) = (UniquePtr::null(), Alphabet::classic());
+        let alphabet = Alphabet::classic();
         let terms = words
             .iter()
             .map(|w| String::from_utf8(w.bytes.clone()))
             .collect::<std::result::Result<_, _>>()?;
         let articles = prefixes(terms, alphabet);
-        if !articles.pattern().is_empty() {
-            #[cfg(not(feature = "native-tests"))]
-            {
-                locale = ffi::sort_locale()?;
-            }
-            locale.pin_mut().compile(articles.pattern())?;
-        }
+        let custom = (!articles.pattern().is_empty())
+            .then(|| Expression::new(articles.pattern(), true))
+            .transpose()?;
         Ok(Self {
+            #[cfg(feature = "native-tests")]
             locale,
+            custom,
             words: words.to_vec(),
             articles,
         })
@@ -83,8 +80,8 @@ impl Rules {
 
     fn key<'a>(&self, host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
         let raw = decode_bytes(host, bytes)?;
-        if !self.articles.pattern().is_empty() {
-            return Ok(Cow::Owned(self.locale.replace(&raw, "$3,$2")?));
+        if let Some(expression) = &self.custom {
+            return Ok(Cow::Owned(expression.reorder(&raw)));
         }
         let sorted = self.articles.reorder(&raw);
         Ok(if sorted.is_empty() {

@@ -2,14 +2,7 @@
 
 #include "rust/cxx.h"
 #include <cstdint>
-#include <iterator>
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-#include <array>
-#include <locale>
-#endif
 #include <memory>
-#include <optional>
-#include <regex>
 #include <string>
 
 struct UConverter;
@@ -17,35 +10,6 @@ struct UConverter;
 namespace encoding {
 	enum class Mapping: std::uint8_t;
 	using Bytes = rust::Slice<std::uint8_t const>;
-
-	// Preserve the native byte classifications and ECMAScript behavior.
-	struct SortLocale {
-		std::optional<std::regex> expression;
-
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		std::locale locale;
-		bool current() const noexcept { return locale == std::locale(); }
-		void alphabet(std::array<std::uint8_t, 256>& lower, std::array<bool, 256>& space) const {
-			auto const& facet = std::use_facet<std::ctype<char>>(locale);
-			for (std::size_t i = 0; i < lower.size(); ++i) {
-				auto c = static_cast<char>(i);
-				lower[i] = static_cast<std::uint8_t>(facet.tolower(c));
-				space[i] = facet.is(std::ctype_base::space, c);
-			}
-		}
-#endif
-		void compile(rust::Str pattern) {
-			expression.emplace(std::string(pattern), std::regex_constants::icase);
-		}
-		rust::Vec<std::uint8_t> replace(Bytes value, rust::Str format) const {
-			rust::Vec<std::uint8_t> result;
-			result.reserve(value.size());
-			auto start = reinterpret_cast<char const*>(value.data());
-			std::regex_replace(std::back_inserter(result), start, start + value.size(), expression.value(), std::string(format));
-			return result;
-		}
-	};
-	inline std::unique_ptr<SortLocale> sort_locale() { return std::make_unique<SortLocale>(); }
 
 	struct Paragraph;
 	struct Codecs;

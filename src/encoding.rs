@@ -39,7 +39,11 @@ pub mod ffi {
     // The host never retains the borrowed text, output or detection flag.
     unsafe extern "C++" {
         include!("encodinghost.hh");
+        #[cfg(feature = "native-tests")]
+        include!("articleexpression.hh");
+        #[cfg(feature = "native-tests")]
         type SortLocale;
+        #[cfg(feature = "native-tests")]
         fn sort_locale() -> Result<UniquePtr<SortLocale>>;
         #[cfg(feature = "native-tests")]
         fn current(self: &SortLocale) -> bool;
@@ -49,7 +53,9 @@ pub mod ffi {
             lower: &mut [u8; 256],
             space: &mut [bool; 256],
         ) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn compile(self: Pin<&mut SortLocale>, pattern: &str) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn replace(self: &SortLocale, value: &[u8], format: &str) -> Result<Vec<u8>>;
         type Search;
         fn codecs(self: &Search) -> &Codecs;

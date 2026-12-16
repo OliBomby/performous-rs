@@ -6806,3 +6806,21 @@ can replace the classification facet. A new localized count test failed
 with "Missing song loader adapter" before removing the dependency.
 Fourteen Rust tests and eight native language, article and score checks
 passed after the change.
+
+### Custom article and device expressions
+
+Rust handles ordered alternatives, capture history, lookaheads,
+backreferences, byte classes and counted repeats for the expressions
+outside the regular subset. Controller and MIDI matching still use raw
+device bytes. Article replacements use the original capture numbering
+and original case. GNU and libc++ differ on range ordering, control
+escapes, repeated captures and assertion scope. C++ matchers are now
+test references only. The production Linux executable had no native
+regex matcher symbols.
+
+A separate comparison of 105 patterns in search and replacement mode
+matched both libraries, including compile failures and 1,105,920 valid
+input comparisons. Twenty focused checks passed with each library,
+five controller integration tests passed without the reference code
+and eight native checks passed. MSVC expression behavior still needs
+verification. The parser bounds expression nesting at 128.

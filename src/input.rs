@@ -49,8 +49,11 @@ mod native {
         fn midi_order(ports: &[u32]) -> Result<Vec<usize>>;
         type MidiInput;
         fn read(self: Pin<&mut MidiInput>) -> MidiRead;
+        #[cfg(feature = "native-tests")]
         type NativePattern;
+        #[cfg(feature = "native-tests")]
         fn compile_pattern(expression: &str) -> Result<UniquePtr<NativePattern>>;
+        #[cfg(feature = "native-tests")]
         fn matches(self: &NativePattern, name: &[u8]) -> Result<bool>;
     }
     extern "Rust" {
@@ -61,10 +64,7 @@ mod native {
 /// The platform supplies raw device data. Mapping and input batches stay
 /// with the Rust router until a screen consumes the resulting action.
 pub mod ffi {
-    pub use super::native::{
-        DeviceName, MidiInput, MidiRead, NativePattern, PortInfo, compile_pattern, joystick_name,
-        midi_order,
-    };
+    pub use super::native::{DeviceName, MidiInput, MidiRead, PortInfo, joystick_name, midi_order};
     #[repr(i32)]
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -219,6 +219,8 @@ pub mod ffi {
     }
     pub struct Definition {
         pub index: usize,
+        /// The filter needs native expression semantics (for example
+        /// backreferences). Both matchers run in Rust.
         pub native: bool,
         pub replaced: bool,
     }

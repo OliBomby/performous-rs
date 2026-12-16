@@ -34,7 +34,10 @@ Since the cache changes below, Rust owns stereo attachment storage
 18eada161). The desktop and tests use Rust for translated counts and
 dates (0cbb5fb60, 5ee0e3689) and GNU message catalogs. The build no
 longer needs fmt or Boost. ICU still provides collation and case mapping,
-and CompactEncDet still identifies chart encodings.
+and CompactEncDet still identifies chart encodings. Numeric punctuation
+and article byte classification are Rust values (1e4e8cb12). Custom
+article and device expressions use the Rust matcher. Compile with
+native-tests to include C++ references for comparison.
 
 Since the Windows package, Rust clips offscreen dance and instrument
 beats (db0fe8414, 01ead2948), preserves companion media selection and
@@ -362,7 +365,7 @@ supersede earlier boundaries.
   and selection across reloads into the Rust browser.
 * `100c36c8`, `ad85f7f2` and `cd4d6b50` move MIDI input setup, polling,
   joystick identification and profile installation into Rust. Custom
-  expressions unsupported by Rust regex still use a native matcher.
+  expressions now use the Rust byte matcher in src/expression.rs.
 * `200f08d9` and `c73eefc3` move automatic previews and live browser
   navigation into Rust. `45d2cf10` updates the replay recorder.
   `e020f2bb` checks all players on every recorded frame in Rust,

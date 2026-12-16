@@ -46,16 +46,20 @@ fn main() {
     if build.get_compiler().is_like_clang() {
         println!("cargo:rustc-cfg=performous_clang");
     }
+    #[cfg(feature = "native-tests")]
+    {
+        build.include("testing").file("testing/controllerfilter.cc");
+        println!("cargo:rerun-if-changed=testing/articleexpression.hh");
+        println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
+    }
     build
         .include("game")
         .file("game/logplatform.cc")
-        .file("game/controllerfilter.cc")
         .std("c++17")
         .compile("performous-bridge");
     println!("cargo:rerun-if-changed=game/random.hh");
     println!("cargo:rerun-if-changed=game/order.hh");
     println!("cargo:rerun-if-changed=game/controllerhost.hh");
-    println!("cargo:rerun-if-changed=game/controllerfilter.cc");
     println!("cargo:rerun-if-changed=game/application.hh");
     println!("cargo:rerun-if-changed=game/streamhost.hh");
     println!("cargo:rerun-if-changed=game/mixorder.hh");

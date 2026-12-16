@@ -10,7 +10,7 @@ pub struct Prefixes {
 enum Matcher {
     Fixed(Vec<Term>),
     Variable(regex::bytes::Regex),
-    Native(String),
+    Custom(String),
 }
 
 enum Term {
@@ -276,15 +276,15 @@ pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
 
     Box::new(Prefixes {
         alphabet,
-        matcher: Matcher::Native(pattern),
+        matcher: Matcher::Custom(pattern),
     })
 }
 
 impl Prefixes {
-    /// Nonempty only for settings that require the platform regex engine.
+    /// Nonempty for settings that need the full ordered matcher.
     pub fn pattern(&self) -> &str {
         match &self.matcher {
-            Matcher::Native(pattern) => pattern,
+            Matcher::Custom(pattern) => pattern,
             _ => "",
         }
     }
@@ -292,7 +292,7 @@ impl Prefixes {
     /// An empty result means the existing bytes can be retained as-is.
     pub fn reorder(&self, value: &[u8]) -> Vec<u8> {
         let (article, title) = match &self.matcher {
-            Matcher::Native(_) => return Vec::new(),
+            Matcher::Custom(_) => return Vec::new(),
             Matcher::Variable(pattern) => {
                 let Some(groups) = pattern.captures(value) else {
                     return Vec::new();
@@ -466,6 +466,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "native-tests")]
     #[test]
     fn captured_articles_keep_the_original_replacement_groups() {
         let terms = [r"The", r"D(J|jazz)", r"(MC)", "A+"];
@@ -517,6 +518,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "native-tests")]
     #[test]
     fn variable_articles_match_the_host_for_every_byte() {
         let terms = [
@@ -582,6 +584,36 @@ mod tests {
                 .pattern()
                 .is_empty()
         );
+    }
+
+    #[cfg(feature = "native-tests")]
+    #[test]
+    fn custom_article_replacements_match_platform_capture_order() {
+        for term in [
+            r"(?=The)T..",
+            r"([a-z])\3",
+            r"(?:(T)|(D))+",
+            r"[[:alpha:]]+",
+            r"[A-z]",
+            r"(?:(D)|(a))+?",
+            r"(?:a(b)?)+",
+            r"(?!The).+",
+        ] {
+            let pattern = format!(r"^(({term})\s(.+))$");
+            let mut host = crate::encoding::ffi::sort_locale().unwrap();
+            host.pin_mut().compile(&pattern).unwrap();
+            let rust = crate::expression::Expression::new(&pattern, true).unwrap();
+            for byte in 0..=u8::MAX {
+                for stem in ["", "T", "DT", "Th", "aba", "aD"] {
+                    let text = [stem.as_bytes(), &[byte], b" Track"].concat();
+                    assert_eq!(
+                        rust.reorder(&text),
+                        host.replace(&text, "$3,$2").unwrap(),
+                        "{term} {text:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

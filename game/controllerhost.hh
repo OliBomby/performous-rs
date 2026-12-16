@@ -40,10 +40,12 @@ namespace input {
 	PortInfo midi_info(std::int32_t id);
 	std::unique_ptr<MidiInput> midi_open(std::int32_t id, std::int32_t capacity);
 
-	// Only custom expressions outside the portable byte regex subset.
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+	// Reference for the Rust controller and MIDI expression tests.
 	struct NativePattern {
 		virtual ~NativePattern() = default;
 		virtual bool matches(rust::Slice<std::uint8_t const> name) const = 0;
 	};
 	std::unique_ptr<NativePattern> compile_pattern(rust::Str expression);
+#endif
 }
