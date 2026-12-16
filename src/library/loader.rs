@@ -2,7 +2,7 @@
 //! from an earlier scan until it is ready to switch to the new snapshot.
 use super::{
     Entry, Event, Progress,
-    ffi::{Cached, Chart, Header, LoadPass, ParseReport, Visitor},
+    ffi::{Cached, Chart, ChartText, Header, LoadPass, ParseReport},
     native_path, read_cache,
 };
 use crate::{
@@ -85,13 +85,13 @@ struct DesktopScan<'a> {
     progress: &'a Progress,
     index: &'a crate::catalog::SongIndex,
     export: &'a [u8],
-    native: cxx::UniquePtr<Visitor>,
+    text: &'a ChartText,
 }
 
 impl DesktopScan<'_> {
     fn publish(&self, chart: &cxx::SharedPtr<Chart>) -> io::Result<()> {
         self.index
-            .link(chart.clone(), self.native.chart_text().locale())
+            .link(chart.clone(), self.text.locale())
             .map_err(io::Error::other)?;
         self.progress.songs().publish(chart.clone());
         Ok(())
@@ -113,7 +113,7 @@ impl Host for DesktopScan<'_> {
         cached: Option<&mut Cached>,
         headers: &mut Vec<Header>,
     ) -> io::Result<bool> {
-        let locale = self.native.chart_text();
+        let locale = self.text;
         let chart = if let Some(row) = cached.as_deref() {
             if !row.live.is_null() {
                 // A second visit must reuse the live object, whose preview
@@ -157,23 +157,21 @@ impl Host for DesktopScan<'_> {
             return Ok(());
         }
         let rows = self.progress.songs().snapshot();
-        let metadata = {
+        let (collator, metadata) = {
             // The UI can replace both the collator and chart fields. Keep
             // conversion, sorting and filesystem work outside the UI lock.
             let _guard = self.progress.lock_browser();
-            self.native
-                .pin_mut()
-                .copy_collator()
-                .map_err(io::Error::other)?;
-            rows.iter()
+            let collator = super::ffi::copy_collator().map_err(io::Error::other)?;
+            let metadata = rows
+                .iter()
                 .map(|row| row.song.export_row().map_err(io::Error::other))
-                .collect::<io::Result<Vec<_>>>()?
+                .collect::<io::Result<Vec<_>>>()?;
+            (collator, metadata)
         };
         let order = super::export::artist_order(&metadata, |text, bytes| {
-            self.native
-                .artist_key(text, bytes)
-                .map_err(io::Error::other)
+            collator.artist_key(text, bytes).map_err(io::Error::other)
         })?;
+        drop(collator);
         for error in super::export_ordered(self.export, &metadata, &order)? {
             let _guard = self.progress.lock_browser();
             let chart = &rows[error.index].song;
@@ -280,10 +278,7 @@ pub(super) fn run_scan(
 impl super::Reload {
     fn scan(&mut self, index: &crate::catalog::SongIndex, export: &[u8]) -> io::Result<()> {
         let state = &self.state;
-        let native = super::ffi::make_visitor().map_err(io::Error::other)?;
-        if native.is_null() {
-            return Err(io::Error::other("Missing song loader adapter"));
-        }
+        let text = super::ffi::chart_locale().map_err(io::Error::other)?;
         state.songs().clear();
         // Windows configuration strings use the native narrow encoding.
         // Convert them only on the worker, before expanding DATADIR and ~.
@@ -298,7 +293,7 @@ impl super::Reload {
             progress: state,
             index,
             export,
-            native,
+            text,
         };
         state.load(
             &cache,

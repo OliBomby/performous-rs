@@ -3,26 +3,29 @@
 #include "rust/cxx.h"
 #include "song_fwd.hh"
 #include <memory>
+#include <stdexcept>
 #include <cstdint>
 
 namespace library {
 	struct ChartText;
 	struct Chart;
 
-	// The loading thread owns the visitor for the full scan. The desktop
-	// captures metadata while holding the browser lock for a repeated song.
-	struct Visitor {
-		virtual ~Visitor() = default;
-		virtual ChartText const& chart_text() const noexcept = 0;
-		virtual void copy_collator() = 0;
+	struct ArtistCollator {
+		virtual ~ArtistCollator() = default;
 		virtual std::int32_t artist_key(rust::Str, rust::Slice<std::uint8_t>) const = 0;
 	};
 #ifdef PERFORMOUS_CORE_ONLY
-	inline std::unique_ptr<Visitor> make_visitor() { return {}; }
+	inline std::unique_ptr<ArtistCollator> copy_collator() { throw std::runtime_error("Missing ICU collator"); }
 #else
-	std::unique_ptr<Visitor> make_visitor();
+	std::unique_ptr<ArtistCollator> copy_collator();
 #endif
 }
+
+#ifdef PERFORMOUS_CORE_ONLY
+inline library::ChartText const& chartLocale() { throw std::runtime_error("Missing song loader adapter"); }
+#else
+library::ChartText const& chartLocale() noexcept;
+#endif
 
 namespace encoding { struct Codecs; struct Search; }
 namespace settings { struct Registry; }

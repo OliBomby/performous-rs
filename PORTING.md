@@ -3993,3 +3993,13 @@ applies grouping and pads the ten-column score in a reusable buffer.
 All 99 values across nine grouping patterns matched the Linux formatter.
 The focused column and live score panel tests passed, including repeated
 groups, tied scores, track headings, unknown players and dates.
+
+### Song scan resources
+
+The Rust scanner borrows the desktop chart locale once per scan. Only
+an XML export needs a private ICU collator. Rust clones it under the
+browser lock with the row snapshot, then releases it after sorting and
+before file writes. Removed the native scan visitor. Three focused cache
+and export checks passed. A Linux session filtered two songs, rescanned,
+played the selection and exited normally. Its exported XML matched the
+prior desktop after normalizing the temporary song folder name.

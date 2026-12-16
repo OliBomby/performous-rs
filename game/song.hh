@@ -30,4 +30,3 @@ _("Guitar") _("Coop guitar") _("Rhythm guitar") _("Bass") _("Drums") _("Vocals")
 
 using SongPtr = std::shared_ptr<Song>;
 fs::path songFolder(Song const& song);
-library::ChartText const& chartLocale() noexcept;

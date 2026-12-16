@@ -47,8 +47,8 @@ pub mod ffi {
         #[namespace = "instrument"]
         type Band = crate::guitar::ffi::Band;
     }
-    // SAFETY: the desktop's visitor is confined to this synchronous scan.
-    // It may retain shared song handles, but no borrowed slices or references.
+    // SAFETY: chartLocale returns the process-wide stateless adapter.
+    // The scanner owns the ICU clone until all export keys are complete.
     unsafe extern "C++" {
         include!("songloader.hh");
         type ChartText;
@@ -58,11 +58,12 @@ pub mod ffi {
         fn together(self: &ChartText) -> Result<String>;
         fn language(self: &ChartText) -> Result<String>;
 
-        type Visitor;
-        fn make_visitor() -> Result<UniquePtr<Visitor>>;
-        fn copy_collator(self: Pin<&mut Visitor>) -> Result<()>;
-        fn artist_key(self: &Visitor, text: &str, bytes: &mut [u8]) -> Result<i32>;
-        fn chart_text(self: &Visitor) -> &ChartText;
+        #[namespace = ""]
+        #[cxx_name = "chartLocale"]
+        fn chart_locale() -> Result<&'static ChartText>;
+        type ArtistCollator;
+        fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
+        fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
     }
 
     #[derive(Clone)]

@@ -8,9 +8,24 @@
 #include <chrono>
 #include <ctime>
 #include <locale>
+#include <limits>
 #include <fmt/chrono.h>
 
 namespace {
+	struct ArtistKeys final: library::ArtistCollator {
+		explicit ArtistKeys(icu::Collator const& source): collator(source.clone()) {
+			if (!collator) throw std::runtime_error("unicode/error: Cannot copy song list collator");
+		}
+		std::unique_ptr<icu::Collator> collator;
+		std::int32_t artist_key(rust::Str text, rust::Slice<std::uint8_t> bytes) const override {
+			if (text.size() > std::numeric_limits<std::int32_t>::max() ||
+			    bytes.size() > std::numeric_limits<std::int32_t>::max())
+				throw std::runtime_error("unicode/error: Sorting comparison error in CmpByField<std::string> ");
+			auto artist = icu::UnicodeString::fromUTF8({text.data(), static_cast<std::int32_t>(text.size())});
+			return collator->getSortKey(artist, bytes.data(), static_cast<std::int32_t>(bytes.size()));
+		}
+	};
+
 	struct ChartLocale final: library::ChartText {
 		std::unique_ptr<encoding::Search> matcher() const override {
 			return std::make_unique<UnicodeSearch>();
@@ -52,6 +67,12 @@ namespace {
 		rust::String together() const override { return _("Together"); }
 		rust::String language() const override { return i18n::locale()->getLanguage(); }
 	};
+}
+
+std::unique_ptr<library::ArtistCollator> library::copy_collator() {
+	auto const& source = UnicodeUtil::m_sortCollator;
+	if (!source) throw std::runtime_error("unicode/error: Cannot copy song list collator");
+	return std::make_unique<ArtistKeys>(*source);
 }
 
 fs::path songFolder(Song const& song) {
