@@ -71,10 +71,11 @@ diff --git a/game/main.cc b/game/main.cc
  
  // Screens
  #include "menu.hh"
-@@ -78,5 +80,18 @@
+@@ -69,5 +71,19 @@
  
- 	library::Progress const& library_progress() const noexcept override { return songs.progress(); }
+ 	library::Progress const& library_progress() const noexcept override { return gm.songs().progress(); }
  	settings::Registry const& begin_frame() noexcept override {
++		auto& songs = gm.songs();
 +		if (static bool autoStarted = false; !autoStarted && songs.doneLoading() && autoplaySpec()) {
 +			autoStarted = true;
 +			songs.typeChange(Songs::SortChange::RESET);

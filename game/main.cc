@@ -44,19 +44,11 @@ class DesktopHost final: public desktop::FrameHost {
 	// The Rust launcher owns one of these for the session. Declaration
 	// order keeps all resources used by screen destructors alive.
 	Window window;
-	Songs songs;
 	Game gm;
 	std::optional<WebServer> server;
 
-	Window& startWindow() {
-		loadFonts();
-		window.start();
-		return window;
-	}
-
 public:
-	explicit DesktopHost(rust::Slice<std::uint8_t const> songlist):
-	  songs(songlist), gm(startWindow()) {}
+	explicit DesktopHost(rust::Slice<std::uint8_t const> songlist): gm(window, songlist) {}
 
 	desktop::Feedback feedback() noexcept override {
 		return {gm.banners(), *config.live, configLabels()};
@@ -68,14 +60,14 @@ public:
 	}
 
 	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
-		return makePanels(gm, songs);
+		return makePanels(gm, gm.songs());
 	}
 
 	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }
 	void screenshot() override { window.screenshot(); }
-	void ready() noexcept override { server.emplace(gm, songs); }
+	void ready() noexcept override { server.emplace(gm, gm.songs()); }
 
-	library::Progress const& library_progress() const noexcept override { return songs.progress(); }
+	library::Progress const& library_progress() const noexcept override { return gm.songs().progress(); }
 	settings::Registry const& begin_frame() noexcept override {
 		return *config.live;
 	}

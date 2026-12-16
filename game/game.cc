@@ -2,14 +2,14 @@
 
 #include "audio.hh"
 #include "configuration.hh"
-#include "unicode.hh"
 #include "rust/cxx.h"
 
-Game::Game(Window& window):
+Game::Game(Window& window, rust::Slice<std::uint8_t const> songlist):
   m_window(window),
   m_session(desktop::open_session(
       {portaudio::apis(), configLabels(), *config.live},
-      UnicodeUtil::codecs(), input::ports(), TextRenderer{})) {}
+      window, songlist, input::ports(), TextRenderer{})),
+  m_songs(*m_session->library) {}
 
 Game::~Game() {
 	runtime().close_screen();

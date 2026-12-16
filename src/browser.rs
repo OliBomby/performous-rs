@@ -56,6 +56,8 @@ pub mod ffi {
         artwork: Box<DisplayLoader>,
     }
 
+    impl Box<Library> {}
+
     struct WebOrder {
         valid: bool,
         order: Order,
@@ -326,8 +328,6 @@ pub mod ffi {
             suppress: bool,
         ) -> Result<()>;
 
-        fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
-
         type Loader;
         fn progress(self: &Loader) -> &Progress;
         fn collection(
@@ -413,7 +413,7 @@ pub struct Browser {
     target: usize,
 }
 
-fn open_library(
+pub(crate) fn open_library(
     text: &ffi::Text,
     directory: &[u8],
 ) -> Result<Box<ffi::Library>, Box<dyn std::error::Error>> {

@@ -54,6 +54,13 @@ namespace display {
 		virtual void draw_eye(Eye const&) = 0;
 	};
 
+	// The joystick tester starts the window without loading song fonts.
+	struct LaunchWindow {
+		virtual ~LaunchWindow() = default;
+		virtual void load_fonts() = 0;
+		virtual void start() = 0;
+	};
+
 	// An SDL window and GL context on the calling thread.
 	struct Surface {
 		virtual ~Surface() = default;

@@ -1,9 +1,10 @@
 //! Desktop resources stay alive through the active screen's last exit.
-//! The SDL window and song library are opened before this session and
-//! outlive all of its native handles.
+//! The library starts scanning before graphics and audio initialization.
+//! The SDL window outlives the session, including the last image ticket.
 
 use super::{banners, desktop};
-use crate::{devices, input, playlist};
+use crate::{browser, devices, input, playlist};
+use std::pin::Pin;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "desktop")]
@@ -12,8 +13,9 @@ mod ffi {
         include!("performous-core/src/cli.rs.h");
         #[namespace = "cli"]
         type AudioProbe<'a> = crate::cli::ffi::AudioProbe<'a>;
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
+        include!("performous-core/src/browser.rs.h");
+        #[namespace = "browser"]
+        type Library = crate::browser::ffi::Library;
         #[namespace = "input"]
         type ControllerHost = crate::input::ffi::ControllerHost;
         #[namespace = "input"]
@@ -33,6 +35,16 @@ mod ffi {
         type NowPlaying = crate::playlist::NowPlaying;
     }
 
+    // SAFETY: startup is synchronous on the SDL thread. Neither call
+    // retains the borrow of the window after returning.
+    unsafe extern "C++" {
+        include!("surfacehost.hh");
+        #[namespace = "display"]
+        type LaunchWindow;
+        fn load_fonts(self: Pin<&mut LaunchWindow>) -> Result<()>;
+        fn start(self: Pin<&mut LaunchWindow>) -> Result<()>;
+    }
+
     // Rust drops fields in declaration order. The selected song, controllers
     // and audio streams must remain available until all views are gone.
     struct GameSession {
@@ -43,12 +55,15 @@ mod ffi {
         playing: Box<NowPlaying>,
         controllers: Box<ControllerState>,
         audio: Box<Session>,
+        // Stop the scanner, save the database and drain artwork last.
+        library: Box<Library>,
     }
 
     extern "Rust" {
         fn open_session(
             probe: AudioProbe,
-            codecs: &Codecs,
+            window: Pin<&mut LaunchWindow>,
+            directory: &[u8],
             ports: UniquePtr<ControllerHost>,
             painter: &Painter,
         ) -> Result<Box<GameSession>>;
@@ -57,12 +72,17 @@ mod ffi {
 
 fn open_session(
     probe: ffi::AudioProbe<'_>,
-    codecs: &ffi::Codecs,
+    mut window: Pin<&mut ffi::LaunchWindow>,
+    directory: &[u8],
     ports: cxx::UniquePtr<ffi::ControllerHost>,
     painter: &ffi::Painter,
 ) -> crate::graph::AssetResult<Box<ffi::GameSession>> {
+    let text = crate::library::ffi::chart_locale()?.locale();
+    let library = browser::open_library(text, directory)?;
+    window.as_mut().load_fonts()?;
+    window.start()?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
-    let controllers = input::controllers(codecs, probe.config, ports)?;
+    let controllers = input::controllers(text.codecs(), probe.config, ports)?;
     let playing = playlist::now_playing();
     let runtime = desktop();
     let queue = playlist::new_queue();
@@ -81,5 +101,6 @@ fn open_session(
         playing,
         controllers,
         audio,
+        library,
     }))
 }

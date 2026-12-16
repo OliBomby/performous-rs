@@ -4043,3 +4043,13 @@ Rust and three startup host checks passed. On Linux, --version ignored
 a missing root, and --audiohelp loaded the schema and the same isolated
 settings before and after the change. The Windows main, platform and
 decoder adapters passed MinGW syntax checks.
+
+### Session and library ownership
+
+The Rust session starts the library before fonts, display, audio and
+controllers. It retains the library until all screen, queue, controller
+and audio state has dropped. The native Songs object only borrows it.
+A Linux session loaded two songs, filtered, reloaded, sang and saved
+the same two database entries before normal exit. The normalized export
+matched. The startup and cache tests, the replay patch check and MinGW
+syntax checks for the four affected host units passed.

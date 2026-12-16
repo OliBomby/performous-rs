@@ -11,12 +11,13 @@ namespace desktop { enum class Layer: std::uint8_t; }
 class Game;
 
 /// handles the window
-class Window {
+class Window final: public display::LaunchWindow {
 
   public:
 	Window();
 
-	void start();
+	void load_fonts() override;
+	void start() override;
 
 	void render(Game& game, desktop::Layer layer);
 	/// clears window

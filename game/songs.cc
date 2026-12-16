@@ -12,9 +12,6 @@
 #include <cstddef>
 #include <stdexcept>
 
-Songs::Songs(rust::Slice<std::uint8_t const> songlist)
- : m_library(browser::open_library(chartLocale(), songlist)) {}
-
 namespace {
 	struct Locale final : browser::BrowserLocale {
 		settings::Registry const& settings() const noexcept override { return *config.live; }
@@ -49,17 +46,17 @@ browser::SongAccess Songs::access() noexcept {
 }
 
 void Songs::update() {
-	m_library->view->update(access());
+	m_library.view->update(access());
 }
 
 void Songs::setFilter(rust::Str query) {
-	m_library->view->search(access(), query);
+	m_library.view->search(access(), query);
 }
 
 void Songs::typeChange(SortChange diff) {
-	m_library->view->filter_kind(access(), static_cast<int>(diff));
+	m_library.view->filter_kind(access(), static_cast<int>(diff));
 }
 
 void Songs::sortSpecificChange(unsigned short sortOrder, bool descending) {
-	m_library->view->sort_specific(access(), sortOrder, descending);
+	m_library.view->sort_specific(access(), sortOrder, descending);
 }

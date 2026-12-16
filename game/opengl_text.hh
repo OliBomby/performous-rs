@@ -5,6 +5,3 @@
 #include <memory>
 #include <string>
 #include <vector>
-
-/// Load custom fonts from current theme and data folders
-void loadFonts();

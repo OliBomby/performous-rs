@@ -9,13 +9,16 @@
 #include "graphic/window.hh"
 #include "performous-core/src/playlist.rs.h"
 #include "texture.hh"
+#include "songs.hh"
 #include "audio.hh"
 #include "i18n.hh"
 #include "performous-core/src/game/session.rs.h"
 
 class Game {
   public:
-	Game(Window& window);
+	Game(Window& window, rust::Slice<std::uint8_t const> songlist);
+	Songs& songs() noexcept { return m_songs; }
+	Songs const& songs() const noexcept { return m_songs; }
 	~Game();
 	desktop::Desktop const& runtime() const { return *m_session->runtime; }
 	desktop::Desktop& runtime() { return *m_session->runtime; }
@@ -40,6 +43,7 @@ class Game {
 private:
 	Window& m_window;
 	rust::Box<desktop::GameSession> m_session;
+	Songs m_songs;
 #ifdef USE_WEBSERVER
 	std::string m_webserverMessage = "Trying to connect to webserver";
 #endif

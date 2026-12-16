@@ -14,7 +14,7 @@
 #include <limits>
 #include <string_view>
 
-void loadFonts() {
+void Window::load_fonts() {
 	auto fonts = std::unique_ptr<FcConfig, decltype(&FcConfigDestroy)>(FcInitLoadConfig(), &FcConfigDestroy);
 	if (!fonts) throw std::runtime_error("Could not build font database.");
 	notegraph::load_fonts(*fonts, *config.live);
