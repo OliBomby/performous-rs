@@ -5,6 +5,7 @@ use crate::logging::{
     ffi::{Level, System},
     record,
 };
+mod common;
 mod sort;
 use cxx::SharedPtr;
 use ffi::{Codecs, Mapping};
@@ -140,8 +141,8 @@ fn converter(host: &Codecs, name: &str) -> Result<SharedPtr<ffi::Converter>, cxx
     })
 }
 
-// Mapping and comparison use ICU's direct UTF-8 constructor. Explicit
-// encodings and bidi detection always go through a charset converter.
+// Mapping and comparison use ICU's direct UTF-8 constructor. Other charsets
+// need a converter when ICU performs these operations.
 fn decoder(host: &Codecs, name: &str) -> Result<SharedPtr<ffi::Converter>, cxx::Exception> {
     if name == "UTF-8" {
         Ok(SharedPtr::null())
@@ -151,8 +152,19 @@ fn decoder(host: &Codecs, name: &str) -> Result<SharedPtr<ffi::Converter>, cxx::
 }
 
 pub(crate) fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String, cxx::Exception> {
+    read_as(host, bytes, name).map(Cow::into_owned)
+}
+
+pub(crate) fn read_as<'a>(
+    host: &Codecs,
+    bytes: &'a [u8],
+    name: &str,
+) -> Result<Cow<'a, str>, cxx::Exception> {
+    if let Some(text) = common::decode(bytes, name) {
+        return Ok(text);
+    }
     let source = converter(host, name)?;
-    host.decode(bytes, &source)
+    host.decode(bytes, &source).map(Cow::Owned)
 }
 
 fn log_charset(filename: &[u8], charset: &str) {
@@ -184,11 +196,7 @@ pub(crate) fn decode<'a>(
         });
     }
     log_charset(filename, &charset);
-    let mut decoded = transcode(host, text, &charset).map_err(|e| e.to_string())?;
-    if decoded.as_bytes().starts_with(BOM) {
-        decoded.drain(..BOM.len());
-    }
-    Ok(Cow::Owned(decoded))
+    mapped_text(host, text, &charset, Mapping::Keep).map_err(|e| e.to_string())
 }
 
 /// One ICU iterator per filter operation. Drop it before the UI can
@@ -238,21 +246,26 @@ fn mapped_bytes<'a>(
     if charset != "UTF-8" {
         log_charset(filename, charset);
     }
-    Ok(Cow::Owned(
-        mapped_text(host, text, charset, mapping)?.into_bytes(),
-    ))
+    Ok(match mapped_text(host, text, charset, mapping)? {
+        Cow::Borrowed(s) => Cow::Borrowed(s.as_bytes()),
+        Cow::Owned(s) => Cow::Owned(s.into_bytes()),
+    })
 }
 
-fn mapped_text(
+fn mapped_text<'a>(
     host: &Codecs,
-    text: &[u8],
+    text: &'a [u8],
     charset: &str,
     mapping: Mapping,
-) -> Result<String, cxx::Exception> {
-    let mut mapped = host.mapped(text, &decoder(host, charset)?, mapping)?;
+) -> Result<Cow<'a, str>, cxx::Exception> {
+    let mut mapped = if mapping == Mapping::Keep && charset != "UTF-8" {
+        read_as(host, text, charset)?
+    } else {
+        Cow::Owned(host.mapped(text, &decoder(host, charset)?, mapping)?)
+    };
     // A legacy decoder may emit its own leading signature.
     if mapped.as_bytes().starts_with(BOM) {
-        mapped.drain(..BOM.len());
+        mapped.to_mut().drain(..BOM.len());
     }
     Ok(mapped)
 }
@@ -263,7 +276,7 @@ pub(crate) fn map_case(
     mapping: Mapping,
 ) -> Result<String, cxx::Exception> {
     let (text, charset) = source(host, bytes)?;
-    mapped_text(host, text, &charset, mapping)
+    mapped_text(host, text, &charset, mapping).map(Cow::into_owned)
 }
 
 pub(crate) fn case_equal(

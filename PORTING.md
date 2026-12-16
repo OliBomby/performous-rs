@@ -4552,3 +4552,19 @@ Seven focused Rust tests and ten desktop texture queue tests passed.
 A Linux gameplay capture matched 96,000 reference RGB bytes. A separate
 browser run filtered to the second song, rescanned, kept the selection,
 played it and exited normally with the same exported song list.
+
+### Legacy song and theme text
+
+Rust decodes valid UTF-8, UTF-16LE, UTF-16BE, Windows-1252 (including
+CP1252) and ISO-8859-1. The chart parser borrows valid UTF-8 and ASCII
+in compatible encodings. ICU still handles unsupported names, malformed
+input, case mapping, collation and bidirectional text. Signature removal
+stays with the caller so explicitly declared encodings keep the original
+chart parser behavior.
+
+Six Rust checks and four desktop tests passed. A Linux release comparison
+against ICU matched all 98,400 generated inputs, including malformed
+sequences and embedded zeros. Median time per 300-line chart over 11
+batches of 700 conversions fell from 9.1 to 6.1 microseconds for Windows-1252,
+7.5 to 6.2 for Latin-1, 7.4 to 0.24 for UTF-8 and 9.2–9.3 to 6.7–6.9 for
+UTF-16 in both byte orders.

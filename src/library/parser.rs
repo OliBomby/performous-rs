@@ -179,7 +179,7 @@ impl Chart {
         let text = if encoding.is_empty() {
             std::str::from_utf8(bytes).map_err(message)?
         } else {
-            converted = crate::encoding::transcode(host.locale().codecs(), bytes, &encoding)
+            converted = crate::encoding::read_as(host.locale().codecs(), bytes, &encoding)
                 .map_err(message)?;
             &converted
         };
