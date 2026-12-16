@@ -4595,3 +4595,11 @@ On Linux a swap and snapshot with no older frame held took 11 ns for
 both 256 and 4,096 entries, down from 999 ns and 26 microseconds.
 With an older frame still held, 4,096 entries took about 26 microseconds
 in both versions. Reading an unchanged snapshot went from 10 to 6 ns.
+
+### Windows 11 playlist and audio build
+
+Refreshed the root x64 folder and ZIP from 1ada7a936. All 722 files
+matched staging. Under Wine in Windows 11 mode the build entered the
+browser, started a generated H.264 AVI, displayed its color bars with
+the vocal layout active and exited normally. This check covers the
+portable build under Wine. Native hardware checks remain open.

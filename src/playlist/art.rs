@@ -68,7 +68,7 @@ impl Art {
         self.cache.reload(painter)
     }
 
-    pub fn menu(
+    pub(super) fn menu(
         &mut self,
         painter: &Painter,
         mut window: Pin<&mut Window>,
