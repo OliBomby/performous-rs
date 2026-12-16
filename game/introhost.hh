@@ -9,7 +9,7 @@
 #include <cstdint>
 
 namespace notegraph { struct Painter; }
-namespace browser { struct Loader; struct BrowserView; }
+namespace browser { struct Loader; struct Browser; }
 namespace assets { struct Backgrounds; }
 namespace desktop { struct Banners; struct Desktop; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
@@ -29,8 +29,6 @@ namespace menus {
 		virtual ~PanelAdapter() = default;
 		virtual notegraph::Painter const& painter() const noexcept = 0;
 		virtual PanelHost access() noexcept = 0;
-		virtual browser::BrowserView browser_view() noexcept = 0;
-		virtual browser::Loader const& loader() const noexcept = 0;
 		virtual std::uint32_t ticks() const noexcept = 0;
 		virtual rust::Vec<std::uint8_t> status_text() = 0;
 		virtual std::unique_ptr<settings::LocaleHost> catalog() = 0;

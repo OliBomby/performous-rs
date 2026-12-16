@@ -47,6 +47,8 @@ mod native {
         performance: &'a mut Performance,
         locale: &'a ChartText,
         store: &'a mut Store,
+        songs: &'a mut Browser,
+        loader: &'a Loader,
         queue: &'a Queue,
         banners: &'a Banners,
         labels: &'a Labels,
@@ -63,14 +65,18 @@ mod native {
     impl Box<Performance> {}
 
     // SAFETY: dispatch borrows the adapter exclusively for one action.
-    // The adapter's browser view is disjoint from the stage and graphics
-    // resources already held by the panel. SDL state stays on the GL thread.
+    // Runtime actions borrow the song list under the browser lock. Startup
+    // and teardown run outside the lifetime of the other list consumer.
     // The host releases its input batch before calling a screen. Only
     // the panel editing the active song can mutate its chart. The selected
     // shared pointer keeps it alive until the borrow ends, before any
     // further render, input or screen transition.
     unsafe extern "C++" {
         include!("introhost.hh");
+        #[namespace = "browser"]
+        type Browser = crate::browser::Browser;
+        #[namespace = "browser"]
+        type Loader = crate::library::Loader;
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
         #[namespace = "playlist"]

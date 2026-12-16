@@ -5557,3 +5557,9 @@ Twelve focused panel and stage tests passed and the core-only build
 checked. Linux vocal play over a generated AVI matched all 96,000 bytes
 of the reference lyric strip. Both live stereo settings changes reset
 shaders and both runs exited normally.
+
+The picker and folder rescan borrow the browser and loader directly
+under the existing frame lock. This removes two virtual calls and the
+temporary browser view. Four Rust browser checks and five launch and
+catalog cases passed. A Linux run through song selection into vocal
+play matched the reference lyric strip and shut down normally.

@@ -187,19 +187,10 @@ mod native {
         history: &'a History,
         charts: &'a ChartText,
     }
-    struct BrowserView<'a> {
-        songs: &'a mut Browser,
-        loader: &'a Loader,
-    }
     // SAFETY: The browser lock pins the disjoint view, matcher and queue.
     // Only update_player borrows the chart mutably. Its shared owner stays
     // live and no row reference is held during note loading or beat updates.
     unsafe extern "C++" {
-        include!("introhost.hh");
-        #[namespace = "menus"]
-        type PanelAdapter = crate::menu::ffi::PanelAdapter;
-        fn loader(self: &PanelAdapter) -> &Loader;
-        fn browser_view(self: Pin<&mut PanelAdapter>) -> BrowserView<'_>;
         fn preview_chart<'a>(
             access: &'a SongAccess<'_>,
             song: &'a mut SharedPtr<Chart>,
@@ -208,12 +199,14 @@ mod native {
     }
 
     extern "Rust" {
+        #[derive(ExternType)]
         type Loader;
         fn progress(self: &Loader) -> &Progress;
         fn update(self: &mut CatalogView<'_>) -> Result<()>;
         fn search(self: &mut CatalogView<'_>, query: &str) -> Result<()>;
         fn filter_kind(self: &mut CatalogView<'_>, direction: i32) -> Result<()>;
         fn sort_specific(self: &mut CatalogView<'_>, order: u16, descending: bool) -> Result<()>;
+        #[derive(ExternType)]
         type Browser;
         fn order(self: &Browser) -> Order;
         fn kind(self: &Browser) -> u16;
@@ -310,22 +303,16 @@ pub(crate) struct PickerFrame<'a> {
 }
 
 impl ffi::PanelHost<'_> {
-    pub(crate) fn loader(&self) -> &Loader {
-        self.adapter.loader()
-    }
-
     pub(crate) fn browse(&mut self) -> PickerFrame<'_> {
-        let data = self;
-        let view = data.adapter.as_mut().browser_view();
         PickerFrame {
             list: ffi::CatalogView {
-                songs: view.songs,
-                loader: view.loader,
-                history: data.store,
-                charts: data.locale,
+                songs: self.songs,
+                loader: self.loader,
+                history: self.store,
+                charts: self.locale,
             },
-            queue: data.queue,
-            performance: data.performance,
+            queue: self.queue,
+            performance: self.performance,
         }
     }
 }
