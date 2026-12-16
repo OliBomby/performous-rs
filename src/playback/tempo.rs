@@ -1,6 +1,6 @@
 //! A preview owns one snapshot of its background stem. Build the detector on
 //! the analysis thread. The mixer hands off samples without waiting for it.
-use super::{Preview, Stream, ffi};
+use super::{PAGE_SAMPLES, Page, Preview, Stream, ffi};
 use crate::logging::{
     self,
     ffi::{Level, System},
@@ -24,15 +24,37 @@ struct Snapshot {
     volume: f32,
 }
 
-impl Snapshot {
+// A detector consumes its preallocated snapshot once, in the audio callback.
+struct Prepared(Vec<i16>);
+
+impl Prepared {
     fn new(frames: usize) -> Self {
-        // Touch each page on the loader, before handing it to the realtime
-        // callback. The first snapshot replaces every sample below.
         let mut stereo = vec![0; 2 * frames];
-        for page in stereo.chunks_mut(2048) {
+        // Touch each page on the loader. The callback replaces the marker
+        // with either live audio or a single zero for an untouched page.
+        for page in stereo.chunks_mut(PAGE_SAMPLES) {
             page[0] = 1;
         }
-        Self { stereo, volume: 0. }
+        Self(stereo)
+    }
+
+    fn capture(self, stream: &Stream, volume: f32) -> Snapshot {
+        let Self(mut stereo) = self;
+        let ring = stream.lock();
+        let size = stereo.len();
+        if ring.silent_pages == 0 {
+            stereo.copy_from_slice(&ring.data[..size]);
+        } else {
+            for (page, dest) in stereo.chunks_mut(PAGE_SAMPLES).enumerate() {
+                if ring.pages[page] == Page::Live {
+                    let base = page * PAGE_SAMPLES;
+                    dest.copy_from_slice(&ring.data[base..base + dest.len()]);
+                } else {
+                    dest[0] = 0;
+                }
+            }
+        }
+        Snapshot { stereo, volume }
     }
 }
 
@@ -78,7 +100,7 @@ impl Preview {
 }
 
 pub(super) struct Detector {
-    pending: Option<(SyncSender<Snapshot>, Snapshot)>,
+    pending: Option<(SyncSender<Snapshot>, Prepared)>,
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
 }
@@ -110,7 +132,7 @@ impl Detector {
             }
         })?;
         Ok(Self {
-            pending: Some((send, Snapshot::new(size))),
+            pending: Some((send, Prepared::new(size))),
             stop,
             worker: Some(worker),
         })
@@ -119,10 +141,8 @@ impl Detector {
     pub(super) fn submit(&mut self, stream: &Stream, volume: f32) {
         // A later stem may still be loading when the queue polls this one
         // again. Never analyze the same preview twice.
-        if let Some((send, mut pcm)) = self.pending.take() {
-            pcm.volume = volume;
-            stream.lock().snapshot(&mut pcm.stereo);
-            let _ = send.try_send(pcm);
+        if let Some((send, prepared)) = self.pending.take() {
+            let _ = send.try_send(prepared.capture(stream, volume));
         }
     }
 }
@@ -140,7 +160,7 @@ impl Drop for Detector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::playback::stream;
+    use crate::playback::{ffi::Action, stream};
     use std::{sync::mpsc, thread, time::Duration};
 
     #[test]
@@ -172,6 +192,34 @@ mod tests {
         );
         drop(detector);
         assert!(receive.try_recv().is_err());
+    }
+
+    #[test]
+    fn preview_copies_only_live_pages_including_a_short_final_page() {
+        let n = 2 * PAGE_SAMPLES + 2;
+        let s = stream(n, 48000);
+        for pass in 0..2 {
+            let pos = pass * n as i64;
+            let mut reference = vec![0; n];
+            if pass == 0 {
+                reference[..2].copy_from_slice(&[-2, 313]);
+                s.write(&reference[..2], 0);
+            } else {
+                s.read(&mut [], pos, 1.);
+                assert_eq!(s.request(false).action, Action::Seek);
+            }
+            s.write(&[12000, -700], pos + n as i64 - 2);
+            reference[n - 2..].copy_from_slice(&[12000, -700]);
+            let (send, receive) = mpsc::channel();
+            let mut detector =
+                Detector::start(n / 2, move |pcm, _| send.send(pcm.stereo).unwrap()).unwrap();
+            detector.submit(&s, 1.);
+            assert_eq!(
+                receive.recv_timeout(Duration::from_secs(2)).unwrap(),
+                reference
+            );
+            assert_eq!(s.lock().silent_pages, 1 + pass as usize);
+        }
     }
 
     #[test]

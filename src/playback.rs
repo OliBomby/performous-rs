@@ -307,10 +307,17 @@ use ffi::{Action, Guide, Request};
 // but the callback should never have to clear several seconds of music.
 const PAGE_SAMPLES: usize = 2048;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Zero,
+    Live,
+    Stale,
+}
+
 struct Buffer {
     data: Box<[i16]>,
-    stale: Box<[bool]>,
-    stale_pages: usize,
+    pages: Box<[Page]>,
+    silent_pages: usize,
     write: i64,
     read: i64,
     eof: Option<i64>,
@@ -321,14 +328,14 @@ struct Buffer {
 
 impl Buffer {
     fn invalidate(&mut self) {
-        self.stale.fill(true);
-        self.stale_pages = self.stale.len();
+        self.pages.fill(Page::Stale);
+        self.silent_pages = self.pages.len();
     }
 
     // Only the first access after a seek needs to initialize a page.
     // Both ends of a wrapped block may fall on the same page.
     fn initialize(&mut self, start: usize, len: usize) {
-        if self.stale_pages == 0 || len == 0 {
+        if self.silent_pages == 0 || len == 0 {
             return;
         }
         let first = len.min(self.data.len() - start);
@@ -340,30 +347,16 @@ impl Buffer {
 
     fn clear_pages(&mut self, start: usize, end: usize) {
         for page in start / PAGE_SAMPLES..end.div_ceil(PAGE_SAMPLES) {
-            if std::mem::take(&mut self.stale[page]) {
-                let base = page * PAGE_SAMPLES;
-                let limit = (base + PAGE_SAMPLES).min(self.data.len());
-                self.data[base..limit].fill(0);
-                self.stale_pages -= 1;
+            match std::mem::replace(&mut self.pages[page], Page::Live) {
+                Page::Live => continue,
+                Page::Zero => (),
+                Page::Stale => {
+                    let base = page * PAGE_SAMPLES;
+                    let limit = (base + PAGE_SAMPLES).min(self.data.len());
+                    self.data[base..limit].fill(0);
+                }
             }
-        }
-    }
-
-    // The preview snapshot needs silence even in areas the decoder has
-    // not reached. Write it directly to the snapshot without paging in
-    // or modifying the rest of the live ring.
-    fn snapshot(&self, out: &mut [i16]) {
-        if self.stale_pages == 0 {
-            out.copy_from_slice(&self.data[..out.len()]);
-            return;
-        }
-        for (page, dest) in out.chunks_mut(PAGE_SAMPLES).enumerate() {
-            if self.stale[page] {
-                dest.fill(0);
-            } else {
-                let base = page * PAGE_SAMPLES;
-                dest.copy_from_slice(&self.data[base..base + dest.len()]);
-            }
+            self.silent_pages -= 1;
         }
     }
 
@@ -401,8 +394,8 @@ pub fn stream(capacity: usize, rate: u32) -> Stream {
         shared: Arc::new(Shared {
             state: Mutex::new(Buffer {
                 data: vec![0; capacity].into_boxed_slice(),
-                stale: vec![false; capacity.div_ceil(PAGE_SAMPLES)].into_boxed_slice(),
-                stale_pages: 0,
+                pages: vec![Page::Zero; capacity.div_ceil(PAGE_SAMPLES)].into_boxed_slice(),
+                silent_pages: capacity.div_ceil(PAGE_SAMPLES),
                 write: 0,
                 read: 0,
                 eof: None,
@@ -731,11 +724,6 @@ mod buffer_tests {
         assert_eq!(s.lock().data[4096], 32000);
         assert_eq!(s.request(false).action, Action::Seek);
         s.write(&[12000, 3000, -9000], n as i64 * 2 - 2);
-        let mut snapshot = vec![1; n];
-        s.lock().snapshot(&mut snapshot);
-        assert_eq!(&snapshot[n - 2..], &[12000, 3000]);
-        assert_eq!(snapshot[0], -9000);
-        assert!(snapshot[1..n - 2].iter().all(|&x| x == 0));
         assert_eq!(s.lock().data[4096], 32000);
         assert!(s.read(&mut out, n as i64 * 2 - 2, 1.));
         assert_eq!(out, [12000., 3000., -9000., 0.].map(|x| x / 32767.));

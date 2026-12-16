@@ -6539,3 +6539,12 @@ matched the previous release library in all 14,418,292 output bytes.
 Four unit checks, four playback checks and three real preview checks
 passed. The channel-change fixture matched all 600,000 PCM bytes at
 32, 44.1 and 48 kHz.
+
+Preview analysis now consumes a preallocated snapshot once and copies
+only live PCM pages. Untouched and invalidated pages already contain
+silence except for the first sample touched by the loader. The callback
+clears that marker. With 270,017 live samples the isolated median snapshot
+cost fell from 252 to 23 microseconds, at half capacity from 291 to 143.
+A full buffer still uses one copy (269 versus 275 microseconds). Six unit,
+four playback and three desktop preview checks passed. The same 1,500
+randomized cases still matched byte for byte.
