@@ -29,6 +29,7 @@ impl Resident {
             self.storage.get()
         };
         let transfer = next.transfer(frame, premultiplied, levels)?;
+        frame.check_rows()?;
         let [entry, parameters, anisotropy, finish] = submit(&transfer, next.levels);
         // Entry belongs to the previous GL operation. An optional sampler
         // setting can fail independently of the actual pixel transfer.
@@ -94,6 +95,35 @@ impl GlTexture {
         self.driver.bind_texture(self.id);
     }
 
+    fn upload(&self, frame: &Raster, transfer: &Transfer, levels: u8) -> [u32; 4] {
+        let gl = self.driver;
+        let mut errors = [gl.texture_error(), 0, 0, 0];
+        self.bind();
+        if transfer.configure {
+            gl.filters(transfer.min_filter, transfer.mag_filter);
+            if transfer.set_max_level {
+                gl.max_level(levels);
+            }
+            errors[1] = gl.texture_error();
+            if transfer.anisotropy != 0 {
+                gl.anisotropy(transfer.anisotropy);
+                errors[2] = gl.texture_error();
+            }
+        }
+        // Unpack state belongs to the context even on a reused movie texture.
+        gl.unpack_swap(transfer.swap);
+        if transfer.reuse {
+            gl.update_image(frame, transfer);
+        } else {
+            gl.define_image(frame, transfer);
+        }
+        if levels != 0 {
+            gl.generate_mipmaps();
+        }
+        errors[3] = gl.texture_error();
+        errors
+    }
+
     pub(crate) fn wrap(&self, mode: Wrap) {
         self.sampler
             .apply(mode, |changed| self.driver.wrap(mode, changed));
@@ -151,13 +181,18 @@ impl Texture {
         Ok(self
             .resident
             .upload(frame, premultiplied, levels, |transfer, count| {
-                self.gl.driver.upload(self.gl.id, frame, transfer, count)
+                self.gl.upload(frame, transfer, count)
             })?)
     }
 
     pub(crate) fn ensure_levels(&self, levels: u8) {
         self.resident.extend(levels, |count| {
-            self.gl.driver.ensure_levels(self.gl.id, count)
+            let gl = self.gl.driver;
+            let entry = gl.texture_error();
+            self.gl.bind();
+            gl.max_level(count);
+            gl.generate_mipmaps();
+            [entry, gl.texture_error()]
         });
     }
 }
@@ -232,4 +267,32 @@ fn failed_movie_storage_is_reallocated_before_subimage_reuse() {
     assert_eq!(image.storage.get().levels, 1);
     image.extend(3, |_| [0; 2]);
     assert_eq!(image.storage.get().levels, 3);
+}
+
+#[test]
+fn rejects_short_pixel_rows_before_changing_the_resident_texture() {
+    use super::ffi::Format;
+    let image = Resident::default();
+    for (format, needed) in [
+        (Format::Rgb, 21),
+        (Format::Bgr, 21),
+        (Format::Rgba, 24),
+        (Format::Argb, 24),
+    ] {
+        let mut frame = Raster {
+            width: 3,
+            height: 2,
+            format,
+            pixels: vec![0; needed - 1],
+            ..Default::default()
+        };
+        let before = image.storage.get();
+        let result = image.upload(&frame, false, 1, |_, _| {
+            panic!("short pixel row reached GL")
+        });
+        assert!(result.is_err());
+        assert_eq!(image.storage.get().width, before.width);
+        frame.pixels.push(0);
+        assert!(image.upload(&frame, false, 1, |_, _| [0; 4]).unwrap());
+    }
 }

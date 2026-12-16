@@ -183,14 +183,14 @@ mod backend {
             mode: Wrap,
             changed: bool,
         ) -> WrapErrors;
-        fn upload(
-            self: &TextureDriver,
-            id: u32,
-            frame: &Raster,
-            transfer: &Transfer,
-            levels: u8,
-        ) -> [u32; 4];
-        fn ensure_levels(self: &TextureDriver, id: u32, levels: u8) -> [u32; 2];
+        fn texture_error(self: &TextureDriver) -> u32;
+        fn filters(self: &TextureDriver, minification: i32, magnification: i32);
+        fn max_level(self: &TextureDriver, level: u8);
+        fn anisotropy(self: &TextureDriver, value: u8);
+        fn unpack_swap(self: &TextureDriver, swap: bool);
+        fn define_image(self: &TextureDriver, frame: &Raster, transfer: &Transfer);
+        fn update_image(self: &TextureDriver, frame: &Raster, transfer: &Transfer);
+        fn generate_mipmaps(self: &TextureDriver);
         #[cfg(feature = "native-tests")]
         type ImageTarget;
         #[cfg(feature = "native-tests")]

@@ -21,8 +21,17 @@ struct GLTextures final: textures::TextureDriver {
 	}
 	void delete_texture(std::uint32_t id) const noexcept override { glDeleteTextures(1, &id); }
 	static textures::WrapErrors setWrap(textures::Wrap mode, bool changed) noexcept;
-	std::array<std::uint32_t, 4> upload(std::uint32_t id, textures::Raster const&, textures::Transfer const&, std::uint8_t levels) const noexcept override;
-	std::array<std::uint32_t, 2> ensure_levels(std::uint32_t id, std::uint8_t levels) const noexcept override;
+	std::uint32_t texture_error() const noexcept override { return glGetError(); }
+	void filters(std::int32_t minification, std::int32_t magnification) const noexcept override {
+		glTexParameteri(type(), GL_TEXTURE_MIN_FILTER, minification);
+		glTexParameteri(type(), GL_TEXTURE_MAG_FILTER, magnification);
+	}
+	void max_level(std::uint8_t level) const noexcept override { glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, level); }
+	void anisotropy(std::uint8_t value) const noexcept override { glTexParameterf(type(), GL_TEXTURE_MAX_ANISOTROPY_EXT, value); }
+	void unpack_swap(bool swap) const noexcept override { glPixelStorei(GL_UNPACK_SWAP_BYTES, swap); }
+	void define_image(textures::Raster const&, textures::Transfer const&) const noexcept override;
+	void update_image(textures::Raster const&, textures::Transfer const&) const noexcept override;
+	void generate_mipmaps() const noexcept override { glGenerateMipmap(type()); }
 	void bind_texture(std::uint32_t id) const noexcept override { glBindTexture(type(), id); }
 	textures::WrapErrors wrap(textures::Wrap mode, bool changed) const noexcept override { return setWrap(mode, changed); }
 	textures::WrapErrors draw_glyph(std::uint32_t id, std::int32_t first, textures::Wrap mode, bool changed) const noexcept override;

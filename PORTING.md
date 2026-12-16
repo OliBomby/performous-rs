@@ -6453,3 +6453,12 @@ failure and checked that neither format is set, initialization is skipped
 and the converter is released on its reader thread. Seven focused decoder
 checks passed. The changing-channel AAC produced identical PCM at 32,
 44.1 and 48 kHz across all 600,000 captured bytes.
+
+Rust now executes the texture transfer plan, including filter changes,
+anisotropy, pixel byte order, image allocation versus update, mip extension
+and the four GL checkpoints. The display thread checks the final active
+row against the pixel buffer before calling GL. The test with short RGB,
+BGR, RGBA and Cairo buffers reached the submitter before the change, then
+rejected all four and accepted each complete image without final padding.
+Six focused unit tests and two movie/camera tests passed. A Linux game
+displayed video and matched the 96,000-byte lyric strip exactly.

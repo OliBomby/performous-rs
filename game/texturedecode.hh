@@ -30,8 +30,14 @@ namespace textures {
 		virtual ~TextureDriver() = default;
 		virtual std::uint32_t create_texture() const noexcept = 0;
 		virtual void delete_texture(std::uint32_t id) const noexcept = 0;
-		virtual std::array<std::uint32_t, 4> upload(std::uint32_t id, Raster const&, Transfer const&, std::uint8_t levels) const noexcept = 0;
-		virtual std::array<std::uint32_t, 2> ensure_levels(std::uint32_t id, std::uint8_t levels) const noexcept = 0;
+		virtual std::uint32_t texture_error() const noexcept = 0;
+		virtual void filters(std::int32_t minification, std::int32_t magnification) const noexcept = 0;
+		virtual void max_level(std::uint8_t level) const noexcept = 0;
+		virtual void anisotropy(std::uint8_t value) const noexcept = 0;
+		virtual void unpack_swap(bool swap) const noexcept = 0;
+		virtual void define_image(Raster const&, Transfer const&) const noexcept = 0;
+		virtual void update_image(Raster const&, Transfer const&) const noexcept = 0;
+		virtual void generate_mipmaps() const noexcept = 0;
 		virtual void bind_texture(std::uint32_t id) const noexcept = 0;
 		virtual WrapErrors wrap(Wrap, bool changed) const noexcept = 0;
 		virtual WrapErrors draw_glyph(std::uint32_t id, std::int32_t first, Wrap, bool changed) const noexcept = 0;

@@ -74,6 +74,28 @@ impl Raster {
         Ok(())
     }
 
+    // GL_UNPACK_ALIGNMENT is four. The last row needs only its active
+    // pixels. JPEG, camera and movie buffers may have different padding.
+    pub(super) fn check_rows(&self) -> Result<(), &'static str> {
+        if self.width > MAX_DIMENSION || self.height > MAX_DIMENSION {
+            return Err("Invalid texture dimensions");
+        }
+        if self.height == 0 {
+            return Ok(());
+        }
+        let bytes = match self.format {
+            Format::Rgb | Format::Bgr => 3,
+            Format::Argb | Format::Rgba => 4,
+            _ => return Err("Unknown pixel format"),
+        };
+        let row = self.width as usize * bytes;
+        let pitch = row.next_multiple_of(4);
+        if self.pixels.len() < (self.height as usize - 1) * pitch + row {
+            return Err("Incomplete texture pixels");
+        }
+        Ok(())
+    }
+
     pub(crate) fn drawn_area(&self) -> super::ffi::Layout {
         *super::layout(self.aspect).fixed_width(1.)
     }
