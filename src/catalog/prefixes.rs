@@ -4,8 +4,13 @@ use super::ffi::Alphabet;
 
 pub struct Prefixes {
     alphabet: Alphabet,
-    terms: Vec<Term>,
-    pattern: String,
+    matcher: Matcher,
+}
+
+enum Matcher {
+    Fixed(Vec<Term>),
+    Variable(regex::bytes::Regex),
+    Native(String),
 }
 
 enum Term {
@@ -20,50 +25,79 @@ enum Atom {
     Set { bytes: Vec<u8>, negated: bool },
 }
 
+const META: &[u8] = br"\^$.|?*+()[]{}";
+
+impl Atom {
+    fn parse(rest: &mut &[u8], alphabet: &Alphabet) -> Option<Self> {
+        let fold = |&b: &u8| alphabet.lower[usize::from(b)];
+        let (byte, tail) = rest.split_first()?;
+        *rest = tail;
+        Some(match *byte {
+            b'.' => Atom::Dot,
+            b'\\' => {
+                let (escaped, tail) = rest.split_first()?;
+                *rest = tail;
+                match escaped {
+                    b's' | b'S' => Atom::Space {
+                        negated: *escaped == b'S',
+                    },
+                    b if META.contains(b) => Atom::Byte(fold(b)),
+                    _ => return None,
+                }
+            }
+            b'[' => {
+                let end = rest.iter().position(|&b| b == b']')?;
+                let set = &rest[..end];
+                let negated = set.starts_with(b"^");
+                let set = &set[usize::from(negated)..];
+                if set.is_empty() || !set.iter().all(u8::is_ascii_alphanumeric) {
+                    return None;
+                }
+                *rest = &rest[end + 1..];
+                Atom::Set {
+                    bytes: set.iter().map(fold).collect(),
+                    negated,
+                }
+            }
+            _ if META.contains(byte) => return None,
+            _ => Atom::Byte(fold(byte)),
+        })
+    }
+
+    fn accepts(&self, c: u8, alphabet: &Alphabet) -> bool {
+        let fold = |c: u8| alphabet.lower[usize::from(c)];
+        match self {
+            Atom::Byte(b) => fold(c) == *b,
+            Atom::Dot => !matches!(c, b'\r' | b'\n'),
+            Atom::Space { negated } => alphabet.space[usize::from(c)] != *negated,
+            Atom::Set { bytes, negated } => bytes.contains(&fold(c)) != *negated,
+        }
+    }
+
+    // Expand case and space classes with the same locale as fixed keys.
+    // The Rust expression is strictly byte-oriented, including invalid UTF-8.
+    fn append_class(&self, pattern: &mut String, alphabet: &Alphabet) {
+        use std::fmt::Write;
+        pattern.push('[');
+        for byte in 0..=u8::MAX {
+            if self.accepts(byte, alphabet) {
+                write!(pattern, r"\x{byte:02x}").unwrap();
+            }
+        }
+        pattern.push(']');
+    }
+}
+
 impl Term {
     fn parse(term: &[u8], alphabet: &Alphabet) -> Option<Self> {
         let fold = |&b: &u8| alphabet.lower[usize::from(b)];
-        const META: &[u8] = br"\^$.|?*+()[]{}";
         if !term.iter().any(|b| META.contains(b)) {
             return Some(Self::Literal(term.iter().map(fold).collect()));
         }
-        // Keep ranges, captures and variable-length expressions
-        // together in the native matcher. Splitting alternatives between
-        // engines would change which prefix wins.
         let mut atoms = Vec::new();
         let mut rest = term;
-        while let Some((byte, tail)) = rest.split_first() {
-            rest = tail;
-            atoms.push(match *byte {
-                b'.' => Atom::Dot,
-                b'\\' => {
-                    let (escaped, tail) = rest.split_first()?;
-                    rest = tail;
-                    match escaped {
-                        b's' | b'S' => Atom::Space {
-                            negated: *escaped == b'S',
-                        },
-                        b if META.contains(b) => Atom::Byte(fold(b)),
-                        _ => return None,
-                    }
-                }
-                b'[' => {
-                    let end = rest.iter().position(|&b| b == b']')?;
-                    let set = &rest[..end];
-                    let negated = set.starts_with(b"^");
-                    let set = &set[usize::from(negated)..];
-                    if set.is_empty() || !set.iter().all(u8::is_ascii_alphanumeric) {
-                        return None;
-                    }
-                    rest = &rest[end + 1..];
-                    Atom::Set {
-                        bytes: set.iter().map(fold).collect(),
-                        negated,
-                    }
-                }
-                _ if META.contains(byte) => return None,
-                _ => Atom::Byte(fold(byte)),
-            });
+        while !rest.is_empty() {
+            atoms.push(Atom::parse(&mut rest, alphabet)?);
         }
         Some(Self::Fixed(atoms))
     }
@@ -79,14 +113,47 @@ impl Term {
         let fold = |c: u8| alphabet.lower[usize::from(c)];
         match self {
             Self::Literal(bytes) => prefix.iter().zip(bytes).all(|(&c, &b)| fold(c) == b),
-            Self::Fixed(atoms) => prefix.iter().zip(atoms).all(|(&c, atom)| match atom {
-                Atom::Byte(b) => fold(c) == *b,
-                Atom::Dot => !matches!(c, b'\r' | b'\n'),
-                Atom::Space { negated } => alphabet.space[usize::from(c)] != *negated,
-                Atom::Set { bytes, negated } => bytes.contains(&fold(c)) != *negated,
-            }),
+            Self::Fixed(atoms) => prefix
+                .iter()
+                .zip(atoms)
+                .all(|(&c, atom)| atom.accepts(c, alphabet)),
         }
     }
+}
+
+// One anchored expression keeps the original alternative and greedy/lazy
+// priority, including when a prefix itself can consume the separating space.
+fn variable(terms: &[String], alphabet: &Alphabet) -> Option<regex::bytes::Regex> {
+    let source = terms.join("|");
+    let mut rest = source.as_bytes();
+    let mut pattern = String::from(r"\A(");
+    while !rest.is_empty() {
+        if let Some(tail) = rest.strip_prefix(b"|") {
+            pattern.push('|');
+            rest = tail;
+            continue;
+        }
+        Atom::parse(&mut rest, alphabet)?.append_class(&mut pattern, alphabet);
+        if let [op @ (b'+' | b'*' | b'?'), tail @ ..] = rest {
+            pattern.push(char::from(*op));
+            rest = tail;
+            if let Some(tail) = rest.strip_prefix(b"?") {
+                pattern.push('?');
+                rest = tail;
+            }
+        }
+        // Use the original expression if the expanded classes grow too large.
+        if pattern.len() > 1 << 20 {
+            return None;
+        }
+    }
+    pattern.push(')');
+    Atom::Space { negated: false }.append_class(&mut pattern, alphabet);
+    pattern.push_str(r"[^\r\n]+\z");
+    regex::bytes::RegexBuilder::new(&pattern)
+        .unicode(false)
+        .build()
+        .ok()
 }
 
 pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
@@ -95,46 +162,70 @@ pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
     let repeated = terms.iter().enumerate().any(|(i, term)| {
         (i != 0 && term == &terms[0]) || (i + 1 != terms.len() && Some(term) == terms.last())
     });
-    let parsed = if repeated {
-        None
-    } else {
-        // A pipe inside a class or following an escape leaves an incomplete
-        // atom. In that case the entire original expression stays native.
-        terms
+    if !repeated {
+        let fixed = terms
             .iter()
             .flat_map(|term| term.split('|'))
             .map(|term| Term::parse(term.as_bytes(), &alphabet))
-            .collect::<Option<Vec<_>>>()
-    };
-    let mut pattern = String::new();
-    if parsed.is_none() {
-        pattern.push_str("^((");
-        for term in &terms {
-            if Some(term) != terms.first() {
-                pattern.push('|');
-            }
-            pattern.push_str(term);
-            if Some(term) == terms.last() {
-                pattern.push_str(r")\s(.+))$");
-            }
+            .collect::<Option<Vec<_>>>();
+        if let Some(terms) = fixed {
+            return Box::new(Prefixes {
+                alphabet,
+                matcher: Matcher::Fixed(terms),
+            });
+        }
+        if let Some(pattern) = variable(&terms, &alphabet) {
+            return Box::new(Prefixes {
+                alphabet,
+                matcher: Matcher::Variable(pattern),
+            });
         }
     }
+    let mut pattern = String::from("^((");
+    for term in &terms {
+        if Some(term) != terms.first() {
+            pattern.push('|');
+        }
+        pattern.push_str(term);
+        if Some(term) == terms.last() {
+            pattern.push_str(r")\s(.+))$");
+        }
+    }
+
     Box::new(Prefixes {
         alphabet,
-        terms: parsed.unwrap_or_default(),
-        pattern,
+        matcher: Matcher::Native(pattern),
     })
 }
 
 impl Prefixes {
     /// Nonempty only for settings that require the platform regex engine.
     pub fn pattern(&self) -> &str {
-        &self.pattern
+        match &self.matcher {
+            Matcher::Native(pattern) => pattern,
+            _ => "",
+        }
     }
 
     /// An empty result means the existing bytes can be retained as-is.
     pub fn reorder(&self, value: &[u8]) -> Vec<u8> {
-        for term in &self.terms {
+        let n = match &self.matcher {
+            Matcher::Native(_) => None,
+            Matcher::Variable(pattern) => pattern
+                .captures(value)
+                .and_then(|caps| caps.get(1).map(|m| m.end())),
+            Matcher::Fixed(terms) => self.fixed_prefix(terms, value),
+        };
+        let Some(n) = n else { return Vec::new() };
+        let mut out = Vec::with_capacity(value.len());
+        out.extend_from_slice(&value[n + 1..]);
+        out.push(b',');
+        out.extend_from_slice(&value[..n]);
+        out
+    }
+
+    fn fixed_prefix(&self, terms: &[Term], value: &[u8]) -> Option<usize> {
+        for term in terms {
             let n = term.len();
             if value.len() < n + 2 || !self.alphabet.space[usize::from(value[n])] {
                 continue;
@@ -146,13 +237,9 @@ impl Prefixes {
             {
                 continue;
             }
-            let mut out = Vec::with_capacity(value.len());
-            out.extend_from_slice(rest);
-            out.push(b',');
-            out.extend_from_slice(prefix);
-            return out;
+            return Some(n);
         }
-        Vec::new()
+        None
     }
 }
 
@@ -218,8 +305,86 @@ mod tests {
         for input in ["DJ Song", "Dj Song", "A B Album", "DrX Song"] {
             assert!(p.reorder(input.as_bytes()).is_empty());
         }
-        assert!(!matcher(&[r"A\|B", "C+"]).pattern().is_empty());
+        assert_eq!(matcher(&[r"A\|B", "C+"]).reorder(b"a|b Band"), b"Band,a|b");
         assert!(!matcher(&[r"Dr\.|The", "[A-Z]"]).pattern().is_empty());
+    }
+
+    #[test]
+    fn variable_articles_preserve_greediness_and_alternative_order() {
+        let p = matcher(&[
+            r"Dr\.?|The",
+            r"DJ\s+Mix",
+            r"A\|B",
+            "C+",
+            "M.*?",
+            "N.*",
+            "R[ae]*",
+        ]);
+        assert!(p.pattern().is_empty());
+        for (input, expected) in [
+            ("DR Song", "Song,DR"),
+            ("Dr.  Song", " Song,Dr."),
+            ("dj\t Mix Band", "Band,dj\t Mix"),
+            ("A|B Song", "Song,A|B"),
+            ("ccc Title", "Title,ccc"),
+            ("M One Two", "One Two,M"),
+            ("N One Two", "Two,N One"),
+            ("RaE Album", "Album,RaE"),
+            ("the Big Band", "Big Band,the"),
+        ] {
+            assert_eq!(p.reorder(input.as_bytes()), expected.as_bytes());
+        }
+        for input in ["Dr.", "Dr. ", "Nr Song\n", "AA Song"] {
+            assert!(p.reorder(input.as_bytes()).is_empty());
+        }
+        for native in ["(A+)", "A++", "?abc", "[A-Z]+", "a{2}", r"\1", "xy**"] {
+            assert!(!matcher(&[native]).pattern().is_empty(), "{native}");
+        }
+    }
+
+    #[test]
+    fn variable_articles_match_the_host_for_every_byte() {
+        let terms = [
+            r"Dr\.?|The",
+            r"DJ\s+Mix",
+            r"A\|B",
+            "C+",
+            "M.*?",
+            "N.*",
+            "R[ae]*",
+            r"B[^z]+\S",
+        ];
+        let mut host = crate::encoding::ffi::sort_locale().unwrap();
+        let mut alphabet = Alphabet {
+            lower: [0; 256],
+            space: [false; 256],
+        };
+        host.alphabet(&mut alphabet.lower, &mut alphabet.space)
+            .unwrap();
+        let articles = prefixes(terms.iter().map(|s| s.to_string()).collect(), alphabet);
+        assert!(articles.pattern().is_empty());
+        host.pin_mut()
+            .compile(&format!(r"^(({})\s(.+))$", terms.join("|")))
+            .unwrap();
+        let mut count = 0;
+        for byte in 0..=u8::MAX {
+            for prefix in ["Dr", "DJ", "A", "Cc", "M", "N", "Ra", "B"] {
+                let mut value = prefix.as_bytes().to_vec();
+                value.push(byte);
+                value.extend_from_slice(match prefix {
+                    "DJ" => b" Mix Tune",
+                    "A" => b"B Title",
+                    "B" => b"Q Track",
+                    _ => b" Big Band",
+                });
+                let expected = host.replace(&value, "$3,$2").unwrap();
+                let changed = articles.reorder(&value);
+                let actual = if changed.is_empty() { &value } else { &changed };
+                assert_eq!(actual, &expected, "{prefix}, byte={byte}");
+                count += 1;
+            }
+        }
+        assert_eq!(count, 2048);
     }
 
     #[test]

@@ -6321,3 +6321,12 @@ keys and exited normally. Audio help enumerated PulseAudio. Both Apple
 architectures cross-compiled. The universal core and entry object each
 matched both inputs after extraction. This checks Rust compilation and
 packaging only. The Apple desktop still needs an SDK link and live run.
+
+Custom song articles with optional or repeated bytes now use Rust byte
+expressions, including lazy matches and escaped pipes. Literal and
+fixed-width words retain their direct comparison path. The expression
+uses the active locale's byte classes and original alternative order.
+Unsupported captures, ranges and malformed rules still use the host.
+Seven checks passed on each of libstdc++ and libc++, comparing 2,048
+keys per library against its replace operation. Four native article and
+locale checks passed.
