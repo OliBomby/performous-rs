@@ -5,6 +5,7 @@ mod effects;
 mod neck;
 use crate::animation::Animation;
 pub use band::cached_band;
+pub(crate) use effects::append_tail_strip;
 pub use effects::{Effects, bar, fret_color, fret_x, new_effects, tail_strip};
 pub(crate) use neck::shake;
 pub use neck::{Fret, TailRow, fill_strip, fret_alpha, fret_y, head, neck_beats, tail};

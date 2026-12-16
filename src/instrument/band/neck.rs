@@ -3,7 +3,7 @@
 //! random sequence shared with whammy and miss sounds.
 use super::BandSession;
 use crate::guitar::{
-    TailRow, bar,
+    TailRow, append_tail_strip, bar,
     ffi::{RenderedFret, Tint},
     fill_strip, fret_color, fret_x, fret_y, shake, tail, tail_strip,
 };
@@ -244,14 +244,24 @@ fn pads(drums: bool) -> std::ops::Range<u32> {
 }
 
 // Unlike the cursor and notes, the drum fill is never mirrored.
-fn fill_lane(fret: u32, drums: bool, rows: &[TailRow], vertices: &mut Vec<Vertex>) {
-    tail_strip(
-        fret_x(fret, drums, false),
-        rows,
-        fret_color(fret, drums),
-        0.,
-        vertices,
-    );
+fn fill_lanes(drums: bool, rows: &[TailRow], vertices: &mut Vec<Vertex>) -> ([i32; 5], i32) {
+    // All pads use the same bounded row list, two vertices per row. Keep
+    // separate strips to avoid generating triangles between adjacent pads.
+    vertices.clear();
+    let mut first = [0; 5];
+    let count = (rows.len() * 2) as i32;
+    vertices.reserve(pads(drums).len() * rows.len() * 2);
+    for (offset, fret) in first.iter_mut().zip(pads(drums)) {
+        *offset = vertices.len() as i32;
+        append_tail_strip(
+            fret_x(fret, drums, false),
+            rows,
+            fret_color(fret, drums),
+            0.,
+            vertices,
+        );
+    }
+    (first, count)
 }
 
 impl BandSession {
@@ -297,12 +307,15 @@ impl BandSession {
             .prepare_notes(&self.game, time, joining, visible);
         if fill.visible {
             fill_strip(fill.begin, fill.end, strip);
-            for fret in pads(drums) {
-                fill_lane(fret, drums, strip, vertices);
-                pass.gpu.as_mut().bind(pass.window.as_mut(), &skin.fill)?;
-                pass.gpu.strip(vertices, false)?;
-                pass.gpu.as_mut().release();
-            }
+            let (first, count) = fill_lanes(drums, strip, vertices);
+            let n = pads(drums).len();
+            pass.painter.strips(
+                pass.window.as_mut(),
+                &skin.fill,
+                vertices,
+                &first[..n],
+                &[count; 5][..n],
+            )?;
         }
 
         for note in visible {
@@ -343,20 +356,23 @@ impl BandSession {
         }
         pass.gpu.as_mut().depth(false)?;
 
-        for fret in 0..5 {
-            let powered = !(drums && fret == 0) && self.game.starpower() > f64::from(0.01_f32);
-            self.effects.flames(fret, drums, lefty, vertices);
-            if !vertices.is_empty() {
+        self.effects.draw_flames(
+            drums,
+            lefty,
+            vertices,
+            || self.game.starpower() > f64::from(0.01_f32),
+            |powered, batch| {
                 let image = if powered {
                     &skin.power_flame
                 } else {
                     &skin.flame
                 };
                 pass.gpu.as_mut().bind(pass.window.as_mut(), image)?;
-                pass.gpu.triangles(vertices)?;
+                pass.gpu.triangles(batch)?;
                 pass.gpu.as_mut().release();
-            }
-        }
+                Ok::<_, cxx::Exception>(())
+            },
+        )?;
         pass.gpu.as_mut().solid(pass.window.as_mut())?;
         self.effects.meter(vertices);
         pass.gpu.triangles(vertices)?;
@@ -366,18 +382,71 @@ impl BandSession {
 }
 
 #[test]
+fn flame_batches_keep_fret_order_and_split_when_power_expires() {
+    use crate::{animation::WALL, guitar::new_effects};
+    WALL.set(0);
+    let mut effects = new_effects();
+    let mut vertices = Vec::new();
+    for drums in [false, true] {
+        for fret in 0..5 {
+            effects.ignite(fret);
+        }
+        let mut draws = Vec::new();
+        let mut power_reads = 0;
+        effects
+            .draw_flames(
+                drums,
+                true,
+                &mut vertices,
+                || {
+                    power_reads += 1;
+                    power_reads <= 2
+                },
+                |power, batch| {
+                    draws.push((
+                        power,
+                        batch
+                            .chunks_exact(6)
+                            .map(|quad| quad[0].position[0])
+                            .collect::<Vec<_>>(),
+                    ));
+                    Ok::<_, ()>(())
+                },
+            )
+            .unwrap();
+        assert_eq!(power_reads, pads(drums).len());
+        assert_eq!(draws.len(), 2);
+        let x: Vec<_> = pads(drums).map(|f| fret_x(f, drums, true) - 0.5).collect();
+        assert_eq!(draws[0], (true, x[..2].to_vec()));
+        assert_eq!(draws[1], (false, x[2..].to_vec()));
+
+        WALL.set(WALL.get() + 500_000_000);
+        effects
+            .draw_flames(
+                drums,
+                false,
+                &mut vertices,
+                || false,
+                |_, _| Err("expired flames"),
+            )
+            .unwrap();
+    }
+}
+
+#[test]
 fn drum_fill_starts_after_the_kick_and_keeps_left_to_right_pad_colors() {
     let mut strip = vec![];
     let mut vertices = vec![];
     fill_strip(0., 1., &mut strip);
     let mut centers = vec![];
-    for fret in pads(true) {
-        fill_lane(fret, true, &strip, &mut vertices);
-        centers.push((vertices[0].position[0] + vertices[1].position[0]) * 0.5);
-        assert_eq!(
-            &vertices[0].color[..3],
-            &fret_color(fret, true).channels[..3]
-        );
+    let (first, count) = fill_lanes(true, &strip, &mut vertices);
+    assert_eq!(vertices.len(), 4 * strip.len() * 2);
+    assert_eq!(count as usize, 2 * strip.len());
+    for (offset, fret) in first.into_iter().zip(pads(true)) {
+        let start = offset as usize;
+        let lane = &vertices[start..start + count as usize];
+        centers.push((lane[0].position[0] + lane[1].position[0]) * 0.5);
+        assert_eq!(&lane[0].color[..3], &fret_color(fret, true).channels[..3]);
     }
     assert_eq!(centers, [-1.5, -0.5, 0.5, 1.5]);
     assert_eq!(pads(false).len(), 5);

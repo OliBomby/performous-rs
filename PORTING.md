@@ -4085,3 +4085,12 @@ passed. A damaged final notice.ogg in a temporary theme produced the same
 decoder message and exit status after eleven successful opens. No database
 was written. A normal Linux run saved its song, matched all 96,000 lyric
 channels and exited normally. The joystick tester matched all seven key lines.
+
+### Instrument draw batches
+
+The Rust neck renderer submits all drum fill pads with separate strip
+ranges in one upload. It appends flame triangles in fret order and flushes
+on an animated star power texture change. It still samples power per fret
+and clears the kick lane. Four focused Rust checks passed. A Linux GL
+fixture with four independent strips and five overlapping flames produced
+identical values for all 230,400 RGB channels in two draws versus nine.

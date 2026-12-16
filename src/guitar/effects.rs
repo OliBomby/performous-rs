@@ -145,8 +145,39 @@ impl Effects {
         }
     }
 
+    pub(crate) fn draw_flames<E>(
+        &mut self,
+        drums: bool,
+        lefty: bool,
+        out: &mut Vec<Vertex>,
+        mut power: impl FnMut() -> bool,
+        mut draw: impl FnMut(bool, &[Vertex]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        out.clear();
+        let mut active = false;
+        for fret in 0..5 {
+            // Power is animated. Read it at each original fret boundary so
+            // an expiry mid-frame switches texture at the same fret.
+            let powered = !(drums && fret == 0) && power();
+            if powered != active && !out.is_empty() {
+                draw(active, out)?;
+                out.clear();
+            }
+            active = powered;
+            self.append_flames(fret, drums, lefty, out);
+        }
+        if !out.is_empty() {
+            draw(active, out)?;
+        }
+        Ok(())
+    }
+
     pub fn flames(&mut self, fret: u32, drums: bool, lefty: bool, out: &mut Vec<Vertex>) {
         out.clear();
+        self.append_flames(fret, drums, lefty, out);
+    }
+
+    fn append_flames(&mut self, fret: u32, drums: bool, lefty: bool, out: &mut Vec<Vertex>) {
         let Some(lane) = self.flames.get_mut(fret as usize) else {
             return;
         };
@@ -391,6 +422,16 @@ pub fn bar(time: f64, half: f32, out: &mut Vec<Vertex>) {
 
 pub fn tail_strip(x: f32, rows: &[TailRow], color: Tint, whammy: f32, out: &mut Vec<Vertex>) {
     out.clear();
+    append_tail_strip(x, rows, color, whammy, out);
+}
+
+pub(crate) fn append_tail_strip(
+    x: f32,
+    rows: &[TailRow],
+    color: Tint,
+    whammy: f32,
+    out: &mut Vec<Vertex>,
+) {
     for row in rows {
         let mut center = x;
         let mut dz = 0.;
