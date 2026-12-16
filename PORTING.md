@@ -6010,3 +6010,10 @@ their own compression dependencies. The Mac bundler accepts the legacy
 JSON option for existing invocations. The game and replay readers use
 serde_json. Both Linux executables linked with the reduced package list
 and the version and chart decoding checks passed.
+
+The b0c86a877 Windows 11 x64 checkpoint includes these dependency
+changes. All 722 portable and ZIP files matched staging. Wine 10
+displayed a generated H.264 AVI with reordered frames during singing,
+preserved the previous log on rotation and exited normally. Both
+macOS Rust core slices matched the combined archive. Full Mac linking
+and native hardware checks remain open.

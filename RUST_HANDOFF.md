@@ -23,6 +23,11 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup, the session and shutdown. CMake links the
 Rust core and entry object with native library adapters through CXX.
 Cross-platform verification and further adapter work remain.
+Rust selects the packet stream (bf157f1f4), owns menus, playlists and
+scripted controller input (f94635060) and matches libc++ mixer order
+(9a4208dc1). Log labels and controller messages moved to Rust
+(52f0e6a54, 4f5551c85). Chart text handles more legacy encodings and
+article patterns directly (be0f98697, ca61c5990).
 Start by checking the branch and working tree, then continue implementing.
 Each screen action borrows one Rust panel host. It renders the display,
 including nested loading frames, and borrows the browser under the frame
@@ -641,7 +646,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `13dcf50e2`. All 722 runtime files matched staging.
+root are from `b0c86a877`. All 722 runtime files matched staging.
 With a previous log in place, the game rotated it to infolog.1.txt
 without changing a byte.
 Boost links statically in this build. The package reached the vocal
