@@ -1,12 +1,15 @@
 //! Decoded audio and video. Audio positions count interleaved samples.
+mod camera;
+pub(crate) use camera::CameraFeed;
 mod callback;
 pub use callback::{Capture, Inputs, capture, inputs};
 mod clock;
 mod decoder;
 mod gain_tag;
 mod reader;
+use reader::AudioReader;
+pub(crate) use reader::DecoderStop;
 pub(crate) use reader::VideoReader;
-use reader::{AudioReader, DecoderStop};
 #[cfg(feature = "native-tests")]
 mod fixtures;
 #[cfg(feature = "native-tests")]
@@ -48,6 +51,13 @@ mod native {
         end: i32,
         again: i32,
         input_changed: i32,
+    }
+    #[derive(Default)]
+    struct CameraMode {
+        width: i32,
+        height: i32,
+        fps: f64,
+        record: bool,
     }
     struct ErrorDetails<'a> {
         path: &'a [u8],
@@ -143,6 +153,14 @@ mod native {
             filename: &'a [u8],
             stop: &'a DecoderStop,
         ) -> Result<UniquePtr<Codec<'a>>>;
+        fn camera_name(id: i32) -> Result<String>;
+        fn camera_codec<'a>(
+            stop: &'a DecoderStop,
+            driver: &str,
+            path: &str,
+            size: &str,
+        ) -> Result<UniquePtr<Codec<'a>>>;
+        fn camera_mode(self: &Codec, mode: &mut CameraMode) -> Result<()>;
         fn library_versions(versions: &mut LibraryVersions);
         fn open_input(self: Pin<&mut Codec>) -> Result<i32>;
         fn discover_streams(self: Pin<&mut Codec>) -> Result<i32>;

@@ -63,8 +63,7 @@ RDEPEND="media-libs/portaudio
 	x11-libs/cairo
 	x11-libs/gdk-pixbuf
 	x11-libs/pango
-	midi? ( media-libs/portmidi )
-	webcam? ( media-libs/opencv )"
+	midi? ( media-libs/portmidi )"
 DEPEND="${RDEPEND}
 	media-libs/libepoxy
 	sys-apps/help2man

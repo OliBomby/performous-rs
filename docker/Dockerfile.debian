@@ -31,7 +31,7 @@ RUN <<EOR
 		libavcodec-dev libavformat-dev libswscale-dev libjpeg-dev \
 		portaudio19-dev \
 		libssl-dev \
-		libportmidi-dev libopencv-dev libaubio-dev \
+		libportmidi-dev libavdevice-dev libaubio-dev \
 		ca-certificates file libgmock-dev libgtest-dev libwebp-dev
 	apt-get -y clean
 	mkdir -p /root/performous

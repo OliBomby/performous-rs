@@ -5,6 +5,7 @@ use crate::logging::{
     self,
     ffi::{Level, System},
 };
+use crate::playback::{CameraFeed, DecoderStop};
 use std::{
     sync::{Arc, mpsc},
     thread::{self, JoinHandle},
@@ -25,6 +26,7 @@ pub(crate) fn camera_available(result: Result<bool, impl std::fmt::Display>) -> 
 pub struct Capture {
     frames: Arc<Camera>,
     worker: Option<JoinHandle<()>>,
+    stop: Arc<DecoderStop>,
 }
 
 impl Capture {
@@ -35,6 +37,7 @@ impl Capture {
 
 impl Drop for Capture {
     fn drop(&mut self) {
+        self.stop.request();
         self.frames.shutdown();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -44,19 +47,22 @@ impl Drop for Capture {
 
 pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
     let frames = Arc::new(Camera::default());
+    let stop = Arc::new(DecoderStop::default());
     if !enabled {
         frames.shutdown();
         return Ok(Box::new(Capture {
             frames,
             worker: None,
+            stop,
         }));
     }
     let queue = Arc::clone(&frames);
+    let cancel = Arc::clone(&stop);
     let (sender, ready) = mpsc::sync_channel(1);
     let worker = thread::Builder::new()
         .name("webcam".into())
         .spawn(move || {
-            let (mut source, record) = match connect(id) {
+            let mut source = match connect(id, &cancel) {
                 Ok(source) => source,
                 Err(error) => {
                     let _ = sender.send(Err(error));
@@ -69,13 +75,11 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
             }
             loop {
                 if let Some(generation) = queue.capture_generation() {
-                    let capture = next_frame(source.pin_mut(), record)
-                        .map_err(|e| e.to_string())
-                        .and_then(|image| {
-                            queue
-                                .submit_frame(Some(generation), image)
-                                .map_err(String::from)
-                        });
+                    let capture = source.next().map_err(|e| e.to_string()).and_then(|image| {
+                        queue
+                            .submit_frame(Some(generation), image)
+                            .map_err(String::from)
+                    });
                     if let Err(error) = capture {
                         warn(format!("Error capturing frame. Exception={error}"));
                     }
@@ -89,80 +93,212 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
     let capture = Box::new(Capture {
         frames,
         worker: Some(worker),
+        stop,
     });
     ready.recv().map_err(|e| e.to_string())??;
     Ok(capture)
-}
-
-// Write only successfully captured frames. As in Webcam::operator(), a
-// writer error skips publication of this frame and the worker retries.
-fn next_frame(
-    mut source: std::pin::Pin<&mut ffi::FrameSource>,
-    record: bool,
-) -> Result<ffi::Captured<'_>, cxx::Exception> {
-    source.as_mut().capture_image()?;
-    if record {
-        source.as_mut().record_image()?;
-    }
-    source.image_pixels()
 }
 
 fn warn(message: impl Into<Vec<u8>>) {
     logging::record_message(System::WEBCAM, Level::Warning, message);
 }
 
-fn connect(id: i32) -> Result<(cxx::UniquePtr<ffi::FrameSource>, bool), String> {
-    let open = |id| ffi::open_device(id).map_err(|e| e.to_string());
+type ResultOf<T> = Result<T, Box<dyn std::error::Error>>;
+
+struct Writer {
+    recorder: cxx::UniquePtr<ffi::Recorder>,
+    pts: i64,
+}
+
+impl Default for Writer {
+    fn default() -> Self {
+        Self {
+            recorder: cxx::UniquePtr::null(),
+            pts: 0,
+        }
+    }
+}
+
+impl Writer {
+    fn write(&mut self, frame: &ffi::Captured) -> ResultOf<()> {
+        if let Some(recorder) = self.recorder.as_mut() {
+            recorder.write_image(frame, self.pts)?;
+            self.pts += 1;
+        }
+        Ok(())
+    }
+}
+
+enum Device<'a> {
+    Live(CameraFeed<'a>, Writer),
+    #[cfg(feature = "native-tests")]
+    Script(cxx::UniquePtr<ffi::FrameSource>, bool),
+}
+
+impl<'a> Device<'a> {
+    fn open(id: i32, stop: &'a DecoderStop) -> ResultOf<Option<Self>> {
+        #[cfg(feature = "native-tests")]
+        if ffi::scripted_camera() {
+            let device = ffi::open_device(id)?;
+            return Ok((!device.is_null()).then_some(Self::Script(device, false)));
+        }
+        Ok(CameraFeed::open(stop, id)
+            .ok()
+            .map(|feed| Self::Live(feed, Writer::default())))
+    }
+
+    fn configure(&mut self) -> ResultOf<()> {
+        let (width, height, rate) = match self {
+            Self::Live(feed, _) => {
+                let mode = &feed.mode;
+                (
+                    f64::from(mode.width),
+                    f64::from(mode.height),
+                    mode.record.then_some(mode.fps),
+                )
+            }
+            #[cfg(feature = "native-tests")]
+            Self::Script(device, _) => {
+                if device.width()? < 640. || device.height()? < 480. {
+                    device.pin_mut().set_size(640, 480)?;
+                }
+                let mut fps = 0.;
+                (
+                    device.width()?,
+                    device.height()?,
+                    device.recording_rate(&mut fps)?.then_some(fps),
+                )
+            }
+        };
+        logging::record_message(
+            System::WEBCAM,
+            Level::Info,
+            format!("Frame dimensions={width}x{height}"),
+        );
+        let Some(fps) = rate else { return Ok(()) };
+        let options = recording(&crate::assets::locations().home.bytes, fps, width, height)?;
+        let opened = match self {
+            Self::Live(_, writer) => {
+                writer.recorder = ffi::recorder(&options)?;
+                !writer.recorder.is_null()
+            }
+            #[cfg(feature = "native-tests")]
+            Self::Script(device, record) => {
+                *record = device.pin_mut().start_recording(&options)?;
+                *record
+            }
+        };
+        if !opened {
+            warn("Could not initialize saving of webcam video.");
+        }
+        Ok(())
+    }
+
+    // A failed recording skips just this picture and leaves capture active.
+    fn next(&mut self) -> ResultOf<ffi::Captured<'_>> {
+        match self {
+            Self::Live(feed, writer) => {
+                let frame = feed.next()?;
+                writer.write(&frame)?;
+                Ok(frame)
+            }
+            #[cfg(feature = "native-tests")]
+            Self::Script(source, record) => {
+                source.pin_mut().capture_image()?;
+                if *record {
+                    source.pin_mut().record_image()?;
+                }
+                Ok(source.pin_mut().image_pixels()?)
+            }
+        }
+    }
+}
+
+fn connect(id: i32, stop: &DecoderStop) -> Result<Device<'_>, String> {
+    let open = |id| Device::open(id, stop).map_err(|e| e.to_string());
     let mut device = open(id)?;
-    if device.is_null() && id != 0 {
+    if device.is_none() && id != 0 {
         warn(format!(
             "Failed opening webcam id={id}. Trying autoddection..."
         ));
         device = open(0)?;
     }
-    if device.is_null() {
-        return Err("Could not initialize webcam capturing!".into());
-    }
-    let record = configure(&mut device).map_err(|e| e.to_string())?;
-    Ok((device, record))
+    let mut device = device.ok_or("Could not initialize webcam capturing!")?;
+    device.configure().map_err(|e| e.to_string())?;
+    Ok(device)
 }
 
-// The original camera keeps its writer only if opening it succeeded.
-// A failed writer must leave live capture running.
-fn configure(
-    device: &mut cxx::UniquePtr<ffi::FrameSource>,
-) -> Result<bool, Box<dyn std::error::Error>> {
-    if device.width()? < 640. || device.height()? < 480. {
-        device.pin_mut().set_size(640, 480)?;
-    }
-    let size = format!("Frame dimensions={}x{}", device.width()?, device.height()?);
-    logging::record_message(System::WEBCAM, Level::Info, size);
-    let mut fps = 0.;
-    if !device.recording_rate(&mut fps)? {
-        return Ok(false);
-    }
-    // Query the actual dimensions again after the driver negotiated the mode.
-    let recording = recording(
-        &crate::assets::locations().home.bytes,
-        fps,
-        device.width()?,
-        device.height()?,
+#[cfg(feature = "native-tests")]
+pub(super) fn camera_sample(path: &[u8], ntsc: bool) -> ResultOf<ffi::Raster> {
+    let stop = DecoderStop::default();
+    let mut feed = CameraFeed::start(
+        &stop,
+        "lavfi",
+        if ntsc {
+            "color=c=red:size=64x48:rate=30000/1001,format=bgr24"
+        } else {
+            "color=c=red:size=64x48:rate=25,format=bgr24"
+        },
+        "",
     )?;
-    let opened = device.pin_mut().start_recording(&recording)?;
-    if !opened {
-        warn("Could not initialize saving of webcam video.");
+    let mut options = recording(
+        b".",
+        feed.mode.fps,
+        f64::from(feed.mode.width),
+        f64::from(feed.mode.height),
+    )?;
+    options.file = path.to_vec();
+    let mut writer = Writer {
+        recorder: ffi::recorder(&options)?,
+        pts: 0,
+    };
+    if writer.recorder.is_null() {
+        return Err("Missing test recorder".into());
     }
-    Ok(opened)
+    let camera = Camera::default();
+    camera.pause(false);
+    for _ in 0..12 {
+        let frame = feed.next()?;
+        writer.write(&frame)?;
+        camera.submit_frame(None, frame)?;
+    }
+    Ok(camera.take())
+}
+
+// MPEG-1 stores a frame-rate code. Recover the exact NTSC rational
+// after the original camera API's float conversion.
+fn mpeg_rate(fps: f32) -> [i32; 2] {
+    const RATES: [[i32; 2]; 12] = [
+        [24000, 1001],
+        [24, 1],
+        [25, 1],
+        [30000, 1001],
+        [30, 1],
+        [50, 1],
+        [60000, 1001],
+        [60, 1],
+        [15, 1],
+        [5, 1],
+        [10, 1],
+        [12, 1],
+    ];
+    let distance = |[n, d]: [i32; 2]| (f64::from(n) / f64::from(d) - f64::from(fps)).abs();
+    RATES
+        .into_iter()
+        .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+        .unwrap()
 }
 
 fn recording(home: &[u8], rate: f64, width: f64, height: f64) -> std::io::Result<ffi::Recording> {
     let path = crate::library::native_path(home)?.join("performous-webcam_out.mpg");
-    // OpenCV reports a double. The original writer narrowed before testing it.
+    // The original writer narrowed the driver rate before testing it.
     let fps = rate as f32;
+    let fps = if fps > 0. { fps } else { 30. };
     Ok(ffi::Recording {
         file: path.into_os_string().into_encoded_bytes(),
         codec: *b"PIM1",
-        fps: if fps > 0. { fps } else { 30. },
+        fps,
+        rate: mpeg_rate(fps),
         width: width as i32,
         height: height as i32,
     })

@@ -6874,3 +6874,27 @@ legacy system alias such as iw_IL where the C++ version reports he_IL.
 The game only inspects the language subtag for Turkish and Azerbaijani.
 MinGW compiled the changed translation units. Physical Windows and macOS
 runs remain open.
+
+### Webcam driver
+
+Removed OpenCV from desktop capture, build and package inputs. Rust
+selects video4linux2, DirectShow or AVFoundation, retries the default
+device and negotiates the original minimum size. The capture thread
+owns an interruptible FFmpeg decoder, converts frames to BGR and retains
+the existing pause, generation and shutdown rules. The optional writer
+still uses the home directory, PIM1 (MPEG-1 video) and the original
+float frame-rate fallback. Rust chooses the corresponding MPEG-1 rate
+including the exact fractional NTSC values. FFmpeg handle operations
+and encoding calls still go through CXX.
+
+With ENABLE_WEBCAM set to AUTO, installing the libavdevice development
+library enables the driver. Set SAVE_WEBCAM_VIDEO=ON to build the
+optional recording support. Both camera-enabled and camera-disabled
+Linux executables linked. Two camera unit checks and eight targeted
+camera and decoder checks passed. The generated FFmpeg input produced
+BGR red and both 25 and 30000/1001 fps recordings contained twelve
+packets with the expected codec, dimensions and durations. MinGW compiled
+the capture and decoder code with and without recording. This host has
+no physical camera. Device ordering, mode selection, colors and latency
+on actual hardware still need comparison, particularly for Windows
+DirectShow and macOS AVFoundation.

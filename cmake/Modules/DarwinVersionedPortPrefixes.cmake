@@ -1,4 +1,4 @@
-# MacPorts ships some fast-moving libraries (ffmpeg, opencv) as major-version-suffixed ports
+# MacPorts ships FFmpeg as a major-version-suffixed port
 # (e.g. ffmpeg7, ffmpeg8) that install outside the main /opt/local prefix, since more than one
 # ABI-incompatible major version can be installed side by side. Use the newest installed version of each.
 #
@@ -28,14 +28,10 @@ endfunction()
 
 if(APPLE AND EXISTS "/opt/local/bin/port")
 	_performous_highest_versioned_prefix("/opt/local/libexec/ffmpeg*" _performous_ffmpeg_prefix)
-	_performous_highest_versioned_prefix("/opt/local/libexec/opencv*" _performous_opencv_prefix)
 
 	if(_performous_ffmpeg_prefix)
 		message(STATUS "Detected MacPorts ffmpeg at: ${_performous_ffmpeg_prefix}")
 		list(APPEND CMAKE_PREFIX_PATH "${_performous_ffmpeg_prefix}")
 	endif()
-	if(_performous_opencv_prefix)
-		message(STATUS "Detected MacPorts OpenCV at: ${_performous_opencv_prefix}")
-		list(APPEND CMAKE_PREFIX_PATH "${_performous_opencv_prefix}")
-	endif()
+
 endif()

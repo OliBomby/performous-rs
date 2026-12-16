@@ -27,6 +27,7 @@ set(GAME_SOURCES
 	"../game/controllers.cc"
 	"../game/tempo.cc"
 	"../game/ffmpeg.cc"
+	"../game/webcam.cc"
 	"../game/fonts.cc"
 	"../game/image.cc"
 	"../game/log.cc"
@@ -52,6 +53,10 @@ if(GTest_FOUND)
 
 	add_executable(performous_test ${SOURCES})
 	target_link_libraries(performous_test PRIVATE performous_core)
+	if(AVDevice_LIBRARY AND (ENABLE_WEBCAM OR ENABLE_WEBCAM STREQUAL "AUTO"))
+		target_compile_definitions(performous_test PRIVATE USE_AVDEVICE SAVE_WEBCAM_VIDEO)
+		target_link_libraries(performous_test PRIVATE "${AVDevice_LIBRARY}")
+	endif()
 	target_compile_definitions(performous_test PRIVATE PERFORMOUS_TEST_HOST REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
 
 

@@ -18,7 +18,6 @@ import tty
 
 port_location = None
 brew_location = None
-opencv_prefix: Path = None
 openssl_prefix: Path = None
 ffmpeg_prefix: Path = None
 icu_root = ""
@@ -80,13 +79,7 @@ def check_installed_port(name : str, file : str) -> Optional[Path]:
 		return None
 
 def detect_macports():
-	global opencv_prefix, ffmpeg_prefix
-	for opencv_version in ["4", "3"]:
-		check_opencv = check_installed_port(f"opencv{opencv_version}", "OpenCVConfig.cmake")
-		if check_opencv != None:
-			opencv_prefix = str(check_opencv)
-			print(f"--- OpenCV {opencv_version} detected at: " + str(opencv_prefix) + "\n")
-			break
+	global ffmpeg_prefix
 	for ffmpeg_version in ["8", "7", "6", ""]:
 		check_ffmpeg = check_installed_port(f"ffmpeg{ffmpeg_version}", "libavcodec.pc")
 		if check_ffmpeg != None:
@@ -95,13 +88,7 @@ def detect_macports():
 			break
 
 def detect_homebrew():
-	global opencv_prefix, openssl_prefix, ffmpeg_prefix, icu_root, openssl_root
-	for opencv_version in ["4", "3"]:
-		check_opencv = check_brew_formula(f"opencv@{opencv_version}", "OpenCVConfig.cmake")
-		if check_opencv != None:
-			opencv_prefix = str(check_opencv.parent)
-			print(f"--- OpenCV {opencv_version} detected at: " + str(opencv_prefix) + "\n")
-			break
+	global openssl_prefix, ffmpeg_prefix, icu_root, openssl_root
 	for ffmpeg_version in ["8", "7", "6", "5", "4"]:
 		check_ffmpeg = check_brew_formula(f"ffmpeg@{ffmpeg_version}", "libavcodec.pc")
 		if check_ffmpeg != None:
@@ -143,7 +130,7 @@ def detect_prefix():
 		raise FileNotFoundError("Can't find a suitable package manager.")
 
 	# Decide which single package manager to use before running any sub-dependency
-	# (opencv/ffmpeg/openssl/icu) detection
+	# (ffmpeg/openssl/icu) detection
 	use_homebrew = False
 	if arguments["--prefer-homebrew"] == True:
 		if brew_location is None and port_location != None:
@@ -473,8 +460,6 @@ if __name__ == "__main__":
 		prefix = ""
 		if script_prefix != None:
 			prefix += str(script_prefix)
-		if opencv_prefix != None:
-			prefix += (";" + str(opencv_prefix))
 		if openssl_prefix != None and brew_prefix != None and arguments["--prefer-macports"] != True:
 			prefix += (";" + str(openssl_prefix))
 		if ffmpeg_prefix != None:

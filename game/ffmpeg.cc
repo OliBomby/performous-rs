@@ -44,6 +44,21 @@ FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename, playback::DecoderStop c
 		throw std::invalid_argument("Expected a terminated media path");
 }
 
+FFmpeg::FFmpeg(playback::DecoderStop const& stop, rust::Str driver, rust::Str path, rust::Str size):
+	m_driver(driver), m_device(path), m_size(size),
+	m_filename(reinterpret_cast<std::uint8_t const*>(m_device.c_str()), m_device.size() + 1), m_stop(stop) {}
+
+void FFmpeg::camera_mode(playback::CameraMode& mode) const {
+	if (!m_stream || !m_codecContext) throw std::logic_error("Camera is closed");
+	mode.width = m_codecContext->width;
+	mode.height = m_codecContext->height;
+	auto fps = av_guess_frame_rate(m_formatContext.get(), m_formatContext->streams[m_stream->index], nullptr);
+	mode.fps = fps.den ? av_q2d(fps) : 0.;
+#ifdef SAVE_WEBCAM_VIDEO
+	mode.record = true;
+#endif
+}
+
 playback::ErrorDetails FFmpeg::error_details(std::int32_t code) const noexcept {
 	playback::ErrorDetails details{{m_filename.data(), m_filename.size() - 1}, {}};
 	static_assert(AV_ERROR_MAX_STRING_SIZE == std::tuple_size_v<decltype(details.message)>);
@@ -60,7 +75,15 @@ std::int32_t FFmpeg::open_input() {
 	context->interrupt_callback.callback = [](void* owner) -> int {
 		return static_cast<FFmpeg const*>(owner)->m_stop.stopped();
 	};
-	auto code = avformat_open_input(&context, reinterpret_cast<char const*>(m_filename.data()), nullptr, nullptr);
+	auto* driver = m_driver.empty() ? nullptr : av_find_input_format(m_driver.c_str());
+	if (!m_driver.empty() && !driver) {
+		avformat_free_context(context);
+		return AVERROR_DEMUXER_NOT_FOUND;
+	}
+	AVDictionary* options = nullptr;
+	if (!m_size.empty()) av_dict_set(&options, "video_size", m_size.c_str(), 0);
+	auto code = avformat_open_input(&context, reinterpret_cast<char const*>(m_filename.data()), driver, &options);
+	av_dict_free(&options);
 	m_formatContext.reset(context);
 	return code;
 }
@@ -252,7 +275,7 @@ std::unique_ptr<playback::VideoScaler> FFmpeg::video_scaler() const {
 	scaler->height = frame->height;
 	scaler->format = frame->format;
 	scaler->context = {sws_getContext(frame->width, frame->height, format, frame->width, frame->height,
-		AV_PIX_FMT_RGB24, SWS_POINT, nullptr, nullptr, nullptr), sws_freeContext};
+		m_driver.empty() ? AV_PIX_FMT_RGB24 : AV_PIX_FMT_BGR24, SWS_POINT, nullptr, nullptr, nullptr), sws_freeContext};
 	if (!scaler->context) throw std::runtime_error("Cannot initialize video conversion");
 	return scaler;
 }

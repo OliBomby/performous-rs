@@ -405,7 +405,7 @@ impl Sink for Video {
 pub struct DecoderStop(AtomicBool);
 
 impl DecoderStop {
-    fn request(&self) {
+    pub(crate) fn request(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
 

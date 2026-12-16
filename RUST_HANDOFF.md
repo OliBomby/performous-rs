@@ -41,6 +41,11 @@ article classification use Rust (1e4e8cb12). Custom article and device
 expressions use the Rust matcher (1d5c590c6). Compile with native-tests
 to include C++ references for comparison.
 
+The current webcam uses Rust with FFmpeg libavdevice in place of
+OpenCV. The Linux native tests exercise generated frames and MPEG-1
+recording. Check device negotiation and shutdown on real hardware.
+The previous Windows package still includes OpenCV.
+
 Since the Windows package, Rust clips offscreen dance and instrument
 beats (db0fe8414, 01ead2948), preserves companion media selection and
 warnings (e991961c2), and cancels in-progress cache I/O (d38601ac0).

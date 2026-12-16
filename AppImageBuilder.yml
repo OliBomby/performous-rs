@@ -23,6 +23,7 @@ AppDir:
       ## package for Ubuntu 22.04 and doing a dpkg -I on it
       - fonts-noto-mono
       - libaubio5
+      - libavdevice60
       - libavcodec60
       - libavformat60
       - libavutil58
@@ -36,8 +37,6 @@ AppDir:
       - libicu74
       - libjpeg8
       - libopenblas0
-      - libopencv-core406t64
-      - libopencv-videoio406t64
       - libpango-1.0-0
       - libpangocairo-1.0-0
       - libpng16-16

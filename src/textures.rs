@@ -5,6 +5,8 @@ mod camera;
 mod capture;
 mod display;
 pub(crate) use capture::camera_available;
+#[cfg(feature = "native-tests")]
+use capture::camera_sample;
 pub use capture::{Capture, open_camera};
 pub(crate) use display::prefetch_skin;
 #[cfg(feature = "native-tests")]
@@ -124,6 +126,7 @@ mod backend {
         file: Vec<u8>,
         codec: [u8; 4],
         fps: f32,
+        rate: [i32; 2],
         width: i32,
         height: i32,
     }
@@ -133,11 +136,21 @@ mod backend {
         stride: usize,
         pixels: &'a [u8],
     }
-    // SAFETY: the device and borrowed BGR image stay on one worker.
-    // The source holds the contiguous data until its next mutable call.
+    // SAFETY: the writer owns its codec and file and borrows only a
+    // validated BGR frame during the synchronous conversion.
     unsafe extern "C++" {
         include!("capture.hh");
+        type Recorder;
+        fn recorder(options: &Recording) -> Result<UniquePtr<Recorder>>;
+        fn write_image(self: Pin<&mut Recorder>, frame: &Captured, pts: i64) -> Result<()>;
+    }
+
+    // SAFETY: the device and borrowed BGR image stay on one worker.
+    // The source holds the contiguous data until its next mutable call.
+    #[cfg(feature = "native-tests")]
+    unsafe extern "C++" {
         type FrameSource;
+        fn scripted_camera() -> bool;
         fn open_device(id: i32) -> Result<UniquePtr<FrameSource>>;
         fn width(self: &FrameSource) -> Result<f64>;
         fn height(self: &FrameSource) -> Result<f64>;
@@ -230,6 +243,8 @@ mod backend {
         type Capture;
         #[cfg(feature = "native-tests")]
         fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>>;
+        #[cfg(feature = "native-tests")]
+        fn camera_sample(path: &[u8], ntsc: bool) -> Result<Raster>;
         #[cfg(feature = "native-tests")]
         fn frames(self: &Capture) -> &Camera;
         #[cfg(feature = "native-tests")]

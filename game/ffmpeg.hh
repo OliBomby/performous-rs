@@ -27,7 +27,9 @@ class FFmpeg final: public playback::Codec {
   public:
 	FFmpeg(rust::Slice<std::uint8_t const> filename, playback::DecoderStop const& stop);
 
+	FFmpeg(playback::DecoderStop const& stop, rust::Str driver, rust::Str path, rust::Str size);
   private:
+	void camera_mode(playback::CameraMode&) const override;
 	std::int32_t open_input() override;
 	std::int32_t discover_streams() override;
 	playback::StreamInfo probe(bool video) override;
@@ -56,6 +58,7 @@ class FFmpeg final: public playback::Codec {
 	static void avformat_close_input(AVFormatContext *fctx);
 	static void avcodec_free_context(AVCodecContext *avctx);
 
+	std::string m_driver, m_device, m_size;
 	rust::Slice<std::uint8_t const> m_filename;
 	playback::DecoderStop const& m_stop;
 	// libav-specific variables

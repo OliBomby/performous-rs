@@ -65,6 +65,8 @@ namespace {
 	};
 }
 
+bool textures::scripted_camera() { return true; }
+
 std::unique_ptr<textures::FrameSource> textures::open_device(std::int32_t id) {
 	if (!trace) throw std::logic_error("Missing test source");
 	trace->attempts.push_back(id);
@@ -153,3 +155,48 @@ TEST(CameraCapture, skipsFailedWritesAndPublishesTheNextFrame) {
 	EXPECT_EQ(trace->recorded + 1, trace->images);
 	trace.reset();
 }
+
+#ifdef USE_AVDEVICE
+#include "assets.hh"
+#include <filesystem>
+extern "C" {
+#include <libavformat/avformat.h>
+}
+static void checkRecording(bool ntsc) {
+	auto file = std::filesystem::temp_directory_path() /
+		("performous-webcam-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".mpg");
+	auto image = textures::camera_sample(assets::bytes(file.u8string()), ntsc);
+	EXPECT_EQ(image.width, 64u);
+	EXPECT_EQ(image.height, 48u);
+	EXPECT_EQ(image.format, pix::Format::BGR);
+	ASSERT_EQ(image.pixels.size(), 64u * 48u * 3u);
+	EXPECT_EQ(image.pixels[0], 0);
+	EXPECT_EQ(image.pixels[1], 0);
+	EXPECT_EQ(image.pixels[2], 255);
+	AVFormatContext* context = nullptr;
+	ASSERT_EQ(avformat_open_input(&context, file.u8string().c_str(), nullptr, nullptr), 0);
+	ASSERT_GE(avformat_find_stream_info(context, nullptr), 0);
+	ASSERT_EQ(context->nb_streams, 1u);
+	auto* stream = context->streams[0];
+	EXPECT_EQ(stream->codecpar->codec_id, AV_CODEC_ID_MPEG1VIDEO);
+	EXPECT_EQ(stream->codecpar->width, 64);
+	EXPECT_EQ(stream->codecpar->height, 48);
+	EXPECT_DOUBLE_EQ(av_q2d(stream->avg_frame_rate), ntsc ? 30000. / 1001. : 25.);
+	AVPacket* packet = av_packet_alloc();
+	int count = 0;
+	while (av_read_frame(context, packet) >= 0) {
+		EXPECT_NEAR(packet->duration * av_q2d(stream->time_base), ntsc ? 1001. / 30000. : 1. / 25., 0.000001);
+		++count;
+		av_packet_unref(packet);
+	}
+	EXPECT_EQ(count, 12);
+	av_packet_free(&packet);
+	avformat_close_input(&context);
+	std::filesystem::remove(file);
+}
+
+TEST(CameraCapture, driverProducesBgrAndFlushesAnMpegRecording) {
+	checkRecording(false);
+	checkRecording(true);
+}
+#endif

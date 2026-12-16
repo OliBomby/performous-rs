@@ -40,7 +40,7 @@ RUN <<EOR
 		libavcodec-dev libavformat-dev libswscale-dev libjpeg-dev \
 		portaudio19-dev \
 		libssl-dev \
-		libportmidi-dev libopencv-dev libaubio-dev libwebp-dev \
+		libportmidi-dev libavdevice-dev libaubio-dev libwebp-dev \
 		ca-certificates file libgtest-dev libgmock-dev google-mock
 	apt-get clean
 	mkdir -p /root/performous
