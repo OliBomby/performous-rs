@@ -81,13 +81,6 @@ mod backend {
         stroke_enabled: bool,
     }
 
-    #[derive(Copy, Clone)]
-    struct Range {
-        min1: f32,
-        min2: f32,
-        max1: f32,
-        max2: f32,
-    }
     extern "C++" {
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
@@ -231,27 +224,12 @@ mod backend {
         fn tabs(self: Pin<&mut TextLayout>, stops: &TabStops) -> Result<()>;
         fn lyric_colors(self: &Painter, window: Pin<&mut Window>, colors: &LyricColors);
     }
-
-    extern "C++" {
-        include!("performous-core/src/charts.rs.h");
-        #[namespace = "charts"]
-        type SungNote = crate::charts::ffi::SungNote;
-        #[namespace = "charts"]
-        type VocalPart = crate::charts::ffi::VocalPart;
-        #[namespace = "charts"]
-        type VocalLine = crate::charts::ffi::VocalLine;
-    }
-    extern "Rust" {
-        type Graph;
-        fn graph(vocal: &VocalPart, mode: u32) -> Box<Graph>;
-        fn is_fixed(self: &Graph) -> bool;
-        fn range(self: &Graph, vocal: &VocalPart, time: f64) -> Range;
-    }
 }
 
 mod model;
 pub mod ffi {
     pub use super::{backend::*, model::*};
+    pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
 }
 
 use crate::charts::ffi::SungNote;

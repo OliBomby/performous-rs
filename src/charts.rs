@@ -24,7 +24,7 @@ pub use ultrastar::ultrastar;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "charts")]
-pub mod ffi {
+mod native {
     #[derive(Debug, PartialEq, Eq)]
     enum Format {
         Unknown,
@@ -32,12 +32,6 @@ pub mod ffi {
         Sm,
         Txt,
         Ini,
-    }
-
-    struct Field {
-        line: u32,
-        key: String,
-        value: String,
     }
 
     /// The fields kept by a live song and copied to the library cache.
@@ -59,47 +53,10 @@ pub mod ffi {
         video_gap: f64,
     }
 
-    struct Metadata {
-        title: String,
-        artist: String,
-        edition: String,
-        genre: String,
-        creator: String,
-        language: String,
-        provider: String,
-        comment: String,
-        tags: String,
-        cover: String,
-        background: String,
-        video: String,
-        audio: String,
-        instrumental: String,
-        vocals: String,
-        first: String,
-        second: String,
-        year: i32,
-        start: f64,
-        end: f64,
-        video_gap: f64,
-        preview_start: f64,
-        bpm: f32,
-        gap: f64,
-        relative: bool,
-        body: usize,
-    }
-
     #[derive(Clone, Copy)]
     struct Stop {
         begin: f64,
         duration: f64,
-    }
-
-    struct DanceChart {
-        meta: Metadata,
-        tempos: Vec<Tempo>,
-        stops: Vec<Stop>,
-        beats: Vec<f64>,
-        tracks: Vec<Steps>,
     }
 
     #[derive(Copy, Clone)]
@@ -130,16 +87,6 @@ pub mod ffi {
         description: String,
         difficulty: u8,
         arrows: Vec<Arrow>,
-    }
-
-    #[derive(Clone, Default)]
-    struct Syllable {
-        kind: u8,
-        begin: f64,
-        end: f64,
-        pitch: f32,
-        previous: f32,
-        text: String,
     }
 
     #[derive(Debug, Copy, Clone, Default)]
@@ -175,77 +122,9 @@ pub mod ffi {
         fallback: VocalPart,
     }
 
-    struct Voice {
-        notes: Vec<Syllable>,
-        low: f32,
-        high: f32,
-    }
-
-    struct Correction {
-        first: String,
-        second: String,
-        end: f64,
-        length: f64,
-        join: bool,
-    }
-
-    #[derive(Default)]
-    struct Summary {
-        begin: f64,
-        end: f64,
-        factor: f64,
-        shift: f32,
-        corrections: Vec<Correction>,
-    }
-
-    struct Lyrics {
-        lead: Voice,
-        second: Voice,
-        duet: Voice,
-        tempos: Vec<Tempo>,
-        warnings: Vec<String>,
-        short_notes: Vec<u32>,
-        skipped_breaks: u32,
-        overlaps: u32,
-    }
-
-    struct Singer {
-        id: String,
-        name: String,
-    }
-
-    #[derive(Default)]
-    struct XmlHeader {
-        title: String,
-        artist: String,
-        bpm: f32,
-        singers: Vec<Singer>,
-    }
-
-    struct XmlNote {
-        lyric: String,
-        pitch: i32,
-        duration: f64,
-        freestyle: bool,
-        bonus: bool,
-    }
-
-    struct Sentence {
-        singer: String,
-        has_singer: bool,
-        section: String,
-        has_section: bool,
-        notes: Vec<XmlNote>,
-    }
-
     struct Section {
         begin: f64,
         name: String,
-    }
-
-    struct Melody {
-        voice: Voice,
-        sections: Vec<Section>,
     }
 
     struct Timeline {
@@ -256,37 +135,138 @@ pub mod ffi {
     }
 
     extern "Rust" {
-        fn timeline() -> Timeline;
-        fn cached_bpm(self: &mut Timeline, bpm: f64);
-        fn append_beats(self: &mut Timeline, beats: Vec<f64>);
-        fn vocal_part(id: &str, name: &str) -> VocalPart;
-        fn vocal_parts(count: usize) -> VocalParts;
-        fn insert(self: &mut VocalParts, track: VocalPart);
         fn find(self: &VocalParts, id: &str) -> usize;
         fn resolve(self: &VocalParts, id: &str) -> usize;
         fn at_index(self: &mut VocalParts, index: usize) -> &mut VocalPart;
-        fn drop_notes(self: &mut VocalParts);
-        fn append(self: &mut VocalLine, syllable: Syllable);
         fn syllable(self: &VocalLine, index: usize) -> &str;
-
-        fn description(self: &SongInfo) -> String;
-        fn singstar(
-            sentences: Vec<Sentence>,
-            tempos: &[Tempo],
-            player: u32,
-            players: u32,
-        ) -> Result<Melody>;
-        fn is_ini(input: &str) -> bool;
-        fn ini_fields(input: &str, line: &mut u32) -> Vec<Field>;
-        fn cached_dance() -> DanceTracks;
-        fn drop_steps(self: &mut DanceTracks);
         fn find_steps(self: &DanceTracks, mode: &str, level: u32) -> usize;
-        fn steps(
-            input: &str,
-            tempos: &[Tempo],
-            line: &mut u32,
-            last: &mut u32,
-        ) -> Result<Vec<Steps>>;
+    }
+}
+
+pub mod ffi {
+    pub use super::native::*;
+
+    // Intermediate data belongs to the parser. Only the resulting chart
+    // needs to be visible to desktop consumers.
+    pub struct Field {
+        pub line: u32,
+        pub key: String,
+        pub value: String,
+    }
+
+    pub struct Metadata {
+        pub title: String,
+        pub artist: String,
+        pub edition: String,
+        pub genre: String,
+        pub creator: String,
+        pub language: String,
+        pub provider: String,
+        pub comment: String,
+        pub tags: String,
+        pub cover: String,
+        pub background: String,
+        pub video: String,
+        pub audio: String,
+        pub instrumental: String,
+        pub vocals: String,
+        pub first: String,
+        pub second: String,
+        pub year: i32,
+        pub start: f64,
+        pub end: f64,
+        pub video_gap: f64,
+        pub preview_start: f64,
+        pub bpm: f32,
+        pub gap: f64,
+        pub relative: bool,
+        pub body: usize,
+    }
+
+    pub struct DanceChart {
+        pub meta: Metadata,
+        pub tempos: Vec<Tempo>,
+        pub stops: Vec<Stop>,
+        pub beats: Vec<f64>,
+        pub tracks: Vec<Steps>,
+    }
+
+    #[derive(Clone, Default)]
+    pub struct Syllable {
+        pub kind: u8,
+        pub begin: f64,
+        pub end: f64,
+        pub pitch: f32,
+        pub previous: f32,
+        pub text: String,
+    }
+
+    pub struct Voice {
+        pub notes: Vec<Syllable>,
+        pub low: f32,
+        pub high: f32,
+    }
+
+    pub struct Correction {
+        pub first: String,
+        pub second: String,
+        pub end: f64,
+        pub length: f64,
+        pub join: bool,
+    }
+
+    #[derive(Default)]
+    pub struct Summary {
+        pub begin: f64,
+        pub end: f64,
+        pub factor: f64,
+        pub shift: f32,
+        pub corrections: Vec<Correction>,
+    }
+
+    pub struct Lyrics {
+        pub lead: Voice,
+        pub second: Voice,
+        pub duet: Voice,
+        pub tempos: Vec<Tempo>,
+        pub warnings: Vec<String>,
+        pub short_notes: Vec<u32>,
+        pub skipped_breaks: u32,
+        pub overlaps: u32,
+    }
+
+    pub struct Singer {
+        pub id: String,
+        pub name: String,
+    }
+
+    #[derive(Default)]
+    pub struct XmlHeader {
+        pub title: String,
+        pub artist: String,
+        pub bpm: f32,
+        pub singers: Vec<Singer>,
+    }
+
+    pub struct XmlNote {
+        pub lyric: String,
+        pub pitch: i32,
+        pub duration: f64,
+        pub freestyle: bool,
+        pub bonus: bool,
+    }
+
+    pub struct Sentence {
+        pub singer: String,
+        pub has_singer: bool,
+        pub section: String,
+        pub has_section: bool,
+        pub notes: Vec<XmlNote>,
+    }
+
+    pub struct Melody {
+        pub voice: Voice,
+        pub sections: Vec<Section>,
     }
 }
 use ffi::{Arrow, Field, Steps, Tempo};

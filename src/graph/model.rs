@@ -6,6 +6,14 @@ use super::{
 use crate::graph::Image;
 use crate::vocals::ffi::StarColor;
 
+#[derive(Copy, Clone)]
+pub struct Range {
+    pub min1: f32,
+    pub min2: f32,
+    pub max1: f32,
+    pub max2: f32,
+}
+
 #[derive(Debug, Default, Copy, Clone)]
 pub struct Cell {
     pub start: usize,

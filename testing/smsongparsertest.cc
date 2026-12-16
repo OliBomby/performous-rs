@@ -5,6 +5,7 @@
 #include <algorithm>
 
 namespace {
+    constexpr unsigned challenge = 4;
     // Real StepMania SM content (trimmed to 2 measures), single BPM, non-zero OFFSET:
     // OFFSET:-0.152 means the song's gap is +0.152s (SM negates OFFSET into the internal gap).
     const std::string SM_CONTENT_SINGLE_BPM =
@@ -99,7 +100,7 @@ TEST(UnitTest_SmSongParser, two_pass_load_parses_real_notes) {
     parseChart(song, charts::Format::Sm, SM_CONTENT_SINGLE_BPM);
     ASSERT_EQ(library::LoadStatus::Full, song.status);
 
-    auto const index = song.dance.find_steps("dance-single", static_cast<unsigned>(DanceDifficulty::CHALLENGE));
+    auto const index = song.dance.find_steps("dance-single", challenge);
     ASSERT_LT(index, song.dance.tracks.size());
     auto const& notes = song.dance.tracks[index].arrows;
 
@@ -119,7 +120,7 @@ TEST(UnitTest_SmSongParser, multi_bpm_file_parses_without_error_and_orders_notes
     parseChart(song, charts::Format::Sm, SM_CONTENT_MULTI_BPM);
     ASSERT_EQ(library::LoadStatus::Full, song.status);
 
-    auto const index = song.dance.find_steps("dance-single", static_cast<unsigned>(DanceDifficulty::CHALLENGE));
+    auto const index = song.dance.find_steps("dance-single", challenge);
     ASSERT_LT(index, song.dance.tracks.size());
     auto const& notes = song.dance.tracks[index].arrows;
     ASSERT_FALSE(notes.empty());
@@ -127,7 +128,7 @@ TEST(UnitTest_SmSongParser, multi_bpm_file_parses_without_error_and_orders_notes
 
     // The excerpt's hold note (HOLDBEGIN in measure 1, matching HOLDEND in measure 2) must have
     // been closed with an end time strictly after its begin time, not left at its default.
-    auto hold = std::find_if(notes.begin(), notes.end(), [](charts::Arrow const& n) { return n.kind == static_cast<std::uint8_t>(Note::Type::HOLDBEGIN); });
+    auto hold = std::find_if(notes.begin(), notes.end(), [](charts::Arrow const& n) { return n.kind == '2'; });
     ASSERT_NE(notes.end(), hold);
     EXPECT_GT(hold->end, hold->begin);
 }

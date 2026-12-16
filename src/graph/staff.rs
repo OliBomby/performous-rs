@@ -12,18 +12,18 @@ pub struct Graph {
     frame: StaffFrame,
 }
 
-pub fn graph(vocal: &VocalPart, mode: u32) -> Box<Graph> {
+pub fn graph(vocal: &VocalPart, mode: u32) -> Graph {
     let notes = &vocal.line.notes;
     let top = Animation::new(f64::from(vocal.high), 4.0);
     let bottom = Animation::new(f64::from(vocal.low), 4.0);
-    Box::new(Graph {
+    Graph {
         fixed: fixed(mode, vocal.high - vocal.low)
             .then(|| scale(notes, vocal.low, vocal.high, 0.0, false)),
         top,
         bottom,
         staff: Staff::default(),
         frame: StaffFrame::default(),
-    })
+    }
 }
 
 impl Graph {
@@ -138,6 +138,55 @@ mod tests {
         charts::{ffi::SungNote, vocal_part},
         vocals::ffi::StarColor,
     };
+
+    #[test]
+    fn configured_scale_modes_select_the_original_staff() {
+        use crate::settings::{blank_item, registry};
+        let vocal = vocal_part("Songname", "Songname");
+        let key = "game/notegraphscalingmode";
+        for mode in 0..=5 {
+            let mut config = registry();
+            let mut setting = blank_item("uint");
+            setting.set_count(mode).unwrap();
+            *config.setup_item(key.into()) = setting;
+            let value = config.snapshot(key).count().unwrap();
+            assert_eq!(graph(&vocal, value.into()).is_fixed(), mode != 0);
+        }
+    }
+
+    #[test]
+    fn fixed_staff_uses_sung_extrema_for_both_time_windows() {
+        use crate::charts::ffi::Syllable;
+        for (low, high, pitches, kinds, min, max) in [
+            (0., 0., &[0.][..], &b":"[..], 0., 0.),
+            (0., 0., &[0., 1., 3.], b":::", 0., 3.),
+            (0., 2., &[1., 2., 3.], b":::", 1., 3.),
+            (2., 5., &[0., 2., 3.], b":::", 0., 3.),
+            (0., 3., &[0., 3., 1.], b":-:", 0., 1.),
+        ] {
+            let mut vocal = vocal_part("Songname", "Songname");
+            vocal.low = low;
+            vocal.high = high;
+            for (index, (&pitch, &kind)) in pitches.iter().zip(kinds).enumerate() {
+                vocal.line.append(Syllable {
+                    pitch,
+                    kind,
+                    text: "A".into(),
+                    begin: index as f64,
+                    end: index as f64 + 1.,
+                    ..Default::default()
+                });
+            }
+            let staff = graph(&vocal, 1);
+            for time in [0., 1.] {
+                let range = staff.range(&vocal, time);
+                assert_eq!(
+                    [range.min1, range.max1, range.min2, range.max2],
+                    [min, max, min, max]
+                );
+            }
+        }
+    }
 
     #[test]
     fn projection_follows_pitch_and_keeps_stars_above_the_wave() {

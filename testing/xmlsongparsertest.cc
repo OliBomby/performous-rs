@@ -35,9 +35,9 @@ TEST(UnitTest_XmlSongParser, duet_preserves_rests_singer_switches_and_hyphens) {
 	ASSERT_GE(a.notes.size(), 1u);
 	ASSERT_EQ(b.notes.size(), 1u);
 	EXPECT_EQ(std::string(a.syllable(0)), "First~");
-	EXPECT_EQ(static_cast<Note::Type>(a.notes.front().kind), Note::Type::GOLDEN);
+	EXPECT_EQ(a.notes.front().kind, '*');
 	EXPECT_EQ(std::string(b.syllable(0)), "Second");
-	EXPECT_EQ(static_cast<Note::Type>(b.notes.front().kind), Note::Type::FREESTYLE);
+	EXPECT_EQ(b.notes.front().kind, 'F');
 	EXPECT_EQ(b.notes.front().begin, 0.5);
 	EXPECT_EQ(b.notes.front().end, 1.0);
 }

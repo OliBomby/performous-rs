@@ -27,7 +27,7 @@ type DrawResult = Result<(), Box<dyn std::error::Error>>;
 pub(crate) struct VocalArt {
     labels: SingerLabels,
     icon: Image,
-    graph: Box<Graph>,
+    graph: Graph,
     batch: StripBatch,
     art: StaffArt,
 }

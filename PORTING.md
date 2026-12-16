@@ -4672,3 +4672,16 @@ parts, with each part, fret lane and note span opaque to the native host.
 The desktop cache test now checks the guitar, drums and keyboard flags
 regenerated from the restored parts. It passed together with six Rust
 checks covering cached charts, guitar holds, drum fills and chords.
+
+### Chart parsing and staff ranges
+
+Rust owns the intermediate metadata, XML sentences, voices, syllables,
+corrections and dance chart data. Removed unused parser exports, the
+native note header and the graph scaling bridge. Each vocal display now
+owns its graph directly. The fixed range and mode selection cases moved
+from C++ to Rust. They check all six modes, single notes, time windows,
+pitch bounds and rests.
+
+The 13 original scaler cases passed before migration. Fourteen selected
+Rust chart tests, three staff tests and ten desktop parser checks passed.
+The two Rust live lyric imports also passed after moving syllables.
