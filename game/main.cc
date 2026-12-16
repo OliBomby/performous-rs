@@ -64,8 +64,8 @@ public:
 	}
 	void render_loading() noexcept override { window.render(gm, desktop::Layer::Loading); }
 
-	void load_sample(rust::Str name, rust::Str file) noexcept override {
-		gm.getAudio().load_theme_effect(*config.live, name, file);
+	void load_samples() noexcept override {
+		gm.getAudio().load_theme_effects(*config.live);
 	}
 
 	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {

@@ -22,7 +22,7 @@ namespace desktop {
 		virtual ~FrameHost() = default;
 		virtual Feedback feedback() noexcept = 0;
 		virtual void render_loading() noexcept = 0;
-		virtual void load_sample(rust::Str name, rust::Str file) noexcept = 0;
+		virtual void load_samples() noexcept = 0;
 		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void screenshot() = 0;

@@ -3883,3 +3883,8 @@ fallback. The platform supplies calendar fields and locale-specific
 directives. The old C++ utility module has been removed. Two Rust tests
 cover formatting and fallback, and the score panel and clock tests passed
 in UTC and America/New_York, including 25 comparisons with native formatting.
+
+Startup now loads the whole effect bank through one desktop call. Rust
+resolves the theme assets and opens them in drum, guitar, notice order.
+Checks cover all twelve names and paths, bit-exact mixing, and three
+desktop startup and frame cases.

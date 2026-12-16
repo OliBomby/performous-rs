@@ -202,9 +202,7 @@ pub(crate) fn run(
     let mut host = owner.pin_mut();
     host.as_mut().runtime().camera_enabled = camera_enabled;
     loading(host.as_mut(), "Loading audio samples...", 0.5)?;
-    for sample in super::samples() {
-        host.as_mut().load_sample(&sample.name, &sample.filename);
-    }
+    host.as_mut().load_samples();
     loading(host.as_mut(), "Creating screens...", 0.7)?;
     let panels = host.as_mut().make_panels();
     for (kind, name) in SCREENS {

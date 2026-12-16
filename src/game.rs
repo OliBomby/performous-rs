@@ -107,7 +107,7 @@ pub mod ffi {
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
         fn render_loading(self: Pin<&mut FrameHost>);
-        fn load_sample(self: Pin<&mut FrameHost>, name: &str, file: &str);
+        fn load_samples(self: Pin<&mut FrameHost>);
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
@@ -416,13 +416,7 @@ pub struct Sample {
 
 pub fn samples() -> Vec<Sample> {
     let mut list = Vec::with_capacity(12);
-    for name in DRUMS {
-        list.push(Sample {
-            name: name.into(),
-            filename: format!("sounds/{}.ogg", name.replace(' ', "_")),
-        });
-    }
-    for name in GUITAR_MISSES {
+    for name in DRUMS.into_iter().chain(GUITAR_MISSES) {
         list.push(Sample {
             name: name.into(),
             filename: format!("sounds/{}.ogg", name.replace(' ', "_")),
@@ -707,7 +701,35 @@ mod tests {
         assert_eq!(bar.count, 21);
         assert_eq!(bar.centers[0], -0.3);
         assert_eq!(bar.alpha, 1.0);
-        assert_eq!(samples().len(), 12);
+    }
+
+    #[test]
+    fn startup_effects_follow_instrument_order_then_load_the_notice() {
+        let bank = samples();
+        assert_eq!(bank.len(), 12);
+        for (sample, filename) in bank.iter().zip([
+            "sounds/drum_bass.ogg",
+            "sounds/drum_snare.ogg",
+            "sounds/drum_hi-hat.ogg",
+            "sounds/drum_tom1.ogg",
+            "sounds/drum_cymbal.ogg",
+            "sounds/guitar_fail1.ogg",
+            "sounds/guitar_fail2.ogg",
+            "sounds/guitar_fail3.ogg",
+            "sounds/guitar_fail4.ogg",
+            "sounds/guitar_fail5.ogg",
+            "sounds/guitar_fail6.ogg",
+            "notice.ogg",
+        ]) {
+            assert_eq!(sample.filename, filename);
+            assert_eq!(
+                sample.name,
+                filename.strip_prefix("sounds/").map_or_else(
+                    || filename.to_owned(),
+                    |s| s.strip_suffix(".ogg").unwrap().replace('_', " ")
+                )
+            );
+        }
     }
     #[test]
     fn screen_input_borrows_typed_bytes_and_separates_global_shortcuts() {

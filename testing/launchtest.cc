@@ -38,7 +38,6 @@ namespace {
 		rust::Box<desktop::EventSource> events = recordedInput();
 		rust::Box<input::ControllerState> controls = input::idle_controllers();
 		bool polling = false;
-		unsigned count = 0;
 		unsigned frames = 0;
 		rust::Box<library::Progress> progress = library::progress();
 	public:
@@ -73,11 +72,9 @@ namespace {
 		~TestDesktop() override { calls.emplace_back("drop"); }
 		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
 		void render_loading() noexcept override { observeMessage(); }
-		void load_sample(rust::Str name, rust::Str file) noexcept override {
-			if (++count == 1 || count == 12) calls.emplace_back(std::string(name) + " " + std::string(file));
-		}
+		void load_samples() noexcept override { calls.emplace_back("effects"); }
 		std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
-			calls.emplace_back("panels " + std::to_string(count));
+			calls.emplace_back("panels");
 			return {};
 		}
 		desktop::Desktop const& views() const noexcept override { return *state; }
@@ -302,7 +299,7 @@ TEST(Launch, appliesFolderAndDeviceOverridesOnlyAfterConfiguration) {
 	EXPECT_THAT(app.values("paths/songs"), ElementsAre("a", "b"));
 	EXPECT_THAT(app.values("audio/devices"), ElementsAre("line"));
 	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game out",
-		"Loading audio samples... 50%", "drum bass sounds/drum_bass.ogg", "notice.ogg notice.ogg", "Creating screens... 70%", "panels 12",
+		"Loading audio samples... 50%", "effects", "Creating screens... 70%", "panels",
 		"Entering main menu... 80%", "Loading complete! 100%", "ready", "begin", "draw", "swap", "controllers",
 		"audio/preview_volume: 65", "resize",
 		"begin", "capture", "Translated screenshot", "draw", "swap", "controllers", "resize", "drop"));

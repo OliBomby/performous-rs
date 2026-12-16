@@ -69,13 +69,12 @@ impl Session {
         Ok(())
     }
 
-    pub fn load_theme_effect(
-        &mut self,
-        settings: &Registry,
-        name: &str,
-        file: &str,
-    ) -> std::io::Result<()> {
-        self.load_effect(name, &settings.theme_path(file)?)
+    pub fn load_theme_effects(&mut self, settings: &Registry) -> std::io::Result<()> {
+        for sample in crate::game::samples() {
+            let path = settings.theme_path(&sample.filename)?;
+            self.load_effect(&sample.name, &path)?;
+        }
+        Ok(())
     }
 
     pub fn restart_audio(
