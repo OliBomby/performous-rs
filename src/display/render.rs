@@ -109,137 +109,143 @@ trait Target {
 }
 
 #[cfg(feature = "desktop-sdl")]
-impl Target for Pin<&mut RenderTarget> {
+struct Frame<'a> {
+    target: Pin<&'a mut RenderTarget>,
+    desktop: &'a crate::game::Desktop,
+    painter: &'a crate::graph::ffi::Painter,
+}
+
+#[cfg(feature = "desktop-sdl")]
+impl Frame<'_> {
+    fn report(&self, action: Diagnostic, label: &'static str) {
+        super::report_gl(action, label, self.painter.draw_error());
+    }
+
+    fn scene_view(&mut self, pass: Pass) -> AssetResult<()> {
+        let mut view = self.target.as_mut().system().draw_view(pass);
+        self.painter
+            .shader_state(self.target.as_mut().draw_window())
+            .prepare(&mut view, Program::Color);
+        Ok(self.target.as_mut().view(&view)?)
+    }
+}
+
+#[cfg(feature = "desktop-sdl")]
+impl Target for Frame<'_> {
     type Buffer = StereoBuffer;
     fn begin_draw(&mut self) -> DisplayMode {
-        self.as_mut().clear();
-        super::report_gl(Diagnostic::Enter, "Window::render", self.gl_error());
-        let system = self.as_mut().system();
+        self.target.as_mut().clear();
+        self.report(Diagnostic::Enter, "Window::render");
+        let system = self.target.as_mut().system();
         DisplayMode {
             fullscreen: system.fullscreen(),
             viewport_array: system.viewport_array,
         }
     }
     fn end_draw(&mut self) {
-        super::report_gl(Diagnostic::Leave, "", self.gl_error());
+        self.report(Diagnostic::Leave, "");
     }
     fn present(&mut self) -> AssetResult<()> {
-        self.as_mut().system().swap();
+        self.target.as_mut().system().swap();
         Ok(())
     }
     fn layers(&mut self) -> &mut Transforms {
-        self.as_mut().layers()
+        self.painter.layers(self.target.as_mut().draw_window())
     }
     fn sync_layers(&mut self, color_only: bool) {
-        self.as_mut().sync_layers(color_only)
+        self.painter
+            .sync_layers(self.target.as_mut().draw_window(), color_only)
     }
     fn bind_color(&mut self) -> AssetResult<Change> {
-        super::report_gl(Diagnostic::Checkpoint, "Render to FBO", self.gl_error());
-        let state = self.as_mut().shader_state();
-        let texture = state.handles.texture;
-        let saved = state.select(texture);
-        super::report_marker(Marker::Texture, self.gl_error());
+        self.report(Diagnostic::Checkpoint, "Render to FBO");
+        let painter = self.painter;
+        let _check = painter.check(Marker::Texture);
         self.buffer().resource.bind_color();
-        if saved.changed {
-            self.as_mut().activate_program(texture);
-        }
-        super::report_marker(Marker::End, self.gl_error());
-        Ok(saved)
+        Ok(painter.select(self.target.as_mut().draw_window(), Program::Texture, None))
     }
     fn restore_program(&mut self, saved: &Change) {
-        let state = self.as_mut().shader_state();
-        if state.restore(saved) {
-            self.as_mut().restore_program(saved.previous);
-        }
+        self.painter
+            .restore_program(self.target.as_mut().draw_window(), saved);
     }
     fn notice(&mut self, message: &str) {
-        self.as_mut().overlay().banners.notice_text(message)
+        self.target.as_mut().overlay().banners.notice_text(message)
     }
     fn settings(&self) -> &Registry {
-        self.as_ref().get_ref().settings()
+        self.painter.settings()
     }
     fn setup(&mut self, params: &StereoParams, composite: bool) -> AssetResult<()> {
         // A persistent uniform buffer serves every program. Invalidate
         // on a driver error so the next draw can retry the upload.
         let bits = params.bits();
-        let changed = self.as_mut().system().stereo != Some(bits);
+        let changed = self.target.as_mut().system().stereo != Some(bits);
         if changed {
-            self.as_mut().setup(params)?;
+            self.target.as_mut().setup(params)?;
         }
-        let error = self.gl_error();
+        let error = self.painter.draw_error();
         if changed || error != 0 {
-            self.as_mut().system().stereo = (error == 0).then_some(bits);
+            self.target.as_mut().system().stereo = (error == 0).then_some(bits);
         }
         super::report_gl(Diagnostic::Checkpoint, "setup", error);
         if composite {
-            super::report_gl(Diagnostic::Checkpoint, "FBO", self.gl_error());
+            self.report(Diagnostic::Checkpoint, "FBO");
         }
         Ok(())
     }
     fn direct(&mut self, split: bool) -> AssetResult<()> {
         let pass = if split { Pass::Split } else { Pass::Direct };
-        let mut view = self.as_mut().system().draw_view(pass);
-        self.as_mut()
-            .shader_state()
-            .prepare(&mut view, Program::Color);
-        Ok(self.as_mut().view(&view)?)
+        self.scene_view(pass)
     }
     fn draw_screen(&mut self) -> AssetResult<()> {
-        let desktop = self.desktop();
+        let desktop = self.desktop;
         if !desktop.is_intro() {
             return desktop.draw();
         }
-        super::report_gl(Diagnostic::Enter, "ScreenIntro::draw()", self.gl_error());
+        self.report(Diagnostic::Enter, "ScreenIntro::draw()");
         let result = desktop.draw();
-        super::report_gl(Diagnostic::Leave, "", self.gl_error());
+        self.report(Diagnostic::Leave, "");
         result
     }
     fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()> {
         // A screen may render a nested loading frame. Borrow its resources
         // only after returning from the screen, never across that callback.
-        let overlay = self.as_mut().overlay();
+        let overlay = self.target.as_mut().overlay();
         overlay
             .banners
-            .draw(overlay.art, overlay.painter, overlay.window, layer)
+            .draw(overlay.art, self.painter, overlay.window, layer)
     }
     fn buffer(&mut self) -> &mut StereoBuffer {
-        &mut self.as_mut().system().buffer
+        &mut self.target.as_mut().system().buffer
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         Ok(StereoBuffer {
-            resource: self.as_mut().make_buffer()?,
+            resource: self.target.as_mut().make_buffer()?,
             size,
         })
     }
     fn render_buffer(&mut self, eye: Extent) -> AssetResult<()> {
-        self.as_mut().clear();
-        let mut view = self.as_mut().system().draw_view(Pass::Buffer(eye));
-        self.as_mut()
-            .shader_state()
-            .prepare(&mut view, Program::Color);
-        Ok(self.as_mut().view(&view)?)
+        self.target.as_mut().clear();
+        self.scene_view(Pass::Buffer(eye))
     }
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
         // Combining the eyes installs mono parameters, including after
         // a nested loading screen has changed the cached separation.
-        let system = self.as_mut().system();
+        let system = self.target.as_mut().system();
         system.stereo = None;
         let mut view = system.draw_view(Pass::Direct);
-        self.as_mut()
-            .shader_state()
+        self.painter
+            .shader_state(self.target.as_mut().draw_window())
             .prepare(&mut view, Program::Texture);
-        self.as_mut().composite(&view, params)?;
-        super::report_gl(Diagnostic::Checkpoint, "FBO->FB setup", self.gl_error());
+        self.target.as_mut().composite(&view, params)?;
+        self.report(Diagnostic::Checkpoint, "FBO->FB setup");
         Ok(())
     }
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
         if eye.additive {
-            self.as_mut().additive();
+            self.target.as_mut().additive();
         }
-        super::report_marker(Marker::Quad, self.gl_error());
-        let result = self.buffer().resource.draw_color(&eye.quad);
-        super::report_marker(Marker::End, self.gl_error());
-        Ok(result?)
+        let painter = self.painter;
+        let _check = painter.check(Marker::Quad);
+        Ok(self.buffer().resource.draw_color(&eye.quad)?)
     }
 }
 
@@ -303,10 +309,19 @@ fn draw_scene(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
 
 #[cfg(feature = "desktop-sdl")]
 pub(crate) fn render_window(
-    mut target: Pin<&mut RenderTarget>,
+    target: Pin<&mut RenderTarget>,
+    desktop: &crate::game::Desktop,
+    painter: &crate::graph::ffi::Painter,
     layer: SceneLayer,
 ) -> AssetResult<()> {
-    render(&mut target, layer)
+    render(
+        &mut Frame {
+            target,
+            desktop,
+            painter,
+        },
+        layer,
+    )
 }
 
 fn render(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {

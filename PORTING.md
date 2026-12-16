@@ -5002,3 +5002,14 @@ Nine Rust tests and five native cases passed. Linux startup with an
 isolated configuration exercised the version and audio-help exits.
 A normal desktop session then completed the filtered rescan, song list
 export and vocal gameplay checks with no errors logged.
+
+### Frame and scene drawing
+
+A Rust frame now borrows the desktop and painter and uses the same
+transform stack, shader selection, restoration and GL diagnostic scopes
+as ordinary scene draws. The window lends its drawing state only for
+individual changes so nested loading frames can still use the same
+context. The host no longer implements a second set of these callbacks.
+
+Six render, stereo and nested diagnostic checks passed. The normal and
+red/cyan Linux samples each matched all 96,000 reference bytes.

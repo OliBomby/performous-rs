@@ -76,27 +76,17 @@ pub mod ffi {
         fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
         #[namespace = "desktop"]
-        type Desktop = crate::game::Desktop;
-        #[namespace = "desktop"]
         type Banners = crate::game::Banners;
         #[namespace = "desktop"]
         type BannerArt = crate::game::BannerArt;
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
         #[namespace = ""]
         type Window = crate::graph::ffi::Window;
         type RenderTarget;
         fn clear(self: Pin<&mut RenderTarget>);
-        // Only borrow the stack for one push or pop. A draw callback may
-        // render another frame on the same window and transform stack.
-        fn layers(self: Pin<&mut RenderTarget>) -> &mut Transforms;
-        fn sync_layers(self: Pin<&mut RenderTarget>, color_only: bool);
-        fn activate_program(self: Pin<&mut RenderTarget>, program: u32);
-        fn restore_program(self: Pin<&mut RenderTarget>, program: u32);
-        fn desktop(self: &RenderTarget) -> &Desktop;
+        // A screen can render a nested loading frame. Lend the window
+        // only for a single transform or shader change.
+        fn draw_window(self: Pin<&mut RenderTarget>) -> Pin<&mut Window>;
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
-        fn gl_error(self: &RenderTarget) -> u32;
-        fn settings(self: &RenderTarget) -> &Registry;
         fn setup(self: Pin<&mut RenderTarget>, params: &StereoParams) -> Result<()>;
         fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> Result<()>;
         fn make_buffer(self: Pin<&mut RenderTarget>) -> Result<UniquePtr<Framebuffer>>;
@@ -187,7 +177,6 @@ pub mod ffi {
     struct Overlay<'a> {
         banners: &'a mut Banners,
         art: &'a mut BannerArt,
-        painter: &'a Painter,
         window: Pin<&'a mut Window>,
     }
 

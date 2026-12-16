@@ -34,17 +34,25 @@ mod ffi {
         include!("performous-core/src/game.rs.h");
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
+        #[namespace = "desktop"]
+        type Desktop = crate::game::Desktop;
+        #[namespace = "notegraph"]
+        type Painter = crate::graph::ffi::Painter;
     }
     // SAFETY: the target only lends its window system on the GL thread.
     // The borrow ends before drawing a screen or calling back into the target.
     unsafe extern "C++" {
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
-        fn shader_state(self: Pin<&mut RenderTarget>) -> &mut Binding;
     }
     extern "Rust" {
         #[derive(ExternType)]
         type System;
-        fn render_window(target: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<()>;
+        fn render_window(
+            target: Pin<&mut RenderTarget>,
+            desktop: &Desktop,
+            painter: &Painter,
+            layer: SceneLayer,
+        ) -> Result<()>;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
         fn build_shaders(self: &mut System, surface: &Surface, binding: &mut Binding)

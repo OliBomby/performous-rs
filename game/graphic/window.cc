@@ -123,23 +123,10 @@ struct Window::Painter final: display::RenderTarget {
 	void clear() noexcept override { window.blank(); }
 	desktop_sdl::System& system() noexcept override { return *window.m_system; }
 
-	display::Transforms& layers() noexcept override { return window.m_transforms; }
-	void sync_layers(bool colorOnly) noexcept override {
-		if (colorOnly) window.updateColor();
-		else window.updateTransforms();
-	}
-	shaders::Binding& shader_state() noexcept override { return window.binding(); }
-	void activate_program(std::uint32_t program) noexcept override { useProgram(program); }
-	void restore_program(std::uint32_t program) noexcept override { glUseProgram(program); }
-
-	desktop::Desktop const& desktop() const noexcept override { return game.runtime(); }
+	Window& draw_window() noexcept override { return window; }
 	display::Overlay overlay() noexcept override {
-		static TextRenderer const painter{};
-		return {game.banners(), game.bannerArt(), painter, window};
+		return {game.banners(), game.bannerArt(), window};
 	}
-	std::uint32_t gl_error() const noexcept override { return glGetError(); }
-
-	settings::Registry const& settings() const noexcept override { return config.get(); }
 	void setup(display::StereoParams const& params) override {
 		window.blend(textures::Blend::Alpha);
 		window.updateStereo(params);
@@ -161,9 +148,10 @@ struct Window::Painter final: display::RenderTarget {
 };
 
 void Window::render(Game& game, desktop::Layer layer) {
-	Painter painter(*this, game);
+	Painter target(*this, game);
+	static TextRenderer const painter{};
 	try {
-		desktop_sdl::render_window(painter, layer);
+		desktop_sdl::render_window(target, game.runtime(), painter, layer);
 	} catch (rust::Error const& error) {
 		throw std::runtime_error(error.what());
 	} catch (...) {

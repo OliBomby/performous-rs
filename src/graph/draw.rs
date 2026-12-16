@@ -9,7 +9,7 @@ use std::pin::Pin;
 
 type Draw = Result<(), cxx::Exception>;
 
-struct Check<'a>(&'a Painter);
+pub(crate) struct Check<'a>(&'a Painter);
 
 impl Drop for Check<'_> {
     fn drop(&mut self) {
@@ -31,12 +31,12 @@ impl Drop for Scope<'_> {
 }
 
 impl Painter {
-    fn check(&self, marker: Marker) -> Check<'_> {
+    pub(crate) fn check(&self, marker: Marker) -> Check<'_> {
         report_marker(marker, self.draw_error());
         Check(self)
     }
 
-    fn select(
+    pub(crate) fn select(
         &self,
         window: Pin<&mut Window>,
         program: Program,

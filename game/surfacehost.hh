@@ -13,14 +13,12 @@ namespace images { struct Screenshot; }
 namespace settings { struct Item; struct Registry; }
 namespace desktop { enum class Layer: std::uint8_t; }
 namespace desktop_sdl { struct System; }
-namespace shaders { struct Binding; }
 namespace display {
 	struct Rect;
 	struct Extent;
 	struct Extensions;
 	struct DrawView;
 	struct LyricColors;
-	struct Transforms;
 	struct Overlay;
 	struct StereoParams;
 	struct Attachment;
@@ -39,15 +37,8 @@ namespace display {
 		virtual ~RenderTarget() = default;
 		virtual void clear() noexcept = 0;
 		virtual desktop_sdl::System& system() noexcept = 0;
-		virtual Transforms& layers() noexcept = 0;
-		virtual void sync_layers(bool colorOnly) noexcept = 0;
-		virtual shaders::Binding& shader_state() noexcept = 0;
-		virtual void activate_program(std::uint32_t program) noexcept = 0;
-		virtual void restore_program(std::uint32_t program) noexcept = 0;
-		virtual desktop::Desktop const& desktop() const noexcept = 0;
+		virtual Window& draw_window() noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
-		virtual std::uint32_t gl_error() const noexcept = 0;
-		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual void setup(StereoParams const& params) = 0;
 		virtual void view(DrawView const&) = 0;
 		virtual std::unique_ptr<Framebuffer> make_buffer() = 0;
