@@ -39,51 +39,28 @@ _("Done Loading!\n Loaded {0} songs.")
 _("Screenshot taken!") _("Screenshot failed!")
 #endif
 
-class DesktopHost final: public desktop::FrameHost {
+class DesktopHost final: public desktop::LiveHost {
 	Game gm;
 	menus::PanelServices services{gm};
 	Songs songs{gm.library()};
 	std::optional<WebServer> server;
 
 public:
-	explicit DesktopHost(rust::Box<desktop::DesktopSession> session): gm(std::move(session)) {}
+	DesktopHost(rust::Box<playlist::Queue> queue, rust::Box<browser::Library> library):
+	    gm(std::move(queue), std::move(library)) {}
 
-	desktop::Feedback feedback() noexcept override {
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		return {gm.banners(), config.get(), configLabels()};
-#else
-		return {gm.banners(), configLabels()};
-#endif
-	}
-	menus::PanelHost panels() noexcept override {
+	menus::SharedPanel shared_panel() noexcept override {
 		auto& library = gm.library();
-		return {services, gm.painter(), gm.performance(), chartLocale(), *library.history,
-		        *library.view, *library.loader, gm.getCurrentPlayList(), gm.banners(),
-		        configLabels(), gm.runtime(), VERSION, portaudio::apis(), gm.system(),
-		        gm.bannerArt(), *library.backgrounds};
+		return {services, chartLocale(), *library.history, *library.view, *library.loader,
+		        gm.getCurrentPlayList(), VERSION, portaudio::apis(), *library.backgrounds};
 	}
 
-	desktop::Desktop const& views() const noexcept override { return gm.runtime(); }
 	void ready() noexcept override { server.emplace(gm, songs); }
 	void stop() noexcept override { server.reset(); }
 
 	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
 
 	void sync_gpu() noexcept override { glFinish(); }
-	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-	desktop::InputBatch input_batch() noexcept override {
-		return {gm.system().events(), gm.performance(), config.get(), gm.runtime()};
-	}
-	void screenshot() override { gm.system().screenshot(); }
-	void swap() noexcept override { gm.system().swap(); }
-	void resize() override { gm.system().apply_mode(); }
-#else
-	desktop::InputBatch input_batch() noexcept override {
-		return {gm.system(), gm.performance(), gm.runtime()};
-	}
-	desktop_sdl::System& window_system() noexcept override { return gm.system(); }
-#endif
 };
 
 // Keep std::terminate at the original throw site. A catch in main would
@@ -165,8 +142,9 @@ public:
 	}
 
 	desktop::GameSetup game_setup() const override { return display::game_setup(); }
-	std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop::DesktopSession> session) const noexcept override {
-		return std::make_unique<DesktopHost>(std::move(session));
+	std::unique_ptr<desktop::LiveHost> attach_game(rust::Box<playlist::Queue> queue,
+	                                             rust::Box<browser::Library> library) const noexcept override {
+		return std::make_unique<DesktopHost>(std::move(queue), std::move(library));
 	}
 };
 

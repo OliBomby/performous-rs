@@ -1,6 +1,6 @@
 use super::{
     audio_usage,
-    ffi::{Application, Argument, AudioDriver, FrameHost, Options, Resource},
+    ffi::{Application, Argument, AudioDriver, Options, Resource},
     parse, usage,
 };
 use crate::logging::{
@@ -69,7 +69,7 @@ impl Drop for AudioLibrary {
 pub(super) struct Startup {
     // A fatal startup error must reach the reporter with the game alive.
     // In particular, do not save a partially loaded database on that path.
-    game: cxx::UniquePtr<FrameHost>,
+    game: Option<crate::game::Running>,
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     platform: cxx::UniquePtr<Resource>,
     logger: cxx::UniquePtr<Resource>,
@@ -82,7 +82,7 @@ pub(super) struct Startup {
 impl Default for Startup {
     fn default() -> Self {
         Self {
-            game: cxx::UniquePtr::null(),
+            game: None,
             #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
             platform: cxx::UniquePtr::null(),
             logger: cxx::UniquePtr::null(),
@@ -97,13 +97,13 @@ impl Startup {
         &self,
         app: Pin<&mut Application>,
         directory: &[u8],
-    ) -> crate::graph::AssetResult<cxx::UniquePtr<FrameHost>> {
+    ) -> crate::graph::AssetResult<crate::game::Running> {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         if self.directories.is_none() {
-            return Ok(app.scripted_game(directory));
+            return Ok(crate::game::Running::Scripted(app.scripted_game(directory)));
         }
         #[cfg(feature = "desktop-sdl")]
-        return crate::game::open_game(app, directory);
+        return crate::game::open_game(app, directory).map(crate::game::Running::Live);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Desktop startup requires SDL".into())
     }
@@ -266,9 +266,9 @@ pub(super) fn run(
             &mut app.settings().setting("game/language").edit(),
             scripted,
         )?;
-        startup.game = startup.open_game(app, &options.songlist.bytes)?;
-        crate::game::run(startup.game.pin_mut(), features.webcam)?;
-        startup.game = cxx::UniquePtr::null();
+        let game = startup.open_game(app, &options.songlist.bytes)?;
+        startup.game.insert(game).run(features.webcam)?;
+        startup.game = None;
     }
     logging::record(System::LOGGER, Level::Info, b"Exiting normally.");
     Ok(true)

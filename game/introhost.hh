@@ -23,7 +23,6 @@ namespace menus {
 	}
 
 	struct Performance;
-	struct PanelHost;
 
 	struct PanelServices {
 		Game& game;

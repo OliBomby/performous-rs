@@ -5668,3 +5668,17 @@ without constructing a C++ string. Tab measurement still applies the
 quality multiplier twice. Invalid styles still surface on first upload.
 Ten glyph and layout cases and seven theme cases passed. The Linux
 vocal capture matched all 96,000 reference bytes over the generated AVI.
+
+The live Rust session owns frame state, input, notifications, screens,
+performance and SDL. The launcher selects its frame driver once before
+the loop. Only the scripted driver uses the native window and runtime
+callbacks. Screen operations retain the existing lock around the shared
+library. The live host holds the queue and library through close_screen.
+Its destruction releases the queued charts and joins artwork before
+the GL context goes away. The replay patch now borrows the live runtime
+and performance from Rust for its first-frame song selection.
+
+Nine focused frame and input cases and five scripted launch cases passed.
+The core checked without SDL. Linux test-enabled and retail games matched
+all 96,000 lyric bytes during AVI gameplay and exited normally. The
+updated autoplay patch passes git apply --check.

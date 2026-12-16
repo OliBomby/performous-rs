@@ -60,6 +60,23 @@ mod native {
         backgrounds: &'a mut Backgrounds,
     }
     impl Box<Performance> {}
+    #[cfg(feature = "desktop-sdl")]
+    impl UniquePtr<LiveHost> {}
+
+    // Only the library, shared queue and external services need a
+    // native borrow. All per-frame state stays in the Rust session.
+    #[cfg(feature = "desktop-sdl")]
+    struct SharedPanel<'a> {
+        services: &'a PanelServices,
+        locale: &'a ChartText,
+        store: &'a mut Store,
+        songs: &'a mut Browser,
+        loader: &'a Loader,
+        queue: &'a Queue,
+        version: &'a str,
+        discovery: &'a Discovery,
+        backgrounds: &'a mut Backgrounds,
+    }
 
     // SAFETY: dispatch borrows the pinned host exclusively for one action.
     // Runtime actions borrow the song list under the browser lock. Startup
@@ -70,6 +87,7 @@ mod native {
     // further render, input or screen transition.
     unsafe extern "C++" {
         include!("introhost.hh");
+        include!("framehost.hh");
         #[namespace = "browser"]
         type Browser = crate::browser::Browser;
         #[namespace = "browser"]
@@ -89,9 +107,11 @@ mod native {
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
         type PanelServices;
+        #[cfg(feature = "desktop-sdl")]
         #[namespace = "desktop"]
-        type FrameHost = crate::game::ffi::FrameHost;
-        fn panels(self: Pin<&mut FrameHost>) -> PanelHost<'_>;
+        type LiveHost;
+        #[cfg(feature = "desktop-sdl")]
+        fn shared_panel(self: Pin<&mut LiveHost>) -> SharedPanel<'_>;
         fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
         fn ticks(self: &PanelServices) -> u32;
         #[cfg(feature = "webserver")]
@@ -111,6 +131,8 @@ mod model;
 
 pub mod ffi {
     pub use super::model::*;
+    #[cfg(feature = "desktop-sdl")]
+    pub(crate) use super::native::LiveHost;
     pub(crate) use super::native::{
         Banners, Chart, ChartText, Labels, NowPlaying, Painter, PanelHost, Store,
     };

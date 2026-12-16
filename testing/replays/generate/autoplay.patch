@@ -74,15 +74,15 @@ diff --git a/game/main.cc b/game/main.cc
 @@ -66,3 +68,18 @@
  
  	library::Progress const& library_progress() const noexcept override { return gm.library().loader->progress(); }
-+	void begin_frame() noexcept override {
++	void begin_frame(menus::Performance& performance, desktop::Desktop const& runtime) noexcept override {
 +		if (static bool autoStarted = false; !autoStarted && songs.doneLoading() && autoplaySpec()) {
 +			autoStarted = true;
 +			songs.typeChange(Songs::SortChange::RESET);
 +			bool found = false;
 +			for (std::size_t i = 0; i < songs.size(); ++i) {
 +				if (songFolder(*songs[i]).string().find((*autoplaySpec())["song"].get<std::string>()) == std::string::npos) continue;
-+				gm.playing().select_song(songs[i]);
-+				gm.runtime().activate("Sing");
++				performance.playing().select_song(songs[i]);
++				runtime.activate("Sing");
 +				found = true;
 +				break;
 +			}
@@ -193,17 +193,37 @@ diff --git a/src/instrument/player.rs b/src/instrument/player.rs
          }
          Ok(())
      }
-diff --git a/src/game.rs b/src/game.rs
---- a/src/game.rs
-+++ b/src/game.rs
-@@ -115,3 +115,2 @@
-         fn stop(self: Pin<&mut FrameHost>);
--        #[cfg(feature = "native-tests")]
-         fn begin_frame(self: Pin<&mut FrameHost>);
-diff --git a/src/game/frames.rs b/src/game/frames.rs
---- a/src/game/frames.rs
-+++ b/src/game/frames.rs
-@@ -47,3 +47,2 @@
- ) -> crate::graph::AssetResult<bool> {
--    #[cfg(feature = "native-tests")]
-     host.as_mut().begin_frame();
+diff --git a/game/framehost.hh b/game/framehost.hh
+--- a/game/framehost.hh
++++ b/game/framehost.hh
+@@ -22,4 +22,5 @@
+ 	struct LiveHost {
+ 		virtual ~LiveHost() = default;
++		virtual void begin_frame(menus::Performance&, Desktop const&) noexcept = 0;
+ 		virtual menus::SharedPanel shared_panel() noexcept = 0;
+ 		virtual void ready() noexcept = 0;
+diff --git a/src/game/session.rs b/src/game/session.rs
+--- a/src/game/session.rs
++++ b/src/game/session.rs
+@@ -40,4 +40,7 @@
+         type Application = crate::cli::ffi::Application;
+         type LiveHost = crate::menu::ffi::LiveHost;
++        #[namespace = "menus"]
++        type Performance = crate::menu::Performance;
++        type Desktop = crate::game::Desktop;
+     }
+ 
+@@ -60,4 +63,5 @@
+             library: Box<Library>,
+         ) -> UniquePtr<LiveHost>;
++        fn begin_frame(self: Pin<&mut LiveHost>, performance: &mut Performance, runtime: &Desktop);
+         fn ready(self: Pin<&mut LiveHost>);
+         fn stop(self: Pin<&mut LiveHost>);
+@@ -105,4 +109,7 @@
+ 
+ impl Frame for Live {
++    fn begin_frame(&mut self) {
++        self.native.pin_mut().begin_frame(&mut self.performance, &self.runtime);
++    }
+     fn views(&self) -> &Desktop {
+         &self.runtime

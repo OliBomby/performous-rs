@@ -2,7 +2,13 @@
 //! The library starts scanning before graphics and audio initialization.
 //! The SDL window outlives the session, including the last image ticket.
 
-use super::{banners, desktop};
+use super::{
+    BannerArt, Banners, Desktop, banners, desktop,
+    ffi::{Feedback, InputBatch, Layer},
+    frames::Frame,
+};
+use crate::graph::AssetResult;
+use crate::menu::{Performance, ffi::PanelHost};
 use crate::{browser, devices, input, playlist};
 
 #[allow(unsafe_code)]
@@ -14,47 +20,25 @@ mod ffi {
         #[namespace = "browser"]
         type Library = crate::browser::ffi::Library;
         include!("performous-core/src/menu.rs.h");
-        #[namespace = "menus"]
-        type Performance = crate::menu::Performance;
-        include!("performous-core/src/game.rs.h");
-        type Banners = crate::game::Banners;
-        type BannerArt = crate::game::BannerArt;
-        type Desktop = crate::game::Desktop;
+        include!("performous-core/src/settings.rs.h");
+        #[namespace = "settings"]
+        type Labels = crate::settings::ffi::Labels;
+        include!("performous-core/src/library.rs.h");
+        #[namespace = "library"]
+        type Progress = crate::library::Progress;
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
         include!("performous-core/src/playlist.rs.h");
         #[namespace = "playlist"]
         type Queue = crate::playlist::Queue;
         include!("performous-core/src/sdl.rs.h");
-        #[namespace = "desktop_sdl"]
-        type System = crate::sdl::System;
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
         #[namespace = "shaders"]
         type Driver = crate::shader::ffi::Driver;
         #[namespace = "cli"]
         type Application = crate::cli::ffi::Application;
-        type FrameHost = crate::game::ffi::FrameHost;
-    }
-
-    // Rust drops fields in declaration order. The selected song, controllers
-    // and audio streams must remain available until all views are gone.
-    struct GameSession {
-        banners: Box<Banners>,
-        art: Box<BannerArt>,
-        queue: Box<Queue>,
-        runtime: Box<Desktop>,
-        performance: Box<Performance>,
-        // Stop the scanner, save the database and drain artwork last.
-        library: Box<Library>,
-    }
-
-    // Keep the GL context and event pump alive while the game drops
-    // screens, stops the mixer and drains the library's artwork queue.
-    struct DesktopSession {
-        game: GameSession,
-        system: Box<System>,
-        painter: &'static Painter,
+        type LiveHost = crate::menu::ffi::LiveHost;
     }
 
     struct GameSetup {
@@ -62,14 +46,119 @@ mod ffi {
         surface: &'static Surface,
         title: &'static str,
         painter: &'static Painter,
+        labels: &'static Labels,
     }
 
-    // SAFETY: the surface and painter are stateless function-local
-    // statics and the title is a string literal. The host keeps the
-    // session on the main thread through the final screen callback.
+    // SAFETY: the surface, painter, labels and title are static.
+    // The host owns the library and queue through the final screen
+    // callback. The browser lock protects shared chart access.
     unsafe extern "C++" {
         fn game_setup(self: &Application) -> Result<GameSetup>;
-        fn attach_game(self: &Application, session: Box<DesktopSession>) -> UniquePtr<FrameHost>;
+        fn attach_game(
+            self: &Application,
+            queue: Box<Queue>,
+            library: Box<Library>,
+        ) -> UniquePtr<LiveHost>;
+        fn ready(self: Pin<&mut LiveHost>);
+        fn stop(self: Pin<&mut LiveHost>);
+        fn sync_gpu(self: Pin<&mut LiveHost>);
+        fn library_progress(self: &LiveHost) -> &Progress;
+    }
+}
+
+// Drop screens before the mixer, then close the library and artwork
+// worker while the SDL system still owns the original GL context.
+pub(crate) struct Live {
+    banners: Box<Banners>,
+    art: Box<BannerArt>,
+    runtime: Box<Desktop>,
+    performance: Performance,
+    native: cxx::UniquePtr<ffi::LiveHost>,
+    system: Box<crate::sdl::System>,
+    painter: &'static ffi::Painter,
+    labels: &'static ffi::Labels,
+}
+
+impl Live {
+    fn panels(&mut self) -> PanelHost<'_> {
+        let shared = self.native.pin_mut().shared_panel();
+        PanelHost {
+            services: shared.services,
+            painter: self.painter,
+            performance: &mut self.performance,
+            locale: shared.locale,
+            store: shared.store,
+            songs: shared.songs,
+            loader: shared.loader,
+            queue: shared.queue,
+            banners: &self.banners,
+            labels: self.labels,
+            desktop: &self.runtime,
+            version: shared.version,
+            discovery: shared.discovery,
+            system: &self.system,
+            art: &self.art,
+            backgrounds: shared.backgrounds,
+        }
+    }
+}
+
+impl Frame for Live {
+    fn views(&self) -> &Desktop {
+        &self.runtime
+    }
+    fn runtime(&mut self) -> &mut Desktop {
+        &mut self.runtime
+    }
+    fn feedback(&mut self) -> Feedback<'_> {
+        Feedback {
+            banners: &self.banners,
+            #[cfg(feature = "native-tests")]
+            settings: crate::settings::desktop_settings(),
+            labels: self.labels,
+        }
+    }
+    fn input_batch(&mut self) -> InputBatch<'_> {
+        InputBatch {
+            events: &mut self.system.events,
+            performance: &mut self.performance,
+            #[cfg(feature = "native-tests")]
+            settings: crate::settings::desktop_settings(),
+            desktop: &self.runtime,
+        }
+    }
+    fn panel(&mut self) -> Option<PanelHost<'_>> {
+        Some(self.panels())
+    }
+    fn update_screen(&mut self) -> AssetResult<()> {
+        if self.runtime.pending.get().is_none() {
+            return Ok(());
+        }
+        self.panels().update_screen()
+    }
+    fn render(&mut self, layer: Layer) -> AssetResult<()> {
+        self.panels().render(layer)
+    }
+    fn screenshot(&mut self) -> AssetResult<()> {
+        self.system.screenshot()
+    }
+    fn resize(&mut self) -> AssetResult<()> {
+        self.system.apply_mode()
+    }
+    fn swap(&mut self) {
+        self.system.swap();
+    }
+    fn sync_gpu(&mut self) {
+        self.native.pin_mut().sync_gpu();
+    }
+    fn library_progress(&self) -> &crate::library::Progress {
+        self.native.library_progress()
+    }
+    fn ready(&mut self) {
+        self.native.pin_mut().ready();
+    }
+    fn stop(&mut self) {
+        self.native.pin_mut().stop();
     }
 }
 
@@ -85,7 +174,7 @@ pub(crate) fn diagnostic_window(
 pub(crate) fn open_game(
     mut app: std::pin::Pin<&mut ffi::Application>,
     directory: &[u8],
-) -> crate::graph::AssetResult<cxx::UniquePtr<ffi::FrameHost>> {
+) -> AssetResult<Box<Live>> {
     let setup = app.game_setup()?;
     let mut system = crate::sdl::initialize(setup.driver, setup.surface)?;
     let probe = app.as_mut().audio_probe();
@@ -106,21 +195,18 @@ pub(crate) fn open_game(
         crate::logging::ffi::Level::Notice,
         b"Starting the audio subsystem (errors printed on console may be ignored).",
     );
-    let game = ffi::GameSession {
+    Ok(Box::new(Live {
         banners,
         art,
-        queue,
         runtime,
-        performance: Box::new(crate::menu::Performance {
+        performance: Performance {
             playing,
             controllers,
             audio,
-        }),
-        library,
-    };
-    Ok(app.attach_game(Box::new(ffi::DesktopSession {
-        game,
+        },
+        native: app.attach_game(queue, library),
         system,
         painter: setup.painter,
-    })))
+        labels: setup.labels,
+    }))
 }

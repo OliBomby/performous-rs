@@ -2,13 +2,13 @@
 //! A screen callback may change the next action or the active screen.
 use super::{
     Desktop,
-    ffi::{FrameHost, Key, PlatformInput, ScreenInput},
+    ffi::{Key, PlatformInput, ScreenInput},
+    frames::Frame,
 };
 use crate::{
     graph::AssetResult,
     input::ffi::{Action, KeyPress},
 };
-use std::pin::Pin;
 
 pub struct EventSource {
     #[cfg(feature = "desktop-sdl")]
@@ -102,8 +102,8 @@ impl Desktop {
     }
 }
 
-pub(super) fn pump(mut host: Pin<&mut FrameHost>, time: i64) -> AssetResult<()> {
-    route(&mut host, time)
+pub(super) fn pump(host: &mut impl Frame, time: i64) -> AssetResult<()> {
+    route(host, time)
 }
 
 trait EventHost {
@@ -114,14 +114,11 @@ trait EventHost {
     fn resize_window(&mut self) -> AssetResult<()>;
 }
 
-impl EventHost for Pin<&mut FrameHost> {
+impl<T: Frame> EventHost for T {
     fn batch(&mut self) -> Batch<'_> {
-        let input = self.as_mut().input_batch();
+        let input = self.input_batch();
         Batch {
-            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
             events: input.events,
-            #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-            events: &mut input.system.events,
             controllers: &mut input.performance.controllers,
             #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
             settings: input.settings,
@@ -132,21 +129,21 @@ impl EventHost for Pin<&mut FrameHost> {
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {
-        let ui = self.as_mut().feedback();
+        let ui = self.feedback();
         Ok(ui.banners.flash_option(ui.settings(), key, ui.labels)?)
     }
 
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {
-        self.as_mut().with_panel(|panel| panel.input(event))
+        self.with_panel(|panel| panel.input(event))
     }
 
     fn navigate(&mut self, action: &Action) -> AssetResult<()> {
-        self.as_mut().feedback().banners.close_dialog();
-        self.as_mut().with_panel(|panel| panel.navigate(action))
+        self.feedback().banners.close_dialog();
+        self.with_panel(|panel| panel.navigate(action))
     }
 
     fn resize_window(&mut self) -> AssetResult<()> {
-        Ok(self.as_mut().resize()?)
+        self.resize()
     }
 }
 

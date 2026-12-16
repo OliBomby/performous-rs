@@ -5,7 +5,7 @@
 #include <memory>
 
 namespace desktop_sdl { struct System; }
-namespace menus { struct PanelHost; struct Performance; }
+namespace menus { struct SharedPanel; struct Performance; }
 
 namespace settings { struct Registry; struct Item; }
 namespace playback { struct Output; }
@@ -17,16 +17,22 @@ namespace desktop {
 	struct InputBatch;
 	struct Feedback;
 
-	// All calls stay on the SDL thread. A recoverable failure skips the
-	// remaining operations for this frame, including input processing.
+	// The production host holds only the resources used by other
+	// native consumers. All live window and frame state stays in Rust.
+	struct LiveHost {
+		virtual ~LiveHost() = default;
+		virtual menus::SharedPanel shared_panel() noexcept = 0;
+		virtual void ready() noexcept = 0;
+		virtual void stop() noexcept = 0;
+		virtual library::Progress const& library_progress() const noexcept = 0;
+		virtual void sync_gpu() noexcept = 0;
+	};
+
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct FrameHost {
 		virtual ~FrameHost() = default;
 		virtual Feedback feedback() noexcept = 0;
-		virtual menus::PanelHost panels() noexcept = 0;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		virtual bool has_panels() const noexcept { return true; }
-		virtual bool scripted_draw(Layer) { return false; }
-#endif
+		virtual bool scripted_draw(Layer) = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void ready() noexcept = 0;
 		virtual void stop() noexcept = 0;
@@ -35,13 +41,9 @@ namespace desktop {
 		virtual void sync_gpu() noexcept = 0;
 		virtual Desktop& runtime() noexcept = 0;
 		virtual InputBatch input_batch() noexcept = 0;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		// Scripted launch fixtures have no SDL window.
 		virtual void screenshot() = 0;
 		virtual void swap() noexcept = 0;
 		virtual void resize() = 0;
-#else
-		virtual desktop_sdl::System& window_system() noexcept = 0;
-#endif
 	};
+#endif
 }

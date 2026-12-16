@@ -1,14 +1,34 @@
 //! Own the frame clock and ordering without borrowing the live Desktop.
 //! Screen callbacks can change that Desktop, even during a draw or an event.
 use super::{
-    View,
-    ffi::{FrameHost, Layer},
+    Desktop, View,
+    ffi::{Feedback, InputBatch, Layer},
 };
 use crate::animation::steady_ticks;
+use crate::graph::AssetResult;
 use crate::library::Progress;
 use crate::menu::{PanelKind, ffi::PanelHost, panel_screen};
 use crate::profiler::Profile;
-use std::pin::Pin;
+
+// Select the driver once, before entering the frame loop. Retail builds
+// have only the Rust session. Native launch tests use a scripted window.
+pub(crate) enum Running {
+    #[cfg(feature = "desktop-sdl")]
+    Live(Box<super::session::Live>),
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    Scripted(cxx::UniquePtr<super::ffi::FrameHost>),
+}
+
+impl Running {
+    pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
+        match self {
+            #[cfg(feature = "desktop-sdl")]
+            Self::Live(game) => run(game.as_mut(), camera_enabled),
+            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+            Self::Scripted(driver) => run(driver, camera_enabled),
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Screen {
@@ -27,12 +47,8 @@ const SCREENS: [(Screen, &str); 8] = [
     (Screen::Panel(PanelKind::Playlist), "Playlist"),
 ];
 
-fn loading(
-    mut host: Pin<&mut FrameHost>,
-    key: &str,
-    progress: f32,
-) -> crate::graph::AssetResult<()> {
-    let ui = host.as_mut().feedback();
+fn loading(host: &mut impl Frame, key: &str, progress: f32) -> crate::graph::AssetResult<()> {
+    let ui = host.feedback();
     let message = ui.labels.translate(key.as_bytes())?;
     ui.banners
         .load_message(std::str::from_utf8(&message)?, progress);
@@ -41,15 +57,14 @@ fn loading(
 }
 
 fn begin_frame(
-    mut host: Pin<&mut FrameHost>,
+    host: &mut impl Frame,
     progress: &Progress,
     fps: &crate::settings::Binding,
 ) -> crate::graph::AssetResult<bool> {
-    #[cfg(feature = "native-tests")]
-    host.as_mut().begin_frame();
+    host.begin_frame();
     let benchmark = fps.get().flag().expect("graphic/fps");
     if progress.take_notice() {
-        let panel = host.as_mut().panel().ok_or("Missing desktop panels")?;
+        let panel = host.panel().ok_or("Missing desktop panels")?;
         let text = panel.labels().count_message(
             "Done Loading!\n Loaded {0} songs.",
             progress.songs().count(),
@@ -61,7 +76,7 @@ fn begin_frame(
     // A screenshot belongs to the previous frame, even when a navigation
     // request and the capture key arrived in the same event batch.
     if host.views().take_screenshot() {
-        let saved = host.as_mut().screenshot();
+        let saved = host.screenshot();
         if let Err(error) = &saved {
             use crate::logging::{
                 ffi::{Level, System},
@@ -78,10 +93,10 @@ fn begin_frame(
         } else {
             "Screenshot failed!"
         };
-        let ui = host.as_mut().feedback();
+        let ui = host.feedback();
         ui.banners.notice(&ui.labels.translate(key.as_bytes())?);
     }
-    host.as_mut().update_screen()?;
+    host.update_screen()?;
     Ok(benchmark)
 }
 
@@ -103,34 +118,24 @@ fn wait_until(deadline: i64, now: i64, sleep: impl FnOnce(std::time::Duration)) 
     }
 }
 
-// Retail frames borrow the SDL system just for the operation. The
-// native launch fixture supplies its own swap and resize callbacks.
-#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-impl FrameHost {
-    fn screenshot(self: Pin<&mut Self>) -> crate::graph::AssetResult<()> {
-        self.window_system().screenshot()
-    }
+pub(super) trait Frame {
+    fn views(&self) -> &Desktop;
+    fn runtime(&mut self) -> &mut Desktop;
+    fn feedback(&mut self) -> Feedback<'_>;
+    fn input_batch(&mut self) -> InputBatch<'_>;
+    fn panel(&mut self) -> Option<PanelHost<'_>>;
+    fn render(&mut self, layer: Layer) -> AssetResult<()>;
+    fn screenshot(&mut self) -> AssetResult<()>;
+    fn resize(&mut self) -> AssetResult<()>;
+    fn swap(&mut self);
+    fn sync_gpu(&mut self);
+    fn library_progress(&self) -> &Progress;
+    fn ready(&mut self);
+    fn stop(&mut self);
+    fn begin_frame(&mut self) {}
 
-    fn swap(self: Pin<&mut Self>) {
-        self.window_system().swap();
-    }
-
-    pub(super) fn resize(self: Pin<&mut Self>) -> crate::graph::AssetResult<()> {
-        self.window_system().apply_mode()
-    }
-}
-
-impl FrameHost {
-    fn panel(self: Pin<&mut Self>) -> Option<PanelHost<'_>> {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        if !self.has_panels() {
-            return None;
-        }
-        Some(self.panels())
-    }
-
-    pub(super) fn with_panel(
-        self: Pin<&mut Self>,
+    fn with_panel(
+        &mut self,
         action: impl FnOnce(&mut PanelHost<'_>) -> crate::graph::AssetResult<()>,
     ) -> crate::graph::AssetResult<()> {
         if let Some(mut panel) = self.panel() {
@@ -139,31 +144,11 @@ impl FrameHost {
         Ok(())
     }
 
-    fn update_screen(self: Pin<&mut Self>) -> crate::graph::AssetResult<()> {
-        if self.views().pending.get().is_none() {
-            return Ok(());
-        }
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        if !self.has_panels() {
-            return self.views().update_screen();
-        }
-        self.panels().update_screen()
-    }
-
-    fn render(mut self: Pin<&mut Self>, layer: Layer) -> crate::graph::AssetResult<()> {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        if self.as_mut().scripted_draw(layer)? {
-            return Ok(());
-        }
-        #[cfg(feature = "desktop-sdl")]
-        return self.as_mut().panels().render(layer);
-        #[cfg(not(feature = "desktop-sdl"))]
-        Err("Missing scripted draw".into())
-    }
+    fn update_screen(&mut self) -> AssetResult<()>;
 }
 
 impl FrameOp {
-    fn perform(self, host: Pin<&mut FrameHost>) -> Result<(), Box<dyn std::error::Error>> {
+    fn perform(self, host: &mut impl Frame) -> Result<(), Box<dyn std::error::Error>> {
         match self {
             Self::Draw => host.render(Layer::Screen)?,
             Self::Swap => host.swap(),
@@ -246,83 +231,77 @@ impl Timer {
 }
 
 /// The launcher holds the session across every callback and the final save.
-pub(crate) fn run(
-    mut host: Pin<&mut FrameHost>,
-    camera_enabled: bool,
-) -> crate::graph::AssetResult<()> {
+fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult<()> {
     use crate::logging::{
         self,
         ffi::{Level, System},
     };
-    host.as_mut().runtime().camera_enabled = camera_enabled;
-    loading(host.as_mut(), "Loading audio samples...", 0.5)?;
-    host.as_mut().with_panel(|panel| {
+    host.runtime().camera_enabled = camera_enabled;
+    loading(host, "Loading audio samples...", 0.5)?;
+    host.with_panel(|panel| {
         let settings = panel.painter().settings();
         panel.audio_mut().load_theme_effects(settings)?;
         Ok(())
     })?;
-    loading(host.as_mut(), "Creating screens...", 0.7)?;
+    loading(host, "Creating screens...", 0.7)?;
     for (kind, name) in SCREENS {
         let view = host
-            .as_mut()
             .panel()
             .map(|panel| match kind {
                 Screen::Stage => Ok(View::Stage(crate::sing::stage())),
                 Screen::Panel(kind) => panel_screen(kind, panel.painter).map(View::Panel),
             })
             .transpose()?;
-        host.as_mut()
-            .runtime()
-            .register_screen(name.to_owned(), view);
+        host.runtime().register_screen(name.to_owned(), view);
     }
     host.views()
         .activate("Intro")
         .expect("registered intro screen");
-    loading(host.as_mut(), "Entering main menu...", 0.8)?;
-    host.as_mut().update_screen()?;
-    loading(host.as_mut(), "Loading complete!", 1.)?;
-    host.as_mut().ready();
+    loading(host, "Entering main menu...", 0.8)?;
+    host.update_screen()?;
+    loading(host, "Loading complete!", 1.)?;
+    host.ready();
     let start = steady_ticks();
     logging::record(
         System::LOGGER,
         Level::Info,
         b"Assets loaded, entering main loop.",
     );
-    // Take one independent handle so native callbacks can borrow the
-    // desktop mutably without aliasing the progress object inside it.
+    // Retain a separate progress handle while the frame loop borrows
+    // the session mutably for each operation.
     let progress = host.library_progress().clone();
-    run_frames(host.as_mut(), start, &progress)?;
+    run_frames(host, start, &progress)?;
     {
         // Keep the scanner out until registry changes and any device restart
         // have finished. Headless launch probes do not create a panel host.
         let _saving = progress.lock_browser();
-        host.as_mut().with_panel(|panel| panel.save_config(false))?;
+        host.with_panel(|panel| panel.save_config(false))?;
     }
     // Release the browser lock before joining the list consumer. The final
     // screen can still use the live scanner, audio devices and GL context.
-    host.as_mut().stop();
+    host.stop();
     host.with_panel(|panel| panel.close_screen())
 }
 
 fn run_frames(
-    mut host: Pin<&mut FrameHost>,
+    host: &mut impl Frame,
     start: i64,
     progress: &Progress,
 ) -> crate::graph::AssetResult<()> {
     let mut timer = Timer::new(start);
     let mut profile = Profile::default();
-    let fps = host.as_mut().feedback().settings().setting("graphic/fps");
+    let fps = host.feedback().settings().setting("graphic/fps");
     while !host.views().finished() {
         profile.begin_frame(steady_ticks());
         let mut drawing = Some(progress.lock_browser());
-        let benchmark = begin_frame(host.as_mut(), progress, &fps)?;
+        let benchmark = begin_frame(host, progress, &fps)?;
         timer.draw(benchmark, &mut profile, steady_ticks, |op| {
             if op == FrameOp::Swap {
                 drawing.take();
             }
             let _access =
                 matches!(op, FrameOp::Prepare | FrameOp::Events).then(|| progress.lock_browser());
-            if let Err(error) = op.perform(host.as_mut()) {
+            if let Err(error) = op.perform(host) {
                 use crate::logging::{
                     ffi::{Level, System},
                     record,
@@ -332,8 +311,7 @@ fn run_frames(
                     Level::Error,
                     format!("Caught error, exception={error}").as_bytes(),
                 );
-                host.as_mut()
-                    .feedback()
+                host.feedback()
                     .banners
                     .notice_text(&format!("ERROR: {error}"));
                 return false;

@@ -19,7 +19,9 @@ pub(crate) use events::Source;
 #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
 pub(crate) use events::queued_input;
 mod frames;
-pub(crate) use frames::run;
+pub(crate) use frames::Running;
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+mod scripted;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "desktop")]
@@ -51,10 +53,7 @@ pub mod ffi {
         labels: &'a Labels,
     }
     struct InputBatch<'a> {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         events: &'a mut EventSource,
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-        system: &'a mut System,
         performance: &'a mut Performance,
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         settings: &'a Registry,
@@ -103,40 +102,31 @@ pub mod ffi {
         text_right: f32,
         text_top: f32,
     }
-    // SAFETY: run owns the pinned host on the SDL thread, from startup
-    // through the last save. Only that thread accesses the desktop during
-    // input, with the browser locked. The runtime borrow ends before any
-    // further callback. No callback retains a Rust borrow.
+    // SAFETY: the scripted application owns this test driver through
+    // shutdown. Each callback releases its input and runtime borrows
+    // before entering another callback.
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     unsafe extern "C++" {
         include!("framehost.hh");
         #[namespace = "library"]
         type Progress = crate::library::Progress;
         type FrameHost;
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-        #[namespace = "desktop_sdl"]
-        type System = crate::sdl::System;
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-        fn has_panels(self: &FrameHost) -> bool;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_draw(self: Pin<&mut FrameHost>, layer: Layer) -> Result<bool>;
         fn views(self: &FrameHost) -> &Desktop;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn ready(self: Pin<&mut FrameHost>);
         fn stop(self: Pin<&mut FrameHost>);
-        #[cfg(feature = "native-tests")]
         fn begin_frame(self: Pin<&mut FrameHost>);
         fn sync_gpu(self: Pin<&mut FrameHost>);
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn swap(self: Pin<&mut FrameHost>);
         fn runtime(self: Pin<&mut FrameHost>) -> &mut Desktop;
         fn input_batch(self: Pin<&mut FrameHost>) -> InputBatch<'_>;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn resize(self: Pin<&mut FrameHost>) -> Result<()>;
     }
 
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     impl UniquePtr<FrameHost> {}
     impl Box<BannerArt> {}
 
@@ -159,7 +149,6 @@ pub mod ffi {
 
         #[derive(ExternType)]
         type Desktop;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[derive(ExternType)]
         type EventSource;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]

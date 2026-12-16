@@ -24,13 +24,6 @@ mod ffi {
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
         include!("performous-core/src/game.rs.h");
-        #[cfg(feature = "native-tests")]
-        #[namespace = "desktop"]
-        type EventSource = crate::game::EventSource;
-        include!("performous-core/src/cli.rs.h");
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-        #[namespace = "desktop"]
-        type FrameHost = crate::game::ffi::FrameHost;
     }
     // SAFETY: the hosts lend disjoint window fields on the GL thread.
     // The stateless surface never borrows the system or shader binding.
@@ -39,23 +32,12 @@ mod ffi {
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-        fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
     }
     extern "Rust" {
         #[derive(ExternType)]
         type System;
         fn report_fatal(exception: &[u8]);
-        #[cfg(feature = "native-tests")]
-        fn apply_mode(self: &mut System) -> Result<()>;
-        #[cfg(feature = "native-tests")]
-        fn events(self: &mut System) -> &mut EventSource;
-        #[cfg(feature = "native-tests")]
-        fn swap(self: &System);
-        #[cfg(feature = "native-tests")]
-        fn screenshot(self: &System) -> Result<()>;
     }
-    impl Box<System> {}
 }
 
 pub struct System {
@@ -109,11 +91,6 @@ pub fn initialize(
 }
 
 impl System {
-    #[cfg(feature = "native-tests")]
-    fn events(&mut self) -> &mut crate::game::EventSource {
-        &mut self.events
-    }
-
     pub fn fullscreen(&self) -> bool {
         self.events.window.fullscreen
     }

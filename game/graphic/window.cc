@@ -5,6 +5,7 @@
 #include "rust/cxx.h"
 
 #include "config.hh"
+#include "configuration.hh"
 #include "graphic/text_renderer.hh"
 #include "performous-core/src/game/session.rs.h"
 
@@ -88,7 +89,7 @@ struct WindowSurface final: display::Surface {
 desktop::GameSetup display::game_setup() {
 	static WindowSurface const surface;
 	static TextRenderer const painter{};
-	return {shaderDriver(), surface, PACKAGE " " VERSION, painter};
+	return {shaderDriver(), surface, PACKAGE " " VERSION, painter, configLabels()};
 }
 
 display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {

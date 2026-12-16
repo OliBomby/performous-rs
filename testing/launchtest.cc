@@ -73,8 +73,6 @@ namespace {
 		}
 		~TestDesktop() override { calls.emplace_back("drop"); }
 		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
-		bool has_panels() const noexcept override { return false; }
-		menus::PanelHost panels() noexcept override { std::terminate(); }
 		desktop::Desktop const& views() const noexcept override { return *state; }
 		void screenshot() override {
 			calls.emplace_back("capture");
@@ -273,7 +271,7 @@ namespace {
 		desktop::GameSetup game_setup() const override {
 			throw std::logic_error("Scripted startup requested a live device");
 		}
-		std::unique_ptr<desktop::FrameHost> attach_game(rust::Box<desktop::DesktopSession>) const noexcept override {
+		std::unique_ptr<desktop::LiveHost> attach_game(rust::Box<playlist::Queue>, rust::Box<browser::Library>) const noexcept override {
 			ADD_FAILURE() << "Scripted startup created a live game";
 			return {};
 		}

@@ -113,6 +113,7 @@ pub mod ffi {
         fn blank(self: Pin<&mut TestWindow>) -> Result<()>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]

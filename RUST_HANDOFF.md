@@ -34,12 +34,16 @@ preview and score display share the chart locale (e87cd6a59). Rust
 shuffles playlists and backgrounds (3d55737ff), mixes effects directly
 (f82d25e20), optimizes steady song volume (5c0ed759f) and prepares mix
 buffers during preload (d6ca5943f).
-The launcher attaches one DesktopSession to the frame host. Its game
-field must drop before its SDL system, so the GL context remains live
-while the artwork queue drains. The joystick diagnostic owns an SDL
-system directly. Both paths use the same Rust shader setup.
-Keep the library as the last field of GameSession. The screens borrow
-its fields until the final close_screen callback. As of 59565e031 the
+The launcher owns game::session::Live. Its Rust frame driver handles
+input, screen transitions and SDL operations directly. The scripted
+driver is confined to tests and embedded hosts. Keep Live's screens
+and performance before its native library holder, and keep the SDL
+system after that holder so the GL context survives the artwork queue.
+The shared queue drops before the library. Screen actions borrow the
+browser only under its existing lock during the main loop. The joystick
+diagnostic owns an SDL system directly with the same shader setup.
+Rust pairs successful PortAudio startup with termination after logging.
+As of 59565e031 the
 Songs wrapper only serves other list consumers. Rust handles catalog
 indexing, sort buffers, paired drawing transforms, nested OpenGL labels,
 direct text rasterization and controller startup. The decoder owns the
@@ -49,8 +53,8 @@ glyphs, dance batches and strips from Rust. Direct texture uploads borrow
 the target while queued covers retain weak handles. The Rust worker
 reuses a buffered file for raster covers and borrows each JPEG reader's
 compressed input. Media workers keep native paths alive for FFmpeg.
-Rust owns each texture and shares glyphs and covers. The release frame loop borrows
-the SDL system directly for events, swaps, resizing and PNG screenshots.
+Rust owns each texture, including stereo attachments, and shares glyphs
+and covers. Each label keeps its compiled font, ink and family name.
 Rust keeps drawing state inside the SDL system and reads desktop
 settings directly for input, audio, launch and catalog operations.
 Only Rust accesses controller state. The desktop entry and native fixtures use different
