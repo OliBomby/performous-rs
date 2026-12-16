@@ -183,7 +183,7 @@ impl Note {
 }
 
 pub struct Singer {
-    notes: Vec<Note>,
+    notes: Arc<[Note]>,
     factor: f64,
     next: usize,
     note_score: f64,
@@ -194,24 +194,28 @@ pub struct Singer {
 }
 
 pub fn new_singer(notes: Vec<Note>, factor: f64) -> Box<Singer> {
-    Box::new(Singer {
-        notes,
-        factor,
-        next: 0,
-        note_score: 0.0,
-        line_score: 0.0,
-        line_max: 0.0,
-        feedback: Feedback {
-            score: 0.0,
-            previous_line: -1.0,
-            flash: false,
-            activity: 0,
-        },
-        lights: Vec::with_capacity(2),
-    })
+    Box::new(Singer::new(notes.into(), factor))
 }
 
 impl Singer {
+    fn new(notes: Arc<[Note]>, factor: f64) -> Self {
+        Self {
+            notes,
+            factor,
+            next: 0,
+            note_score: 0.0,
+            line_score: 0.0,
+            line_max: 0.0,
+            feedback: Feedback {
+                score: 0.0,
+                previous_line: -1.0,
+                flash: false,
+                activity: 0,
+            },
+            lights: Vec::with_capacity(2),
+        }
+    }
+
     pub fn lights(&self) -> &[Light] {
         &self.lights
     }
@@ -304,7 +308,7 @@ pub struct Session(Arc<Mutex<Scoring>>);
 
 #[derive(Default)]
 struct Scoring {
-    voices: Vec<(Box<Singer>, usize)>,
+    voices: Vec<(Singer, usize)>,
     tick: usize,
     time: f64,
     pending: Updates,
@@ -316,32 +320,60 @@ pub fn new_session() -> Box<Session> {
 
 const TIMESTEP: f64 = 0.01;
 
+fn scoring_notes(syllables: &[crate::charts::ffi::SungNote]) -> Arc<[Note]> {
+    syllables
+        .iter()
+        .map(|n| Note {
+            begin: n.begin,
+            end: n.end,
+            pitch: n.pitch,
+            kind: n.kind,
+        })
+        .collect()
+}
+
+fn tick_limit(end: f64) -> usize {
+    // A sparse or malformed chart must not preallocate the entire pitch history.
+    if end.is_finite() {
+        (end / TIMESTEP) as usize
+    } else {
+        0
+    }
+}
+
 impl Session {
+    /// Build the complete microphone assignment before the worker starts.
+    /// Only the score input is shared, and only within this performance.
+    pub fn for_parts(parts: &crate::charts::ffi::VocalParts, selected: &[u16]) -> Box<Self> {
+        let mut voices: Vec<(Singer, usize)> = Vec::with_capacity(selected.len());
+        for (i, &part) in selected.iter().enumerate() {
+            let track = parts.track(usize::from(part));
+            let notes = match selected[..i].iter().position(|&previous| previous == part) {
+                Some(first) => Arc::clone(&voices[first].0.notes),
+                None => scoring_notes(&track.line.notes),
+            };
+            voices.push((Singer::new(notes, track.factor), tick_limit(track.end)));
+        }
+        Box::new(Self(Arc::new(Mutex::new(Scoring {
+            voices,
+            ..Scoring::default()
+        }))))
+    }
+
     pub fn add_voice(&mut self, syllables: &[crate::charts::ffi::SungNote], factor: f64, end: f64) {
-        let notes = syllables
-            .iter()
-            .map(|n| Note {
-                begin: n.begin,
-                end: n.end,
-                pitch: n.pitch,
-                kind: n.kind,
-            })
-            .collect();
-        self.add(notes, factor, end);
+        self.push(scoring_notes(syllables), factor, end);
     }
 
     pub fn add(&mut self, notes: Vec<Note>, factor: f64, end: f64) {
-        // A sparse or malformed chart must not preallocate the entire pitch history.
-        let ticks = if end.is_finite() {
-            (end / TIMESTEP) as usize
-        } else {
-            0
-        };
+        self.push(notes.into(), factor, end);
+    }
+
+    fn push(&mut self, notes: Arc<[Note]>, factor: f64, end: f64) {
         self.0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .voices
-            .push((new_singer(notes, factor), ticks));
+            .push((Singer::new(notes, factor), tick_limit(end)));
     }
 
     pub fn delay(&self, position: f64) -> f64 {
@@ -385,4 +417,49 @@ impl Session {
         let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::swap(&mut state.pending, updates);
     }
+}
+
+#[test]
+fn same_part_shares_notes_but_keeps_independent_scores() {
+    use crate::charts::{ffi::SungNote, vocal_part, vocal_parts};
+    let mut parts = vocal_parts(0);
+    for (name, pitch) in [("A", 60.), ("B", 64.)] {
+        let mut track = vocal_part(name, name);
+        track.factor = 100.;
+        track.end = 0.01;
+        track.line.notes.push(SungNote {
+            pitch,
+            end: track.end,
+            kind: b':',
+            ..Default::default()
+        });
+        parts.insert(track);
+    }
+    let session = Session::for_parts(&parts, &[1, 0, 1]);
+    // The worker owns its notes even after the stage releases the chart.
+    parts.drop_notes();
+    let hit = Reading {
+        detected: true,
+        pitch: 64.,
+        frequency: 329.63,
+        db: -15.,
+    };
+    session.record(
+        &[
+            hit,
+            hit,
+            Reading {
+                detected: false,
+                ..hit
+            },
+        ],
+        0,
+    );
+    let state = session.0.lock().unwrap();
+    let voices = &state.voices;
+    assert_eq!(voices[0].0.notes.as_ptr(), voices[2].0.notes.as_ptr());
+    assert_ne!(voices[0].0.notes.as_ptr(), voices[1].0.notes.as_ptr());
+    assert_eq!(voices[0].0.feedback.score, 1.);
+    assert_eq!(voices[1].0.feedback.score, 0.);
+    assert_eq!(voices[2].0.feedback.score, 0.);
 }

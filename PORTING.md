@@ -4464,3 +4464,18 @@ the driver calls and the note range used by the native scaler tests.
 Twelve focused microphone and drawing unit tests, fourteen scoring and
 layout integration tests and seven native note scaler tests passed. The
 Linux vocal gameplay capture matched the same 96,000 reference RGB bytes.
+
+### Shared vocal parts
+
+Each performance now prepares one immutable set of scoring notes per
+selected part. Microphones keep separate cursors, feedback, pitch history,
+line scores and lights. The shared notes remain valid after chart teardown.
+A new test first detected separate note buffers on a repeated part, then
+verified shared storage and independent hit, miss and silent scores.
+Seven focused scoring, assignment and restart cases passed.
+
+In an isolated Linux release measurement of scoring session construction
+and destruction (2,500 syllables, median of 15 runs of 400), one microphone
+took 1.64 µs before and 1.65 µs after. Two went from 3.25 to 1.65 µs, four
+from 43.0 to 1.70 µs and eleven from 180 to 1.85 µs on a shared part. These
+timings exclude device setup and thread startup.

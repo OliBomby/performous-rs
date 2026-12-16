@@ -142,11 +142,12 @@ impl Singers {
         }
         self.clear();
         let mut live = Live {
-            session: crate::vocals::new_session(),
+            session: Session::for_parts(vocals, selected),
             worker: crate::audio::Worker::default(),
         };
         for (i, &part) in selected.iter().enumerate() {
-            let tuning = self.join(&mut live.session, vocals, part, mic_color(inputs.name(i)));
+            let first = !selected[..i].contains(&part);
+            let tuning = self.add_player(vocals, part, mic_color(inputs.name(i)), first);
             live.worker.listen(inputs.mic(i), tuning);
         }
         live.worker.start(&live.session, output)?;
@@ -186,13 +187,26 @@ impl Singers {
         part: u16,
         color: StarColor,
     ) -> f64 {
+        let track = vocals.track(usize::from(part));
+        session.add_voice(&track.line.notes, track.factor, track.end);
+        self.add_player(vocals, part, color, true)
+    }
+
+    fn add_player(
+        &mut self,
+        vocals: &VocalParts,
+        part: u16,
+        color: StarColor,
+        reset_power: bool,
+    ) -> f64 {
         let part = usize::from(part).min(vocals.tracks.len());
         let track = vocals.track(part);
         if self.highlights.len() <= part {
             self.highlights.resize_with(part + 1, Highlights::default);
         }
-        self.highlights[part].reset_power(track.line.notes.len());
-        session.add_voice(&track.line.notes, track.factor, track.end);
+        if reset_power {
+            self.highlights[part].reset_power(track.line.notes.len());
+        }
         self.order.push(self.players.len());
         self.players.push(Player {
             part,
@@ -338,7 +352,7 @@ mod tests {
             ..Default::default()
         });
         parts.insert(lead);
-        let mut session = new_session();
+        let session = Session::for_parts(&parts, &[0, 0, 0]);
         let mut players = singers();
         let red = StarColor {
             r: 1.,
@@ -358,8 +372,8 @@ mod tests {
             b: 0.,
             a: 1.,
         };
-        for color in [red, green, blue] {
-            players.join(&mut session, &parts, 0, color);
+        for (i, color) in [red, green, blue].into_iter().enumerate() {
+            players.add_player(&parts, 0, color, i == 0);
         }
         let hit = Reading {
             detected: true,
