@@ -317,8 +317,9 @@ impl super::Reload {
         // Convert them only on the worker, before expanding DATADIR and ~.
         #[cfg(windows)]
         for folder in &mut self.folders {
-            folder.bytes =
-                crate::logging::ffi::native_path(&folder.bytes).map_err(io::Error::other)?;
+            if let std::borrow::Cow::Owned(bytes) = crate::assets::path_bytes(&folder.bytes)? {
+                folder.bytes = bytes;
+            }
         }
         let folders = crate::assets::installation()?.song_folders(&self.folders, &[])?;
         let cache = native_path(&crate::assets::locations().cache.bytes)?.join("songs.json");

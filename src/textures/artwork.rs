@@ -168,10 +168,7 @@ fn jpeg(path: &[u8], data: &[u8]) -> Result<Raster, String> {
 }
 
 fn file_error(prefix: &str, path: &[u8]) -> Result<Raster, String> {
-    let name = assets::narrow(assets::ffi::Name {
-        bytes: path.to_vec(),
-    })
-    .map_err(|e| e.to_string())?;
+    let name = assets::narrow_bytes(path).map_err(|e| e.to_string())?;
     Err(format!("{prefix}{}", String::from_utf8_lossy(&name)))
 }
 

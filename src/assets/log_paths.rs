@@ -22,19 +22,16 @@ pub fn log_paths(base: &[u8]) -> io::Result<Box<LogPaths>> {
 }
 
 impl LogPaths {
-    /// Reuse storage for each row in the same query. Windows still has
-    /// to convert the resolved filename to the native narrow encoding.
+    /// Reuse the resolved folder spelling when no conversion is needed.
     pub(crate) fn label(&mut self, directory: &[u8]) -> io::Result<Cow<'_, [u8]>> {
-        let bytes = match self.resolve(native_path(directory)?) {
-            Some(()) => Cow::Borrowed(self.target.as_os_str().as_encoded_bytes()),
-            None => Cow::Owned(
-                super::display_path(directory, self.base.as_os_str().as_encoded_bytes())?.bytes,
-            ),
-        };
-        #[cfg(windows)]
-        return super::narrow_bytes(&bytes).map(Cow::Owned);
-        #[cfg(not(windows))]
-        Ok(bytes)
+        match self.resolve(native_path(directory)?) {
+            Some(()) => super::narrow_bytes(self.target.as_os_str().as_encoded_bytes()),
+            None => {
+                let name =
+                    super::display_path(directory, self.base.as_os_str().as_encoded_bytes())?;
+                super::narrow(name).map(Cow::Owned)
+            }
+        }
     }
 
     /// Missing directories and symlink leaves need full path resolution.

@@ -14,6 +14,7 @@ pub use search::{Installation, bootstrap, installation, locations, open_installa
 
 use crate::library::path;
 use ffi::{Lookup, Name};
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io;
@@ -62,11 +63,45 @@ fn boxed_installation(paths: ffi::SystemPaths) -> io::Result<Box<Installation>> 
     open_installation(paths).map(Box::new)
 }
 
+// MinGW uses UTF-8 in both directions. Preserve the native diagnostics
+// for invalid sequences, and use the platform codec on other Windows builds.
+#[cfg(windows)]
+fn needs_path_conversion(bytes: &[u8]) -> bool {
+    !cfg!(target_env = "gnu") || std::str::from_utf8(bytes).is_err()
+}
+
+#[cfg(windows)]
+pub(crate) fn path_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
+    if needs_path_conversion(bytes) {
+        return crate::logging::ffi::native_path(bytes)
+            .map(Cow::Owned)
+            .map_err(io::Error::other);
+    }
+    Ok(Cow::Borrowed(bytes))
+}
+
 pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
     #[cfg(windows)]
-    return path(&crate::logging::ffi::native_path(bytes).map_err(io::Error::other)?);
+    return path(&path_bytes(bytes)?);
     #[cfg(not(windows))]
     path(bytes)
+}
+
+pub(crate) fn narrow_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
+    #[cfg(windows)]
+    if needs_path_conversion(bytes) {
+        return crate::logging::ffi::narrow_path(bytes)
+            .map(Cow::Owned)
+            .map_err(io::Error::other);
+    }
+    Ok(Cow::Borrowed(bytes))
+}
+
+fn into_narrow(bytes: impl AsRef<[u8]> + Into<Vec<u8>>) -> io::Result<Vec<u8>> {
+    match narrow_bytes(bytes.as_ref())? {
+        Cow::Borrowed(_) => Ok(bytes.into()),
+        Cow::Owned(converted) => Ok(converted),
+    }
 }
 
 // Fontconfig and librsvg use desktop narrow filenames on Windows.
@@ -74,22 +109,12 @@ pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
 pub(crate) fn graphics_file(
     bytes: impl AsRef<[u8]> + Into<Vec<u8>>,
 ) -> io::Result<std::ffi::CString> {
-    #[cfg(windows)]
-    let bytes = narrow_bytes(bytes.as_ref())?;
-    std::ffi::CString::new(bytes)
+    std::ffi::CString::new(into_narrow(bytes)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
 pub(crate) fn narrow(name: Name) -> io::Result<Vec<u8>> {
-    #[cfg(windows)]
-    return narrow_bytes(&name.bytes);
-    #[cfg(not(windows))]
-    Ok(name.bytes)
-}
-
-#[cfg(windows)]
-fn narrow_bytes(bytes: &[u8]) -> io::Result<Vec<u8>> {
-    crate::logging::ffi::narrow_path(bytes).map_err(|error| io::Error::other(error.to_string()))
+    into_narrow(name.bytes)
 }
 
 impl From<PathBuf> for Name {
@@ -292,6 +317,40 @@ pub fn read_file(file: &[u8]) -> io::Result<Vec<u8>> {
     fs::read(file)
 }
 
+#[cfg(all(test, windows, target_env = "gnu"))]
+#[test]
+fn mingw_folder_and_media_paths_preserve_the_original_utf8_buffer() {
+    for name in [
+        r"C:\Songs\Zoë\🎤.avi",
+        r"\\share\曲",
+        "C:Å",
+        "fonts/a.ttf",
+        "",
+    ] {
+        let bytes = name.as_bytes().to_vec();
+        let storage = bytes.as_ptr();
+        let converted = narrow(Name { bytes }).unwrap();
+        assert_eq!(converted, name.as_bytes());
+        assert_eq!(converted.as_ptr(), storage);
+        assert_eq!(from_narrow(name.as_bytes()).unwrap(), Path::new(name));
+    }
+    for bytes in [b"\x81".as_slice(), b"\xed\xa0\x80", b"\xf0\x9f\x8e"] {
+        let error = narrow(Name {
+            bytes: bytes.to_vec(),
+        })
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            from_narrow(bytes).unwrap_err().to_string()
+        );
+        assert!(
+            error
+                .to_string()
+                .contains("Cannot convert character sequence")
+        );
+    }
+}
+
 #[test]
 fn native_graphics_files_have_one_terminator_and_preserve_path_bytes() {
     #[cfg(unix)]
@@ -301,7 +360,7 @@ fn native_graphics_files_have_one_terminator_and_preserve_path_bytes() {
             .as_bytes(),
         b"font-\xff.ttf"
     );
-    #[cfg(not(windows))]
+    #[cfg(any(not(windows), target_env = "gnu"))]
     {
         let path = "art/長い名前.svg";
         assert_eq!(

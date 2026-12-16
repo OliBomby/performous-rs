@@ -125,9 +125,7 @@ pub(crate) fn open_desktop_catalog(
     setting: &mut Item,
     scripted: Option<cxx::UniquePtr<LocaleHost>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let locale = &crate::assets::locations().locale.bytes;
-    #[cfg(windows)]
-    let locale = crate::logging::ffi::narrow_path(locale)?;
+    let locale = crate::assets::narrow_bytes(&crate::assets::locations().locale.bytes)?;
     if let Some(mut catalog) = scripted {
         if catalog.is_null() {
             return Err("Missing scripted catalog".into());

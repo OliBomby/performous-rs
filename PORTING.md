@@ -6376,3 +6376,9 @@ be a drive fixed ordering differences. All 12,177 parent results and
 stable sort positions matched the MinGW filesystem reference under Wine.
 Three Linux path checks and eleven Windows path and article checks passed.
 Other Windows standard libraries retain native parent handling.
+
+MinGW scans, chart keys, graphics filenames, locale paths and folder
+labels now reuse UTF-8 bytes directly. Both directions of the MinGW
+filesystem conversion reproduced the original 12,177 filenames. Invalid
+sequences still call the native converter to preserve its error message.
+Seven focused Windows checks passed under Wine and eight passed on Linux.
