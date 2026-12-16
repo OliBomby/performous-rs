@@ -205,7 +205,7 @@ impl Pass<'_> {
         }
     }
 
-    fn bar(&mut self, color: Tint, vertices: &[Vertex]) -> Result<(), cxx::Exception> {
+    fn bar(&mut self, color: Tint, vertices: &[Vertex]) -> DrawResult {
         self.painter.transformed(
             self.window.as_mut(),
             Layer::Color,
@@ -244,7 +244,7 @@ impl Pass<'_> {
         y: f32,
         scale: f32,
         color: Tint,
-    ) -> Result<(), cxx::Exception> {
+    ) -> DrawResult {
         let transform = display::positioned(x, y, 0., scale);
         self.painter.tinted_model(
             self.window.as_mut(),
@@ -293,7 +293,7 @@ impl BandSession {
         frame: &NeckScene<'_>,
         button: &Texture,
         pass: &mut Pass<'_>,
-    ) -> Result<(), cxx::Exception> {
+    ) -> DrawResult {
         let (time, joining, menu, lefty) = (frame.time, frame.joining, frame.menu, frame.lefty);
         let skin = pass.skin;
         let drums = self.game.drums();

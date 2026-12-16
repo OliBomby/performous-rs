@@ -28,7 +28,7 @@ namespace display {
 		virtual void allocate(Attachment part, Extent size) = 0;
 		virtual void attach(Attachment part) const noexcept = 0;
 		virtual void bind_color() const noexcept = 0;
-		virtual void draw_color(textures::Quad const&) const = 0;
+		virtual void wrap_color(textures::Quad const&) const noexcept = 0;
 	};
 
 	// The Rust draw scope owns the program change across both eyes.

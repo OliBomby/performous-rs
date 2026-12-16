@@ -151,18 +151,12 @@ mod backend {
         fn use_program(self: &Painter, program: u32, restoring: bool);
         fn bind_texture(self: &Painter, image: &Texture);
         fn blend_image(self: &Painter, window: Pin<&mut Window>, image: &Texture) -> bool;
-        fn bound_quad(self: &Painter, image: &Texture, quad: &Quad) -> Result<()>;
-        fn bound_strip(self: &Painter, vertices: &[Vertex]) -> Result<()>;
-        fn bound_triangles(self: &Painter, vertices: &[Vertex]) -> Result<()>;
+        fn wrap_quad(self: &Painter, image: &Texture, quad: &Quad);
+        fn draw_arrays(self: &Painter, mode: u32, vertices: &[Vertex]);
         fn upload_vertices(self: &Painter, vertices: &[Vertex]);
         fn draw_glyph(self: &Painter, image: &Texture, first: i32);
         fn draw_sprite(self: &Painter, window: &Window, draw: &SpriteDraw);
-        fn bound_strips(
-            self: &Painter,
-            vertices: &[Vertex],
-            first: &[i32],
-            counts: &[i32],
-        ) -> Result<()>;
+        fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);
         fn layers<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Transforms;
         fn sync_layers(self: &Painter, window: Pin<&mut Window>, color_only: bool);
         fn translate(self: &Painter, key: &str) -> Result<String>;

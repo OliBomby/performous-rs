@@ -9,11 +9,6 @@
 
 namespace glutil {
 
-	using VertexInfo = textures::Vertex;
-
-	// Rust produces the interleaved vertices for every draw.
-	void drawVertices(GLint mode, VertexInfo const* vertices, GLsizei count);
-
 	// For operations with no nested draws. Keep the driver checks at
 	// each boundary, passing the literal labels to Rust only on error.
 	class DirectCheck {

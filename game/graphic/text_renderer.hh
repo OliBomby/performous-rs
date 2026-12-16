@@ -15,13 +15,12 @@ struct TextRenderer final: notegraph::Painter {
 	void use_program(std::uint32_t, bool) const noexcept override;
 	void bind_texture(Texture const&) const noexcept override;
 	bool blend_image(Window&, Texture const&) const noexcept override;
-	void bound_quad(Texture const&, textures::Quad const&) const override;
-	void bound_strip(rust::Slice<textures::Vertex const>) const override;
-	void bound_triangles(rust::Slice<textures::Vertex const>) const override;
+	void wrap_quad(Texture const&, textures::Quad const&) const noexcept override;
+	void draw_arrays(std::uint32_t, rust::Slice<textures::Vertex const>) const noexcept override;
+	void draw_ranges(rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const noexcept override;
 	void upload_vertices(rust::Slice<textures::Vertex const>) const noexcept override;
 	void draw_glyph(Texture const&, std::int32_t) const noexcept override;
 	void draw_sprite(Window const&, notegraph::SpriteDraw const&) const noexcept override;
-	void bound_strips(rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const override;
 	display::Transforms& layers(Window&) const noexcept override;
 	void sync_layers(Window&, bool colorOnly) const noexcept override;
 	rust::String translate(rust::Str) const override;

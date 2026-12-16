@@ -15,7 +15,7 @@ class FBO final: public display::Framebuffer {
 		if (glIsFramebuffer(m_fbo)) glDeleteFramebuffers(1, &m_fbo);
 	}
 	void bind_color() const noexcept override { m_texture.bind(); }
-	void draw_color(textures::Quad const& quad) const override { m_texture.drawBoundQuad(quad); }
+	void wrap_color(textures::Quad const& quad) const noexcept override { m_texture.setWrap(quad.wrap); }
 	void bind() const noexcept override { glBindFramebuffer(GL_FRAMEBUFFER, m_fbo); }
 	void unbind() const noexcept override { glBindFramebuffer(GL_FRAMEBUFFER, 0); }
 	void allocate(display::Attachment part, display::Extent size) override {

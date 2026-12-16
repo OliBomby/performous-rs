@@ -4,6 +4,10 @@
 #include <stdexcept>
 
 namespace {
+	static_assert(sizeof(display::Matrices) == 256 && offsetof(display::Matrices, color) == 192);
+	static_assert(sizeof(display::StereoParams) == 16 && sizeof(display::LyricColors) == 64);
+	static_assert(sizeof(display::DanceNote) == 32 && offsetof(display::DanceNote, position) == 16);
+
 	static_assert(GL_GEOMETRY_SHADER == 0x8dd9 && GL_VERTEX_SHADER == 0x8b31 && GL_FRAGMENT_SHADER == 0x8b30);
 
 	struct OpenGL final: shaders::Driver {

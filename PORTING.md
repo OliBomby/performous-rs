@@ -5076,3 +5076,18 @@ Eleven draw, glyph and dance tests passed. The five-syllable Linux sample
 matched all 96,000 reference bytes. In a local StepMania fixture, keyboard
 Up joined and Right started the chart. The captured frame showed moving
 arrows and the blue hold tail. Neither run logged an OpenGL error.
+
+### Vertex submission
+
+Rust checks draw counts, selects whole or partial triangle strips and
+submits the two stereo quads through the same path as other textures.
+Single shapes use a combined upload and draw call. Multi-strip meshes
+share vertex upload and diagnostic handling with glyphs and dance notes.
+The separate C++ vertex helper has been removed.
+
+Ten geometry and display checks passed. In a Linux software GL comparison
+the ordinary and red/cyan samples each matched all 96,000 reference bytes.
+With profiling enabled over four seconds of the same vocal chart the
+previous build recorded 1,112 draws at 3.34 ms median and 3.85 ms p90.
+The combined call recorded 1,103 at 3.38 ms and 4.00 ms. Hardware frame
+parity is still open.

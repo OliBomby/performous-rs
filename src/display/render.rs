@@ -270,7 +270,9 @@ impl Target for Frame<'_> {
         }
         let painter = self.painter;
         let _check = painter.check(Marker::Quad);
-        Ok(self.buffer().resource.draw_color(&eye.quad)?)
+        self.buffer().resource.wrap_color(&eye.quad);
+        painter.quad_vertices(&eye.quad);
+        Ok(())
     }
 }
 

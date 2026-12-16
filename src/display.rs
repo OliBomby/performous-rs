@@ -72,7 +72,7 @@ pub mod ffi {
         type Framebuffer;
         fn bind(self: &Framebuffer);
         fn bind_color(self: &Framebuffer);
-        fn draw_color(self: &Framebuffer, quad: &Quad) -> Result<()>;
+        fn wrap_color(self: &Framebuffer, quad: &Quad);
         fn unbind(self: &Framebuffer);
         fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);

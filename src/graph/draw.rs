@@ -10,7 +10,10 @@ use crate::{
 };
 use std::pin::Pin;
 
-type Draw = Result<(), cxx::Exception>;
+type Draw = super::AssetResult<()>;
+
+const TRIANGLES: u32 = 0x0004;
+const TRIANGLE_STRIP: u32 = 0x0005;
 
 pub(crate) struct Check<'a>(&'a Painter);
 
@@ -124,6 +127,22 @@ impl Painter {
         })
     }
 
+    pub(crate) fn bound_strip(&self, vertices: &[Vertex]) -> Draw {
+        i32::try_from(vertices.len()).map_err(|_| "Invalid strip length")?;
+        self.draw_arrays(TRIANGLE_STRIP, vertices);
+        Ok(())
+    }
+
+    fn bound_triangles(&self, vertices: &[Vertex]) -> Draw {
+        i32::try_from(vertices.len()).map_err(|_| "Triangle count outside vertex buffer")?;
+        self.draw_arrays(TRIANGLES, vertices);
+        Ok(())
+    }
+
+    pub(crate) fn quad_vertices(&self, quad: &Quad) {
+        self.draw_arrays(TRIANGLE_STRIP, &quad.vertices);
+    }
+
     // One upload per adjacent run. Nested texture checks must not inherit
     // the upload label, so only report it when a driver error is present.
     fn vertex_batch(&self, vertices: &[Vertex], draw: impl FnOnce()) {
@@ -134,9 +153,11 @@ impl Painter {
             }
         };
         check(Diagnostic::Enter, "");
-        self.upload_vertices(vertices);
-        check(Diagnostic::Checkpoint, "draw arrays");
-        draw();
+        if !vertices.is_empty() {
+            self.upload_vertices(vertices);
+            check(Diagnostic::Checkpoint, "draw arrays");
+            draw();
+        }
         check(Diagnostic::Leave, "");
     }
 
@@ -168,10 +189,12 @@ impl Painter {
         window: Pin<&mut Window>,
         image: &Texture,
         quad: &Quad,
-    ) -> Draw {
+    ) -> Result<(), cxx::Exception> {
         let _check = self.check(Marker::Quad);
         self.draw_with(window, Program::Texture, Some(image), |_| {
-            self.bound_quad(image, quad)
+            self.wrap_quad(image, quad);
+            self.quad_vertices(quad);
+            Ok(())
         })
     }
 
@@ -184,7 +207,12 @@ impl Painter {
         counts: &[i32],
     ) -> Draw {
         self.draw_with(window, Program::Texture, Some(image), |_| {
-            self.bound_strips(vertices, first, counts)
+            match strip_plan(vertices.len(), first, counts)? {
+                Strips::Empty => (),
+                Strips::Whole => return self.bound_strip(vertices),
+                Strips::Ranges => self.vertex_batch(vertices, || self.draw_ranges(first, counts)),
+            }
+            Ok(())
         })
     }
 
@@ -224,4 +252,32 @@ fn glyph_offsets_preserve_gaps_and_reject_invalid_vertex_counts() {
     assert!(glyph_offsets(2, 7).is_err());
     assert!(glyph_offsets(2, 9).is_err());
     assert!(glyph_offsets(usize::MAX, 0).is_err());
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Strips {
+    Empty,
+    Whole,
+    Ranges,
+}
+
+fn strip_plan(vertices: usize, first: &[i32], counts: &[i32]) -> Result<Strips, &'static str> {
+    if first.len() != counts.len() || first.len() > i32::MAX as usize {
+        return Err("Invalid triangle strip count");
+    }
+    Ok(match (first, counts) {
+        ([], []) => Strips::Empty,
+        ([0], [count]) if usize::try_from(*count) == Ok(vertices) => Strips::Whole,
+        _ => Strips::Ranges,
+    })
+}
+
+#[test]
+fn separate_strips_keep_offsets_even_for_a_single_partial_strip() {
+    assert_eq!(strip_plan(4, &[], &[]), Ok(Strips::Empty));
+    assert_eq!(strip_plan(4, &[0], &[4]), Ok(Strips::Whole));
+    assert_eq!(strip_plan(8, &[4], &[4]), Ok(Strips::Ranges));
+    assert_eq!(strip_plan(8, &[0], &[4]), Ok(Strips::Ranges));
+    assert_eq!(strip_plan(8, &[0, 4], &[4, 4]), Ok(Strips::Ranges));
+    assert!(strip_plan(8, &[0, 4], &[4]).is_err());
 }

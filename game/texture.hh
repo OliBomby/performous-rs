@@ -24,16 +24,10 @@ class OpenGLTexture {
 		glBindTexture(type(), id());
 	}
 	void setWrap(textures::Wrap mode) const;
-	void drawBoundQuad(textures::Quad const& quad) const;
   private:
 	GLuint m_id;
 	mutable textures::Sampler m_sampler{};
 };
-
-inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad) const {
-	setWrap(quad.wrap);
-	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
-}
 
 inline void OpenGLTexture::setWrap(textures::Wrap mode) const {
 	if (m_sampler.select_wrap(mode, glGetError())) {

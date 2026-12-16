@@ -5,11 +5,8 @@
 #include "graphic/text_renderer.hh"
 #include "performous-core/src/graph.rs.h"
 
-#include <array>
+#include <algorithm>
 #include <cstdint>
-#include <cmath>
-#include <limits>
-#include <string_view>
 
 encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUtil::codecs(); }
 
@@ -25,10 +22,6 @@ void TextRenderer::ensure_levels(std::shared_ptr<Texture> const& image, std::uin
 void TextRenderer::set_area(std::shared_ptr<Texture> const& image, textures::Layout const& area) const {
 	if (!image) throw std::logic_error("Missing image");
 	image->storage.area = area;
-}
-void TextRenderer::bound_triangles(rust::Slice<textures::Vertex const> vertices) const {
-	if (vertices.size() > std::numeric_limits<GLsizei>::max()) throw std::out_of_range("Triangle count outside vertex buffer");
-	glutil::drawVertices(GL_TRIANGLES, vertices.data(), static_cast<GLsizei>(vertices.size()));
 }
 std::uint32_t TextRenderer::draw_error() const noexcept { return glGetError(); }
 void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
@@ -49,12 +42,17 @@ bool TextRenderer::blend_image(Window& window, Texture const& image) const noexc
 	window.blend(image.storage.blend);
 	return true;
 }
-void TextRenderer::bound_quad(Texture const& image, textures::Quad const& quad) const {
-	image.drawBoundQuad(quad);
+void TextRenderer::wrap_quad(Texture const& image, textures::Quad const& quad) const noexcept {
+	image.setWrap(quad.wrap);
 }
-void TextRenderer::bound_strip(rust::Slice<textures::Vertex const> vertices) const {
-	if (vertices.size() > std::numeric_limits<GLsizei>::max()) throw std::out_of_range("Invalid strip length");
-	glutil::drawVertices(GL_TRIANGLE_STRIP, vertices.data(), static_cast<GLsizei>(vertices.size()));
+static_assert(GL_TRIANGLES == 0x0004 && GL_TRIANGLE_STRIP == 0x0005);
+// A complete strip or triangle list needs a single trip to the driver.
+void TextRenderer::draw_arrays(std::uint32_t mode, rust::Slice<textures::Vertex const> vertices) const noexcept {
+	glutil::DirectCheck check("VertexArray::draw");
+	if (vertices.empty()) return;
+	upload_vertices(vertices);
+	check.check("draw arrays");
+	glDrawArrays(mode, 0, static_cast<GLsizei>(vertices.size()));
 }
 static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA == 0x0303);
 void TextRenderer::upload_vertices(rust::Slice<textures::Vertex const> vertices) const noexcept {
@@ -68,21 +66,11 @@ void TextRenderer::draw_glyph(Texture const& image, std::int32_t first) const no
 	glDrawArrays(GL_TRIANGLE_STRIP, first, 4);
 }
 
-void TextRenderer::bound_strips(rust::Slice<textures::Vertex const> vertices,
-		rust::Slice<std::int32_t const> first, rust::Slice<std::int32_t const> counts) const {
-	if (first.size() != counts.size() || first.size() > std::numeric_limits<GLsizei>::max())
-		throw std::out_of_range("Invalid triangle strip count");
-	if (first.empty()) return;
-	if (first.size() == 1 && first[0] == 0 && static_cast<std::size_t>(counts[0]) == vertices.size()) {
-		glutil::drawVertices(GL_TRIANGLE_STRIP, vertices.data(), counts[0]);
-		return;
-	}
-	glutil::DirectCheck glerror("VertexArray::draw");
-	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
-	             vertices.data(), GL_DYNAMIC_DRAW);
-	glerror.check("draw arrays");
-	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(counts.size()));
+void TextRenderer::draw_ranges(rust::Slice<std::int32_t const> first, rust::Slice<std::int32_t const> counts) const noexcept {
+	auto size = std::min(first.size(), counts.size());
+	glMultiDrawArrays(GL_TRIANGLE_STRIP, first.data(), counts.data(), static_cast<GLsizei>(size));
 }
+
 void TextRenderer::draw_sprite(Window const& window, notegraph::SpriteDraw const& draw) const noexcept {
 	glBufferSubData(GL_UNIFORM_BUFFER, window.programs().blocks.dance, sizeof(draw.block), &draw.block);
 	if (draw.counts[1]) glMultiDrawArrays(GL_TRIANGLE_STRIP, draw.first.data(), draw.counts.data(), 2);
