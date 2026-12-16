@@ -51,6 +51,26 @@ void TextRenderer::triangles(Window& window, Texture const& texture, rust::Slice
 	drawTriangles(vertices);
 }
 static_assert(GL_SRC_ALPHA == 0x0302 && GL_ONE == 1 && GL_ONE_MINUS_SRC_ALPHA == 0x0303);
+void TextRenderer::glyph_quads(Window& window, rust::Slice<notegraph::GlyphImage const> images,
+        rust::Slice<textures::Vertex const> vertices) const {
+	if (images.size() > std::numeric_limits<GLint>::max() / 4 || vertices.size() != images.size() * 4)
+		throw std::out_of_range("Invalid glyph vertex count");
+	UseShader shader(window.binding(), window.programs().texture);
+	glutil::DirectCheck upload("VertexArray::draw");
+	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(textures::Vertex)),
+	             vertices.data(), GL_DYNAMIC_DRAW);
+	upload.check("draw arrays");
+	for (std::size_t i = 0; i < images.size(); ++i) {
+		auto const& image = images[i].texture;
+		if (!image || image->storage.blend == textures::Blend::Empty) continue;
+		window.blend(image->storage.blend);
+		glutil::GLErrorChecker glerror(display::Marker::Quad);
+		image->bind();
+		image->setWrap(textures::Wrap::Clamp, glerror);
+		glDrawArrays(GL_TRIANGLE_STRIP, static_cast<GLint>(4 * i), 4);
+	}
+}
+
 void TextRenderer::blended_quad(Window& window, Texture const& image, textures::Quad const& quad) const {
 	if (image.storage.blend == textures::Blend::Empty) return;
 	window.blend(image.storage.blend);

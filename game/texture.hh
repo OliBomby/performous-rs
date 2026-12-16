@@ -26,6 +26,7 @@ class OpenGLTexture {
 		glBindTexture(type(), id());
 	}
 	void drawQuad(Window& window, textures::Quad const& quad) const;
+	void setWrap(textures::Wrap mode, glutil::GLErrorChecker& glerror) const;
 	void drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const;
   private:
 	GLuint m_id;
@@ -59,16 +60,20 @@ inline void OpenGLTexture::drawQuad(Window& window, textures::Quad const& quad) 
 }
 
 inline void OpenGLTexture::drawBoundQuad(textures::Quad const& quad, glutil::GLErrorChecker& glerror) const {
+	setWrap(quad.wrap, glerror);
+	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
+}
+
+inline void OpenGLTexture::setWrap(textures::Wrap mode, glutil::GLErrorChecker& glerror) const {
 	glerror.check(display::Marker::Bound);
 	// Wrapping belongs to this texture ID, independent of the bound unit.
-	auto const wrap = static_cast<GLint>(quad.wrap);
+	auto const wrap = static_cast<GLint>(mode);
 	if (m_wrap != wrap) {
 		glTexParameteri(type(), GL_TEXTURE_WRAP_S, wrap);
 		glTexParameteri(type(), GL_TEXTURE_WRAP_T, wrap);
 		glerror.check(display::Marker::Wrap);
 		m_wrap = wrap;
 	}
-	glutil::drawVertices(GL_TRIANGLE_STRIP, quad.vertices.data(), 4);
 }
 
 /**

@@ -4321,3 +4321,15 @@ Rust now supplies the original color and depth attachment targets,
 formats and element types. The GL adapter maps each target to its texture.
 Both framebuffer tests passed, including failure recovery. Red/cyan
 singing matched the 96,000 reference channels on Linux.
+
+### Lyric vertex uploads
+
+Rust groups contiguous visible syllables that use the same highlight
+state, retains their original texture order and reuses a vertex vector.
+Each group shares one vertex upload and shader binding. A single label
+keeps the existing direct draw path. Six glyph tests passed and the
+five-part Linux singing fixture matched all 96,000 reference channels.
+A ten-texture GL comparison with overlapping quads matched all 76,800
+RGBA bytes. At 320 by 60, median draw time over 21 alternating samples
+was 58.14 microseconds with separate uploads and 53.92 with one. At a
+one-pixel viewport width the timings were effectively equal.

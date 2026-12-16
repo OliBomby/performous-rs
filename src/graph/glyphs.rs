@@ -1,9 +1,12 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, Layout, Line, LyricColors, Painter, TextRun, TextSize, TextTheme, Texture, VocalLine,
-    Window,
+    Align, GlyphImage, Layout, Line, LyricColors, Painter, TextPart, TextRun, TextSize, TextTheme,
+    VocalLine, Window,
 };
-use crate::textures::{layout, rectangle};
+use crate::textures::{
+    ffi::{Uv, Vertex},
+    layout, rectangle,
+};
 use std::collections::BTreeMap;
 use std::pin::Pin;
 
@@ -65,7 +68,8 @@ pub struct Text {
     colors: LyricColors,
     area: Layout,
     run: TextRun,
-    images: Vec<cxx::SharedPtr<Texture>>,
+    images: Vec<GlyphImage>,
+    vertices: Vec<Vertex>,
 }
 
 pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
@@ -87,7 +91,36 @@ pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
         area,
         run: TextRun::default(),
         images: Vec::new(),
+        vertices: Vec::new(),
     })
+}
+
+// Only adjacent, visible syllables with the same shader colors can share
+// an upload. Retain the original indices, including gaps for empty images.
+fn spans(parts: &[TextPart]) -> impl Iterator<Item = std::ops::Range<usize>> {
+    let state =
+        |part: &TextPart| (part.width != 0. && part.height != 0.).then_some(part.factor > 1.);
+    let mut end = 0;
+    parts
+        .chunk_by(move |a, b| state(a) == state(b))
+        .filter_map(move |group| {
+            let start = end;
+            end += group.len();
+            state(&group[0]).map(|_| start..end)
+        })
+}
+
+fn bounds(part: &TextPart, y: f32) -> Layout {
+    rectangle(part.center, y, part.width, part.height)
+}
+
+fn quads(out: &mut Vec<Vertex>, parts: &[TextPart], y: f32, height: f32) {
+    out.clear();
+    out.reserve(4 * parts.len());
+    for part in parts {
+        let quad = bounds(part, y).quad(height, Uv::FULL, false, &[]);
+        out.extend(quad.vertices);
+    }
 }
 
 // Draw the active syllable with the replacement colors, then restore
@@ -186,12 +219,12 @@ impl Text {
             painter
                 .upload_image(&image, bitmap, true, 0)
                 .map_err(|e| e.to_string())?;
-            Ok((image, size))
+            Ok((GlyphImage { texture: image }, size))
         })?;
         // The last part can reuse an earlier image. In that case the
         // scratch bitmap belongs to a different part.
         if uploaded && let Some(image) = self.images.last() {
-            self.area = painter.storage(image).area;
+            self.area = painter.storage(&image.texture).area;
         }
         Ok(())
     }
@@ -207,7 +240,7 @@ impl Text {
         window: Pin<&mut Window>,
     ) -> Result<(), cxx::Exception> {
         if let Some(image) = self.images.first() {
-            painter.image_at(window, image, &self.area)?;
+            painter.image_at(window, &image.texture, &self.area)?;
         }
         Ok(())
     }
@@ -247,17 +280,25 @@ impl Text {
     ) -> Result<TextSize, String> {
         let size = self.run.place_text(area.left(), self.align.repr, 1366.);
         let y = area.top(height);
-        for (part, image) in self.run.parts.iter().zip(&self.images) {
-            if part.width == 0. || part.height == 0. {
-                continue;
-            }
-            let bounds = rectangle(part.center, y, part.width, part.height);
+        for range in spans(&self.run.parts) {
+            let parts = &self.run.parts[range.clone()];
+            let images = &self.images[range];
             paint_part(
                 &mut window,
-                part.factor,
+                parts[0].factor,
                 &self.colors,
                 |window, colors| painter.lyric_colors(window.as_mut(), colors),
-                |window| painter.image_at(window.as_mut(), image, &bounds),
+                |window| {
+                    if let [image] = images {
+                        return painter.image_at(
+                            window.as_mut(),
+                            &image.texture,
+                            &bounds(&parts[0], y),
+                        );
+                    }
+                    quads(&mut self.vertices, parts, y, painter.screen_height());
+                    painter.glyph_quads(window.as_mut(), images, &self.vertices)
+                },
             )
             .map_err(|e| e.to_string())?;
         }
@@ -284,6 +325,34 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn lyric_spans_keep_texture_order_and_highlight_boundaries() {
+        let mut parts = [1., 0.9, 1.1, 2., 1., 1., 1., 1., 1.].map(|factor| TextPart {
+            center: 0.02,
+            width: 0.12,
+            height: 0.08,
+            factor,
+        });
+        parts[1].center = -0.5;
+        parts[5].width = 0.;
+        parts[6].height = 0.;
+        assert_eq!(spans(&parts).collect::<Vec<_>>(), [0..2, 2..4, 4..5, 7..9]);
+        let mut vertices = Vec::new();
+        for range in spans(&parts) {
+            quads(&mut vertices, &parts[range.clone()], 0.2, 0.56);
+            assert_eq!(vertices.len(), range.len() * 4);
+            for (index, part) in parts[range].iter().enumerate() {
+                let area = rectangle(part.center, 0.2, part.width, part.height);
+                let quad = area.quad(0.56, Uv::FULL, false, &[]);
+                for (vertex, expected) in vertices[index * 4..].iter().zip(quad.vertices) {
+                    assert_eq!(vertex.position, expected.position);
+                    assert_eq!(vertex.uv, expected.uv);
+                }
+            }
+        }
+        assert_eq!(spans(&[]).count(), 0);
     }
 
     #[test]

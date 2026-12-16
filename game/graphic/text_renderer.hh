@@ -14,6 +14,7 @@ struct TextRenderer final: notegraph::Painter {
 	void fill_background(Window&, textures::Quad const&) const override;
 	void solid_triangles(Window&, rust::Slice<textures::Vertex const>) const override;
 	void triangles(Window&, Texture const&, rust::Slice<textures::Vertex const>) const override;
+	void glyph_quads(Window&, rust::Slice<notegraph::GlyphImage const>, rust::Slice<textures::Vertex const>) const override;
 	void blended_quad(Window&, Texture const&, textures::Quad const&) const override;
 	void paint_quad(Window&, Texture const&, textures::Quad const&) const override;
 	void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const override;

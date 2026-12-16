@@ -66,6 +66,10 @@ pub mod ffi {
         factor: f32,
         center: f32,
     }
+    #[derive(Clone)]
+    struct GlyphImage {
+        texture: SharedPtr<Texture>,
+    }
     #[derive(Debug, Default)]
     struct Glyph {
         end: usize,
@@ -257,6 +261,12 @@ pub mod ffi {
             self: &Painter,
             window: Pin<&mut Window>,
             image: &Texture,
+            vertices: &[Vertex],
+        ) -> Result<()>;
+        fn glyph_quads(
+            self: &Painter,
+            window: Pin<&mut Window>,
+            images: &[GlyphImage],
             vertices: &[Vertex],
         ) -> Result<()>;
         fn blended_quad(

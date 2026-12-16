@@ -14,6 +14,7 @@ namespace textures { struct Raster; struct Storage; struct Layout; struct Quad; 
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
+	struct GlyphImage;
 	using FontConfig = _FcConfig;
 	std::shared_ptr<FontConfig> font_config();
 	bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>);
@@ -49,6 +50,7 @@ namespace notegraph {
 		virtual void fill_background(Window&, textures::Quad const&) const = 0;
 		virtual void solid_triangles(Window&, rust::Slice<textures::Vertex const>) const = 0;
 		virtual void triangles(Window&, Texture const&, rust::Slice<textures::Vertex const>) const = 0;
+		virtual void glyph_quads(Window&, rust::Slice<GlyphImage const>, rust::Slice<textures::Vertex const>) const = 0;
 		virtual void blended_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void paint_quad(Window&, Texture const&, textures::Quad const&) const = 0;
 		virtual void strips(Window&, Texture const&, rust::Slice<textures::Vertex const>, rust::Slice<std::int32_t const>, rust::Slice<std::int32_t const>) const = 0;
