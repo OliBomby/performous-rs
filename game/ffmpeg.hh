@@ -1,11 +1,10 @@
 #pragma once
 
 #include "performous-core/src/playback.rs.h"
-#include "texture.hh"
 
 #include <cstdint>
 #include <memory>
-#include <stdexcept>
+#include <string>
 
 // ffmpeg forward declarations
 extern "C" {
@@ -29,24 +28,10 @@ extern "C" {
 /// Native FFmpeg handles used exclusively by the owning decoder.
 class FFmpeg final: public playback::Codec {
   public:
-	// Exceptions thrown by class
-	class Error : public std::runtime_error {
-	  public:
-		Error(const FFmpeg &self, int errorValue, const char *func): std::runtime_error(msgFmt(self, errorValue, func)) {}
-		friend struct fmt::formatter<FFmpeg::Error>;
-	  private:
-		static std::string msgFmt(const FFmpeg &self, int errorValue, const char *func);
-	};
-	friend Error;
-
-	void inline check(int errorCode, const char* func = "") {
-		if (errorCode < 0) throw Error(*this, errorCode, func);
-	};
-	explicit FFmpeg(fs::path const& filename): m_filename(filename) {}
-	explicit FFmpeg(rust::Slice<std::uint8_t const> filename):
-		FFmpeg(fs::u8path(std::string(reinterpret_cast<char const*>(filename.data()), filename.size()))) {}
+	explicit FFmpeg(rust::Slice<std::uint8_t const> filename);
 
   private:
+	void check(int code, char const* function) const;
 	playback::StreamInfo probe(bool video) override {
 		return open(video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO);
 	}
@@ -66,7 +51,7 @@ class FFmpeg final: public playback::Codec {
 	static void avformat_close_input(AVFormatContext *fctx);
 	static void avcodec_free_context(AVCodecContext *avctx);
 
-	fs::path m_filename;
+	std::string m_filename;
 	char const* m_openFunction = nullptr;
 	// libav-specific variables
 	int m_streamId = -1;
@@ -84,5 +69,3 @@ class FFmpeg final: public playback::Codec {
 #if !defined(__PRETTY_FUNCTION__) && defined(_MSC_VER)
 #define __PRETTY_FUNCTION__ __FUNCSIG__
 #endif
-
-#define FFMPEG_CHECKED(func, args, caller) FFmpeg::check(func args, caller)

@@ -141,7 +141,10 @@ pub fn display_path(input: &[u8], base: &[u8]) -> io::Result<Name> {
     } else {
         path_name
     };
-    let result = if target.as_os_str() != base.as_os_str() && target.starts_with(&base) {
+    let result = if !base.as_os_str().is_empty()
+        && target.as_os_str() != base.as_os_str()
+        && target.starts_with(&base)
+    {
         // A missing component followed by ".." can leave a newly
         // resolvable file. Native relative() resolves that path again.
         relative(&resolve(&target)?, base.parent().unwrap_or(Path::new("")))

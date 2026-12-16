@@ -169,6 +169,19 @@ std::unique_ptr<playback::Codec> playback::make_codec(rust::Slice<std::uint8_t c
 	return std::make_unique<TestCodec>(std::move(nextTrace), nextScenario);
 }
 
+TEST(DecoderReader, missingTrackRetainsTheNativeOpenDiagnostic) {
+	try {
+		auto reader = playback::audio_reader(assets::bytes("missing-performous-test-track.ogg"), 256, 48000);
+		FAIL() << "Expected an immediate open error";
+	} catch (rust::Error const& error) {
+		std::string message(error.what());
+		EXPECT_THAT(message, ::testing::StartsWith("Error processing file=missing-performous-test-track.ogg, error="));
+		EXPECT_THAT(message, ::testing::HasSubstr("), in function="));
+		EXPECT_THAT(message, ::testing::HasSubstr("FFmpeg::open("));
+		EXPECT_THAT(message, ::testing::EndsWith(")."));
+	}
+}
+
 TEST(DecoderReader, startupFailureJoinsWorkerAndPreservesOpenError) {
 	auto trace = prepare(Scenario::OpenError);
 	try {

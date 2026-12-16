@@ -23,12 +23,6 @@ void PathCache::pathBootstrap() {
 	assets::bootstrap(SHARED_DATA_DIR, LOCALE_DIR, assets::bytes(roaming));
 }
 
-std::string formatPath(const fs::path& target) {
-	auto const& base = assets::locations().base.bytes;
-	auto label = assets::display_path(assets::bytes(target.u8string()), {base.data(), base.size()});
-	return assets::path(label).string();
-}
-
 fs::path findFile(fs::path const& filename) {
 	if (filename.empty()) throw std::logic_error("findFile expects a filename.");
 	if (filename.is_absolute()) throw std::logic_error("findFile expects a filename without path.");

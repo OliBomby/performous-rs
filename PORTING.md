@@ -3949,3 +3949,12 @@ settings and MSVC path ordering. Seven catalog cases and two playlist
 checks passed. In a Linux session, filtering from the first song to the
 second, rescanning and starting the selected song kept the second track
 through preview and gameplay, followed by a normal exit.
+
+### Decoder errors
+
+Rust now formats codec failures from the original path, numeric error,
+native FFmpeg message bytes and operation name. A missing input matched
+the prior native diagnostic. Before path initialization, an empty base
+can no longer shorten a relative filename to nothing. Three native
+reader checks, the Unix byte-path check and the installed-path check
+passed on Linux.

@@ -1,6 +1,7 @@
 #include "ffmpeg.hh"
 
-#include "log.hh"
+#include "assets.hh"
+#include "performous-core/src/logging.rs.h"
 
 #include <array>
 #include <climits>
@@ -39,10 +40,14 @@ void playback::library_versions(LibraryVersions& versions) noexcept {
 #endif
 }
 
-std::string FFmpeg::Error::msgFmt(const FFmpeg &self, int errorValue, const char *func) {
-		char message[AV_ERROR_MAX_STRING_SIZE];
-		av_strerror(errorValue, message, AV_ERROR_MAX_STRING_SIZE);
-		return fmt::format("Error processing file={}, error={}({}), in function={}.", self.m_filename, errorValue, message, func);
+FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(assets::path(filename).u8string()) {}
+
+void FFmpeg::check(int code, char const* function) const {
+	if (code >= 0) return;
+	char message[AV_ERROR_MAX_STRING_SIZE]{};
+	av_strerror(code, message, sizeof(message));
+	auto bytes = playback::codec_error(assets::bytes(m_filename), code, assets::bytes(message), function);
+	throw std::runtime_error(std::string(bytes.begin(), bytes.end()));
 }
 
 playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
@@ -52,17 +57,17 @@ playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
 	av_log_set_level(AV_LOG_ERROR);
 	{
 		AVFormatContext *avfctx = nullptr;
-		FFMPEG_CHECKED(avformat_open_input, (&avfctx, m_filename.u8string().c_str(), nullptr, nullptr), __PRETTY_FUNCTION__);
+		check(avformat_open_input(&avfctx, m_filename.c_str(), nullptr, nullptr), __PRETTY_FUNCTION__);
 		m_formatContext.reset(avfctx);
 	}
-	FFMPEG_CHECKED(avformat_find_stream_info, (m_formatContext.get(), nullptr), __PRETTY_FUNCTION__);
+	check(avformat_find_stream_info(m_formatContext.get(), nullptr), __PRETTY_FUNCTION__);
 	// Find a track and open the codec
 #if (LIBAVFORMAT_VERSION_INT) >= (AV_VERSION_INT(59, 0, 100))
 	const
 #endif
 	AVCodec* codec = nullptr;
 	m_streamId = av_find_best_stream(m_formatContext.get(), mediaType, -1, -1, &codec, 0);
-	if (m_streamId < 0) throw Error(*this, m_streamId, __PRETTY_FUNCTION__);
+	check(m_streamId, __PRETTY_FUNCTION__);
 
 	m_codecContext.reset(avcodec_alloc_context3(codec));
 	if (!m_codecContext) throw std::bad_alloc();
@@ -76,7 +81,7 @@ void FFmpeg::activate(bool generate_pts) {
 	if (generate_pts) m_formatContext->flags |= AVFMT_FLAG_GENPTS;
 	// Use the codec selected by avcodec_alloc_context3. Preserve the
 	// original open() diagnostic if the codec rejects this stream.
-	FFMPEG_CHECKED(avcodec_open2, (m_codecContext.get(), nullptr, nullptr), m_openFunction);
+	check(avcodec_open2(m_codecContext.get(), nullptr, nullptr), m_openFunction);
 	m_codecContext->workaround_bugs = FF_BUG_AUTODETECT;
 }
 
@@ -118,23 +123,23 @@ void FFmpeg::openAudio(int rate) {
 	};
 	Layout inLayout, outLayout;
 	if (m_codecContext->ch_layout.order != AV_CHANNEL_ORDER_UNSPEC) {
-		FFMPEG_CHECKED(av_channel_layout_copy, (&inLayout, &m_codecContext->ch_layout), __PRETTY_FUNCTION__);
+		check(av_channel_layout_copy(&inLayout, &m_codecContext->ch_layout), __PRETTY_FUNCTION__);
 	}
 	else {
 		av_channel_layout_default(&inLayout, m_codecContext->ch_layout.nb_channels);
 	}
 	av_channel_layout_default(&outLayout, AUDIO_CHANNELS);
-	FFMPEG_CHECKED(av_opt_set_chlayout, (m_resampleContext.get(), "in_chlayout", &inLayout, 0), __PRETTY_FUNCTION__);
-	FFMPEG_CHECKED(av_opt_set_chlayout, (m_resampleContext.get(), "out_chlayout", &outLayout, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_chlayout(m_resampleContext.get(), "in_chlayout", &inLayout, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_chlayout(m_resampleContext.get(), "out_chlayout", &outLayout, 0), __PRETTY_FUNCTION__);
 #else
-	FFMPEG_CHECKED(av_opt_set_int, (m_resampleContext.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0), __PRETTY_FUNCTION__);
-	FFMPEG_CHECKED(av_opt_set_int, (m_resampleContext.get(), "out_channel_layout", av_get_default_channel_layout(AUDIO_CHANNELS), 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(m_resampleContext.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(m_resampleContext.get(), "out_channel_layout", av_get_default_channel_layout(AUDIO_CHANNELS), 0), __PRETTY_FUNCTION__);
 #endif
-	FFMPEG_CHECKED(av_opt_set_int, (m_resampleContext.get(), "in_sample_rate", m_codecContext->sample_rate, 0), __PRETTY_FUNCTION__);
-	FFMPEG_CHECKED(av_opt_set_int, (m_resampleContext.get(), "out_sample_rate", static_cast<int>(m_rate), 0), __PRETTY_FUNCTION__);
-	FFMPEG_CHECKED(av_opt_set_sample_fmt, (m_resampleContext.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0), __PRETTY_FUNCTION__);
-	FFMPEG_CHECKED(av_opt_set_sample_fmt, (m_resampleContext.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0), __PRETTY_FUNCTION__);
-	FFMPEG_CHECKED(swr_init, (m_resampleContext.get()), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(m_resampleContext.get(), "in_sample_rate", m_codecContext->sample_rate, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_int(m_resampleContext.get(), "out_sample_rate", static_cast<int>(m_rate), 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_sample_fmt(m_resampleContext.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0), __PRETTY_FUNCTION__);
+	check(av_opt_set_sample_fmt(m_resampleContext.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0), __PRETTY_FUNCTION__);
+	check(swr_init(m_resampleContext.get()), __PRETTY_FUNCTION__);
 }
 
 std::int64_t FFmpeg::duration_micros() const noexcept {

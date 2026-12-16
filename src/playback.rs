@@ -4,7 +4,7 @@ pub use callback::{Capture, Inputs, capture, inputs};
 mod clock;
 mod decoder;
 mod reader;
-use reader::{AudioReader, audio_reader, video_reader};
+use reader::{AudioReader, audio_reader, codec_error, video_reader};
 pub(crate) use reader::{VideoReader, chart_video};
 mod mixer;
 mod order;
@@ -215,6 +215,7 @@ pub mod ffi {
         fn erase(self: Pin<&mut SampleOrder>, name: &str) -> Result<()>;
     }
     extern "Rust" {
+        fn codec_error(path: &[u8], code: i32, message: &[u8], function: &str) -> Result<Vec<u8>>;
         type AudioReader;
         type VideoReader;
         fn audio_reader(filename: &[u8], capacity: usize, rate: u32) -> Result<Box<AudioReader>>;

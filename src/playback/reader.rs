@@ -334,6 +334,23 @@ impl VideoReader {
     }
 }
 
+/// Use the same path spelling as other decoder diagnostics. Native
+/// filenames and FFmpeg's local error text can contain non-UTF-8 bytes.
+pub(super) fn codec_error(
+    path: &[u8],
+    code: i32,
+    message: &[u8],
+    function: &str,
+) -> io::Result<Vec<u8>> {
+    use std::io::Write;
+    let mut text = b"Error processing file=".to_vec();
+    text.extend(crate::assets::locations().label_bytes(path)?);
+    write!(text, ", error={code}(")?;
+    text.extend_from_slice(message);
+    write!(text, "), in function={function}.")?;
+    Ok(text)
+}
+
 fn error_message(message: &str, video: Option<&[u8]>) -> io::Result<Vec<u8>> {
     let mut bytes = format!("Error={message}").into_bytes();
     if let Some(filename) = video {
@@ -479,6 +496,15 @@ mod tests {
 
     #[test]
     fn decoder_messages_include_the_movie_name_only_for_video() {
+        assert_eq!(
+            codec_error(b"", -2, b"missing \xff", "av_read_frame").unwrap(),
+            b"Error processing file=<blank>, error=-2(missing \xff), in function=av_read_frame."
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            codec_error(b"clip\xfe.ogg", -22, b"invalid", "av_seek_frame").unwrap(),
+            b"Error processing file=clip\xfe.ogg, error=-22(invalid), in function=av_seek_frame."
+        );
         assert_eq!(
             error_message("bad packet", None).unwrap(),
             b"Error=bad packet."
