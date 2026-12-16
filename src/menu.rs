@@ -35,8 +35,12 @@ mod native {
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
+        #[cfg(not(feature = "desktop-sdl"))]
         #[namespace = "notegraph"]
         type DrawState = crate::graph::DrawState;
+        #[cfg(feature = "desktop-sdl")]
+        #[namespace = "desktop_sdl"]
+        type System = crate::sdl::System;
     }
 
     // Grading uses the live song. Player entry uses the song retained
@@ -62,6 +66,9 @@ mod native {
     struct PanelFrame<'a> {
         host: Pin<&'a mut PanelHost>,
         painter: &'a Painter,
+        #[cfg(feature = "desktop-sdl")]
+        system: &'a mut System,
+        #[cfg(not(feature = "desktop-sdl"))]
         window: &'a mut DrawState,
         backgrounds: &'a mut Backgrounds,
         labels: &'a Labels,
@@ -98,7 +105,8 @@ mod native {
         fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
         fn painter(self: &PanelHost) -> &Painter;
         fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
-        fn panel_frame(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
+        #[cxx_name = "panel_frame"]
+        fn frame_resources(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
         fn queue(self: &PanelHost) -> &Queue;
         fn views(self: &PanelHost) -> &Desktop;
         #[cfg(feature = "desktop-sdl")]
@@ -123,13 +131,14 @@ mod native {
 mod model;
 
 pub mod ffi {
+    pub(crate) use super::PanelFrame;
     pub use super::model::*;
     pub(crate) use super::native::{
-        Banners, Chart, ChartText, Discovery, DrawState, Labels, NowPlaying, Painter, PanelFrame,
-        PanelHost, Store,
+        Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelHost, Store,
     };
     pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;
+    pub(crate) use crate::graph::DrawState;
     pub use crate::input::ffi::{Action as Navigation, NavButton};
     pub use crate::settings::ffi::{Item, Menu};
 }
@@ -496,7 +505,29 @@ pub(crate) struct SongEdit<'a> {
     pub locale: &'a ffi::ChartText,
 }
 
+pub(crate) struct PanelFrame<'a> {
+    pub host: Pin<&'a mut ffi::PanelHost>,
+    pub painter: &'a ffi::Painter,
+    pub window: &'a mut crate::graph::DrawState,
+    pub backgrounds: &'a mut crate::assets::Backgrounds,
+    pub labels: &'a ffi::Labels,
+}
+
 impl ffi::PanelHost {
+    pub(crate) fn panel_frame(self: Pin<&mut Self>) -> PanelFrame<'_> {
+        let frame = self.frame_resources();
+        PanelFrame {
+            host: frame.host,
+            painter: frame.painter,
+            #[cfg(feature = "desktop-sdl")]
+            window: &mut frame.system.drawing,
+            #[cfg(not(feature = "desktop-sdl"))]
+            window: frame.window,
+            backgrounds: frame.backgrounds,
+            labels: frame.labels,
+        }
+    }
+
     pub(crate) fn audio(&self) -> &ffi::Session {
         self.performance().audio()
     }

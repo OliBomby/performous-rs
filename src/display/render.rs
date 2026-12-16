@@ -239,9 +239,12 @@ impl Target for Drawing<'_> {
         // A screen may render a nested loading frame. Borrow its resources
         // only after returning from the screen, never across that callback.
         let overlay = self.target.as_mut().overlay();
-        overlay
-            .banners
-            .draw(overlay.art, self.painter, overlay.window, layer)
+        overlay.banners.draw(
+            overlay.art,
+            self.painter,
+            &mut overlay.system.drawing,
+            layer,
+        )
     }
     fn buffer(&mut self) -> &mut StereoBuffer {
         &mut self.target.as_mut().system().buffer

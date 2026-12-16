@@ -53,6 +53,7 @@ impl Default for DrawState {
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "notegraph")]
 mod backend {
+    #[cfg(not(feature = "desktop-sdl"))]
     extern "Rust" {
         #[derive(ExternType)]
         type DrawState;

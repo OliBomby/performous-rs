@@ -82,10 +82,12 @@ mod backend {
         type Banners = crate::game::Banners;
         #[namespace = "desktop"]
         type BannerArt = crate::game::BannerArt;
-        #[namespace = "notegraph"]
-        type DrawState = crate::graph::DrawState;
+        #[cfg(feature = "desktop-sdl")]
+        #[namespace = "desktop_sdl"]
+        type System = crate::sdl::System;
         type RenderTarget;
         fn clear(self: Pin<&mut RenderTarget>);
+        #[cfg(feature = "desktop-sdl")]
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
         fn setup(self: Pin<&mut RenderTarget>, offset: usize, params: &StereoParams);
         fn view(self: Pin<&mut RenderTarget>, view: &DrawView) -> ViewErrors;
@@ -183,10 +185,11 @@ mod backend {
         element: u32,
     }
 
+    #[cfg(feature = "desktop-sdl")]
     struct Overlay<'a> {
         banners: &'a mut Banners,
         art: &'a mut BannerArt,
-        window: &'a mut DrawState,
+        system: &'a mut System,
     }
 
     #[derive(Debug, Default, PartialEq, Clone, Copy)]

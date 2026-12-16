@@ -5,7 +5,7 @@
 #include <memory>
 
 namespace textures { struct WrapErrors; enum class Wrap : std::int32_t; }
-namespace notegraph { struct Painter; struct DrawState; }
+namespace notegraph { struct Painter; }
 namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
 namespace desktop_sdl {

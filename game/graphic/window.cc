@@ -83,7 +83,7 @@ desktop::Drawing Window::Target::drawing() noexcept {
 }
 
 display::Overlay Window::Target::overlay() noexcept {
-	return {game.banners(), game.bannerArt(), system().draw_state()};
+	return {game.banners(), game.bannerArt(), system()};
 }
 
 std::unique_ptr<display::Framebuffer> Window::Target::make_buffer() {

@@ -5407,3 +5407,14 @@ resources. Missing files and unsupported headers retain separate errors.
 Five artwork unit tests, four image integration cases and the two native
 queued artwork cases passed. The new signature test exercises a buffer
 both larger and smaller than the header and compares every encoded byte.
+
+### Drawing state during panel and banner passes
+
+Panel and overlay adapters lend the SDL system directly. Rust narrows
+that borrow to the drawing state before rendering the panel or banner.
+The desktop no longer exposes DrawState through CXX or calls back to
+retrieve it. The core-only panel bridge still accepts a drawing state.
+
+The two render tests covered stereo pass order and recovery from a
+failed draw. The core-only check passed. A Linux release entered Songs
+and vocal gameplay, matched the 96,000-byte lyric strip and quit normally.

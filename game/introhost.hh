@@ -9,7 +9,7 @@
 #include <cstdint>
 
 namespace notegraph { struct Painter; }
-namespace desktop_sdl { struct WindowSetup; }
+namespace desktop_sdl { struct System; struct WindowSetup; }
 namespace browser { struct Loader; struct PickerFrame; }
 namespace assets { struct Backgrounds; }
 namespace desktop { struct Drawing; struct Banners; struct Desktop; }

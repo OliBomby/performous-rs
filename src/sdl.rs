@@ -25,8 +25,6 @@ mod ffi {
         #[namespace = "display"]
         type RenderTarget = crate::display::ffi::RenderTarget;
         include!("performous-core/src/game.rs.h");
-        #[namespace = "notegraph"]
-        type DrawState = crate::graph::DrawState;
         #[cfg(feature = "native-tests")]
         #[namespace = "desktop"]
         type EventSource = crate::game::EventSource;
@@ -63,7 +61,6 @@ mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type System;
-        fn draw_state(self: &mut System) -> &mut DrawState;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
         #[cfg(feature = "native-tests")]
@@ -127,10 +124,6 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
 }
 
 impl System {
-    fn draw_state(&mut self) -> &mut crate::graph::DrawState {
-        &mut self.drawing
-    }
-
     #[cfg(feature = "native-tests")]
     fn events(&mut self) -> &mut crate::game::EventSource {
         &mut self.events

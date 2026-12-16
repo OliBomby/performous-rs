@@ -114,7 +114,7 @@ class ScreenPanels final: public menus::PanelHost {
 		return {*this, renderer, portaudio::apis(), configLabels()};
 	}
 	menus::PanelFrame panel_frame() noexcept override {
-		return {*this, renderer, game.getWindow().system().draw_state(), *library.backgrounds, configLabels()};
+		return {*this, renderer, game.getWindow().system(), *library.backgrounds, configLabels()};
 	}
 
 	settings::Labels const& labels() const noexcept override { return configLabels(); }
