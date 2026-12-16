@@ -11,7 +11,7 @@ use cxx::UniquePtr;
 use ffi::{Codecs, Mapping};
 pub(crate) use sort::{Keys, sort_keys};
 use std::rc::Rc;
-use std::{borrow::Cow, cell::RefCell, collections::HashMap, pin::Pin};
+use std::{borrow::Cow, cell::RefCell, collections::HashMap};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "encoding")]
@@ -69,20 +69,19 @@ pub mod ffi {
             right: &[u8],
             right_decoder: &UniquePtr<Converter>,
         ) -> Result<bool>;
+        #[cfg(feature = "native-tests")]
         fn paragraph(self: &Codecs, text: &[u8], decoder: &Converter) -> Result<Paragraph>;
     }
     impl UniquePtr<Search> {}
 
     extern "Rust" {
         fn owned_bytes(text: &CxxString) -> Vec<u8>;
+    }
+
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
         fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String>;
-        fn convert(
-            host: &Codecs,
-            bytes: &[u8],
-            filename: &[u8],
-            mapping: Mapping,
-            out: Pin<&mut CxxString>,
-        ) -> Result<()>;
+        fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>>;
         fn map_case(host: &Codecs, bytes: &[u8], mapping: Mapping) -> Result<String>;
         fn case_equal(host: &Codecs, left: &[u8], right: &[u8], assume_utf8: bool) -> Result<bool>;
         fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool>;
@@ -224,36 +223,22 @@ impl Matcher {
     }
 }
 
-pub(crate) fn convert(
-    host: &Codecs,
-    bytes: &[u8],
-    filename: &[u8],
-    mapping: Mapping,
-    mut out: Pin<&mut cxx::CxxString>,
-) -> Result<(), cxx::Exception> {
+// Sort keys are byte strings and preserve the original bytes following
+// a UTF-8 signature, including embedded NULs and invalid sequences.
+fn decode_bytes<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, cxx::Exception> {
     let (text, charset) = source(host, bytes)?;
-    out.as_mut().clear();
-    out.push_bytes(&mapped_bytes(host, text, &charset, filename, mapping)?);
-    Ok(())
-}
-
-fn mapped_bytes<'a>(
-    host: &Codecs,
-    text: &'a [u8],
-    charset: &str,
-    filename: &[u8],
-    mapping: Mapping,
-) -> Result<Cow<'a, [u8]>, cxx::Exception> {
-    if charset == "UTF-8" && mapping == Mapping::Keep {
+    if charset == "UTF-8" {
         return Ok(Cow::Borrowed(text));
     }
-    if charset != "UTF-8" {
-        log_charset(filename, charset);
-    }
-    Ok(match mapped_text(host, text, charset, mapping)? {
+    Ok(match mapped_text(host, text, &charset, Mapping::Keep)? {
         Cow::Borrowed(s) => Cow::Borrowed(s.as_bytes()),
         Cow::Owned(s) => Cow::Owned(s.into_bytes()),
     })
+}
+
+#[cfg(feature = "native-tests")]
+fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>, cxx::Exception> {
+    decode_bytes(host, bytes).map(Cow::into_owned)
 }
 
 fn mapped_text<'a>(
@@ -312,6 +297,7 @@ pub(crate) fn case_equal(
     )
 }
 
+#[cfg(feature = "native-tests")]
 fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {
     let (text, charset) = source(host, bytes)?;
     let source = converter(host, &charset)?;
@@ -321,6 +307,7 @@ fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {
     }))
 }
 
+#[cfg(any(test, feature = "native-tests"))]
 fn paragraph_rtl(text: &[u8], result: ffi::Paragraph, warn: impl FnOnce(&[u8])) -> bool {
     if result.error == 0 {
         // Performous treats mixed paragraphs like right-to-left text.

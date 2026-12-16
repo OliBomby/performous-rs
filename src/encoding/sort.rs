@@ -1,9 +1,8 @@
 //! Keep one immutable set of article rules per scanning or screen thread.
 //! A locale change or an edit to the word list invalidates it on next use.
 use super::{
-    Codecs, Mapping,
+    Codecs, decode_bytes,
     ffi::{self, SortLocale},
-    mapped_bytes, source,
 };
 use crate::{
     catalog::{Prefixes, ffi::Alphabet, prefixes},
@@ -67,8 +66,7 @@ impl Rules {
     }
 
     fn key<'a>(&self, host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        let (text, charset) = source(host, bytes)?;
-        let raw = mapped_bytes(host, text, &charset, &[], Mapping::Keep)?;
+        let raw = decode_bytes(host, bytes)?;
         if !self.articles.pattern().is_empty() {
             return Ok(Cow::Owned(self.locale.replace(&raw, "$3,$2")?));
         }

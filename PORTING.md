@@ -5918,3 +5918,17 @@ Five focused Rust cases and six native launch and score cases passed.
 A Linux keyboard run reached the dance chart, registered Up and Right,
 displayed the arrows and exited normally. The panel extraction keys
 matched byte for byte and the autoplay fixture still applies.
+
+Artwork and text adapters
+-------------------------
+
+Only the native fixtures call the synthetic image decoder. Missing and
+unsupported images now reach their existing Rust diagnostics directly in
+the desktop build. The native text fixtures exercise the same byte decoder
+as song sorting, including text after a UTF-8 signature. The old mutable
+C++ string conversion interface has been removed. The unused paragraph
+direction helper is still exercised by the compatibility tests.
+
+The production Linux build linked. Six SongText, three SongCatalog and
+three TextureJobQueueTest cases passed, including interleaved charset
+opens, article edits, embedded NULs and worker recovery after a failure.

@@ -36,6 +36,7 @@ namespace textures {
 		virtual WrapErrors wrap(Wrap, bool changed) const noexcept = 0;
 		virtual WrapErrors draw_glyph(std::uint32_t id, std::int32_t first, Wrap, bool changed) const noexcept = 0;
 	};
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;
 		virtual Storage snapshot() const noexcept = 0;
@@ -48,15 +49,21 @@ namespace textures {
 			catch (...) { std::terminate(); }
 		}
 	};
+#endif
 	using Bytes = rust::Slice<std::uint8_t const>;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #ifdef PERFORMOUS_CORE_ONLY
 	inline bool decode_other(Bytes, Raster&) { return false; }
+#else
+	bool decode_other(Bytes, Raster&);
+#endif
+#endif
+#ifdef PERFORMOUS_CORE_ONLY
 	inline std::unique_ptr<Svg> open_svg(Bytes, SvgBounds&) { throw std::runtime_error("Missing SVG renderer"); }
 	inline std::unique_ptr<Jpeg> open_jpeg(Bytes, JpegHeader&) { throw std::runtime_error("Missing JPEG decoder"); }
 	inline bool webp_info(Bytes, int&, int&) { return false; }
 	inline bool webp_rgba(Bytes, rust::Slice<std::uint8_t>, int) { return false; }
 #else
-	bool decode_other(Bytes, Raster&);
 	std::unique_ptr<Svg> open_svg(Bytes path, SvgBounds& bounds);
 	std::unique_ptr<Jpeg> open_jpeg(Bytes data, JpegHeader& header);
 	bool webp_info(Bytes data, int& width, int& height);

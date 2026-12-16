@@ -7,6 +7,11 @@
 #include <future>
 
 namespace {
+	std::string converted(std::string const& input) {
+		auto bytes = encoding::converted_bytes(UnicodeUtil::codecs(), assets::bytes(input));
+		return {bytes.begin(), bytes.end()};
+	}
+
 	std::string mapped(std::string const& input, encoding::Mapping mode) {
 		return std::string(encoding::map_case(UnicodeUtil::codecs(), assets::bytes(input), mode));
 	}
@@ -15,10 +20,10 @@ namespace {
 TEST(SongText, BomAndEmbeddedNul) {
 	std::string bom = "\xef\xbb\xbf";
 	std::string name("a\0b", 3);
-	EXPECT_EQ(UnicodeUtil::convertToUTF8(bom + name), name);
-	EXPECT_EQ(UnicodeUtil::convertToUTF8(bom + bom + name), bom + name);
+	EXPECT_EQ(converted(bom + name), name);
+	EXPECT_EQ(converted(bom + bom + name), bom + name);
 	EXPECT_EQ(mapped(bom + bom + name, encoding::Mapping::Upper), std::string("A\0B", 3));
-	EXPECT_EQ(UnicodeUtil::convertToUTF8(bom + "\xff"), "\xff");
+	EXPECT_EQ(converted(bom + "\xff"), "\xff");
 	EXPECT_TRUE(encoding::case_equal(UnicodeUtil::codecs(), assets::bytes(bom + name), assets::bytes(std::string("A\0B", 3)), true));
 	EXPECT_FALSE(encoding::case_equal(UnicodeUtil::codecs(), assets::bytes(bom + name), assets::bytes("a"), true));
 }
@@ -48,7 +53,7 @@ TEST(SongText, ConcurrentLegacyConversion) {
 	auto decode = [] {
 		std::string raw("\xff\xfe" "a\0b\0c\0", 8);
 		for (int i = 0; i != 100; ++i)
-			if (UnicodeUtil::convertToUTF8(raw) != "abc") return false;
+			if (converted(raw) != "abc") return false;
 		return true;
 	};
 	auto other = std::async(std::launch::async, decode);

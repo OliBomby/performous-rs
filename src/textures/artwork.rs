@@ -208,9 +208,12 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
             _ => {}
         }
     }
-    let mut frame = Raster::default();
-    if ffi::decode_other(path, &mut frame).map_err(|e| e.to_string())? {
-        return Ok(frame);
+    #[cfg(feature = "native-tests")]
+    {
+        let mut frame = Raster::default();
+        if ffi::decode_other(path, &mut frame).map_err(|e| e.to_string())? {
+            return Ok(frame);
+        }
     }
     let reason = if source.is_some() {
         "Unknown image file format: "

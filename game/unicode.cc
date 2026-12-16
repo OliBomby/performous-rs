@@ -6,7 +6,9 @@
 #include <stdexcept>
 #include <unicode/unistr.h>
 #include <unicode/ucnv.h>
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include <unicode/ubidi.h>
+#endif
 #include "compact_enc_det/compact_enc_det.h"
 
 std::unique_ptr<icu::RuleBasedCollator> UnicodeUtil::m_searchCollator;
@@ -23,10 +25,6 @@ namespace {
 	using encoding::Mapping;
 	using encoding::Decoder;
 	using encoding::Converter;
-
-	Bytes raw(std::string_view text) {
-		return {reinterpret_cast<std::uint8_t const*>(text.data()), text.size()};
-	}
 
 	std::string_view view(Bytes bytes) {
 		return {reinterpret_cast<char const*>(bytes.data()), bytes.size()};
@@ -77,6 +75,7 @@ namespace {
 			return lhs.caseCompare(unicode(right, b), U_FOLD_CASE_DEFAULT) == 0;
 		}
 
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		encoding::Paragraph paragraph(Bytes bytes, Converter const& decoder) const override {
 			auto text = convert(view(bytes), decoder);
 			icu::ErrorCode error;
@@ -86,24 +85,14 @@ namespace {
 			if (error.isFailure()) return {0, static_cast<std::int32_t>(error.get()), error.errorName()};
 			return {static_cast<std::int32_t>(ubidi_getDirection(bidi.get())), 0, {}};
 		}
+#endif
 	};
-
-	std::string mappedText(std::string_view text, Mapping mapping, std::string_view filename = {}) {
-		std::string out;
-		encoding::convert(Icu{}, raw(text), raw(filename), mapping, out);
-		return out;
-	}
 }
 
 encoding::Codecs const& UnicodeUtil::codecs() noexcept {
 	static Icu const icu;
 	return icu;
 }
-
-std::string UnicodeUtil::convertToUTF8(std::string_view text, std::string_view filename) {
-	return mappedText(text, Mapping::Keep, filename);
-}
-
 
 void UnicodeSearch::set_term(rust::Str text) {
 	search.reset();

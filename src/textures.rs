@@ -214,6 +214,7 @@ mod backend {
             stride: usize,
             pixels: &mut [u8],
         ) -> bool;
+        #[cfg(feature = "native-tests")]
         fn decode_other(path: &[u8], frame: &mut Raster) -> Result<bool>;
         fn webp_info(data: &[u8], width: &mut i32, height: &mut i32) -> bool;
         fn webp_rgba(data: &[u8], pixels: &mut [u8], stride: i32) -> bool;

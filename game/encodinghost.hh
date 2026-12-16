@@ -64,6 +64,8 @@ namespace encoding {
 		virtual rust::String decode(Bytes, Converter const&) const = 0;
 		virtual rust::String mapped(Bytes, Decoder const&, Mapping) const = 0;
 		virtual bool equal(Bytes, Decoder const&, Bytes, Decoder const&) const = 0;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual Paragraph paragraph(Bytes, Converter const&) const = 0;
+#endif
 	};
 }

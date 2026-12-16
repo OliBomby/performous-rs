@@ -5,9 +5,11 @@
 
 #include <stdexcept>
 
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 // The desktop has no additional image decoders. The queue tests link a
 // synthetic decoder here so their jobs never depend on an installed theme.
 bool textures::decode_other(Bytes, Raster&) { return false; }
+#endif
 
 static_assert(GL_EXT_framebuffer_sRGB && GL_SRGB_ALPHA == 0x8c42 && GL_RGBA == 0x1908);
 static_assert(static_cast<GLint>(textures::Wrap::Clamp) == GL_CLAMP_TO_EDGE);
