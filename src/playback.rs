@@ -47,12 +47,10 @@ pub mod ffi {
         Keyframe,
         End,
     }
-    #[repr(u8)]
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    enum Status {
-        Ready,
-        Again,
-        End,
+    #[derive(Clone, Copy)]
+    struct CodecCodes {
+        end: i32,
+        again: i32,
     }
     struct StreamInfo<'a> {
         format: &'a str,
@@ -73,7 +71,7 @@ pub mod ffi {
         height: i32,
         input: i32,
         rate: i32,
-        status: Status,
+        result: i32,
     }
     #[repr(u8)]
     #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -129,7 +127,9 @@ pub mod ffi {
         fn resample(self: Pin<&mut Codec>, rate: i32) -> Result<()>;
         fn seek(self: Pin<&mut Codec>, timestamp: i64, flush: bool) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
-        fn send_packet(self: Pin<&mut Codec>, retry: bool, drain: bool) -> Result<Status>;
+        fn codes(self: &Codec) -> CodecCodes;
+        fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;
+        fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
         fn receive_frame(self: Pin<&mut Codec>, video: bool) -> Result<DecodedFrame>;
         fn convert_audio(self: Pin<&mut Codec>, retry: bool) -> Result<AudioBlock<'_>>;
         fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<()>;

@@ -44,10 +44,18 @@ FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename): m_filename(assets::pat
 
 void FFmpeg::check(int code, char const* function) const {
 	if (code >= 0) return;
+	auto bytes = error_bytes(code, function);
+	throw std::runtime_error(std::string(bytes.begin(), bytes.end()));
+}
+
+playback::CodecCodes FFmpeg::codes() const noexcept {
+	return {AVERROR_EOF, AVERROR(EAGAIN)};
+}
+
+rust::Vec<std::uint8_t> FFmpeg::error_bytes(std::int32_t code, rust::Str operation) const {
 	char message[AV_ERROR_MAX_STRING_SIZE]{};
 	av_strerror(code, message, sizeof(message));
-	auto bytes = playback::codec_error(assets::bytes(m_filename), code, assets::bytes(message), function);
-	throw std::runtime_error(std::string(bytes.begin(), bytes.end()));
+	return playback::codec_error(assets::bytes(m_filename), code, assets::bytes(message), operation);
 }
 
 playback::StreamInfo FFmpeg::open(AVMediaType mediaType) {
@@ -173,13 +181,9 @@ playback::EncodedPacket FFmpeg::read_packet() {
 	return {m_packet->flags & AV_PKT_FLAG_KEY ? playback::Packet::Keyframe : playback::Packet::Predictive, m_packet->dts};
 }
 
-playback::Status FFmpeg::send_packet(bool retry, bool drain) {
+std::int32_t FFmpeg::send_packet(bool drain) {
 	if (!m_packet || (!drain && m_packet->stream_index != m_streamId)) throw std::logic_error("Missing packet");
-	auto ret = avcodec_send_packet(m_codecContext.get(), drain ? nullptr : m_packet.get());
-	if (!retry && ret == AVERROR_EOF) return playback::Status::End;
-	if (!retry && ret == AVERROR(EAGAIN)) return playback::Status::Again;
-	check(ret, "avcodec_send_packet");
-	return playback::Status::Ready;
+	return avcodec_send_packet(m_codecContext.get(), drain ? nullptr : m_packet.get());
 }
 
 void FFmpeg::seek(std::int64_t timestamp, bool flush) {
@@ -195,16 +199,10 @@ playback::DecodedFrame FFmpeg::receive_frame(bool video) {
 	if (!m_frame) m_frame.reset(av_frame_alloc());
 	if (!m_frame) throw std::bad_alloc();
 	auto ret = avcodec_receive_frame(m_codecContext.get(), m_frame.get());
-	playback::DecodedFrame frame{};
-	if (ret == AVERROR_EOF) frame.status = playback::Status::End;
-	else if (ret == AVERROR(EAGAIN)) frame.status = playback::Status::Again;
-	else {
-		check(ret, "avcodec_receive_frame");
-		auto const& stream = *m_formatContext->streams[m_streamId];
-		frame = {m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
-		         m_frame->width, m_frame->height, m_frame->nb_samples, m_rate, playback::Status::Ready};
-	}
-	return frame;
+	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, 0, ret};
+	auto const& stream = *m_formatContext->streams[m_streamId];
+	return {m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
+	        m_frame->width, m_frame->height, m_frame->nb_samples, m_rate, ret};
 }
 
 void FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) {

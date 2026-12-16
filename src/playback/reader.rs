@@ -2,7 +2,7 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, Codec, Conversion, DecodedFrame, Packet, Request, Status},
+    ffi::{Action, Codec, CodecCodes, Conversion, DecodedFrame, Packet, Request},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -20,6 +20,36 @@ use std::sync::{
 use std::thread::{self, JoinHandle};
 
 type DecodeResult<T = Status> = Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Status {
+    Ready,
+    Again,
+    End,
+}
+
+impl CodecCodes {
+    // The first EAGAIN asks us to drain the codec. A retry must succeed,
+    // even if the driver returns EAGAIN or EOF for that second submission.
+    fn status(self, code: i32, retry: bool) -> Result<Status, i32> {
+        match code {
+            0.. => Ok(Status::Ready),
+            _ if !retry && code == self.again => Ok(Status::Again),
+            _ if !retry && code == self.end => Ok(Status::End),
+            _ => Err(code),
+        }
+    }
+
+    fn check(self, codec: &Codec, code: i32, retry: bool, operation: &str) -> DecodeResult {
+        match self.status(code, retry) {
+            Ok(status) => Ok(status),
+            Err(error) => {
+                let message = codec.error_bytes(error, operation)?;
+                Err(String::from_utf8_lossy(&message).into_owned().into())
+            }
+        }
+    }
+}
 
 struct AudioFrame {
     input: i32,
@@ -380,6 +410,7 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
     } else {
         TimestampMode::Normal
     };
+    let codes = codec.codes();
     let mut time = timeline();
     let mut eof = false;
     while !quit.load(Ordering::Relaxed) {
@@ -406,7 +437,7 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
                     }
                 }
             }
-            Action::Decode => match decode(codec.as_mut(), out, &mut time, mode, quit) {
+            Action::Decode => match decode(codec.as_mut(), codes, out, &mut time, mode, quit) {
                 Ok(Status::End) => eof = true,
                 Ok(_) => time.errors = 0,
                 Err(error) => {
@@ -425,6 +456,7 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
 
 fn decode<Q: Sink>(
     mut codec: Pin<&mut Codec>,
+    codes: CodecCodes,
     out: &Q,
     time: &mut Timeline,
     mode: TimestampMode,
@@ -448,9 +480,8 @@ fn decode<Q: Sink>(
         }
         let mut retry = false;
         loop {
-            let status = codec
-                .as_mut()
-                .send_packet(retry, packet.kind == Packet::End)?;
+            let code = codec.as_mut().send_packet(packet.kind == Packet::End)?;
+            let status = codes.check(&codec, code, retry, "avcodec_send_packet")?;
             if status == Status::End {
                 return Ok(Status::End);
             }
@@ -466,7 +497,7 @@ fn decode<Q: Sink>(
             // draining all available frames from the codec.
             while !quit.load(Ordering::Relaxed) {
                 let frame = codec.as_mut().receive_frame(Q::VIDEO)?;
-                match frame.status {
+                match codes.check(&codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
                     Status::Ready => {
                         let scale =
@@ -477,7 +508,7 @@ fn decode<Q: Sink>(
                     _ => break,
                 }
             }
-            if status != Status::Again || retry || quit.load(Ordering::Relaxed) {
+            if status != Status::Again || quit.load(Ordering::Relaxed) {
                 return Ok(if packet.kind == Packet::End {
                     Status::End
                 } else {
@@ -493,6 +524,19 @@ fn decode<Q: Sink>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_rejects_both_terminal_and_busy_codes() {
+        let codes = CodecCodes { end: -7, again: -3 };
+        for retry in [false, true] {
+            assert_eq!(codes.status(0, retry), Ok(Status::Ready));
+            assert_eq!(codes.status(-9, retry), Err(-9));
+        }
+        assert_eq!(codes.status(-3, false), Ok(Status::Again));
+        assert_eq!(codes.status(-7, false), Ok(Status::End));
+        assert_eq!(codes.status(-3, true), Err(-3));
+        assert_eq!(codes.status(-7, true), Err(-7));
+    }
 
     #[test]
     fn decoder_messages_include_the_movie_name_only_for_video() {

@@ -8,7 +8,7 @@
 namespace logging { enum class Level: std::uint8_t; }
 namespace playback {
 	enum class Packet: std::uint8_t;
-	enum class Status: std::uint8_t;
+	struct CodecCodes;
 	struct StreamInfo;
 	struct EncodedPacket;
 	struct DecodedFrame;
@@ -27,7 +27,9 @@ namespace playback {
 		virtual void openAudio(int rate) = 0;
 		virtual void seek(std::int64_t timestamp, bool flush) = 0;
 		virtual EncodedPacket read_packet() = 0;
-		virtual Status send_packet(bool retry, bool drain) = 0;
+		virtual CodecCodes codes() const noexcept = 0;
+		virtual rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str) const = 0;
+		virtual std::int32_t send_packet(bool drain) = 0;
 		virtual DecodedFrame receive_frame(bool video) = 0;
 		// The output slice borrows the codec until its next mutable call.
 		virtual AudioBlock convert_audio(bool retry) = 0;

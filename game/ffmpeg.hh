@@ -42,7 +42,9 @@ class FFmpeg final: public playback::Codec {
 	std::int64_t duration_micros() const noexcept override;
 	void seek(std::int64_t timestamp, bool flush) override;
 	playback::EncodedPacket read_packet() override;
-	playback::Status send_packet(bool retry, bool drain) override;
+	playback::CodecCodes codes() const noexcept override;
+	rust::Vec<std::uint8_t> error_bytes(std::int32_t code, rust::Str operation) const override;
+	std::int32_t send_packet(bool drain) override;
 	playback::DecodedFrame receive_frame(bool video) override;
 	playback::AudioBlock convert_audio(bool retry) override;
 	void convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;

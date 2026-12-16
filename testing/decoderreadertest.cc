@@ -21,7 +21,7 @@ using namespace std::chrono_literals;
 
 namespace {
 	using playback::Packet;
-	using playback::Status;
+	constexpr int again = -3, end = -7;
 
 	// One complete snapshot delivered by a single simulated audio packet.
 	constexpr unsigned clickFrames = 12 * 48000;
@@ -40,7 +40,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Reject, Retry, Seek, Corrupt, Full, OtherStream, OpenError };
+	enum class Scenario { Clicks, Reject, Retry, Busy, Seek, Corrupt, Full, OtherStream, OpenError };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -78,6 +78,7 @@ namespace {
 		}
 		playback::EncodedPacket read_packet() override {
 			++m_packets;
+			m_submissions = 0;
 			switch (m_scenario) {
 				case Scenario::Clicks:
 					if (m_packets == 1) return {Packet::Keyframe, 0};
@@ -99,6 +100,7 @@ namespace {
 					if (m_packets == 2) return {Packet::Predictive, 0};
 					if (m_packets == 3) return {Packet::Keyframe, 0};
 					break;
+				case Scenario::Busy:
 				case Scenario::Retry:
 					if (m_packets == 1) return {Packet::Keyframe, 0};
 					break;
@@ -107,15 +109,22 @@ namespace {
 			m_trace->done.set_value();
 			return {Packet::End, 0};
 		}
-		Status send_packet(bool retry, bool drain) override {
+		playback::CodecCodes codes() const noexcept override { return {end, again}; }
+		rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str operation) const override {
+			rust::Vec<std::uint8_t> message;
+			for (char ch: std::string(operation)) message.push_back(ch);
+			return message;
+		}
+		std::int32_t send_packet(bool drain) override {
+			bool retry = ++m_submissions > 1;
 			if (m_scenario == Scenario::Reject) {
 				if (m_packets == 1) throw std::runtime_error("invalid packet");
-				return Status::Ready;
+				return 0;
 			}
-			if (drain) return Status::End;
+			if (drain) return end;
 			m_trace->calls += retry ? 'r' : 'p';
-			if (m_scenario == Scenario::Retry && !retry) return Status::Again;
-			return Status::Ready;
+			if (m_scenario == Scenario::Busy || (m_scenario == Scenario::Retry && !retry)) return again;
+			return 0;
 		}
 		playback::AudioBlock convert_audio(bool retry) override {
 			if (m_scenario == Scenario::Clicks) {
@@ -131,17 +140,17 @@ namespace {
 		playback::DecodedFrame receive_frame(bool video) override {
 			if (!video) {
 				m_trace->calls += 'a';
-				return {0, 0, 1, 48000, 0, 0, 1, 48000, ++m_frames % 2 ? Status::Ready : Status::Again};
+				return {0, 0, 1, 48000, 0, 0, 1, 48000, ++m_frames % 2 ? 0 : again};
 			}
 			m_trace->calls += 'v';
 			if (m_scenario == Scenario::Reject && m_packets > 2) {
-				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0, Status::Ready};
+				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0, 0};
 				m_trace->done.set_value();
-				return {0, 0, 0, 0, 0, 0, 0, 0, Status::End};
+				return {0, 0, 0, 0, 0, 0, 0, 0, end};
 			}
-			if (m_scenario != Scenario::Full) return {0, 0, 0, 0, 0, 0, 0, 0, Status::Again};
+			if (m_scenario != Scenario::Full) return {0, 0, 0, 0, 0, 0, 0, 0, again};
 			if (++m_frames == 21) m_trace->ready.set_value();
-			return {0, 0, 1, 1, 1, 1, 0, 0, Status::Ready};
+			return {0, 0, 1, 1, 1, 1, 0, 0, 0};
 		}
 		void convert_video(rust::Slice<std::uint8_t>, std::uint32_t) override {}
 		void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override {
@@ -153,6 +162,7 @@ namespace {
 		std::shared_ptr<Trace> m_trace;
 		Scenario m_scenario;
 		unsigned m_packets = 0;
+		unsigned m_submissions = 0;
 		unsigned m_frames = 0;
 		std::int16_t m_pair[2]{};
 		std::vector<std::int16_t> m_pulse;
@@ -216,6 +226,16 @@ TEST(DecoderReader, drainsFramesThenRetriesTheSamePacket) {
 	EXPECT_TRUE(trace->errors.empty());
 	EXPECT_NE(trace->destroyed, std::thread::id{});
 	EXPECT_NE(trace->destroyed, std::this_thread::get_id());
+}
+
+TEST(DecoderReader, repeatedBusyPacketReportsOneErrorAndMovesOn) {
+	auto trace = prepare(Scenario::Busy);
+	{
+		auto reader = playback::video_reader({}, 0.);
+		ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
+	}
+	EXPECT_EQ(trace->calls, "opvr");
+	EXPECT_THAT(trace->errors, ElementsAre("Error=avcodec_send_packet, reading file=<blank>."));
 }
 
 TEST(DecoderReader, seeksAfterEofAndSkipsPredictiveTransportPackets) {

@@ -4261,3 +4261,11 @@ three Rust view and playlist checks passed. In a Linux session, filtering
 for the second song, rescanning and starting it kept the expected audio
 selection, produced the same normalized song list and exited normally.
 The six affected Windows translation units passed MinGW syntax checks.
+
+### Packet retry policy
+
+Rust reads the codec's EOF and EAGAIN values once per worker. It handles
+raw send and receive results and requires the second submission to
+succeed after draining. Error paths keep the native operation and path.
+Two Rust checks and seven decoder tests passed, including a simulated
+second EAGAIN, the delayed AVI rewind and a rejected packet.
