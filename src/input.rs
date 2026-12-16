@@ -21,27 +21,6 @@ use std::collections::{BTreeMap, VecDeque};
 #[cxx::bridge(namespace = "input")]
 mod native {
     #[repr(i32)]
-    #[derive(Debug, PartialEq, Eq, Hash)]
-    enum SourceType {
-        NONE,
-        JOYSTICK,
-        MIDI,
-        KEYBOARD,
-        N,
-    }
-    #[repr(u32)]
-    #[derive(Debug, PartialEq, Eq)]
-    enum DevType {
-        GENERIC,
-        VOCALS,
-        GUITAR,
-        DRUMS,
-        KEYTAR,
-        PIANO,
-        DANCEPAD,
-        N,
-    }
-    #[repr(i32)]
     #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
     enum NavButton {
         NONE,
@@ -69,41 +48,6 @@ mod native {
         A_NEXT,
         B_PREV,
         B_NEXT,
-    }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-    struct Source {
-        kind: SourceType,
-        device: u32,
-        channel: u32,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum JoyKind {
-        Other,
-        Press,
-        Release,
-        Axis,
-        Hat,
-    }
-    #[derive(Debug, Copy, Clone)]
-    struct JoyEvent {
-        kind: JoyKind,
-        instance: i32,
-        index: u8,
-        value: i16,
-    }
-    struct Claim {
-        source: Source,
-        device: DevType,
-        events: Box<EventQueue>,
-    }
-    #[derive(Debug, Copy, Clone)]
-    struct Action {
-        source: Source,
-        device: DevType,
-        button: NavButton,
-        menu: NavMenu,
-        time: i64,
-        repeat: u32,
     }
     #[derive(Default)]
     struct JoystickName {
@@ -142,14 +86,7 @@ mod native {
     extern "Rust" {
         #[derive(ExternType)]
         type ControllerState;
-        #[derive(ExternType)]
-        type Router;
         fn idle_controllers() -> Box<ControllerState>;
-        #[cxx_name = "empty_router"]
-        fn router() -> Box<Router>;
-
-        type EventQueue;
-        fn queue() -> Box<EventQueue>;
     }
 }
 
@@ -157,6 +94,63 @@ mod native {
 /// with the Rust router until a screen consumes the resulting action.
 pub mod ffi {
     pub use super::native::*;
+    #[repr(i32)]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+    pub enum SourceType {
+        NONE,
+        JOYSTICK,
+        MIDI,
+        KEYBOARD,
+        N,
+    }
+    #[repr(u32)]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum DevType {
+        GENERIC,
+        VOCALS,
+        GUITAR,
+        DRUMS,
+        KEYTAR,
+        PIANO,
+        DANCEPAD,
+        N,
+    }
+    #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+    pub struct Source {
+        pub kind: SourceType,
+        pub device: u32,
+        pub channel: u32,
+    }
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum JoyKind {
+        Other,
+        Press,
+        Release,
+        Axis,
+        Hat,
+    }
+    #[derive(Debug, Copy, Clone)]
+    pub struct JoyEvent {
+        pub kind: JoyKind,
+        pub instance: i32,
+        pub index: u8,
+        pub value: i16,
+    }
+    pub struct Claim {
+        pub source: Source,
+        pub device: DevType,
+        pub events: super::EventQueue,
+    }
+    #[derive(Debug, Copy, Clone)]
+    pub struct Action {
+        pub source: Source,
+        pub device: DevType,
+        pub button: NavButton,
+        pub menu: NavMenu,
+        pub time: i64,
+        pub repeat: u32,
+    }
+
     #[derive(Debug, Copy, Clone, Default)]
     pub struct Modes {
         pub enabled: bool,
@@ -298,8 +292,8 @@ pub struct Router {
     previous: i64,
 }
 
-pub fn router() -> Box<Router> {
-    Box::default()
+pub fn router() -> Router {
+    Router::default()
 }
 
 impl Batch {

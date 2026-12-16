@@ -28,7 +28,7 @@ impl Router {
             source: Source {
                 kind: SourceType::KEYBOARD,
                 device: 0,
-                channel: key.device.repr,
+                channel: key.device as u32,
             },
             device: key.device,
             hw: press.scancode,

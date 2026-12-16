@@ -1,7 +1,10 @@
 //! Global screen transitions, shortcuts, loading progress and notifications.
 use crate::{
     animation::Animation,
-    input::ffi::{Action, NavButton},
+    input::{
+        Router,
+        ffi::{Action, NavButton},
+    },
 };
 use std::cell::{Cell, RefCell};
 #[cfg(feature = "desktop-sdl")]
@@ -23,8 +26,6 @@ pub mod ffi {
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
         include!("performous-core/src/input.rs.h");
-        #[namespace = "input"]
-        type Router = crate::input::Router;
         #[namespace = "input"]
         type ControllerState = crate::input::ControllerState;
         include!("performous-core/src/settings.rs.h");

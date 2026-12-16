@@ -16,7 +16,7 @@ struct Driver {
     current: Box<NowPlaying>,
     config: Box<Registry>,
     singers: Box<Singers>,
-    devices: Box<Router>,
+    devices: Router,
     broken: bool,
     highscore: bool,
     empty: bool,

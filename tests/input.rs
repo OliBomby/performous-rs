@@ -417,7 +417,7 @@ fn keyboard_delivery_consumes_repeats_and_preserves_a_chord_until_release() {
     let fret = router.key_event(press, MODES);
     assert!(fret.changed);
     assert_eq!(fret.event.source.kind, SourceType::KEYBOARD);
-    assert_eq!(fret.event.source.channel, DevType::GUITAR.repr);
+    assert_eq!(fret.event.source.channel, DevType::GUITAR as u32);
     assert!(!router.needs_modes());
     let repeated = router.key_event(press, Modes::default());
     assert!(!repeated.changed);
@@ -480,6 +480,8 @@ fn raw_devices_keep_instance_channel_time_and_log_labels() {
         "(Joystick 42) GUITAR PICK_UP (NavButton::UP) value=3"
     );
     let note = midi_note(0x7f2a91).event(8, 491);
+    assert_eq!(button.source.key(), (1 << 20) | (42 << 10));
+    assert_eq!(note.source.key(), (2 << 20) | (8 << 10) | 2);
     assert_eq!(note.time, 491);
     assert_eq!(
         note.describe().unwrap(),

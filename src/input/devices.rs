@@ -11,8 +11,8 @@ type Events = RefCell<VecDeque<InputEvent>>;
 #[derive(Default)]
 pub struct EventQueue(Rc<Events>);
 
-pub fn queue() -> Box<EventQueue> {
-    Box::default()
+pub fn queue() -> EventQueue {
+    EventQueue::default()
 }
 
 impl EventQueue {
@@ -44,7 +44,7 @@ pub(super) struct Devices {
 impl Source {
     // SourceId uses these packed fields for both device and button lookups.
     pub fn key(&self) -> u32 {
-        ((self.kind.repr as u32) << 20) | (self.device << 10) | self.channel
+        ((self.kind as u32) << 20) | (self.device << 10) | self.channel
     }
 }
 

@@ -4848,3 +4848,16 @@ Five menu integration tests, the targeted practice, navigation and grading
 cases and three desktop launch and history tests passed. The Linux desktop
 entered Practice, played its music, returned to the menu, rescanned a
 filtered list, played the second song and exited normally.
+
+### Controller event ownership
+
+Device kinds, source IDs, joystick events, actions and instrument claims
+stay in Rust through dispatch. Claims keep the event queue handle directly.
+The router still holds a weak reference so dropping a claim releases it and
+the next event starts a new queue. The desktop bridge retains the navigation
+button and menu codes used by the browser tests.
+
+All twelve input integration cases and eight focused desktop event, practice,
+join, scoring and drum tests passed. The raw device case checks the joystick
+and MIDI bit fields including the channel. The Practice to Songs desktop
+run also passed with these types.
