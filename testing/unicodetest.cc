@@ -61,6 +61,19 @@ TEST(SongText, ConcurrentLegacyConversion) {
 	EXPECT_TRUE(other.get());
 }
 
+TEST(SongText, SingleByteChartsMatchEveryIcuCodePoint) {
+	auto& host = UnicodeUtil::codecs();
+	std::string bytes;
+	for (unsigned i = 0; i < 256; ++i) bytes.push_back(static_cast<char>(i));
+	for (auto page: {"windows-1250", "cp1250", "windows-1251", "cp1251", "windows-1252", "cp1252",
+					 "windows-1254", "cp1254", "ISO-8859-1", "ISO-8859-2", "ISO-8859-5", "ISO-8859-9", "ISO-8859-15"}) {
+		auto decoder = host.open(page);
+		ASSERT_TRUE(decoder);
+		auto input = assets::bytes(bytes);
+		EXPECT_EQ(encoding::transcode(host, input, page), host.decode(input, *decoder)) << page;
+	}
+}
+
 TEST(SongText, DeclaredEncodingsSurviveInterleavedAndFailedOpens) {
 	auto decode = [] {
 		std::string wide("a\0b\0c\0", 6);

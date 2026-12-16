@@ -1,5 +1,6 @@
 //! Decoders for the common chart and theme encodings. An unrecognized
 //! name or ill-formed sequence uses the platform converter.
+mod pages;
 use std::borrow::Cow;
 
 pub(super) fn decode<'a>(bytes: &'a [u8], name: &str) -> Option<Cow<'a, str>> {
@@ -12,31 +13,20 @@ pub(super) fn decode<'a>(bytes: &'a [u8], name: &str) -> Option<Cow<'a, str>> {
     if name.eq_ignore_ascii_case("UTF-16BE") {
         return wide(bytes, u16::from_be_bytes).map(Cow::Owned);
     }
-    let windows = name.eq_ignore_ascii_case("windows-1252") || name.eq_ignore_ascii_case("cp1252");
-    let single = windows || name.eq_ignore_ascii_case("ISO-8859-1");
-    if bytes.is_ascii() && (single || name.eq_ignore_ascii_case("US-ASCII")) {
+    let page = pages::lookup(name);
+    if bytes.is_ascii() && (page.is_some() || name.eq_ignore_ascii_case("US-ASCII")) {
         return std::str::from_utf8(bytes).ok().map(Cow::Borrowed);
     }
-    single.then(|| Cow::Owned(single_byte(bytes, windows)))
-}
-
-fn single_byte(bytes: &[u8], windows: bool) -> String {
-    // The five unassigned Windows slots retain their C1 control values.
-    const C1: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
-        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
-        'ž', 'Ÿ',
-    ];
+    let page = page?;
     let mut text = String::with_capacity(bytes.len() + bytes.len() / 8);
     for &byte in bytes {
-        let c = if windows && (0x80..0xa0).contains(&byte) {
-            C1[usize::from(byte - 0x80)]
-        } else {
+        text.push(if byte < 128 {
             char::from(byte)
-        };
-        text.push(c);
+        } else {
+            page[usize::from(byte - 128)]
+        });
     }
-    text
+    Some(Cow::Owned(text))
 }
 
 fn wide(bytes: &[u8], word: impl Fn([u8; 2]) -> u16) -> Option<String> {
@@ -71,6 +61,25 @@ mod tests {
         }
         assert_eq!(decode(b"l\0a\0", "UTF-16LE").as_deref(), Some("la"));
         assert!(decode(b"\x80", "US-ASCII").is_none());
+    }
+
+    #[test]
+    fn legacy_song_titles_use_the_declared_alphabet() {
+        for (page, bytes, expected) in [
+            ("Windows-1250", &b"\xa3\xf3d\x9f"[..], "Łódź"),
+            ("cp1251", b"\xcf\xe5\xf1\xed\xff", "Песня"),
+            ("windows-1254", b"\xfd\xfe\xfdk", "ışık"),
+            ("iso-8859-2", b"\xa3\xf3d\xbc", "Łódź"),
+            ("ISO-8859-5", b"\xbf\xd5\xe1\xdd\xef", "Песня"),
+            ("ISO-8859-9", b"\xfd\xfe\xfdk", "ışık"),
+            ("ISO-8859-15", b"\xbc\xa4", "Œ€"),
+        ] {
+            assert_eq!(decode(bytes, page).as_deref(), Some(expected), "{page}");
+            assert!(matches!(
+                decode(b"la\0la", page),
+                Some(Cow::Borrowed("la\0la"))
+            ));
+        }
     }
 
     #[test]

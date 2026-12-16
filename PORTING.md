@@ -5932,3 +5932,16 @@ direction helper is still exercised by the compatibility tests.
 The production Linux build linked. Six SongText, three SongCatalog and
 three TextureJobQueueTest cases passed, including interleaved charset
 opens, article edits, embedded NULs and worker recovery after a failure.
+
+Single-byte song text
+---------------------
+
+Rust now also handles Windows-1250, 1251 and 1254, their CP aliases,
+and ISO-8859-2, 5, 9 and 15. ASCII-only input still borrows its buffer.
+The high-byte tables follow the desktop ICU mappings. Other encoding
+names retain the ICU converter.
+
+Four focused Rust and four native cases passed. The native comparison
+covers every byte for all nine pages and four CP aliases. For a generated
+300-line chart, median conversion across nine alternating batches of
+400 was 5.85–5.91 microseconds with Rust and 7.99–9.51 with ICU on Linux.
