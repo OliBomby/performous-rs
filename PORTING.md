@@ -3897,3 +3897,9 @@ focused Rust tests passed. A Linux stereo song browser frame matched all
 of 200,000 guards per run, median repeated-program overhead fell from about
 80 to 20 ns. Alternating programs took about 120 ns versus 140 ns. These
 are guard timings only, with no claim about hardware frame rates.
+
+Within one sung phrase, identical syllable bytes share one texture. Each
+occurrence still has its own zoom, position and highlight. Four lyric
+checks passed including an interrupted upload and a repeated final part.
+A five-part phrase with accented and repeated text matched all 96,000 RGB
+channels in the stationary lyric strip on Linux.

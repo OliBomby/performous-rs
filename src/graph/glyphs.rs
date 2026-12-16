@@ -110,28 +110,43 @@ fn paint_part<T, E>(
     result
 }
 
-fn rebuild<T, E>(
+fn rebuild<T: Clone, E>(
     run: &mut TextRun,
     images: &mut Vec<T>,
     changed: bool,
     mut render: impl FnMut(&[u8]) -> Result<(T, TextSize), E>,
-) -> Result<(), E> {
+) -> Result<bool, E> {
     // An interrupted rasterization leaves a shorter vector. Retry the
     // entire phrase even when the next call supplies the same bytes.
     if !changed && images.len() == run.glyphs.len() {
-        return Ok(());
+        return Ok(false);
     }
     images.clear();
     images.reserve(run.glyphs.len());
+    // Font, scale and ink are constant within one phrase. Only the draw
+    // calls apply zoom and highlight colors, so equal bytes can share a
+    // texture. Borrow the existing bytes and keep no cross-phrase cache.
+    let mut seen = BTreeMap::<&[u8], (usize, TextSize)>::new();
     let mut start = 0;
+    let multiple = run.glyphs.len() > 1;
     for glyph in &mut run.glyphs {
-        let (image, size) = render(&run.bytes[start..glyph.end])?;
-        images.push(image);
-        glyph.width = size.width;
-        glyph.height = size.height;
+        let bytes = &run.bytes[start..glyph.end];
+        if let Some((index, size)) = seen.get(bytes) {
+            images.push(images[*index].clone());
+            glyph.width = size.width;
+            glyph.height = size.height;
+        } else {
+            let (image, size) = render(bytes)?;
+            glyph.width = size.width;
+            glyph.height = size.height;
+            if multiple {
+                seen.insert(bytes, (images.len(), size));
+            }
+            images.push(image);
+        }
         start = glyph.end;
     }
-    Ok(())
+    Ok(true)
 }
 
 impl Text {
@@ -153,12 +168,12 @@ impl Text {
 
     fn upload(&mut self, painter: &Painter, changed: bool) -> Result<(), String> {
         // A cache hit needs no native layout. On a miss, use one layout
-        // adapter for the phrase, configuring Pango anew for each glyph.
+        // adapter for the phrase, configuring Pango once per distinct syllable.
         let mut layout = cxx::UniquePtr::<super::ffi::TextLayout>::null();
         // Upload is synchronous. Keep just the largest CPU bitmap in this
         // phrase and release it before the screen retains the GL textures.
         let mut bitmap = Raster::default();
-        rebuild(&mut self.run, &mut self.images, changed, |bytes| {
+        let uploaded = rebuild(&mut self.run, &mut self.images, changed, |bytes| {
             if layout.is_null() {
                 layout = painter.text_layout().map_err(|e| e.to_string())?;
             }
@@ -168,14 +183,19 @@ impl Text {
                 .map_err(|e| e.to_string())?;
             let image = painter.blank_texture().map_err(|e| e.to_string())?;
             if image.is_null() {
-                return Err("Failed to render text".into());
+                return Err("Failed to render text".to_owned());
             }
             painter
                 .upload_image(&image, &bitmap, true, 0)
                 .map_err(|e| e.to_string())?;
-            self.area = bitmap.drawn_area();
             Ok((image, size))
-        })
+        })?;
+        // The last part can reuse an earlier image. In that case the
+        // scratch bitmap belongs to a different part.
+        if uploaded && let Some(image) = self.images.last() {
+            self.area = painter.storage(image).area;
+        }
+        Ok(())
     }
 
     pub fn prepare(&mut self, painter: &Painter, bytes: &[u8]) -> Result<(), String> {
@@ -287,6 +307,35 @@ mod tests {
             assert_eq!(result, Err("draw failed"));
         }
         assert_eq!(writes, [1., 1., 0.5, 1., -1.]);
+    }
+
+    #[test]
+    fn repeated_syllables_upload_once_but_keep_their_own_highlights() {
+        let mut line = run();
+        line.bytes.extend_from_slice("Zoë".as_bytes());
+        line.glyphs.push(Glyph {
+            end: line.bytes.len(),
+            factor: 1.4,
+            ..Default::default()
+        });
+        let mut uploads = 0;
+        let mut textures = Vec::new();
+        rebuild(&mut line, &mut textures, true, |bytes| {
+            uploads += 1;
+            Ok::<_, ()>((
+                uploads,
+                TextSize {
+                    width: bytes.len() as f32,
+                    height: 7.,
+                },
+            ))
+        })
+        .unwrap();
+        assert_eq!(uploads, 2);
+        assert_eq!(textures, [1, 2, 1]);
+        assert_eq!(line.glyphs[2].width, 4.);
+        assert_eq!(line.glyphs[2].height, 7.);
+        assert_ne!(line.glyphs[0].factor, line.glyphs[2].factor);
     }
 
     #[test]
