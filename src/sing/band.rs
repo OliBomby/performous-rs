@@ -5,7 +5,6 @@ use super::{
     lane,
 };
 use crate::instrument::Player;
-use std::pin::Pin;
 type DrawResult = Result<(), Box<dyn std::error::Error>>;
 
 #[derive(Default)]
@@ -17,7 +16,7 @@ pub struct Band {
 /// selected track, pause playback or change the screen for the next frame.
 pub(crate) fn play_stage(
     stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     time: f64,
 ) -> super::StageResult {
     stage.begin_mix();
@@ -26,13 +25,13 @@ pub(crate) fn play_stage(
         let paused = host.output().paused();
         match stage.begin_band(time, paused) {
             BandAction::TogglePause => host.output().pause(!host.output().paused()),
-            BandAction::Help => host
-                .as_mut()
-                .paint(stage, &super::StagePass::Help(super::help_alpha(time)))?,
+            BandAction::Help => {
+                host.paint(stage, &super::StagePass::Help(super::help_alpha(time)))?
+            }
             _ => {}
         }
         if !stage.instruments.empty() {
-            stage.draw_band(host.as_mut().band_canvas()?, time)?;
+            stage.draw_band(host.band_canvas()?, time)?;
         }
     }
     host.mix(stage, mute)

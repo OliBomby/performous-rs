@@ -2,11 +2,10 @@
 //! Setup and cleanup borrow the live audio session, chart and scorebook.
 use super::{Stage, enter, ffi::*};
 use crate::{charts::ffi::VocalParts, playback::Singers, scores, settings::ffi::Item};
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub(crate) fn load_stage(stage: &mut Stage, host: Pin<&mut impl super::Host>) -> Result<()> {
+pub(crate) fn load_stage(stage: &mut Stage, host: &mut impl super::Host) -> Result<()> {
     let labels = LoadText {
         camera: host.label("Initializing webcam...")?,
         video: host.label("Loading video...")?,
@@ -19,8 +18,8 @@ pub(crate) fn load_stage(stage: &mut Stage, host: Pin<&mut impl super::Host>) ->
     enter(stage, host, &labels)
 }
 
-pub(crate) fn leave_stage(stage: &mut Stage, mut host: Pin<&mut impl super::Host>) -> Result<()> {
-    host.as_mut().router().enable_devices(false);
+pub(crate) fn leave_stage(stage: &mut Stage, host: &mut impl super::Host) -> Result<()> {
+    host.router().enable_devices(false);
     host.update(stage, &super::StageUpdate::Leave)?;
     Ok(())
 }

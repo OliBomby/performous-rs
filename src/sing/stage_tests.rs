@@ -7,7 +7,7 @@ use crate::{
     playback::{self, Singers},
     playlist, settings,
 };
-use std::{cell::RefCell, pin::Pin};
+use std::cell::RefCell;
 
 struct Driver {
     events: RefCell<Vec<String>>,
@@ -79,9 +79,6 @@ impl Default for Driver {
 }
 
 impl Driver {
-    fn pin(&mut self) -> Pin<&mut Self> {
-        Pin::new(self)
-    }
     fn event(&self, name: &str) {
         self.events.borrow_mut().push(name.into());
     }
@@ -98,7 +95,7 @@ impl Driver {
             broken: "broken".into(),
             instrumental: "Instrumental".into(),
         };
-        enter(stage, self.pin(), &labels)
+        enter(stage, self, &labels)
     }
 }
 
@@ -115,7 +112,7 @@ impl Host for Driver {
     fn output(&self) -> &Output {
         &self.sound
     }
-    fn update(self: Pin<&mut Self>, stage: &mut Stage, request: &StageUpdate) -> StageResult {
+    fn update(&mut self, stage: &mut Stage, request: &StageUpdate) -> StageResult {
         self.event(request.operation());
         match request {
             StageUpdate::Camera => return Err("camera unavailable".into()),
@@ -128,7 +125,7 @@ impl Host for Driver {
         }
         Ok(())
     }
-    fn paint(self: Pin<&mut Self>, _: &mut Stage, pass: &StagePass<'_>) -> StageResult {
+    fn paint(&mut self, _: &mut Stage, pass: &StagePass<'_>) -> StageResult {
         match pass {
             StagePass::Singers(frame) => {
                 assert_eq!(frame.difficulty, 3);
@@ -153,9 +150,9 @@ impl Host for Driver {
         self.event(pass.layer());
         Ok(())
     }
-    fn scoring(self: Pin<&mut Self>) -> &mut Singers {
+    fn scoring(&mut self) -> &mut Singers {
         self.event("scoring");
-        &mut self.get_mut().singers
+        &mut self.singers
     }
     fn timer_inputs(&self) -> StageResult<TimerInputs<'_>> {
         Ok(TimerInputs {
@@ -164,7 +161,7 @@ impl Host for Driver {
             microphones: 1,
         })
     }
-    fn progress(self: Pin<&mut Self>, stage: &Stage, message: &str, fraction: f32) -> StageResult {
+    fn progress(&mut self, stage: &Stage, message: &str, fraction: f32) -> StageResult {
         assert_eq!(stage.ready(), fraction == 1.);
         self.event(&format!("{message}{}", (fraction * 100.) as i32));
         Ok(())
@@ -172,7 +169,7 @@ impl Host for Driver {
     fn camera_enabled(&self) -> bool {
         true
     }
-    fn load(mut self: Pin<&mut Self>, _: LoadPass) -> Result<(), String> {
+    fn load(&mut self, _: LoadPass) -> Result<(), String> {
         self.event("notes");
         if self.broken {
             self.song.warnings = "Could not open song file".into();
@@ -186,7 +183,7 @@ impl Host for Driver {
         }
         Ok(())
     }
-    fn activate(self: Pin<&mut Self>, name: &str) -> StageResult {
+    fn activate(&mut self, name: &str) -> StageResult {
         if name == "Players" {
             assert_eq!(
                 self.current.score_song().as_ptr(),
@@ -196,7 +193,7 @@ impl Host for Driver {
         self.event(name);
         Ok(())
     }
-    fn warning(self: Pin<&mut Self>, message: &str) -> StageResult {
+    fn warning(&mut self, message: &str) -> StageResult {
         self.event(message);
         Ok(())
     }
@@ -204,8 +201,8 @@ impl Host for Driver {
         self.event(name);
         Ok(name.into())
     }
-    fn mix(self: Pin<&mut Self>, stage: &mut Stage, mute: bool) -> StageResult {
-        let host = self.get_mut();
+    fn mix(&mut self, stage: &mut Stage, mute: bool) -> StageResult {
+        let host = self;
         if host.resume_during_mix {
             host.sound.pause(false);
         }
@@ -213,35 +210,35 @@ impl Host for Driver {
         host.sound.mix_stage(stage, &mut host.song, mute);
         Ok(())
     }
-    fn router(self: Pin<&mut Self>) -> &mut Router {
+    fn router(&mut self) -> &mut Router {
         self.event("join");
-        &mut self.get_mut().devices
+        &mut self.devices
     }
-    fn join_hint(self: Pin<&mut Self>, message: &str) -> StageResult {
+    fn join_hint(&mut self, message: &str) -> StageResult {
         self.event(message);
         Ok(())
     }
     fn painter(&self) -> StageResult<&Painter> {
         panic!("unexpected player creation")
     }
-    fn band_canvas(self: Pin<&mut Self>) -> StageResult<BandCanvas<'_>> {
+    fn band_canvas(&mut self) -> StageResult<BandCanvas<'_>> {
         panic!("unexpected instrument draw")
     }
-    fn empty_results(self: Pin<&mut Self>, _: &Stage) -> bool {
+    fn empty_results(&mut self, _: &Stage) -> bool {
         self.empty
     }
-    fn mark_broken(self: Pin<&mut Self>, broken: bool) {
+    fn mark_broken(&mut self, broken: bool) {
         self.event(if broken { "broken" } else { "restored" });
     }
-    fn post_scores(self: Pin<&mut Self>) -> Result<bool, String> {
+    fn post_scores(&mut self) -> Result<bool, String> {
         self.event("scores");
         Ok(self.highscore)
     }
-    fn playing(self: Pin<&mut Self>) -> &mut NowPlaying {
+    fn playing(&mut self) -> &mut NowPlaying {
         self.event("player song");
-        &mut self.get_mut().current
+        &mut self.current
     }
-    fn flash(self: Pin<&mut Self>, key: &str) -> StageResult {
+    fn flash(&mut self, key: &str) -> StageResult {
         if key == "game/karaoke_mode" {
             assert_eq!(self.config.setting(key).get().value.current.count, 1);
         }
@@ -292,12 +289,12 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
     let mut stage = stage();
     let desktop = crate::game::desktop();
     let key = |code| desktop.screen_input(0x300, code, 0x40, 0xc0, &[]);
-    stage_input(&mut stage, host.pin(), &key(14))?;
+    stage_input(&mut stage, &mut host, &key(14))?;
     host.check(&[]);
     host.enter(&mut stage)?;
     stage.set_menu(false);
     host.events.take();
-    stage_input(&mut stage, host.pin(), &key(14))?;
+    stage_input(&mut stage, &mut host, &key(14))?;
     assert_eq!(
         host.config
             .setting("game/karaoke_mode")
@@ -307,12 +304,12 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
             .count,
         1
     );
-    stage_input(&mut stage, host.pin(), &key(4))?;
+    stage_input(&mut stage, &mut host, &key(4))?;
     assert!(host.option("graphic/webcam")?);
-    stage_input(&mut stage, host.pin(), &key(74))?;
+    stage_input(&mut stage, &mut host, &key(74))?;
     host.song.dance.tracks.clear();
-    stage_input(&mut stage, host.pin(), &key(74))?;
-    stage_input(&mut stage, host.pin(), &key(21))?;
+    stage_input(&mut stage, &mut host, &key(74))?;
+    stage_input(&mut stage, &mut host, &key(21))?;
     assert!(stage.ready());
     host.check(&[
         "flash game/karaoke_mode",
@@ -371,11 +368,11 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
         playing: true,
         ..Default::default()
     };
-    stage_action(&mut stage, host.pin(), state, &start(), 5)?;
+    stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&[]);
     assert!(host.current.score_song().is_null());
     assert!(host.current.score_parts().is_err());
-    stage_action(&mut stage, host.pin(), state, &start(), 5)?;
+    stage_action(&mut stage, &mut host, state, &start(), 5)?;
     assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
     host.check(&["scores", "Playlist", "player song", "Players"]);
     host.highscore = true;
@@ -387,7 +384,7 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
         .value
         .current
         .count = 1;
-    stage_action(&mut stage, host.pin(), state, &start(), 5)?;
+    stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&["scores", "Playlist"]);
     assert_eq!(host.current.score_song().as_ptr(), graded.as_ptr());
     assert_eq!(host.current.stage_chart()?.random_index, 77);
@@ -408,16 +405,16 @@ fn join_and_pause_use_the_original_button_and_playback_state() -> StageResult {
         time: 8.,
         ..Default::default()
     };
-    stage_action(&mut stage, host.pin(), state, &event, 5)?;
+    stage_action(&mut stage, &mut host, state, &event, 5)?;
     event.repeat = 1;
-    stage_action(&mut stage, host.pin(), state, &event, 5)?;
+    stage_action(&mut stage, &mut host, state, &event, 5)?;
     host.check(&["join"]);
     event = Action {
         button: NavButton::PAUSE,
         ..start()
     };
     host.sound.pause(false);
-    stage_action(&mut stage, host.pin(), state, &event, 5)?;
+    stage_action(&mut stage, &mut host, state, &event, 5)?;
     assert!(host.sound.paused());
     assert!(stage.menu_open());
     Ok(())
@@ -433,7 +430,7 @@ fn results_precede_menus_and_exit_skips_overlays() -> StageResult {
     let mut scene = Scene::default();
     let draw = |stage: &mut Stage, host: &mut Driver, scene: Scene| {
         let hud = stage.hud(&host.song, scene);
-        frame::finish_stage(stage, host.pin(), &hud)
+        frame::finish_stage(stage, host, &hud)
     };
     stage.set_menu(true);
     draw(&mut stage, &mut host, scene)?;
@@ -461,8 +458,8 @@ fn results_precede_menus_and_exit_skips_overlays() -> StageResult {
 fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
-    prepare_stage(&mut stage, host.pin())?;
-    render_stage(&mut stage, host.pin())?;
+    prepare_stage(&mut stage, &mut host)?;
+    render_stage(&mut stage, &mut host)?;
     host.check(&[]);
     host.enter(&mut stage)?;
     stage.set_menu(false);
@@ -477,8 +474,8 @@ fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
     host.config.setting("game/pitch").edit().value.current.flag = true;
     host.resume_during_mix = true;
     host.events.take();
-    prepare_stage(&mut stage, host.pin())?;
-    render_stage(&mut stage, host.pin())?;
+    prepare_stage(&mut stage, &mut host)?;
+    render_stage(&mut stage, &mut host)?;
     host.check(&[
         "join",
         "prepare",
@@ -497,12 +494,12 @@ fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
 fn instrument_help_precedes_mixing_only_on_controller_charts() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
-    play_stage(&mut stage, host.pin(), -1.)?;
+    play_stage(&mut stage, &mut host, -1.)?;
     assert_eq!(host.song.music.stems.len(), 1);
     assert_eq!(host.song.music.stems[0].name, "Instrumental");
     host.song.dance = charts::cached_dance();
-    play_stage(&mut stage, host.pin(), -1.)?;
-    play_stage(&mut stage, host.pin(), -0.5)?;
+    play_stage(&mut stage, &mut host, -1.)?;
+    play_stage(&mut stage, &mut host, -0.5)?;
     host.check(&["mix", "help", "mix", "mix"]);
     Ok(())
 }

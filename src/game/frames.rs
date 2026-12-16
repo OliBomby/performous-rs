@@ -234,9 +234,7 @@ pub(crate) fn run(
     if let Some(panel) = panels.as_mut() {
         let mut panel = panel.access();
         let settings = panel.painter().settings();
-        Pin::new(&mut panel)
-            .audio_mut()
-            .load_theme_effects(settings)?;
+        panel.audio_mut().load_theme_effects(settings)?;
     }
     loading(host.as_mut(), "Creating screens...", 0.7)?;
     for (kind, name) in SCREENS {
@@ -274,7 +272,7 @@ pub(crate) fn run(
         // have finished. Headless launch probes do not create a panel host.
         let _saving = progress.lock_browser();
         if let Some(panels) = host.views().panels.try_borrow_mut()?.as_mut() {
-            Pin::new(&mut panels.access()).save_config(false)?;
+            panels.access().save_config(false)?;
         }
     }
     // Release the browser lock before joining the list consumer. The final

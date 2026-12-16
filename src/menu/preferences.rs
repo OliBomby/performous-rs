@@ -13,7 +13,6 @@ use crate::{
     },
     settings::{Binding, Registry, ffi::Effect},
 };
-use std::pin::Pin;
 
 pub(super) trait Preferences {
     fn settings(&self) -> &Registry;
@@ -27,7 +26,7 @@ pub(super) trait Preferences {
     fn activate(&mut self, name: &str) -> AssetResult<()>;
 }
 
-impl Preferences for Pin<&mut PanelHost<'_>> {
+impl Preferences for PanelHost<'_> {
     fn settings(&self) -> &Registry {
         self.painter().settings()
     }
@@ -35,27 +34,21 @@ impl Preferences for Pin<&mut PanelHost<'_>> {
         Ok(String::from_utf8(item.get().label(self.labels())?)?)
     }
     fn language(&mut self, name: &str) -> AssetResult<()> {
-        crate::settings::set_language(self.as_mut().catalog()?.pin_mut(), name, true)?;
+        crate::settings::set_language(self.catalog()?.pin_mut(), name, true)?;
         Ok(())
     }
     fn rebuild_shaders(&mut self) -> AssetResult<()> {
         #[cfg(feature = "desktop-sdl")]
-        return self
-            .as_mut()
-            .get_mut()
-            .adapter
-            .as_mut()
-            .system()
-            .build_shaders();
+        return self.adapter.as_mut().system().build_shaders();
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Shader changes require an SDL display".into())
     }
     fn save(&mut self, system: bool) -> AssetResult<()> {
-        self.as_mut().save_config(system)
+        self.save_config(system)
     }
     fn flash(&mut self, message: &str) -> AssetResult<()> {
         let bytes = self.labels().translate(message.as_bytes())?;
-        self.as_mut().banners().notice(&bytes);
+        self.banners().notice(&bytes);
         Ok(())
     }
     fn pause(&mut self) {

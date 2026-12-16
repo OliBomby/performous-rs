@@ -6,7 +6,6 @@ use super::{
 use crate::charts::ffi::VocalParts;
 use crate::graph::Image;
 use crate::menu::ffi::PanelHost;
-use std::pin::Pin;
 
 #[derive(Copy, Clone, Default, Debug)]
 pub struct Avatar {
@@ -43,15 +42,11 @@ impl PlayerScreen {
         }
     }
 
-    pub(crate) fn enter(
-        &mut self,
-        mut host: Pin<&mut PanelHost>,
-        painter: &Painter,
-    ) -> DrawResult<()> {
+    pub(crate) fn enter(&mut self, host: &mut PanelHost<'_>, painter: &Painter) -> DrawResult<()> {
         use crate::settings::ffi::Item;
         let settings = painter.settings();
         let mode = settings.read("game/notegraphscalingmode", Item::count)?;
-        let parts = host.as_mut().song_scores().playing.score_parts()?;
+        let parts = host.song_scores().playing.score_parts()?;
         self.art = Some(player_art(painter, parts, mode.into())?);
         host.audio().fade_music(settings)?;
         self.entry.localize(super::ffi::Labels {
@@ -65,7 +60,7 @@ impl PlayerScreen {
             query: painter.translate("Search Text:")?,
         });
         let timeout = settings.read("game/highscore_timeout", Item::count)?;
-        let scores = host.as_mut().song_scores();
+        let scores = host.song_scores();
         self.entry.start(timeout.into(), scores.store.players());
         if !scores.qualifies()? {
             host.views().activate("Playlist")?;
@@ -73,14 +68,14 @@ impl PlayerScreen {
         Ok(())
     }
 
-    pub(crate) fn leave(&mut self, host: Pin<&mut PanelHost>) {
+    pub(crate) fn leave(&mut self, host: &mut PanelHost<'_>) {
         self.art = None;
         host.song_scores().store.save();
     }
 
     pub(crate) fn key(
         &mut self,
-        host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         input: &crate::game::ffi::ScreenInput<'_>,
     ) -> DrawResult<()> {
         let frame = host.song_scores();
@@ -96,10 +91,10 @@ impl PlayerScreen {
 
     pub(crate) fn navigate(
         &mut self,
-        mut host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         button: NavButton,
     ) -> DrawResult<()> {
-        let mut frame = host.as_mut().song_scores();
+        let mut frame = host.song_scores();
         frame.playing.score_parts()?;
         let has_scores = !frame.store.scores().rows().is_empty();
         let action = self
@@ -118,19 +113,13 @@ impl PlayerScreen {
 
     pub(crate) fn draw(
         &mut self,
-        mut host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         painter: &Painter,
         window: &mut DrawState,
         labels: &crate::settings::ffi::Labels,
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
-        if art.draw(
-            painter,
-            window,
-            &mut self.entry,
-            host.as_mut().song_scores(),
-            labels,
-        )? {
+        if art.draw(painter, window, &mut self.entry, host.song_scores(), labels)? {
             host.views().activate("Playlist")?;
         }
         Ok(())

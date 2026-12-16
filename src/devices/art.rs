@@ -9,7 +9,6 @@ use crate::graph::{
     self,
     ffi::{AudioDevicesTheme, DrawState, Painter},
 };
-use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -35,7 +34,7 @@ impl DeviceScreen {
     pub fn open(
         &mut self,
         painter: &Painter,
-        mut panel: Pin<&mut crate::menu::ffi::PanelHost>,
+        panel: &mut crate::menu::ffi::PanelHost<'_>,
         discovery: &Discovery,
         labels: &Labels,
     ) -> Result<()> {
@@ -69,7 +68,7 @@ impl DeviceScreen {
         // Native hash iteration order determines the microphone columns.
         let colors = microphone_columns(mic_names())?;
         self.assignment = super::assignment(devices, colors);
-        self.assignment.enter(&mut panel)?;
+        self.assignment.enter(panel)?;
         self.size_icons(painter)
     }
 

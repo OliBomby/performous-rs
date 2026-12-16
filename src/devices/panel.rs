@@ -9,7 +9,6 @@ use crate::menu::{
     settings_key,
 };
 use crate::settings::ffi::Control;
-use std::pin::Pin;
 
 use super::ffi::Route;
 use crate::{game::ffi::ScreenInput, graph::AssetResult, menu::ffi::PanelHost, settings::Binding};
@@ -27,9 +26,9 @@ pub(crate) trait Panel {
     fn routes(&mut self) -> &[Route];
 }
 
-impl Panel for Pin<&mut PanelHost<'_>> {
+impl Panel for PanelHost<'_> {
     fn notice(&mut self, message: &str) -> AssetResult<()> {
-        let setup = self.as_mut().panel_setup();
+        let setup = self.panel_setup();
         let text = setup.painter.translate(message)?;
         setup
             .host
@@ -46,10 +45,10 @@ impl Panel for Pin<&mut PanelHost<'_>> {
         self.painter().settings().setting("audio/devices")
     }
     fn save(&mut self) -> AssetResult<()> {
-        self.as_mut().save_config(false)
+        self.save_config(false)
     }
     fn restart(&mut self) -> AssetResult<()> {
-        let setup = self.as_mut().panel_setup();
+        let setup = self.panel_setup();
         setup.host.audio_mut().restart_audio(
             setup.discovery,
             setup.labels,

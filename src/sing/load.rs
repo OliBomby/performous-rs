@@ -10,7 +10,6 @@ use crate::logging::{
     ffi::{Level, System},
     record,
 };
-use std::pin::Pin;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Loading {
@@ -76,7 +75,7 @@ impl Stage {
     }
 }
 
-pub(super) fn open_camera(stage: &mut Stage, host: Pin<&mut impl super::Host>) -> bool {
+pub(super) fn open_camera(stage: &mut Stage, host: &mut impl super::Host) -> bool {
     host.camera_enabled()
         && crate::textures::camera_available(
             host.update(stage, &StageUpdate::Camera).map(|()| true),
@@ -87,7 +86,7 @@ pub(super) fn open_camera(stage: &mut Stage, host: Pin<&mut impl super::Host>) -
 /// stage or chart across one, or across the replacement of the note data.
 pub(crate) fn enter(
     stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     text: &LoadText,
 ) -> Result<(), Box<dyn std::error::Error>> {
     stage.start();
@@ -96,33 +95,33 @@ pub(crate) fn enter(
         let load = stage.advance(instruments);
         match load.step {
             Loading::Camera => {
-                host.as_mut().progress(stage, &text.camera, load.progress)?;
+                host.progress(stage, &text.camera, load.progress)?;
                 if host.option("graphic/webcam")? {
-                    open_camera(stage, host.as_mut());
+                    open_camera(stage, host);
                 }
             }
             Loading::Video => {
-                host.as_mut().progress(stage, &text.video, load.progress)?;
+                host.progress(stage, &text.video, load.progress)?;
                 if !host.chart()?.video.bytes.is_empty() && host.option("graphic/video")? {
-                    host.as_mut().update(stage, &StageUpdate::Movie)?;
+                    host.update(stage, &StageUpdate::Movie)?;
                 }
-                host.as_mut().update(stage, &StageUpdate::Graphics)?;
+                host.update(stage, &StageUpdate::Graphics)?;
             }
             Loading::Notes => {
-                host.as_mut().progress(stage, &text.notes, load.progress)?;
-                if let Err(error) = host.as_mut().load(crate::library::ffi::LoadPass::Notes) {
+                host.progress(stage, &text.notes, load.progress)?;
+                if let Err(error) = host.load(crate::library::ffi::LoadPass::Notes) {
                     stage.abort_load();
                     record(
                         System::SINGING,
                         Level::Warning,
                         format!("Aborting Song: {error}").as_bytes(),
                     );
-                    host.as_mut().activate("Songs")?;
+                    host.activate("Songs")?;
                 }
                 let warnings = &host.chart()?.warnings;
                 if !warnings.is_empty() {
                     let message = format!("{}\n\n{warnings}", text.broken);
-                    host.as_mut().warning(&message)?;
+                    host.warning(&message)?;
                 }
             }
             Loading::Music => {
@@ -141,12 +140,11 @@ pub(crate) fn enter(
                     .play_files(&host.chart()?.music, false, suppress, 0.0, load.delay)?;
             }
             Loading::Menu => {
-                host.as_mut().progress(stage, &text.menu, load.progress)?;
-                host.as_mut().update(stage, &StageUpdate::ChooseVoices)?;
+                host.progress(stage, &text.menu, load.progress)?;
+                host.update(stage, &StageUpdate::ChooseVoices)?;
             }
             Loading::Complete => {
-                host.as_mut()
-                    .progress(stage, &text.complete, load.progress)?;
+                host.progress(stage, &text.complete, load.progress)?;
                 return Ok(());
             }
             Loading::Done => return Ok(()),

@@ -94,7 +94,7 @@ diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs
 +++ b/src/sing/frame.rs
 @@ -83,6 +83,19 @@
-     host.as_mut().router().enable_devices(enabled);
+     host.router().enable_devices(enabled);
      // Preparation tracks the audio clock even with a nonzero video delay.
      let time = host.output().position();
 +    thread_local! { static CREATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
@@ -110,7 +110,7 @@ diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 +            stage.add_player(host.painter()?, host.output(), host.chart(), Claim { source, device, events: queue() })?;
 +        }
 +    }
-     host.as_mut().update(stage, &StageUpdate::Prepare(time))?;
+     host.update(stage, &StageUpdate::Prepare(time))?;
      stage.prepare_band(time);
      Ok(())
 diff --git a/src/instrument/player.rs b/src/instrument/player.rs

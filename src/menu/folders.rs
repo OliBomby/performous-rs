@@ -13,7 +13,7 @@ use crate::{
         record,
     },
 };
-use std::{io, pin::Pin};
+use std::io;
 
 #[derive(Default)]
 struct FolderLabels {
@@ -119,7 +119,7 @@ impl PanelHost<'_> {
 }
 
 impl FolderPicker {
-    pub fn open(&mut self, painter: &Painter, host: Pin<&mut PanelHost>) -> graph::AssetResult<()> {
+    pub fn open(&mut self, painter: &Painter, host: &mut PanelHost<'_>) -> graph::AssetResult<()> {
         let caption = |name, comment| -> Result<Caption, cxx::Exception> {
             Ok(Caption {
                 name: painter.translate(name)?,
@@ -144,11 +144,7 @@ impl FolderPicker {
         Ok(())
     }
 
-    fn populate(
-        &mut self,
-        host: Pin<&mut PanelHost>,
-        location: Location,
-    ) -> graph::AssetResult<()> {
+    fn populate(&mut self, host: &mut PanelHost<'_>, location: Location) -> graph::AssetResult<()> {
         self.nav.reset();
         self.captions.clear();
         let configured = host.folders()?.get().value.contains(&location.native);
@@ -185,7 +181,7 @@ impl FolderPicker {
 
     pub fn control(
         &mut self,
-        host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         button: NavButton,
     ) -> graph::AssetResult<()> {
         match self.nav.navigate(Style::Paths, button, self.captions.len()) {

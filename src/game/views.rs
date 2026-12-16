@@ -3,7 +3,6 @@
 use super::{Action, Desktop, ffi::*};
 use crate::menu::ffi::PanelHost;
 use crate::{graph::AssetResult, menu::PanelScreen, sing};
-use std::pin::Pin;
 
 pub(super) enum View {
     Panel(PanelScreen),
@@ -21,7 +20,7 @@ enum Request<'a> {
 }
 
 impl Request<'_> {
-    fn panel(self, screen: &mut PanelScreen, host: Pin<&mut PanelHost>) -> AssetResult<()> {
+    fn panel(self, screen: &mut PanelScreen, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
             Self::Enter | Self::Reload => {
                 let setup = host.panel_setup();
@@ -41,7 +40,7 @@ impl Request<'_> {
         }
     }
 
-    fn stage(self, stage: &mut sing::Stage, host: Pin<&mut PanelHost>) -> AssetResult<()> {
+    fn stage(self, stage: &mut sing::Stage, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
             Self::Enter => sing::load_stage(stage, host),
             Self::Reload => sing::Host::update(host, stage, &sing::StageUpdate::Graphics),
@@ -65,8 +64,8 @@ impl Desktop {
         let mut panels = self.panels.try_borrow_mut()?;
         let mut host = panels.pin_mut().access();
         match &mut *view.try_borrow_mut()? {
-            View::Stage(stage) => request.stage(stage, Pin::new(&mut host)),
-            View::Panel(screen) => request.panel(screen, Pin::new(&mut host)),
+            View::Stage(stage) => request.stage(stage, &mut host),
+            View::Panel(screen) => request.panel(screen, &mut host),
         }
     }
 

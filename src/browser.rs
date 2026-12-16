@@ -314,8 +314,8 @@ impl ffi::PanelHost<'_> {
         self.adapter.loader()
     }
 
-    pub(crate) fn browse(self: std::pin::Pin<&mut Self>) -> PickerFrame<'_> {
-        let data = self.get_mut();
+    pub(crate) fn browse(&mut self) -> PickerFrame<'_> {
+        let data = self;
         let view = data.adapter.as_mut().browser_view();
         PickerFrame {
             list: ffi::CatalogView {

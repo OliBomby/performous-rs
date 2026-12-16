@@ -10,7 +10,6 @@ mod popup;
 pub use popup::Popup;
 mod preferences;
 use preferences::paths_key;
-use std::pin::Pin;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "menus")]
@@ -507,7 +506,7 @@ pub(crate) struct PanelFrame<'a> {
 }
 
 pub(crate) struct PanelSetup<'a, 'host> {
-    pub host: Pin<&'a mut ffi::PanelHost<'host>>,
+    pub host: &'a mut ffi::PanelHost<'host>,
     pub painter: &'a ffi::Painter,
     pub discovery: &'a ffi::Discovery,
     pub labels: &'a ffi::Labels,
@@ -530,7 +529,7 @@ impl native::StageState<'_> {
 }
 
 impl<'host> ffi::PanelHost<'host> {
-    pub(crate) fn panel_setup(self: Pin<&mut Self>) -> PanelSetup<'_, 'host> {
+    pub(crate) fn panel_setup(&mut self) -> PanelSetup<'_, 'host> {
         PanelSetup {
             painter: self.stage.painter,
             discovery: self.discovery,
@@ -539,8 +538,8 @@ impl<'host> ffi::PanelHost<'host> {
         }
     }
 
-    pub(crate) fn panel_frame(self: Pin<&mut Self>) -> PanelFrame<'_> {
-        let data = self.get_mut();
+    pub(crate) fn panel_frame(&mut self) -> PanelFrame<'_> {
+        let data = self;
         let frame = data.adapter.as_mut().frame_resources();
         PanelFrame {
             painter: data.stage.painter,
@@ -558,8 +557,8 @@ impl<'host> ffi::PanelHost<'host> {
         }
     }
 
-    pub(crate) fn stage_state(self: Pin<&mut Self>) -> native::StageState<'_> {
-        self.get_mut().stage.reborrow()
+    pub(crate) fn stage_state(&mut self) -> native::StageState<'_> {
+        self.stage.reborrow()
     }
 
     pub(crate) fn painter(&self) -> &ffi::Painter {
@@ -580,34 +579,34 @@ impl<'host> ffi::PanelHost<'host> {
     pub(crate) fn performance(&self) -> &Performance {
         self.stage.performance
     }
-    pub(crate) fn performance_mut(self: Pin<&mut Self>) -> &mut Performance {
-        self.get_mut().stage.performance
+    pub(crate) fn performance_mut(&mut self) -> &mut Performance {
+        self.stage.performance
     }
 
     fn ticks(&self) -> u32 {
         self.adapter.ticks()
     }
     #[cfg(feature = "webserver")]
-    fn status_text(self: Pin<&mut Self>) -> Result<Vec<u8>, cxx::Exception> {
-        self.get_mut().adapter.as_mut().status_text()
+    fn status_text(&mut self) -> Result<Vec<u8>, cxx::Exception> {
+        self.adapter.as_mut().status_text()
     }
-    fn catalog(self: Pin<&mut Self>) -> Result<cxx::UniquePtr<native::LocaleHost>, cxx::Exception> {
-        self.get_mut().adapter.as_mut().catalog()
+    fn catalog(&mut self) -> Result<cxx::UniquePtr<native::LocaleHost>, cxx::Exception> {
+        self.adapter.as_mut().catalog()
     }
 
     pub(crate) fn audio(&self) -> &ffi::Session {
         self.performance().audio()
     }
 
-    pub(crate) fn audio_mut(self: Pin<&mut Self>) -> &mut ffi::Session {
+    pub(crate) fn audio_mut(&mut self) -> &mut ffi::Session {
         &mut self.performance_mut().audio
     }
 
-    pub(crate) fn playing(self: Pin<&mut Self>) -> &mut ffi::NowPlaying {
+    pub(crate) fn playing(&mut self) -> &mut ffi::NowPlaying {
         self.performance_mut().playing()
     }
 
-    pub(crate) fn song_edit(self: Pin<&mut Self>) -> Result<SongEdit<'_>, cxx::Exception> {
+    pub(crate) fn song_edit(&mut self) -> Result<SongEdit<'_>, cxx::Exception> {
         let state = self.stage_state();
         Ok(SongEdit {
             painter: state.painter,
@@ -623,7 +622,7 @@ impl<'host> ffi::PanelHost<'host> {
         self.performance().playing.stage_chart()
     }
 
-    pub(crate) fn song_scores(self: Pin<&mut Self>) -> crate::profiles::ffi::SongScores<'_> {
+    pub(crate) fn song_scores(&mut self) -> crate::profiles::ffi::SongScores<'_> {
         let state = self.stage_state();
         crate::profiles::ffi::SongScores {
             store: state.store,
@@ -632,11 +631,8 @@ impl<'host> ffi::PanelHost<'host> {
         }
     }
 
-    pub(crate) fn save_config(
-        mut self: Pin<&mut Self>,
-        system: bool,
-    ) -> crate::graph::AssetResult<()> {
-        let mut catalog = self.as_mut().catalog()?;
+    pub(crate) fn save_config(&mut self, system: bool) -> crate::graph::AssetResult<()> {
+        let mut catalog = self.catalog()?;
         let setup = self.panel_setup();
         setup.painter.settings().store(
             system,
@@ -647,15 +643,10 @@ impl<'host> ffi::PanelHost<'host> {
         )
     }
 
-    pub(crate) fn progress(
-        mut self: Pin<&mut Self>,
-        message: &str,
-        value: f32,
-    ) -> crate::graph::AssetResult<()> {
-        self.as_mut().banners().load_message(message, value);
+    pub(crate) fn progress(&mut self, message: &str, value: f32) -> crate::graph::AssetResult<()> {
+        self.banners().load_message(message, value);
         #[cfg(feature = "desktop-sdl")]
         return self
-            .get_mut()
             .adapter
             .as_mut()
             .drawing()

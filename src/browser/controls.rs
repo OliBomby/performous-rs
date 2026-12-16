@@ -11,7 +11,6 @@ use crate::logging::{
     record,
 };
 use cxx::SharedPtr;
-use std::pin::Pin;
 
 pub(super) trait Controls {
     fn queue(&self) -> &Queue;
@@ -23,9 +22,9 @@ pub(super) trait Controls {
     fn save(&mut self) -> AssetResult<()>;
 }
 
-impl Controls for Pin<&mut PanelHost<'_>> {
+impl Controls for PanelHost<'_> {
     fn queue(&self) -> &Queue {
-        self.as_ref().get_ref().queue()
+        PanelHost::queue(self)
     }
     fn output(&self) -> &Output {
         self.audio().output()
@@ -34,13 +33,13 @@ impl Controls for Pin<&mut PanelHost<'_>> {
         self.views().has_stage()
     }
     fn select(&mut self, song: SharedPtr<Chart>) {
-        self.as_mut().playing().select_song(song);
+        self.playing().select_song(song);
     }
     fn activate(&mut self, name: &str) -> AssetResult<()> {
         Ok(self.views().activate(name)?)
     }
     fn notice(&mut self, message: &str) -> AssetResult<()> {
-        let setup = self.as_mut().panel_setup();
+        let setup = self.panel_setup();
         let label = setup.painter.translate(message)?;
         setup
             .host
@@ -48,7 +47,7 @@ impl Controls for Pin<&mut PanelHost<'_>> {
             .open_dialog(setup.painter, label.as_bytes())
     }
     fn save(&mut self) -> AssetResult<()> {
-        self.as_mut().save_config(false)
+        self.save_config(false)
     }
 }
 

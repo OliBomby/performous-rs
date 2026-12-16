@@ -67,7 +67,7 @@ impl StageKey {
 /// current chart, draw a progress screen, or dispatch another input.
 pub(crate) fn stage_input(
     stage: &mut Stage,
-    mut host: std::pin::Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     event: &ScreenInput<'_>,
 ) -> super::StageResult {
     if !stage.ready() {
@@ -84,7 +84,7 @@ pub(crate) fn stage_input(
         return Ok(());
     }
     if !edit.name.is_empty() {
-        if shortcut == Shortcut::Webcam && !super::load::open_camera(stage, host.as_mut()) {
+        if shortcut == Shortcut::Webcam && !super::load::open_camera(stage, host) {
             return Ok(());
         }
         if shortcut == Shortcut::Suppress {
@@ -95,20 +95,20 @@ pub(crate) fn stage_input(
             let gain = if host.option(edit.name)? { 0. } else { 1. };
             host.output().track_level("Vocals".into(), gain);
         }
-        host.as_mut().flash(edit.name)?;
+        host.flash(edit.name)?;
         if shortcut == Shortcut::Webcam {
             let paused = !host.option(edit.name)?;
             stage.media.pause_camera(paused);
         }
     } else if matches!(shortcut, Shortcut::Reload | Shortcut::Restart) {
         let position = host.output().position();
-        super::leave_stage(stage, host.as_mut())?;
-        host.as_mut().load(crate::library::ffi::LoadPass::Reload)?;
+        super::leave_stage(stage, host)?;
+        host.load(crate::library::ffi::LoadPass::Reload)?;
         // A failed reload can retain the old flag. Mirror the committed
         // chart in the catalog before re-entering the stage.
         let broken = host.chart()?.is_broken();
-        host.as_mut().mark_broken(broken);
-        super::load_stage(stage, host.as_mut())?;
+        host.mark_broken(broken);
+        super::load_stage(stage, host)?;
         if stage.ready() && shortcut == Shortcut::Reload {
             host.output().pause(true);
             std::thread::sleep(std::time::Duration::from_millis(500));
@@ -119,8 +119,7 @@ pub(crate) fn stage_input(
         shortcut,
         crate::playback::MIX_RATE.into(),
     ) {
-        host.as_mut()
-            .update(stage, &super::StageUpdate::ResetLyrics)?;
+        host.update(stage, &super::StageUpdate::ResetLyrics)?;
     }
     Ok(())
 }

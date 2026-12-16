@@ -2,7 +2,6 @@
 //! the timer has been drawn. The results countdown advances during drawing.
 use super::{Stage, StagePass, StageUpdate, advance, ffi::*, select_menu, timer};
 use crate::{settings::Binding, textures::ffi::Layout};
-use std::pin::Pin;
 
 #[derive(Debug, PartialEq, Eq)]
 enum BackgroundLayer {
@@ -107,7 +106,7 @@ fn playback(
 
 pub(crate) fn stage_event(
     stage: &mut Stage,
-    host: Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     event: &Action,
 ) -> super::StageResult {
     if !stage.ready() {
@@ -124,18 +123,15 @@ pub(crate) fn stage_event(
     super::stage_action(stage, host, state, event, timeout)
 }
 
-pub(crate) fn prepare_stage(
-    stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
-) -> super::StageResult {
+pub(crate) fn prepare_stage(stage: &mut Stage, host: &mut impl super::Host) -> super::StageResult {
     if !stage.ready() {
         return Ok(());
     }
     let enabled = stage.controller_events(host.chart()?, stage.has_results());
-    host.as_mut().router().enable_devices(enabled);
+    host.router().enable_devices(enabled);
     // Preparation tracks the audio clock even with a nonzero video delay.
     let time = host.output().position();
-    host.as_mut().update(stage, &StageUpdate::Prepare(time))?;
+    host.update(stage, &StageUpdate::Prepare(time))?;
     stage.prepare_band(time);
     Ok(())
 }
@@ -172,30 +168,27 @@ impl Stage {
     }
 }
 
-pub(crate) fn render_stage(
-    stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
-) -> super::StageResult {
+pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> super::StageResult {
     if !stage.ready() {
         return Ok(());
     }
     let length = host.output().duration();
     let time = host.output().position()
         - f64::from(stage.frame_settings(&*host).video_delay.get().decimal()?);
-    host.as_mut().paint(stage, &StagePass::Backdrop(time))?;
+    host.paint(stage, &StagePass::Backdrop(time))?;
 
     // Instruments can toggle pause. Lyrics see the value before the
     // instrument pass, but the timer and end-of-song logic see it after.
     let paused = host.output().paused();
-    super::play_stage(stage, host.as_mut(), time)?;
+    super::play_stage(stage, host, time)?;
     if !stage.has_results() {
-        host.as_mut().scoring().update_scoring(false);
+        host.scoring().update_scoring(false);
     }
     let instruments = !stage.instruments.empty();
     let frame = stage
         .frame_settings(&*host)
         .vocals(time, paused, instruments)?;
-    host.as_mut().paint(stage, &StagePass::Singers(frame))?;
+    host.paint(stage, &StagePass::Singers(frame))?;
     // The vocal pass can change the stage. Borrow the current state once
     // and finish reading it before handing the timer to the renderer.
     let inputs = host.timer_inputs()?;
@@ -209,7 +202,7 @@ pub(crate) fn render_stage(
         microphones: inputs.microphones != 0,
     };
     let hud = stage.hud(inputs.chart, scene);
-    host.as_mut().paint(stage, &StagePass::Timer(&hud))?;
+    host.paint(stage, &StagePass::Timer(&hud))?;
     finish_stage(stage, host, &hud)
 }
 
@@ -227,10 +220,10 @@ pub enum Outcome {
 /// skips all overlays, including the automatic selection of vocal parts.
 pub(crate) fn finish_stage(
     stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     hud: &Hud,
 ) -> super::StageResult {
-    let empty = hud.scene.playback.results && host.as_mut().empty_results(stage);
+    let empty = hud.scene.playback.results && host.empty_results(stage);
     let outcome = stage.finish_frame(hud, empty);
     match outcome {
         Outcome::Continue => {}
@@ -240,21 +233,21 @@ pub(crate) fn finish_stage(
             if outcome == Outcome::Fade {
                 host.output().fade_out(crate::playback::MIX_RATE.into(), 1.);
             }
-            host.as_mut().paint(stage, &StagePass::Results)?;
+            host.paint(stage, &StagePass::Results)?;
         }
         Outcome::Grade => {
             let seconds = host.results_timeout()?;
             stage.arm_results(seconds);
-            host.as_mut().update(stage, &StageUpdate::Grade)?;
+            host.update(stage, &StageUpdate::Grade)?;
         }
     }
 
-    host.as_mut().paint(stage, &StagePass::InstrumentMenus)?;
+    host.paint(stage, &StagePass::InstrumentMenus)?;
     if stage.menu_open() {
-        host.as_mut().paint(stage, &StagePass::Menu)?;
+        host.paint(stage, &StagePass::Menu)?;
     }
     if stage.start_default() {
-        select_menu(stage, host.as_mut(), false)?;
+        select_menu(stage, host, false)?;
     }
     host.paint(stage, &StagePass::Title)
 }

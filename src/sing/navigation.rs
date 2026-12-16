@@ -3,11 +3,10 @@
 use super::Stage;
 use super::ffi::{Action, Command, Join, Playback, Prompts, Tracks};
 use crate::input::ffi::{DevType, SourceType};
-use std::pin::Pin;
 
 pub(crate) fn stage_action(
     stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     state: Playback,
     event: &Action,
     timeout: u32,
@@ -15,7 +14,7 @@ pub(crate) fn stage_action(
     let tracks = Tracks::from(host.chart()?);
     let control = stage.control(tracks, state, event, timeout);
     if control.try_join {
-        try_join(stage, host.as_mut(), event)?;
+        try_join(stage, host, event)?;
     }
     let instruments = !stage.instruments.empty();
     let singers = !stage.singers.empty();
@@ -27,7 +26,7 @@ pub(crate) fn stage_action(
         Command::Playlist => host.activate("Playlist")?,
         Command::Open => host.output().pause(!host.output().paused()),
         Command::Select | Command::Decrease => {
-            select_menu(stage, host.as_mut(), command == Command::Decrease)?;
+            select_menu(stage, host, command == Command::Decrease)?;
             if !stage.menu_open() && host.output().paused() {
                 host.output().pause(false);
             }
@@ -46,16 +45,15 @@ pub(crate) fn stage_action(
 
 pub(crate) fn select_menu(
     stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
+    host: &mut impl super::Host,
     decrease: bool,
 ) -> super::StageResult {
     let next = stage.activate_menu(decrease);
     if next.begin {
-        host.as_mut()
-            .update(stage, &super::StageUpdate::StartVoices)?;
+        host.update(stage, &super::StageUpdate::StartVoices)?;
     }
     if next.broken {
-        host.as_mut().mark_broken(true);
+        host.mark_broken(true);
     }
     if !next.screen.is_empty() {
         host.activate(&next.screen)?;
@@ -63,27 +61,23 @@ pub(crate) fn select_menu(
     Ok(())
 }
 
-pub(crate) fn advance(mut host: Pin<&mut impl super::Host>) -> super::StageResult {
+pub(crate) fn advance(host: &mut impl super::Host) -> super::StageResult {
     // The original queues a playlist fallback first. In regular mode
     // Players supersedes that pending request even without a high score.
-    if !host.as_mut().post_scores()? {
-        host.as_mut().activate("Playlist")?;
+    if !host.post_scores()? {
+        host.activate("Playlist")?;
     }
     if host.karaoke()? {
         host.activate("Playlist")?;
     } else {
-        host.as_mut().playing().begin_entry();
+        host.playing().begin_entry();
         host.activate("Players")?;
     }
     Ok(())
 }
 
-fn try_join(
-    stage: &mut Stage,
-    mut host: Pin<&mut impl super::Host>,
-    event: &Action,
-) -> super::StageResult {
-    let Ok(mut claim) = host.as_mut().router().claim(event.source) else {
+fn try_join(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> super::StageResult {
+    let Ok(mut claim) = host.router().claim(event.source) else {
         return Ok(());
     };
     match super::join_attempt(&mut claim) {

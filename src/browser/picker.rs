@@ -5,7 +5,6 @@ use super::{
     ffi::{DrawState, Frame, Painter, PanelHost, ScreenInput, Shortcut},
 };
 use crate::{graph::AssetResult, input::ffi::Action};
-use std::pin::Pin;
 
 pub(crate) struct Picker {
     screen: Screen,
@@ -26,11 +25,7 @@ impl Picker {
         })
     }
 
-    pub(crate) fn enter(
-        &mut self,
-        host: Pin<&mut PanelHost>,
-        painter: &Painter,
-    ) -> AssetResult<()> {
+    pub(crate) fn enter(&mut self, host: &mut PanelHost<'_>, painter: &Painter) -> AssetResult<()> {
         let mut f = host.browse();
         f.list.search(self.screen.search())?;
         self.screen
@@ -43,14 +38,14 @@ impl Picker {
 
     pub(crate) fn key(
         &mut self,
-        mut host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         event: &ScreenInput<'_>,
     ) -> AssetResult<()> {
         let shortcut = self.screen.key_action(event);
         if shortcut == Shortcut::Reload {
             host.rescan()?;
         }
-        let f = host.as_mut().browse();
+        let f = host.browse();
         if f.list
             .songs
             .key_input(&mut self.screen, &f.list.access(), shortcut)?
@@ -60,12 +55,8 @@ impl Picker {
         Ok(())
     }
 
-    pub(crate) fn navigate(
-        &mut self,
-        mut host: Pin<&mut PanelHost>,
-        event: &Action,
-    ) -> AssetResult<()> {
-        let frame = host.as_mut().browse();
+    pub(crate) fn navigate(&mut self, host: &mut PanelHost<'_>, event: &Action) -> AssetResult<()> {
+        let frame = host.browse();
         let command = frame.list.songs.control(
             &mut self.screen,
             &frame.list.access(),
@@ -80,16 +71,16 @@ impl Picker {
             _ => cxx::SharedPtr::null(),
         };
         // Release the browser before a settings save or screen callback.
-        self.screen.apply(&mut host, command, selected)
+        self.screen.apply(host, command, selected)
     }
 
     pub(crate) fn draw(
         &mut self,
-        mut host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         painter: &Painter,
         window: &mut DrawState,
     ) -> AssetResult<()> {
-        host.as_mut().banners().show_logo(!self.screen.jukebox());
+        host.banners().show_logo(!self.screen.jukebox());
         let f = host.browse();
         let output = f.performance.audio().output();
         let access = f.list.access();

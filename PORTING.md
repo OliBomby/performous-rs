@@ -5540,3 +5540,9 @@ Seven Rust transition, playlist, stage and settings checks and five
 native launch and catalog cases passed. A Linux run through Songs to
 Sing matched the 96,000-byte lyric strip over a generated AVI. Both
 stereo transitions rebuilt shaders and the game quit normally.
+
+Screen controls and stage callbacks use ordinary Rust references. Only
+the adapter itself needs pinning at the native boundary. Twelve focused
+transition, stage, device and settings tests passed. The Linux game
+accepted Up and Right on a keyboard dance pad, drew a generated dance
+chart and exited normally. The replay generator patch still applies.

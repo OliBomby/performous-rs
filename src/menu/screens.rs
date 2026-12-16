@@ -13,7 +13,7 @@ use crate::{
     playlist,
     profiles::PlayerScreen,
 };
-use std::{ops::DerefMut, pin::Pin};
+use std::ops::DerefMut;
 
 #[derive(Clone, Copy)]
 pub(crate) enum PanelKind {
@@ -61,7 +61,7 @@ impl PanelScreen {
 
     pub fn enter(
         &mut self,
-        mut host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         painter: &Painter,
         discovery: &Discovery,
         labels: &Labels,
@@ -80,15 +80,15 @@ impl PanelScreen {
             if let Self::Practice(panel) = self {
                 return panel.reload(painter);
             }
-            self.leave(host.as_mut())?;
+            self.leave(host)?;
         }
         match self {
             Self::Intro(intro) => {
-                host.as_mut().banners().show_logo(true);
+                host.banners().show_logo(true);
                 if intro.open(host.audio(), painter)? {
                     let mut text = labels.translate(b"No playback devices could be used.\n")?;
                     text.extend(labels.translate(b"\nPlease configure some before playing.")?);
-                    host.as_mut().banners().open_dialog(painter, &text)?;
+                    host.banners().open_dialog(painter, &text)?;
                 }
                 intro.reload(painter)?;
                 intro.notice_access = painter
@@ -102,7 +102,7 @@ impl PanelScreen {
                 let session = host.performance_mut();
                 panel.start(&session.audio, painter, session.controllers.router())
             }
-            Self::Playlist { list, art } => list.start(&mut host, art),
+            Self::Playlist { list, art } => list.start(host, art),
             Self::Songs(picker) => picker.enter(host, painter),
             Self::Players(players) => players.enter(host, painter),
             Self::Audio(screen) => screen.open(painter, host, discovery, labels),
@@ -110,11 +110,11 @@ impl PanelScreen {
         }
     }
 
-    pub fn leave(&mut self, mut host: Pin<&mut PanelHost>) -> AssetResult<()> {
+    pub fn leave(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
             Self::Intro(intro) => intro.unbind(),
             Self::Practice(panel) => panel.leave(host.performance_mut().controllers.router()),
-            Self::Playlist { list, art } => list.leave(&mut host, art)?,
+            Self::Playlist { list, art } => list.leave(host, art)?,
             Self::Songs(picker) => picker.close(),
             Self::Players(players) => players.leave(host),
             Self::Audio(screen) => screen.clear(),
@@ -126,29 +126,21 @@ impl PanelScreen {
         Ok(())
     }
 
-    pub fn key(
-        &mut self,
-        mut host: Pin<&mut PanelHost>,
-        event: &ScreenInput<'_>,
-    ) -> AssetResult<()> {
+    pub fn key(&mut self, host: &mut PanelHost<'_>, event: &ScreenInput<'_>) -> AssetResult<()> {
         match self {
-            Self::Intro(intro) => intro.key(&mut host, event)?,
+            Self::Intro(intro) => intro.key(host, event)?,
             Self::Songs(picker) => picker.key(host, event)?,
             Self::Players(players) => players.key(host, event)?,
             Self::Practice(_) | Self::Playlist { .. } => {}
-            Self::Audio(screen) => screen.active().key(&mut host, event)?,
-            Self::Folders(_) => paths_key(&mut host, event)?,
+            Self::Audio(screen) => screen.active().key(host, event)?,
+            Self::Folders(_) => paths_key(host, event)?,
         }
         Ok(())
     }
 
-    pub fn navigate(
-        &mut self,
-        mut host: Pin<&mut PanelHost>,
-        event: &Navigation,
-    ) -> AssetResult<()> {
+    pub fn navigate(&mut self, host: &mut PanelHost<'_>, event: &Navigation) -> AssetResult<()> {
         match self {
-            Self::Intro(intro) => intro.dispatch(&mut host, event.button)?,
+            Self::Intro(intro) => intro.dispatch(host, event.button)?,
             Self::Practice(_) => {
                 let state = host.stage_state();
                 let session = state.performance;
@@ -158,8 +150,8 @@ impl PanelScreen {
                     event,
                 )?;
             }
-            Self::Audio(screen) => screen.active().dispatch(&mut host, event.button)?,
-            Self::Playlist { list, .. } => list.dispatch(&mut host, event.button, event.menu)?,
+            Self::Audio(screen) => screen.active().dispatch(host, event.button)?,
+            Self::Playlist { list, .. } => list.dispatch(host, event.button, event.menu)?,
             Self::Songs(picker) => picker.navigate(host, event)?,
             Self::Players(players) => players.navigate(host, event.button)?,
             Self::Folders(picker) => picker.control(host, event.button)?,
@@ -186,7 +178,7 @@ impl PanelScreen {
             backgrounds,
             labels,
         } = frame;
-        let host = Pin::new(&mut host);
+        let host = &mut host;
         let window = window.deref_mut();
         match self {
             Self::Intro(intro) => {

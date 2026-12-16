@@ -8,7 +8,6 @@ use crate::{
     settings::ffi::Item,
 };
 type Song = cxx::SharedPtr<super::ffi::Chart>;
-use std::pin::Pin;
 
 type ScreenResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -35,9 +34,9 @@ pub(crate) trait Host {
     }
 }
 
-impl Host for Pin<&mut PanelHost<'_>> {
+impl Host for PanelHost<'_> {
     fn queue(&self) -> &super::Queue {
-        self.as_ref().get_ref().queue()
+        PanelHost::queue(self)
     }
     fn timeout(&self) -> Result<u32, String> {
         self.painter()
@@ -50,7 +49,7 @@ impl Host for Pin<&mut PanelHost<'_>> {
     }
     fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
         let message = self.painter().translate(message)?;
-        self.as_mut().progress(&message, value)
+        self.progress(&message, value)
     }
     fn camera_enabled(&self) -> bool {
         self.views().camera_enabled
@@ -68,7 +67,7 @@ impl Host for Pin<&mut PanelHost<'_>> {
         self.views().has_stage()
     }
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>> {
-        let mut frame = self.as_mut().browse();
+        let mut frame = self.browse();
         frame.list.search("")?;
         Ok(frame
             .list
@@ -76,7 +75,7 @@ impl Host for Pin<&mut PanelHost<'_>> {
             .playlist_song(crate::platform::random::index))
     }
     fn select(&mut self, song: Song) {
-        self.as_mut().playing().select_song(song);
+        self.playing().select_song(song);
     }
     fn activate(&mut self, name: &str) -> ScreenResult {
         Ok(self.views().activate(name)?)
@@ -190,7 +189,7 @@ impl List {
 
     pub fn draw(
         &mut self,
-        host: Pin<&mut PanelHost>,
+        host: &mut PanelHost<'_>,
         art: &mut super::Art,
         painter: &Painter,
         window: &mut DrawState,
@@ -267,7 +266,7 @@ trait Presentation {
 }
 
 struct Canvas<'a, 'host> {
-    host: Pin<&'a mut PanelHost<'host>>,
+    host: &'a mut PanelHost<'host>,
     art: &'a mut super::Art,
     painter: &'a Painter,
     window: &'a mut DrawState,
@@ -279,10 +278,10 @@ impl Presentation for Canvas<'_, '_> {
         self.host.queue()
     }
     fn advance(&mut self) -> ScreenResult<bool> {
-        play_next(&mut self.host)
+        play_next(self.host)
     }
     fn titles(&self) -> ScreenResult<Vec<String>> {
-        screen_titles(&self.host)
+        screen_titles(self.host)
     }
 
     fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
