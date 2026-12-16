@@ -265,7 +265,7 @@ fn start_one(
         .connect(&mut capture, device.index, rate, &routing)?;
     let callback = Box::new(Callback {
         rate,
-        capture: *capture,
+        capture,
         output: routing.playback.then(|| Arc::clone(&session.output)),
     });
     report(
@@ -404,7 +404,7 @@ mod callback_tests {
         let observer = Arc::downgrade(&output);
         let mut callback = Callback {
             rate: 48000.,
-            capture: *capture(0),
+            capture: capture(0),
             output: None,
         };
         let mut samples = [0.375; 512];

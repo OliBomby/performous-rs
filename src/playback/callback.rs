@@ -13,11 +13,11 @@ pub struct Capture {
     sources: Vec<(usize, Microphone)>,
 }
 
-pub fn capture(channels: usize) -> Box<Capture> {
-    Box::new(Capture {
+pub fn capture(channels: usize) -> Capture {
+    Capture {
         channels,
         sources: Vec::new(),
-    })
+    }
 }
 
 impl Capture {
@@ -41,8 +41,8 @@ pub struct Inputs {
     playback: bool,
 }
 
-pub fn inputs() -> Box<Inputs> {
-    Box::default()
+pub fn inputs() -> Inputs {
+    Inputs::default()
 }
 
 impl Inputs {
@@ -65,7 +65,7 @@ impl Inputs {
             });
         }
         for source in &routing.mics {
-            let mic = *microphone(rate, 200)?;
+            let mic = microphone(rate, 200)?;
             stream.sources.push((source.channel, mic.clone()));
             self.mics.push(Input {
                 route: self.routes.len(),

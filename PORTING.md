@@ -4881,3 +4881,17 @@ passed, including the monitored output across pause and the pitch checks.
 On Linux, capture of one channel in a 480-frame stereo block took 292 ns
 at the median, down from 633 ns. Reading a 1,024-sample analysis window
 took 167 ns versus 692 ns. These measurements cover the sample copies.
+
+### Microphone setup and pitch analysis
+
+Each microphone now owns its sample rings and analyzer directly in the
+shared input allocation. The fixed 1,024-point window and FFT weights are
+initialized once. The transform reads pairs from opposite halves of the
+input in bit-reversed order and folds the first butterfly into that copy.
+Phase, levels, tones and working bins remain independent per microphone.
+
+The impulse test and targeted worker, practice, device, capture and analyzer
+tests passed. A Linux comparison at 8, 44.1, 48 and 96 kHz matched all
+3,312,397 bytes of FFT bins, peak levels and tone records across 256 windows.
+After the one-time setup, median microphone creation fell from 10.7 µs to
+0.25 µs and a 200-sample analysis step from 11.1 µs to 10.0 µs.

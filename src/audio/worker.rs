@@ -10,15 +10,15 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 struct Input {
-    signal: Box<Samples>,
-    monitor: Box<Samples>,
-    analyzer: Mutex<Box<Analyzer>>,
+    signal: Samples,
+    monitor: Samples,
+    analyzer: Mutex<Analyzer>,
 }
 
 #[derive(Clone)]
 pub struct Microphone(Arc<Input>);
 
-pub fn microphone(rate: f64, step: usize) -> Result<Box<Microphone>, &'static str> {
+pub fn microphone(rate: f64, step: usize) -> Result<Microphone, &'static str> {
     if step == 0 {
         return Err("Analyzer step cannot be zero.");
     }
@@ -27,11 +27,11 @@ pub fn microphone(rate: f64, step: usize) -> Result<Box<Microphone>, &'static st
             "Analyzer step is larger that FFT_N (ideally it should be less than a fourth of FFT_N).",
         );
     }
-    Ok(Box::new(Microphone(Arc::new(Input {
+    Ok(Microphone(Arc::new(Input {
         signal: new_samples(2 * N),
         monitor: new_samples(4096),
         analyzer: Mutex::new(new_analyzer(rate, step)),
-    }))))
+    })))
 }
 
 impl Microphone {
@@ -40,7 +40,7 @@ impl Microphone {
         self.0.monitor.insert_channel(samples, channels, channel);
     }
 
-    fn analyzer(&self) -> MutexGuard<'_, Box<Analyzer>> {
+    fn analyzer(&self) -> MutexGuard<'_, Analyzer> {
         self.0.analyzer.lock().unwrap_or_else(|e| e.into_inner())
     }
 

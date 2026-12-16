@@ -65,12 +65,12 @@ pub struct Samples {
     written: AtomicU64,
 }
 
-pub fn new_samples(capacity: usize) -> Box<Samples> {
-    Box::new(Samples {
+pub fn new_samples(capacity: usize) -> Samples {
+    Samples {
         data: (0..capacity).map(|_| AtomicU32::new(0)).collect(),
         read: AtomicU64::new(0),
         written: AtomicU64::new(0),
-    })
+    }
 }
 
 impl Samples {
@@ -243,6 +243,14 @@ const N: usize = 1024;
 const HARMONICS: usize = 48;
 
 impl Bin {
+    fn butterfly(&mut self, other: &mut Self, weight: Self) {
+        let t = other.product(weight);
+        other.real = self.real - t.real;
+        other.imag = self.imag - t.imag;
+        self.real += t.real;
+        self.imag += t.imag;
+    }
+
     fn product(self, b: Self) -> Self {
         Self {
             real: self.real * b.real - self.imag * b.imag,
@@ -278,15 +286,22 @@ pub struct Analyzer {
     step: usize,
     peak: f64,
     old_frequency: f64,
-    window: [f32; N],
-    twiddles: [Bin; N],
+    plan: &'static FftPlan,
     bins: Vec<Bin>,
     phase: [f32; N / 2 + 1],
     tones: Vec<Tone>,
     scratch: Vec<Tone>,
 }
 
-pub fn new_analyzer(rate: f64, step: usize) -> Box<Analyzer> {
+struct FftPlan {
+    window: [f32; N],
+    twiddles: [Bin; N],
+    reversed: [u16; N / 2],
+}
+
+// The FFT length is fixed. Sample rate and step affect only the analyzer
+// that consumes each spectrum, so all microphones can share these tables.
+static FFT: std::sync::LazyLock<FftPlan> = std::sync::LazyLock::new(|| {
     // Precompute the original single-precision recurrence, including its rounding.
     let mut twiddles = [Bin::default(); N];
     for stage in 1..=N.ilog2() {
@@ -301,20 +316,29 @@ pub fn new_analyzer(rate: f64, step: usize) -> Box<Analyzer> {
             w = w.product(Bin { real, imag });
         }
     }
-    Box::new(Analyzer {
-        rate,
-        step: step.clamp(1, N),
-        peak: 0.0,
-        old_frequency: 0.0,
+    FftPlan {
         window: std::array::from_fn(|i| {
             (0.53836 - 0.46164 * (TAU * i as f64 / (N - 1) as f64).cos()) as f32
         }),
         twiddles,
+        reversed: std::array::from_fn(|i| {
+            (i.reverse_bits() >> (usize::BITS + 1 - N.ilog2())) as u16
+        }),
+    }
+});
+
+pub fn new_analyzer(rate: f64, step: usize) -> Analyzer {
+    Analyzer {
+        rate,
+        step: step.clamp(1, N),
+        peak: 0.0,
+        old_frequency: 0.0,
+        plan: &FFT,
         bins: Vec::with_capacity(N),
         phase: [0.0; N / 2 + 1],
         tones: Vec::new(),
         scratch: Vec::new(),
-    })
+    }
 }
 
 impl Analyzer {
@@ -343,24 +367,30 @@ impl Analyzer {
 
     fn transform(&mut self, pcm: &[f32; N]) {
         self.bins.resize(N, Bin::default());
-        for (i, &sample) in pcm.iter().enumerate() {
-            let j = i.reverse_bits() >> (usize::BITS - N.ilog2());
-            self.bins[j] = Bin {
-                real: sample * self.window[i],
-                imag: 0.0,
-            };
+        // Reversing the low bits places the two halves of the input
+        // next to one another. Do the first butterfly as we write them.
+        let sample = |i: usize| Bin {
+            real: pcm[i] * self.plan.window[i],
+            imag: 0.0,
+        };
+        let (pairs, _) = self.bins.as_chunks_mut::<2>();
+        for ([a, b], &index) in pairs.iter_mut().zip(&self.plan.reversed) {
+            let i = usize::from(index);
+            *a = sample(i);
+            *b = sample(i + N / 2);
+            a.butterfly(b, self.plan.twiddles[1]);
         }
-        for stage in 1..=N.ilog2() {
+        for stage in 2..=N.ilog2() {
             let width = 1 << stage;
             let half = width / 2;
             for block in self.bins.chunks_exact_mut(width) {
                 let (low, high) = block.split_at_mut(half);
-                for ((a, b), &w) in low.iter_mut().zip(high).zip(&self.twiddles[half..width]) {
-                    let t = b.product(w);
-                    b.real = a.real - t.real;
-                    b.imag = a.imag - t.imag;
-                    a.real += t.real;
-                    a.imag += t.imag;
+                for ((a, b), &w) in low
+                    .iter_mut()
+                    .zip(high)
+                    .zip(&self.plan.twiddles[half..width])
+                {
+                    a.butterfly(b, w);
                 }
             }
         }
@@ -576,6 +606,27 @@ impl Analyzer {
         }
         self.old_frequency = self.tones.get(best).map_or(0.0, |t| t.freq);
         best
+    }
+}
+
+#[test]
+fn fft_impulses_in_opposite_halves_keep_their_phase_and_independent_levels() {
+    let mut low = new_analyzer(44100., 200);
+    let mut high = new_analyzer(48000., 128);
+    assert!(std::ptr::eq(low.plan, high.plan));
+
+    let mut pcm = [0.; N];
+    pcm[0] = 1.;
+    low.transform(&pcm);
+    pcm[0] = 0.;
+    pcm[N / 2] = 0.5;
+    high.transform(&pcm);
+    for (i, (a, b)) in low.fft().iter().zip(high.fft()).enumerate() {
+        assert_eq!(a.real, low.plan.window[0]);
+        assert_eq!(a.imag, 0.);
+        let sign = if i % 2 == 0 { 0.5 } else { -0.5 };
+        assert_eq!(b.real, sign * high.plan.window[N / 2]);
+        assert_eq!(b.imag, 0.);
     }
 }
 
