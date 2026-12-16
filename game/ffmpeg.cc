@@ -120,22 +120,22 @@ playback::GainTags FFmpeg::gain_tags() const {
 }
 
 std::unique_ptr<playback::Resampler> FFmpeg::resampler(int rate) {
-	openAudio(rate);
-	return std::move(m_opening);
-}
-
-void FFmpeg::openAudio(int rate) {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
-	m_opening = std::make_unique<playback::Resampler>();
-	auto& audio = *m_opening;
+	auto converter = std::make_unique<playback::Resampler>();
+	auto& audio = *converter;
 	audio.context = {swr_alloc(), [](auto p) { swr_close(p); swr_free(&p); }};
-	if (!audio.context) throw std::runtime_error("Cannot create resampling context");
+	if (!audio.context) return {};
 	// Keep the output descriptor across input format changes. PCM storage
 	// is borrowed from the Rust reader only while converting a frame.
 	audio.output = {av_frame_alloc(), m_frame.get_deleter()};
 	if (!audio.output) throw std::bad_alloc();
 	audio.output->format = AV_SAMPLE_FMT_S16;
 	audio.output->sample_rate = rate;
+	return converter;
+}
+
+std::int32_t FFmpeg::set_audio_options(playback::Resampler& audio) {
+	if (!m_codecContext || !audio.context || !audio.output) throw std::logic_error("Missing resampler");
 
 #if (LIBAVUTIL_VERSION_INT) >= (AV_VERSION_INT(57,28,100)) // ffmpeg 5.1
 	struct Layout: AVChannelLayout {
@@ -144,25 +144,25 @@ void FFmpeg::openAudio(int rate) {
 	};
 	Layout inLayout;
 	if (m_codecContext->ch_layout.order != AV_CHANNEL_ORDER_UNSPEC) {
-		check(av_channel_layout_copy(&inLayout, &m_codecContext->ch_layout), __PRETTY_FUNCTION__);
+		if (auto code = av_channel_layout_copy(&inLayout, &m_codecContext->ch_layout); code < 0) return code;
 	}
 	else {
 		av_channel_layout_default(&inLayout, m_codecContext->ch_layout.nb_channels);
 	}
 	av_channel_layout_default(&audio.output->ch_layout, AUDIO_CHANNELS);
-	check(av_opt_set_chlayout(audio.context.get(), "in_chlayout", &inLayout, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_chlayout(audio.context.get(), "out_chlayout", &audio.output->ch_layout, 0), __PRETTY_FUNCTION__);
+	if (auto code = av_opt_set_chlayout(audio.context.get(), "in_chlayout", &inLayout, 0); code < 0) return code;
+	if (auto code = av_opt_set_chlayout(audio.context.get(), "out_chlayout", &audio.output->ch_layout, 0); code < 0) return code;
 #else
-	check(av_opt_set_int(audio.context.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0), __PRETTY_FUNCTION__);
+	if (auto code = av_opt_set_int(audio.context.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0); code < 0) return code;
 	audio.output->channel_layout = AV_CH_LAYOUT_STEREO;
 	audio.output->channels = AUDIO_CHANNELS;
-	check(av_opt_set_int(audio.context.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0), __PRETTY_FUNCTION__);
+	if (auto code = av_opt_set_int(audio.context.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0); code < 0) return code;
 #endif
-	check(av_opt_set_int(audio.context.get(), "in_sample_rate", m_codecContext->sample_rate, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_int(audio.context.get(), "out_sample_rate", rate, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_sample_fmt(audio.context.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0), __PRETTY_FUNCTION__);
-	check(av_opt_set_sample_fmt(audio.context.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0), __PRETTY_FUNCTION__);
-	check(swr_init(audio.context.get()), __PRETTY_FUNCTION__);
+	if (auto code = av_opt_set_int(audio.context.get(), "in_sample_rate", m_codecContext->sample_rate, 0); code < 0) return code;
+	if (auto code = av_opt_set_int(audio.context.get(), "out_sample_rate", audio.output->sample_rate, 0); code < 0) return code;
+	if (auto code = av_opt_set_sample_fmt(audio.context.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0); code < 0) return code;
+	if (auto code = av_opt_set_sample_fmt(audio.context.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0); code < 0) return code;
+	return 0;
 }
 
 std::int64_t FFmpeg::duration_micros() const noexcept {

@@ -73,9 +73,30 @@ impl Codec<'_> {
     pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> std::io::Result<AudioInfo> {
         use std::io::Error;
         let (track, _, gain) = self.as_mut().start_decoder(false).map_err(Error::other)?;
-        let resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
+        let mut resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
         if resampler.is_null() {
             return Err(Error::other("Cannot create resampling context"));
+        }
+        let options = self
+            .as_mut()
+            .set_audio_options(resampler.pin_mut())
+            .map_err(Error::other)?;
+        let result = if options < 0 {
+            options
+        } else {
+            self.as_mut()
+                .init_audio(resampler.pin_mut())
+                .map_err(Error::other)?
+        };
+        if result < 0 {
+            // Keep the diagnostic from the former native setup function.
+            let operation = if cfg!(target_env = "msvc") {
+                "private: void __cdecl FFmpeg::openAudio(int)"
+            } else {
+                "void FFmpeg::openAudio(int)"
+            };
+            let bytes = self.error_bytes(result, operation).map_err(Error::other)?;
+            return Err(Error::other(String::from_utf8_lossy(&bytes).into_owned()));
         }
         Ok(AudioInfo {
             track,

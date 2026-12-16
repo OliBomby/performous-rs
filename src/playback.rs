@@ -126,6 +126,7 @@ mod native {
         fn duration_micros(self: &Codec) -> i64;
         type Resampler;
         fn resampler(self: Pin<&mut Codec>, rate: i32) -> Result<UniquePtr<Resampler>>;
+        fn set_audio_options(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
         fn seek_backward(self: Pin<&mut Codec>, timestamp: i64) -> Result<i32>;
         fn flush(self: Pin<&mut Codec>) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;

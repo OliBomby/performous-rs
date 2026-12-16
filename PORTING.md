@@ -6035,3 +6035,14 @@ The C++ renderer set both wrap axes on each draw. Rust skips unchanged
 settings after success and now retries both axes after either a binding
 or parameter error. The new test reproduced the missed retry before the
 fix. Both error paths, rebinds and repeated glyph checkpoints passed.
+
+Audio converter startup
+-----------------------
+
+The Rust worker acquires the converter before setting options and
+initializing it. The adapter no longer holds a second temporary owner
+during setup. The previous openAudio diagnostic is retained by the
+reader. Failures at either step drop the converter before the codec
+on the worker, with no packets submitted. All 13 selected audio
+decoder tests passed. The changing channel fixture again matched all
+600,000 PCM bytes at 32, 44.1 and 48 kHz.

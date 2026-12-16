@@ -40,7 +40,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, OpenError, NoResampler };
+	enum class Scenario { Clicks, Scale, Reject, Retry, Busy, ChangeTwice, ConfigError, InitError, Capacity, InvalidAudio, Seek, SeekError, Corrupt, Full, OtherStream, OpenError, OptionsError, InitialError, NoResampler };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -108,6 +108,8 @@ namespace {
 				case Scenario::Reject:
 					if (m_packets > 2) return {0, end, false};
 					return {m_packets == 1 ? 0 : 50, 3, true};
+				case Scenario::OptionsError:
+				case Scenario::InitialError:
 				case Scenario::OpenError: throw std::logic_error("Read after failed open");
 				case Scenario::OtherStream:
 					if (m_packets == 1) m_trace->ready.set_value();
@@ -158,11 +160,26 @@ namespace {
 			if (m_scenario == Scenario::Busy || (m_scenario == Scenario::Retry && !retry)) return again;
 			return 0;
 		}
+		std::int32_t set_audio_options(playback::Resampler&) override {
+			if (m_scenario == Scenario::OptionsError) {
+				m_trace->calls += 'O';
+				return -8;
+			}
+			return 0;
+		}
 		std::int32_t configure_audio(playback::Resampler&) override {
 			m_trace->calls += 'R';
 			return m_scenario == Scenario::ConfigError ? -8 : 0;
 		}
 		std::int32_t init_audio(playback::Resampler&) override {
+			if (!m_initialized) {
+				m_initialized = true;
+				if (m_scenario == Scenario::InitialError) {
+					m_trace->calls += 'I';
+					return -8;
+				}
+				return 0;
+			}
 			m_trace->calls += 'I';
 			if (m_scenario == Scenario::InitError) return -8;
 			m_reconfigured = true;
@@ -242,6 +259,7 @@ namespace {
 		Scenario m_scenario;
 		unsigned m_packets = 0;
 		unsigned m_submissions = 0;
+		bool m_initialized = false;
 		bool m_reconfigured = false;
 		unsigned m_frames = 0;
 	};
@@ -308,6 +326,22 @@ TEST(DecoderReader, failedResamplerStopsBeforeTheFirstPacket) {
 	EXPECT_EQ(trace->rate, 44100);
 	EXPECT_EQ(trace->destroyed, trace->created);
 	EXPECT_TRUE(trace->calls.empty());
+}
+
+TEST(DecoderReader, failedInitialConversionSetupDropsTheConverterOnItsWorker) {
+	for (auto scenario: {Scenario::OptionsError, Scenario::InitialError}) {
+		auto trace = prepare(scenario);
+		try {
+			auto reader = playback::audio_reader({}, 256, 44100);
+			FAIL() << "Audio started without initializing the converter";
+		} catch (rust::Error const& error) {
+			EXPECT_THAT(error.what(), ::testing::HasSubstr("FFmpeg::openAudio(int)"));
+		}
+		EXPECT_EQ(trace->rate, 44100);
+		EXPECT_EQ(trace->resamplerReleased, trace->created);
+		EXPECT_EQ(trace->destroyed, trace->created);
+		EXPECT_EQ(trace->calls, scenario == Scenario::OptionsError ? "O" : "I");
+	}
 }
 
 TEST(DecoderReader, drainsFramesThenRetriesTheSamePacket) {

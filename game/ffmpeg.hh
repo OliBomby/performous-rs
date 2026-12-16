@@ -36,7 +36,7 @@ class FFmpeg final: public playback::Codec {
 	playback::StreamInfo open(AVMediaType mediaType);
 	playback::GainTags gain_tags() const override;
 	void activate(bool generate_pts) override;
-	void openAudio(int rate);
+	std::int32_t set_audio_options(playback::Resampler&) override;
 	std::unique_ptr<playback::Resampler> resampler(int rate) override;
 	std::int64_t duration_micros() const noexcept override;
 	std::int32_t seek_backward(std::int64_t timestamp) override;
@@ -66,9 +66,6 @@ class FFmpeg final: public playback::Codec {
 	std::unique_ptr<AVCodecContext, decltype(&avcodec_free_context)> m_codecContext{nullptr, avcodec_free_context};
 	std::unique_ptr<AVPacket, void(*)(AVPacket*)> m_packet{nullptr, [](auto p) { av_packet_free(&p); }};
 	std::unique_ptr<AVFrame, void(*)(AVFrame*)> m_frame{nullptr, [](auto p) { av_frame_free(&p); }};
-	// Only populated while openAudio runs. Keep its original signature
-	// for platform-specific FFmpeg failure messages.
-	std::unique_ptr<playback::Resampler> m_opening;
 };
 
 #if !defined(__PRETTY_FUNCTION__) && defined(_MSC_VER)

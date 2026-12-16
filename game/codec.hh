@@ -44,6 +44,7 @@ namespace playback {
 		virtual void activate(bool generate_pts) = 0;
 		virtual std::int64_t duration_micros() const noexcept = 0;
 		virtual std::unique_ptr<Resampler> resampler(int rate) = 0;
+		virtual std::int32_t set_audio_options(Resampler&) = 0;
 		virtual std::int32_t seek_backward(std::int64_t timestamp) = 0;
 		virtual void flush() = 0;
 		virtual EncodedPacket read_packet() = 0;
