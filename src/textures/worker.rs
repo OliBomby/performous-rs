@@ -11,6 +11,12 @@ use std::rc::Weak;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
+#[derive(Debug, Default)]
+pub struct Load {
+    pub ticket: u64,
+    pub path: Vec<u8>,
+}
+
 pub struct Worker {
     jobs: Arc<Jobs>,
     thread: Option<JoinHandle<()>>,

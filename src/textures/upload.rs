@@ -1,7 +1,16 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Storage, Transfer, Wrap};
+use super::ffi::{Blend, BlendState, Format, JpegLayout, Layout, Raster, Transfer, Wrap};
 use crate::image::MAX_DIMENSION;
 use std::cell::Cell;
+
+#[derive(Debug, Copy, Clone, Default)]
+pub struct Storage {
+    pub area: Layout,
+    pub width: u32,
+    pub height: u32,
+    pub blend: Blend,
+    pub levels: u8,
+}
 
 // The active GL context and all texture uploads share the display thread.
 // Replacing the context sets the filter before any texture is configured.
@@ -157,9 +166,22 @@ pub(crate) fn upload_image(
     premultiplied: bool,
     levels: u8,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mut storage = image.snapshot();
+    let previous = image.snapshot();
+    let mut storage = Storage {
+        area: Layout::default(),
+        width: previous.width,
+        height: previous.height,
+        blend: previous.blend,
+        levels: previous.levels,
+    };
     let transfer = storage.transfer(frame, premultiplied, levels)?;
-    Ok(image.submit(frame, &storage, &transfer)?)
+    let snapshot = super::ffi::Snapshot {
+        width: storage.width,
+        height: storage.height,
+        blend: storage.blend,
+        levels: storage.levels,
+    };
+    Ok(image.submit(frame, &snapshot, &transfer)?)
 }
 
 impl Storage {

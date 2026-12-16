@@ -1,6 +1,62 @@
 //! Layout in virtual screen units and the four vertices uploaded for each
 //! textured triangle strip. Preserve the order of the original f32 operations.
-use super::ffi::{Anchor, Direction, Fill, Gauge, Layout, Quad, Sizing, Uv, Vertex, Wrap};
+use super::ffi::{Vertex, Wrap};
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Anchor {
+    Center,
+    Start,
+    End,
+}
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Sizing {
+    Width,
+    Height,
+    Inside,
+    Outside,
+    Stretch,
+}
+#[derive(Debug, Copy, Clone)]
+pub struct Layout {
+    pub aspect: f32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub horizontal: Anchor,
+    pub vertical: Anchor,
+    pub screen: Anchor,
+}
+#[derive(Debug, Copy, Clone)]
+pub struct Uv {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Direction {
+    Horizontal,
+    Vertical,
+    Circular,
+}
+#[derive(Debug, Copy, Clone)]
+pub struct Gauge {
+    pub direction: Direction,
+    pub begin: f32,
+    pub end: f32,
+    pub sliding: bool,
+}
+pub struct Fill {
+    pub x: f32,
+    pub y: f32,
+    pub uv: Uv,
+}
+#[derive(Debug)]
+pub struct Quad {
+    pub vertices: [Vertex; 4],
+    pub wrap: Wrap,
+}
 
 impl Uv {
     pub(crate) const FULL: Self = Self {
@@ -204,7 +260,7 @@ impl Layout {
                 self.height = height;
                 return;
             }
-            _ => false,
+            Sizing::Width => false,
         };
         if by_height {
             self.width = height * self.aspect;
@@ -219,7 +275,7 @@ impl Layout {
         match self.horizontal {
             Anchor::Start => self.x,
             Anchor::End => self.x - self.width,
-            _ => self.x - 0.5 * self.width,
+            Anchor::Center => self.x - 0.5 * self.width,
         }
     }
 
@@ -227,13 +283,13 @@ impl Layout {
         let screen = match self.screen {
             Anchor::Start => -0.5 * virtual_height,
             Anchor::End => 0.5 * virtual_height,
-            _ => 0.,
+            Anchor::Center => 0.,
         };
         let y = screen + self.y;
         match self.vertical {
             Anchor::Start => y,
             Anchor::End => y - self.height,
-            _ => y - 0.5 * self.height,
+            Anchor::Center => y - 0.5 * self.height,
         }
     }
 
@@ -315,7 +371,6 @@ impl Gauge {
                 fill.uv.top = fill.uv.bottom - value * scale;
             }
             Direction::Circular => return Err("ProgressBar::draw(): CIRCULAR not implemented yet"),
-            _ => return Err("ProgressBar::draw(): unknown m_mode value"),
         }
         Ok(fill)
     }

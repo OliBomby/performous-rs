@@ -5204,3 +5204,14 @@ and keeps the original error checkpoints after binding and wrapping.
 Nine targeted shader, texture and rendering cases passed. Linux gameplay
 with the generated AVI and a separate red/cyan stereo run each matched
 all 96,000 RGB bytes in the corresponding reference strip.
+
+### Rust-only texture geometry
+
+Layout, anchors, sizing, UV coordinates, meters, quads, storage and
+decoder jobs are Rust types. The renderer no longer publishes the
+layout or matrix helpers through CXX. Only native fixtures receive the
+four upload fields needed by the mock texture and camera controls.
+
+Six focused Rust geometry and storage checks passed, including the GLM
+strip comparison. Both Linux targets built and seven native camera and
+queue cases passed. The replay instrumentation patch still applies.

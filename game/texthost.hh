@@ -8,7 +8,7 @@ struct _FcConfig;
 class Window;
 namespace shaders { struct Binding; }
 namespace encoding { struct Codecs; }
-namespace textures { struct DeviceTexture; struct BlendState; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
+namespace textures { struct DeviceTexture; struct BlendState; struct Raster; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {

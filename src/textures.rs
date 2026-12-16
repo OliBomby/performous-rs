@@ -33,63 +33,18 @@ pub use upload::{placeholder, text_raster, video_levels};
 pub use worker::loader;
 pub use worker::{Loader, Worker, worker};
 
+pub mod ffi {
+    pub use super::{
+        backend::*,
+        geometry::{Anchor, Direction, Fill, Gauge, Layout, Quad, Sizing, Uv},
+        upload::Storage,
+        worker::Load,
+    };
+}
+
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "textures")]
-pub mod ffi {
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Anchor {
-        Center,
-        Start,
-        End,
-    }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Sizing {
-        Width,
-        Height,
-        Inside,
-        Outside,
-        Stretch,
-    }
-    #[derive(Debug, Copy, Clone)]
-    struct Layout {
-        aspect: f32,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        horizontal: Anchor,
-        vertical: Anchor,
-        screen: Anchor,
-    }
-    #[derive(Debug, Copy, Clone)]
-    struct Uv {
-        left: f32,
-        top: f32,
-        right: f32,
-        bottom: f32,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Direction {
-        #[cxx_name = "HORIZONTAL"]
-        Horizontal,
-        #[cxx_name = "VERTICAL"]
-        Vertical,
-        #[cxx_name = "CIRCULAR"]
-        Circular,
-    }
-    #[derive(Debug, Copy, Clone)]
-    struct Gauge {
-        direction: Direction,
-        begin: f32,
-        end: f32,
-        sliding: bool,
-    }
-    struct Fill {
-        x: f32,
-        y: f32,
-        uv: Uv,
-    }
-    impl Vec<Vertex> {}
+mod backend {
     #[derive(Debug, Copy, Clone, Default)]
     struct Vertex {
         position: [f32; 3],
@@ -103,12 +58,6 @@ pub mod ffi {
         Clamp = 0x812f,
         Repeat = 0x2901,
     }
-    #[derive(Debug)]
-    struct Quad {
-        vertices: [Vertex; 4],
-        wrap: Wrap,
-    }
-
     #[namespace = "pix"]
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     enum Format {
@@ -133,9 +82,9 @@ pub mod ffi {
         source: u32,
         destination: u32,
     }
-    #[derive(Debug, Copy, Clone, Default)]
-    struct Storage {
-        area: Layout,
+    #[cfg(feature = "native-tests")]
+    #[cxx_name = "Storage"]
+    struct Snapshot {
         width: u32,
         height: u32,
         blend: Blend,
@@ -154,11 +103,6 @@ pub mod ffi {
         mag_filter: i32,
     }
 
-    #[derive(Debug, Default)]
-    struct Load {
-        ticket: u64,
-        path: Vec<u8>,
-    }
     #[derive(Debug, Default)]
     struct Raster {
         ticket: u64,
@@ -235,12 +179,12 @@ pub mod ffi {
         #[cfg(feature = "native-tests")]
         type ImageTarget;
         #[cfg(feature = "native-tests")]
-        fn snapshot(self: &ImageTarget) -> Storage;
+        fn snapshot(self: &ImageTarget) -> Snapshot;
         #[cfg(feature = "native-tests")]
         fn submit(
             self: &ImageTarget,
             frame: &Raster,
-            storage: &Storage,
+            storage: &Snapshot,
             transfer: &Transfer,
         ) -> Result<()>;
         type Svg;
@@ -259,39 +203,21 @@ pub mod ffi {
     impl UniquePtr<DeviceTexture> {}
 
     extern "Rust" {
-        fn fill(self: &Gauge, value: f32, width: f32, height: f32) -> Result<Fill>;
-        fn layout(aspect: f32) -> Layout;
-        fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Layout;
-        fn left_at(self: &mut Layout, x: f32) -> &mut Layout;
-        fn middle(self: &mut Layout, x: f32) -> &mut Layout;
-        fn right_at(self: &mut Layout, x: f32) -> &mut Layout;
-        fn top_at(self: &mut Layout, y: f32) -> &mut Layout;
-        fn center(self: &mut Layout, y: f32) -> &mut Layout;
-        fn bottom_at(self: &mut Layout, y: f32) -> &mut Layout;
-        fn screen_top(self: &mut Layout, y: f32) -> &mut Layout;
-        fn screen_center(self: &mut Layout, y: f32) -> &mut Layout;
-        fn screen_bottom(self: &mut Layout, y: f32) -> &mut Layout;
-        fn centered(self: &mut Layout, x: f32, y: f32) -> &mut Layout;
-        fn shift(self: &mut Layout, x: f32, y: f32) -> &mut Layout;
-        fn fixed_width(self: &mut Layout, width: f32) -> &mut Layout;
-        fn fixed_height(self: &mut Layout, height: f32) -> &mut Layout;
-        fn stretch(self: &mut Layout, width: f32, height: f32) -> &mut Layout;
-        fn fit_inside(self: &mut Layout, width: f32, height: f32) -> &mut Layout;
-        fn right_edge(self: &Layout) -> f32;
-        fn center_x(self: &Layout) -> f32;
-        fn bottom_edge(self: &Layout, virtual_height: f32) -> f32;
-        fn center_y(self: &Layout, virtual_height: f32) -> f32;
-        fn left(self: &Layout) -> f32;
-        fn top(self: &Layout, virtual_height: f32) -> f32;
-        fn solid(left: f32, top: f32, right: f32, bottom: f32) -> Quad;
-
+        #[cfg(feature = "native-tests")]
         type Camera;
+        #[cfg(feature = "native-tests")]
         type Capture;
+        #[cfg(feature = "native-tests")]
         fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>>;
+        #[cfg(feature = "native-tests")]
         fn frames(self: &Capture) -> &Camera;
+        #[cfg(feature = "native-tests")]
         fn pause(self: &Camera, paused: bool);
+        #[cfg(feature = "native-tests")]
         fn running(self: &Camera) -> bool;
+        #[cfg(feature = "native-tests")]
         fn take(self: &Camera) -> Raster;
+        #[cfg(feature = "native-tests")]
         fn recycle(self: &Camera, pixels: Vec<u8>);
 
         #[cfg(feature = "native-tests")]

@@ -292,20 +292,9 @@ pub mod ffi {
         End,
     }
     extern "Rust" {
-        fn translation(x: f32, y: f32, z: f32) -> Matrix;
-        fn scale(x: f32, y: f32, z: f32) -> Matrix;
-        fn diagonal(r: f32, g: f32, b: f32, a: f32) -> Matrix;
-        fn cover_transform(x: f32, y: f32, z: f32, angle: f32) -> Matrix;
-        fn star_transform(x: f32, y: f32, angle: f32) -> Matrix;
-        fn hue_rotation(angle: f32) -> Matrix;
-        fn premultiply(self: &mut LyricColors);
         fn transforms() -> Transforms;
-        fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote;
         fn report_marker(marker: Marker, error: u32);
         fn report_step(operation: &str, action: Diagnostic, label: &str, error: u32);
-        fn configured_background(settings: &Registry) -> Result<Matrix>;
-        fn background(separation: f32) -> Matrix;
-        fn stereo_depth() -> f32;
     }
 }
 

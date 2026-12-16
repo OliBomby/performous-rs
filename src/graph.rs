@@ -83,13 +83,7 @@ mod backend {
         #[namespace = "textures"]
         type Vertex = crate::textures::ffi::Vertex;
         #[namespace = "textures"]
-        type Layout = crate::textures::ffi::Layout;
-        #[namespace = "textures"]
         type BlendState = crate::textures::ffi::BlendState;
-        #[namespace = "textures"]
-        type Gauge = crate::textures::ffi::Gauge;
-        #[namespace = "textures"]
-        type Quad = crate::textures::ffi::Quad;
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
         #[namespace = "textures"]
@@ -168,7 +162,10 @@ mod model;
 pub mod ffi {
     pub use super::{backend::*, model::*};
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
-    pub use crate::textures::Texture;
+    pub use crate::textures::{
+        Texture,
+        ffi::{Gauge, Layout, Quad},
+    };
 }
 
 use crate::charts::ffi::SungNote;
