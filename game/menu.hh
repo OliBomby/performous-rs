@@ -8,4 +8,4 @@
 
 class Game;
 
-std::unique_ptr<menus::PanelHost> makePanels(Game& game);
+std::unique_ptr<menus::PanelAdapter> makePanels(Game& game);

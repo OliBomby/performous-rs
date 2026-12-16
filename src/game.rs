@@ -28,7 +28,7 @@ pub mod ffi {
         include!("performous-core/src/graph.rs.h");
         include!("introhost.hh");
         #[namespace = "menus"]
-        type PanelHost = crate::menu::ffi::PanelHost;
+        type PanelAdapter = crate::menu::ffi::PanelAdapter;
         #[namespace = "menus"]
         type Performance = crate::menu::Performance;
         include!("performous-core/src/settings.rs.h");
@@ -134,7 +134,7 @@ pub mod ffi {
         fn drawing(self: Pin<&mut FrameHost>) -> Drawing<'_>;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn scripted_draw(self: Pin<&mut FrameHost>, layer: Layer) -> Result<bool>;
-        fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
+        fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelAdapter>;
         fn views(self: &FrameHost) -> &Desktop;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
@@ -214,7 +214,7 @@ pub struct Desktop {
     pub(crate) camera_enabled: bool,
     screens: Vec<RegisteredScreen>,
     // Drop all screen state before the native resources it uses.
-    panels: RefCell<cxx::UniquePtr<PanelHost>>,
+    panels: RefCell<cxx::UniquePtr<PanelAdapter>>,
     pending: Cell<Option<usize>>,
     active: Cell<Option<usize>>,
     finished: Cell<bool>,

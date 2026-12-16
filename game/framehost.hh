@@ -5,7 +5,7 @@
 #include <memory>
 
 namespace desktop_sdl { struct System; }
-namespace menus { struct PanelHost; struct Performance; }
+namespace menus { struct PanelAdapter; struct Performance; }
 
 namespace settings { struct Registry; struct Item; }
 namespace playback { struct Output; }
@@ -27,7 +27,7 @@ namespace desktop {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual bool scripted_draw(Layer) { return false; }
 #endif
-		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
+		virtual std::unique_ptr<menus::PanelAdapter> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void ready() noexcept = 0;
 		virtual void stop() noexcept = 0;

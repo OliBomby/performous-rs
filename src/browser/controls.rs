@@ -23,7 +23,7 @@ pub(super) trait Controls {
     fn save(&mut self) -> AssetResult<()>;
 }
 
-impl Controls for Pin<&mut PanelHost> {
+impl Controls for Pin<&mut PanelHost<'_>> {
     fn queue(&self) -> &Queue {
         self.as_ref().get_ref().queue()
     }

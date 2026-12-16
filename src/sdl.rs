@@ -29,7 +29,7 @@ mod ffi {
         type EventSource = crate::game::EventSource;
         include!("performous-core/src/cli.rs.h");
         #[namespace = "menus"]
-        type PanelHost = crate::menu::ffi::PanelHost;
+        type PanelAdapter = crate::menu::ffi::PanelAdapter;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         #[namespace = "desktop"]
         type FrameHost = crate::game::ffi::FrameHost;
@@ -41,7 +41,7 @@ mod ffi {
     // releases the exclusive pixel slice before returning.
     unsafe extern "C++" {
         fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
-        fn system(self: Pin<&mut PanelHost>) -> &mut System;
+        fn system(self: Pin<&mut PanelAdapter>) -> &mut System;
         #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
         fn window_system(self: Pin<&mut FrameHost>) -> &mut System;
     }

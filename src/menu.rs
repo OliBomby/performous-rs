@@ -57,27 +57,26 @@ mod native {
         version: &'a str,
     }
 
-    struct PanelSetup<'a> {
-        host: Pin<&'a mut PanelHost>,
-        painter: &'a Painter,
+    struct PanelHost<'a> {
+        adapter: Pin<&'a mut PanelAdapter>,
+        stage: StageState<'a>,
         discovery: &'a Discovery,
-        labels: &'a Labels,
     }
-    struct PanelFrame<'a> {
-        host: Pin<&'a mut PanelHost>,
-        painter: &'a Painter,
+
+    struct FrameResources<'a> {
+        adapter: Pin<&'a mut PanelAdapter>,
         #[cfg(feature = "desktop-sdl")]
         system: &'a System,
         #[cfg(not(feature = "desktop-sdl"))]
         window: &'a mut DrawState,
         backgrounds: &'a mut Backgrounds,
-        labels: &'a Labels,
     }
-    impl UniquePtr<PanelHost> {}
+    impl UniquePtr<PanelAdapter> {}
     impl Box<Performance> {}
 
-    // SAFETY: The stateless painter and window, backgrounds, discovery and
-    // labels outlive each call and are separate from the panel adapter.
+    // SAFETY: dispatch borrows the adapter exclusively for one action.
+    // Its subsequent calls only lend separate fields (browser, SDL and
+    // backgrounds), never the performance or history held by PanelHost.
     // The host releases its input batch before calling a screen. Only
     // the panel editing the active song can mutate its chart. The selected
     // shared pointer keeps it alive until the borrow ends, before any
@@ -98,25 +97,18 @@ mod native {
         include!("scorehost.hh");
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
-        type PanelHost;
-        fn performance(self: &PanelHost) -> &Performance;
-        fn performance_mut(self: Pin<&mut PanelHost>) -> &mut Performance;
-        fn stage_state(self: Pin<&mut PanelHost>) -> StageState<'_>;
+        type PanelAdapter;
+        fn access(self: Pin<&mut PanelAdapter>) -> PanelHost<'_>;
         fn edit_chart(playing: &mut NowPlaying) -> Result<&mut Chart>;
-        fn painter(self: &PanelHost) -> &Painter;
-        fn panel_setup(self: Pin<&mut PanelHost>) -> PanelSetup<'_>;
+        fn painter(self: &PanelAdapter) -> &Painter;
         #[cxx_name = "panel_frame"]
-        fn frame_resources(self: Pin<&mut PanelHost>) -> PanelFrame<'_>;
-        fn queue(self: &PanelHost) -> &Queue;
-        fn views(self: &PanelHost) -> &Desktop;
+        fn frame_resources(self: Pin<&mut PanelAdapter>) -> FrameResources<'_>;
         #[cfg(feature = "desktop-sdl")]
-        fn drawing(self: Pin<&mut PanelHost>) -> Drawing<'_>;
-        fn banners(self: &PanelHost) -> &Banners;
-        fn ticks(self: &PanelHost) -> u32;
+        fn drawing(self: Pin<&mut PanelAdapter>) -> Drawing<'_>;
+        fn ticks(self: &PanelAdapter) -> u32;
         #[cfg(feature = "webserver")]
-        fn status_text(self: Pin<&mut PanelHost>) -> Result<Vec<u8>>;
-        fn labels(self: &PanelHost) -> &Labels;
-        fn catalog(self: Pin<&mut PanelHost>) -> Result<UniquePtr<LocaleHost>>;
+        fn status_text(self: Pin<&mut PanelAdapter>) -> Result<Vec<u8>>;
+        fn catalog(self: Pin<&mut PanelAdapter>) -> Result<UniquePtr<LocaleHost>>;
     }
 
     extern "Rust" {
@@ -134,7 +126,8 @@ pub mod ffi {
     pub(crate) use super::PanelFrame;
     pub use super::model::*;
     pub(crate) use super::native::{
-        Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelHost, Store,
+        Banners, Chart, ChartText, Discovery, Labels, NowPlaying, Painter, PanelAdapter, PanelHost,
+        Store,
     };
     pub use crate::devices::Session;
     pub use crate::game::ffi::ScreenInput;
@@ -506,26 +499,100 @@ pub(crate) struct SongEdit<'a> {
 }
 
 pub(crate) struct PanelFrame<'a> {
-    pub host: Pin<&'a mut ffi::PanelHost>,
+    pub host: ffi::PanelHost<'a>,
     pub painter: &'a ffi::Painter,
     pub window: crate::graph::DrawGuard<'a>,
     pub backgrounds: &'a mut crate::assets::Backgrounds,
     pub labels: &'a ffi::Labels,
 }
 
-impl ffi::PanelHost {
+pub(crate) struct PanelSetup<'a, 'host> {
+    pub host: Pin<&'a mut ffi::PanelHost<'host>>,
+    pub painter: &'a ffi::Painter,
+    pub discovery: &'a ffi::Discovery,
+    pub labels: &'a ffi::Labels,
+}
+
+impl native::StageState<'_> {
+    fn reborrow(&mut self) -> native::StageState<'_> {
+        native::StageState {
+            painter: self.painter,
+            performance: self.performance,
+            locale: self.locale,
+            store: self.store,
+            queue: self.queue,
+            banners: self.banners,
+            labels: self.labels,
+            desktop: self.desktop,
+            version: self.version,
+        }
+    }
+}
+
+impl<'host> ffi::PanelHost<'host> {
+    pub(crate) fn panel_setup(self: Pin<&mut Self>) -> PanelSetup<'_, 'host> {
+        PanelSetup {
+            painter: self.stage.painter,
+            discovery: self.discovery,
+            labels: self.stage.labels,
+            host: self,
+        }
+    }
+
     pub(crate) fn panel_frame(self: Pin<&mut Self>) -> PanelFrame<'_> {
-        let frame = self.frame_resources();
+        let data = self.get_mut();
+        let frame = data.adapter.as_mut().frame_resources();
         PanelFrame {
-            host: frame.host,
-            painter: frame.painter,
+            painter: data.stage.painter,
+            labels: data.stage.labels,
+            host: native::PanelHost {
+                adapter: frame.adapter,
+                stage: data.stage.reborrow(),
+                discovery: data.discovery,
+            },
             #[cfg(feature = "desktop-sdl")]
             window: frame.system.drawing.borrow_mut(),
             #[cfg(not(feature = "desktop-sdl"))]
             window: frame.window,
             backgrounds: frame.backgrounds,
-            labels: frame.labels,
         }
+    }
+
+    pub(crate) fn stage_state(self: Pin<&mut Self>) -> native::StageState<'_> {
+        self.get_mut().stage.reborrow()
+    }
+
+    pub(crate) fn painter(&self) -> &ffi::Painter {
+        self.stage.painter
+    }
+    pub(crate) fn labels(&self) -> &ffi::Labels {
+        self.stage.labels
+    }
+    pub(crate) fn banners(&self) -> &ffi::Banners {
+        self.stage.banners
+    }
+    pub(crate) fn views(&self) -> &crate::game::Desktop {
+        self.stage.desktop
+    }
+    pub(crate) fn queue(&self) -> &crate::playlist::Queue {
+        self.stage.queue
+    }
+    pub(crate) fn performance(&self) -> &Performance {
+        self.stage.performance
+    }
+    pub(crate) fn performance_mut(self: Pin<&mut Self>) -> &mut Performance {
+        self.get_mut().stage.performance
+    }
+
+    fn ticks(&self) -> u32 {
+        self.adapter.ticks()
+    }
+    #[cfg(feature = "webserver")]
+    fn status_text(self: Pin<&mut Self>) -> Result<Vec<u8>, cxx::Exception> {
+        self.get_mut().adapter.as_mut().status_text()
+    }
+    fn catalog(self: Pin<&mut Self>) -> Result<cxx::UniquePtr<native::LocaleHost>, cxx::Exception> {
+        self.get_mut().adapter.as_mut().catalog()
     }
 
     pub(crate) fn audio(&self) -> &ffi::Session {
@@ -587,7 +654,12 @@ impl ffi::PanelHost {
     ) -> crate::graph::AssetResult<()> {
         self.as_mut().banners().load_message(message, value);
         #[cfg(feature = "desktop-sdl")]
-        return self.drawing().render(crate::game::ffi::Layer::Loading);
+        return self
+            .get_mut()
+            .adapter
+            .as_mut()
+            .drawing()
+            .render(crate::game::ffi::Layer::Loading);
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Loading screens require an SDL display".into())
     }

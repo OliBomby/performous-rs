@@ -103,7 +103,7 @@ pub fn folder_picker() -> Box<FolderPicker> {
     })
 }
 
-impl PanelHost {
+impl PanelHost<'_> {
     fn folders(&self) -> graph::AssetResult<crate::settings::Binding> {
         let item = self.painter().settings().setting("paths/songs");
         item.get().check_list()?;

@@ -21,12 +21,13 @@ pub enum StagePass<'a> {
 impl StagePass<'_> {
     pub fn render(&self, stage: &mut super::Stage, frame: PanelFrame<'_>) -> StageResult {
         let PanelFrame {
-            host,
+            mut host,
             painter,
             mut window,
             backgrounds,
             ..
         } = frame;
+        let host = Pin::new(&mut host);
         let window = window.deref_mut();
         match *self {
             Self::Backdrop(time) => stage.draw_backdrop(painter, window, backgrounds, time),

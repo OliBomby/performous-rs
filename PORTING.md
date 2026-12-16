@@ -5527,3 +5527,16 @@ fixture borrows the raw message bytes under exclusive access.
 Seven Rust banner and drawing cases and four native launch cases passed.
 Linux reached vocal gameplay with visible AVI color bars, matched the
 96,000-byte lyric strip and exited normally.
+
+### Borrow screen resources at dispatch
+
+A screen action receives its stage state once. The Rust host now lends
+the player, audio, score history, labels, queue and desktop directly to
+the active view. The native adapter lends the separate browser view and
+graphics fields only when needed. The picker builds its catalog view
+with the same borrowed score history used by the stage.
+
+Seven Rust transition, playlist, stage and settings checks and five
+native launch and catalog cases passed. A Linux run through Songs to
+Sing matched the 96,000-byte lyric strip over a generated AVI. Both
+stereo transitions rebuilt shaders and the game quit normally.

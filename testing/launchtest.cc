@@ -73,7 +73,7 @@ namespace {
 		}
 		~TestDesktop() override { calls.emplace_back("drop"); }
 		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
-		std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
+		std::unique_ptr<menus::PanelAdapter> make_panels() noexcept override {
 			calls.emplace_back("panels");
 			return {};
 		}

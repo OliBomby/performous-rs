@@ -12,7 +12,7 @@ pub(crate) struct Picker {
     pub(crate) art: BrowserArt,
 }
 
-impl PanelHost {
+impl PanelHost<'_> {
     pub(crate) fn rescan(&self) -> AssetResult<()> {
         self.loader().reload_configured(self.painter().settings())
     }

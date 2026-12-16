@@ -35,7 +35,7 @@ pub(crate) trait Host {
     }
 }
 
-impl Host for Pin<&mut PanelHost> {
+impl Host for Pin<&mut PanelHost<'_>> {
     fn queue(&self) -> &super::Queue {
         self.as_ref().get_ref().queue()
     }
@@ -266,15 +266,15 @@ trait Presentation {
     fn paint(&mut self, layer: Layer<'_>) -> ScreenResult;
 }
 
-struct Canvas<'a> {
-    host: Pin<&'a mut PanelHost>,
+struct Canvas<'a, 'host> {
+    host: Pin<&'a mut PanelHost<'host>>,
     art: &'a mut super::Art,
     painter: &'a Painter,
     window: &'a mut DrawState,
     choices: &'a mut crate::assets::Backgrounds,
 }
 
-impl Presentation for Canvas<'_> {
+impl Presentation for Canvas<'_, '_> {
     fn queue(&self) -> &super::Queue {
         self.host.queue()
     }

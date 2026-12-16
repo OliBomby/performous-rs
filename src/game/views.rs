@@ -1,6 +1,7 @@
 //! Panel state survives a visit to another screen. The panel adapter is
 //! borrowed only while dispatching, so callbacks can still queue transitions.
 use super::{Action, Desktop, ffi::*};
+use crate::menu::ffi::PanelHost;
 use crate::{graph::AssetResult, menu::PanelScreen, sing};
 use std::pin::Pin;
 
@@ -61,10 +62,11 @@ impl Desktop {
         else {
             return Ok(());
         };
-        let mut host = self.panels.try_borrow_mut()?;
+        let mut panels = self.panels.try_borrow_mut()?;
+        let mut host = panels.pin_mut().access();
         match &mut *view.try_borrow_mut()? {
-            View::Stage(stage) => request.stage(stage, host.pin_mut()),
-            View::Panel(screen) => request.panel(screen, host.pin_mut()),
+            View::Stage(stage) => request.stage(stage, Pin::new(&mut host)),
+            View::Panel(screen) => request.panel(screen, Pin::new(&mut host)),
         }
     }
 

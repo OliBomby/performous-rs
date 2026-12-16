@@ -27,7 +27,7 @@ pub(super) trait Preferences {
     fn activate(&mut self, name: &str) -> AssetResult<()>;
 }
 
-impl Preferences for Pin<&mut PanelHost> {
+impl Preferences for Pin<&mut PanelHost<'_>> {
     fn settings(&self) -> &Registry {
         self.painter().settings()
     }
@@ -40,7 +40,13 @@ impl Preferences for Pin<&mut PanelHost> {
     }
     fn rebuild_shaders(&mut self) -> AssetResult<()> {
         #[cfg(feature = "desktop-sdl")]
-        return self.as_mut().system().build_shaders();
+        return self
+            .as_mut()
+            .get_mut()
+            .adapter
+            .as_mut()
+            .system()
+            .build_shaders();
         #[cfg(not(feature = "desktop-sdl"))]
         Err("Shader changes require an SDL display".into())
     }

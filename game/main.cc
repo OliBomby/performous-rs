@@ -56,7 +56,7 @@ public:
 	}
 	desktop::Drawing drawing() noexcept override { return gm.drawing(); }
 
-	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
+	std::unique_ptr<menus::PanelAdapter> make_panels() noexcept override {
 		return makePanels(gm);
 	}
 

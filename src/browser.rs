@@ -187,10 +187,9 @@ mod native {
         history: &'a History,
         charts: &'a ChartText,
     }
-    struct PickerFrame<'a> {
-        list: CatalogView<'a>,
-        queue: &'a Queue,
-        performance: &'a Performance,
+    struct BrowserView<'a> {
+        songs: &'a mut Browser,
+        loader: &'a Loader,
     }
     // SAFETY: The browser lock pins the disjoint view, matcher and queue.
     // Only update_player borrows the chart mutably. Its shared owner stays
@@ -198,11 +197,9 @@ mod native {
     unsafe extern "C++" {
         include!("introhost.hh");
         #[namespace = "menus"]
-        type PanelHost = crate::menu::ffi::PanelHost;
-        #[namespace = "menus"]
-        type Performance = crate::menu::Performance;
-        fn loader(self: &PanelHost) -> &Loader;
-        fn browse(self: Pin<&mut PanelHost>) -> PickerFrame<'_>;
+        type PanelAdapter = crate::menu::ffi::PanelAdapter;
+        fn loader(self: &PanelAdapter) -> &Loader;
+        fn browser_view(self: Pin<&mut PanelAdapter>) -> BrowserView<'_>;
         fn preview_chart<'a>(
             access: &'a SongAccess<'_>,
             song: &'a mut SharedPtr<Chart>,
@@ -298,11 +295,39 @@ mod native {
 
 pub mod ffi {
     pub use super::{native::*, presentation::*};
+    pub(crate) use crate::menu::ffi::PanelHost;
     pub use crate::{
         display::ffi::Matrix,
         graph::ffi::{DrawState, Painter},
         textures::ffi::Layout,
     };
+}
+
+pub(crate) struct PickerFrame<'a> {
+    pub list: ffi::CatalogView<'a>,
+    pub queue: &'a crate::playlist::Queue,
+    pub performance: &'a crate::menu::Performance,
+}
+
+impl ffi::PanelHost<'_> {
+    pub(crate) fn loader(&self) -> &Loader {
+        self.adapter.loader()
+    }
+
+    pub(crate) fn browse(self: std::pin::Pin<&mut Self>) -> PickerFrame<'_> {
+        let data = self.get_mut();
+        let view = data.adapter.as_mut().browser_view();
+        PickerFrame {
+            list: ffi::CatalogView {
+                songs: view.songs,
+                loader: view.loader,
+                history: data.stage.store,
+                charts: data.stage.locale,
+            },
+            queue: data.stage.queue,
+            performance: data.stage.performance,
+        }
+    }
 }
 
 const CATEGORIES: [u16; 7] = [0, 1, 2, 2, 3, 3, 4];

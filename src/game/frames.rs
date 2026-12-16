@@ -50,18 +50,14 @@ fn begin_frame(
     let benchmark = fps.get().flag().expect("graphic/fps");
     if progress.take_notice() {
         let mut panels = host.views().panels.try_borrow_mut()?;
-        let setup = panels
-            .as_mut()
-            .ok_or("Missing desktop panels")?
-            .panel_setup();
-        let text = setup.labels.count_message(
+        let panel = panels.as_mut().ok_or("Missing desktop panels")?.access();
+        let text = panel.labels().count_message(
             "Done Loading!\n Loaded {0} songs.",
             progress.songs().count(),
         )?;
-        setup
-            .host
+        panel
             .banners()
-            .open_dialog(setup.painter, text.as_bytes())?;
+            .open_dialog(panel.painter(), text.as_bytes())?;
     }
     // A screenshot belongs to the previous frame, even when a navigation
     // request and the capture key arrived in the same event batch.
@@ -236,11 +232,11 @@ pub(crate) fn run(
     // after the sample bank is ready, as indicated by the next banner.
     let mut panels = host.as_mut().make_panels();
     if let Some(panel) = panels.as_mut() {
-        let setup = panel.panel_setup();
-        setup
-            .host
+        let mut panel = panel.access();
+        let settings = panel.painter().settings();
+        Pin::new(&mut panel)
             .audio_mut()
-            .load_theme_effects(setup.painter.settings())?;
+            .load_theme_effects(settings)?;
     }
     loading(host.as_mut(), "Creating screens...", 0.7)?;
     for (kind, name) in SCREENS {
@@ -278,7 +274,7 @@ pub(crate) fn run(
         // have finished. Headless launch probes do not create a panel host.
         let _saving = progress.lock_browser();
         if let Some(panels) = host.views().panels.try_borrow_mut()?.as_mut() {
-            panels.save_config(false)?;
+            Pin::new(&mut panels.access()).save_config(false)?;
         }
     }
     // Release the browser lock before joining the list consumer. The final

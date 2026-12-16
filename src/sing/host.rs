@@ -48,7 +48,7 @@ pub(crate) trait Host {
     }
 }
 
-impl Host for PanelHost {
+impl Host for PanelHost<'_> {
     fn settings(&self) -> &Registry {
         crate::settings::desktop_settings()
     }
@@ -121,7 +121,7 @@ impl Host for PanelHost {
     }
     fn band_canvas(self: Pin<&mut Self>) -> StageResult<BandCanvas<'_>> {
         let frame = self.panel_frame();
-        let state = frame.host.stage_state();
+        let state = frame.host.stage;
         Ok(BandCanvas {
             window: frame.window,
             frame: BandFrame {

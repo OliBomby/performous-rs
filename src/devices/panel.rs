@@ -27,7 +27,7 @@ pub(crate) trait Panel {
     fn routes(&mut self) -> &[Route];
 }
 
-impl Panel for Pin<&mut PanelHost> {
+impl Panel for Pin<&mut PanelHost<'_>> {
     fn notice(&mut self, message: &str) -> AssetResult<()> {
         let setup = self.as_mut().panel_setup();
         let text = setup.painter.translate(message)?;

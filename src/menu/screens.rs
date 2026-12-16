@@ -180,12 +180,13 @@ impl PanelScreen {
 
     pub fn draw(&mut self, frame: PanelFrame<'_>) -> AssetResult<()> {
         let PanelFrame {
-            host,
+            mut host,
             painter,
             mut window,
             backgrounds,
             labels,
         } = frame;
+        let host = Pin::new(&mut host);
         let window = window.deref_mut();
         match self {
             Self::Intro(intro) => {

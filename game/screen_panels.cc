@@ -100,27 +100,21 @@ _("Perfect!") _("Excellent!-") _("Great!-") _(" Good!- ") _("  OK!-  ") _("Late!
 _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way off!")
 #endif
 
-class ScreenPanels final: public menus::PanelHost {
+class ScreenPanels final: public menus::PanelAdapter {
 	Game& game;
 	browser::Library& library;
 	notegraph::Painter const& renderer{game.painter()};
-	menus::Performance const& performance() const noexcept override { return game.performance(); }
-	menus::Performance& performance_mut() noexcept override { return game.performance(); }
-	menus::StageState stage_state() noexcept override {
-		return {renderer, performance_mut(), chartLocale(), *library.history, queue(), banners(), labels(), views(), VERSION};
+	menus::PanelHost access() noexcept override {
+		return {*this, {renderer, game.performance(), chartLocale(), *library.history,
+		        game.getCurrentPlayList(), game.banners(), configLabels(), game.runtime(), VERSION}, portaudio::apis()};
 	}
-	menus::PanelSetup panel_setup() noexcept override {
-		return {*this, renderer, portaudio::apis(), configLabels()};
-	}
-	menus::PanelFrame panel_frame() noexcept override {
-		return {*this, renderer, game.system(), *library.backgrounds, configLabels()};
+	menus::FrameResources panel_frame() noexcept override {
+		return {*this, game.system(), *library.backgrounds};
 	}
 
-	settings::Labels const& labels() const noexcept override { return configLabels(); }
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
 	desktop_sdl::System& system() noexcept override { return game.system(); }
 	browser::Loader const& loader() const noexcept override { return *library.loader; }
-	desktop::Banners const& banners() const noexcept override { return game.banners(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
 	rust::Vec<std::uint8_t> status_text() override {
 #ifdef USE_WEBSERVER
@@ -132,18 +126,16 @@ class ScreenPanels final: public menus::PanelHost {
 #endif
 	}
 
-	browser::PickerFrame browse() noexcept override {
-		return {{*library.view, *library.loader, *library.history, chartLocale()}, queue(), performance()};
+	browser::BrowserView browser_view() noexcept override {
+		return {*library.view, *library.loader};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
-	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
-	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
 	desktop::Drawing drawing() noexcept override { return game.drawing(); }
 
 public:
 	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}
 };
 
-std::unique_ptr<menus::PanelHost> makePanels(Game& game) {
+std::unique_ptr<menus::PanelAdapter> makePanels(Game& game) {
 	return std::make_unique<ScreenPanels>(game);
 }

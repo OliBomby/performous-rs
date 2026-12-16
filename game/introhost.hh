@@ -10,7 +10,7 @@
 
 namespace notegraph { struct Painter; }
 namespace desktop_sdl { struct System; }
-namespace browser { struct Loader; struct PickerFrame; }
+namespace browser { struct Loader; struct BrowserView; }
 namespace assets { struct Backgrounds; }
 namespace desktop { struct Drawing; struct Banners; struct Desktop; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
@@ -24,27 +24,19 @@ namespace menus {
 	}
 
 	struct Performance;
-	struct StageState;
-	struct PanelSetup;
-	struct PanelFrame;
+	struct PanelHost;
+	struct FrameResources;
 
-	struct PanelHost {
-		virtual ~PanelHost() = default;
+	struct PanelAdapter {
+		virtual ~PanelAdapter() = default;
 		virtual notegraph::Painter const& painter() const noexcept = 0;
-		virtual PanelSetup panel_setup() noexcept = 0;
-		virtual PanelFrame panel_frame() noexcept = 0;
-		virtual StageState stage_state() noexcept = 0;
-		virtual Performance const& performance() const noexcept = 0;
-		virtual Performance& performance_mut() noexcept = 0;
-		virtual browser::PickerFrame browse() noexcept = 0;
-		virtual playlist::Queue const& queue() const noexcept = 0;
-		virtual desktop::Desktop const& views() const noexcept = 0;
+		virtual PanelHost access() noexcept = 0;
+		virtual FrameResources panel_frame() noexcept = 0;
+		virtual browser::BrowserView browser_view() noexcept = 0;
 		virtual desktop::Drawing drawing() noexcept = 0;
 		virtual browser::Loader const& loader() const noexcept = 0;
-		virtual desktop::Banners const& banners() const noexcept = 0;
 		virtual std::uint32_t ticks() const noexcept = 0;
 		virtual rust::Vec<std::uint8_t> status_text() = 0;
-		virtual settings::Labels const& labels() const noexcept = 0;
 		virtual std::unique_ptr<settings::LocaleHost> catalog() = 0;
 		virtual desktop_sdl::System& system() noexcept = 0;
 	};
