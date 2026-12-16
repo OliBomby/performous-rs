@@ -33,7 +33,6 @@ AppDir:
       - libfontconfig1
       - libgcc-s1
       - libglib2.0-0
-      - libglibmm-2.4-1v5
       - libicu74
       - libjpeg8
       - libopenblas0

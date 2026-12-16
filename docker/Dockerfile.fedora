@@ -15,11 +15,11 @@ RUN <<EOR
 	dnf install -y \
 		https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm	
 #		https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
-	dnf install -y git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++20-devel \
-		glibmm24-devel SDL2-devel libepoxy-devel ffmpeg-free-devel \
+	dnf install -y git cmake gcc-c++ gettext cairo-devel librsvg2-devel \
+		SDL2-devel libepoxy-devel ffmpeg-free-devel \
 		portaudio-devel help2man redhat-lsb portmidi-devel libjpeg-turbo-devel \
 		pango-devel openblas-devel fftw-devel \
-		aubio-devel json-devel rpm-build gtest-devel gmock-devel gtest \
+		aubio-devel rpm-build gtest-devel gmock-devel gtest \
 		libwebp-devel
 	dnf clean all
 	if [[ "$(rpm -E %fedora)" == "39" ]]; then

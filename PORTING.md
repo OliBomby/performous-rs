@@ -6944,3 +6944,10 @@ after removing the converters. The known-folder adapter now returns
 the original UTF-16 units to Rust. The Windows translation units passed
 a MinGW compile check. Non-MinGW Windows builds retain the STL path
 codec and path comparison for their distinct filesystem semantics.
+
+The Windows, AppImage and MacPorts package lists now use FFmpeg for
+camera support. Removed stale glibmm, sigc++, OpenCV and obsolete C++
+JSON and networking package requests. CMake configuration passed and
+the MinGW runtime dependency check for the retained libraries plus
+libavdevice found no TBB, OpenCV, Boost or fmt imports. No remote
+workflow was run.

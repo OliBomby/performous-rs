@@ -10,9 +10,12 @@ rm -rf /usr/local/bin/performous /usr/local/share/games/performous/
 
 ## Dependencies
 
-If you happen to be running one of these, please start by installing the following packages. If not, just skip this section and follow the instructions. We try to keep these lists accurate and up-to-date with the development version. If you find that something is missing or that there are unnecessary package installs, please fix it.
+Install Rust 1.88 or later with Cargo, CMake and a C++17 compiler for
+the native library adapters. The lists below cover the platform packages.
 
-Gettext (localization), Help2Man (UNIX manual pages), OpenCV (webcam support) and PortMidi (MIDI drum support) are optional and can be left out if no support for these functions is required.
+Gettext builds translations and Help2Man generates Unix manual pages.
+Webcam capture uses FFmpeg's libavdevice. MIDI drums use PortMidi.
+You can omit these packages if you disable the corresponding features.
 
 ### Debian and Ubuntu
 
@@ -21,7 +24,7 @@ sudo apt-get install git-core cmake build-essential gettext help2man \
    libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev \
    libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
    libpng-dev libjpeg-dev portaudio19-dev \
-   libopencv-dev libportmidi-dev \
+   libavdevice-dev libportmidi-dev \
    libwebp-dev
 ```
 
@@ -40,7 +43,7 @@ which installs all the build dependencies for the version in the repositories. I
 
 ```bash
 sudo emerge git cmake help2man glew libsdl2 ffmpeg portaudio \
-   opencv portmidi
+   portmidi
 ```
 
 ### Fedora
@@ -54,18 +57,18 @@ sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfre
 
 #### Fedora 42 and earlier
 ```bash
-sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++20-devel \
-   glibmm24-devel SDL2-devel libepoxy-devel ffmpeg-devel \
-   portaudio-devel help2man redhat-lsb opencv-devel portmidi-devel libjpeg-turbo-devel \
-   pango-devel jsoncpp-devel libwebp-devel
+sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel \
+   SDL2-devel libepoxy-devel ffmpeg-devel \
+   portaudio-devel help2man redhat-lsb portmidi-devel libjpeg-turbo-devel \
+   pango-devel libwebp-devel
 ```
 
 #### Fedora 43 and later
 ```bash
-sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel libsigc++20-devel \
-glibmm24-devel SDL2-devel libepoxy-devel ffmpeg-devel \
-portaudio-devel help2man lsb-release opencv-devel portmidi-devel libjpeg-turbo-devel \
-pango-devel jsoncpp-devel openblas-devel fftw-devel \
+sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel \
+SDL2-devel libepoxy-devel ffmpeg-devel \
+portaudio-devel help2man lsb-release portmidi-devel libjpeg-turbo-devel \
+pango-devel openblas-devel fftw-devel \
 libwebp-devel
 ```
 (You may need to include `--allowerasing` for this to complete successfully)
@@ -96,11 +99,12 @@ echo macosx_deployment_target 15.0 | sudo tee -a /opt/local/etc/macports/macport
 ```bash
 sudo port install cairo cmake dylibbundler ffmpeg8 \
    fftw-3-single fontconfig freetype help2man icu libepoxy \
-   librsvg libsdl2 opencv4 openssl pango \
+   librsvg libsdl2 openssl pango \
    portaudio portmidi
 ```
 
-`ffmpeg8` and `opencv4` are MacPorts' current major-version-suffixed ports for those libraries (MacPorts allows several ABI-incompatible major versions to coexist, so there's no version-less alias to install "whichever is newest"). If MacPorts has newer versions available, install whatever's current instead — CMake auto-detects whichever versioned port is installed (see `cmake/Modules/DarwinVersionedPortPrefixes.cmake`), so nothing else needs to change to match.
+MacPorts offers versioned FFmpeg ports. CMake detects the most recent
+installed version under the MacPorts prefix.
 
 Some of these (e.g. `ffmpeg8`) have no prebuilt archive for every macOS version and get compiled from source by MacPorts, which can pull in further source builds transitively. If one of those fails with errors like `fatal error: 'memory' file not found`/`'cstdint' file not found` for standard C/C++ headers, your Command Line Tools installation has stale leftover headers (a known MacPorts/CLT interaction — MacPorts prints its own warning about this during `clean`). In this case, just reinstall the CommandLineTools:
 
@@ -183,7 +187,7 @@ MacPorts remains the recommended, CI-verified package manager. Homebrew is commu
 ```bash
 brew install cairo cmake dylibbundler ffmpeg fftw fontconfig freetype \
    googletest help2man icu4c libepoxy librsvg \
-   opencv pango portaudio portmidi sdl2
+   pango portaudio portmidi sdl2
 ```
 
 Then, from `osx-utils/`, run the bundler script in debug mode with `--prefer-homebrew --debug`. Building the dmg (not using `--debug`) will fail.
@@ -220,7 +224,7 @@ Set up the settings.mk file (adjust JOBS to your number of CPU cores):
 JOBS := 4
 MXE_TARGETS :=  i686-w64-mingw32.shared
 LOCAL_PKG_LIST := gettext sdl2 portaudio ffmpeg portmidi pango \
-   gdk-pixbuf librsvg libsigc++ libepoxy
+   gdk-pixbuf librsvg libepoxy
 .DEFAULT local-pkg-list:
 local-pkg-list: $(LOCAL_PKG_LIST)
 ```

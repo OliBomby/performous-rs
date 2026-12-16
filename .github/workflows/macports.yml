@@ -68,7 +68,6 @@ jobs:
         libepoxy
         librsvg
         libsdl2
-        opencv4
         openssl
         pango
         portaudio
