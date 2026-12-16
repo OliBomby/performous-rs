@@ -129,11 +129,7 @@ struct Window::Painter final: display::RenderTarget {
 		else window.updateTransforms();
 	}
 	shaders::Binding& shader_state() noexcept override { return window.binding(); }
-	void bind_color(std::uint32_t program, bool changed) noexcept override {
-		glutil::GLErrorChecker glerror(display::Marker::Texture);
-		color().bind();
-		if (changed) useProgram(program);
-	}
+	void activate_program(std::uint32_t program) noexcept override { useProgram(program); }
 	void restore_program(std::uint32_t program) noexcept override { glUseProgram(program); }
 
 	desktop::Desktop const& desktop() const noexcept override { return game.runtime(); }
@@ -152,20 +148,15 @@ struct Window::Painter final: display::RenderTarget {
 		window.applyView(view);
 	}
 	std::unique_ptr<display::Framebuffer> make_buffer() override { return std::make_unique<FBO>(); }
-	OpenGLTexture& color() { return system().buffer().resource->color(); }
 	void composite(display::DrawView const& view, display::StereoParams const& params) override {
 		window.applyView(view);
 		glDisable(GL_BLEND);
 		window.updateStereo(params);
 	}
 
-	void draw_eye(display::Eye const& eye) override {
-		if (eye.additive) {
-			glEnable(GL_BLEND);
-			window.blend(textures::Blend::Additive);
-		}
-		glutil::GLErrorChecker glerror(display::Marker::Quad);
-		color().drawBoundQuad(eye.quad);
+	void additive() noexcept override {
+		glEnable(GL_BLEND);
+		window.blend(textures::Blend::Additive);
 	}
 };
 

@@ -1,6 +1,6 @@
 //! SDL2 context requests, window creation and full-resolution anaglyph passes.
 //! Attribute and flag values are checked against the platform SDL headers.
-use super::{channels, ffi::*, place};
+use super::{Eye, channels, ffi::*, place};
 use crate::textures::ffi::{Anchor, Layout, Uv};
 
 const fn request(id: u32, value: i32, label: &'static str) -> GlAttribute {

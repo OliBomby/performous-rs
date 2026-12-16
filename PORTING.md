@@ -4920,3 +4920,14 @@ clock override or native profile test interface.
 Ten targeted unit checks, nine profile, score and database integration
 checks and nine native cases passed. These include the 299/300 ms preview
 boundary, accent matching, player selection, saving scores and launch.
+
+### Stereo frame ownership
+
+The SDL system keeps its stereo buffer in Rust through resize and nested
+screen draws. Rust chooses the color attachment, scopes shader changes and
+draws the two eyes in order. The GL adapter receives a quad and no longer
+calls back into the window to fetch a buffer during a draw.
+
+The render failure and ordering checks and both stereo layout tests passed.
+A Linux singing frame matched each saved sample in normal and red/cyan
+modes (96,000 RGB bytes per mode) with no reported GL errors.

@@ -1,7 +1,7 @@
 //! SDL and its window belong to the display thread. Drop the OpenGL context
 //! before the native window, then release the subsystem references.
 pub(crate) mod events;
-use crate::display::{Pass, ffi::DrawView, render_window};
+use crate::display::{Pass, StereoBuffer, ffi::DrawView, render_window};
 use crate::logging::{
     ffi::{Level, System as Log},
     record,
@@ -26,8 +26,6 @@ mod ffi {
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
-        #[namespace = "display"]
-        type StereoBuffer = crate::display::ffi::StereoBuffer;
         #[namespace = "display"]
         type RenderTarget = crate::display::ffi::RenderTarget;
         #[namespace = "desktop"]
@@ -59,7 +57,6 @@ mod ffi {
         ) -> Result<()>;
         fn apply_mode(self: &mut System, settings: &Registry) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
-        fn buffer(self: &mut System) -> &mut StereoBuffer;
         fn swap(self: &System);
         fn screenshot(self: &System, surface: &Surface) -> Result<()>;
     }
@@ -68,7 +65,7 @@ mod ffi {
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
-    buffer: ffi::StereoBuffer,
+    pub(crate) buffer: StereoBuffer,
     pub(crate) stereo: Option<[u32; 4]>,
     pub(crate) programs: Box<crate::shader::Programs>,
     pub(crate) context: Option<GLContext>,
@@ -91,7 +88,7 @@ pub fn initialize(driver: cxx::UniquePtr<ffi::Driver>) -> Result<Box<System>, St
                 window: crate::display::window_state(),
             },
             stereo: None,
-            buffer: ffi::StereoBuffer {
+            buffer: StereoBuffer {
                 resource: cxx::UniquePtr::null(),
                 size: Default::default(),
             },
@@ -114,9 +111,6 @@ impl System {
 
     pub fn fullscreen(&self) -> bool {
         self.events.window.fullscreen
-    }
-    pub(crate) fn buffer(&mut self) -> &mut ffi::StereoBuffer {
-        &mut self.buffer
     }
     pub fn build_shaders(
         &mut self,

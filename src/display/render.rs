@@ -1,10 +1,9 @@
 //! Draw the scene exactly once. Anaglyph modes render the two views into
 //! a shared buffer before combining them on the drawable surface.
 use super::{
-    canvas, composite_eye,
+    Eye, canvas, composite_eye,
     ffi::{
-        Attachment, Extent, Eye, Item, Layer, Matrix, Registry, SceneLayer, StereoParams,
-        Transforms,
+        Attachment, Extent, Item, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms,
     },
     stereo,
 };
@@ -15,8 +14,8 @@ use std::cell::Cell;
 #[cfg(feature = "desktop-sdl")]
 use {
     super::{
-        Pass,
-        ffi::{Diagnostic, RenderTarget, StereoBuffer},
+        Pass, StereoBuffer,
+        ffi::{Diagnostic, Marker, RenderTarget},
     },
     std::pin::Pin,
 };
@@ -139,7 +138,12 @@ impl Target for Pin<&mut RenderTarget> {
         let state = self.as_mut().shader_state();
         let texture = state.handles.texture;
         let saved = state.select(texture);
-        self.as_mut().bind_color(texture, saved.changed);
+        super::report_marker(Marker::Texture, self.gl_error());
+        self.buffer().resource.bind_color();
+        if saved.changed {
+            self.as_mut().activate_program(texture);
+        }
+        super::report_marker(Marker::End, self.gl_error());
         Ok(saved)
     }
     fn restore_program(&mut self, saved: &Change) {
@@ -199,7 +203,7 @@ impl Target for Pin<&mut RenderTarget> {
             .draw(overlay.art, overlay.painter, overlay.window, layer)
     }
     fn buffer(&mut self) -> &mut StereoBuffer {
-        self.as_mut().system().buffer()
+        &mut self.as_mut().system().buffer
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         Ok(StereoBuffer {
@@ -229,7 +233,13 @@ impl Target for Pin<&mut RenderTarget> {
         Ok(())
     }
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()> {
-        Ok(self.as_mut().draw_eye(eye)?)
+        if eye.additive {
+            self.as_mut().additive();
+        }
+        super::report_marker(Marker::Quad, self.gl_error());
+        let result = self.buffer().resource.draw_color(&eye.quad);
+        super::report_marker(Marker::End, self.gl_error());
+        Ok(result?)
     }
 }
 

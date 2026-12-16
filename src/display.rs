@@ -31,6 +31,18 @@ pub use uniforms::{
 
 use ffi::{Extent, Matrix, Placement, Rect, Stereo, Viewports};
 
+pub struct Eye {
+    pub matrix: Matrix,
+    pub quad: crate::textures::ffi::Quad,
+    pub additive: bool,
+}
+
+#[cfg(feature = "desktop-sdl")]
+pub(crate) struct StereoBuffer {
+    pub(crate) resource: cxx::UniquePtr<ffi::Framebuffer>,
+    pub(crate) size: Extent,
+}
+
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "display")]
 pub mod ffi {
@@ -58,6 +70,8 @@ pub mod ffi {
         type SceneLayer = crate::game::ffi::Layer;
         type Framebuffer;
         fn bind(self: &Framebuffer);
+        fn bind_color(self: &Framebuffer);
+        fn draw_color(self: &Framebuffer, quad: &Quad) -> Result<()>;
         fn unbind(self: &Framebuffer);
         fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
@@ -77,7 +91,7 @@ pub mod ffi {
         // render another frame on the same window and transform stack.
         fn layers(self: Pin<&mut RenderTarget>) -> &mut Transforms;
         fn sync_layers(self: Pin<&mut RenderTarget>, color_only: bool);
-        fn bind_color(self: Pin<&mut RenderTarget>, program: u32, changed: bool);
+        fn activate_program(self: Pin<&mut RenderTarget>, program: u32);
         fn restore_program(self: Pin<&mut RenderTarget>, program: u32);
         fn desktop(self: &RenderTarget) -> &Desktop;
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
@@ -91,7 +105,7 @@ pub mod ffi {
             view: &DrawView,
             params: &StereoParams,
         ) -> Result<()>;
-        fn draw_eye(self: Pin<&mut RenderTarget>, eye: &Eye) -> Result<()>;
+        fn additive(self: Pin<&mut RenderTarget>);
         type Surface;
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
         fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;
@@ -126,12 +140,6 @@ pub mod ffi {
         min_width: i32,
         min_height: i32,
         version: i32,
-    }
-
-    struct Eye {
-        matrix: Matrix,
-        quad: Quad,
-        additive: bool,
     }
 
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
@@ -181,11 +189,6 @@ pub mod ffi {
         art: &'a mut BannerArt,
         painter: &'a Painter,
         window: Pin<&'a mut Window>,
-    }
-
-    struct StereoBuffer {
-        resource: UniquePtr<Framebuffer>,
-        size: Extent,
     }
 
     #[derive(Debug, Default, PartialEq, Clone, Copy)]
