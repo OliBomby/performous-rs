@@ -5986,3 +5986,17 @@ All 24 labels matched in order. The focused log drain test covered
 binary messages, 3,600 concurrent records and profiler switches. The
 desktop and test runner linked and the three selected launch, diagnostic
 and song reload cases passed.
+
+Controller message delivery
+---------------------------
+
+Format device, button and value directly into the string handed to the
+logging queue. The controller path can transfer an owned string or raw
+device bytes without a second copy.
+
+Three focused input cases passed. A Linux dance run with keyboard
+input reproduced all eleven mode and controller messages in order
+after excluding wall-clock timestamps. In two alternating release runs
+with the log worker inactive, median time for a mapped guitar key and
+its delivery fell from 247–256 to 113–117 ns (15 batches of 20,000
+alternating presses and releases). This measures dispatch alone.

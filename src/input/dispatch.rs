@@ -6,17 +6,17 @@ use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, S
 use crate::encoding::ffi::Codecs;
 use crate::logging::{
     ffi::{Level, System},
-    record,
+    record_message,
 };
 
-pub(super) fn report(level: Level, message: impl AsRef<[u8]>) {
-    record(System::CONTROLLERS, level, message.as_ref());
+pub(super) fn report(level: Level, message: impl Into<Vec<u8>>) {
+    record_message(System::CONTROLLERS, level, message);
 }
 
 fn processed(event: &InputEvent) -> Result<(), &'static str> {
     report(
         Level::Info,
-        format!("Processing controller event {}.", event.describe()?),
+        event.message("Processing controller event ", ".")?,
     );
     Ok(())
 }
@@ -126,12 +126,12 @@ impl Router {
         if !batch.mapped {
             report(
                 Level::Warning,
-                format!("Controller event {} not mapped.", input.describe()?),
+                input.message("Controller event ", " not mapped.")?,
             );
         } else if batch.count == 0 {
             report(
                 Level::Info,
-                format!("Controller event {} ignored.", input.describe()?),
+                input.message("Controller event ", " ignored.")?,
             );
         }
         Ok(true)

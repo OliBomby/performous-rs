@@ -21,18 +21,29 @@ impl Source {
     }
 
     pub fn describe(&self) -> Result<String, &'static str> {
+        let mut text = String::new();
+        self.write_description(&mut text)?;
+        Ok(text)
+    }
+
+    fn write_description(&self, text: &mut String) -> Result<(), &'static str> {
         let Self {
             kind,
             device,
             channel,
         } = *self;
         match kind {
-            SourceType::NONE => Ok("(None)".into()),
-            SourceType::KEYBOARD => Ok(format!("(Keyboard {device}, instrument {channel})")),
-            SourceType::JOYSTICK => Ok(format!("(Joystick {device})")),
-            SourceType::MIDI => Ok(format!("(MIDI device {device}, channel {channel})")),
-            _ => Err("Unknown SOURCETYPE in controllers.cc SourceId operator<<"),
+            SourceType::NONE => text.push_str("(None)"),
+            SourceType::KEYBOARD => {
+                write!(text, "(Keyboard {device}, instrument {channel})").unwrap()
+            }
+            SourceType::JOYSTICK => write!(text, "(Joystick {device})").unwrap(),
+            SourceType::MIDI => write!(text, "(MIDI device {device}, channel {channel})").unwrap(),
+            SourceType::N => {
+                return Err("Unknown SOURCETYPE in controllers.cc SourceId operator<<");
+            }
         }
+        Ok(())
     }
 }
 
@@ -305,7 +316,15 @@ impl MidiNote {
 
 impl InputEvent {
     pub fn describe(&self) -> Result<String, &'static str> {
-        let mut text = self.source.describe()?;
+        self.message("", "")
+    }
+
+    // Write directly into the string handed to the log queue. Keep the
+    // raw device prefix and mapped hardware value in their original order.
+    pub(super) fn message(&self, prefix: &str, suffix: &str) -> Result<String, &'static str> {
+        let mut text = String::with_capacity(prefix.len() + 96 + suffix.len());
+        text.push_str(prefix);
+        self.source.write_description(&mut text)?;
         let Self {
             button,
             device,
@@ -336,6 +355,7 @@ impl InputEvent {
         } else {
             write!(text, " button hw={hw} {value}").unwrap();
         }
+        text.push_str(suffix);
         Ok(text)
     }
 }
