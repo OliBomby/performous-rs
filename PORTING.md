@@ -4384,3 +4384,12 @@ and window are live. The Game destructor no longer calls into the screen.
 Four launch checks passed, including a failed loading draw before the
 consumer starts. A Linux session exited normally from the singing screen
 and matched all 96,000 reference lyric channels.
+
+### Packet selection and seek completion
+
+Rust now distinguishes demux read failures from codec backpressure,
+skips other streams before advancing a transport seek and drains delayed
+AVI pictures only at genuine EOF. It flushes video only after a successful
+backward seek. Three unit checks and seven desktop decoder checks passed,
+including failed seeks, the reordered AVI rewind, rejected packets,
+cancellation, retry and stereo/mono transitions.

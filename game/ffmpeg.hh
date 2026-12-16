@@ -40,7 +40,8 @@ class FFmpeg final: public playback::Codec {
 	void activate(bool generate_pts) override;
 	void openAudio(int rate) override;
 	std::int64_t duration_micros() const noexcept override;
-	void seek(std::int64_t timestamp, bool flush) override;
+	std::int32_t seek_backward(std::int64_t timestamp) override;
+	void flush() override;
 	playback::EncodedPacket read_packet() override;
 	playback::CodecCodes codes() const noexcept override;
 	rust::Vec<std::uint8_t> error_bytes(std::int32_t code, rust::Str operation) const override;

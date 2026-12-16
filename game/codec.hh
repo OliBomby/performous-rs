@@ -7,7 +7,6 @@
 
 namespace logging { enum class Level: std::uint8_t; }
 namespace playback {
-	enum class Packet: std::uint8_t;
 	struct CodecCodes;
 	struct StreamInfo;
 	struct EncodedPacket;
@@ -25,7 +24,8 @@ namespace playback {
 		virtual void activate(bool generate_pts) = 0;
 		virtual std::int64_t duration_micros() const noexcept = 0;
 		virtual void openAudio(int rate) = 0;
-		virtual void seek(std::int64_t timestamp, bool flush) = 0;
+		virtual std::int32_t seek_backward(std::int64_t timestamp) = 0;
+		virtual void flush() = 0;
 		virtual EncodedPacket read_packet() = 0;
 		virtual CodecCodes codes() const noexcept = 0;
 		virtual rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str) const = 0;

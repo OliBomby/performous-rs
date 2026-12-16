@@ -175,10 +175,8 @@ playback::EncodedPacket FFmpeg::read_packet() {
 	if (!m_packet) throw std::bad_alloc();
 	av_packet_unref(m_packet.get());
 	auto ret = av_read_frame(m_formatContext.get(), m_packet.get());
-	if (ret == AVERROR_EOF) return {playback::Packet::End, 0};
-	check(ret, "av_read_frame");
-	if (m_packet->stream_index != m_streamId) return {playback::Packet::Other, 0};
-	return {m_packet->flags & AV_PKT_FLAG_KEY ? playback::Packet::Keyframe : playback::Packet::Predictive, m_packet->dts};
+	if (ret < 0) return {0, ret, false, false};
+	return {m_packet->dts, ret, m_packet->stream_index == m_streamId, (m_packet->flags & AV_PKT_FLAG_KEY) != 0};
 }
 
 std::int32_t FFmpeg::send_packet(bool drain) {
@@ -186,10 +184,14 @@ std::int32_t FFmpeg::send_packet(bool drain) {
 	return avcodec_send_packet(m_codecContext.get(), drain ? nullptr : m_packet.get());
 }
 
-void FFmpeg::seek(std::int64_t timestamp, bool flush) {
+std::int32_t FFmpeg::seek_backward(std::int64_t timestamp) {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
-	check(av_seek_frame(m_formatContext.get(), -1, timestamp, AVSEEK_FLAG_BACKWARD), "av_seek_frame");
-	if (flush) avcodec_flush_buffers(m_codecContext.get());
+	return av_seek_frame(m_formatContext.get(), -1, timestamp, AVSEEK_FLAG_BACKWARD);
+}
+
+void FFmpeg::flush() {
+	if (!m_codecContext) throw std::logic_error("Decoder is closed");
+	avcodec_flush_buffers(m_codecContext.get());
 }
 
 playback::DecodedFrame FFmpeg::receive_frame(bool video) {

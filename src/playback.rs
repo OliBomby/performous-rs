@@ -39,14 +39,6 @@ pub use video::{Video, rgb_frame, video_queue};
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "playback")]
 pub mod ffi {
-    #[repr(u8)]
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    enum Packet {
-        Other,
-        Predictive,
-        Keyframe,
-        End,
-    }
     #[derive(Clone, Copy)]
     struct CodecCodes {
         end: i32,
@@ -58,8 +50,10 @@ pub mod ffi {
         h264: bool,
     }
     struct EncodedPacket {
-        kind: Packet,
         dts: i64,
+        result: i32,
+        selected: bool,
+        keyframe: bool,
     }
     // Copy only metadata. Pixel and sample buffers stay with the decoder
     // until the destination queue has accepted this frame.
@@ -120,7 +114,8 @@ pub mod ffi {
         fn duration_micros(self: &Codec) -> i64;
         #[cxx_name = "openAudio"]
         fn resample(self: Pin<&mut Codec>, rate: i32) -> Result<()>;
-        fn seek(self: Pin<&mut Codec>, timestamp: i64, flush: bool) -> Result<()>;
+        fn seek_backward(self: Pin<&mut Codec>, timestamp: i64) -> Result<i32>;
+        fn flush(self: Pin<&mut Codec>) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
         fn codes(self: &Codec) -> CodecCodes;
         fn error_bytes(self: &Codec, code: i32, operation: &str) -> Result<Vec<u8>>;

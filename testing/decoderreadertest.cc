@@ -20,7 +20,6 @@
 using namespace std::chrono_literals;
 
 namespace {
-	using playback::Packet;
 	constexpr int again = -3, end = -7;
 
 	// One complete snapshot delivered by a single simulated audio packet.
@@ -40,7 +39,7 @@ namespace {
 		int rate = 0;
 	};
 
-	enum class Scenario { Clicks, Reject, Retry, Busy, ChangeTwice, Seek, Corrupt, Full, OtherStream, OpenError };
+	enum class Scenario { Clicks, Reject, Retry, Busy, ChangeTwice, Seek, SeekError, Corrupt, Full, OtherStream, OpenError };
 
 	// Only the desktop test executable links this factory. Hand a trace to
 	// the next simulated decoder without sharing a native decoder instance.
@@ -71,49 +70,54 @@ namespace {
 		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
 		void openAudio(int rate) override { m_trace->rate = rate; }
 		std::int64_t duration_micros() const noexcept override { return 2'000'000; }
-		void seek(std::int64_t timestamp, bool flush) override {
-			EXPECT_EQ(flush, m_trace->rate == 0);
+		std::int32_t seek_backward(std::int64_t timestamp) override {
 			m_trace->calls += 's';
 			m_trace->timestamp = timestamp;
+			return m_scenario == Scenario::SeekError ? -9 : 0;
+		}
+		void flush() override {
+			EXPECT_EQ(m_trace->rate, 0);
+			m_trace->calls += 'f';
 		}
 		playback::EncodedPacket read_packet() override {
 			++m_packets;
 			m_submissions = 0;
 			switch (m_scenario) {
 				case Scenario::Clicks:
-					if (m_packets == 1) return {Packet::Keyframe, 0};
+					if (m_packets == 1) return {0, 0, true, true};
 					break;
 				case Scenario::Reject:
-					if (m_packets > 2) return {Packet::End, 0};
-					return {Packet::Keyframe, m_packets == 1 ? 0 : 50};
+					if (m_packets > 2) return {0, end, false, false};
+					return {m_packets == 1 ? 0 : 50, 0, true, true};
 				case Scenario::OpenError: throw std::logic_error("Read after failed open");
 				case Scenario::OtherStream:
 					if (m_packets == 1) m_trace->ready.set_value();
-					return {Packet::Other, 0};
+					return {0, 0, false, true};
 				case Scenario::Corrupt:
 					throw std::runtime_error("bad packet");
+				case Scenario::SeekError:
 				case Scenario::Seek:
 					if (m_packets == 1) {
 						m_trace->ready.set_value();
-						return {Packet::End, 0};
+						return {0, end, false, false};
 					}
-					if (m_packets == 2) return {Packet::Predictive, 0};
-					if (m_packets == 3) return {Packet::Keyframe, 0};
+					if (m_packets == 2) return {0, 0, true, false};
+					if (m_packets == 3) return {0, 0, true, true};
 					break;
 				case Scenario::ChangeTwice:
 					if (m_packets <= 2) {
 						m_frames = 0;
-						return {Packet::Keyframe, 0};
+						return {0, 0, true, true};
 					}
 					break;
 				case Scenario::Busy:
 				case Scenario::Retry:
-					if (m_packets == 1) return {Packet::Keyframe, 0};
+					if (m_packets == 1) return {0, 0, true, true};
 					break;
-				case Scenario::Full: return {Packet::Keyframe, 0};
+				case Scenario::Full: return {0, 0, true, true};
 			}
 			m_trace->done.set_value();
-			return {Packet::End, 0};
+			return {0, end, false, false};
 		}
 		playback::CodecCodes codes() const noexcept override { return {end, again, -8}; }
 		rust::Vec<std::uint8_t> error_bytes(std::int32_t, rust::Str operation) const override {
@@ -169,7 +173,7 @@ namespace {
 		void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override {
 			EXPECT_EQ(level, logging::Level::Error);
 			m_trace->errors.emplace_back(message.begin(), message.end());
-			if (m_trace->errors.size() == 4) m_trace->done.set_value();
+			if (m_scenario == Scenario::SeekError || m_trace->errors.size() == 4) m_trace->done.set_value();
 		}
 	  private:
 		std::shared_ptr<Trace> m_trace;
@@ -279,9 +283,21 @@ TEST(DecoderReader, seeksAfterEofAndSkipsPredictiveTransportPackets) {
 	EXPECT_EQ(trace->created, trace->destroyed);
 	EXPECT_TRUE(trace->generatePts);
 	EXPECT_EQ(trace->rate, 0);
-	EXPECT_EQ(trace->calls, "ospv");
+	EXPECT_EQ(trace->calls, "osfpv");
 	EXPECT_EQ(trace->timestamp, 7750000);
 	EXPECT_TRUE(trace->errors.empty());
+}
+
+TEST(DecoderReader, failedSeekReportsTheOperationWithoutFlushingVideo) {
+	auto trace = prepare(Scenario::SeekError);
+	{
+		auto reader = playback::video_reader({}, 0.);
+		ASSERT_EQ(trace->ready.get_future().wait_for(5s), std::future_status::ready);
+		reader->frames().take(7.5);
+		ASSERT_EQ(trace->done.get_future().wait_for(5s), std::future_status::ready);
+	}
+	EXPECT_EQ(trace->calls, "os");
+	EXPECT_THAT(trace->errors, ElementsAre("Error=av_seek_frame, reading file=<blank>."));
 }
 
 TEST(DecoderReader, terminatesAfterThreeConsecutiveNativeExceptions) {

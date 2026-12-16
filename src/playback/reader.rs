@@ -2,7 +2,7 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, Codec, CodecCodes, DecodedFrame, Packet, Request},
+    ffi::{Action, Codec, CodecCodes, DecodedFrame, EncodedPacket, Request},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -28,7 +28,31 @@ enum Status {
     End,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Packet {
+    Skip,
+    Send(i64),
+    End,
+}
+
 impl CodecCodes {
+    fn packet(self, read: EncodedPacket, time: &mut Timeline) -> Result<Packet, i32> {
+        // Demux errors (including EAGAIN) are read failures. Only the
+        // codec's send/receive pair uses EAGAIN for flow control.
+        if read.result == self.end {
+            return Ok(Packet::End);
+        }
+        if read.result < 0 {
+            return Err(read.result);
+        }
+        // A keyframe on another stream cannot resume a transport seek.
+        Ok(if read.selected && time.accept_packet(read.keyframe) {
+            Packet::Send(read.dts)
+        } else {
+            Packet::Skip
+        })
+    }
+
     // The first EAGAIN asks us to drain the codec. A retry must succeed,
     // even if the driver returns EAGAIN or EOF for that second submission.
     fn status(self, code: i32, retry: bool) -> Result<Status, i32> {
@@ -47,6 +71,17 @@ impl CodecCodes {
 }
 
 impl Codec {
+    fn seek(mut self: Pin<&mut Self>, seconds: f64, video: bool) -> DecodeResult<()> {
+        let code = self.as_mut().seek_backward(seek_timestamp(seconds)?)?;
+        if code < 0 {
+            return Err(self.failure(code, "av_seek_frame"));
+        }
+        if video {
+            self.flush()?;
+        }
+        Ok(())
+    }
+
     #[cold]
     fn failure(&self, code: i32, operation: &str) -> Box<dyn std::error::Error> {
         match self.error_bytes(code, operation) {
@@ -425,26 +460,21 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
         let request = out.request(eof);
         eof = false;
         match request.action {
-            Action::Seek => {
-                let result = seek_timestamp(request.seconds)
-                    .map_err(str::to_owned)
-                    .and_then(|ts| codec.as_mut().seek(ts, Q::VIDEO).map_err(|e| e.to_string()));
-                match result {
-                    Ok(()) => {
-                        time.after_seek(mode);
-                        if !Q::VIDEO {
-                            time.errors = 0;
-                        }
-                    }
-                    Err(error) => {
-                        report(&codec, &error);
-                        if Q::VIDEO {
-                            return;
-                        }
-                        eof = time.failed(true);
+            Action::Seek => match codec.as_mut().seek(request.seconds, Q::VIDEO) {
+                Ok(()) => {
+                    time.after_seek(mode);
+                    if !Q::VIDEO {
+                        time.errors = 0;
                     }
                 }
-            }
+                Err(error) => {
+                    report(&codec, &error.to_string());
+                    if Q::VIDEO {
+                        return;
+                    }
+                    eof = time.failed(true);
+                }
+            },
             Action::Decode => match decode(codec.as_mut(), codes, out, &mut time, mode, quit) {
                 Ok(Status::End) => eof = true,
                 Ok(_) => time.errors = 0,
@@ -471,24 +501,24 @@ fn decode<Q: Sink>(
     quit: &AtomicBool,
 ) -> DecodeResult {
     while !quit.load(Ordering::Relaxed) {
-        let packet = codec.as_mut().read_packet()?;
-        match packet.kind {
+        let read = codec.as_mut().read_packet()?;
+        let packet = codes
+            .packet(read, time)
+            .map_err(|error| codec.failure(error, "av_read_frame"))?;
+        let dts = match packet {
+            Packet::Skip => continue,
+            Packet::Send(timestamp) => Some(timestamp),
             // Drain the pictures whose AVI timestamps are still pending.
             // Other streams retain the desktop player's EOF marker and fade.
-            Packet::End if Q::VIDEO && time.pending_avi() => {}
+            Packet::End if Q::VIDEO && time.pending_avi() => None,
             Packet::End => {
                 out.end();
                 return Ok(Status::End);
             }
-            Packet::Keyframe => {
-                time.accept_packet(true);
-            }
-            Packet::Predictive if time.accept_packet(false) => {}
-            _ => continue,
-        }
+        };
         let mut retry = false;
         loop {
-            let code = codec.as_mut().send_packet(packet.kind == Packet::End)?;
+            let code = codec.as_mut().send_packet(dts.is_none())?;
             let status = codes.check(&codec, code, retry, "avcodec_send_packet")?;
             if status == Status::End {
                 return Ok(Status::End);
@@ -497,9 +527,9 @@ fn decode<Q: Sink>(
             // slot only once, after a successful send (including a retry).
             if mode == TimestampMode::AviH264
                 && status == Status::Ready
-                && packet.kind != Packet::End
+                && let Some(timestamp) = dts
             {
-                time.avi_packet(packet.dts);
+                time.avi_packet(timestamp);
             }
             // EAGAIN means the same packet must be sent again after
             // draining all available frames from the codec.
@@ -517,7 +547,7 @@ fn decode<Q: Sink>(
                 }
             }
             if status != Status::Again || quit.load(Ordering::Relaxed) {
-                return Ok(if packet.kind == Packet::End {
+                return Ok(if dts.is_none() {
                     Status::End
                 } else {
                     Status::Ready
@@ -532,6 +562,34 @@ fn decode<Q: Sink>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_selected_keyframe_resumes_after_a_transport_seek() {
+        let codes = CodecCodes {
+            end: -7,
+            again: -3,
+            input_changed: -8,
+        };
+        let mut time = timeline();
+        time.after_seek(TimestampMode::Transport);
+        let mut read = |result, selected, keyframe| {
+            codes.packet(
+                EncodedPacket {
+                    dts: -1,
+                    result,
+                    selected,
+                    keyframe,
+                },
+                &mut time,
+            )
+        };
+        assert_eq!(read(-3, true, true), Err(-3));
+        assert_eq!(read(-7, false, false), Ok(Packet::End));
+        assert_eq!(read(0, false, true), Ok(Packet::Skip));
+        assert_eq!(read(0, true, false), Ok(Packet::Skip));
+        assert_eq!(read(0, true, true), Ok(Packet::Send(-1)));
+        assert_eq!(read(0, true, false), Ok(Packet::Send(-1)));
+    }
 
     #[test]
     fn retry_rejects_both_terminal_and_busy_codes() {
