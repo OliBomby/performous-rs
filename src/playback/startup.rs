@@ -66,7 +66,7 @@ impl Codec {
             self.as_mut().resample(rate as i32)?;
         }
         Ok(AudioInfo {
-            duration: self.duration(),
+            duration: self.duration_micros() as f64 / super::decoder::MICROS_PER_SECOND,
             gain,
         })
     }

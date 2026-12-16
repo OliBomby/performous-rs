@@ -54,14 +54,12 @@ class FFmpeg final: public playback::Codec {
 	playback::GainTags gain_tags() const override;
 	void activate(bool generate_pts) override;
 	void openAudio(int rate) override;
-	double duration() const noexcept override;
+	std::int64_t duration_micros() const noexcept override;
 	void seek(std::int64_t timestamp, bool flush) override;
 	playback::EncodedPacket read_packet() override;
 	playback::Status send_packet(bool retry, bool drain) override;
-	playback::Status receive(AVMediaType type);
-	playback::AudioFrame receive_audio() override;
+	playback::DecodedFrame receive_frame(bool video) override;
 	playback::AudioBlock convert_audio(bool retry) override;
-	playback::VideoFrame receive_video() override;
 	void convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) override;
 	void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override;
 

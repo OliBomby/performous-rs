@@ -61,21 +61,18 @@ pub mod ffi {
         kind: Packet,
         dts: i64,
     }
-    struct VideoFrame {
-        status: Status,
+    // Copy only metadata. Pixel and sample buffers stay with the decoder
+    // until the destination queue has accepted this frame.
+    struct DecodedFrame {
+        pts: i64,
+        start: i64,
+        numerator: i32,
+        denominator: i32,
         width: i32,
         height: i32,
-        pts: i64,
-        start: i64,
-        time_base: f64,
-    }
-    struct AudioFrame {
-        status: Status,
         input: i32,
-        pts: i64,
-        start: i64,
-        time_base: f64,
         rate: i32,
+        status: Status,
     }
     #[repr(u8)]
     #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -126,15 +123,14 @@ pub mod ffi {
         fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;
         fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;
         fn activate(self: Pin<&mut Codec>, generate_pts: bool) -> Result<()>;
-        fn duration(self: &Codec) -> f64;
+        fn duration_micros(self: &Codec) -> i64;
         #[cxx_name = "openAudio"]
         fn resample(self: Pin<&mut Codec>, rate: i32) -> Result<()>;
         fn seek(self: Pin<&mut Codec>, timestamp: i64, flush: bool) -> Result<()>;
         fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
         fn send_packet(self: Pin<&mut Codec>, retry: bool, drain: bool) -> Result<Status>;
-        fn receive_audio(self: Pin<&mut Codec>) -> Result<AudioFrame>;
+        fn receive_frame(self: Pin<&mut Codec>, video: bool) -> Result<DecodedFrame>;
         fn convert_audio(self: Pin<&mut Codec>, retry: bool) -> Result<AudioBlock<'_>>;
-        fn receive_video(self: Pin<&mut Codec>) -> Result<VideoFrame>;
         fn convert_video(self: Pin<&mut Codec>, pixels: &mut [u8], stride: u32) -> Result<()>;
         fn diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<()>;
     }

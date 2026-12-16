@@ -2,7 +2,7 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, AudioFrame, Codec, Conversion, Packet, Request, Status},
+    ffi::{Action, Codec, Conversion, DecodedFrame, Packet, Request, Status},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -19,12 +19,24 @@ use std::sync::{
 };
 use std::thread::{self, JoinHandle};
 
-type DecodeResult = Result<Status, Box<dyn std::error::Error>>;
+type DecodeResult<T = Status> = Result<T, Box<dyn std::error::Error>>;
+
+struct AudioFrame {
+    input: i32,
+    rate: i32,
+    time_base: f64,
+}
 
 trait Sink: Send + Sync + 'static {
     const VIDEO: bool;
     fn request(&self, eof: bool) -> Request;
-    fn receive(&self, codec: Pin<&mut Codec>, time: &mut Timeline) -> DecodeResult;
+    fn convert(
+        &self,
+        codec: Pin<&mut Codec>,
+        time: &mut Timeline,
+        frame: &DecodedFrame,
+        time_base: f64,
+    ) -> DecodeResult<()>;
     fn stop(&self);
     fn end(&self) {}
 }
@@ -66,12 +78,18 @@ impl Sink for Stream {
     fn request(&self, eof: bool) -> Request {
         self.request(eof)
     }
-    fn receive(&self, mut codec: Pin<&mut Codec>, time: &mut Timeline) -> DecodeResult {
-        let frame = codec.as_mut().receive_audio()?;
-        if frame.status != Status::Ready {
-            return Ok(frame.status);
-        }
-        time.timestamp(frame.pts, frame.start, frame.time_base);
+    fn convert(
+        &self,
+        mut codec: Pin<&mut Codec>,
+        time: &mut Timeline,
+        frame: &DecodedFrame,
+        time_base: f64,
+    ) -> DecodeResult<()> {
+        let frame = AudioFrame {
+            input: frame.input,
+            rate: frame.rate,
+            time_base,
+        };
         let mut retry = false;
         loop {
             let block = codec.as_mut().convert_audio(retry)?;
@@ -106,7 +124,7 @@ impl Sink for Stream {
                 _ => return Err("Unexpected audio conversion result".into()),
             }
         }
-        Ok(frame.status)
+        Ok(())
     }
     fn stop(&self) {
         self.stop();
@@ -119,16 +137,18 @@ impl Sink for Video {
     fn request(&self, eof: bool) -> Request {
         self.request(eof)
     }
-    fn receive(&self, mut codec: Pin<&mut Codec>, time: &mut Timeline) -> DecodeResult {
-        let frame = codec.as_mut().receive_video()?;
-        if frame.status == Status::Ready {
-            time.timestamp(frame.pts, frame.start, frame.time_base);
-            if let Some(mut rgb) = self.acquire(frame.width, frame.height, time.position)? {
-                codec.convert_video(&mut rgb.pixels, rgb.width * 3)?;
-                self.push(rgb);
-            }
+    fn convert(
+        &self,
+        codec: Pin<&mut Codec>,
+        time: &mut Timeline,
+        frame: &DecodedFrame,
+        _time_base: f64,
+    ) -> DecodeResult<()> {
+        if let Some(mut rgb) = self.acquire(frame.width, frame.height, time.position)? {
+            codec.convert_video(&mut rgb.pixels, rgb.width * 3)?;
+            self.push(rgb);
         }
-        Ok(frame.status)
+        Ok(())
     }
     fn stop(&self) {
         self.stop();
@@ -428,9 +448,15 @@ fn decode<Q: Sink>(
             // EAGAIN means the same packet must be sent again after
             // draining all available frames from the codec.
             while !quit.load(Ordering::Relaxed) {
-                match out.receive(codec.as_mut(), time)? {
+                let frame = codec.as_mut().receive_frame(Q::VIDEO)?;
+                match frame.status {
                     Status::End => return Ok(Status::End),
-                    Status::Ready => continue,
+                    Status::Ready => {
+                        let scale =
+                            super::decoder::seconds_per_tick(frame.numerator, frame.denominator);
+                        time.timestamp(frame.pts, frame.start, scale);
+                        out.convert(codec.as_mut(), time, &frame, scale)?;
+                    }
                     _ => break,
                 }
             }
@@ -471,10 +497,7 @@ mod tests {
     fn only_converted_stereo_pairs_reach_the_ring_and_advance_the_output_clock() {
         let stream = stream(128, 48000);
         let frame = AudioFrame {
-            status: Status::Ready,
             input: 6,
-            pts: 0,
-            start: 0,
             time_base: 1. / 44100.,
             rate: 48000,
         };

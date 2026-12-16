@@ -70,7 +70,7 @@ namespace {
 		playback::GainTags gain_tags() const override { return {0., {}}; }
 		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
 		void openAudio(int rate) override { m_trace->rate = rate; }
-		double duration() const noexcept override { return 2.; }
+		std::int64_t duration_micros() const noexcept override { return 2'000'000; }
 		void seek(std::int64_t timestamp, bool flush) override {
 			EXPECT_EQ(flush, m_trace->rate == 0);
 			m_trace->calls += 's';
@@ -117,10 +117,6 @@ namespace {
 			if (m_scenario == Scenario::Retry && !retry) return Status::Again;
 			return Status::Ready;
 		}
-		playback::AudioFrame receive_audio() override {
-			m_trace->calls += 'a';
-			return {++m_frames % 2 ? Status::Ready : Status::Again, 1, 0, 0, 1. / 48000, 48000};
-		}
 		playback::AudioBlock convert_audio(bool retry) override {
 			if (m_scenario == Scenario::Clicks) {
 				m_pulse.resize(2 * clickFrames);
@@ -132,16 +128,20 @@ namespace {
 			m_pair[0] = retry ? 32767 : -32767;
 			return {playback::Conversion::Ready, {m_pair, 2}};
 		}
-		playback::VideoFrame receive_video() override {
+		playback::DecodedFrame receive_frame(bool video) override {
+			if (!video) {
+				m_trace->calls += 'a';
+				return {0, 0, 1, 48000, 0, 0, 1, 48000, ++m_frames % 2 ? Status::Ready : Status::Again};
+			}
 			m_trace->calls += 'v';
 			if (m_scenario == Scenario::Reject && m_packets > 2) {
-				if (!m_frames++) return {Status::Ready, 1, 1, INT64_MIN, 0, 1. / 25.};
+				if (!m_frames++) return {INT64_MIN, 0, 1, 25, 1, 1, 0, 0, Status::Ready};
 				m_trace->done.set_value();
-				return {Status::End, 0, 0, 0, 0, 0.};
+				return {0, 0, 0, 0, 0, 0, 0, 0, Status::End};
 			}
-			if (m_scenario != Scenario::Full) return {Status::Again, 0, 0, 0, 0, 0.};
+			if (m_scenario != Scenario::Full) return {0, 0, 0, 0, 0, 0, 0, 0, Status::Again};
 			if (++m_frames == 21) m_trace->ready.set_value();
-			return {Status::Ready, 1, 1, 0, 0, 1.};
+			return {0, 0, 1, 1, 1, 1, 0, 0, Status::Ready};
 		}
 		void convert_video(rust::Slice<std::uint8_t>, std::uint32_t) override {}
 		void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const override {

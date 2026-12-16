@@ -137,7 +137,10 @@ void FFmpeg::openAudio(int rate) {
 	FFMPEG_CHECKED(swr_init, (m_resampleContext.get()), __PRETTY_FUNCTION__);
 }
 
-double FFmpeg::duration() const noexcept { return m_formatContext ? double(m_formatContext->duration) / double(AV_TIME_BASE) : 0.; }
+std::int64_t FFmpeg::duration_micros() const noexcept {
+	static_assert(AV_TIME_BASE == 1000000);
+	return m_formatContext ? m_formatContext->duration : 0;
+}
 
 void FFmpeg::avformat_close_input(AVFormatContext *fctx) {
 	if (fctx) ::avformat_close_input(&fctx);
@@ -178,22 +181,23 @@ void FFmpeg::seek(std::int64_t timestamp, bool flush) {
 	if (flush) avcodec_flush_buffers(m_codecContext.get());
 }
 
-playback::Status FFmpeg::receive(AVMediaType type) {
+playback::DecodedFrame FFmpeg::receive_frame(bool video) {
+	if (!video && !m_resampleContext) throw std::logic_error("Missing resampler");
+	auto type = video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO;
 	if (!m_codecContext || m_codecContext->codec_type != type) throw std::logic_error("Wrong decoder type");
 	if (!m_frame) m_frame.reset(av_frame_alloc());
 	if (!m_frame) throw std::bad_alloc();
 	auto ret = avcodec_receive_frame(m_codecContext.get(), m_frame.get());
-	if (ret == AVERROR_EOF) return playback::Status::End;
-	if (ret == AVERROR(EAGAIN)) return playback::Status::Again;
-	check(ret, "avcodec_receive_frame");
-	return playback::Status::Ready;
-}
-
-playback::VideoFrame FFmpeg::receive_video() {
-	auto status = receive(AVMEDIA_TYPE_VIDEO);
-	if (status != playback::Status::Ready) return {status, 0, 0, 0, 0, 0.};
-	auto const& stream = *m_formatContext->streams[m_streamId];
-	return {status, m_frame->width, m_frame->height, m_frame->pts, stream.start_time, av_q2d(stream.time_base)};
+	playback::DecodedFrame frame{};
+	if (ret == AVERROR_EOF) frame.status = playback::Status::End;
+	else if (ret == AVERROR(EAGAIN)) frame.status = playback::Status::Again;
+	else {
+		check(ret, "avcodec_receive_frame");
+		auto const& stream = *m_formatContext->streams[m_streamId];
+		frame = {m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
+		         m_frame->width, m_frame->height, m_frame->nb_samples, m_rate, playback::Status::Ready};
+	}
+	return frame;
 }
 
 void FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) {
@@ -217,14 +221,6 @@ void FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t strid
 		frame->height, planes.data(), strides.data());
 	check(rows, "sws_scale");
 	if (rows != frame->height) throw std::runtime_error("Incomplete video frame");
-}
-
-playback::AudioFrame FFmpeg::receive_audio() {
-	if (!m_resampleContext) throw std::logic_error("Missing resampler");
-	auto status = receive(AVMEDIA_TYPE_AUDIO);
-	if (status != playback::Status::Ready) return {status, 0, 0, 0, 0., 0};
-	auto const& stream = *m_formatContext->streams[m_streamId];
-	return {status, m_frame->nb_samples, m_frame->pts, stream.start_time, av_q2d(stream.time_base), m_rate};
 }
 
 playback::AudioBlock FFmpeg::convert_audio(bool retry) {

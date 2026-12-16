@@ -11,8 +11,7 @@ namespace playback {
 	enum class Status: std::uint8_t;
 	struct StreamInfo;
 	struct EncodedPacket;
-	struct VideoFrame;
-	struct AudioFrame;
+	struct DecodedFrame;
 	struct AudioBlock;
 	struct GainTags;
 	struct LibraryVersions;
@@ -24,15 +23,14 @@ namespace playback {
 		virtual StreamInfo probe(bool video) = 0;
 		virtual GainTags gain_tags() const = 0;
 		virtual void activate(bool generate_pts) = 0;
-		virtual double duration() const noexcept = 0;
+		virtual std::int64_t duration_micros() const noexcept = 0;
 		virtual void openAudio(int rate) = 0;
 		virtual void seek(std::int64_t timestamp, bool flush) = 0;
 		virtual EncodedPacket read_packet() = 0;
 		virtual Status send_packet(bool retry, bool drain) = 0;
-		virtual AudioFrame receive_audio() = 0;
+		virtual DecodedFrame receive_frame(bool video) = 0;
 		// The output slice borrows the codec until its next mutable call.
 		virtual AudioBlock convert_audio(bool retry) = 0;
-		virtual VideoFrame receive_video() = 0;
 		virtual void convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
 		virtual void diagnostic(logging::Level level, rust::Slice<std::uint8_t const> message) const = 0;
 	};

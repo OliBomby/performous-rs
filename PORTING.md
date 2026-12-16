@@ -3916,3 +3916,10 @@ frame. SDL events stay in Rust through key naming, axis filtering and
 Escape handling. A Rust SDL event sequence covers duplicate motion across
 idle frames. The native launch check passed, and the Linux tester printed
 the same seven keyboard lines as before and exited normally on Escape.
+
+Audio and video use a common decoded-frame adapter. The Rust reader
+converts stream ticks and container microseconds, applies the timeline
+before conversion, and preserves FFmpeg's ratio and rounding order.
+Two Rust checks and five decoder cases passed, covering stereo block
+timing, stream changes, retry, AVI rewind and delayed pictures, rejected
+packets, and agreement between preview and probed durations.

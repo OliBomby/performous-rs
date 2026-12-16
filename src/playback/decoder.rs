@@ -106,8 +106,31 @@ pub fn timeline() -> Timeline {
     }
 }
 
+pub(super) const MICROS_PER_SECOND: f64 = 1_000_000.0;
+
+// Keep FFmpeg's av_q2d operation order, including for non-unit numerators.
+pub(super) fn seconds_per_tick(numerator: i32, denominator: i32) -> f64 {
+    f64::from(numerator) / f64::from(denominator)
+}
+
+#[test]
+fn frame_time_base_keeps_the_native_ratio_before_multiplication() {
+    for (num, den, expected) in [
+        (1, 44_100, 1.0 / 44_100.0_f64),
+        (1001, 30_000, 1001. / 30_000.),
+        (1, 90_000, 1. / 90_000.),
+    ] {
+        let scale = seconds_per_tick(num, den);
+        assert_eq!(scale.to_bits(), expected.to_bits());
+        let mut clock = timeline();
+        clock.timestamp(12_456_789, 12_450_001, scale);
+        let reference = 12_456_789.0 * expected - 12_450_001.0 * expected;
+        assert_eq!(clock.position.to_bits(), reference.to_bits());
+    }
+}
+
 pub fn seek_timestamp(seconds: f64) -> Result<i64, &'static str> {
-    let timestamp = seconds * 1_000_000.0;
+    let timestamp = seconds * MICROS_PER_SECOND;
     if !timestamp.is_finite() || timestamp.abs() >= 9223372036854775808.0 {
         return Err("Invalid seek position");
     }
