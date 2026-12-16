@@ -3,7 +3,7 @@
 //! the desktop browser lock protects live edits to the charts themselves.
 use super::{
     Entry, Event,
-    ffi::{Cache, Cached, Chart, Header, Live},
+    ffi::{Cache, Chart, Header, Live},
     save_cache,
 };
 use crate::{assets::ffi::Name, settings::ffi::Field};
@@ -133,6 +133,47 @@ impl Drop for Reload {
     }
 }
 
+// A matching cache row is consumed exactly once. Repeated roots retain
+// only the live handle and the timestamp used to check the file again.
+pub enum Cached {
+    Stale,
+    Saved {
+        header: Box<Header>,
+        random_index: i32,
+    },
+    Live {
+        chart: SharedPtr<Chart>,
+        mtime: i64,
+    },
+}
+
+impl Cached {
+    pub fn mtime(&self) -> i64 {
+        match self {
+            Self::Stale => 0,
+            Self::Saved { header, .. } => header.mtime,
+            Self::Live { mtime, .. } => *mtime,
+        }
+    }
+}
+
+// Do not retain the metadata of a zero-timestamp song. Its presence still
+// affects diagnostics, random indices and the stat on the next visit.
+pub(super) enum Candidate {
+    Stale(Vec<u8>),
+    Saved(Box<Header>),
+}
+
+impl From<Header> for Candidate {
+    fn from(header: Header) -> Self {
+        if header.mtime == 0 {
+            Self::Stale(header.filename.into_bytes())
+        } else {
+            Self::Saved(Box::new(header))
+        }
+    }
+}
+
 pub struct Refresh {
     previous: HashMap<Vec<u8>, Cached>,
     headers: Vec<Header>,
@@ -147,16 +188,21 @@ pub fn refresh(capacity: usize) -> Box<Refresh> {
 
 impl Refresh {
     pub fn remember(&mut self, header: Header, random_index: i32) {
-        // The last occurrence wins. The native RNG still advances once for
-        // every cache entry, including duplicates and stale entries.
-        self.previous.insert(
-            header.filename.as_bytes().to_vec(),
-            Cached {
-                header,
-                random_index,
-                live: SharedPtr::null(),
-            },
-        );
+        self.insert(header.into(), random_index);
+    }
+
+    fn insert(&mut self, song: Candidate, random_index: i32) {
+        let (key, entry) = match song {
+            Candidate::Stale(path) => (path, Cached::Stale),
+            Candidate::Saved(header) => (
+                header.filename.as_bytes().to_vec(),
+                Cached::Saved {
+                    header,
+                    random_index,
+                },
+            ),
+        };
+        self.previous.insert(key, entry);
     }
 
     pub fn lookup(&self, filename: &[u8]) -> Option<&Cached> {
@@ -225,13 +271,23 @@ impl Store {
 }
 
 impl Progress {
-    pub fn index_cache(&self, cache: Cache, mut random: impl FnMut() -> i32) -> Box<Refresh> {
-        let mut index = refresh(cache.songs.len());
-        for header in cache.songs {
+    pub fn index_cache(&self, cache: Cache, random: impl FnMut() -> i32) -> Box<Refresh> {
+        self.index_rows(cache.songs.into_iter().map(Candidate::from), random)
+    }
+
+    pub(super) fn index_rows(
+        &self,
+        rows: impl ExactSizeIterator<Item = Candidate>,
+        mut random: impl FnMut() -> i32,
+    ) -> Box<Refresh> {
+        let mut index = refresh(rows.len());
+        for row in rows {
             if !self.running() {
                 break;
             }
-            index.remember(header, random());
+            // Only consume randomness after parsing the complete file.
+            // Duplicates and stale entries each take one draw.
+            index.insert(row, random());
         }
         index
     }

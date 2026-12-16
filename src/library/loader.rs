@@ -1,9 +1,9 @@
 //! Only the loading thread owns the cache index. The UI can retain live songs
 //! from an earlier scan until it is ready to switch to the new snapshot.
 use super::{
-    Entry, Event, Progress,
-    ffi::{Cached, Chart, ChartText, Header, LoadPass, ParseReport},
-    native_path, read_cache,
+    Cached, Entry, Event, Progress,
+    ffi::{Chart, ChartText, Header, LoadPass, ParseReport},
+    native_path,
 };
 use crate::{
     assets::ffi::Name,
@@ -28,16 +28,7 @@ impl Chart {
     // chart, so preview edits are included. Invalid JSON text must never
     // prevent the song itself from becoming playable.
     pub fn cache_for_scan(&self, headers: &mut Vec<Header>) {
-        self.capture_header(headers, |filename, message| {
-            let path = crate::assets::locations().label_bytes(filename);
-            report(
-                System::SONGCACHE,
-                Level::Warning,
-                "Skipping cache entry for ",
-                path.as_deref().unwrap_or(filename),
-                &format!(": {message}"),
-            );
-        });
+        self.capture_header(headers, cache_warning);
     }
 
     fn capture_header(
@@ -50,6 +41,17 @@ impl Chart {
             Err(error) => warn(&self.filename, error),
         }
     }
+}
+
+fn cache_warning(filename: &[u8], message: std::str::Utf8Error) {
+    let path = crate::assets::locations().label_bytes(filename);
+    report(
+        System::SONGCACHE,
+        Level::Warning,
+        "Skipping cache entry for ",
+        path.as_deref().unwrap_or(filename),
+        &format!(": {message}"),
+    );
 }
 
 fn parse_warning(path: &[u8], line: u32, reason: &str) -> Vec<u8> {
@@ -114,41 +116,60 @@ impl Host for DesktopScan<'_> {
         headers: &mut Vec<Header>,
     ) -> io::Result<bool> {
         let locale = self.text;
-        let chart = if let Some(row) = cached.as_deref() {
-            if !row.live.is_null() {
-                // A second visit must reuse the live object, whose preview
-                // position or note state may already have changed in the UI.
-                let _guard = self.progress.lock_browser();
-                row.live.cache_for_scan(headers);
-                self.publish(&row.live)?;
-                return Ok(true);
-            }
-            row.header
-                .restore_chart(row.random_index, locale)
-                .map_err(io::Error::other)?
-        } else {
-            let mut chart = fresh_chart(path, crate::platform::random::index())?;
-            let mut report = ParseReport::default();
-            if let Err(error) = chart.update_chart(locale, LoadPass::Header, &mut report) {
-                if report.platform_error {
-                    return Err(io::Error::other(error));
-                }
-                let label = Host::display_path(self, path)?;
-                record(
-                    System::SONGS,
-                    Level::Warning,
-                    &parse_warning(&label, report.line, &error),
-                );
-                return Ok(false);
-            }
-            chart
-        };
-        chart.cache_for_scan(headers);
-        let live = cxx::SharedPtr::new(chart);
-        self.publish(&live)?;
         if let Some(row) = cached {
-            row.live = live;
+            match row {
+                Cached::Stale => unreachable!("a stale file always needs a new header"),
+                Cached::Live { chart, .. } => {
+                    // Preview edits on an earlier visit belong in this copy.
+                    let _guard = self.progress.lock_browser();
+                    chart.cache_for_scan(headers);
+                    self.publish(chart)?;
+                }
+                Cached::Saved {
+                    header,
+                    random_index,
+                } => {
+                    let chart = header
+                        .restore_chart(*random_index, locale)
+                        .map_err(io::Error::other)?;
+                    let mtime = header.mtime;
+                    let update = chart
+                        .cache_update()
+                        .map_err(|error| cache_warning(&chart.filename, error));
+                    let live = cxx::SharedPtr::new(chart);
+                    let result = self.publish(&live);
+                    if let Ok(update) = update {
+                        // A failed link still contributes a cache row. Retain
+                        // the original so another root can retry the restore.
+                        let base = if result.is_ok() {
+                            std::mem::take(header.as_mut())
+                        } else {
+                            header.as_ref().clone()
+                        };
+                        headers.push(update(base));
+                    }
+                    result?;
+                    *row = Cached::Live { chart: live, mtime };
+                }
+            }
+            return Ok(true);
         }
+        let mut chart = fresh_chart(path, crate::platform::random::index())?;
+        let mut report = ParseReport::default();
+        if let Err(error) = chart.update_chart(locale, LoadPass::Header, &mut report) {
+            if report.platform_error {
+                return Err(io::Error::other(error));
+            }
+            let label = Host::display_path(self, path)?;
+            record(
+                System::SONGS,
+                Level::Warning,
+                &parse_warning(&label, report.line, &error),
+            );
+            return Ok(false);
+        }
+        chart.cache_for_scan(headers);
+        self.publish(&cxx::SharedPtr::new(chart))?;
         Ok(true)
     }
 
@@ -235,7 +256,7 @@ fn visit(
                 // Even a zero timestamp requires a stat. A file may have
                 // disappeared between directory enumeration and this visit.
                 let current = host.write_time(path)?;
-                if row.header.mtime != 0 && current == row.header.mtime {
+                if current != 0 && current == row.mtime() {
                     return host.publish_file(path, Some(row), headers);
                 }
                 report(
@@ -321,18 +342,18 @@ impl Progress {
         let start = Instant::now();
         let mut profile = Profile::default();
         let cache_name = || host.display_path(cache.as_os_str().as_encoded_bytes());
-        let data = match read_cache(cache) {
-            Ok(data) => {
-                if data.skipped != 0 {
+        let rows = match super::cache::read_rows(cache) {
+            Ok((rows, skipped)) => {
+                if skipped != 0 {
                     report(
                         System::SONGCACHE,
                         Level::Warning,
-                        &format!("Ignoring {} invalid entries in ", data.skipped),
+                        &format!("Ignoring {skipped} invalid entries in "),
                         &cache_name()?,
                         "",
                     );
                 }
-                data
+                rows
             }
             Err(error) => {
                 report(
@@ -345,7 +366,7 @@ impl Progress {
                 Default::default()
             }
         };
-        let mut index = self.index_cache(data, random);
+        let mut index = self.index_rows(rows.into_iter(), random);
         profile.checkpoint("load-cache", start.elapsed().as_nanos() as i64);
         record(System::SONGCACHE, Level::Notice, b"Finished reading the song cache. Will now check songs on disk to update it if necessary.");
 
@@ -445,7 +466,10 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{assets::roots, library::progress};
+    use crate::{
+        assets::roots,
+        library::{progress, read_cache},
+    };
     use std::{fs, path::PathBuf};
 
     struct Reader<'a> {
@@ -475,7 +499,13 @@ mod tests {
         ) -> io::Result<bool> {
             self.rows += 1;
             if self.stop {
-                assert_eq!(cached.unwrap().random_index, 7);
+                assert!(matches!(
+                    cached,
+                    Some(Cached::Saved {
+                        random_index: 7,
+                        ..
+                    })
+                ));
                 self.state.cancel();
             } else {
                 assert!(cached.is_none());
@@ -492,6 +522,43 @@ mod tests {
             self.exported = true;
             Ok(())
         }
+    }
+
+    #[test]
+    fn restored_chart_moves_paths_and_metadata_but_recomputes_all_derived_fields() {
+        let mut saved = Header {
+            filename: "曲/a.txt".into(),
+            folder: "曲".into(),
+            duration: 123.25,
+            preview_start: 4.5,
+            mtime: -42,
+            has_bpm: true,
+            bpm: 142.6251,
+            vocals: 2,
+            drums: true,
+            keyboard: true,
+            dance: true,
+            by_title: "obsolete".into(),
+            ..Default::default()
+        };
+        saved.info.title = "Evening".into();
+        saved.info.artist = "Example".into();
+        saved.music[2] = "曲/Backing.ogg".into();
+        let mut chart = saved.restore(4);
+        chart.collate(b"Example", b"Evening", saved.filename.as_bytes());
+        let reference = chart.cache_header().unwrap();
+        let filename = saved.filename.as_ptr();
+        let title = saved.info.title.as_ptr();
+        let track = saved.music[2].as_ptr();
+        let next = chart.cache_update().unwrap()(saved);
+        assert_eq!(
+            super::super::cache::encode(next.clone()),
+            super::super::cache::encode(reference)
+        );
+        assert_eq!(next.duration, 0.);
+        assert_eq!(next.filename.as_ptr(), filename);
+        assert_eq!(next.info.title.as_ptr(), title);
+        assert_eq!(next.music[2].as_ptr(), track);
     }
 
     #[test]
@@ -547,6 +614,31 @@ mod tests {
     }
 
     #[test]
+    fn zero_time_duplicates_replace_the_header_but_still_take_their_random_index() {
+        let state = progress();
+        assert!(state.start());
+        let mut draws = 0;
+        let mut cache = super::super::ffi::Cache::default();
+        for mtime in [42, 0] {
+            cache.songs.push(Header {
+                filename: "old.txt".into(),
+                info: crate::charts::ffi::SongInfo {
+                    title: "Not reusable".into(),
+                    ..Default::default()
+                },
+                mtime,
+                ..Default::default()
+            });
+        }
+        let scan = state.index_cache(cache, || {
+            draws += 1;
+            draws
+        });
+        assert_eq!(draws, 2);
+        assert!(matches!(scan.lookup(b"old.txt"), Some(Cached::Stale)));
+    }
+
+    #[test]
     fn cached_file_removed_during_a_scan_reports_the_error_even_for_zero_mtime() {
         let state = progress();
         let mut reader = Reader {
@@ -555,11 +647,6 @@ mod tests {
             rows: 0,
             exported: false,
         };
-        let mut cached = Cached {
-            header: Header::default(),
-            random_index: 7,
-            live: cxx::SharedPtr::null(),
-        };
         let file = Entry {
             event: Event::File,
             path: b"removed.txt".to_vec(),
@@ -567,7 +654,13 @@ mod tests {
         };
         let mut headers = Vec::new();
         for mtime in [0, 41, 42] {
-            cached.header.mtime = mtime;
+            let mut cached = Cached::Saved {
+                header: Box::new(Header {
+                    mtime,
+                    ..Default::default()
+                }),
+                random_index: 7,
+            };
             let result = visit(&mut reader, &file, Some(&mut cached), &mut headers);
             assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotFound);
         }
@@ -584,11 +677,6 @@ mod tests {
             rows: 0,
             exported: false,
         };
-        let mut cached = Cached {
-            header: Header::default(),
-            random_index: 7,
-            live: cxx::SharedPtr::null(),
-        };
         let file = Entry {
             event: Event::File,
             path: b"chart.txt".to_vec(),
@@ -596,10 +684,16 @@ mod tests {
         };
         let mut headers = Vec::new();
         for mtime in [0, 41, 42] {
-            cached.header.mtime = mtime;
+            let mut cached = Cached::Saved {
+                header: Box::new(Header {
+                    mtime,
+                    ..Default::default()
+                }),
+                random_index: 7,
+            };
             reader.stop = mtime == 42;
             assert!(visit(&mut reader, &file, Some(&mut cached), &mut headers).unwrap());
-            assert_eq!(cached.header.mtime, mtime);
+            assert_eq!(cached.mtime(), mtime);
         }
         assert_eq!(headers.len(), 3);
         for event in [Event::DepthLimit, Event::Ignored] {

@@ -1,5 +1,6 @@
 use super::ffi::{Cache, Header};
 use serde::ser::{SerializeSeq, Serializer};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -89,7 +90,7 @@ fn decode(value: Value) -> Option<Header> {
     })
 }
 
-fn encode(h: Header) -> Value {
+pub(super) fn encode(h: Header) -> Value {
     let mut obj = Map::new();
     for (key, value) in [
         ("txtFileFolder", h.folder),
@@ -148,20 +149,33 @@ fn encode(h: Header) -> Value {
     Value::Object(obj)
 }
 
-pub fn read_cache(path: impl AsRef<Path>) -> io::Result<Cache> {
+// Consume one JSON object at a time. Invalid rows are counted, but a
+// syntax error anywhere in the file still invalidates the entire cache.
+struct Row<T>(Option<T>);
+
+impl<'de, T: From<Header>> Deserialize<'de> for Row<T> {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        Ok(Self(decode(Value::deserialize(input)?).map(T::from)))
+    }
+}
+
+pub(super) fn read_rows<T: From<Header>>(path: &Path) -> io::Result<(Vec<T>, usize)> {
     let bytes = match fs::read(path) {
         Ok(data) => data,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Cache::default()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Default::default()),
         Err(e) => return Err(e),
     };
-    let rows: Vec<Value> =
+    let rows: Vec<Row<T>> =
         serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?;
     let count = rows.len();
-    let songs: Vec<_> = rows.into_iter().filter_map(decode).collect();
-    Ok(Cache {
-        skipped: count - songs.len(),
-        songs,
-    })
+    let songs: Vec<_> = rows.into_iter().filter_map(|row| row.0).collect();
+    let skipped = count - songs.len();
+    Ok((songs, skipped))
+}
+
+pub fn read_cache(path: impl AsRef<Path>) -> io::Result<Cache> {
+    let (songs, skipped) = read_rows(path.as_ref())?;
+    Ok(Cache { songs, skipped })
 }
 
 fn write_headers(out: impl Write, headers: Vec<Header>) -> io::Result<()> {

@@ -211,41 +211,62 @@ impl Chart {
         })
     }
 
-    /// Probed playback duration was never part of a newly written cache.
     pub fn cache_header(&self) -> Result<Header, Utf8Error> {
-        let tempo = self.timeline.tempos.first();
-        let by_artist = str::from_utf8(self.cache.by_artist())?;
-        let by_title = str::from_utf8(self.cache.by_title())?;
-        Ok(Header {
+        let update = self.cache_update()?;
+        Ok(update(Header {
             folder: str::from_utf8(&self.folder)?.into(),
             filename: str::from_utf8(&self.filename)?.into(),
-            artist_only: by_artist
-                .get(..self.cache.artist_len)
-                .unwrap_or_default()
-                .into(),
-            title_only: by_title
-                .get(..self.cache.title_len)
-                .unwrap_or_default()
-                .into(),
-            by_artist: by_artist.into(),
-            by_title: by_title.into(),
             info: self.info.clone(),
             music: self.music.cache_slots()?,
             cover: str::from_utf8(&self.cover.bytes)?.into(),
             background: str::from_utf8(&self.background.bytes)?.into(),
             video: str::from_utf8(&self.video.bytes)?.into(),
             midi: str::from_utf8(&self.midi.bytes)?.into(),
-            preview_start: self.timeline.preview,
+            ..Default::default()
+        }))
+    }
+
+    /// Snapshot derived fields before publishing the chart. The returned
+    /// update owns its keys and can be applied to the original cache row
+    /// after the browser has taken ownership of the live song.
+    pub(super) fn cache_update(&self) -> Result<impl FnOnce(Header) -> Header + use<>, Utf8Error> {
+        let by_artist = str::from_utf8(self.cache.by_artist())?.to_owned();
+        let by_title = str::from_utf8(self.cache.by_title())?.to_owned();
+        let artist_only = by_artist
+            .get(..self.cache.artist_len)
+            .unwrap_or_default()
+            .into();
+        let title_only = by_title
+            .get(..self.cache.title_len)
+            .unwrap_or_default()
+            .into();
+        let tempo = self.timeline.tempos.first().map(|first| 15. / first.step);
+        let preview_start = self.timeline.preview;
+        let vocals = self.vocals.tracks.len();
+        let keyboard = self.band.has("Keyboard");
+        let drums = self.band.has("Drums");
+        let guitars = self.band.has_guitars();
+        let dance = !self.dance.tracks.is_empty();
+        let status = self.status.repr;
+        let mtime = self.mtime;
+        Ok(move |header| Header {
+            by_artist,
+            by_title,
+            artist_only,
+            title_only,
+            preview_start,
+            vocals,
+            keyboard,
+            drums,
+            guitars,
+            dance,
+            status,
+            mtime,
             has_bpm: tempo.is_some(),
-            bpm: tempo.map_or(0., |first| 15. / first.step),
-            vocals: self.vocals.tracks.len(),
-            keyboard: self.band.has("Keyboard"),
-            drums: self.band.has("Drums"),
-            guitars: self.band.has_guitars(),
-            dance: !self.dance.tracks.is_empty(),
-            status: self.status.repr,
-            mtime: self.mtime,
-            ..Header::default()
+            bpm: tempo.unwrap_or_default(),
+            // Probed playback duration is never part of a newly written cache.
+            duration: 0.,
+            ..header
         })
     }
 

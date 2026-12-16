@@ -1,7 +1,7 @@
 #[path = "library/midi.rs"]
 mod midi_files;
 
-use performous_core::library::{Event, ffi::Header, read_cache, save_cache, scan};
+use performous_core::library::{Cached, Event, ffi::Header, read_cache, save_cache, scan};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -336,9 +336,15 @@ fn refresh_keeps_last_duplicate_and_does_not_replace_cache_on_shutdown() {
             index,
         );
     }
-    let cached = scan.lookup("曲/a.txt".as_bytes()).unwrap();
-    assert_eq!(cached.random_index, 12);
-    assert_eq!(cached.header.mtime, -42);
+    let Some(Cached::Saved {
+        header,
+        random_index,
+    }) = scan.lookup("曲/a.txt".as_bytes())
+    else {
+        panic!("expected cached header");
+    };
+    assert_eq!(*random_index, 12);
+    assert_eq!(header.mtime, -42);
     assert!(scan.lookup(b"\xff.txt").is_none());
     scan.capture(Header {
         filename: "old.txt".into(),
@@ -861,11 +867,17 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
             match entry.event {
                 Event::File => {
                     files += 1;
-                    let cached = cached.unwrap();
-                    assert_eq!(cached.random_index, 2);
-                    assert_eq!(cached.header.mtime, 42);
+                    let Some(Cached::Saved {
+                        header,
+                        random_index,
+                    }) = cached
+                    else {
+                        panic!("expected cached header");
+                    };
+                    assert_eq!(*random_index, 2);
+                    assert_eq!(header.mtime, 42);
                     rows.push(Header {
-                        filename: cached.header.filename.clone(),
+                        filename: header.filename.clone(),
                         ..Default::default()
                     });
                 }

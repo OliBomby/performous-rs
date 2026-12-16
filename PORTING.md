@@ -4763,3 +4763,22 @@ matched sample and phase bits for seeks, ties, rests, overlapping notes
 and NaNs. With 24 idle effects the median time to finish a 256-sample
 block went from 52 to 3.3 ns on this host. Past 4,000 ordered guide
 notes it went from 1,240 to 88 ns.
+
+### Cache memory during rescans
+
+Rust consumes each JSON row independently. Malformed rows still count
+as skipped, and an invalid document still discards the entire list before
+drawing any random indices. A zero timestamp keeps only the lookup path.
+It still causes a stat and a new parse, as in the original loader.
+
+After a matching header is restored, the scanner reuses its strings in
+the outgoing cache. It captures collation keys and derived fields before
+publishing the live song. Repeated roots retain the song and timestamp
+so browser edits remain visible. A failed link preserves the input row
+for retry.
+
+Fifteen focused Rust cases passed. A Linux desktop launch with 12,000
+stale records reached the main loop at a high-water mark of 215,928 KiB,
+down from 260,712 KiB. Rewritten files matched. A second check refreshed
+two matching cache rows with obsolete keys, compared the exported song
+list and started the selected song while the search filter was active.

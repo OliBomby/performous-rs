@@ -24,7 +24,7 @@ pub use cache::{read_cache, save_cache};
 pub use media::discover;
 pub use scan::{Entry, Event, Scan, folders, scan};
 pub(crate) use scan::{native_path, path};
-pub use store::{Progress, Refresh, Reload, Store, progress, refresh, store};
+pub use store::{Cached, Progress, Refresh, Reload, Store, progress, refresh, store};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "library")]
@@ -67,11 +67,6 @@ pub mod ffi {
     #[derive(Clone)]
     struct Live {
         song: SharedPtr<Chart>,
-    }
-    struct Cached {
-        header: Header,
-        random_index: i32,
-        live: SharedPtr<Chart>,
     }
 
     #[derive(Debug, Default)]
@@ -130,7 +125,7 @@ pub mod ffi {
         dance: DanceTracks,
     }
 
-    #[derive(Default, Debug)]
+    #[derive(Default, Debug, Clone)]
     struct Header {
         info: SongInfo,
         folder: String,
