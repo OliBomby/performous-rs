@@ -28,6 +28,16 @@ fn main() {
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
     let bridges =
         bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/browser.rs"));
+    // Tests compare against the linked STL. Only different word sizes,
+    // byte orders and the Microsoft STL still require native tables.
+    println!("cargo:rustc-check-cfg=cfg(performous_native_tables)");
+    let native_tables = std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").as_deref() != Ok("64")
+        || std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() != Ok("little")
+        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
+    if native_tables {
+        println!("cargo:rustc-cfg=performous_native_tables");
+    }
+    let bridges = bridges.chain((!desktop || native_tables).then_some("src/platform/tables.rs"));
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     let mut build = cxx_build::bridges(bridges.clone());

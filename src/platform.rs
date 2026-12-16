@@ -1,10 +1,13 @@
 //! Host defaults and platform services.
+#[cfg(not(performous_native_tables))]
 pub(crate) mod buckets;
 mod libcxx_sort;
 pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
 mod shuffle;
+#[cfg(any(test, performous_native_tables))]
+pub(crate) mod tables;
 pub(crate) use shuffle::shuffle;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "platform")]
@@ -18,6 +21,7 @@ mod native {
         include!("order.hh");
         fn gnu_order() -> bool;
         fn libcxx_order() -> bool;
+        fn libcxx_wide_hash() -> bool;
         fn libcxx_introsort() -> bool;
         fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
         fn native_step_order(ends: &[f64]) -> Result<Vec<usize>>;

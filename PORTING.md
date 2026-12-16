@@ -6898,3 +6898,17 @@ the capture and decoder code with and without recording. This host has
 no physical camera. Device ordering, mode selection, colors and latency
 on actual hardware still need comparison, particularly for Windows
 DirectShow and macOS AVFoundation.
+
+### Audio and MIDI table order
+
+Rust now handles the full sequence of bucket growth for little-endian
+64-bit GNU and libc++ desktop builds, including MinGW. The growth
+points follow the GNU prime rehash policy and libc++ next-prime rules.
+The previous size limits were 10,273 and 12,853 entries. The reference
+tables stay isolated in src/platform/tables.rs for tests, the Microsoft
+STL and other word sizes or byte orders. A Linux release link showed
+no C++ unordered container symbols. The fallback compiled separately.
+
+Ten focused checks each on GNU and libc++ covered stem and microphone
+tables up to 64,000 entries, MIDI gaps and collisions up to 51,438
+ports, effect removal and reload, and bitwise output of the effect mix.

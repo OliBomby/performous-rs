@@ -46,7 +46,6 @@ mod native {
         fn midi_count() -> i32;
         fn midi_info(id: i32) -> Result<PortInfo>;
         fn midi_open(id: i32, capacity: i32) -> Result<UniquePtr<MidiInput>>;
-        fn midi_order(ports: &[u32]) -> Result<Vec<usize>>;
         type MidiInput;
         fn read(self: Pin<&mut MidiInput>) -> MidiRead;
         #[cfg(feature = "native-tests")]
@@ -64,7 +63,7 @@ mod native {
 /// The platform supplies raw device data. Mapping and input batches stay
 /// with the Rust router until a screen consumes the resulting action.
 pub mod ffi {
-    pub use super::native::{DeviceName, MidiInput, MidiRead, PortInfo, joystick_name, midi_order};
+    pub use super::native::{DeviceName, MidiInput, MidiRead, PortInfo, joystick_name};
     #[repr(i32)]
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

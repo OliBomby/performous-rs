@@ -1,34 +1,14 @@
 //! Preserve the original order of floating point additions, including
 //! growth and removal of effects on both GNU and libc++ desktops.
 mod libcxx;
-use super::ffi;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
 
 use crate::platform::buckets::{Table, host, position};
 
-// Test the linked library, since its short-name ABI can differ from
-// the build headers. Use the native operation on an unknown host.
-fn libcxx_wide() -> Option<bool> {
-    static WIDE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    *WIDE.get_or_init(|| {
-        if !cfg!(all(target_endian = "little", target_pointer_width = "64")) {
-            return None;
-        }
-        let main = ffi::name_hash("MAIN");
-        [false, true].into_iter().find(|&variant| {
-            libcxx::column(b"MAIN", variant) == main
-                && libcxx::column(b"background", variant) == ffi::name_hash("background")
-        })
-    })
-}
-
 fn hash(table: Table, name: &str) -> u64 {
     if table == Table::Libcxx {
-        return libcxx_wide().map_or_else(
-            || ffi::name_hash(name),
-            |wide| libcxx::column(name.as_bytes(), wide),
-        );
+        return libcxx::column(name.as_bytes(), crate::platform::ffi::libcxx_wide_hash());
     }
     // std::hash<string> in the 64-bit GNU builds, including MinGW.
     const M: u64 = 0xc6a4_a793_5bd1_e995;
@@ -49,26 +29,8 @@ fn hash(table: Table, name: &str) -> u64 {
     hash ^ (hash >> 47)
 }
 
-// Only the platform container order is native on unsupported hosts.
-// Never pass filenames or chart storage to the ordering adapter.
-fn native_stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
-    let keys: Vec<_> = files
-        .stems
-        .iter()
-        .enumerate()
-        .filter(|(_, stem)| !stem.file.is_empty())
-        .map(|(index, stem)| ffi::MixKey {
-            name: &stem.name,
-            index,
-        })
-        .collect();
-    ffi::native_order(&keys)
-}
-
 pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
-    let Some(table) = host().filter(|order| order.supports(files.stems.len())) else {
-        return native_stems(files);
-    };
+    let table = host();
     let stems = &files.stems;
     Ok(table.arrange(
         (0..stems.len()).filter(|&i| !stems[i].file.is_empty()),
@@ -78,17 +40,14 @@ pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
 }
 
 pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, cxx::Exception> {
-    let Some(table) = host().filter(|order| order.supports(keys.len())) else {
-        return ffi::SampleOrder::columns(&keys);
-    };
+    let table = host();
     Ok(table.arrange(keys.into_iter(), |s| hash(table, s), String::eq))
 }
 
 pub(crate) struct Effects {
     names: Vec<String>,
-    table: Option<Table>,
+    table: Table,
     capacity: usize,
-    native: cxx::UniquePtr<ffi::SampleOrder>,
 }
 
 impl Default for Effects {
@@ -97,55 +56,39 @@ impl Default for Effects {
         Self {
             names: Vec::new(),
             table,
-            capacity: table.map_or(0, Table::initial),
-            native: cxx::UniquePtr::null(),
+            capacity: table.initial(),
         }
     }
 }
 
 impl Effects {
     pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, cxx::Exception> {
-        if self.native.is_null()
-            && let Some(table) = self.table
-        {
-            let hash_to = |n: usize| move |key: &str| hash(table, key) % n as u64;
-            let Some(mut pos) = position(
-                self.names.iter().map(String::as_str),
-                name,
-                hash_to(self.capacity),
-                str::eq,
-            ) else {
-                return Ok(Cow::Borrowed(&[]));
-            };
-            if self.names.len() == self.capacity
-                && let Some(size) = table.next(self.capacity)
-            {
-                table.rehash(&mut self.names, size, |s| hash(table, s));
-                self.capacity = size;
-                let slot = hash_to(size);
-                let wanted = slot(name);
-                pos = self
-                    .names
-                    .iter()
-                    .position(|key| slot(key) == wanted)
-                    .unwrap_or(0);
-            }
-            if self.names.len() < self.capacity {
-                self.names.insert(pos, name.to_owned());
-                return Ok(Cow::Borrowed(&self.names));
-            }
+        let table = self.table;
+        let hash_to = |n: usize| move |key: &str| hash(table, key) % n as u64;
+        let Some(mut pos) = position(
+            self.names.iter().map(String::as_str),
+            name,
+            hash_to(self.capacity),
+            str::eq,
+        ) else {
+            return Ok(Cow::Borrowed(&[]));
+        };
+        if self.names.len() == self.capacity {
+            self.capacity = table.next(self.capacity).expect("addressable table size");
+            table.rehash(&mut self.names, self.capacity, |s| hash(table, s));
+            let slot = hash_to(self.capacity);
+            let wanted = slot(name);
+            pos = self
+                .names
+                .iter()
+                .position(|key| slot(key) == wanted)
+                .unwrap_or(0);
         }
-        if self.native.is_null() {
-            self.native = ffi::sample_order(&self.names)?;
-            self.names = Vec::new();
-        }
-        self.native.pin_mut().insert(name).map(Cow::Owned)
+        self.names.insert(pos, name.to_owned());
+        Ok(Cow::Borrowed(&self.names))
     }
 
     pub(super) fn erase(&mut self, name: &str) -> Result<(), cxx::Exception> {
-        if let Some(native) = self.native.as_mut() {
-            return native.erase(name);
-        }
         self.names.retain(|n| n != name);
         Ok(())
     }
@@ -155,14 +98,10 @@ impl Effects {
 mod tests {
     use super::*;
     use crate::library::ffi::Stem;
+    use crate::platform::tables::{ffi, stems as native_stems};
     #[test]
     fn track_names_match_the_linked_desktop_library() {
-        let Some(table) = host() else { return };
-        if table == Table::Libcxx
-            && cfg!(all(target_endian = "little", target_pointer_width = "64"))
-        {
-            assert!(libcxx_wide().is_some());
-        }
+        let table = host();
         let mut name = String::new();
         for i in 0..=512 {
             assert_eq!(
@@ -213,7 +152,7 @@ mod tests {
         // tracks and duplicate names must not count towards growth.
         for len in [
             14, 23, 24, 29, 30, 48, 60, 98, 128, 258, 542, 1110, 2358, 5088, 10273, 10274, 12853,
-            12854,
+            12854, 30000, 64000,
         ] {
             let keys: Vec<_> = (0..len)
                 .map(|i| format!("音声-{}", if i % 23 == 0 { 0 } else { i }))
@@ -248,14 +187,14 @@ mod tests {
         use crate::playback::{Effect, MIX_RATE, stream};
         let samples = crate::game::samples();
         let mut order = Effects::default();
-        let mut native = ffi::sample_order(&[]).unwrap();
+        let mut native = ffi::sample_order().unwrap();
         let mut expected = Vec::new();
         let mut actual = Vec::new();
         for sample in &samples {
             expected = native.pin_mut().insert(&sample.name).unwrap();
             actual = order.insert(&sample.name).unwrap().into_owned();
         }
-        assert_eq!(order.native.is_null(), host().is_some());
+        assert_eq!(order.names, expected);
         let mix = |keys: &[String]| {
             let mut pcm = [0.; 256];
             for key in keys {
@@ -280,14 +219,13 @@ mod tests {
     }
 
     #[test]
-    fn native_bank_restores_the_live_groups_before_growing() {
+    fn effect_bank_retains_live_groups_across_removal_and_growth() {
         let full = match host() {
-            Some(Table::Gnu) => 127,
-            Some(Table::Libcxx) => 97,
-            None => return,
+            Table::Gnu => 127,
+            Table::Libcxx => 97,
         };
         let mut effects = Effects::default();
-        let mut native = ffi::sample_order(&[]).unwrap();
+        let mut native = ffi::sample_order().unwrap();
         for n in 0..=full {
             let name = format!("sound-{n}");
             if n == 11 {
@@ -298,17 +236,16 @@ mod tests {
             native.pin_mut().insert(&name).unwrap();
         }
         assert_eq!(effects.names.len(), full);
-        let mut restored = ffi::sample_order(&effects.names).unwrap();
         assert_eq!(
             native.pin_mut().insert("next").unwrap(),
-            restored.pin_mut().insert("next").unwrap()
+            effects.insert("next").unwrap().as_ref()
         );
     }
 
     #[test]
     fn effect_sums_keep_the_native_order_through_reload_and_growth() {
         let mut effects = Effects::default();
-        let mut native = ffi::sample_order(&[]).unwrap();
+        let mut native = ffi::sample_order().unwrap();
         let mut names: Vec<_> = crate::game::samples().into_iter().map(|s| s.name).collect();
         names.extend((0..50).map(|i| format!("FX-{i}")));
         for (i, name) in names.iter().enumerate() {
@@ -324,6 +261,6 @@ mod tests {
                 native.pin_mut().erase(&names[i - 1]).unwrap();
             }
         }
-        assert_eq!(effects.native.is_null(), host().is_some());
+        assert!(!effects.names.is_empty());
     }
 }

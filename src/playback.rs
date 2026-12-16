@@ -15,7 +15,10 @@ mod fixtures;
 #[cfg(feature = "native-tests")]
 use fixtures::{audio_reader, boxed_preview_beats, chart_video, queue, video_reader};
 mod mixer;
+#[cfg(not(performous_native_tables))]
 mod order;
+#[cfg(performous_native_tables)]
+use crate::platform::tables as order;
 mod output;
 pub(crate) use order::{Effects, microphone_columns};
 mod preview;
@@ -223,23 +226,6 @@ mod native {
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Raster = crate::textures::ffi::Raster;
-    }
-    struct MixKey<'a> {
-        name: &'a str,
-        index: usize,
-    }
-    // SAFETY: The native containers copy keys on insertion, return owned
-    // order vectors, and never retain a reference to the song or a decoder.
-    unsafe extern "C++" {
-        include!("mixorder.hh");
-        type SampleOrder;
-        fn name_hash(name: &str) -> u64;
-        #[Self = "SampleOrder"]
-        fn columns(keys: &[String]) -> Result<Vec<String>>;
-        fn native_order(keys: &[MixKey<'_>]) -> Result<Vec<usize>>;
-        fn sample_order(current: &[String]) -> Result<UniquePtr<SampleOrder>>;
-        fn insert(self: Pin<&mut SampleOrder>, name: &str) -> Result<Vec<String>>;
-        fn erase(self: Pin<&mut SampleOrder>, name: &str) -> Result<()>;
     }
     #[cfg(feature = "native-tests")]
     extern "Rust" {

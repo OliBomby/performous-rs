@@ -14,6 +14,15 @@ namespace platform {
 #endif
 	}
 
+	// The short string hash widened the first word on newer libc++ ABIs.
+	inline bool libcxx_wide_hash() noexcept {
+#if defined(_LIBCPP_ABI_FIX_CITYHASH_IMPLEMENTATION)
+		return true;
+#else
+		return false;
+#endif
+	}
+
 	// Older libc++ releases use a different permutation of tied keys.
 	inline bool libcxx_introsort() noexcept {
 #if defined(_LIBCPP_VERSION) && _LIBCPP_VERSION >= 180000 && !defined(_LIBCPP_DEBUG_RANDOMIZE_UNSPECIFIED_STABILITY)

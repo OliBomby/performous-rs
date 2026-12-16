@@ -6,15 +6,11 @@ pub(crate) enum Table {
     Libcxx,
 }
 
-pub(crate) fn host() -> Option<Table> {
-    if cfg!(all(target_endian = "little", target_pointer_width = "64"))
-        && crate::platform::ffi::gnu_order()
-    {
-        Some(Table::Gnu)
-    } else if crate::platform::ffi::libcxx_order() {
-        Some(Table::Libcxx)
+pub(crate) fn host() -> Table {
+    if crate::platform::ffi::libcxx_order() {
+        Table::Libcxx
     } else {
-        None
+        Table::Gnu
     }
 }
 
@@ -39,22 +35,129 @@ pub(crate) fn position<K: Copy>(
     Some(head.unwrap_or(0))
 }
 
-// Successive desktop bucket counts at load factor one. Keep the native
-// implementation for tables larger than the last verified growth point.
+// Successive bucket counts at load factor one, through the largest
+// addressable Vec<Vec<T>>. GNU uses its prime rehash policy and libc++
+// rounds doubled capacity to the next prime.
 impl Table {
     fn sizes(self) -> &'static [usize] {
         match self {
-            Self::Gnu => &[13, 29, 59, 127, 257, 541, 1109, 2357, 5087, 10273],
-            Self::Libcxx => &[2, 5, 11, 23, 47, 97, 197, 397, 797, 1597, 3203, 6421, 12853],
+            Self::Gnu => &[
+                13,
+                29,
+                59,
+                127,
+                257,
+                541,
+                1109,
+                2357,
+                5087,
+                10273,
+                20753,
+                42043,
+                85229,
+                172933,
+                351061,
+                712697,
+                1447153,
+                2938679,
+                5967347,
+                12117689,
+                24607243,
+                49969847,
+                101473717,
+                206062531,
+                418451333,
+                849749479,
+                1725587117,
+                3504151727,
+                8589934583,
+                25769803693,
+                68719476731,
+                206158430123,
+                412316860387,
+                1099511627689,
+                2199023255531,
+                4398046511093,
+                13194139533241,
+                26388279066581,
+                52776558133177,
+                105553116266399,
+                211106232532861,
+                562949953421231,
+                1125899906842597,
+                4503599627370449,
+                18014398509481951,
+                36028797018963913,
+                72057594037927931,
+                288230376151711717,
+                1152921504606846883,
+            ],
+            Self::Libcxx => &[
+                2,
+                5,
+                11,
+                23,
+                47,
+                97,
+                197,
+                397,
+                797,
+                1597,
+                3203,
+                6421,
+                12853,
+                25717,
+                51437,
+                102877,
+                205759,
+                411527,
+                823117,
+                1646237,
+                3292489,
+                6584983,
+                13169977,
+                26339969,
+                52679969,
+                105359939,
+                210719881,
+                421439783,
+                842879579,
+                1685759167,
+                3371518343,
+                6743036717,
+                13486073473,
+                26972146961,
+                53944293929,
+                107888587883,
+                215777175787,
+                431554351609,
+                863108703229,
+                1726217406467,
+                3452434812973,
+                6904869625999,
+                13809739252051,
+                27619478504183,
+                55238957008387,
+                110477914016779,
+                220955828033581,
+                441911656067171,
+                883823312134381,
+                1767646624268779,
+                3535293248537579,
+                7070586497075177,
+                14141172994150357,
+                28282345988300791,
+                56564691976601587,
+                113129383953203213,
+                226258767906406483,
+                452517535812813007,
+                905035071625626043,
+            ],
         }
     }
 
     pub(crate) fn initial(self) -> usize {
         self.sizes()[0]
-    }
-
-    pub(crate) fn supports(self, count: usize) -> bool {
-        count <= *self.sizes().last().unwrap()
     }
 
     pub(crate) fn next(self, size: usize) -> Option<usize> {
@@ -176,6 +279,12 @@ impl Table {
         }
         groups.entries().collect()
     }
+}
+
+#[test]
+fn desktop_tables_grow_past_the_previous_fallback() {
+    assert_eq!(Table::Gnu.next(10273), Some(20753));
+    assert_eq!(Table::Libcxx.next(12853), Some(25717));
 }
 
 #[test]

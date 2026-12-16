@@ -8,8 +8,17 @@
 #include <unordered_set>
 
 namespace playback {
-	// Identify the linked libc++ short-name ABI once. Also serves as a
-	// reference for mixer tests and a fallback for other ABIs.
+	// Only the index permutation depends on the platform STL. The stream
+	// handles stay with the Rust controller for their entire lifetime.
+	inline rust::Vec<std::size_t> midi_order(rust::Slice<std::uint32_t const> ports) {
+		std::unordered_map<unsigned, std::size_t> slots;
+		for (std::size_t i = 0; i < ports.size(); ++i) slots.emplace(ports[i], i);
+		rust::Vec<std::size_t> order;
+		order.reserve(slots.size());
+		for (auto const& slot: slots) order.push_back(slot.second);
+		return order;
+	}
+
 	inline std::uint64_t name_hash(rust::Str name) noexcept {
 		return std::hash<std::string_view>{}({name.data(), name.size()});
 	}
@@ -34,14 +43,6 @@ namespace playback {
 			return order;
 		}
 	public:
-		SampleOrder() = default;
-		explicit SampleOrder(rust::Slice<rust::String const> current) {
-			if (current.empty()) return;
-			// A full table can move here before its next rehash.
-			// Rebuild the current groups without any intermediate growth.
-			names.rehash(current.size());
-			for (auto i = current.size(); i > 0; --i) names.emplace(std::string(current[i - 1]));
-		}
 		static rust::Vec<rust::String> columns(rust::Slice<rust::String const> keys) {
 			SampleOrder order;
 			for (auto const& key: keys) order.names.emplace(std::string(key));
@@ -54,7 +55,7 @@ namespace playback {
 		void erase(rust::Str name) { names.erase(std::string(name)); }
 	};
 
-	inline std::unique_ptr<SampleOrder> sample_order(rust::Slice<rust::String const> current) {
-		return std::make_unique<SampleOrder>(current);
+	inline std::unique_ptr<SampleOrder> sample_order() {
+		return std::make_unique<SampleOrder>();
 	}
 }

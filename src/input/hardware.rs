@@ -204,28 +204,27 @@ impl PortInfo {
     }
 }
 
+#[cfg(any(test, performous_native_tables))]
 fn native_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
     let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
-    midi_order(&ids)
+    crate::platform::tables::ffi::midi_order(&ids)
 }
 
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
 fn order_ports(streams: &mut [MidiStream]) -> Result<(), cxx::Exception> {
-    use crate::platform::{buckets, order};
+    use crate::platform::order;
     if streams.len() < 2 {
         return Ok(());
     }
-    let indices = if let Some(table) = buckets::host().filter(|order| order.supports(streams.len()))
-    {
-        table.arrange(
-            0..streams.len(),
-            |&i| u64::from(streams[i].device),
-            |&a, &b| streams[a].device == streams[b].device,
-        )
-    } else {
-        native_order(streams)?
-    };
+    #[cfg(performous_native_tables)]
+    let indices = native_order(streams)?;
+    #[cfg(not(performous_native_tables))]
+    let indices = crate::platform::buckets::host().arrange(
+        0..streams.len(),
+        |&i| u64::from(streams[i].device),
+        |&a, &b| streams[a].device == streams[b].device,
+    );
     order::apply(streams, indices);
     Ok(())
 }
@@ -462,7 +461,7 @@ mod midi_selection {
         for step in [1, 2, 7, 13, 26, 31] {
             for len in (2..=16).chain([
                 23, 24, 29, 30, 47, 48, 59, 60, 97, 98, 127, 128, 258, 542, 1110, 2358, 5088,
-                10273, 10274, 12853, 12854,
+                10273, 10274, 12853, 12854, 25718, 51438,
             ]) {
                 let mut ports: Vec<_> = (0..len)
                     .map(|i| MidiStream {
