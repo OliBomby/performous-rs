@@ -1,7 +1,7 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, GlyphImage, Layout, Line, LyricColors, Painter, TextPart, TextRun, TextSize, TextTheme,
-    VocalLine, Window,
+    Align, GlyphImage, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize,
+    TextTheme, VocalLine, Window,
 };
 use crate::textures::{
     ffi::{Uv, Vertex},
@@ -69,6 +69,7 @@ pub struct Text {
     area: Layout,
     run: TextRun,
     images: Vec<GlyphImage>,
+    label_layout: Option<cxx::UniquePtr<TextLayout>>,
     vertices: Vec<Vertex>,
 }
 
@@ -91,6 +92,7 @@ pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
         area,
         run: TextRun::default(),
         images: Vec::new(),
+        label_layout: None,
         vertices: Vec::new(),
     })
 }
@@ -141,6 +143,16 @@ fn paint_part<T, E>(
         set(target, &crate::display::no_highlight());
     }
     result
+}
+
+// Only single labels own an unshared texture. Lyric runs can contain
+// several handles to the same image, including after a partial upload.
+fn take_label<T>(run: &TextRun, images: &mut Vec<T>, changed: bool) -> Option<T> {
+    if changed && !run.lyrics && run.glyphs.len() == 1 && images.len() == 1 {
+        images.pop()
+    } else {
+        None
+    }
 }
 
 fn rebuild<T: Clone, E>(
@@ -201,18 +213,23 @@ impl Text {
 
     fn upload(&mut self, painter: &Painter, changed: bool) -> Result<(), String> {
         // A cache hit needs no native layout. Open it on the first miss.
+        let mut previous = take_label(&self.run, &mut self.images, changed);
+        let dynamic_label = previous.is_some();
         let mut phrase = None;
         let uploaded = rebuild(&mut self.run, &mut self.images, changed, |bytes| {
             let renderer = match &mut phrase {
                 Some(renderer) => renderer,
                 None => phrase.insert(
                     self.style
-                        .phrase(painter, self.factor)
+                        .phrase(painter, self.factor, self.label_layout.take())
                         .map_err(|e| e.to_string())?,
                 ),
             };
             let (size, bitmap) = renderer.rasterize(bytes).map_err(|e| e.to_string())?;
-            let image = painter.blank_texture().map_err(|e| e.to_string())?;
+            let image = match previous.take() {
+                Some(image) => image.texture,
+                None => painter.blank_texture().map_err(|e| e.to_string())?,
+            };
             if image.is_null() {
                 return Err("Failed to render text".to_owned());
             }
@@ -221,6 +238,11 @@ impl Text {
                 .map_err(|e| e.to_string())?;
             Ok((GlyphImage { texture: image }, size))
         })?;
+        // Static menu labels need no persistent layout. Keep only the
+        // configured Pango layout of a changing label, never its pixels.
+        if dynamic_label {
+            self.label_layout = phrase.map(|renderer| renderer.into_layout());
+        }
         // The last part can reuse an earlier image. In that case the
         // scratch bitmap belongs to a different part.
         if uploaded && let Some(image) = self.images.last() {
@@ -441,7 +463,32 @@ mod tests {
     }
 
     #[test]
-    fn changing_a_label_releases_the_old_texture_even_with_one_glyph() {
+    fn changing_a_label_reuses_only_its_own_image_and_retries_failed_uploads() {
+        let mut run = TextRun::default();
+        let mut images = vec![17];
+        assert!(run.update_label(b"100"));
+        let previous = take_label(&run, &mut images, true);
+        assert_eq!(previous, Some(17));
+        let result = rebuild(&mut run, &mut images, true, |_| Err("upload"));
+        assert_eq!(result, Err("upload"));
+        assert!(images.is_empty());
+        assert!(!run.update_label(b"100"));
+        rebuild(&mut run, &mut images, false, |_| {
+            Ok::<_, ()>((19, TextSize::default()))
+        })
+        .unwrap();
+        assert_eq!(images, [19]);
+        assert_eq!(take_label(&run, &mut images, false), None);
+        run.lyrics = true;
+        assert_eq!(take_label(&run, &mut images, true), None);
+        run.lyrics = false;
+        images.push(19);
+        assert_eq!(take_label(&run, &mut images, true), None);
+        assert_eq!(images, [19, 19]);
+    }
+
+    #[test]
+    fn changing_a_label_replaces_the_pixels_even_with_one_glyph() {
         let mut run = TextRun::default();
         let mut images = Vec::new();
         for word in [b"left".as_slice(), b"right", b""] {

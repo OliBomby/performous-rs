@@ -114,12 +114,16 @@ impl TextTheme {
         &'a self,
         painter: &'a Painter,
         factor: f32,
+        layout: Option<cxx::UniquePtr<TextLayout>>,
     ) -> super::AssetResult<Phrase<'a>> {
         let font = self.raster_font(factor)?;
         Ok(Phrase {
             style: self,
             painter,
-            layout: painter.text_layout(&font, &self.font_family)?,
+            layout: match layout {
+                Some(layout) => layout,
+                None => painter.text_layout(&font, &self.font_family)?,
+            },
             measurement: cxx::UniquePtr::null(),
             font,
             bitmap: Raster::default(),
@@ -139,6 +143,10 @@ pub(super) struct Phrase<'a> {
 }
 
 impl Phrase<'_> {
+    pub(super) fn into_layout(self) -> cxx::UniquePtr<TextLayout> {
+        self.layout
+    }
+
     pub(super) fn rasterize(&mut self, bytes: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
         let mut layout = self.layout.pin_mut();
         let style = self.style;

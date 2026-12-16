@@ -4685,3 +4685,14 @@ pitch bounds and rests.
 The 13 original scaler cases passed before migration. Fourteen selected
 Rust chart tests, three staff tests and ten desktop parser checks passed.
 The two Rust live lyric imports also passed after moving syllables.
+
+### Changing labels
+
+Changing single labels reuse their texture and configured Pango layout.
+Static labels release the layout immediately. Repeated lyric syllables
+still share images and a failed upload leaves the label eligible for retry.
+
+Seven focused tests passed. A comparison of 600 label updates matched
+19,497,468 GPU readback bytes. Median upload time dropped from 5.58 to
+3.02 microseconds on the local Mesa driver. Typing a song search in both
+builds produced identical 640 by 360 RGB captures.
