@@ -4624,3 +4624,12 @@ including after a theme reset. The desktop reads the current fullscreen
 state alongside it and avoids a driver lookup on each stereo draw.
 Five viewport and render checks passed. A Linux red/cyan singing frame
 matched the 96,000 reference lyric RGB bytes with no GL error.
+
+### Texture filtering
+
+The GL adapter reports anisotropic filtering alongside viewport array
+support at context creation. Rust selects the original factor of 16 for
+supported contexts when configuring a texture. Repeated movie uploads
+use the existing filter. This removes a driver query from each new glyph
+and image. All seven upload checks passed and the reference Linux lyric
+capture matched all 96,000 RGB bytes.

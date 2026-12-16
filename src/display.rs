@@ -104,11 +104,16 @@ pub mod ffi {
         fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
         fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;
         fn settings(self: &Surface) -> &Registry;
-        fn viewport_array(self: &Surface) -> bool;
+        fn extensions(self: &Surface) -> Extensions;
         fn gl_version(self: &Surface) -> i32;
         fn initialize_view(self: &Surface, view: &DrawView, program: u32) -> Result<()>;
         fn gl_info(self: &Surface, field: u32) -> Result<Vec<u8>>;
         fn read_rgb(self: &Surface, frame: &mut Screenshot);
+    }
+
+    struct Extensions {
+        viewport_array: bool,
+        anisotropic: bool,
     }
 
     #[derive(Debug, Copy, Clone)]

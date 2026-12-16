@@ -1,6 +1,18 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
 use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Storage, Transfer};
 use crate::image::MAX_DIMENSION;
+use std::cell::Cell;
+
+// The active GL context and all texture uploads share the display thread.
+// Replacing the context sets the filter before any texture is configured.
+thread_local! {
+    static ANISOTROPY: Cell<u8> = const { Cell::new(0) };
+}
+
+#[cfg(any(feature = "desktop-sdl", test))]
+pub(crate) fn set_anisotropy(supported: bool) {
+    ANISOTROPY.set(if supported { 16 } else { 0 });
+}
 
 impl Raster {
     /// Cairo draws directly into this surface. Clear the retained prefix
@@ -202,6 +214,7 @@ impl Storage {
             swap,
             reuse,
             configure,
+            anisotropy: if configure { ANISOTROPY.get() } else { 0 },
             min_filter: if premultiplied {
                 LINEAR
             } else {
@@ -246,6 +259,18 @@ mod tests {
             assert_eq!((state.source, state.destination), (source, destination));
         }
         assert!(BlendState::default().blend(Blend::Alpha));
+    }
+
+    #[test]
+    fn anisotropy_follows_the_context_and_only_changes_on_configuration() {
+        let mut storage = Storage::default();
+        let pixels = placeholder();
+        set_anisotropy(true);
+        assert_eq!(storage.transfer(&pixels, false, 1).unwrap().anisotropy, 16);
+        assert_eq!(storage.transfer(&pixels, false, 1).unwrap().anisotropy, 0);
+        assert_eq!(storage.transfer(&pixels, true, 0).unwrap().anisotropy, 16);
+        set_anisotropy(false);
+        assert_eq!(storage.transfer(&pixels, false, 1).unwrap().anisotropy, 0);
     }
 
     #[test]

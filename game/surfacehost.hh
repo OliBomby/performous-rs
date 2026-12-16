@@ -17,6 +17,7 @@ namespace shaders { struct Change; }
 namespace display {
 	struct Rect;
 	struct Extent;
+	struct Extensions;
 	struct DrawView;
 	struct Eye;
 	struct Transforms;
@@ -59,7 +60,7 @@ namespace display {
 		virtual bool set_attribute(std::uint32_t id, std::int32_t value) const noexcept = 0;
 		virtual bool get_attribute(std::uint32_t id, std::int32_t& value) const noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual bool viewport_array() const noexcept = 0;
+		virtual Extensions extensions() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
 		virtual void initialize_view(DrawView const&, std::uint32_t program) const = 0;
 		virtual rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const = 0;

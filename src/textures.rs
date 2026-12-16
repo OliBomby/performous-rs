@@ -19,6 +19,8 @@ use ffi::{Format, Load, Raster};
 pub use mesh::load_obj;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+#[cfg(feature = "desktop-sdl")]
+pub(crate) use upload::set_anisotropy;
 pub use upload::{placeholder, text_raster, video_levels};
 pub use worker::{Loader, Worker, loader, worker};
 
@@ -138,6 +140,7 @@ pub mod ffi {
         swap: bool,
         reuse: bool,
         configure: bool,
+        anisotropy: u8,
         min_filter: i32,
         mag_filter: i32,
     }

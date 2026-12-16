@@ -42,7 +42,10 @@ struct Window::Backend final: display::Surface {
 		return SDL_GL_GetAttribute(static_cast<SDL_GLattr>(id), &value) == 0;
 	}
 	settings::Registry const& settings() const noexcept override { return *config.live; }
-	bool viewport_array() const noexcept override { return epoxy_has_gl_extension("GL_ARB_viewport_array"); }
+	display::Extensions extensions() const noexcept override {
+		return {epoxy_has_gl_extension("GL_ARB_viewport_array"),
+		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
+	}
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
 	void initialize_view(display::DrawView const& view, std::uint32_t program) const override {
 		owner.updateTransforms();

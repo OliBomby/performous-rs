@@ -24,8 +24,8 @@ void Texture::load(textures::Raster const& bitmap, bool isText, std::uint8_t lev
 		glTexParameteri(type(), GL_TEXTURE_MAG_FILTER, transfer.mag_filter);
 		if (transfer.set_max_level) glTexParameteri(type(), GL_TEXTURE_MAX_LEVEL, storage.levels);
 		glerror.check("glTexParameteri");
-		if (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")) {
-			glTexParameterf(type(), GL_TEXTURE_MAX_ANISOTROPY_EXT, 16.0f);
+		if (transfer.anisotropy) {
+			glTexParameterf(type(), GL_TEXTURE_MAX_ANISOTROPY_EXT, transfer.anisotropy);
 			glerror.check("MAX_ANISOTROPY_EXT");
 		}
 	}
