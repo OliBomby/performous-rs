@@ -14,6 +14,15 @@ namespace platform {
 #endif
 	}
 
+	// Older libc++ releases use a different permutation of tied keys.
+	inline bool libcxx_introsort() noexcept {
+#if defined(_LIBCPP_VERSION) && _LIBCPP_VERSION >= 180000 && !defined(_LIBCPP_DEBUG_RANDOMIZE_UNSPECIFIED_STABILITY)
+		return true;
+#else
+		return false;
+#endif
+	}
+
 	inline bool gnu_order() noexcept {
 #if defined(__GLIBCXX__) && !defined(_GLIBCXX_PARALLEL)
 		return true;

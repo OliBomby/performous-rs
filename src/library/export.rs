@@ -42,7 +42,7 @@ pub(super) fn artist_order(
     mut encode: impl FnMut(&str, &mut [u8]) -> io::Result<i32>,
 ) -> io::Result<Vec<usize>> {
     use crate::platform::{
-        ffi::{SortKey, gnu_order, native_order},
+        ffi::{SortKey, native_order},
         order,
     };
     let mut keys = Vec::with_capacity(rows.len());
@@ -65,11 +65,11 @@ pub(super) fn artist_order(
         bytes.truncate(length);
         keys.push(SortKey { bytes });
     }
-    if !gnu_order() {
+    let Some(order) = order::host() else {
         return native_order(&keys).map_err(io::Error::other);
-    }
+    };
     let mut indices: Vec<_> = (0..keys.len()).collect();
-    order::sort(&mut indices, |&a, &b| keys[a].bytes < keys[b].bytes);
+    order.sort(&mut indices, |&a, &b| keys[a].bytes < keys[b].bytes);
     Ok(indices)
 }
 

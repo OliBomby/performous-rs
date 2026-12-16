@@ -4505,3 +4505,16 @@ collision is moved to an earlier bucket. All 30,848 generated port lists
 then matched libc++ 21. Six targeted tests passed on each of libstdc++
 and libc++ on Linux, including bitwise comparison of mixed samples,
 effect growth and removal, port priority and duplicate stem selection.
+
+### Equal-time dance steps and artist ties on libc++
+
+The Rust sort for libc++ 18 and newer preserves the order of tied
+panels in dance charts and equivalent collation keys in song list
+exports. It reproduces both the normal partitioning and the depth
+limit's heap ordering. The existing GNU implementation stays in use
+with libstdc++. Other versions retain the host comparator.
+
+Three targeted tests passed on each library. A separate libc++ 21
+reference matched every index of 15,132 generated lists in both normal
+and heap ordering. The corresponding libc++ 22 outputs for sort, MIDI
+tables and shuffle were byte-identical to the libc++ 21 references.

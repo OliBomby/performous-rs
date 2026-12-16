@@ -36,8 +36,8 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
 
 pub fn ordered_steps(chart: &Steps) -> Result<Vec<Step>> {
     let mut notes = playable(chart);
-    if crate::platform::ffi::gnu_order() {
-        crate::platform::order::sort(&mut notes, |a, b| a.end < b.end);
+    if let Some(order) = crate::platform::order::host() {
+        order.sort(&mut notes, |a, b| a.end < b.end);
     } else if notes.len() > 1 {
         sort_steps(&mut notes)?;
     }
@@ -258,10 +258,10 @@ fn batches_stop_for_judgements_and_texture_changes() {
 // Compare the complete permutation, including chord notes with equal ends.
 #[test]
 fn same_end_order_matches_the_compiled_standard_library() {
-    if !crate::platform::ffi::gnu_order() {
+    let Some(order) = crate::platform::order::host() else {
         return;
-    }
-    for n in (0..=70).chain([97, 255, 512, 2047, 8192]) {
+    };
+    for n in (0..=70).chain([97, 127, 128, 129, 255, 512, 2047, 8192]) {
         for case in 0..7 {
             let mut steps: Vec<_> = (0..n)
                 .map(|i| Step {
@@ -286,7 +286,7 @@ fn same_end_order_matches_the_compiled_standard_library() {
                 .collect();
             let mut reference = steps.clone();
             sort_steps(&mut reference).unwrap();
-            crate::platform::order::sort(&mut steps, |a, b| a.end < b.end);
+            order.sort(&mut steps, |a, b| a.end < b.end);
             assert!(
                 steps
                     .iter()

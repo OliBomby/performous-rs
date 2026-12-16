@@ -1,5 +1,6 @@
 //! Host defaults and platform services.
 pub(crate) mod buckets;
+mod libcxx_sort;
 pub(crate) mod order;
 pub(crate) mod random;
 mod shuffle;
@@ -16,6 +17,7 @@ pub mod ffi {
         include!("order.hh");
         fn gnu_order() -> bool;
         fn libcxx_order() -> bool;
+        fn libcxx_introsort() -> bool;
         fn native_order(keys: &[SortKey]) -> Result<Vec<usize>>;
         include!("random.hh");
         fn shuffle_seed() -> Result<u32>;

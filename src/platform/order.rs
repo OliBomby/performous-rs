@@ -1,10 +1,31 @@
-//! Preserve libstdc++'s ordering of equivalent keys. In a dance chord this
+//! Preserve the desktop standard library ordering of equivalent keys. In a dance chord this
 //! decides which panel is visited first, even when every end time is equal.
 //! A stable sort and Rust's unstable sort both give different permutations.
 
-pub(crate) fn sort<T: Copy>(values: &mut [T], less: impl Fn(&T, &T) -> bool) {
-    if values.len() > 1 {
-        partition(values, values.len().ilog2() * 2, &less);
+pub(crate) enum Sort {
+    Gnu,
+    Libcxx,
+}
+
+pub(crate) fn host() -> Option<Sort> {
+    if super::ffi::gnu_order() {
+        Some(Sort::Gnu)
+    } else if super::ffi::libcxx_introsort() {
+        Some(Sort::Libcxx)
+    } else {
+        None
+    }
+}
+
+impl Sort {
+    pub(crate) fn sort<T: Copy>(&self, values: &mut [T], less: impl Fn(&T, &T) -> bool) {
+        if values.len() < 2 {
+            return;
+        }
+        match self {
+            Self::Gnu => partition(values, values.len().ilog2() * 2, &less),
+            Self::Libcxx => super::libcxx_sort::sort(values, &less),
+        }
     }
 }
 
