@@ -6577,3 +6577,12 @@ x86_64 and universal configurations now preserve a compiler path containing
 a space. The Linux game linked. Both Apple Rust archives and both main
 objects built with Rust 1.88 and matched their extracted slices. This
 covers the Rust build and link inputs only. No Apple SDK was available.
+
+The dance lane drops offscreen beat pairs before building its strip.
+It retains the pair crossing the top edge and the exact texture phase,
+including after stops and seeks. Two unit tests and the stop and strip
+integration test passed. On a 4,096-beat chart at 990.52 seconds, the
+Linux release build submitted 24 vertices instead of 7,944. Median time
+to prepare the lane fell from 35.27 to 1.10 microseconds. The generated
+StepMania chart displayed the lane and hit feedback under Xvfb, took
+dance pad inputs and exited normally with no GL error.

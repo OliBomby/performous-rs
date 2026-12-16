@@ -28,7 +28,15 @@ impl View {
         scene: &mut Scene,
     ) {
         let time = game.chart_time(song_time);
-        beat_strip(time, beats, layout, &mut scene.beats);
+        // The pad starts at the top of the screen. Keep the last pair
+        // above it so triangles crossing the edge still interpolate from
+        // the original vertices. A malformed later beat cannot hide a row.
+        let first = beats
+            .iter()
+            .take_while(|&&beat| beat < time - 0.5)
+            .count()
+            .saturating_sub(1);
+        strip_from(time, beats, first, layout, &mut scene.beats);
         scene.cursors.clear();
         for (i, &x) in layout.x.iter().take(layout.panels as usize).enumerate() {
             scene.cursors.push(Sprite {
@@ -196,8 +204,12 @@ pub fn tail(panel: i32, arrow: &Arrow) -> Tail {
 }
 
 pub fn beat_strip(time: f64, times: &[f64], layout: &Layout, out: &mut Vec<Vertex>) {
+    strip_from(time, times, 0, layout, out);
+}
+
+fn strip_from(time: f64, times: &[f64], first: usize, layout: &Layout, out: &mut Vec<Vertex>) {
     out.clear();
-    super::visit_beats(time, times, |beat| {
+    super::visit_beats(time, times, first, |beat| {
         for (x, u) in [(-layout.width, 0.), (layout.width, 1.)] {
             let mut p = vertex(x, beat.y, u, beat.texture);
             p.color[3] = beat.alpha;
@@ -222,6 +234,32 @@ mod tests {
             length: 2.,
             glow: true,
             holding: false,
+        }
+    }
+
+    #[test]
+    fn scrolling_lane_keeps_the_crossing_row_and_original_texture_phase() {
+        let layout = crate::dance::layout("dance-single");
+        let game = crate::dance::new_dance(Vec::new());
+        let mut view = new_view();
+        let mut scene = Scene::default();
+        let mut all = Vec::new();
+        let beats: Vec<f64> = (0..4096).map(|i| f64::from(i) * 0.25).collect();
+        for time in [990.52, 1.5, 0., -3., 122.0, 1100.] {
+            beat_strip(time, &beats, &layout, &mut all);
+            view.prepare(&game, time, &layout, &beats, &mut scene);
+            let strip = &scene.beats;
+            assert!(strip.len() <= 26);
+            let offset = all.len() - strip.len();
+            assert_eq!(offset % 2, 0);
+            if offset > 0 {
+                assert!(all[..offset + 2].iter().all(|v| v.position[1] < 0.));
+            }
+            for (a, b) in strip.iter().zip(&all[offset..]) {
+                assert_eq!(a.position.map(f32::to_bits), b.position.map(f32::to_bits));
+                assert_eq!(a.uv.map(f32::to_bits), b.uv.map(f32::to_bits));
+                assert_eq!(a.color.map(f32::to_bits), b.color.map(f32::to_bits));
+            }
         }
     }
 

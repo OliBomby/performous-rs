@@ -395,12 +395,13 @@ pub fn layout(mode: &str) -> Layout {
 
 pub fn beats(time: f64, times: &[f64], out: &mut Vec<Beat>) {
     out.clear();
-    visit_beats(time, times, |beat| out.push(beat));
+    visit_beats(time, times, 0, |beat| out.push(beat));
 }
 
-fn visit_beats(time: f64, times: &[f64], mut emit: impl FnMut(Beat)) {
-    let mut texture = 0.0;
-    for beat in times {
+fn visit_beats(time: f64, times: &[f64], first: usize, mut emit: impl FnMut(Beat)) {
+    // Repeated quarter turns are exact until the f32 mantissa fills up.
+    let mut texture = 0.0 - first.min(1 << 24) as f32 * 0.25;
+    for beat in &times[first..] {
         let t = beat - time;
         let alpha = (1.0 - t / f64::from(FUTURE)).clamp(0.0, 1.0) as f32;
         emit(Beat {
