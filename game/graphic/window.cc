@@ -47,15 +47,13 @@ struct Window::Backend final: display::Surface {
 		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
 	}
 	int gl_version() const noexcept override { return epoxy_gl_version(); }
-	void initialize_view(display::DrawView const& view, std::uint32_t program) const override {
+	void initialize_view(display::DrawView const& view, std::size_t lyricsOffset, display::LyricColors const& colors) const override {
 		owner.updateTransforms();
-		owner.clearLyricHighlight();
-		// Linking changes GL_CURRENT_PROGRAM even when IDs are reused.
-		owner.binding().initialized(0);
+		glBufferSubData(GL_UNIFORM_BUFFER, lyricsOffset, sizeof(colors), &colors);
 		owner.m_blend = {};
 		// All draws, framebuffers and texture uploads use the same unit.
 		glActiveTexture(GL_TEXTURE0);
-		owner.applyView(view, program);
+		owner.applyView(view);
 	}
 	rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const override {
 		rust::Vec<std::uint8_t> result;
@@ -72,13 +70,13 @@ struct Window::Backend final: display::Surface {
 rust::Box<desktop::GameSession> Window::openSession(rust::Slice<std::uint8_t const> songlist) {
 	return desktop::open_session(
 	    {portaudio::apis(), configLabels(), *config.live},
-	    {*m_system, Backend(*this), m_handles, PACKAGE " " VERSION},
+	    {*m_system, Backend(*this), m_binding, PACKAGE " " VERSION},
 	    songlist, TextRenderer{});
 }
 
 void Window::start() {
 	try {
-		m_system->start(Backend(*this), PACKAGE " " VERSION, m_handles);
+		m_system->start(Backend(*this), PACKAGE " " VERSION, m_binding);
 	} catch (rust::Error const& e) {
 		throw std::runtime_error(e.what());
 	}
@@ -86,7 +84,7 @@ void Window::start() {
 
 void Window::resetShaders() {
 	try {
-		m_system->build_shaders(Backend(*this), m_handles);
+		m_system->build_shaders(Backend(*this), m_binding);
 	} catch (rust::Error const& e) {
 		throw std::runtime_error(e.what());
 	}
@@ -98,21 +96,17 @@ void Window::blank() {
 
 void Window::updateStereo(display::StereoParams const& stereo) {
 	try {
-		glBufferSubData(GL_UNIFORM_BUFFER, m_handles.blocks.stereo, sizeof(stereo), &stereo);
+		glBufferSubData(GL_UNIFORM_BUFFER, programs().blocks.stereo, sizeof(stereo), &stereo);
 	} catch(...) {}  // Not fatal if 3d shader is missing
 }
 
 void Window::updateColor() {
 	auto const& color = m_transforms.current.color;
-	glBufferSubData(GL_UNIFORM_BUFFER, m_handles.blocks.color, sizeof(color), &color);
+	glBufferSubData(GL_UNIFORM_BUFFER, programs().blocks.color, sizeof(color), &color);
 }
 
 void Window::updateLyricHighlight(display::LyricColors const& colors) {
-	glBufferSubData(GL_UNIFORM_BUFFER, m_handles.blocks.lyrics, sizeof(colors), &colors);
-}
-
-void Window::clearLyricHighlight() {
-	updateLyricHighlight(display::no_highlight());
+	glBufferSubData(GL_UNIFORM_BUFFER, programs().blocks.lyrics, sizeof(colors), &colors);
 }
 
 void Window::updateTransforms() {
@@ -134,12 +128,13 @@ struct Window::Painter final: display::RenderTarget {
 		if (colorOnly) window.updateColor();
 		else window.updateTransforms();
 	}
-	shaders::Change bind_color() override {
-		return color().bindProgram(window, window.programs().texture);
+	shaders::Binding& shader_state() noexcept override { return window.binding(); }
+	void bind_color(std::uint32_t program, bool changed) noexcept override {
+		glutil::GLErrorChecker glerror(display::Marker::Texture);
+		color().bind();
+		if (changed) useProgram(program);
 	}
-	void restore_program(shaders::Change const& saved) noexcept override {
-		restoreShader(window.binding(), saved);
-	}
+	void restore_program(std::uint32_t program) noexcept override { glUseProgram(program); }
 
 	desktop::Desktop const& desktop() const noexcept override { return game.runtime(); }
 	display::Overlay overlay() noexcept override {
@@ -154,12 +149,12 @@ struct Window::Painter final: display::RenderTarget {
 		window.updateStereo(params);
 	}
 	void view(display::DrawView const& view) override {
-		window.applyView(view, window.programs().color);
+		window.applyView(view);
 	}
 	std::unique_ptr<display::Framebuffer> make_buffer() override { return std::make_unique<FBO>(); }
 	OpenGLTexture& color() { return system().buffer().resource->color(); }
 	void composite(display::DrawView const& view, display::StereoParams const& params) override {
-		window.applyView(view, window.programs().texture);
+		window.applyView(view);
 		glDisable(GL_BLEND);
 		window.updateStereo(params);
 	}
@@ -186,7 +181,7 @@ void Window::render(Game& game, desktop::Layer layer) {
 	}
 }
 
-void Window::applyView(display::DrawView const& view, GLuint program) {
+void Window::applyView(display::DrawView const& view) {
 	glutil::GLErrorChecker glerror(display::Marker::View);
 	// These context defaults never change during a frame.
 	if (view.initialize) {
@@ -198,7 +193,7 @@ void Window::applyView(display::DrawView const& view, GLuint program) {
 	blend(textures::Blend::Alpha);
 	glEnable(GL_BLEND);
 	glerror.check(display::Marker::Setup);
-	bindShader(m_binding, program);
+	if (view.bind) useProgram(view.program);
 	auto const& rect = view.screen;
 	if (view.set_screen) glViewport(rect.x, rect.y, rect.width, rect.height);
 	if (view.set_eyes) glViewportArrayv(1, 2, view.eyes.data());

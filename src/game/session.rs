@@ -36,13 +36,13 @@ mod ffi {
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
         #[namespace = "shaders"]
-        type Handles = crate::shader::ffi::Handles;
+        type Binding = crate::shader::ffi::Binding;
     }
 
     struct WindowSetup<'a> {
         system: &'a mut System,
         surface: &'a Surface,
-        handles: &'a mut Handles,
+        binding: &'a mut Binding,
         title: &'a str,
     }
 
@@ -81,7 +81,7 @@ fn open_session(
     crate::graph::load_fonts(probe.config)?;
     window
         .system
-        .start(window.surface, window.title, window.handles)?;
+        .start(window.surface, window.title, window.binding)?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
     let controllers = input::controllers(text.codecs(), probe.config)?;
     let playing = playlist::now_playing();

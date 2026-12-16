@@ -3,7 +3,7 @@
 use super::ffi::{GlyphImage, Painter, Quad, SpriteDraw, Texture, Vertex, Window};
 use crate::{
     display::{ffi::Marker, report_marker},
-    shader::{Program, ffi::Change},
+    shader::{Change, Program},
 };
 use std::pin::Pin;
 
@@ -48,8 +48,8 @@ impl Painter {
             check
         });
         let state = self.shader_state(window);
-        let id = program.id(state.handles);
-        let saved = state.binding.select(id);
+        let id = program.id(&state.handles);
+        let saved = state.select(id);
         if saved.changed {
             self.use_program(id, false);
         }
@@ -57,7 +57,7 @@ impl Painter {
     }
 
     pub(crate) fn restore_program(&self, window: Pin<&mut Window>, saved: &Change) {
-        let binding = self.shader_state(window).binding;
+        let binding = self.shader_state(window);
         if binding.restore(saved) {
             self.use_program(binding.active, true);
         }

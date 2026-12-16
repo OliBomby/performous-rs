@@ -4733,3 +4733,18 @@ Twenty selected Rust cases and seven desktop tests passed. The empty
 picture fixture moved to Rust and now exercises an explicit zero ID.
 The desktop tests cover accented names, duplicate and restored catalog
 entries, retained selections, score ordering and database recovery.
+
+### Window shader state
+
+Startup, direct rendering, the stereo buffer and composition now use
+the same Rust shader binding as screen draws. The window receives the
+initial lyric block and offset explicitly while Rust updates the shader
+handles. Invalidating saved bindings before compilation also prevents
+restoring a deleted program when a rebuild fails.
+
+Six focused Rust tests passed, including failed draw cleanup and reuse
+of driver IDs. Both live lyric strips matched their references again.
+The Rust desktop core and CXX bridges compiled with Rust 1.88 for Intel
+and Apple Silicon macOS. Both slices of the universal archive matched
+the original target libraries. This does not exercise the Apple window,
+driver or installed bundle.

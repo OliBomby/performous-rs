@@ -54,11 +54,6 @@ mod backend {
         count: usize,
     }
 
-    struct ShaderState<'a> {
-        handles: &'a Handles,
-        binding: &'a mut Binding,
-    }
-
     struct SpriteDraw {
         block: DanceNote,
         first: [i32; 2],
@@ -127,8 +122,6 @@ mod backend {
         include!("texthost.hh");
         include!("performous-core/src/shader.rs.h");
         #[namespace = "shaders"]
-        type Handles = crate::shader::ffi::Handles;
-        #[namespace = "shaders"]
         type Binding = crate::shader::ffi::Binding;
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
@@ -168,8 +161,8 @@ mod backend {
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);
-        // The program list and mutable binding are disjoint window fields.
-        fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> ShaderState<'w>;
+        // A draw releases this borrow before submitting any GL commands.
+        fn shader_state<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Binding;
         fn use_program(self: &Painter, program: u32, restoring: bool);
         fn bind_texture(self: &Painter, image: &Texture);
         fn blend_image(self: &Painter, window: Pin<&mut Window>, image: &Texture) -> bool;

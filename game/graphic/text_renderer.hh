@@ -13,7 +13,7 @@ struct TextRenderer final: notegraph::Painter {
 	void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const override;
 	std::uint32_t draw_error() const noexcept override;
 	void depth_test(bool, bool) const noexcept override;
-	notegraph::ShaderState shader_state(Window&) const noexcept override;
+	shaders::Binding& shader_state(Window&) const noexcept override;
 	void use_program(std::uint32_t, bool) const noexcept override;
 	void bind_texture(Texture const&) const noexcept override;
 	bool blend_image(Window&, Texture const&) const noexcept override;

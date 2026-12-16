@@ -34,14 +34,6 @@ use ffi::{Extent, Matrix, Placement, Rect, Stereo, Viewports};
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "display")]
 pub mod ffi {
-    // Restore only the program from the same generation of this context.
-    #[namespace = "shaders"]
-    struct Change {
-        previous: u32,
-        generation: u32,
-        changed: bool,
-    }
-
     extern "C++" {
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
@@ -85,8 +77,8 @@ pub mod ffi {
         // render another frame on the same window and transform stack.
         fn layers(self: Pin<&mut RenderTarget>) -> &mut Transforms;
         fn sync_layers(self: Pin<&mut RenderTarget>, color_only: bool);
-        fn bind_color(self: Pin<&mut RenderTarget>) -> Result<Change>;
-        fn restore_program(self: Pin<&mut RenderTarget>, saved: &Change);
+        fn bind_color(self: Pin<&mut RenderTarget>, program: u32, changed: bool);
+        fn restore_program(self: Pin<&mut RenderTarget>, program: u32);
         fn desktop(self: &RenderTarget) -> &Desktop;
         fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
         fn gl_error(self: &RenderTarget) -> u32;
@@ -106,7 +98,12 @@ pub mod ffi {
         fn settings(self: &Surface) -> &Registry;
         fn extensions(self: &Surface) -> Extensions;
         fn gl_version(self: &Surface) -> i32;
-        fn initialize_view(self: &Surface, view: &DrawView, program: u32) -> Result<()>;
+        fn initialize_view(
+            self: &Surface,
+            view: &DrawView,
+            lyrics_offset: usize,
+            colors: &LyricColors,
+        ) -> Result<()>;
         fn gl_info(self: &Surface, field: u32) -> Result<Vec<u8>>;
         fn read_rgb(self: &Surface, frame: &mut Screenshot);
     }
@@ -205,6 +202,8 @@ pub mod ffi {
     }
     #[derive(Debug, Default)]
     struct DrawView {
+        program: u32,
+        bind: bool,
         initialize: bool,
         screen: Rect,
         // Two contiguous XYWH rectangles for the viewport array.
@@ -303,7 +302,6 @@ pub mod ffi {
         fn star_transform(x: f32, y: f32, angle: f32) -> Matrix;
         fn hue_rotation(angle: f32) -> Matrix;
         fn premultiply(self: &mut LyricColors);
-        fn no_highlight() -> LyricColors;
         fn transforms() -> Transforms;
         fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote;
         fn report_marker(marker: Marker, error: u32);

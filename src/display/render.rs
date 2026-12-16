@@ -3,12 +3,14 @@
 use super::{
     canvas, composite_eye,
     ffi::{
-        Attachment, Change, Extent, Eye, Item, Layer, Matrix, Registry, SceneLayer, StereoParams,
+        Attachment, Extent, Eye, Item, Layer, Matrix, Registry, SceneLayer, StereoParams,
         Transforms,
     },
     stereo,
 };
-use crate::graph::AssetResult;
+#[cfg(feature = "desktop-sdl")]
+use crate::shader::Program;
+use crate::{graph::AssetResult, shader::Change};
 use std::cell::Cell;
 #[cfg(feature = "desktop-sdl")]
 use {
@@ -134,10 +136,17 @@ impl Target for Pin<&mut RenderTarget> {
     }
     fn bind_color(&mut self) -> AssetResult<Change> {
         super::report_gl(Diagnostic::Checkpoint, "Render to FBO", self.gl_error());
-        Ok(self.as_mut().bind_color()?)
+        let state = self.as_mut().shader_state();
+        let texture = state.handles.texture;
+        let saved = state.select(texture);
+        self.as_mut().bind_color(texture, saved.changed);
+        Ok(saved)
     }
     fn restore_program(&mut self, saved: &Change) {
-        self.as_mut().restore_program(saved)
+        let state = self.as_mut().shader_state();
+        if state.restore(saved) {
+            self.as_mut().restore_program(saved.previous);
+        }
     }
     fn notice(&mut self, message: &str) {
         self.as_mut().overlay().banners.notice_text(message)
@@ -165,7 +174,10 @@ impl Target for Pin<&mut RenderTarget> {
     }
     fn direct(&mut self, split: bool) -> AssetResult<()> {
         let pass = if split { Pass::Split } else { Pass::Direct };
-        let view = self.as_mut().system().draw_view(pass);
+        let mut view = self.as_mut().system().draw_view(pass);
+        self.as_mut()
+            .shader_state()
+            .prepare(&mut view, Program::Color);
         Ok(self.as_mut().view(&view)?)
     }
     fn draw_screen(&mut self) -> AssetResult<()> {
@@ -197,7 +209,10 @@ impl Target for Pin<&mut RenderTarget> {
     }
     fn render_buffer(&mut self, eye: Extent) -> AssetResult<()> {
         self.as_mut().clear();
-        let view = self.as_mut().system().draw_view(Pass::Buffer(eye));
+        let mut view = self.as_mut().system().draw_view(Pass::Buffer(eye));
+        self.as_mut()
+            .shader_state()
+            .prepare(&mut view, Program::Color);
         Ok(self.as_mut().view(&view)?)
     }
     fn composite(&mut self, params: &StereoParams) -> AssetResult<()> {
@@ -205,7 +220,10 @@ impl Target for Pin<&mut RenderTarget> {
         // a nested loading screen has changed the cached separation.
         let system = self.as_mut().system();
         system.stereo = None;
-        let view = system.draw_view(Pass::Direct);
+        let mut view = system.draw_view(Pass::Direct);
+        self.as_mut()
+            .shader_state()
+            .prepare(&mut view, Program::Texture);
         self.as_mut().composite(&view, params)?;
         super::report_gl(Diagnostic::Checkpoint, "FBO->FB setup", self.gl_error());
         Ok(())

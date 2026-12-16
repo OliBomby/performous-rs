@@ -177,7 +177,7 @@ impl Drop for DrawCheck<'_> {
 struct Pass<'a> {
     painter: &'a Painter,
     window: Pin<&'a mut Window>,
-    bound: Option<crate::shader::ffi::Change>,
+    bound: Option<crate::shader::Change>,
     depth: bool,
     skin: &'a Neck,
 }

@@ -23,11 +23,6 @@ class OpenGLTexture {
 	void bind() const {
 		glBindTexture(type(), id());
 	}
-	shaders::Change bindProgram(Window& window, GLuint program) const {
-		glutil::GLErrorChecker glerror(display::Marker::Texture);
-		bind();
-		return bindShader(window.binding(), program);
-	}
 	void setWrap(textures::Wrap mode) const;
 	void drawBoundQuad(textures::Quad const& quad) const;
   private:

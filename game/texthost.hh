@@ -7,13 +7,13 @@
 struct _FcConfig;
 class Window;
 class Texture;
+namespace shaders { struct Binding; }
 namespace encoding { struct Codecs; }
 namespace settings { struct Registry; }
 namespace textures { struct ImageTarget; struct Raster; struct Storage; struct Layout; struct Quad; struct Vertex; }
 namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
-	struct ShaderState;
 	struct GlyphImage;
 	struct SpriteDraw;
 	using FontConfig = _FcConfig;
@@ -50,7 +50,7 @@ namespace notegraph {
 		virtual void set_area(std::shared_ptr<Texture> const&, textures::Layout const&) const = 0;
 		virtual std::uint32_t draw_error() const noexcept = 0;
 		virtual void depth_test(bool, bool) const noexcept = 0;
-		virtual notegraph::ShaderState shader_state(Window&) const noexcept = 0;
+		virtual shaders::Binding& shader_state(Window&) const noexcept = 0;
 		virtual void use_program(std::uint32_t, bool) const noexcept = 0;
 		virtual void bind_texture(Texture const&) const noexcept = 0;
 		virtual bool blend_image(Window&, Texture const&) const noexcept = 0;

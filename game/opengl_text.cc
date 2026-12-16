@@ -41,15 +41,12 @@ void TextRenderer::depth_test(bool enabled, bool clear) const noexcept {
 	if (enabled) glEnable(GL_DEPTH_TEST);
 	else glDisable(GL_DEPTH_TEST);
 }
-notegraph::ShaderState TextRenderer::shader_state(Window& window) const noexcept {
-	return {window.programs(), window.binding()};
+shaders::Binding& TextRenderer::shader_state(Window& window) const noexcept {
+	return window.binding();
 }
 void TextRenderer::use_program(std::uint32_t program, bool restoring) const noexcept {
 	if (restoring) glUseProgram(program);
-	else {
-		glutil::DirectCheck check("Shader::bind");
-		glUseProgram(program);
-	}
+	else useProgram(program);
 }
 void TextRenderer::bind_texture(Texture const& image) const noexcept { image.bind(); }
 bool TextRenderer::blend_image(Window& window, Texture const& image) const noexcept {

@@ -13,12 +13,13 @@ namespace images { struct Screenshot; }
 namespace settings { struct Item; struct Registry; }
 namespace desktop { enum class Layer: std::uint8_t; }
 namespace desktop_sdl { struct System; }
-namespace shaders { struct Change; }
+namespace shaders { struct Binding; }
 namespace display {
 	struct Rect;
 	struct Extent;
 	struct Extensions;
 	struct DrawView;
+	struct LyricColors;
 	struct Eye;
 	struct Transforms;
 	struct StereoBuffer;
@@ -41,8 +42,9 @@ namespace display {
 		virtual desktop_sdl::System& system() noexcept = 0;
 		virtual Transforms& layers() noexcept = 0;
 		virtual void sync_layers(bool colorOnly) noexcept = 0;
-		virtual shaders::Change bind_color() = 0;
-		virtual void restore_program(shaders::Change const& saved) noexcept = 0;
+		virtual shaders::Binding& shader_state() noexcept = 0;
+		virtual void bind_color(std::uint32_t program, bool changed) noexcept = 0;
+		virtual void restore_program(std::uint32_t program) noexcept = 0;
 		virtual desktop::Desktop const& desktop() const noexcept = 0;
 		virtual Overlay overlay() noexcept = 0;
 		virtual std::uint32_t gl_error() const noexcept = 0;
@@ -62,7 +64,7 @@ namespace display {
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual Extensions extensions() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
-		virtual void initialize_view(DrawView const&, std::uint32_t program) const = 0;
+		virtual void initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const = 0;
 		virtual rust::Vec<std::uint8_t> gl_info(std::uint32_t field) const = 0;
 		virtual void read_rgb(images::Screenshot& frame) const noexcept = 0;
 	};

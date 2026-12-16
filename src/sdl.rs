@@ -20,7 +20,7 @@ mod ffi {
         #[namespace = "shaders"]
         type Driver = crate::shader::ffi::Driver;
         #[namespace = "shaders"]
-        type Handles = crate::shader::ffi::Handles;
+        type Binding = crate::shader::ffi::Binding;
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
         include!("performous-core/src/display.rs.h");
@@ -41,6 +41,7 @@ mod ffi {
     // The borrow ends before drawing a screen or calling back into the target.
     unsafe extern "C++" {
         fn system(self: Pin<&mut RenderTarget>) -> &mut System;
+        fn shader_state(self: Pin<&mut RenderTarget>) -> &mut Binding;
     }
     extern "Rust" {
         #[derive(ExternType)]
@@ -48,13 +49,13 @@ mod ffi {
         fn render_window(target: Pin<&mut RenderTarget>, layer: SceneLayer) -> Result<()>;
         fn report_fatal(exception: &[u8]);
         fn initialize(driver: UniquePtr<Driver>) -> Result<Box<System>>;
-        fn build_shaders(self: &mut System, surface: &Surface, handles: &mut Handles)
+        fn build_shaders(self: &mut System, surface: &Surface, binding: &mut Binding)
         -> Result<()>;
         fn start(
             self: &mut System,
             surface: &Surface,
             title: &str,
-            handles: &mut Handles,
+            binding: &mut Binding,
         ) -> Result<()>;
         fn apply_mode(self: &mut System, settings: &Registry) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
@@ -120,11 +121,11 @@ impl System {
     pub fn build_shaders(
         &mut self,
         surface: &ffi::Surface,
-        handles: &mut ffi::Handles,
+        binding: &mut ffi::Binding,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        // Draw calls keep a compact copy. Never leave deleted IDs there
-        // when a theme fails to compile or link.
-        *handles = ffi::Handles::default();
+        // Invalidate pending draws before deleting any GL object, including
+        // on a theme change that fails partway through compilation.
+        binding.reset();
         self.stereo = None;
         self.programs.reset();
         let enabled = crate::display::shader_stereo(
@@ -134,11 +135,16 @@ impl System {
         let assets = crate::assets::installation()?;
         let theme = surface.settings().setting("game/theme");
         let theme = theme.get();
-        *handles = self.programs.build(enabled, assets, theme.enum_name())?;
+        binding.handles = self.programs.build(enabled, assets, theme.enum_name())?;
         // Compute the loading viewport here. The native GL calls must not
         // borrow this System again while a shader reset is in progress.
-        let views = self.draw_view(Pass::Initialize);
-        surface.initialize_view(&views, handles.color)?;
+        let mut view = self.draw_view(Pass::Initialize);
+        binding.prepare(&mut view, crate::shader::Program::Color);
+        surface.initialize_view(
+            &view,
+            binding.handles.blocks.lyrics,
+            &crate::display::no_highlight(),
+        )?;
         Ok(())
     }
 
@@ -146,10 +152,10 @@ impl System {
         &mut self,
         surface: &ffi::Surface,
         title: &str,
-        handles: &mut ffi::Handles,
+        binding: &mut ffi::Binding,
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.open(surface, title)?;
-        self.build_shaders(surface, handles)?;
+        self.build_shaders(surface, binding)?;
         self.apply_mode(surface.settings())?;
         if let Some(window) = self.window.as_mut() {
             window.show();

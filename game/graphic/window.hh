@@ -31,7 +31,7 @@ class Window final: public cli::TestWindow {
 	/// take a screenshot
 	void screenshot();
 
-	shaders::Handles const& programs() const { return m_handles; }
+	shaders::Handles const& programs() const { return m_binding.handles; }
 	shaders::Binding& binding() noexcept { return m_binding; }
 	void resetShaders();
 	void blend(textures::Blend mode) {
@@ -39,13 +39,11 @@ class Window final: public cli::TestWindow {
 	}
 	void updateColor();
 	void updateLyricHighlight(display::LyricColors const& colors);
-	/// Disable lyric recolouring: core.frag recolours texels matching origFill/origStroke, and no texel can match a negative colour (issue #723)
-	void clearLyricHighlight();
 	void updateTransforms();
 
   private:
 	friend struct TextRenderer;
-	void applyView(display::DrawView const& view, GLuint program);
+	void applyView(display::DrawView const& view);
 	void updateStereo(display::StereoParams const& stereo);
 
 	struct Backend;
@@ -53,7 +51,6 @@ class Window final: public cli::TestWindow {
 
 	display::Transforms m_transforms = display::transforms();
 	rust::Box<desktop_sdl::System> m_system;
-	shaders::Handles m_handles{};
 	textures::BlendState m_blend{};
 	shaders::Binding m_binding{};
 };

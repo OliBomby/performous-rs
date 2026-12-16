@@ -29,10 +29,10 @@ pub mod ffi {
         blocks: Uniforms,
     }
 
-    // Per GL context. Kept apart from Handles because linking activates
-    // programs while the replacement handles are still under construction.
+    // Per window. Replacing the handles invalidates every pending restore.
     #[derive(Debug, Default)]
     struct Binding {
+        handles: Handles,
         active: u32,
         generation: u32,
     }
@@ -47,7 +47,6 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("shaderhost.hh");
         include!("performous-core/src/display.rs.h");
-        type Change = crate::display::ffi::Change;
         #[namespace = "display"]
         type Uniforms = crate::display::ffi::Uniforms;
         #[namespace = "display"]
@@ -83,9 +82,6 @@ pub mod ffi {
 
     extern "Rust" {
         type Programs;
-        fn initialized(self: &mut Binding, program: u32);
-        fn select(self: &mut Binding, program: u32) -> Change;
-        fn restore(self: &mut Binding, saved: &Change) -> bool;
         fn programs(driver: UniquePtr<Driver>) -> Result<Box<Programs>>;
         fn build(
             self: &mut Programs,
@@ -179,6 +175,12 @@ pub fn diagnostic(program: &str, text: &[u8], indent: &str) -> String {
     message
 }
 
+pub(crate) struct Change {
+    pub(crate) previous: u32,
+    pub(crate) generation: u32,
+    pub(crate) changed: bool,
+}
+
 #[derive(Copy, Clone)]
 pub(crate) enum Program {
     Color,
@@ -199,6 +201,17 @@ impl Program {
 }
 
 impl ffi::Binding {
+    pub(crate) fn reset(&mut self) {
+        self.handles = ffi::Handles::default();
+        self.initialized(0);
+    }
+
+    #[cfg(any(feature = "desktop-sdl", test))]
+    pub(crate) fn prepare(&mut self, view: &mut crate::display::ffi::DrawView, program: Program) {
+        view.program = program.id(&self.handles);
+        view.bind = self.select(view.program).changed;
+    }
+
     // Program IDs can be reused by GL on a shader rebuild. A guard for
     // an older build must never reactivate that build's deleted program.
     fn initialized(&mut self, program: u32) {
@@ -206,16 +219,16 @@ impl ffi::Binding {
         self.active = program;
     }
 
-    pub(crate) fn select(&mut self, program: u32) -> ffi::Change {
+    pub(crate) fn select(&mut self, program: u32) -> Change {
         let previous = std::mem::replace(&mut self.active, program);
-        ffi::Change {
+        Change {
             previous,
             generation: self.generation,
             changed: previous != program,
         }
     }
 
-    pub(crate) fn restore(&mut self, saved: &ffi::Change) -> bool {
+    pub(crate) fn restore(&mut self, saved: &Change) -> bool {
         saved.generation == self.generation && self.select(saved.previous).changed
     }
 }
@@ -252,6 +265,32 @@ mod tests {
         assert_eq!(gl.active, 7);
         assert!(gl.restore(&dance));
         assert_eq!(gl.active, 3);
+    }
+
+    #[test]
+    fn resetting_shaders_forgets_ids_even_when_the_rebuild_fails() {
+        let mut gl = Binding::default();
+        gl.initialized(4);
+        let saved = gl.select(7);
+        gl.handles.color = 4;
+        gl.handles.texture = 7;
+        gl.reset();
+        assert_eq!(gl.handles.color, 0);
+        assert_eq!(gl.handles.texture, 0);
+        assert_eq!(gl.active, 0);
+        assert!(!gl.restore(&saved));
+
+        gl.handles.color = 4;
+        gl.handles.texture = 7;
+        let mut view = crate::display::ffi::DrawView::default();
+        gl.prepare(&mut view, Program::Color);
+        assert_eq!(view.program, 4);
+        assert!(view.bind);
+        gl.prepare(&mut view, Program::Color);
+        assert!(!view.bind);
+        gl.prepare(&mut view, Program::Texture);
+        assert!(view.bind);
+        assert_eq!(view.program, 7);
     }
 
     #[test]
