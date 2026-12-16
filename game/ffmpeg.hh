@@ -47,6 +47,7 @@ class FFmpeg final: public playback::Codec {
 	rust::Vec<std::uint8_t> error_bytes(std::int32_t code, rust::Str operation) const override;
 	std::int32_t send_packet(bool drain) override;
 	playback::DecodedFrame receive_frame(bool video) override;
+	void describe_audio(playback::DecodedFrame&);
 	std::int32_t audio_capacity() override;
 	std::int32_t convert_audio(rust::Slice<std::int16_t> stereo) override;
 	std::int32_t configure_audio() override;

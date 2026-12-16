@@ -2,7 +2,7 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, Codec, CodecCodes, DecodedFrame, EncodedPacket, Request},
+    ffi::{Action, AudioStatus, Codec, CodecCodes, DecodedFrame, EncodedPacket, Request},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -210,13 +210,18 @@ impl Sink for Stream {
         time_base: f64,
         pcm: &mut Pcm,
     ) -> DecodeResult<()> {
+        match frame.audio {
+            AudioStatus::Ready => {}
+            AudioStatus::MissingPlane => return Err("Missing decoded audio plane".into()),
+            _ => return Err("Invalid decoded audio frame".into()),
+        }
+        let mut capacity = frame.capacity;
         let frame = AudioFrame {
             input: frame.input,
             time_base,
         };
         let mut retry = false;
         loop {
-            let capacity = codec.as_mut().audio_capacity()?;
             if capacity < 0 {
                 return Err(codec.failure(capacity, "swr_get_out_samples"));
             }
@@ -234,6 +239,9 @@ impl Sink for Stream {
                     self.format_changed();
                 }
                 codec.as_mut().reconfigure_audio()?;
+                // Only a new resampler invalidates the capacity reported
+                // with the decoded frame. Query again before borrowing PCM.
+                capacity = codec.as_mut().audio_capacity()?;
                 retry = true;
                 continue;
             }

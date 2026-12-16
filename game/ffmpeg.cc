@@ -205,10 +205,12 @@ playback::DecodedFrame FFmpeg::receive_frame(bool video) {
 	if (!m_frame) m_frame.reset(av_frame_alloc());
 	if (!m_frame) throw std::bad_alloc();
 	auto ret = avcodec_receive_frame(m_codecContext.get(), m_frame.get());
-	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, ret};
+	if (ret < 0) return {0, 0, 0, 0, 0, 0, 0, ret, 0, playback::AudioStatus::Ready};
 	auto const& stream = *m_formatContext->streams[m_streamId];
-	return {m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
-	        m_frame->width, m_frame->height, m_frame->nb_samples, ret};
+	playback::DecodedFrame result{m_frame->pts, stream.start_time, stream.time_base.num, stream.time_base.den,
+	                              m_frame->width, m_frame->height, m_frame->nb_samples, ret, 0, playback::AudioStatus::Ready};
+	if (!video) describe_audio(result);
+	return result;
 }
 
 std::int32_t FFmpeg::convert_video(rust::Slice<std::uint8_t> pixels, std::uint32_t stride) {
@@ -242,8 +244,8 @@ std::int32_t FFmpeg::init_audio() {
 	return swr_init(m_resampleContext.get());
 }
 
-std::int32_t FFmpeg::audio_capacity() {
-	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
+void FFmpeg::describe_audio(playback::DecodedFrame& result) {
+	using playback::AudioStatus;
 	auto* frame = m_frame.get();
 	// Channel counts, sample rates and formats can change at packet
 	// boundaries. A planar stereo resampler would dereference a missing
@@ -258,14 +260,24 @@ std::int32_t FFmpeg::audio_capacity() {
 #endif
 	auto format = static_cast<AVSampleFormat>(frame->format);
 	if (channels <= 0 || !av_get_bytes_per_sample(format) || frame->sample_rate <= 0 ||
-	    frame->nb_samples < 0 || !frame->extended_data)
-		throw std::runtime_error("Invalid decoded audio frame");
-	if (frame->nb_samples == 0) return 0;
+	    frame->nb_samples < 0 || !frame->extended_data) {
+		result.audio = AudioStatus::Invalid;
+		return;
+	}
+	if (!frame->nb_samples) return;
 	auto planes = av_sample_fmt_is_planar(format) ? channels : 1;
-	for (int i = 0; i < planes; ++i)
-		if (!frame->extended_data[i]) throw std::runtime_error("Missing decoded audio plane");
+	for (int i = 0; i < planes; ++i) {
+		if (!frame->extended_data[i]) {
+			result.audio = AudioStatus::MissingPlane;
+			return;
+		}
+	}
+	result.capacity = audio_capacity();
+}
 
-	return swr_get_out_samples(m_resampleContext.get(), frame->nb_samples);
+std::int32_t FFmpeg::audio_capacity() {
+	if (!m_resampleContext || !m_frame) throw std::logic_error("Missing audio frame");
+	return swr_get_out_samples(m_resampleContext.get(), m_frame->nb_samples);
 }
 
 std::int32_t FFmpeg::convert_audio(rust::Slice<std::int16_t> stereo) {

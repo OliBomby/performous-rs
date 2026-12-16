@@ -58,6 +58,13 @@ mod native {
         selected: bool,
         keyframe: bool,
     }
+    // A bad audio frame still carries the stream timestamp. Report the
+    // layout failure after the reader has consumed that timestamp.
+    enum AudioStatus {
+        Ready,
+        Invalid,
+        MissingPlane,
+    }
     // Copy only metadata. Pixel and sample buffers stay with the decoder
     // until the destination queue has accepted this frame.
     struct DecodedFrame {
@@ -69,6 +76,8 @@ mod native {
         height: i32,
         input: i32,
         result: i32,
+        capacity: i32,
+        audio: AudioStatus,
     }
     #[derive(Default)]
     struct LibraryVersions {

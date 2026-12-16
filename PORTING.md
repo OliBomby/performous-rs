@@ -5755,3 +5755,11 @@ checks passed including Unicode and empty arguments. On Linux, version
 and audio help worked, the device tester matched all seven keyboard
 messages and the game played the generated AVI with a matching
 96,000-byte lyric capture before a normal exit.
+
+Decoded frames now report available stereo space and missing planes
+alongside the timestamp. Rust reports invalid input after consuming
+that timestamp and asks the resampler for capacity again only after
+a successful reconfiguration. Seven decoder cases passed, including
+a retry that needs a larger destination and the reordered AVI rewind.
+The changing-channel AAC fixture matched all 150,000 captured samples
+byte for byte at 32, 44.1 and 48 kHz combined.
