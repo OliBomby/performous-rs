@@ -80,7 +80,30 @@ impl Default for Renderer {
 
 struct Synth {
     notes: Vec<Guide>,
+    ordered: bool,
     rate: f64,
+}
+
+impl Synth {
+    fn new(notes: Vec<Guide>, rate: f64) -> Self {
+        // Preserve the first matching syllable in overlapping or malformed
+        // tracks, including the original treatment of unordered floats.
+        let ordered = notes.is_sorted_by(|left, right| left.end <= right.end);
+        Self {
+            notes,
+            ordered,
+            rate,
+        }
+    }
+
+    fn mix(&self, output: &mut [f32], position: f64, phase: &mut f64) {
+        let first = if self.ordered {
+            self.notes.partition_point(|n| n.end < position)
+        } else {
+            0
+        };
+        synth(output, &self.notes[first..], position, phase, self.rate);
+    }
 }
 
 #[derive(Default)]
@@ -90,6 +113,9 @@ pub struct Output {
     controls: Arc<Mutex<Controls>>,
     renderer: Mutex<Renderer>,
     samples: Mutex<Vec<Sample>>,
+    // Only the callback starts or advances effects, under the bank lock.
+    // Removing a playing sample can leave one redundant check next block.
+    active_samples: AtomicBool,
     guide: Mutex<Option<Synth>>,
     paused: AtomicBool,
     block_size: AtomicUsize,
@@ -311,22 +337,29 @@ impl Output {
     }
 
     fn toggle_voice(&self, syllables: &[crate::charts::ffi::SungNote], rate: f64) {
-        let guide = syllables
-            .iter()
-            .map(|n| Guide {
-                begin: n.begin,
-                end: n.end,
-                note: n.pitch,
-                sleep: n.kind == b'-',
-            })
-            .collect();
-        self.toggle_synth(guide, rate);
+        self.toggle_guide(rate, || {
+            syllables
+                .iter()
+                .map(|n| Guide {
+                    begin: n.begin,
+                    end: n.end,
+                    note: n.pitch,
+                    sleep: n.kind == b'-',
+                })
+                .collect()
+        });
     }
 
     pub fn toggle_synth(&self, notes: Vec<Guide>, rate: f64) {
+        self.toggle_guide(rate, || notes);
+    }
+
+    fn toggle_guide(&self, rate: f64, notes: impl FnOnce() -> Vec<Guide>) {
+        // Switching off never copies the chart. The callback uses try_lock
+        // and can continue without a guide while a new one is prepared.
         let mut guide = self.guide.lock().unwrap_or_else(|e| e.into_inner());
         if guide.take().is_none() {
-            *guide = Some(Synth { notes, rate });
+            *guide = Some(Synth::new(notes(), rate));
         }
     }
 
@@ -367,6 +400,7 @@ impl Output {
                         .and_then(|list| list.iter_mut().find(|s| s.name == name))
                     {
                         sample.effect.trigger();
+                        self.active_samples.store(true, Ordering::Relaxed);
                     }
                 }
                 (Command::Mix(stream), Some(song)) => {
@@ -409,12 +443,19 @@ impl Output {
     }
 
     pub fn finish_block(&self, output: &mut [f32]) {
-        if let Ok(mut samples) = self.samples.try_lock() {
+        if self.active_samples.load(Ordering::Relaxed)
+            && let Ok(mut samples) = self.samples.try_lock()
+        {
             let volume = effect_volume();
+            let mut active = false;
             for sample in samples.iter_mut() {
                 sample
                     .effect
                     .render_effect(sample.source.stream(), output, volume);
+                active |= sample.effect.active();
+            }
+            if !active {
+                self.active_samples.store(false, Ordering::Relaxed);
             }
         }
         if let Ok(guide) = self.guide.try_lock()
@@ -422,14 +463,7 @@ impl Output {
             && let Ok(mut render) = self.renderer.try_lock()
             && let Some(song) = render.playing.first()
         {
-            let position = song.time.position();
-            synth(
-                output,
-                &guide.notes,
-                position,
-                &mut render.phase,
-                guide.rate,
-            );
+            guide.mix(output, song.time.position(), &mut render.phase);
         }
     }
 }
@@ -500,6 +534,68 @@ mod tests {
         bus.begin_block(&mut [0.; 4096]);
         let _ticket = bus.enqueue(transport(48000, true, false), mixer(48000, 0.1));
         assert!(bus.controls().pending.as_ref().unwrap().mixer.buffer_size() >= 4096);
+    }
+
+    #[test]
+    fn guide_matches_the_linear_mix_after_seeks_ties_rests_and_unordered_ends() {
+        for ends in [
+            [0., 1., 1., 2., 4.],
+            [2., 1., 1., 0., 4.],
+            [0., f64::NAN, 1., 2., 4.],
+        ] {
+            let guide = Synth::new(
+                ends.into_iter()
+                    .enumerate()
+                    .map(|(i, end)| Guide {
+                        begin: end - 1.,
+                        end,
+                        note: (i * 3) as f32,
+                        sleep: i == 2,
+                    })
+                    .collect(),
+                48000.,
+            );
+            let mut first = 0.125;
+            let mut second = first;
+            for position in [-1., 0., 0.25, 1., 1.5, 5., 1., 3., 2., f64::NAN] {
+                let mut expected = [0.25; 17];
+                let mut actual = expected;
+                synth(
+                    &mut expected,
+                    &guide.notes,
+                    position,
+                    &mut first,
+                    guide.rate,
+                );
+                guide.mix(&mut actual, position, &mut second);
+                assert_eq!(actual.map(f32::to_bits), expected.map(f32::to_bits));
+                assert_eq!(first.to_bits(), second.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn effects_stay_active_until_the_last_sound_stops_even_when_the_bank_is_busy() {
+        let bus = output();
+        let mut hit = crate::playback::stream(64, 4);
+        hit.configure(1., 1.);
+        hit.write(&[1200; 8], 0);
+        bus.add_sample("short".into(), &hit, vec!["short".into()]);
+        let mut longer = crate::playback::stream(64, 4);
+        longer.configure(2., 1.);
+        longer.write(&[1200; 16], 0);
+        bus.add_sample("long".into(), &longer, vec!["short".into(), "long".into()]);
+        for name in ["long", "short"] {
+            bus.trigger(name.into());
+        }
+        bus.update(false);
+        let held = bus.samples.lock().unwrap();
+        bus.finish_block(&mut [0.; 4]);
+        drop(held);
+        for active in [true, true, true, false] {
+            bus.finish_block(&mut [0.; 4]);
+            assert_eq!(bus.active_samples.load(Ordering::Relaxed), active);
+        }
     }
 
     #[test]

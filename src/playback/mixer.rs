@@ -179,6 +179,10 @@ pub fn effect() -> Box<Effect> {
 }
 
 impl Effect {
+    pub(super) fn active(&self) -> bool {
+        self.position.is_some()
+    }
+
     pub fn trigger(&mut self) {
         self.position = Some(0);
     }

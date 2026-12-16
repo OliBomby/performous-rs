@@ -4748,3 +4748,18 @@ The Rust desktop core and CXX bridges compiled with Rust 1.88 for Intel
 and Apple Silicon macOS. Both slices of the universal archive matched
 the original target libraries. This does not exercise the Apple window,
 driver or installed bundle.
+
+### Guide playback and idle sound effects
+
+Guide notes, preparation states and decoder requests stay in Rust.
+The callback locates the first eligible guide note by binary search
+for ordered tracks. Nonmonotonic and unordered ends keep the original
+linear traversal. Turning the guide off skips copying the vocal track.
+Idle sound banks skip the lock and sample loop. A busy bank leaves
+the pending effects active for the next block.
+
+Eight Rust checks and four desktop audio cases passed. The guide
+matched sample and phase bits for seeks, ties, rests, overlapping notes
+and NaNs. With 24 idle effects the median time to finish a 256-sample
+block went from 52 to 3.3 ns on this host. Past 4,000 ordered guide
+notes it went from 1,240 to 88 ns.

@@ -20,7 +20,6 @@ mod tempo;
 use queue::{Music, Queue, music, queue};
 pub(crate) use singers::{MAX_ANALYZERS, mic_color, mic_names};
 pub use singers::{Singers, singers};
-use stems::open_audio;
 pub(crate) use stems::read_music;
 pub(crate) const MIX_RATE: u32 = 48_000;
 mod video;
@@ -38,7 +37,7 @@ pub use video::{Video, rgb_frame, video_queue};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "playback")]
-pub mod ffi {
+mod native {
     #[derive(Clone, Copy)]
     struct CodecCodes {
         end: i32,
@@ -130,33 +129,11 @@ pub mod ffi {
         fn diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<()>;
     }
 
-    #[derive(PartialEq, Eq, Debug)]
-    enum Action {
-        Decode,
-        Seek,
-        Stop,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Preparation {
-        Waiting,
-        Ready,
-        Analyze,
-    }
     #[derive(Debug, PartialEq, Eq)]
     enum Poll {
         Idle,
         Preview,
         Started,
-    }
-    struct Request {
-        action: Action,
-        seconds: f64,
-    }
-    struct Guide {
-        begin: f64,
-        end: f64,
-        note: f32,
-        sleep: bool,
     }
     extern "C++" {
         include!("performous-core/src/library.rs.h");
@@ -200,7 +177,6 @@ pub mod ffi {
         type AudioReader;
         type VideoReader;
         fn audio_reader(filename: &[u8], capacity: usize, rate: u32) -> Result<Box<AudioReader>>;
-        fn open_audio(filename: &[u8], rate: u32) -> Result<Box<AudioReader>>;
         fn read_music(
             files: &SongFiles,
             rate: u32,
@@ -228,24 +204,15 @@ pub mod ffi {
         fn enqueue(self: &mut Queue, output: &Output, song: Box<Music>);
         fn poll(self: &mut Queue, output: &Output, analyze: bool) -> Poll;
         fn preview_pcm(self: &Queue) -> Vec<f32>;
-        fn position(self: &Output) -> f64;
         fn duration(self: &Output) -> f64;
         fn playing(self: &Output) -> bool;
-        fn ended(self: &Output) -> bool;
         fn pause(self: &Output, state: bool);
         fn paused(self: &Output) -> bool;
-        fn seek_all(self: &Output, seconds: f64, relative: bool);
-        fn toggle_center(self: &Output);
-        fn track_level(self: &Output, track: String, level: f64);
-        fn trigger(self: &Output, name: String);
         fn load_sample(self: &Output, name: String, reader: Box<AudioReader>, order: Vec<String>);
         fn remove_sample(self: &Output, name: &str);
-        fn stop_synth(self: &Output);
-        fn music(self: &Output, output: &mut [f32]) -> bool;
 
         type Preview;
         fn preview_beats(start: f64, has_beats: bool) -> Box<Preview>;
-        fn publish(self: &Preview, detected: &[f64], first_period: f64);
         fn take_beats(self: &Preview) -> Vec<f64>;
 
         type Video;
@@ -253,6 +220,32 @@ pub mod ffi {
 
         type Stream;
         fn preview(self: &Stream, output: &mut [f32], volume: f32);
+    }
+}
+pub mod ffi {
+    pub use super::native::*;
+
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Action {
+        Decode,
+        Seek,
+        Stop,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Preparation {
+        Waiting,
+        Ready,
+        Analyze,
+    }
+    pub struct Request {
+        pub action: Action,
+        pub seconds: f64,
+    }
+    pub struct Guide {
+        pub begin: f64,
+        pub end: f64,
+        pub note: f32,
+        pub sleep: bool,
     }
 }
 use ffi::{Action, Guide, Request};

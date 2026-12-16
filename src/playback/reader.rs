@@ -512,7 +512,7 @@ fn run<Q: Sink>(mut codec: Pin<&mut Codec>, out: &Q, quit: &AtomicBool, filename
                     }
                 }
             },
-            _ => return,
+            Action::Stop => return,
         }
     }
 }
