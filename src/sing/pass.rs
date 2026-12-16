@@ -88,14 +88,14 @@ impl StageUpdate {
             Self::Prepare(time) => stage.media.prepare(painter, time),
             Self::ChooseVoices | Self::StartVoices => {
                 let choose = matches!(self, Self::ChooseVoices);
-                stage.open_vocals(painter, audio, queue, &mut chart.vocals, store, choose)?;
+                stage.open_vocals(painter, audio, queue, &chart.vocals, store, choose)?;
                 if choose {
                     banners.show_logo(false);
                 }
                 Ok(())
             }
             Self::Leave => stage.leave_song(painter, store.singers(), chart, audio, banners),
-            Self::Grade => stage.grade_song(painter, &mut chart.vocals, store, banners),
+            Self::Grade => stage.grade_song(painter, store, banners),
             Self::ResetLyrics => {
                 stage.reset_lyrics();
                 Ok(())

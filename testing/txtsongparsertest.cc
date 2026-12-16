@@ -95,7 +95,7 @@ TEST(UnitTest_TxtSongParser, duet_singers_are_merged_into_together_track) {
     EXPECT_GE(duet.line.notes.size(), 4u);
 }
 
-TEST(UnitTest_TxtSongParser, replay_rebuilds_lyrics_without_stars_from_previous_take) {
+TEST(UnitTest_TxtSongParser, replay_rebuilds_lyrics_after_dropping_notes) {
     auto song = makeSongWithAudio("Weezer - Holiday.m4a");
     parseChart(song, charts::Format::Txt, TXT_CONTENT);
     for (unsigned take = 0; take < 3; ++take) {
@@ -104,16 +104,10 @@ TEST(UnitTest_TxtSongParser, replay_rebuilds_lyrics_without_stars_from_previous_
         auto& track = song.vocals.at_index(song.vocals.resolve("Vocals"));
         ASSERT_FALSE(track.line.notes.empty());
         EXPECT_EQ(std::string(track.line.syllable(0)), "Let's ");
-        track.highlights.reset_power(track.line.notes.size());
-        ASSERT_TRUE(track.highlights.notes.front().stars.empty());
-        vocals::Light light{0, 1.0f, 0.75f, true, false};
-        track.highlights.apply({&light, 1}, {0.0f, 0.0f, 1.0f, 1.0f});
-        ASSERT_EQ(track.highlights.notes.front().stars.size(), 1u);
-
+        // Stars are owned and tested by the Rust singing session.
         song.drop_notes();
         ASSERT_EQ(library::LoadStatus::Header, song.status);
         EXPECT_TRUE(track.line.notes.empty());
         EXPECT_TRUE(track.line.text.empty());
-        EXPECT_TRUE(track.highlights.notes.empty());
     }
 }

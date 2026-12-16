@@ -43,7 +43,7 @@ impl Board {
         &mut self,
         singers: &mut Singers,
         inputs: &Inputs,
-        vocals: &mut VocalParts,
+        vocals: &VocalParts,
         voices: &Voices,
         output: &Output,
     ) -> std::io::Result<()> {
@@ -54,8 +54,8 @@ impl Board {
         singers.start_scoring(inputs, vocals, &voices.selected, output)
     }
 
-    pub fn finish_vocals(&mut self, singers: &mut Singers, vocals: &mut VocalParts) {
-        singers.update_scoring(vocals, true);
+    pub fn finish_vocals(&mut self, singers: &mut Singers) {
+        singers.update_scoring(true);
         self.slide_in();
     }
 

@@ -1,7 +1,7 @@
 //! Singing screen resources are owned by the stage until the song ends.
 //! Setup and cleanup borrow the live audio session, chart and scorebook.
 use super::{Stage, enter, ffi::*};
-use crate::{scores, settings::ffi::Item};
+use crate::{charts::ffi::VocalParts, playback::Singers, scores, settings::ffi::Item};
 use std::pin::Pin;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -57,7 +57,7 @@ impl Stage {
         painter: &Painter,
         audio: &Session,
         queue: &Queue,
-        parts: &mut VocalParts,
+        parts: &VocalParts,
         store: &mut scores::Store,
         choose: bool,
     ) -> Result<()> {
@@ -98,12 +98,11 @@ impl Stage {
     pub fn grade_song(
         &mut self,
         painter: &Painter,
-        parts: &mut VocalParts,
         store: &mut scores::Store,
         banners: &mut Banners,
     ) -> Result<()> {
         let (singers, board) = store.results();
-        board.finish_vocals(singers, parts);
+        board.finish_vocals(singers);
         let mut panel = scores::score_panel(painter)?;
         banners.show_logo(true);
         panel.grade(painter, board, singers, &mut self.instruments)?;

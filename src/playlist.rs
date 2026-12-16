@@ -105,7 +105,6 @@ pub mod ffi {
         fn select_song(self: &mut NowPlaying, song: SharedPtr<Chart>);
         fn begin_entry(self: &mut NowPlaying);
         fn stage_song(self: &NowPlaying) -> &SharedPtr<Chart>;
-        fn score_song(self: &NowPlaying) -> &SharedPtr<Chart>;
         #[derive(ExternType)]
         type Queue;
         fn new_queue() -> Box<Queue>;

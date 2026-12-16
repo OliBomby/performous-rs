@@ -139,11 +139,6 @@ class ScreenPanels final: public menus::PanelHost {
 	void render(desktop::Layer layer) override { game.getWindow().render(game, layer); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
-	charts::VocalParts& entry_parts() override {
-		auto const& song = game.playing().score_song();
-		if (!song) throw std::logic_error("Missing song for player selection");
-		return song->vocals;
-	}
 	profiles::SongScores song_scores() noexcept override {
 		return {*library.history, game.playing(), chartLocale()};
 	}

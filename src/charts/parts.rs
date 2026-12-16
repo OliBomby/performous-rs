@@ -1,7 +1,6 @@
 //! Live singer tracks use the chart identifiers as keys. The displayed
 //! singer names can differ from those keys in both TXT and XML songs.
 use super::ffi::{Metadata, Singer, Summary, Tempo, VocalLine, VocalPart, VocalParts, Voice};
-use crate::vocals::ffi::Highlights;
 
 pub(crate) const LEAD: &str = "Vocals";
 pub(crate) const SECOND: &str = "Duet singer";
@@ -12,7 +11,6 @@ pub fn vocal_part(id: &str, name: &str) -> VocalPart {
         id: id.into(),
         name: name.into(),
         line: VocalLine::default(),
-        highlights: Highlights::default(),
         low: f32::MAX,
         high: f32::MIN_POSITIVE,
         begin: f64::NAN,
@@ -50,7 +48,6 @@ impl VocalPart {
         self.end = result.end;
         self.factor = result.factor;
         self.line = voice.take_line();
-        self.highlights = Highlights::default();
         Ok(result)
     }
 }
@@ -109,6 +106,10 @@ impl VocalParts {
         self.tracks.get(self.resolve(id)).unwrap_or(&self.fallback)
     }
 
+    pub(crate) fn track(&self, index: usize) -> &VocalPart {
+        self.tracks.get(index).unwrap_or(&self.fallback)
+    }
+
     pub fn at_index(&mut self, index: usize) -> &mut VocalPart {
         self.tracks.get_mut(index).unwrap_or(&mut self.fallback)
     }
@@ -117,7 +118,6 @@ impl VocalParts {
         // Keep singer names and ranges available to the song browser.
         for track in &mut self.tracks {
             track.line = VocalLine::default();
-            track.highlights = Highlights::default();
         }
     }
 }

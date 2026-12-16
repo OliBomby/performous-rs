@@ -1,8 +1,9 @@
 //! Score entry uses the same cached portrait for its front and reflection.
 use super::{
     Action, NavButton, ScoreEntry,
-    ffi::{Painter, PanelHost, SongScores, VocalParts, Window},
+    ffi::{Painter, PanelHost, SongScores, Window},
 };
+use crate::charts::ffi::VocalParts;
 use std::pin::Pin;
 
 #[derive(Copy, Clone, Default, Debug)]
@@ -48,7 +49,7 @@ impl PlayerScreen {
         use crate::settings::ffi::Item;
         let settings = painter.settings();
         let mode = settings.read("game/notegraphscalingmode", Item::count)?;
-        let parts = host.as_mut().entry_parts()?;
+        let parts = host.as_mut().song_scores().playing.score_parts()?;
         self.art = Some(player_art(painter, parts, mode.into())?);
         host.audio().fade_music(settings)?;
         self.entry.localize(super::ffi::Labels {
@@ -151,11 +152,7 @@ pub struct PlayerArt {
     theme: SongsTheme,
 }
 
-pub fn player_art(
-    painter: &Painter,
-    parts: &mut VocalParts,
-    mode: u32,
-) -> DrawResult<Box<PlayerArt>> {
+pub fn player_art(painter: &Painter, parts: &VocalParts, mode: u32) -> DrawResult<Box<PlayerArt>> {
     let score = sing::player_score(painter, parts, mode)?;
     let theme = graph::songs_theme(painter)?;
     let empty = painter.image("no_player_image.svg")?;

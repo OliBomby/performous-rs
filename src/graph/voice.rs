@@ -46,11 +46,7 @@ struct StaffArt {
 }
 
 impl VocalArt {
-    pub fn load(
-        painter: &Painter,
-        part: &mut VocalPart,
-        mode: u32,
-    ) -> crate::graph::AssetResult<Self> {
+    pub fn load(painter: &Painter, part: &VocalPart, mode: u32) -> crate::graph::AssetResult<Self> {
         let art = StaffArt {
             lines: painter.image("notelines.svg")?,
             wave: painter.image("wave.svg")?,
@@ -76,13 +72,14 @@ impl VocalArt {
         &mut self,
         painter: &Painter,
         window: Pin<&mut Window>,
-        part: &VocalPart,
+        (index, part): (usize, &VocalPart),
         singers: &Singers,
         frame: &VocalFrame,
         position: SingerPosition,
     ) -> DrawResult {
         self.graph.prepare(
             part,
+            singers.highlights(index),
             frame.scene.time,
             position,
             frame.difficulty,

@@ -4,7 +4,8 @@ use super::{host::Host, *};
 use crate::{
     charts, input,
     library::{empty_chart, ffi::LoadPass},
-    playback, playlist, settings,
+    playback::{self, Singers},
+    playlist, settings,
 };
 use std::{cell::RefCell, pin::Pin};
 
@@ -144,13 +145,9 @@ impl Host for Driver {
         self.event(pass.layer());
         Ok(())
     }
-    fn scoring(self: Pin<&mut Self>) -> VocalScoring<'_> {
+    fn scoring(self: Pin<&mut Self>) -> &mut Singers {
         self.event("scoring");
-        let host = self.get_mut();
-        VocalScoring {
-            singers: &mut host.singers,
-            vocals: &mut host.song.vocals,
-        }
+        &mut self.get_mut().singers
     }
     fn timer_inputs(&self) -> TimerInputs<'_> {
         TimerInputs {

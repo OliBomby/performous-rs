@@ -2,6 +2,7 @@
 //! before the next pass, even when a song queues a screen transition.
 use super::{Stage, StagePass, StageResult, StageUpdate, ffi::*};
 use crate::library::ffi::LoadPass;
+use crate::playback::Singers;
 use std::pin::Pin;
 
 pub(crate) trait Host {
@@ -10,7 +11,7 @@ pub(crate) trait Host {
     fn output(&self) -> &Output;
     fn update(self: Pin<&mut Self>, stage: &mut Stage, request: &StageUpdate) -> StageResult;
     fn paint(self: Pin<&mut Self>, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult;
-    fn scoring(self: Pin<&mut Self>) -> VocalScoring<'_>;
+    fn scoring(self: Pin<&mut Self>) -> &mut Singers;
     fn timer_inputs(&self) -> TimerInputs<'_>;
     fn progress(self: Pin<&mut Self>, stage: &Stage, message: &str, fraction: f32) -> StageResult;
     fn camera_enabled(&self) -> bool;
@@ -64,12 +65,8 @@ impl Host for PanelHost {
     fn paint(self: Pin<&mut Self>, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult {
         pass.render(stage, self.canvas())
     }
-    fn scoring(self: Pin<&mut Self>) -> VocalScoring<'_> {
-        let frame = self.resources();
-        VocalScoring {
-            singers: frame.store.singers(),
-            vocals: &mut frame.chart.vocals,
-        }
+    fn scoring(self: Pin<&mut Self>) -> &mut Singers {
+        self.song_scores().store.singers()
     }
     fn timer_inputs(&self) -> TimerInputs<'_> {
         TimerInputs {
@@ -111,7 +108,7 @@ impl Host for PanelHost {
         self.router()
     }
     fn join_hint(self: Pin<&mut Self>, message: &str) -> StageResult {
-        self.resources().banners.join_hint(message);
+        self.banners().join_hint(message);
         Ok(())
     }
     fn painter(&self) -> StageResult<&Painter> {

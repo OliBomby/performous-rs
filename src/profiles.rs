@@ -40,9 +40,6 @@ pub mod ffi {
         type Painter = crate::graph::ffi::Painter;
         #[namespace = ""]
         type Window = crate::graph::ffi::Window;
-        include!("performous-core/src/charts.rs.h");
-        #[namespace = "charts"]
-        type VocalParts = crate::charts::ffi::VocalParts;
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]
         type Layout = crate::textures::ffi::Layout;
@@ -82,13 +79,12 @@ pub mod ffi {
         type_hint: String,
         query: String,
     }
-    // SAFETY: only the initial staff setup clears the retained chart's
-    // stars. Release that exclusive borrow before accessing the score book.
+    // SAFETY: the score book and retained selection are disjoint.
+    // The host keeps both alive for each player-screen operation.
     unsafe extern "C++" {
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
-        fn entry_parts(self: Pin<&mut PanelHost>) -> Result<&mut VocalParts>;
         fn song_scores(self: Pin<&mut PanelHost>) -> SongScores<'_>;
     }
 

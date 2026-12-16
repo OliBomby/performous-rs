@@ -158,17 +158,10 @@ pub mod ffi {
         text: String,
     }
 
-    extern "C++" {
-        include!("performous-core/src/vocals.rs.h");
-        #[namespace = "vocals"]
-        type Highlights = crate::vocals::ffi::Highlights;
-    }
-
     struct VocalPart {
         id: String,
         name: String,
         line: VocalLine,
-        highlights: Highlights,
         low: f32,
         high: f32,
         begin: f64,

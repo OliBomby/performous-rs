@@ -2,6 +2,7 @@
 //! selectors can outlive a graphics reload, including the active lyric run.
 use super::{Stage, ffi::*, place_hud};
 use crate::{
+    charts::ffi::VocalParts,
     graph::{
         self,
         ffi::{ProgressBar, SingTheme, Texture},
@@ -11,6 +12,7 @@ use crate::{
         ffi::{Level, System},
     },
     menu::Popup,
+    playback::Singers,
 };
 use cxx::SharedPtr;
 use std::pin::Pin;
@@ -77,7 +79,7 @@ impl Stage {
     pub fn setup_vocals(
         &mut self,
         painter: &Painter,
-        parts: &mut VocalParts,
+        parts: &VocalParts,
         singers: &mut Singers,
         board: &mut Board,
         audio: &Session,

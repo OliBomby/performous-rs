@@ -9,7 +9,7 @@ use crate::graph::{
 use crate::scores::{active, ffi::Category};
 use crate::vocals::{
     Session,
-    ffi::{Feedback, StarColor, Updates},
+    ffi::{Feedback, Highlight, Highlights, StarColor, Updates},
 };
 
 pub(crate) const MAX_ANALYZERS: usize = 11;
@@ -100,6 +100,9 @@ pub struct Singers {
     order: Vec<usize>,
     rows: Vec<ScoreRow>,
     updates: Updates,
+    // One feedback stream per chart part, even with multiple microphones.
+    // Unselected parts need no per-note storage.
+    highlights: Vec<Highlights>,
 }
 
 pub fn singers() -> Box<Singers> {
@@ -115,10 +118,7 @@ impl Singers {
         self.clear();
         let mut voices = stage.start_parts(vocals);
         for &index in &voices.visible {
-            let track = vocals
-                .tracks
-                .get(usize::from(index))
-                .unwrap_or(&vocals.fallback);
+            let track = vocals.track(usize::from(index));
             if !voices.layout_names.is_empty() {
                 voices.layout_names.push_str(", ");
             }
@@ -130,7 +130,7 @@ impl Singers {
     pub fn start_scoring(
         &mut self,
         inputs: &super::Inputs,
-        vocals: &mut VocalParts,
+        vocals: &VocalParts,
         selected: &[u16],
         output: &super::Output,
     ) -> std::io::Result<()> {
@@ -156,7 +156,7 @@ impl Singers {
 
     /// The render thread owns every pitch history, highlight and wave.
     /// On the last frame join the worker before draining the final ticks.
-    pub fn update_scoring(&mut self, vocals: &mut VocalParts, finish: bool) {
+    pub fn update_scoring(&mut self, finish: bool) {
         let Some(live) = &mut self.live else {
             return;
         };
@@ -167,12 +167,13 @@ impl Singers {
         if finish {
             self.live = None;
         }
-        self.apply_updates(vocals);
+        self.apply_updates();
     }
 
     pub fn clear(&mut self) {
         self.live = None;
         self.players.clear();
+        self.highlights.clear();
         self.order.clear();
         self.rows.clear();
         self.updates = Updates::default();
@@ -181,13 +182,16 @@ impl Singers {
     pub fn join(
         &mut self,
         session: &mut Session,
-        vocals: &mut VocalParts,
+        vocals: &VocalParts,
         part: u16,
         color: StarColor,
     ) -> f64 {
-        let part = usize::from(part);
-        let track = vocals.at_index(part);
-        track.highlights.reset_power(track.line.notes.len());
+        let part = usize::from(part).min(vocals.tracks.len());
+        let track = vocals.track(part);
+        if self.highlights.len() <= part {
+            self.highlights.resize_with(part + 1, Highlights::default);
+        }
+        self.highlights[part].reset_power(track.line.notes.len());
         session.add_voice(&track.line.notes, track.factor, track.end);
         self.order.push(self.players.len());
         self.players.push(Player {
@@ -208,12 +212,18 @@ impl Singers {
         track.tuning
     }
 
-    pub fn present(&mut self, session: &Session, vocals: &mut VocalParts) {
-        session.receive(&mut self.updates);
-        self.apply_updates(vocals);
+    pub(crate) fn highlights(&self, part: usize) -> &[Highlight] {
+        self.highlights
+            .get(part)
+            .map_or(&[], |lights| &lights.notes)
     }
 
-    fn apply_updates(&mut self, vocals: &mut VocalParts) {
+    pub fn present(&mut self, session: &Session) {
+        session.receive(&mut self.updates);
+        self.apply_updates();
+    }
+
+    fn apply_updates(&mut self) {
         let mut begin = 0;
         for frame in &self.updates.frames {
             let player = &mut self.players[frame.player];
@@ -225,7 +235,7 @@ impl Singers {
             if frame.feedback.flash {
                 player.flash.value.set(1.);
             }
-            vocals.at_index(player.part).highlights.apply(
+            self.highlights[player.part].apply(
                 &self.updates.lights[begin..frame.light_end],
                 player.wave.color,
             );
@@ -349,7 +359,7 @@ mod tests {
             a: 1.,
         };
         for color in [red, green, blue] {
-            players.join(&mut session, &mut parts, 0, color);
+            players.join(&mut session, &parts, 0, color);
         }
         let hit = Reading {
             detected: true,
@@ -365,9 +375,9 @@ mod tests {
         for _ in 0..2 {
             session.record(&[hit, miss, hit], 0);
         }
-        players.present(&session, &mut parts);
+        players.present(&session);
         assert_eq!(players.wave_order(), [1, 0, 2]);
-        assert_eq!(parts.tracks[0].highlights.notes[0].stars, [red, blue]);
+        assert_eq!(players.highlights(0)[0].stars, [red, blue]);
         assert_eq!(players.wave(1).pitch[1].frequency, 329.63);
         players.prepare_scores("Écho", SingerPosition::Full);
         let rows = players.score_rows();
@@ -383,6 +393,13 @@ mod tests {
         assert_eq!(players.wave_order(), [0, 1]);
         players.clear();
         assert!(players.wave_order().is_empty());
+        assert!(players.highlights(0).is_empty());
+        // Replay the very same chart. The first take must not leak stars.
+        let mut next = new_session();
+        players.join(&mut next, &parts, 0, red);
+        assert!(players.highlights(0)[0].stars.is_empty());
+        assert_eq!(players.highlights(0)[0].power, 0.);
+        assert!(players.highlights(1).is_empty());
     }
 
     #[test]
@@ -415,13 +432,13 @@ mod tests {
         let mut singers = singers();
         assert!(
             singers
-                .start_scoring(&inputs, &mut parts, &[0], &output)
+                .start_scoring(&inputs, &parts, &[0], &output)
                 .is_err()
         );
         assert!(singers.wave_order().is_empty());
         for selected in [[1, 0], [0, 0]] {
             singers
-                .start_scoring(&inputs, &mut parts, &selected, &output)
+                .start_scoring(&inputs, &parts, &selected, &output)
                 .unwrap();
             assert_eq!(singers.wave_order(), [0, 1]);
             assert_eq!(singers.wave(0).color, mic_color("blue"));
@@ -430,13 +447,13 @@ mod tests {
                 singers.wave(0).name,
                 if selected[0] == 1 { "Second" } else { "Lead" }
             );
-            singers.update_scoring(&mut parts, false);
-            singers.update_scoring(&mut parts, true);
+            singers.update_scoring(false);
+            singers.update_scoring(true);
             assert!(singers.live.is_none());
-            singers.update_scoring(&mut parts, true);
+            singers.update_scoring(true);
         }
         singers
-            .start_scoring(&inputs, &mut parts, &[1, 0], &output)
+            .start_scoring(&inputs, &parts, &[1, 0], &output)
             .unwrap();
         singers.clear();
         assert!(singers.live.is_none());

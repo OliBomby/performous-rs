@@ -12,11 +12,10 @@ pub struct Graph {
     frame: StaffFrame,
 }
 
-pub fn graph(vocal: &mut VocalPart, mode: u32) -> Box<Graph> {
+pub fn graph(vocal: &VocalPart, mode: u32) -> Box<Graph> {
     let notes = &vocal.line.notes;
     let top = Animation::new(f64::from(vocal.high), 4.0);
     let bottom = Animation::new(f64::from(vocal.low), 4.0);
-    vocal.highlights.reset_stars(notes.len());
     Box::new(Graph {
         fixed: fixed(mode, vocal.high - vocal.low)
             .then(|| scale(notes, vocal.low, vocal.high, 0.0, false)),
@@ -46,6 +45,7 @@ impl Graph {
     pub fn prepare(
         &mut self,
         vocal: &VocalPart,
+        highlights: &[vocals::ffi::Highlight],
         time: f64,
         position: SingerPosition,
         difficulty: u32,
@@ -96,13 +96,10 @@ impl Graph {
             .take(self.staff.end)
             .skip(self.staff.first)
         {
-            let light = vocal
-                .highlights
-                .notes
-                .get(index)
-                .ok_or("Missing note highlight")?;
+            // A visible part with no microphone has no live feedback.
+            let light = highlights.get(index);
             let mut offset = 0.0;
-            for &color in &light.stars {
+            for &color in light.into_iter().flat_map(|note| &note.stars) {
                 frame.stars.push(Award {
                     star: view.star(note, offset, layout.small_stars),
                     color,
@@ -124,7 +121,7 @@ impl Graph {
             };
             frame.bars.push(PaintedBar {
                 style,
-                power: light.power,
+                power: light.map_or(f32::NAN, |note| note.power),
                 bar,
                 strip,
             });
@@ -157,8 +154,10 @@ mod tests {
                 ..Default::default()
             });
         }
-        let mut graph = graph(&mut vocal, 2);
-        let light = &mut vocal.highlights.notes[3];
+        let mut graph = graph(&vocal, 2);
+        let mut feedback = vocals::ffi::Highlights::default();
+        feedback.reset_stars(vocal.line.notes.len());
+        let light = &mut feedback.notes[3];
         light.power = 0.75;
         light.stars = vec![
             StarColor {
@@ -171,7 +170,7 @@ mod tests {
         ];
         WALL.with(|clock| clock.set(clock.get() + 500_000_000));
         graph
-            .prepare(&vocal, 0., SingerPosition::Full, 1, 2.)
+            .prepare(&vocal, &feedback.notes, 0., SingerPosition::Full, 1, 2.)
             .unwrap();
         let frame = graph.frame();
         assert_eq!((frame.view.min, frame.view.max), (45., 85.));
@@ -183,8 +182,15 @@ mod tests {
         assert_eq!(frame.bars[5].style, Style::Freestyle);
         assert_eq!(frame.stars.len(), 2);
         assert!(frame.stars[1].star.x < frame.stars[0].star.x);
+        let mut unscored = super::graph(&vocal, 2);
+        unscored
+            .prepare(&vocal, &[], 0., SingerPosition::Full, 1, 2.)
+            .unwrap();
+        assert!(unscored.frame().stars.is_empty());
+        assert_eq!(unscored.frame().bars.len(), 6);
+        assert!(unscored.frame().bars.iter().all(|bar| bar.power.is_nan()));
         graph
-            .prepare(&vocal, 20., SingerPosition::Full, 1, 2.)
+            .prepare(&vocal, &[], 20., SingerPosition::Full, 1, 2.)
             .unwrap();
         assert_eq!(graph.frame().alpha, 0.);
         assert!(graph.frame().bars.is_empty() && graph.frame().stars.is_empty());

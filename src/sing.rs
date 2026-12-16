@@ -56,9 +56,6 @@ pub mod ffi {
         type Chart = crate::library::ffi::Chart;
         #[namespace = "library"]
         type ChartText = crate::library::ffi::ChartText;
-        include!("performous-core/src/charts.rs.h");
-        #[namespace = "charts"]
-        type VocalParts = crate::charts::ffi::VocalParts;
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
@@ -87,8 +84,6 @@ pub mod ffi {
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
-        #[namespace = "vocals"]
-        type Singers = crate::playback::Singers;
         #[namespace = ""]
         type Window = crate::graph::ffi::Window;
         include!("performous-core/src/input.rs.h");
@@ -144,11 +139,6 @@ pub mod ffi {
         output: &'a Output,
         settings: &'a Registry,
         microphones: usize,
-    }
-
-    struct VocalScoring<'a> {
-        singers: &'a mut Singers,
-        vocals: &'a mut VocalParts,
     }
 
     // SAFETY: The adapter lends disjoint chart, audio, score and display

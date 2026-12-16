@@ -136,8 +136,7 @@ pub(crate) fn render_stage(
     let paused = host.output().paused();
     super::play_stage(stage, host.as_mut(), time)?;
     if !stage.has_results() {
-        let scores = host.as_mut().scoring();
-        scores.singers.update_scoring(scores.vocals, false);
+        host.as_mut().scoring().update_scoring(false);
     }
     let instruments = !stage.instruments.empty();
     let frame = host.settings().read_group(

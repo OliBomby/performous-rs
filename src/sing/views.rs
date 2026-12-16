@@ -4,7 +4,7 @@ use super::{
     singer_position, skip_to,
 };
 use crate::{
-    charts::ffi::{SungNote, VocalPart, VocalParts},
+    charts::ffi::{SungNote, VocalParts},
     graph::{
         self, Lyrics, VocalArt,
         ffi::{Line, Painter, SingTheme, SingerPosition},
@@ -43,14 +43,14 @@ impl VocalViews {
     pub fn load(
         &mut self,
         painter: &Painter,
-        parts: &mut VocalParts,
+        parts: &VocalParts,
         voices: &Voices,
         mode: u32,
     ) -> crate::graph::AssetResult<()> {
         self.clear();
         for &index in &voices.visible {
-            let index = usize::from(index);
-            let art = VocalArt::load(painter, parts.at_index(index), mode)?;
+            let index = usize::from(index).min(parts.tracks.len());
+            let art = VocalArt::load(painter, parts.track(index), mode)?;
             self.0.push(Singer {
                 index,
                 art,
@@ -80,7 +80,7 @@ impl VocalViews {
             self.0.iter().map(|singer| {
                 singer
                     .lyrics
-                    .next_begin(&part(parts, singer.index).line.notes)
+                    .next_begin(&parts.track(singer.index).line.notes)
             }),
         )
     }
@@ -98,11 +98,16 @@ impl VocalViews {
         let scene = &frame.scene;
         for (index, singer) in self.0.iter_mut().enumerate() {
             let position = singer_position(index, count, scene.instruments);
-            let track = part(parts, singer.index);
+            let track = parts.track(singer.index);
             if scene.karaoke == 0 {
-                singer
-                    .art
-                    .staff(painter, window.as_mut(), track, singers, &frame, position)?;
+                singer.art.staff(
+                    painter,
+                    window.as_mut(),
+                    (singer.index, track),
+                    singers,
+                    &frame,
+                    position,
+                )?;
             }
             for line in scene.lines(&mut singer.lyrics, &track.line.notes, position) {
                 let text = if line.current {
@@ -125,10 +130,6 @@ impl VocalViews {
     }
 }
 
-fn part(parts: &VocalParts, index: usize) -> &VocalPart {
-    parts.tracks.get(index).unwrap_or(&parts.fallback)
-}
-
 /// Player selection creates the same theme and staff as the singing screen,
 /// even though it draws only the scores at the top of the screen.
 pub struct PlayerScore {
@@ -138,12 +139,12 @@ pub struct PlayerScore {
 
 pub fn player_score(
     painter: &Painter,
-    parts: &mut VocalParts,
+    parts: &VocalParts,
     mode: u32,
 ) -> crate::graph::AssetResult<Box<PlayerScore>> {
     Ok(Box::new(PlayerScore {
         _theme: graph::sing_theme(painter)?,
-        art: VocalArt::load(painter, parts.at_index(0), mode)?,
+        art: VocalArt::load(painter, parts.track(0), mode)?,
     }))
 }
 
@@ -159,7 +160,7 @@ impl PlayerScore {
             painter,
             window,
             singers,
-            &part(parts, 0).name,
+            &parts.track(0).name,
             SingerPosition::Top,
         )
     }

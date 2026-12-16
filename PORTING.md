@@ -4342,3 +4342,17 @@ draw offsets share the same layout through shader resets. This removes
 the native process-wide layout cache. Four ShaderPrograms checks passed,
 including one allocation and alignment query across a stereo reset. The
 Linux red/cyan capture matched all 96,000 reference lyric channels.
+
+### Per-session microphone feedback
+
+Singers owns the live notes and stars by vocal part. Multiple microphones
+on the same part apply their updates in order. A part with no microphone
+draws with the original NaN power and no stars, without allocating a
+feedback vector for all its notes. Leaving or reselecting parts drops the
+feedback independently of the song. Player entry, the staff and scoring
+now read the chart. The native mutable player-entry accessor is gone.
+
+The shared-microphone test reuses the same immutable chart for a second
+take and checks that no stars or power carry over. Six focused Rust unit
+tests, the microphone startup integration test and the desktop TXT
+reload test passed. The Linux singing capture matched 96,000 channels.

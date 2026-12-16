@@ -485,7 +485,7 @@ pub mod ffi {
         fn area(self: &mut Text) -> &mut Layout;
         fn prepare(self: &mut Text, painter: &Painter, bytes: &[u8]) -> Result<()>;
         type Graph;
-        fn graph(vocal: &mut VocalPart, mode: u32) -> Box<Graph>;
+        fn graph(vocal: &VocalPart, mode: u32) -> Box<Graph>;
         fn is_fixed(self: &Graph) -> bool;
         fn range(self: &Graph, vocal: &VocalPart, time: f64) -> Range;
     }
