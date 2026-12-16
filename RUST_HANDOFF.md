@@ -23,7 +23,9 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup and shutdown. CMake still links a C++ host
 with the Rust core and entry object through CXX. Substantial work remains.
 Start by checking the branch and working tree, then continue implementing.
-The Linux desktop uses one panel host.
+Each screen action borrows one Rust panel host. It renders the display,
+including nested loading frames, and borrows the browser under the frame
+lock. Scripted launch fixtures have no live panels.
 The launcher holds the session through fatal diagnostics so a failed
 sample load cannot save an incomplete database (ae823a2a6). The session
 starts SDL directly after opening the library and registering fonts.
@@ -620,10 +622,12 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `c1eca989a`. All 722 runtime files matched staging.
+root are from `d6842cdc5`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
-Wine 10 configured for Windows 11.
+Wine 10 configured for Windows 11. The same revision built both macOS
+Rust core slices, checked against the combined archive. This is a core
+cross-build only.
 The MinGW song clock matched the native file clock on all eleven
 test paths. A prior release played all 10,212 frames of the two user
 AVIs under Wine. Those clips have since been removed at user request.

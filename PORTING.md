@@ -5592,3 +5592,9 @@ A simulated GL failure originally reported success. The regression
 test now passes alongside five focused texture and playback checks.
 The Linux release rendered the generated AVI in vocal play, matched
 the 96,000-byte reference strip and exited normally.
+
+Refreshed the root Windows 11 x64 portable build at d6842cdc5.
+Wine 10 reached vocal play with a generated H.264 AVI, displayed
+the color bars and quit normally. All 722 ZIP and portable files
+matched staging. Both Apple Rust release cores matched the slices
+of the universal archive. Device tests on native hardware are pending.
