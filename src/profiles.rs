@@ -322,16 +322,13 @@ impl Profiles {
         if text.is_empty() {
             return self.show_all();
         }
-        let Ok(mut search) = resources.matcher() else {
+        let Ok(engine) = resources.matcher() else {
             return self.show_all();
         };
-        let Some(mut search) = search.as_mut() else {
+        let Ok(mut search) = crate::encoding::Matcher::new(engine, text) else {
             return self.show_all();
         };
-        if search.as_mut().prepare(text).is_err() {
-            return self.show_all();
-        }
-        self.filter_by(|name| search.as_mut().matches(name.as_bytes()));
+        self.filter_by(|name| search.matches(name.as_bytes()));
     }
 
     pub fn show_all(&mut self) {

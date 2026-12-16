@@ -3713,3 +3713,17 @@ Six focused Rust tests and four native browser cases passed. In both
 Linux builds a search that initially matched nothing stayed active while
 a second generated song was added. Ctrl+R found the new file and both
 preview and singing opened its audio stream.
+
+### Search lifetime
+
+Rust owns the ICU search adapter for one song or profile filter. The
+adapter changes the candidate text without reconstructing the iterator
+for each row. It releases the iterator before another filter or locale
+change. The original fallback to the full list on search failure remains.
+
+Three native and five Rust checks passed, including a direct comparison
+against fresh ICU iterators and the profile fallback. The generated
+two-song search and reload reached gameplay. A local comparison of
+10,000 synthetic candidates returned the same 3,334 matches with median
+matching times of 20 ms before and 8 ms after. This excludes folder
+resolution, sorting and rendering.

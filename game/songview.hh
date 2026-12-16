@@ -29,7 +29,7 @@ namespace browser {
 		virtual ~SongAccess() = default;
 		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual library::Store const& library_store() const noexcept = 0;
-		virtual encoding::Search& matcher() noexcept = 0;
+		virtual std::unique_ptr<encoding::Search> matcher() = 0;
 		virtual void set_strength(bool caseSensitive) const = 0;
 		virtual highscores::Book const& score_book() const noexcept = 0;
 #if defined(_WIN32) && !defined(__MINGW32__)

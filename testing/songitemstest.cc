@@ -231,7 +231,7 @@ TEST_F(SongCatalog, OldSelectionCannotMarkReplacementBroken) {
 }
 
 namespace {
-	struct BrowserAccess final : browser::SongAccess, encoding::Search {
+	struct BrowserAccess final : browser::SongAccess {
 		BrowserAccess() {
 			config.live->setup_item("songs/sort-order") = settings::blank_item("uint");
 			config.live->setup_item("game/case-sorting") = settings::blank_item("bool");
@@ -242,14 +242,19 @@ namespace {
 		settings::Registry const& settings() const noexcept override { ++settingsReads; return *config.live; }
 		library::Store const& library_store() const noexcept override { return *store; }
 		std::string term;
-		encoding::Search& matcher() noexcept override { return *this; }
-		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
-		void set_term(rust::Str text) override { term = std::string(text); }
-
 		std::vector<std::string> queries;
-		bool matches(rust::Slice<std::uint8_t const> text) override {
-			queries.emplace_back(text.begin(), text.end());
-			throw std::runtime_error("search failed");
+		std::unique_ptr<encoding::Search> matcher() override {
+			struct Matcher final: encoding::Search {
+				BrowserAccess& source;
+				explicit Matcher(BrowserAccess& owner): source(owner) {}
+				encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
+				void set_term(rust::Str text) override { source.term = std::string(text); }
+				bool matches(rust::Slice<std::uint8_t const> text) override {
+					source.queries.emplace_back(text.begin(), text.end());
+					throw std::runtime_error("search failed");
+				}
+			};
+			return std::make_unique<Matcher>(*this);
 		}
 		mutable bool sensitive = false;
 		void set_strength(bool caseSensitive) const override {

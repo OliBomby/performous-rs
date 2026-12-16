@@ -67,10 +67,7 @@ impl Browser {
         self.begin_filter();
         let mut rows = access.library_store().read_changes();
         if !self.filter.is_empty() || self.kind() != 0 {
-            if self
-                .filter_rows(&mut rows, access.as_mut().matcher())
-                .is_err()
-            {
+            if self.filter_rows(&mut rows, access.as_mut()).is_err() {
                 // A failed search can leave a partly filtered list. Include
                 // any new publications without acknowledging their change flag.
                 rows = access.library_store().snapshot();
@@ -94,9 +91,9 @@ impl Browser {
     fn filter_rows(
         &self,
         rows: &mut Vec<Live>,
-        mut search: Pin<&mut super::ffi::Search>,
+        access: Pin<&mut SongAccess>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        search.as_mut().prepare(&self.filter)?;
+        let mut search = crate::encoding::Matcher::new(access.matcher()?, &self.filter)?;
         let mut paths = if self.filter.is_empty() {
             None
         } else {
@@ -114,7 +111,7 @@ impl Browser {
             };
             song.info
                 .search_text_into(&paths.label(&song.folder)?, &mut text);
-            Ok(search.as_mut().matches(&text)?)
+            Ok(search.matches(&text)?)
         };
         let mut result = Ok(());
         rows.retain(|row| {

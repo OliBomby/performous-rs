@@ -19,13 +19,12 @@ Songs::Songs(rust::Slice<std::uint8_t const> songlist)
 struct Songs::SongAccess final : browser::SongAccess {
 	explicit SongAccess(Songs& collection) : songs(collection) {}
 	Songs& songs;
-	UnicodeSearch search;
 
 	settings::Registry const& settings() const noexcept override { return *config.live; }
 
 	library::Store const& library_store() const noexcept override { return songs.progress().songs(); }
 
-	encoding::Search& matcher() noexcept override { return search; }
+	std::unique_ptr<encoding::Search> matcher() override { return std::make_unique<UnicodeSearch>(); }
 
 	void set_strength(bool caseSensitive) const override {
 		UnicodeUtil::m_sortCollator->setStrength(caseSensitive ? icu::Collator::TERTIARY : icu::Collator::SECONDARY);

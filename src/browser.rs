@@ -200,7 +200,7 @@ pub mod ffi {
         fn library_store(self: &SongAccess) -> &Store;
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
-        fn matcher(self: Pin<&mut SongAccess>) -> Pin<&mut Search>;
+        fn matcher(self: Pin<&mut SongAccess>) -> Result<UniquePtr<Search>>;
         fn set_strength(self: &SongAccess, case_sensitive: bool) -> Result<()>;
         fn score_book(self: &SongAccess) -> &Book;
         #[cfg(all(windows, not(target_env = "gnu")))]

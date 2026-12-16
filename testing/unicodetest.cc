@@ -3,6 +3,7 @@
 #include "performous-core/src/encoding.rs.h"
 #include <gtest/gtest.h>
 #include <thread>
+#include <vector>
 #include <future>
 
 namespace {
@@ -59,4 +60,27 @@ TEST(SongText, DeclaredEncodingsSurviveInterleavedAndFailedOpens) {
 	EXPECT_THROW(encoding::transcode(UnicodeUtil::codecs(), assets::bytes("abc"), "unknown-performous-encoding"), rust::Error);
 	EXPECT_TRUE(decode());
 	EXPECT_TRUE(other.get());
+}
+
+TEST(SongText, AQueryMatchesTheFreshIcuIteratorAcrossRows) {
+	icu::ErrorCode error;
+	std::unique_ptr<icu::Collator> collator(icu::Collator::createInstance(icu::Locale::getEnglish(), error));
+	ASSERT_TRUE(error.isSuccess());
+	auto rules = dynamic_cast<icu::RuleBasedCollator*>(collator.get());
+	ASSERT_NE(rules, nullptr);
+	rules->setStrength(icu::Collator::PRIMARY);
+	UnicodeSearch search(rules);
+	std::vector<std::string> rows = {"one", "Caf\xc3\xa9", "CAFETERIA", "Cafe\xcc\x81", "До свидания",
+		"東京", "x", std::string("a\0b", 3), "file\xff", "b", "second\nCafe\nalbum", "CAF\xc3\x89", "tail"};
+	for (auto query: {"cafe", "a", "東", "до", "b", "album", "absent"}) {
+		search.set_term(query);
+		auto pattern = icu::UnicodeString::fromUTF8(query);
+		error.reset();
+		for (auto const& row: rows) {
+			auto candidate = icu::UnicodeString::fromUTF8(row);
+			icu::StringSearch fresh(pattern, candidate, rules, nullptr, error);
+			auto expected = fresh.first(error) != USEARCH_DONE;
+			EXPECT_EQ(search.matches(assets::bytes(row)), expected) << query << " in " << row;
+		}
+	}
 }

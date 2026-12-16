@@ -6,7 +6,6 @@
 #include "performous-core/src/encoding.rs.h"
 #include <stdexcept>
 #include <unicode/unistr.h>
-#include <unicode/stsearch.h>
 #include <unicode/ucnv.h>
 #include <unicode/ubidi.h>
 #include "compact_enc_det/compact_enc_det.h"
@@ -112,12 +111,14 @@ std::string UnicodeUtil::convertToUTF8(std::string_view text, std::string_view f
 std::string UnicodeUtil::toLower(std::string_view text) { return mappedText(text, Mapping::Lower); }
 
 void UnicodeSearch::set_term(rust::Str text) {
+	search.reset();
 	error.reset();
 	term = icu::UnicodeString::fromUTF8({text.data(), static_cast<std::int32_t>(text.size())});
 }
 
 bool UnicodeSearch::matches(encoding::Bytes bytes) {
 	auto text = icu::UnicodeString::fromUTF8(view(bytes));
-	icu::StringSearch search(term, text, UnicodeUtil::m_searchCollator.get(), nullptr, error);
-	return search.first(error) != USEARCH_DONE;
+	if (search) search->setText(text, error);
+	else search.emplace(term, text, locale, nullptr, error);
+	return search->first(error) != USEARCH_DONE;
 }

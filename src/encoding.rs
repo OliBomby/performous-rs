@@ -198,12 +198,24 @@ pub(crate) fn decode<'a>(
     Ok(Cow::Owned(decoded))
 }
 
-impl ffi::Search {
-    // Normalize only the query. The candidate text is already UTF-8 except
-    // for native folder bytes, which ICU handles directly as before.
-    pub(crate) fn prepare(self: Pin<&mut Self>, query: &str) -> Result<(), String> {
-        let term = decode(self.codecs(), query.as_bytes(), &[])?;
-        self.set_term(&term).map_err(|error| error.to_string())
+/// One ICU iterator per filter operation. Drop it before the UI can
+/// replace its locale's collator or begin a different query.
+pub(crate) struct Matcher(cxx::UniquePtr<ffi::Search>);
+
+impl Matcher {
+    pub(crate) fn new(
+        mut search: cxx::UniquePtr<ffi::Search>,
+        query: &str,
+    ) -> Result<Self, String> {
+        // Only the query is normalized. Candidates can include native folder bytes.
+        let engine = search.as_mut().ok_or("Missing search adapter")?;
+        let term = decode(engine.codecs(), query.as_bytes(), &[])?;
+        engine.set_term(&term).map_err(|error| error.to_string())?;
+        Ok(Self(search))
+    }
+
+    pub(crate) fn matches(&mut self, text: &[u8]) -> Result<bool, cxx::Exception> {
+        self.0.pin_mut().matches(text)
     }
 }
 
