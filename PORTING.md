@@ -4021,3 +4021,13 @@ score and list-size messages. Percent placeholders in older catalogs
 stay literal, as with the native formatter. Custom format specifications
 and format errors still go through fmt. Three label and player-view tests
 and the native startup and score panel checks passed.
+
+### R128 stream gain
+
+FFmpeg lends its metadata bytes to the worker. Rust reads the signed
+Q7.8 tag or a legacy numeric prefix before selecting R128 or ReplayGain.
+The effective numeric value matched the Linux strtod path on all 65,536
+signed 16-bit integers and 2,019 other inputs. The gain selection,
+resampling and stem tests passed. A generated Ogg tagged -256 logged
+4.00 dB and a linear gain of 1.58 in both preview and singing, matching
+the previous desktop.

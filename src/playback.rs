@@ -3,6 +3,7 @@ mod callback;
 pub use callback::{Capture, Inputs, capture, inputs};
 mod clock;
 mod decoder;
+mod gain_tag;
 mod reader;
 use reader::{AudioReader, audio_reader, codec_error, video_reader};
 pub(crate) use reader::{VideoReader, chart_video};
@@ -91,7 +92,7 @@ pub mod ffi {
         running: [u32; 5],
     }
     struct GainTags<'a> {
-        r128: f64,
+        r128: &'a [u8],
         replay: &'a [u8],
     }
     struct Beat {

@@ -67,7 +67,7 @@ namespace {
 			m_trace->calls += 'o';
 			return {m_scenario == Scenario::Reject ? "avi" : "mpegts", true};
 		}
-		playback::GainTags gain_tags() const override { return {0., {}}; }
+		playback::GainTags gain_tags() const override { return {}; }
 		void activate(bool generatePts) override { m_trace->generatePts = generatePts; }
 		void openAudio(int rate) override { m_trace->rate = rate; }
 		std::int64_t duration_micros() const noexcept override { return 2'000'000; }

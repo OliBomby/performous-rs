@@ -37,7 +37,7 @@ impl Codec {
         let mode = timestamp_mode(stream.format, video, stream.h264);
         let gain = if crate::settings::normalize_songs() {
             let tags = self.gain_tags()?;
-            track_gain(tags.r128, tags.replay)
+            track_gain(super::gain_tag::r128(tags.r128), tags.replay)
         } else {
             1.0
         };

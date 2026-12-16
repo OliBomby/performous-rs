@@ -7,7 +7,7 @@
 #include <climits>
 #include <memory>
 #include <stdexcept>
-#include <cstdlib>
+#include <cstring>
 #include <cstddef>
 
 #if defined(__GNUC__)
@@ -89,7 +89,9 @@ playback::GainTags FFmpeg::gain_tags() const {
 	if (!m_codecContext) throw std::logic_error("Decoder is closed");
 	auto const& stream = *m_formatContext->streams[m_streamId];
 	auto* tag = av_dict_get(stream.metadata, "R128_TRACK_GAIN", nullptr, 0);
-	double r128 = tag && tag->value ? std::strtod(tag->value, nullptr) : 0.0;
+	rust::Slice<std::uint8_t const> r128{};
+	if (tag && tag->value)
+		r128 = {reinterpret_cast<std::uint8_t const*>(tag->value), std::strlen(tag->value)};
 	// FFmpeg stores track_gain first. Pass the original bytes so even a
 	// truncated or unaligned side-data block is safe to inspect.
 	static_assert(offsetof(AVReplayGain, track_gain) == 0 && sizeof(AVReplayGain::track_gain) == 4);
