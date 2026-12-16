@@ -15,11 +15,17 @@ pub struct NowPlaying {
     scores: SharedPtr<Chart>,
 }
 
+impl Default for NowPlaying {
+    fn default() -> Self {
+        Self {
+            stage: SharedPtr::null(),
+            scores: SharedPtr::null(),
+        }
+    }
+}
+
 pub fn now_playing() -> Box<NowPlaying> {
-    Box::new(NowPlaying {
-        stage: SharedPtr::null(),
-        scores: SharedPtr::null(),
-    })
+    Box::default()
 }
 
 impl NowPlaying {

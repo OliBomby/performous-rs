@@ -4,14 +4,18 @@ mod art;
 mod backends;
 mod panel;
 pub use art::{DeviceScreen, device_screen};
+#[cfg(feature = "native-tests")]
+use backends::resolve_api;
 pub(crate) use backends::{backend_name, discover_report};
-use backends::{detect, discover_names, resolve_api};
+use backends::{detect, discover_names};
 mod startup;
 use crate::input::ffi::NavButton;
 use ffi::{Action, Channel, Device, Grid, Route};
+use startup::close_error;
 pub(crate) use startup::open_audio;
 pub use startup::{Callback, Session};
-use startup::{close_error, idle_session, start_streams};
+#[cfg(feature = "native-tests")]
+use startup::{idle_session, test_audio, test_streams};
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "devices")]
@@ -95,6 +99,13 @@ mod native {
     }
     extern "Rust" {
         fn close_error(stream: usize, message: &[u8]);
+        type Callback;
+        fn receive(self: &Callback, input: &[f32]);
+        fn render(self: &Callback, output: &mut [f32]) -> bool;
+    }
+
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
         fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup>;
         fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>>;
         fn discover_names(host: &Discovery) -> Result<Vec<String>>;
@@ -102,7 +113,8 @@ mod native {
         #[derive(ExternType)]
         type Session;
         fn idle_session() -> Box<Session>;
-        fn open_audio(
+        #[cxx_name = "open_audio"]
+        fn test_audio(
             host: &Discovery,
             labels: &Labels,
             settings: &Registry,
@@ -113,7 +125,8 @@ mod native {
             labels: &Labels,
             settings: &Registry,
         ) -> Result<()>;
-        fn start_streams(
+        #[cxx_name = "start_streams"]
+        fn test_streams(
             host: &Discovery,
             selected: &str,
             rules: &[Field],
@@ -131,14 +144,9 @@ mod native {
         fn inputs(self: &Session) -> &Inputs;
         fn output(self: &Session) -> &Output;
         fn toggle_pause(self: &Session);
-        fn fade_music(self: &Session, settings: &Registry) -> Result<()>;
         fn is_open(self: &Session) -> bool;
         fn load_effect(self: &mut Session, name: &str, path: &[u8]) -> Result<()>;
         fn unload_effect(self: &mut Session, name: &str) -> Result<()>;
-        type Callback;
-        fn receive(self: &Callback, input: &[f32]);
-        fn render(self: &Callback, output: &mut [f32]) -> bool;
-
     }
 }
 

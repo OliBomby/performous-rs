@@ -33,24 +33,30 @@ pub struct ControllerState {
     joysticks: Vec<sdl2::joystick::Joystick>,
 }
 
-// A keyboard-only session has no SDL joystick handles or MIDI ports.
+impl Default for ControllerState {
+    fn default() -> Self {
+        Self {
+            midi: UniquePtr::null(),
+            streams: Vec::new(),
+            router: Router::default(),
+            bindings: Bindings::default(),
+            #[cfg(feature = "desktop-sdl")]
+            joysticks: Vec::new(),
+        }
+    }
+}
+
+#[cfg(feature = "native-tests")]
 pub(crate) fn idle_controllers() -> Box<ControllerState> {
-    Box::new(ControllerState {
-        midi: UniquePtr::null(),
-        streams: Vec::new(),
-        router: Router::default(),
-        bindings: Bindings::default(),
-        #[cfg(feature = "desktop-sdl")]
-        joysticks: Vec::new(),
-    })
+    Box::default()
 }
 
 pub(crate) fn controllers(
     codecs: &Codecs,
     settings: &crate::settings::Registry,
-) -> Result<Box<ControllerState>, String> {
+) -> Result<ControllerState, String> {
     let paths = crate::assets::locations();
-    let mut state = idle_controllers();
+    let mut state = ControllerState::default();
     for (root, name) in [
         (&paths.share, "config/controllers.xml"),
         (&paths.config, "controllers.xml"),

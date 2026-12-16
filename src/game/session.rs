@@ -79,7 +79,7 @@ fn open_session(
         .start(window.surface, window.title, window.binding)?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
     let controllers = input::controllers(text.codecs(), probe.config)?;
-    let playing = playlist::now_playing();
+    let playing = playlist::NowPlaying::default();
     let runtime = desktop();
     let queue = playlist::new_queue();
     let art = super::banners::banner_art(painter)?;
@@ -95,9 +95,9 @@ fn open_session(
         queue,
         runtime,
         performance: Box::new(crate::menu::Performance {
-            playing: *playing,
-            controllers: *controllers,
-            audio: *audio,
+            playing,
+            controllers,
+            audio,
         }),
         library,
     }))

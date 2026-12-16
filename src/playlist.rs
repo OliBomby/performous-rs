@@ -28,6 +28,7 @@ pub mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type NowPlaying;
+        #[cfg(feature = "native-tests")]
         fn now_playing() -> Box<NowPlaying>;
         fn select_song(self: &mut NowPlaying, song: SharedPtr<Chart>);
         fn begin_entry(self: &mut NowPlaying);

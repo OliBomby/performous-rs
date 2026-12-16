@@ -283,7 +283,7 @@ pub(crate) fn open_audio(
     host: &Discovery,
     labels: &Labels,
     settings: &Registry,
-) -> Result<Box<Session>, Box<dyn std::error::Error>> {
+) -> Result<Session, Box<dyn std::error::Error>> {
     let names = super::discover_names(host)?;
     let binding = settings.setting("audio/backend");
     let mut backend = binding.edit();
@@ -307,18 +307,39 @@ pub(crate) fn open_audio(
     )?)
 }
 
+#[cfg(feature = "native-tests")]
+pub(super) fn test_audio(
+    host: &Discovery,
+    labels: &Labels,
+    settings: &Registry,
+) -> Result<Box<Session>, Box<dyn std::error::Error>> {
+    open_audio(host, labels, settings).map(Box::new)
+}
+
+#[cfg(feature = "native-tests")]
 pub(super) fn idle_session() -> Box<Session> {
     Box::default()
 }
 
-pub(super) fn start_streams(
+#[cfg(feature = "native-tests")]
+pub(super) fn test_streams(
     host: &Discovery,
     selected: &str,
     rules: &[Field],
     limit: usize,
     settings: &Registry,
 ) -> Result<Box<Session>, String> {
-    let mut session = idle_session();
+    start_streams(host, selected, rules, limit, settings).map(Box::new)
+}
+
+fn start_streams(
+    host: &Discovery,
+    selected: &str,
+    rules: &[Field],
+    limit: usize,
+    settings: &Registry,
+) -> Result<Session, String> {
+    let mut session = Session::default();
     configure(&mut session, host, selected, rules, limit, settings)?;
     Ok(session)
 }

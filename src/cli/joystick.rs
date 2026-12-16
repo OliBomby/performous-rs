@@ -46,7 +46,7 @@ pub(super) fn run(mut app: Pin<&mut Application>) -> Result<(), Box<dyn std::err
     let mut controls = match &events.source {
         #[cfg(feature = "desktop-sdl")]
         Source::Live(_) => crate::input::controllers(app.codecs(), app.settings())?,
-        Source::Recorded(_) => crate::input::idle_controllers(),
+        Source::Recorded(_) => crate::input::ControllerState::default(),
     };
     controls.router().enable_devices(true);
     let mut tester = JoystickTest::default();

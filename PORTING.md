@@ -5033,3 +5033,14 @@ replay patch enables it explicitly even when tests are off.
 
 Five Rust frame tests and four desktop launch cases passed, including
 draw recovery and failed screenshots. The replay patch applies cleanly.
+
+### Desktop session construction
+
+Rust now builds controller, audio and current-song state by value inside
+the performance. The same audio startup is used by the game and audio
+diagnostics. Native test adapters box sessions only when a C++ fixture
+needs to own them. Audio callbacks still have stable addresses and the
+streams still close before their backing resources.
+
+Six Rust event, joystick and queue checks and eleven native launch,
+device and effect cases passed.

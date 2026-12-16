@@ -195,13 +195,13 @@ mod tests {
     #[test]
     fn shortcuts_precede_screen_text_and_navigation_follows_all_input() {
         use crate::{
-            input::{ffi::NavButton, idle_controllers},
+            input::ffi::NavButton,
             settings::{blank_item, registry},
         };
         struct Host {
             desktop: Box<Desktop>,
             settings: Box<Registry>,
-            controls: Box<ControllerState>,
+            controls: ControllerState,
             events: Box<EventSource>,
             calls: Vec<&'static str>,
         }
@@ -286,7 +286,7 @@ mod tests {
         let mut host = Host {
             desktop,
             settings,
-            controls: idle_controllers(),
+            controls: ControllerState::default(),
             events: queued_input(events),
             calls: vec![],
         };
