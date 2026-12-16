@@ -6,22 +6,22 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 
 pub struct Transport {
     cursor: AtomicI64,
-    clock: Box<AudioClock>,
+    clock: AudioClock,
     rate: f64,
     durations: Vec<Arc<AtomicU64>>,
     preview: bool,
     suppress: AtomicBool,
 }
 
-pub fn transport(rate: u32, preview: bool, suppress: bool) -> Box<Transport> {
-    Box::new(Transport {
+pub fn transport(rate: u32, preview: bool, suppress: bool) -> Transport {
+    Transport {
         cursor: AtomicI64::new(0),
         clock: audio_clock(),
         rate: f64::from(rate),
         durations: Vec::new(),
         preview,
         suppress: AtomicBool::new(suppress),
-    })
+    }
 }
 
 impl Transport {
@@ -89,13 +89,13 @@ pub struct Mixer {
     speed: f64,
 }
 
-pub fn mixer(rate: u32, fade_time: f64) -> Box<Mixer> {
-    Box::new(Mixer {
+pub fn mixer(rate: u32, fade_time: f64) -> Mixer {
+    Mixer {
         tracks: Vec::new(),
         samples: Vec::new(),
         level: 0.0,
         speed: 1.0 / f64::from(rate) / fade_time,
-    })
+    }
 }
 
 impl Mixer {

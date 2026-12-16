@@ -6095,3 +6095,14 @@ chart behind its lock. Three Rust and five native cases passed. In
 alternating Linux release runs, shuffled lookups of 12,000 live songs
 took 177–180 µs, previously 1,068–1,108 µs. This excludes the sort and
 the score history lookup itself.
+
+Audio transport ownership
+-------------------------
+
+The mixer, transport, clock and preload ticket now move by value.
+The transport becomes shared only on enqueue. The C++ test fixture
+still passes the whole song by box, retaining its diagnostic identity.
+Five clock and queue checks, eleven mixer and output cases and four
+focused native preload tests passed. A Linux release benchmark of
+replacing a pending single-stem mixer took 72–75 ns, previously
+88–90 ns, excluding file I/O and decoding.

@@ -10,7 +10,7 @@ use std::sync::{
 
 struct Song {
     time: Arc<Transport>,
-    mixer: Box<Mixer>,
+    mixer: Mixer,
 }
 
 pub struct Ticket(Arc<Transport>);
@@ -149,11 +149,11 @@ impl Output {
         self.controls.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn enqueue(&self, time: Box<Transport>, mut mixer: Box<Mixer>) -> Box<Ticket> {
+    pub fn enqueue(&self, time: Transport, mut mixer: Mixer) -> Ticket {
         // The producer can allocate before taking the controls lock.
         // Mixer::render can still grow for a larger block on a later call.
         mixer.prepare_buffer(self.block_size.load(Ordering::Relaxed));
-        let time: Arc<Transport> = time.into();
+        let time = Arc::new(time);
         let mut controls = self.controls();
         controls.commands.clear();
         controls.has_triggers = false;
@@ -165,7 +165,7 @@ impl Output {
             time: Arc::clone(&time),
             mixer,
         });
-        Box::new(Ticket(time))
+        Ticket(time)
     }
 
     pub(crate) fn position_reader(&self) -> impl Fn() -> f64 + Send + use<> {

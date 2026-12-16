@@ -7,7 +7,7 @@ use performous_core::{
     settings::publish,
 };
 
-fn queue(bus: &Output, frame: [i16; 2], fade: f64) -> Box<Ticket> {
+fn queue(bus: &Output, frame: [i16; 2], fade: f64) -> Ticket {
     publish("audio/music_volume", 100.);
     let mut time = transport(4, false, false);
     let mut mix = mixer(4, fade);

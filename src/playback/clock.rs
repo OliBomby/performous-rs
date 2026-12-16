@@ -19,15 +19,15 @@ struct Base {
     skew: f64,
 }
 
-pub fn audio_clock() -> Box<AudioClock> {
-    Box::new(AudioClock {
+pub fn audio_clock() -> AudioClock {
+    AudioClock {
         state: Mutex::new(Base {
             time: Instant::now(),
             position: 0.0,
             skew: 0.0,
         }),
         end: AtomicU64::new(0.0_f64.to_bits()),
-    })
+    }
 }
 
 impl AudioClock {

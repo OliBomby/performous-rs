@@ -9,8 +9,8 @@ use crate::logging::{
 };
 
 pub struct Music {
-    time: Box<Transport>,
-    mixer: Box<Mixer>,
+    time: Transport,
+    mixer: Mixer,
     tracks: Vec<Track>,
     detector: Option<Detector>,
 }
@@ -58,7 +58,7 @@ impl Music {
 }
 
 struct Decoders {
-    ticket: Box<Ticket>,
+    ticket: Ticket,
     tracks: Vec<Track>,
 }
 
