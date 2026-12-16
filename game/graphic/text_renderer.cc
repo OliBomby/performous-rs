@@ -21,7 +21,7 @@ namespace {
 		std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layout{nullptr, g_object_unref};
 
 		void paint(notegraph::Ink const&, textures::Raster&) override;
-		void configure(notegraph::Font const& font, rust::Str family) override {
+		Layout(notegraph::Font const& font, rust::Str family) {
 			std::unique_ptr<PangoFontDescription, decltype(&pango_font_description_free)>
 				desc(pango_font_description_new(), pango_font_description_free);
 			pango_font_description_set_weight(desc.get(), static_cast<PangoWeight>(font.weight));
@@ -45,6 +45,8 @@ namespace {
 			return {static_cast<float>(rect.width), static_cast<float>(rect.height)};
 		}
 
+		void clear_tabs() noexcept override { pango_layout_set_tabs(layout.get(), nullptr); }
+
 		void tabs(notegraph::TabStops const& stops) override {
 			std::unique_ptr<PangoTabArray, decltype(&pango_tab_array_free)>
 				tabs(pango_tab_array_new(static_cast<int>(stops.count), TRUE), pango_tab_array_free);
@@ -59,8 +61,8 @@ void TextRenderer::lyric_colors(Window& window, display::LyricColors const& colo
 	window.updateLyricHighlight(colors);
 }
 
-std::unique_ptr<notegraph::TextLayout> TextRenderer::text_layout() const {
-	return std::make_unique<Layout>();
+std::unique_ptr<notegraph::TextLayout> TextRenderer::text_layout(notegraph::Font const& font, rust::Str family) const {
+	return std::make_unique<Layout>(font, family);
 }
 
 void Layout::paint(notegraph::Ink const& ink, textures::Raster& bitmap) {
@@ -73,7 +75,7 @@ void Layout::paint(notegraph::Ink const& ink, textures::Raster& bitmap) {
 	std::unique_ptr<cairo_t, decltype(&cairo_destroy)> dc(cairo_create(surface.get()), cairo_destroy);
 	// Keep things sharp and fast, we scale with OpenGL anyway...
 	cairo_set_antialias(dc.get(), CAIRO_ANTIALIAS_FAST);
-	cairo_push_group_with_content (dc.get(), CAIRO_CONTENT_COLOR_ALPHA);
+	// Rust lends us a cleared ARGB surface for this glyph run.
 	cairo_set_operator(dc.get(),CAIRO_OPERATOR_SOURCE);
 	// Add Pango line and path to proper position on the DC
 	cairo_move_to(dc.get(), ink.inset, ink.inset);  // Margins needed for border stroke to fit in
@@ -94,9 +96,6 @@ void Layout::paint(notegraph::Ink const& ink, textures::Raster& bitmap) {
 		cairo_set_source_rgba(dc.get(), ink.stroke[0], ink.stroke[1], ink.stroke[2], ink.stroke[3]);
 		cairo_stroke(dc.get());
 	}
-	cairo_pop_group_to_source(dc.get());
-	cairo_set_operator(dc.get(),CAIRO_OPERATOR_OVER);
-	cairo_paint(dc.get());
 	if (cairo_status(dc.get()) != CAIRO_STATUS_SUCCESS)
 		throw std::runtime_error(cairo_status_to_string(cairo_status(dc.get())));
 	cairo_surface_flush(surface.get());

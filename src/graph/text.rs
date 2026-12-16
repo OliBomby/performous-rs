@@ -110,24 +110,31 @@ impl TextTheme {
         }
     }
 
-    pub(super) fn phrase(&self, painter: &Painter, factor: f32) -> super::AssetResult<Phrase<'_>> {
+    pub(super) fn phrase<'a>(
+        &'a self,
+        painter: &'a Painter,
+        factor: f32,
+    ) -> super::AssetResult<Phrase<'a>> {
+        let font = self.raster_font(factor)?;
         Ok(Phrase {
             style: self,
-            layout: painter.text_layout()?,
-            font: self.raster_font(factor)?,
-            plain: false,
+            painter,
+            layout: painter.text_layout(&font, &self.font_family)?,
+            measurement: cxx::UniquePtr::null(),
+            font,
             bitmap: Raster::default(),
         })
     }
 }
 
-/// All syllables in one upload share the same style, scale and scratch
-/// buffer. Neither the Pango context nor the pixels outlive the upload.
+/// Each phrase owns a configured drawing layout and, only for tabbed
+/// text, an independent layout for measuring the columns.
 pub(super) struct Phrase<'a> {
     style: &'a TextTheme,
+    painter: &'a Painter,
     layout: cxx::UniquePtr<TextLayout>,
+    measurement: cxx::UniquePtr<TextLayout>,
     font: Font,
-    plain: bool,
     bitmap: Raster,
 }
 
@@ -136,36 +143,29 @@ impl Phrase<'_> {
         let mut layout = self.layout.pin_mut();
         let style = self.style;
         let font = self.font;
-        let stops = if bytes.contains(&b'\t') {
+        let tabbed = bytes.contains(&b'\t');
+        if tabbed {
             // Column measurement applies the quality multiplier twice.
-            // Keep a single Pango layout for all fields and the spacer.
             let measurement = style.raster_font(font.scale)?;
-            layout
-                .as_mut()
-                .configure(&measurement, &style.font_family)?;
-            Some(measure_tabs(bytes, font.scale, |field| {
-                layout
-                    .as_mut()
+            if self.measurement.is_null() {
+                self.measurement = self.painter.text_layout(&measurement, &style.font_family)?;
+            }
+            let stops = measure_tabs(bytes, font.scale, |field| {
+                self.measurement
+                    .pin_mut()
                     .extents(field)
                     .map(|size| (size.width + measurement.border) / measurement.scale)
-            })?)
-        } else {
-            None
-        };
-        // Tabs replace the font for measurement, then install custom
-        // stops. The following plain text needs a fresh default layout.
-        if !self.plain || stops.is_some() {
-            layout.as_mut().configure(&font, &style.font_family)?;
-        }
-        self.plain = stops.is_none();
-        if let Some(stops) = stops {
+            })?;
             layout.as_mut().tabs(&stops)?;
         }
         let pixels = layout.as_mut().extents(bytes)?;
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
         self.bitmap.reset_text(width.into(), height.into())?;
-        layout.paint(&style.ink(font), &mut self.bitmap)?;
+        layout.as_mut().paint(&style.ink(font), &mut self.bitmap)?;
+        if tabbed {
+            layout.clear_tabs();
+        }
         let size = TextSize {
             width: width / font.scale,
             height: height / font.scale,

@@ -4229,3 +4229,14 @@ thread-local stack. Three tests passed for nested errors and parent
 restoration. A Linux GL context running ten diagnostic checks per quad
 took a median 66.61 ns per sequence, down from 110.23 ns over nine
 200,000-iteration samples. This excludes geometry and actual draw time.
+
+### Direct text rasterization
+
+Rust owns the configured Pango drawing layout and opens a second layout
+only when it needs tab measurements. Cairo paints directly into the
+cleared ARGB pixels, avoiding a temporary group and a full-surface copy.
+Four focused tests passed. A Linux comparison covering 1,656 combinations
+of text, typeface, size, style, translucent fills and outlines matched all
+107,290,752 bytes of dimensions and pixels, including tabbed labels followed
+by plain text. Median paint time in those runs was 73.0 versus 65.3 µs.
+A live song matched all 96,000 channels of the reference lyric strip.

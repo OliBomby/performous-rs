@@ -282,12 +282,12 @@ pub mod ffi {
         fn layers<'w>(self: &Painter, window: Pin<&'w mut Window>) -> &'w mut Transforms;
         fn sync_layers(self: &Painter, window: Pin<&mut Window>, color_only: bool);
         fn translate(self: &Painter, key: &str) -> Result<String>;
-        fn text_layout(self: &Painter) -> Result<UniquePtr<TextLayout>>;
+        fn text_layout(self: &Painter, font: &Font, family: &str) -> Result<UniquePtr<TextLayout>>;
         // Pango copies the family, text and stops. Cairo releases its surface
         // before returning the exclusive bitmap borrow to Rust.
         type TextLayout;
         fn paint(self: Pin<&mut TextLayout>, ink: &Ink, bitmap: &mut Raster) -> Result<()>;
-        fn configure(self: Pin<&mut TextLayout>, font: &Font, family: &str) -> Result<()>;
+        fn clear_tabs(self: Pin<&mut TextLayout>);
         fn extents(self: Pin<&mut TextLayout>, bytes: &[u8]) -> Result<TextSize>;
         fn tabs(self: Pin<&mut TextLayout>, stops: &TabStops) -> Result<()>;
         fn lyric_colors(self: &Painter, window: Pin<&mut Window>, colors: &LyricColors);

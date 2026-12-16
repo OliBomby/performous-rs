@@ -31,7 +31,7 @@ namespace notegraph {
 	struct TextLayout {
 		virtual ~TextLayout() = default;
 		virtual void paint(Ink const&, textures::Raster&) = 0;
-		virtual void configure(Font const&, rust::Str) = 0;
+		virtual void clear_tabs() noexcept = 0;
 		virtual TextSize extents(rust::Slice<std::uint8_t const>) = 0;
 		virtual void tabs(TabStops const&) = 0;
 	};
@@ -57,6 +57,6 @@ namespace notegraph {
 		virtual void sync_layers(Window&, bool colorOnly) const noexcept = 0;
 		virtual rust::String translate(rust::Str) const = 0;
 		virtual void lyric_colors(Window&, display::LyricColors const&) const noexcept = 0;
-		virtual std::unique_ptr<TextLayout> text_layout() const = 0;
+		virtual std::unique_ptr<TextLayout> text_layout(Font const&, rust::Str) const = 0;
 	};
 }

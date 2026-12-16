@@ -3,8 +3,8 @@ use super::ffi::{Blend, BlendState, Format, JpegLayout, Raster, Storage, Transfe
 use crate::image::MAX_DIMENSION;
 
 impl Raster {
-    /// Cairo paints over the destination. After a successful resize clear
-    /// the retained prefix too, including when two syllables have equal size.
+    /// Cairo draws directly into this surface. Clear the retained prefix
+    /// after a successful resize, even when two syllables have equal size.
     pub(crate) fn reset_text(&mut self, width: f64, height: f64) -> Result<(), String> {
         let valid = 0.0..f64::from(MAX_DIMENSION + 1);
         if !valid.contains(&width) || !valid.contains(&height) {
