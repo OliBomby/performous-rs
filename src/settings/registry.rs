@@ -37,6 +37,7 @@ pub struct Registry {
     menus: Vec<Menu>,
     band: OnceLock<[Binding; 6]>,
     keyboard: OnceLock<[Binding; 4]>,
+    stereo: OnceLock<[Binding; 2]>,
 }
 
 // Readers, including the scanner and the audio device setup, only see
@@ -89,15 +90,16 @@ impl Registry {
         Ok(())
     }
 
-    fn clear_input_bindings(&mut self) {
+    fn clear_bindings(&mut self) {
         self.band.take();
         self.keyboard.take();
+        self.stereo.take();
     }
 
     // Install before binding any screen. The registry then retains each
     // handle until teardown, including default entries for unknown keys.
     fn install(&mut self, data: DocumentData) {
-        self.clear_input_bindings();
+        self.clear_bindings();
         self.menus = data.menus;
         self.items
             .append(self.late.get_mut().unwrap_or_else(|e| e.into_inner()));
@@ -158,6 +160,14 @@ impl Registry {
                 .as_deref()
                 .unwrap_or_else(|| fallback.get_or_init(Item::default))
         }))
+    }
+
+    pub(crate) fn stereo_settings(&self) -> Result<(bool, f32), String> {
+        self.read_group(
+            &self.stereo,
+            ["graphic/stereo3d", "graphic/stereo3dseparation"],
+            |[enabled, percent]| Ok((enabled.flag()?, percent.decimal()?)),
+        )
     }
 
     pub(crate) fn band_settings(&self) -> Result<crate::guitar::ffi::Settings, String> {
@@ -231,7 +241,7 @@ impl Registry {
 
     /// Initialize standalone native fixtures before handing out bindings.
     pub fn setup_item(&mut self, name: String) -> &mut Item {
-        self.clear_input_bindings();
+        self.clear_bindings();
         let existing = self
             .late
             .get_mut()

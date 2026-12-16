@@ -19,14 +19,28 @@ pub(crate) fn shader_stereo(flag: &mut Item, supported: bool) -> Result<bool, St
     Ok(false)
 }
 
-fn configured_separation(settings: &Registry) -> Result<f32, String> {
-    let enabled = settings.read("graphic/stereo3d", Item::flag)?;
-    let value = settings.read("graphic/stereo3dseparation", Item::decimal)?;
-    Ok(super::separation(enabled, value))
+pub fn configured_background(settings: &Registry) -> Result<Matrix, String> {
+    let (enabled, percent) = settings.stereo_settings()?;
+    Ok(super::background(super::separation(enabled, percent)))
 }
 
-pub fn configured_background(settings: &Registry) -> Result<Matrix, String> {
-    Ok(super::background(configured_separation(settings)?))
+#[test]
+fn the_background_follows_stereo_edits_and_replaced_settings() {
+    use crate::settings::{blank_item, registry};
+    let mut config = registry();
+    let enabled = "graphic/stereo3d";
+    let percent = "graphic/stereo3dseparation";
+    *config.setup_item(enabled.into()) = blank_item("bool");
+    assert!(configured_background(&config).is_err());
+    *config.setup_item(percent.into()) = blank_item("float");
+    let scale = |settings: &Registry| configured_background(settings).unwrap().values[0];
+    let mono = scale(&config);
+    config.setting(percent).edit().value.current.decimal = 25.;
+    assert_eq!(scale(&config), mono);
+    config.setting(enabled).edit().set_flag(true).unwrap();
+    assert_eq!(scale(&config), super::background(0.025).values[0]);
+    *config.setup_item(enabled.into()) = blank_item("bool");
+    assert_eq!(scale(&config), mono);
 }
 
 #[test]

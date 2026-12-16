@@ -5215,3 +5215,14 @@ four upload fields needed by the mock texture and camera controls.
 Six focused Rust geometry and storage checks passed, including the GLM
 strip comparison. Both Linux targets built and seven native camera and
 queue cases passed. The replay instrumentation patch still applies.
+
+### Live media and preview settings
+
+The song browser keeps handles to video delay, score date format and
+difficulty until closing. Each movie keeps the stereo flag through
+resizes and paused draws. Background transforms read the live stereo
+pair from the installed registry, which clears the pair on replacement.
+
+Two targeted Rust tests covered preview boundaries and changes to
+stereo, separation and the schema. The generated AVI gameplay strip
+matched all 96,000 reference bytes on Linux.

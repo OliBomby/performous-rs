@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     display::{self, ffi::Layer},
-    settings::ffi::Item,
+    settings::Binding,
     textures::ffi::Uv,
 };
 use std::pin::Pin;
@@ -29,28 +29,38 @@ fn transform(cover: &Cover) -> Matrix {
     crate::display::cover_transform(cover.x, cover.y, cover.z, cover.angle)
 }
 
-fn delayed(output: &Output, painter: &Painter) -> Result<f64> {
-    Ok(output.position()
-        - f64::from(
-            painter
-                .settings()
-                .read("audio/video_delay", Item::decimal)?,
-        ))
+pub(super) struct FrameSettings {
+    delay: Binding,
+    date: Binding,
+    difficulty: Binding,
 }
 
 impl BrowserArt {
+    fn bindings(&self, painter: &Painter) -> &FrameSettings {
+        self.settings.get_or_init(|| {
+            let config = painter.settings();
+            FrameSettings {
+                delay: config.setting("audio/video_delay"),
+                date: config.setting("game/datetime_format"),
+                difficulty: config.setting("game/difficulty"),
+            }
+        })
+    }
+
+    fn delayed(&self, output: &Output, painter: &Painter) -> Result<f64> {
+        Ok(output.position() - f64::from(self.bindings(painter).delay.get().decimal()?))
+    }
+
     pub fn prepare_media(&mut self, output: &Output, painter: &Painter) -> Result<()> {
-        self.media.prepare(painter, delayed(output, painter)?)
+        self.media.prepare(painter, self.delayed(output, painter)?)
     }
 }
 
 impl Frame<'_> {
-    fn scores(&self, painter: &Painter, song: &Chart, label: &mut String) -> Result<()> {
-        let settings = painter.settings();
-        let format = settings.setting("game/datetime_format");
-        let format = format.get();
+    fn scores(&self, settings: &FrameSettings, song: &Chart, label: &mut String) -> Result<()> {
+        let format = settings.date.get();
         let date = std::str::from_utf8(format.selected_option()?)?;
-        let level = settings.read("game/difficulty", Item::count)?;
+        let level = settings.difficulty.get().count()?;
         Ok(self
             .book
             .append_panel(song, self.locale, level, date, label)?)
@@ -74,7 +84,7 @@ impl Screen {
                 &far,
                 |mut window| -> Result<()> {
                     let length = frame.output.duration();
-                    let time = preview_time(delayed(frame.output, painter)?, length);
+                    let time = preview_time(art.delayed(frame.output, painter)?, length);
                     painter.image_at(window.as_mut(), &art.default, &painter.area(&art.default))?;
                     if art.media.has_picture() && !art.media.has_movie() {
                         let image = &art.media.picture;
@@ -127,7 +137,7 @@ impl Screen {
         let beats = if let Some(song) = frame.songs.selection()
             && self.follow_beats(song, &mut layout)
         {
-            layout.seconds = delayed(frame.output, painter)?;
+            layout.seconds = art.delayed(frame.output, painter)?;
             song.timeline.beats.as_slice()
         } else {
             &[]
@@ -171,7 +181,7 @@ impl Screen {
         self.media(frame, height, painter, window.as_mut(), art)?;
         if let Some(song) = selected {
             if let Some(label) = self.present_song(song) {
-                frame.scores(painter, song, label)?;
+                frame.scores(art.bindings(painter), song, label)?;
             }
         } else {
             self.present_empty(frame.songs.kind());

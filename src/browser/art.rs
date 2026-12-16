@@ -16,6 +16,7 @@ use std::pin::Pin;
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub struct BrowserArt {
+    pub(super) settings: std::cell::OnceCell<super::paint::FrameSettings>,
     pub(super) preview: SharedPtr<Chart>,
     pub(super) media: graph::Media,
     pub(super) theme: Option<SongsTheme>,
@@ -29,6 +30,7 @@ pub struct BrowserArt {
 impl Default for BrowserArt {
     fn default() -> Self {
         Self {
+            settings: Default::default(),
             preview: SharedPtr::null(),
             media: graph::Media::default(),
             theme: None,
@@ -84,6 +86,7 @@ impl BrowserArt {
         self.popup.clear();
         self.instruments = Image::default();
         self.theme = None;
+        self.settings.take();
         self.media.clear();
         self.default = Image::default();
         self.ground = Image::default();

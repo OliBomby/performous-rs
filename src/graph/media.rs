@@ -4,7 +4,7 @@ use super::ffi::{Backgrounds, Chart, Painter, Texture, Window};
 use crate::{
     display::{self, ffi::Layer},
     playback::VideoReader,
-    settings::ffi::Item,
+    settings::{Binding, ffi::Item},
     textures::{self, Capture},
 };
 use std::pin::Pin;
@@ -14,6 +14,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 struct Movie {
     image: Texture,
     reader: VideoReader,
+    stereo: Binding,
 }
 
 struct Camera {
@@ -28,13 +29,14 @@ pub struct Media {
     pub(crate) picture: super::Image,
 }
 
-fn levels(painter: &Painter, width: u32) -> Result<u8> {
-    let stereo = painter.settings().read("graphic/stereo3d", Item::flag)?;
-    Ok(textures::video_levels(
-        width,
-        painter.screen_width(),
-        stereo,
-    ))
+impl Movie {
+    fn levels(&self, painter: &Painter, width: u32) -> Result<u8> {
+        Ok(textures::video_levels(
+            width,
+            painter.screen_width(),
+            self.stereo.get().flag()?,
+        ))
+    }
 }
 
 impl Media {
@@ -49,6 +51,7 @@ impl Media {
         self.movie = Some(Movie {
             image: painter.blank_texture()?,
             reader,
+            stereo: painter.settings().setting("graphic/stereo3d"),
         });
         Ok(())
     }
@@ -65,7 +68,7 @@ impl Media {
         if !frame.pixels.is_empty() {
             movie
                 .image
-                .upload(&frame, false, levels(painter, frame.width)?)?;
+                .upload(&frame, false, movie.levels(painter, frame.width)?)?;
             // Only a successful upload can affect the fade clock. Recycle the
             // pixel buffer after the last read by OpenGL.
             movie.reader.uploaded(frame);
@@ -86,7 +89,7 @@ impl Media {
         let area = storage.area;
         if alpha != 0. {
             // A window resize can expose a different mip level even while paused.
-            let count = levels(painter, storage.width)?;
+            let count = movie.levels(painter, storage.width)?;
             image.ensure_levels(count)?;
             painter.alpha(window, alpha, |window| {
                 painter.image_at(window, image, &area)
