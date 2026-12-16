@@ -6155,3 +6155,12 @@ Retail rendering, catalog, playback and picker bridges no longer
 import a native chart handle. Vocal and step accessors are exposed only
 to native fixtures. Five stem and ordering checks, four native preview
 and reload checks and the retail Linux link passed.
+
+Each singer now retains just the syllables in their most recent current
+and upcoming lines, with separate images for each style. The shared run
+still decides breaks and applies zoom and highlight at draw time. A duet
+regression reproduced repeated uploads when switching voices. Two distinct
+two-word lines now need four uploads total over 60 more alternating frames.
+Eight renderer checks and three theme checks passed. The visible second
+line of a generated Linux AVI song matched the earlier renderer across
+all 96,000 RGB bytes in the lyric strip.

@@ -116,7 +116,7 @@ impl VocalViews {
                 };
                 painter.alpha(window, line.alpha, |window| {
                     text.dimensions = line.position();
-                    text.draw_lyrics(painter, window, &track.line, line)
+                    text.draw_lyrics(painter, window, &track.line, line, index)
                 })?;
             }
             if scene.karaoke == 0 {

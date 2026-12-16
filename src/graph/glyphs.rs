@@ -61,6 +61,16 @@ impl MenuLabels {
     }
 }
 
+struct SyllableImage<T> {
+    image: T,
+    size: TextSize,
+    used: bool,
+}
+
+// The current and upcoming lines have different fonts and ink. Keep a
+// separate set per visible singer on each of those two Text objects.
+type Syllables<T> = BTreeMap<Vec<u8>, SyllableImage<T>>;
+
 pub struct Text {
     style: Result<LabelStyle, String>,
     align: Align,
@@ -68,6 +78,7 @@ pub struct Text {
     area: Layout,
     run: TextRun,
     images: Vec<std::rc::Rc<Texture>>,
+    voices: Vec<Syllables<std::rc::Rc<Texture>>>,
     label_layout: Option<cxx::UniquePtr<TextLayout>>,
     vertices: Vec<Vertex>,
 }
@@ -90,6 +101,7 @@ pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
         area,
         run: TextRun::default(),
         images: Vec::new(),
+        voices: Vec::new(),
         label_layout: None,
         vertices: Vec::new(),
     })
@@ -157,6 +169,7 @@ fn rebuild<T: Clone, E>(
     run: &mut TextRun,
     images: &mut Vec<T>,
     changed: bool,
+    cache: &mut Syllables<T>,
     mut render: impl FnMut(&[u8]) -> Result<(T, TextSize), E>,
 ) -> Result<bool, E> {
     // An interrupted rasterization leaves a shorter vector. Retry the
@@ -166,29 +179,34 @@ fn rebuild<T: Clone, E>(
     }
     images.clear();
     images.reserve(run.glyphs.len());
-    // Font, scale and ink are constant within one phrase. Only the draw
-    // calls apply zoom and highlight colors, so equal bytes can share a
-    // texture. Borrow the existing bytes and keep no cross-phrase cache.
-    let mut seen = BTreeMap::<&[u8], (usize, TextSize)>::new();
     let mut start = 0;
-    let multiple = run.glyphs.len() > 1;
     for glyph in &mut run.glyphs {
         let bytes = &run.bytes[start..glyph.end];
-        if let Some((index, size)) = seen.get(bytes) {
-            images.push(images[*index].clone());
-            glyph.width = size.width;
-            glyph.height = size.height;
+        let (image, size) = if let Some(saved) = cache.get_mut(bytes) {
+            saved.used = true;
+            (saved.image.clone(), saved.size)
         } else {
-            let (image, size) = render(bytes)?;
-            glyph.width = size.width;
-            glyph.height = size.height;
-            if multiple {
-                seen.insert(bytes, (images.len(), size));
+            let (image, size) = render(bytes).inspect_err(|_| cache.clear())?;
+            if run.lyrics {
+                cache.insert(
+                    bytes.to_vec(),
+                    SyllableImage {
+                        image: image.clone(),
+                        size,
+                        used: true,
+                    },
+                );
             }
-            images.push(image);
-        }
+            (image, size)
+        };
+        glyph.width = size.width;
+        glyph.height = size.height;
+        images.push(image);
         start = glyph.end;
     }
+    // Only the active phrase survives. Zoom and highlights are applied
+    // later, independently for each occurrence of a syllable.
+    cache.retain(|_, saved| std::mem::take(&mut saved.used));
     Ok(true)
 }
 
@@ -210,12 +228,28 @@ impl Text {
         self.colors.premultiply();
     }
 
-    fn upload(&mut self, painter: &Painter, changed: bool) -> Result<(), String> {
+    fn upload(
+        &mut self,
+        painter: &Painter,
+        changed: bool,
+        voice: Option<usize>,
+    ) -> Result<(), String> {
         // A cache hit needs no native layout. Open it on the first miss.
         let mut previous = take_label(&self.run, &mut self.images, changed);
         let dynamic_label = previous.is_some();
         let mut phrase = None;
-        let uploaded = rebuild(&mut self.run, &mut self.images, changed, |bytes| {
+        let mut label = Syllables::new();
+        let cache = if let Some(index) = voice {
+            if index >= self.voices.len() {
+                self.voices.resize_with(index + 1, Syllables::new);
+            }
+            &mut self.voices[index]
+        } else {
+            self.voices.clear();
+            &mut label
+        };
+        let mut complete = true;
+        let uploaded = rebuild(&mut self.run, &mut self.images, changed, cache, |bytes| {
             let renderer = match &mut phrase {
                 Some(renderer) => renderer,
                 None => phrase.insert(
@@ -232,9 +266,12 @@ impl Text {
                 Some(image) => image,
                 None => std::rc::Rc::new(painter.blank_texture()),
             };
-            image.upload(bitmap, true, 0).map_err(|e| e.to_string())?;
+            complete &= image.upload(bitmap, true, 0).map_err(|e| e.to_string())?;
             Ok::<_, String>((image, size))
         })?;
+        if !complete {
+            cache.clear();
+        }
         // Static menu labels need no persistent layout. Keep only the
         // configured Pango layout of a changing label, never its pixels.
         if dynamic_label {
@@ -250,7 +287,7 @@ impl Text {
 
     pub fn prepare(&mut self, painter: &Painter, bytes: &[u8]) -> Result<(), String> {
         let changed = self.run.update_label(bytes);
-        self.upload(painter, changed)
+        self.upload(painter, changed, None)
     }
 
     pub fn draw_simple(
@@ -276,18 +313,18 @@ impl Text {
         self.draw(painter, window, area, height)
     }
 
-    pub fn song_line(
+    pub(super) fn song_line(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
         track: &VocalLine,
         line: &Line,
         area: &Layout,
-        height: f32,
+        voice: usize,
     ) -> Result<TextSize, String> {
         let changed = self.run.update_lyrics(track, line);
-        self.upload(painter, changed)?;
-        self.draw(painter, window, area, height)
+        self.upload(painter, changed, Some(voice))?;
+        self.draw(painter, window, area, painter.screen_height())
     }
 
     fn draw(
@@ -403,16 +440,22 @@ mod tests {
         });
         let mut uploads = 0;
         let mut textures = Vec::new();
-        rebuild(&mut line, &mut textures, true, |bytes| {
-            uploads += 1;
-            Ok::<_, ()>((
-                uploads,
-                TextSize {
-                    width: bytes.len() as f32,
-                    height: 7.,
-                },
-            ))
-        })
+        rebuild(
+            &mut line,
+            &mut textures,
+            true,
+            &mut Syllables::new(),
+            |bytes| {
+                uploads += 1;
+                Ok::<_, ()>((
+                    uploads,
+                    TextSize {
+                        width: bytes.len() as f32,
+                        height: 7.,
+                    },
+                ))
+            },
+        )
         .unwrap();
         assert_eq!(uploads, 2);
         assert_eq!(textures, [1, 2, 1]);
@@ -422,10 +465,59 @@ mod tests {
     }
 
     #[test]
+    fn alternating_singers_reuse_their_last_phrase_only() {
+        use crate::charts::ffi::Syllable;
+        let mut track = VocalLine::default();
+        for word in ["Zoë", "夏", "hey", "you", "夏", "夏", "Zoë", "go"] {
+            track.append(Syllable {
+                text: word.into(),
+                ..Default::default()
+            });
+        }
+        let mut run = TextRun::default();
+        let mut images = Vec::new();
+        let mut uploads = 0;
+        let mut voices = [Syllables::new(), Syllables::new()];
+        let mut sing = |voice: usize, start, zoom| {
+            let line = Line {
+                start,
+                zoom: vec![zoom, 1.],
+                ..Default::default()
+            };
+            let changed = run.update_lyrics(&track, &line);
+            rebuild(&mut run, &mut images, changed, &mut voices[voice], |word| {
+                uploads += 1;
+                Ok::<_, ()>((
+                    uploads,
+                    TextSize {
+                        width: word.len() as f32,
+                        height: 7.,
+                    },
+                ))
+            })
+            .unwrap();
+            assert_eq!(run.glyphs[0].factor, zoom);
+            assert_eq!(run.glyphs[0].width, track.syllable(start).len() as f32);
+            assert_eq!(run.glyphs[1].height, 7.);
+            images.clone()
+        };
+        assert_eq!(sing(0, 0, 1.), [1, 2]);
+        assert_eq!(sing(1, 2, 1.), [3, 4]);
+        for _ in 0..60 {
+            assert_eq!(sing(0, 0, 1.2), [1, 2]);
+            assert_eq!(sing(1, 2, 1.1), [3, 4]);
+        }
+        assert_eq!(sing(0, 4, 1.4), [2, 2]);
+        assert_eq!(sing(0, 6, 1.), [5, 6]);
+        assert_eq!(uploads, 6);
+    }
+
+    #[test]
     fn retries_the_full_phrase_after_an_interrupted_upload() {
         let mut run = run();
+        let mut cache = Syllables::new();
         let mut images = vec![b"old".to_vec()];
-        let result = rebuild(&mut run, &mut images, true, |word| {
+        let result = rebuild(&mut run, &mut images, true, &mut cache, |word| {
             if word == "夏".as_bytes() {
                 return Err("upload");
             }
@@ -438,8 +530,9 @@ mod tests {
             ))
         });
         assert_eq!(result, Err("upload"));
+        assert!(cache.is_empty());
         assert_eq!(images, ["Zoë".as_bytes()]);
-        rebuild(&mut run, &mut images, false, |word| {
+        rebuild(&mut run, &mut images, false, &mut cache, |word| {
             Ok::<_, ()>((
                 word.to_vec(),
                 TextSize {
@@ -453,7 +546,7 @@ mod tests {
         assert_eq!(run.glyphs[0].width, 4.);
         assert_eq!(run.glyphs[1].height, 7.);
         run.glyphs[0].factor = 1.5;
-        rebuild(&mut run, &mut images, false, |_| Err(())).unwrap();
+        rebuild(&mut run, &mut images, false, &mut cache, |_| Err(())).unwrap();
     }
 
     #[test]
@@ -463,11 +556,13 @@ mod tests {
         assert!(run.update_label(b"100"));
         let previous = take_label(&run, &mut images, true);
         assert_eq!(previous, Some(17));
-        let result = rebuild(&mut run, &mut images, true, |_| Err("upload"));
+        let result = rebuild(&mut run, &mut images, true, &mut Syllables::new(), |_| {
+            Err("upload")
+        });
         assert_eq!(result, Err("upload"));
         assert!(images.is_empty());
         assert!(!run.update_label(b"100"));
-        rebuild(&mut run, &mut images, false, |_| {
+        rebuild(&mut run, &mut images, false, &mut Syllables::new(), |_| {
             Ok::<_, ()>((19, TextSize::default()))
         })
         .unwrap();
@@ -487,7 +582,7 @@ mod tests {
         let mut images = Vec::new();
         for word in [b"left".as_slice(), b"right", b""] {
             let changed = run.update_label(word);
-            rebuild(&mut run, &mut images, changed, |s| {
+            rebuild(&mut run, &mut images, changed, &mut Syllables::new(), |s| {
                 Ok::<_, ()>((s.to_vec(), TextSize::default()))
             })
             .unwrap();

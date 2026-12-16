@@ -170,21 +170,17 @@ impl Label {
         Ok(())
     }
 
-    pub fn draw_lyrics(
+    pub(crate) fn draw_lyrics(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
         track: &VocalLine,
         line: &Line,
+        voice: usize,
     ) -> Result<(), String> {
-        self.size = self.text.song_line(
-            painter,
-            window,
-            track,
-            line,
-            &self.dimensions,
-            painter.screen_height(),
-        )?;
+        self.size = self
+            .text
+            .song_line(painter, window, track, line, &self.dimensions, voice)?;
         Ok(())
     }
 }

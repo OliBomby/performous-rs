@@ -78,7 +78,7 @@ mod backend {
         counts: [i32; 2],
     }
 
-    #[derive(Debug, Default)]
+    #[derive(Debug, Default, Clone, Copy)]
     struct TextSize {
         width: f32,
         height: f32,
