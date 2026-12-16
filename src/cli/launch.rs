@@ -53,7 +53,7 @@ pub(super) struct Startup {
     logger: cxx::UniquePtr<Resource>,
     audio: cxx::UniquePtr<Resource>,
     // The standalone desktop discovers its files from the build directories.
-    // Embedded launchers supply an already populated registry.
+    // Embedded hosts prepare their own registry at the same point.
     directories: Option<Directories>,
 }
 
@@ -152,7 +152,11 @@ pub(super) fn run(
         features.server,
     );
     logging::record(System::LOGGER, Level::Notice, report.as_bytes());
-    app.as_mut().configure()?;
+    if startup.directories.is_some() {
+        crate::settings::load_desktop(app.codecs())?;
+    } else {
+        app.as_mut().configure_embedded()?;
+    }
     if options.audiohelp {
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
         logging::record(System::LOGGER, Level::Notice, message);

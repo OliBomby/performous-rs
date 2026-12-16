@@ -41,7 +41,7 @@ pub struct Registry {
 // the fully installed schema. Runtime edits go through the item bindings.
 static DESKTOP: OnceLock<Registry> = OnceLock::new();
 
-pub(super) fn load_desktop(codecs: &Codecs) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn load_desktop(codecs: &Codecs) -> Result<(), Box<dyn std::error::Error>> {
     let mut registry = Registry::default();
     registry.load(codecs)?;
     DESKTOP

@@ -23,8 +23,7 @@ pub use live::{
     round_trip, svg_lod,
 };
 pub use pending::{PendingSave, pending_save};
-use registry::load_desktop;
-pub(crate) use registry::{Binding, desktop_settings};
+pub(crate) use registry::{Binding, desktop_settings, load_desktop};
 pub use registry::{Registry, registry};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::BTreeMap;
@@ -202,7 +201,6 @@ mod native {
 
         #[derive(ExternType)]
         type Registry;
-        fn load_desktop(codecs: &Codecs) -> Result<()>;
         fn desktop_settings() -> &'static Registry;
         #[cfg(feature = "native-tests")]
         fn registry() -> Box<Registry>;

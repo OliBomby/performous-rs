@@ -39,7 +39,7 @@ namespace cli {
 		virtual std::unique_ptr<Resource> start_logging(logging::Level level) noexcept = 0;
 		virtual std::unique_ptr<Resource> finish_platform() noexcept = 0;
 		virtual Features features() const noexcept = 0;
-		virtual void configure() = 0;
+		virtual void configure_embedded() {}
 		virtual CatalogSetup catalog() = 0;
 		virtual AudioProbe audio_probe() noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;

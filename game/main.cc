@@ -152,8 +152,6 @@ public:
 		return available;
 	}
 
-	void configure() override { settings::load_desktop(codecs()); }
-
 	cli::CatalogSetup catalog() override {
 		auto const* root = std::getenv("PERFORMOUS_ROOT");
 		return {i18n::catalog(), root ? std::make_unique<std::string>(root) : nullptr};

@@ -93,7 +93,7 @@ pub mod ffi {
         fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
         fn finish_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
         fn features(self: &Application) -> Features;
-        fn configure(self: Pin<&mut Application>) -> Result<()>;
+        fn configure_embedded(self: Pin<&mut Application>) -> Result<()>;
         fn catalog(self: Pin<&mut Application>) -> Result<CatalogSetup>;
         fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
         fn settings(self: &Application) -> &Registry;

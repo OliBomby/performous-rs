@@ -189,7 +189,7 @@ namespace {
 			return std::make_unique<Resource>(*this, "platform");
 		}
 		cli::Features features() const noexcept override { return {true, false, false}; }
-		void configure() override {
+		void configure_embedded() override {
 			calls.emplace_back("read");
 			auto& language = config->setup_item("game/language");
 			language = settings::blank_item("uint");

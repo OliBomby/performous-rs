@@ -5044,3 +5044,11 @@ streams still close before their backing resources.
 
 Six Rust event, joystick and queue checks and eleven native launch,
 device and effect cases passed.
+
+### Desktop configuration startup
+
+The Rust launcher loads and installs settings immediately after logging
+the build features. Only embedded launches ask their host to prepare a
+registry. Three launch cases passed. The Linux executable returned its
+version without loading data, then loaded the schema and isolated user
+overrides before listing the audio backends in a separate run.
