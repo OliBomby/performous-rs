@@ -1,7 +1,10 @@
-use super::ffi::Folder;
 use std::fs::{self, ReadDir};
 use std::io;
 use std::path::{Path, PathBuf};
+
+pub struct Folder {
+    pub name: Vec<u8>,
+}
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Event {

@@ -1,9 +1,23 @@
 //! Companion-file lookup in the same order as the desktop parser.
-use super::ffi::{Asset, Discovery, MediaPath, Music, Stem};
+use super::ffi::{Music, Stem};
 use super::scan::path;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+
+pub struct MediaPath<'a> {
+    pub bytes: &'a [u8],
+}
+pub struct Asset {
+    pub slot: usize,
+    pub file: Vec<u8>,
+}
+#[derive(Default)]
+pub struct Discovery {
+    pub scanned: bool,
+    pub found: Vec<Asset>,
+    pub missing: Vec<Asset>,
+}
 
 const AUDIO: &[&str] = &["mp3", "m4a", "ogg", "opus", "aac"];
 const PICTURES: &[&str] = &["png", "jpeg", "jpg", "webp", "svg"];

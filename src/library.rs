@@ -31,7 +31,7 @@ pub use store::{Cached, Progress, Refresh, Reload, Store, progress, refresh, sto
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "library")]
-pub mod ffi {
+mod native {
     extern "C++" {
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
@@ -67,19 +67,6 @@ pub mod ffi {
         fn artist_key(self: &ArtistCollator, text: &str, bytes: &mut [u8]) -> Result<i32>;
     }
 
-    #[derive(Debug, Default)]
-    struct ExportSong {
-        artist_key: String,
-        title_key: String,
-        artist: String,
-        title: String,
-        cover: Vec<u8>,
-    }
-    #[derive(Debug)]
-    struct CoverError {
-        index: usize,
-        message: String,
-    }
     #[repr(u8)]
     enum LoadPass {
         Header,
@@ -150,27 +137,6 @@ pub mod ffi {
         mtime: i64,
     }
 
-    #[derive(Default)]
-    struct Cache {
-        songs: Vec<Header>,
-        skipped: usize,
-    }
-
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum FolderAction {
-        Show,
-        Hide,
-        Add,
-        Remove,
-        Parent,
-        Child,
-        Refresh,
-    }
-
-    struct Folder {
-        name: Vec<u8>,
-    }
-
     #[derive(Debug, Clone)]
     struct Stem {
         name: String,
@@ -180,20 +146,6 @@ pub mod ffi {
     struct Music {
         stems: Vec<Stem>,
     }
-    struct MediaPath<'a> {
-        bytes: &'a [u8],
-    }
-    struct Asset {
-        slot: usize,
-        file: Vec<u8>,
-    }
-    #[derive(Default)]
-    struct Discovery {
-        scanned: bool,
-        found: Vec<Asset>,
-        missing: Vec<Asset>,
-    }
-
     struct Source {
         format: Format,
         bytes: Vec<u8>,
@@ -228,6 +180,9 @@ pub mod ffi {
     extern "Rust" {
         type ChartCache;
         type Part;
+    }
+    #[cfg(feature = "native-tests")]
+    extern "Rust" {
         fn is_broken(self: &Chart) -> bool;
         fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
         fn read_source(
@@ -284,4 +239,17 @@ pub mod ffi {
         #[rust_name = "copy_changes"]
         fn read_changes(self: &Store) -> Vec<Live>;
     }
+}
+
+// Keep the library API available to callers without exporting scanner
+// state and filesystem data through CXX.
+pub mod ffi {
+    pub use super::{
+        cache::Cache,
+        directory::Action as FolderAction,
+        export::{CoverError, ExportSong},
+        media::{Asset, Discovery, MediaPath},
+        native::*,
+        scan::Folder,
+    };
 }

@@ -1,13 +1,24 @@
 //! --songlist writes a snapshot in artist order without moving its strings or cover paths.
-use super::{
-    ffi::{CoverError, ExportSong},
-    path,
-};
+use super::path;
 use crate::output::replace_file;
 use crate::xml::escape;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
+
+#[derive(Debug, Default)]
+pub struct ExportSong {
+    pub artist_key: String,
+    pub title_key: String,
+    pub artist: String,
+    pub title: String,
+    pub cover: Vec<u8>,
+}
+#[derive(Debug)]
+pub struct CoverError {
+    pub index: usize,
+    pub message: String,
+}
 
 fn cover_link(target: &Path, index: usize) -> io::Result<Option<String>> {
     if !target.exists() {

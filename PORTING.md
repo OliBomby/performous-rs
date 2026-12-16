@@ -6115,3 +6115,12 @@ and word boundaries in joystick and MIDI filters. The new cases
 matched GNU and libc++ native matchers on 4,608 byte patterns per
 library. Unsupported classes and invalid syntax still use the host's
 matcher and diagnostics.
+
+Scanner data
+------------
+
+The cache, export rows, cover errors, media candidates, directory rows
+and folder actions are ordinary Rust types in their owning modules.
+Only native tests expose chart parsing and mutation methods to C++.
+Ten focused Rust checks and six native source, cache and reload checks
+passed.

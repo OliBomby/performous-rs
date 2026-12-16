@@ -1,10 +1,16 @@
-use super::ffi::{Cache, Header};
+use super::ffi::Header;
 use serde::ser::{SerializeSeq, Serializer};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
+
+#[derive(Default)]
+pub struct Cache {
+    pub songs: Vec<Header>,
+    pub skipped: usize,
+}
 
 // JSON property order for Header::music. See media::CACHE_TRACKS.
 const MUSIC: [&str; 14] = [

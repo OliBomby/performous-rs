@@ -172,7 +172,7 @@ impl FolderPicker {
                         break;
                     }
                 },
-                _ => break,
+                FolderAction::Refresh => break,
             };
             self.captions.push(caption);
         }

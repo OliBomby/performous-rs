@@ -1,6 +1,17 @@
 //! Song folder picker. Keep actions usable even when the filesystem
 //! changes after an entry has appeared in the menu.
-use super::{ffi::FolderAction as Action, folders, path};
+use super::{folders, path};
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Action {
+    Show,
+    Hide,
+    Add,
+    Remove,
+    Parent,
+    Child,
+    Refresh,
+}
 
 pub struct FolderRow {
     pub action: Action,
