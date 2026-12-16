@@ -73,6 +73,7 @@ pub mod ffi {
     impl UniquePtr<Search> {}
 
     extern "Rust" {
+        fn owned_bytes(text: &CxxString) -> Vec<u8>;
         fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String>;
         fn convert(
             host: &Codecs,
@@ -85,6 +86,11 @@ pub mod ffi {
         fn case_equal(host: &Codecs, left: &[u8], right: &[u8], assume_utf8: bool) -> Result<bool>;
         fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool>;
     }
+}
+
+// Native translations and Windows narrow paths need not be UTF-8.
+fn owned_bytes(text: &cxx::CxxString) -> Vec<u8> {
+    text.as_bytes().to_vec()
 }
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
@@ -324,6 +330,12 @@ fn paragraph_rtl(text: &[u8], result: ffi::Paragraph, warn: impl FnOnce(&[u8])) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn owned_bytes_preserve_embedded_nuls_and_native_encoding() {
+        cxx::let_cxx_string!(value = b"A\x00\xffz");
+        assert_eq!(owned_bytes(&value), b"A\x00\xffz");
+    }
+
     #[test]
     fn direction_failure_reports_the_original_bytes_and_assumes_ltr() {
         let failure = ffi::Paragraph {

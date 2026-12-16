@@ -5157,3 +5157,11 @@ a fixture entry releases the old group.
 
 Three focused tests passed for live keyboard and penalty edits, difficulty
 order, schema replacement and missing or late settings.
+
+### Native string transfer
+
+Paths, localized menu labels and numeric grouping patterns now cross into
+Rust as one byte slice per string. The focused Rust test covers embedded
+zeros and non-UTF-8 data. Four desktop tests passed for score dates,
+backend labels, screenshots and catalog locale changes. The Windows
+logging adapter passed the MinGW syntax check.

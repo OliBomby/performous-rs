@@ -2,6 +2,7 @@
 #include "config.hh"
 #include "assets.hh"
 #include "audio.hh"
+#include "performous-core/src/encoding.rs.h"
 #include "performous-core/src/scores.rs.h"
 #include "game.hh"
 #include "i18n.hh"
@@ -122,14 +123,13 @@ class ScreenPanels final: public menus::PanelHost {
 	desktop::Banners& banners() noexcept override { return game.banners(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
 	rust::Vec<std::uint8_t> status_text() override {
-		rust::Vec<std::uint8_t> bytes;
 #ifdef USE_WEBSERVER
 		auto message = game.subscribeWebserverMessages();
 		auto text = std::string(_("Webserver active!\n connect to this computer\nusing: ")) + message;
-		bytes.reserve(text.size());
-		for (auto ch : text) bytes.push_back(ch);
+		return encoding::owned_bytes(text);
+#else
+		return {};
 #endif
-		return bytes;
 	}
 
 	browser::PickerFrame browse() noexcept override {

@@ -3,6 +3,7 @@
 #include "assets.hh"
 #include "configuration.hh"
 #include "unicode.hh"
+#include "performous-core/src/encoding.rs.h"
 #include "performous-core/src/catalog.rs.h"
 
 #if defined(_WIN32) && !defined(__MINGW32__)
@@ -46,7 +47,7 @@ namespace {
 			catalog::Grouping result{};
 			if (sizes.empty() || !separator) return result;
 			result.separator = rust::String(&separator, 1);
-			for (unsigned char size : sizes) result.sizes.push_back(size);
+			result.sizes = encoding::owned_bytes(sizes);
 			return result;
 		}
 		catalog::Calendar calendar(std::int64_t timestamp, bool utc, rust::Str pattern) const override {
