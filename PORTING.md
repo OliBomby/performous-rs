@@ -4656,3 +4656,11 @@ receives only end times and returns indices. Sprite draws use the
 existing renderer interface. The Linux desktop linked and four focused
 tests passed, including 553 comparisons with the platform sort, the
 stopped clock and sprite batches split by feedback and texture.
+
+### MIDI file reader
+
+Removed the MIDI file bridge and moved its six disk-based C++ fixtures
+to Rust. Tempo, lyric, track and arrangement records no longer have a
+C++ layout. The six old tests passed before removal. All twelve focused
+Rust cases passed, including the translated fixtures and the browser to
+gameplay reopen test.

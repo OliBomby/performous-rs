@@ -9,7 +9,6 @@ set(SOURCE_FILES
 	"launchtest.cc"
 	"shaderhosttest.cc"
 	"streamhosttest.cc"
-	"midifiletest.cc"
 	"notegraphscalerfactorytest.cc"
 	"playerstest.cc"
 	"songitemstest.cc"

@@ -1,3 +1,6 @@
+#[path = "library/midi.rs"]
+mod midi_files;
+
 use performous_core::library::{Event, ffi::Header, read_cache, save_cache, scan};
 use serde_json::Value;
 use std::fs;

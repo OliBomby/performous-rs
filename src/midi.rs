@@ -4,88 +4,72 @@ use crate::number::{TOLERANCE, nearly_equal};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "midi")]
 pub mod ffi {
-    struct Notes {
-        file: File,
-        instruments: Vec<Part>,
-        reversed: u32,
+    use crate::guitar::ffi::Part;
+
+    pub struct Notes {
+        pub file: File,
+        pub instruments: Vec<Part>,
+        pub reversed: u32,
     }
 
     #[derive(Default)]
-    struct File {
-        format: u16,
-        division: u16,
-        ts_last: u32,
-        tempochanges: Vec<Tempo>,
-        tracks: Vec<Track>,
-        sections: Vec<Section>,
-        has_bre: bool,
+    pub struct File {
+        pub format: u16,
+        pub division: u16,
+        pub ts_last: u32,
+        pub tempochanges: Vec<Tempo>,
+        pub tracks: Vec<Track>,
+        pub sections: Vec<Section>,
+        pub has_bre: bool,
     }
 
-    struct Tempo {
-        tick: u32,
-        value: u32,
+    pub struct Tempo {
+        pub tick: u32,
+        pub value: u32,
         // Accumulated microseconds times division, before integer rounding.
-        elapsed: u64,
+        pub elapsed: u64,
     }
 
-    struct Section {
-        name: Vec<u8>,
-        begin: f64,
+    pub struct Section {
+        pub name: Vec<u8>,
+        pub begin: f64,
     }
 
-    struct Track {
-        name: String,
-        vocal: bool,
-        lanes: Vec<Lane>,
-        lyrics: Vec<Lyric>,
+    pub struct Track {
+        pub name: String,
+        pub vocal: bool,
+        pub lanes: Vec<Lane>,
+        pub lyrics: Vec<Lyric>,
     }
 
     #[derive(Default)]
-    struct Arrangement {
-        beats: Vec<f64>,
-        instruments: Vec<Part>,
-        reversed: u32,
+    pub struct Arrangement {
+        pub beats: Vec<f64>,
+        pub instruments: Vec<Part>,
+        pub reversed: u32,
     }
 
-    struct Lane {
-        pitch: u8,
-        notes: Vec<Note>,
+    pub struct Lane {
+        pub pitch: u8,
+        pub notes: Vec<Note>,
     }
 
-    struct Note {
-        begin: u32,
-        end: u32,
+    pub struct Note {
+        pub begin: u32,
+        pub end: u32,
     }
 
-    struct Lyric {
-        text: Vec<u8>,
-        pitch: u8,
-        begin: u32,
-        end: u32,
-    }
-
-    extern "C++" {
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        include!("performous-core/src/guitar.rs.h");
-        #[namespace = "instrument"]
-        type Part = crate::guitar::ffi::Part;
-        include!("performous-core/src/charts.rs.h");
-        #[namespace = "charts"]
-        type Voice = crate::charts::ffi::Voice;
-    }
-
-    extern "Rust" {
-        fn load(filename: &[u8]) -> Result<File>;
-        fn seconds(self: &File, tick: u32) -> f64;
+    pub struct Lyric {
+        pub text: Vec<u8>,
+        pub pitch: u8,
+        pub begin: u32,
+        pub end: u32,
     }
 }
 
 use crate::charts::ffi::{Syllable, Voice};
+use crate::library::ffi::Chart;
 use ffi::{File, Lane, Lyric, Note, Section, Tempo, Track};
 
 const MAX_BEATS: u32 = 8 * 1024 * 1024;
@@ -195,14 +179,14 @@ pub fn load(filename: &[u8]) -> Parsed<File> {
     })
 }
 
-fn reopen(chart: &mut ffi::Chart) -> Parsed<File> {
+fn reopen(chart: &mut Chart) -> Parsed<File> {
     chart.vocals.tracks.clear();
     chart.band.parts.clear();
     load(&chart.midi.bytes)
 }
 
 /// The browser needs the list of playable parts and the first tempo only.
-pub fn read_header(chart: &mut ffi::Chart) -> Parsed<f64> {
+pub fn read_header(chart: &mut Chart) -> Parsed<f64> {
     let file = reopen(chart)?;
     for track in file.tracks {
         if track.name.is_empty() || !track.playable() {
@@ -224,7 +208,7 @@ pub fn read_header(chart: &mut ffi::Chart) -> Parsed<f64> {
 
 /// Install beats before importing lyrics, and publish the instrument
 /// tracks only once vocal conversion and normalization have succeeded.
-pub fn read_notes(chart: &mut ffi::Chart) -> Parsed<ffi::Notes> {
+pub fn read_notes(chart: &mut Chart) -> Parsed<ffi::Notes> {
     let mut file = reopen(chart)?;
     let arrangement = file.arrangement(chart.info.start);
     chart.timeline.append_beats(arrangement.beats);
@@ -237,7 +221,7 @@ pub fn read_notes(chart: &mut ffi::Chart) -> Parsed<ffi::Notes> {
 }
 
 impl ffi::Notes {
-    pub fn finish_instruments(&mut self, chart: &mut ffi::Chart) -> u32 {
+    pub fn finish_instruments(&mut self, chart: &mut Chart) -> u32 {
         chart.band.parts = std::mem::take(&mut self.instruments);
         chart.has_bre |= self.file.has_bre;
         self.reversed
