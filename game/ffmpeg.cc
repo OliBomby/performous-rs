@@ -135,8 +135,20 @@ std::unique_ptr<playback::Resampler> FFmpeg::resampler(int rate) {
 	return converter;
 }
 
-std::int32_t FFmpeg::set_audio_options(playback::Resampler& audio) {
+std::int32_t FFmpeg::set_audio_option(playback::Resampler& audio, playback::AudioOption option) {
 	if (!m_codecContext || !audio.context || !audio.output) throw std::logic_error("Missing resampler");
+	using playback::AudioOption;
+	switch (option) {
+		case AudioOption::InputRate:
+			return av_opt_set_int(audio.context.get(), "in_sample_rate", m_codecContext->sample_rate, 0);
+		case AudioOption::OutputRate:
+			return av_opt_set_int(audio.context.get(), "out_sample_rate", audio.output->sample_rate, 0);
+		case AudioOption::InputFormat:
+			return av_opt_set_sample_fmt(audio.context.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0);
+		case AudioOption::OutputFormat:
+			return av_opt_set_sample_fmt(audio.context.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0);
+		case AudioOption::ChannelLayouts: break;
+	}
 
 #if (LIBAVUTIL_VERSION_INT) >= (AV_VERSION_INT(57,28,100)) // ffmpeg 5.1
 	struct Layout: AVChannelLayout {
@@ -159,10 +171,6 @@ std::int32_t FFmpeg::set_audio_options(playback::Resampler& audio) {
 	audio.output->channels = AUDIO_CHANNELS;
 	if (auto code = av_opt_set_int(audio.context.get(), "out_channel_layout", AV_CH_LAYOUT_STEREO, 0); code < 0) return code;
 #endif
-	if (auto code = av_opt_set_int(audio.context.get(), "in_sample_rate", m_codecContext->sample_rate, 0); code < 0) return code;
-	if (auto code = av_opt_set_int(audio.context.get(), "out_sample_rate", audio.output->sample_rate, 0); code < 0) return code;
-	if (auto code = av_opt_set_sample_fmt(audio.context.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0); code < 0) return code;
-	if (auto code = av_opt_set_sample_fmt(audio.context.get(), "out_sample_fmt", AV_SAMPLE_FMT_S16, 0); code < 0) return code;
 	return 0;
 }
 

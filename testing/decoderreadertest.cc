@@ -33,6 +33,7 @@ namespace {
 		std::promise<void> ready;
 		std::promise<void> done;
 		std::string calls, startup;
+		std::vector<playback::AudioOption> options;
 		std::vector<std::string> errors;
 		std::vector<unsigned> scalerStarts;
 		std::thread::id created, opened, destroyed, resamplerReleased;
@@ -180,8 +181,9 @@ namespace {
 			if (m_scenario == Scenario::Busy || (m_scenario == Scenario::Retry && !retry)) return again;
 			return 0;
 		}
-		std::int32_t set_audio_options(playback::Resampler&) override {
-			if (m_scenario == Scenario::OptionsError) {
+		std::int32_t set_audio_option(playback::Resampler&, playback::AudioOption option) override {
+			m_trace->options.push_back(option);
+			if (m_scenario == Scenario::OptionsError && option == playback::AudioOption::OutputRate) {
 				m_trace->calls += 'O';
 				return -8;
 			}
@@ -401,6 +403,14 @@ TEST(DecoderReader, failedInitialConversionSetupDropsTheConverterOnItsWorker) {
 		EXPECT_EQ(trace->resamplerReleased, trace->created);
 		EXPECT_EQ(trace->destroyed, trace->created);
 		EXPECT_EQ(trace->calls, scenario == Scenario::OptionsError ? "O" : "I");
+		using playback::AudioOption;
+		if (scenario == Scenario::OptionsError) {
+			EXPECT_THAT(trace->options, ::testing::ElementsAre(AudioOption::ChannelLayouts,
+				AudioOption::InputRate, AudioOption::OutputRate));
+		} else {
+			EXPECT_THAT(trace->options, ::testing::ElementsAre(AudioOption::ChannelLayouts,
+				AudioOption::InputRate, AudioOption::OutputRate, AudioOption::InputFormat, AudioOption::OutputFormat));
+		}
 	}
 }
 

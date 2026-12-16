@@ -117,17 +117,28 @@ impl Codec<'_> {
         if resampler.is_null() {
             return Err(Error::other("Cannot create resampling context"));
         }
-        let options = self
+        // A failed option stops setup before swr_init. The channel layout
+        // pair uses one temporary FFmpeg descriptor on newer libraries.
+        use ffi::AudioOption;
+        for option in [
+            AudioOption::ChannelLayouts,
+            AudioOption::InputRate,
+            AudioOption::OutputRate,
+            AudioOption::InputFormat,
+            AudioOption::OutputFormat,
+        ] {
+            let code = self
+                .as_mut()
+                .set_audio_option(resampler.pin_mut(), option)
+                .map_err(Error::other)?;
+            if code < 0 {
+                return Err(self.codec_failure(code, OPEN_AUDIO));
+            }
+        }
+        let result = self
             .as_mut()
-            .set_audio_options(resampler.pin_mut())
+            .init_audio(resampler.pin_mut())
             .map_err(Error::other)?;
-        let result = if options < 0 {
-            options
-        } else {
-            self.as_mut()
-                .init_audio(resampler.pin_mut())
-                .map_err(Error::other)?
-        };
         if result < 0 {
             return Err(self.codec_failure(result, OPEN_AUDIO));
         }

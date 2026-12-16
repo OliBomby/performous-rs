@@ -6445,3 +6445,11 @@ targeted viewport, shader and stereo checks passed. In a Linux vocal game
 the 640 by 50 RGB lyric strip matched all 96,000 reference bytes both
 with stereo disabled and with red/cyan stereo enabled. Both games exited
 normally without GL errors.
+
+Rust applies the FFmpeg converter options in order, stopping at the first
+failure before initialization. The adapter handles FFmpeg's versioned
+channel layout API and individual option setters. Injected an output-rate
+failure and checked that neither format is set, initialization is skipped
+and the converter is released on its reader thread. Seven focused decoder
+checks passed. The changing-channel AAC produced identical PCM at 32,
+44.1 and 48 kHz across all 600,000 captured bytes.

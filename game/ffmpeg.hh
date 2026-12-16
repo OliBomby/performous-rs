@@ -34,7 +34,7 @@ class FFmpeg final: public playback::Codec {
 	std::int32_t copy_parameters() override;
 	playback::GainTags gain_tags() const override;
 	std::int32_t activate(bool generate_pts) override;
-	std::int32_t set_audio_options(playback::Resampler&) override;
+	std::int32_t set_audio_option(playback::Resampler&, playback::AudioOption) override;
 	std::unique_ptr<playback::Resampler> resampler(int rate) override;
 	std::int64_t duration_micros() const noexcept override;
 	std::int32_t seek_backward(std::int64_t timestamp) override;
