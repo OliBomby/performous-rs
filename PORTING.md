@@ -3923,3 +3923,15 @@ before conversion, and preserves FFmpeg's ratio and rounding order.
 Two Rust checks and five decoder cases passed, covering stereo block
 timing, stream changes, retry, AVI rewind and delayed pictures, rejected
 packets, and agreement between preview and probed durations.
+
+Windows x64 at 115586906 includes the new frame timing, shader tracking,
+lyric texture reuse and device tester. Under Wine 10 in Windows 11 mode,
+a generated H.264 AVI displayed the expected color bars during singing.
+The application exited normally. All 722 files in the portable folder
+match the root ZIP. This leaves real Windows device checks outstanding.
+
+Rust now handles anchored controller names, groups, ranges, repetition,
+byte escapes and UTF-8 literals for both SDL and MIDI. The matcher agrees
+with the native engine for 20 patterns across 28 names. Three profile tests
+and MIDI selection passed. Lookaround, backreferences and unsupported
+expressions still use the platform ECMAScript implementation.

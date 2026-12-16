@@ -1,6 +1,7 @@
 //! Controller translation, gameplay input and menu navigation.
 //! Hardware timestamps are integer steady-clock nanoseconds.
 mod assignments;
+mod pattern;
 pub use assignments::{Bindings, bindings};
 mod devices;
 mod dispatch;

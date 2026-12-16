@@ -197,7 +197,7 @@ pub(super) fn open_midi(
 
 fn connect_midi(ports: &mut impl PortList, expression: &str) -> Result<Vec<MidiStream>, String> {
     let mut streams = Vec::new();
-    let filter = super::assignments::Filter::expression(expression)?;
+    let filter = super::pattern::Filter::expression(expression)?;
     let mut id = 0;
     while id < ports.count() {
         let mut open = || -> Result<(), String> {
