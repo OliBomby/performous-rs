@@ -41,7 +41,6 @@ struct Window::Backend final: display::Surface {
 	bool get_attribute(std::uint32_t id, int& value) const noexcept override {
 		return SDL_GL_GetAttribute(static_cast<SDL_GLattr>(id), &value) == 0;
 	}
-	settings::Registry const& settings() const noexcept override { return config.get(); }
 	display::Extensions extensions() const noexcept override {
 		return {epoxy_has_gl_extension("GL_ARB_viewport_array"),
 		        epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic")};
@@ -183,7 +182,7 @@ void Window::swap() {
 }
 
 void Window::resize() {
-	m_system->apply_mode(config.get());
+	m_system->apply_mode();
 }
 
 void Window::screenshot() {

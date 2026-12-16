@@ -10,7 +10,6 @@ namespace notegraph { struct Painter; }
 namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
 namespace images { struct Screenshot; }
-namespace settings { struct Item; struct Registry; }
 namespace desktop { enum class Layer: std::uint8_t; }
 namespace desktop_sdl { struct System; }
 namespace display {
@@ -51,7 +50,6 @@ namespace display {
 		virtual ~Surface() = default;
 		virtual bool set_attribute(std::uint32_t id, std::int32_t value) const noexcept = 0;
 		virtual bool get_attribute(std::uint32_t id, std::int32_t& value) const noexcept = 0;
-		virtual settings::Registry const& settings() const noexcept = 0;
 		virtual Extensions extensions() const noexcept = 0;
 		virtual std::int32_t gl_version() const noexcept = 0;
 		virtual void initialize_view(DrawView const&, std::size_t lyrics_offset, LyricColors const&) const = 0;

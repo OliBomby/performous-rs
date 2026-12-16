@@ -1,6 +1,5 @@
 #include "opengl_text.hh"
 
-#include "configuration.hh"
 #include "i18n.hh"
 #include "unicode.hh"
 #include "graphic/text_renderer.hh"
@@ -23,7 +22,6 @@ std::shared_ptr<textures::ImageTarget> TextRenderer::upload_target(std::shared_p
 void TextRenderer::ensure_levels(std::shared_ptr<Texture> const& image, std::uint8_t levels) const {
 	image->ensureLevels(levels);
 }
-settings::Registry const& TextRenderer::settings() const noexcept { return config.get(); }
 void TextRenderer::set_area(std::shared_ptr<Texture> const& image, textures::Layout const& area) const {
 	if (!image) throw std::logic_error("Missing image");
 	image->storage.area = area;

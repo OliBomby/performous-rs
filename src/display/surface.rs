@@ -88,7 +88,7 @@ fn dimensions((w, h): (i32, i32), (nw, nh): (i32, i32), canvas: Extent) -> Strin
 #[cfg(feature = "desktop-sdl")]
 impl crate::sdl::System {
     fn create(&mut self, surface: &Surface, setup: &Context, title: &str) -> Result<(), String> {
-        let requested = surface.settings().window_settings()?;
+        let requested = crate::settings::desktop_settings().window_settings()?;
         let count = self.video.num_video_displays().unwrap_or(-1);
         if count <= 0 {
             return Err(format!(
@@ -166,7 +166,7 @@ impl crate::sdl::System {
     }
 
     pub fn open(&mut self, surface: &Surface, title: &str) -> Result<(), String> {
-        let high_dpi = surface.settings().read("graphic/highdpi", Item::flag)?;
+        let high_dpi = crate::settings::desktop_settings().read("graphic/highdpi", Item::flag)?;
         const DPI_HINT: &str = "SDL_HINT_VIDEO_HIGHDPI_DISABLED";
         self.joysticks.set_event_state(true);
         let setup = context(high_dpi);
@@ -202,7 +202,8 @@ impl crate::sdl::System {
         Ok(())
     }
 
-    pub fn apply_mode(&mut self, settings: &Registry) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn apply_mode(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let settings = crate::settings::desktop_settings();
         let fullscreen = settings.read("graphic/fullscreen", Item::flag)?;
         let plan = self.events.window.resize(fullscreen);
         if !plan.update && !plan.toggle && !plan.restore {

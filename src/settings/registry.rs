@@ -49,7 +49,7 @@ pub(super) fn load_desktop(codecs: &Codecs) -> Result<(), Box<dyn std::error::Er
         .map_err(|_| "Desktop settings already installed".into())
 }
 
-pub(super) fn desktop_settings() -> &'static Registry {
+pub(crate) fn desktop_settings() -> &'static Registry {
     DESKTOP
         .get()
         .expect("Desktop settings must be loaded before opening devices or screens")

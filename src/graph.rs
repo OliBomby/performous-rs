@@ -104,9 +104,6 @@ mod backend {
         include!("encodinghost.hh");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
         include!("performous-core/src/library.rs.h");
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
@@ -150,7 +147,6 @@ mod backend {
         fn storage(self: &Painter, image: &Texture) -> Storage;
         fn upload_target(self: &Painter, image: &SharedPtr<Texture>) -> SharedPtr<ImageTarget>;
         fn ensure_levels(self: &Painter, image: &SharedPtr<Texture>, levels: u8) -> Result<()>;
-        fn settings(self: &Painter) -> &Registry;
         fn set_area(self: &Painter, image: &SharedPtr<Texture>, area: &Layout) -> Result<()>;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);

@@ -5013,3 +5013,13 @@ context. The host no longer implements a second set of these callbacks.
 
 Six render, stereo and nested diagnostic checks passed. The normal and
 red/cyan Linux samples each matched all 96,000 reference bytes.
+
+### Window and text settings
+
+SDL mode selection, resize, frame rendering and the lyric and graph
+painters read the installed Rust registry directly. The window and text
+interfaces no longer return the registry through C++.
+
+All six surface and viewport checks passed. During Linux vocal playback
+the window changed from 640×360 to 800×600 and back. The restored lyric
+strip matched the 96,000 reference bytes and playback exited normally.

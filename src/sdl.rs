@@ -21,8 +21,6 @@ mod ffi {
         type Driver = crate::shader::ffi::Driver;
         #[namespace = "shaders"]
         type Binding = crate::shader::ffi::Binding;
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Surface = crate::display::ffi::Surface;
@@ -63,7 +61,7 @@ mod ffi {
             title: &str,
             binding: &mut Binding,
         ) -> Result<()>;
-        fn apply_mode(self: &mut System, settings: &Registry) -> Result<()>;
+        fn apply_mode(self: &mut System) -> Result<()>;
         fn events(self: &mut System) -> &mut EventSource;
         fn swap(self: &System);
         fn screenshot(self: &System, surface: &Surface) -> Result<()>;
@@ -131,11 +129,13 @@ impl System {
         self.stereo = None;
         self.programs.reset();
         let enabled = crate::display::shader_stereo(
-            &mut surface.settings().setting("graphic/stereo3d").edit(),
+            &mut crate::settings::desktop_settings()
+                .setting("graphic/stereo3d")
+                .edit(),
             self.viewport_array,
         )?;
         let assets = crate::assets::installation()?;
-        let theme = surface.settings().setting("game/theme");
+        let theme = crate::settings::desktop_settings().setting("game/theme");
         let theme = theme.get();
         binding.handles = self.programs.build(enabled, assets, theme.enum_name())?;
         // Compute the loading viewport here. The native GL calls must not
@@ -158,7 +158,7 @@ impl System {
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.open(surface, title)?;
         self.build_shaders(surface, binding)?;
-        self.apply_mode(surface.settings())?;
+        self.apply_mode()?;
         if let Some(window) = self.window.as_mut() {
             window.show();
         }

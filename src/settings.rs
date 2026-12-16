@@ -23,9 +23,9 @@ pub use live::{
     round_trip, svg_lod,
 };
 pub use pending::{PendingSave, pending_save};
-pub(crate) use registry::Binding;
+use registry::load_desktop;
+pub(crate) use registry::{Binding, desktop_settings};
 pub use registry::{Registry, registry};
-use registry::{desktop_settings, load_desktop};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::BTreeMap;
 use std::io::{self, Write};

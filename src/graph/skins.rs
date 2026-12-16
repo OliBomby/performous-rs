@@ -52,6 +52,10 @@ pub(crate) fn load_label(painter: &Painter, file: &str, factor: f32) -> AssetRes
 }
 
 impl Painter {
+    pub(crate) fn settings(&self) -> &'static crate::settings::Registry {
+        crate::settings::desktop_settings()
+    }
+
     pub(crate) fn theme_path(&self, name: &str) -> AssetResult<Vec<u8>> {
         Ok(self.settings().theme_path(name)?)
     }
