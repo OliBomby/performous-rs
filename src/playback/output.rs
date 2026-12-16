@@ -59,23 +59,18 @@ struct Controls {
     pending: Option<Song>,
     playing: Vec<Arc<Transport>>,
     retired: Vec<Song>,
+    // Empty storage for the callback to use when a new crossfade would
+    // outgrow the renderer. The producer owns any replaced allocation.
+    staging: Vec<Song>,
     commands: Vec<Command>,
+    completed: Vec<Command>,
     has_triggers: bool,
 }
 
+#[derive(Default)]
 struct Renderer {
     playing: Vec<Song>,
     phase: f64,
-}
-
-impl Default for Renderer {
-    fn default() -> Self {
-        Self {
-            // Reserve room for a crossfade and rapid preview replacements.
-            playing: Vec::with_capacity(4),
-            phase: 0.,
-        }
-    }
 }
 
 struct Synth {
@@ -155,7 +150,13 @@ impl Output {
     // Publish and clear this flag under the controls lock. A callback
     // racing a writer skips the busy lock and retries on the next block.
     fn pending_controls(&self) -> MutexGuard<'_, Controls> {
-        let controls = self.controls();
+        let mut controls = self.controls();
+        if !controls.completed.is_empty() {
+            // Reclaim command strings and shared stream names on the producer.
+            debug_assert!(controls.commands.is_empty());
+            controls.commands = std::mem::take(&mut controls.completed);
+            controls.commands.clear();
+        }
         self.work_pending.store(true, Ordering::Release);
         controls
     }
@@ -170,7 +171,11 @@ impl Output {
         controls.has_triggers = false;
         controls.retired.clear();
         let slots = controls.playing.len() + 1;
-        controls.playing.reserve(1);
+        if slots > controls.playing.capacity() {
+            controls.playing.reserve(1);
+            let capacity = controls.playing.capacity();
+            controls.staging.reserve(capacity);
+        }
         controls.retired.reserve(slots);
         controls.pending = Some(Song {
             time: Arc::clone(&time),
@@ -384,7 +389,16 @@ impl Output {
                 old.mixer.crossfade(&song.mixer);
             }
             controls.playing.insert(0, Arc::clone(&song.time));
-            render.playing.insert(0, song);
+            if render.playing.len() == render.playing.capacity() {
+                // Both lists grow together, even across pending replacements.
+                // Keep newest first and leave the old allocation for reuse.
+                debug_assert!(controls.staging.capacity() > render.playing.len());
+                std::mem::swap(&mut render.playing, &mut controls.staging);
+                render.playing.push(song);
+                render.playing.append(&mut controls.staging);
+            } else {
+                render.playing.insert(0, song);
+            }
             started = true;
         }
 
@@ -399,12 +413,12 @@ impl Output {
         } else {
             None
         };
-        for command in controls.commands.drain(..) {
+        for command in &controls.commands {
             match (command, render.playing.first_mut()) {
                 (Command::Trigger(name), _) => {
                     if let Some(sample) = samples
                         .as_mut()
-                        .and_then(|list| list.iter_mut().find(|s| s.name == name))
+                        .and_then(|list| list.iter_mut().find(|s| s.name == *name))
                     {
                         sample.effect.trigger();
                         self.active_samples.store(true, Ordering::Relaxed);
@@ -414,11 +428,15 @@ impl Output {
                     song.mixer
                         .mix_track(&stream.name, stream.volume, stream.bend);
                 }
-                (Command::Fade(track, level), Some(song)) => song.mixer.track_level(&track, level),
-                (Command::Bend(track, pitch), Some(song)) => song.mixer.pitch_bend(&track, pitch),
-                (Command::FadeOut(speed), Some(song)) => song.mixer.fade_out(speed),
+                (Command::Fade(track, level), Some(song)) => song.mixer.track_level(track, *level),
+                (Command::Bend(track, pitch), Some(song)) => song.mixer.pitch_bend(track, *pitch),
+                (Command::FadeOut(speed), Some(song)) => song.mixer.fade_out(*speed),
                 (_, None) => (),
             }
+        }
+        if !controls.commands.is_empty() {
+            debug_assert!(controls.completed.is_empty());
+            controls.completed = std::mem::take(&mut controls.commands);
         }
         self.work_pending
             .store(controls.pending.is_some(), Ordering::Release);
@@ -554,21 +572,52 @@ mod tests {
     }
 
     #[test]
+    fn applied_mix_releases_stream_names_on_the_next_producer_command() {
+        let bus = output();
+        let name: Arc<str> = "guitar".into();
+        bus.apply_mix(&[crate::sing::Stream {
+            name: Arc::clone(&name),
+            volume: 0.7,
+            bend: None,
+        }]);
+        bus.update(false);
+        bus.update(false);
+        assert_eq!(Arc::strong_count(&name), 2);
+        bus.track_level("bass".into(), 1.);
+        assert_eq!(Arc::strong_count(&name), 1);
+    }
+
+    #[test]
     fn song_switch_reserves_audio_storage_before_the_callback() {
         use crate::playback::{mixer, transport};
         let bus = output();
         bus.begin_block(&mut [0.; 1024]);
         bus.begin_block(&mut [0.; 256]);
-        for n in 1..=2 {
+        for n in 1..=17 {
             let _ticket = bus.enqueue(transport(48000, false, false), mixer(48000, 0.1));
-            {
+            let storage = {
                 let state = bus.controls();
                 assert!(state.pending.as_ref().unwrap().mixer.buffer_size() >= 1024);
                 assert!(state.playing.capacity() >= n);
                 assert!(state.retired.capacity() >= n);
-                assert!(bus.renderer.lock().unwrap().playing.capacity() >= n);
-            }
+                let renderer = bus.renderer.lock().unwrap();
+                let next = if renderer.playing.capacity() >= n {
+                    &renderer.playing
+                } else {
+                    &state.staging
+                };
+                assert!(next.capacity() >= n);
+                next.as_ptr()
+            };
             assert!(bus.update(true));
+            let state = bus.controls();
+            let renderer = bus.renderer.lock().unwrap();
+            assert_eq!(renderer.playing.as_ptr(), storage);
+            assert!(state.staging.is_empty());
+            assert_eq!(renderer.playing.len(), n);
+            for (song, time) in renderer.playing.iter().zip(&state.playing) {
+                assert!(Arc::ptr_eq(&song.time, time));
+            }
         }
         // An unexpectedly large host block still renders and informs the next load.
         bus.begin_block(&mut [0.; 4096]);

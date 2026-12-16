@@ -6694,3 +6694,19 @@ iteration. Four native worker tests and four Rust camera checks passed,
 including an injected write failure. The MinGW adapter compiled against
 OpenCV 5 with recording enabled and disabled. This host has no physical
 webcam for a device run.
+
+### Audio callback during overlapping previews
+
+A fifth overlapping song previously grew the renderer list inside the
+device callback. Enqueue now stages empty storage whenever the transport
+list grows. The callback transfers the songs newest first, leaving the
+old allocation for reuse. Completed gain, bend, fade and sample commands
+stay alive until the producer reuses the command buffer. The callback
+no longer drops their strings or shared names.
+
+Twelve focused mixer, queue and output tests passed. The storage test
+tracks the actual allocation and transport order through 17 overlaps.
+A Linux release comparison ran 680 song changes with pending replacements,
+center suppression, guitar gain and bend, drum triggers and fades. All
+2,560,000 output bytes matched. Across five paired runs the median
+command update took 50 ns versus 70 ns. This measures the update alone.
