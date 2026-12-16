@@ -28,7 +28,7 @@ use crate::animation::remainder;
 use crate::vocals::{frequency_to_note, pitch_difference};
 pub use lyrics::{Lyrics, layout, lyrics, score_layout};
 use std::f64::consts::TAU;
-use theme::load_fonts;
+pub(crate) use theme::load_fonts;
 pub use theme::{text_layout, text_theme};
 
 #[allow(unsafe_code)]
@@ -219,12 +219,13 @@ pub mod ffi {
         type Transforms = crate::display::ffi::Transforms;
         #[namespace = ""]
         type Window;
-        // The startup call borrows a live FcConfig. Fontconfig retains its
-        // own reference on activation. Pango maps stay on this thread.
+        // A non-null handle owns one reference on the startup thread.
+        // Fontconfig retains a separate reference when it becomes current.
         type FontConfig;
-        fn add_font(db: Pin<&mut FontConfig>, file: &[u8]) -> Result<bool>;
-        fn build_fonts(db: Pin<&mut FontConfig>) -> bool;
-        fn use_fonts(db: Pin<&mut FontConfig>);
+        fn font_config() -> Result<SharedPtr<FontConfig>>;
+        fn add_font(db: &SharedPtr<FontConfig>, file: &[u8]) -> Result<bool>;
+        fn build_fonts(db: &SharedPtr<FontConfig>) -> bool;
+        fn use_fonts(db: &SharedPtr<FontConfig>);
         fn font_map() -> Result<String>;
         fn uses_freetype() -> bool;
         fn switch_to_freetype() -> Result<String>;
@@ -467,7 +468,6 @@ pub mod ffi {
         type StarColor = crate::vocals::ffi::StarColor;
     }
     extern "Rust" {
-        fn load_fonts(db: Pin<&mut FontConfig>, settings: &Registry) -> Result<()>;
         type MenuLabels;
         type Text;
         fn prepare_string(self: &mut Text, painter: &Painter, text: &CxxString) -> Result<()>;

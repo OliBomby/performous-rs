@@ -4053,3 +4053,11 @@ A Linux session loaded two songs, filtered, reloaded, sang and saved
 the same two database entries before normal exit. The normalized export
 matched. The startup and cache tests, the replay patch check and MinGW
 syntax checks for the four affected host units passed.
+
+### Font setup
+
+Rust owns the initial Fontconfig handle while loading the theme, building
+the font database and selecting the Pango map. The desktop retains its
+own reference on activation. All 13 font and map log lines matched the
+previous Linux session. The focused text test passed and a live singing
+draw matched all 96,000 channels of the original lyric strip.

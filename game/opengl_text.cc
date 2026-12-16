@@ -4,7 +4,6 @@
 #include "i18n.hh"
 #include "unicode.hh"
 #include "graphic/text_renderer.hh"
-#include "fontconfig/fontconfig.h"
 #include "performous-core/src/graph.rs.h"
 #include "performous-core/src/dance.rs.h"
 
@@ -13,12 +12,6 @@
 #include <cmath>
 #include <limits>
 #include <string_view>
-
-void Window::load_fonts() {
-	auto fonts = std::unique_ptr<FcConfig, decltype(&FcConfigDestroy)>(FcInitLoadConfig(), &FcConfigDestroy);
-	if (!fonts) throw std::runtime_error("Could not build font database.");
-	notegraph::load_fonts(*fonts, *config.live);
-}
 
 encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUtil::codecs(); }
 

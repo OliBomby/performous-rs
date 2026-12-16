@@ -57,7 +57,6 @@ namespace display {
 	// The joystick tester starts the window without loading song fonts.
 	struct LaunchWindow {
 		virtual ~LaunchWindow() = default;
-		virtual void load_fonts() = 0;
 		virtual void start() = 0;
 	};
 

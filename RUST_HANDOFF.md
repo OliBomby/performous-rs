@@ -23,12 +23,16 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup and shutdown. CMake still links a C++ host
 with the Rust core and entry object through CXX. Substantial work remains.
 Start by checking the branch and working tree, then continue implementing.
-The current Linux desktop uses one panel host. Rust manages the session,
-screen transitions, playback timeline, input dispatch, settings and live
-library. Recent changes include window-local shader binding (d994b0e57),
-per-phrase glyph and layout reuse (89403f8e0 and 6d5efae7d), player entry
-from the graded chart (28189c681), direct SDL tester polling (772f7d556),
-common decoder timing (115586906) and controller filters (66c13fd07).
+The Linux desktop uses one panel host.
+Rust owns the session and its library, screen transitions, playback
+timeline, input dispatch, settings and live library. Recent changes
+include shader and blend tracking (d994b0e57 and 2b3c21899), batched
+stereo eye drawing (fee328c0b), direct song scanning and export
+(edebe8ce7), R128 tag parsing (1e2a69171), startup configuration
+(1b1f7d3e0) and session lifetime (974817ee8). The Rust session opens
+the library and theme fonts before starting the window and audio.
+Keep the library as the last field of GameSession. The borrowed Songs
+object must be available through the final close_screen callback.
 For remaining native code see game/ and the CXX modules in src/bridges.txt.
 The historical entries below describe individual steps. Later steps
 supersede earlier boundaries.
@@ -573,7 +577,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `115586906`. All 722 runtime files matched staging.
+root are from `466d6f0e3`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
 stage, displayed a generated H.264 AVI and exited normally under
 Wine 10 configured for Windows 11.

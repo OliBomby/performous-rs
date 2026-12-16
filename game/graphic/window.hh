@@ -16,7 +16,6 @@ class Window final: public display::LaunchWindow {
   public:
 	Window();
 
-	void load_fonts() override;
 	void start() override;
 
 	void render(Game& game, desktop::Layer layer);

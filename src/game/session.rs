@@ -35,13 +35,12 @@ mod ffi {
         type NowPlaying = crate::playlist::NowPlaying;
     }
 
-    // SAFETY: startup is synchronous on the SDL thread. Neither call
-    // retains the borrow of the window after returning.
+    // SAFETY: the SDL thread owns the window and context. Starting the
+    // display does not retain the borrow of the window.
     unsafe extern "C++" {
         include!("surfacehost.hh");
         #[namespace = "display"]
         type LaunchWindow;
-        fn load_fonts(self: Pin<&mut LaunchWindow>) -> Result<()>;
         fn start(self: Pin<&mut LaunchWindow>) -> Result<()>;
     }
 
@@ -72,14 +71,14 @@ mod ffi {
 
 fn open_session(
     probe: ffi::AudioProbe<'_>,
-    mut window: Pin<&mut ffi::LaunchWindow>,
+    window: Pin<&mut ffi::LaunchWindow>,
     directory: &[u8],
     ports: cxx::UniquePtr<ffi::ControllerHost>,
     painter: &ffi::Painter,
 ) -> crate::graph::AssetResult<Box<ffi::GameSession>> {
     let text = crate::library::ffi::chart_locale()?.locale();
     let library = browser::open_library(text, directory)?;
-    window.as_mut().load_fonts()?;
+    crate::graph::load_fonts(probe.config)?;
     window.start()?;
     let audio = devices::open_audio(probe.devices, probe.labels, probe.config)?;
     let controllers = input::controllers(text.codecs(), probe.config, ports)?;

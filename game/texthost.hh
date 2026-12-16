@@ -15,9 +15,10 @@ namespace display { struct LyricColors; struct Transforms; }
 
 namespace notegraph {
 	using FontConfig = _FcConfig;
-	bool add_font(FontConfig&, rust::Slice<std::uint8_t const>);
-	bool build_fonts(FontConfig&) noexcept;
-	void use_fonts(FontConfig&) noexcept;
+	std::shared_ptr<FontConfig> font_config();
+	bool add_font(std::shared_ptr<FontConfig> const&, rust::Slice<std::uint8_t const>);
+	bool build_fonts(std::shared_ptr<FontConfig> const&) noexcept;
+	void use_fonts(std::shared_ptr<FontConfig> const&) noexcept;
 	rust::String font_map();
 	bool uses_freetype() noexcept;
 	rust::String switch_to_freetype();

@@ -209,10 +209,7 @@ pub fn text_layout(
 
 /// Register files in theme search order. A rejected file is diagnostic only.
 /// Keep native path bytes all the way through Fontconfig and the startup log.
-pub(super) fn load_fonts(
-    mut db: std::pin::Pin<&mut super::ffi::FontConfig>,
-    settings: &crate::settings::Registry,
-) -> super::AssetResult<()> {
+pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
     use super::ffi;
     use crate::{
         assets,
@@ -221,20 +218,24 @@ pub(super) fn load_fonts(
             record,
         },
     };
+    let db = ffi::font_config()?;
+    if db.is_null() {
+        return Err("Could not build font database.".into());
+    }
     let info = |text: &[u8]| record(System::TEXT, Level::Info, text);
     let theme = settings.setting("game/theme");
     let theme = theme.get();
     for font in assets::installation()?.files(theme.enum_name(), b"fonts")? {
         let mut line = b"Loading font=".to_vec();
         line.extend(assets::locations().label(&font)?);
-        let added = ffi::add_font(db.as_mut(), &assets::narrow(font)?)?;
+        let added = ffi::add_font(&db, &assets::narrow(font)?)?;
         line.extend_from_slice(if added { b" : OK)" } else { b" : Error)" });
         info(&line);
     }
-    if !ffi::build_fonts(db.as_mut()) {
+    if !ffi::build_fonts(&db) {
         return Err("Could not build font database.".into());
     }
-    ffi::use_fonts(db);
+    ffi::use_fonts(&db);
     info(format!("PangoCairo using font map={}.", ffi::font_map()?).as_bytes());
     if !ffi::uses_freetype() {
         let map = ffi::switch_to_freetype()?;
