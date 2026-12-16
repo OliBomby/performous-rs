@@ -51,9 +51,7 @@ impl Frame<'_> {
         let format = format.get();
         let date = std::str::from_utf8(format.selected_option()?)?;
         let level = settings.read("game/difficulty", Item::count)?;
-        Ok(self
-            .book
-            .live_panel(song, self.locale, level, date, self.resources)?)
+        Ok(self.book.live_panel(song, self.locale, level, date)?)
     }
 }
 

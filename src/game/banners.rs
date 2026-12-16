@@ -2,7 +2,7 @@
 //! share the fade clock and are painted underneath any open dialog.
 use super::{Animation, ffi::*};
 use crate::{
-    graph::ffi::{Label, Texture},
+    graph::ffi::{Label, Painter, Texture, Window},
     textures::ffi::Vertex,
     vocals::ffi::StarColor,
 };
@@ -291,7 +291,7 @@ impl Banners {
         &mut self,
         art: &mut BannerArt,
         painter: &Painter,
-        mut window: Pin<&mut crate::graph::ffi::Window>,
+        mut window: Pin<&mut Window>,
         layer: Layer,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if layer != Layer::Notifications {

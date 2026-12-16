@@ -19,8 +19,6 @@ pub(crate) use frames::run;
 pub mod ffi {
     extern "C++" {
         include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
         include!("introhost.hh");
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
@@ -107,7 +105,6 @@ pub mod ffi {
         type Progress = crate::library::Progress;
         type FrameHost;
         fn library_progress(self: &FrameHost) -> &Progress;
-        fn loaded(self: Pin<&mut FrameHost>, count: usize);
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
         fn render_loading(self: Pin<&mut FrameHost>);
         fn load_sample(self: Pin<&mut FrameHost>, name: &str, file: &str);
@@ -142,7 +139,6 @@ pub mod ffi {
         type BannerArt;
         fn banners() -> Box<Banners>;
         fn current_text(self: &Banners) -> &[u8];
-        fn open_dialog(self: &mut Banners, painter: &Painter, text: &[u8]) -> Result<()>;
 
         #[derive(ExternType)]
         type Desktop;

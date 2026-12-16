@@ -1,7 +1,6 @@
 #include "game/assets.hh"
 #include "chartfixture.hh"
 #include "game/configuration.hh"
-#include "game/players.hh"
 #include "game/song.hh"
 #include "performous-core/src/catalog.rs.h"
 #include "performous-core/src/animation.rs.h"
@@ -282,7 +281,7 @@ namespace {
 
 TEST_F(SongCatalog, LibraryReleasesImageWorkerOnFailedStartup) {
 	auto open = [&] {
-		browser::open_library(*config.live, chartLocale(), profiles::resources(), UnicodeUtil::codecs(), {});
+		browser::open_library(chartLocale(), {});
 	};
 	{
 		auto display = textures::display_loader();

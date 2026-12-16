@@ -45,7 +45,7 @@ impl Item {
             |key| labels.translate(key).map_err(|e| e.to_string()),
             |n| {
                 labels
-                    .item_count(n)
+                    .count_message("{:d} items", n)
                     .map(String::into_bytes)
                     .map_err(|e| e.to_string())
             },

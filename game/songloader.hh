@@ -24,7 +24,7 @@ namespace library {
 #endif
 }
 
-namespace encoding { struct Codecs; }
+namespace encoding { struct Codecs; struct Search; }
 namespace settings { struct Registry; }
 
 namespace catalog {
@@ -32,6 +32,9 @@ namespace catalog {
 		virtual ~Text() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual settings::Registry const& settings() const noexcept = 0;
+		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
+		virtual rust::String number(std::uint32_t value, std::size_t width) const = 0;
+		virtual rust::String date(std::int64_t timestamp, rust::Str format) const = 0;
 	};
 }
 

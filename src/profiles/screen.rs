@@ -82,7 +82,7 @@ impl PlayerScreen {
         let frame = host.entry_frame()?;
         self.entry.type_name(
             frame.store.players(),
-            frame.resources,
+            frame.locale,
             input.text,
             input.backspace,
         );
@@ -98,7 +98,7 @@ impl PlayerScreen {
         let has_scores = !frame.store.scores().rows().is_empty();
         let action = self
             .entry
-            .control(button, frame.store.players(), frame.resources, has_scores);
+            .control(button, frame.store.players(), frame.locale, has_scores);
         match action {
             Action::Songs => host.views().activate("Songs")?,
             Action::Pause => host.audio().toggle_pause(),
@@ -178,7 +178,11 @@ impl PlayerArt {
         let view = entry.view(
             frame.store.history().profiles(),
             frame.store.scores().rows().first(),
-            |score| frame.resources.points(score),
+            |score| {
+                frame
+                    .translator
+                    .count_message("You reached {0} points!", score as usize)
+            },
         )?;
         for avatar in &view.avatars.items[..view.avatars.count] {
             let path = frame.store.players().picture(avatar.index);

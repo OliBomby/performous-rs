@@ -3797,3 +3797,17 @@ and magenta stereo enabled under Linux software GL, the 640 by 360
 Songs view matched all 691,200 RGB channels from the preceding build.
 The moving intro background depends on SDL ticks and was excluded from
 that pixel comparison.
+
+### Player entry and score history
+
+The library and score history use the catalog's live registry and codecs.
+Rust player entry requests a local ICU matcher from the same catalog and
+the score panel specifies the native number column width. The separate
+player resource adapter is gone. The Rust frame loop opens the song
+count dialog using the same translation and formatting service as the
+score and item counts.
+
+The same eight profile, history, date and library shutdown tests passed
+before and after this change. A Linux run filtered the song list, added a
+matching chart during the search, reloaded, entered singing on the new
+chart and exited normally.

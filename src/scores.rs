@@ -15,9 +15,6 @@ pub use store::{Store, open_history, open_store};
 #[cxx::bridge(namespace = "highscores")]
 pub mod ffi {
     extern "C++" {
-        include!("encodinghost.hh");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
         include!("performous-core/src/database.rs.h");
         #[namespace = "saved"]
         #[cxx_name = "Score"]
@@ -30,9 +27,7 @@ pub mod ffi {
         type Chart = crate::library::ffi::Chart;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
-        include!("performous-core/src/profiles.rs.h");
-        #[namespace = "profiles"]
-        type Resources = crate::profiles::ffi::Resources;
+        include!("scorehost.hh");
         include!("performous-core/src/vocals.rs.h");
         #[namespace = "vocals"]
         type StarColor = crate::vocals::ffi::StarColor;
@@ -91,12 +86,7 @@ pub mod ffi {
     extern "Rust" {
         #[derive(ExternType)]
         type Store;
-        fn open_store(
-            filename: &[u8],
-            text: &Text,
-            resources: &Resources,
-            codecs: &Codecs,
-        ) -> Box<Store>;
+        fn open_store(filename: &[u8], text: &Text) -> Box<Store>;
         fn save(self: &Store);
         fn index(self: &Store) -> &SongIndex;
         fn history(self: &Store) -> &Book;
@@ -113,7 +103,6 @@ pub mod ffi {
             text: &Text,
             level: u16,
             format: &str,
-            resources: &Resources,
         ) -> Result<String>;
         #[derive(ExternType)]
         type Board;

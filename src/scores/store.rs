@@ -1,6 +1,6 @@
 //! Own the scorebook and the results shared across the singing and player screens.
 //! Only the live game saves on drop. Temporary books used for queries never write.
-use super::ffi::{Codecs, Resources, SongIndex, Text};
+use super::ffi::{SongIndex, Text};
 use super::{Board, Book, book};
 use crate::logging::{
     ffi::{Level, System},
@@ -15,33 +15,19 @@ pub struct Store {
     singers: Singers,
 }
 
-pub fn open_history(
-    text: &Text,
-    resources: &Resources,
-    codecs: &Codecs,
-) -> std::io::Result<Box<Store>> {
+pub fn open_history(text: &Text) -> std::io::Result<Box<Store>> {
     let path =
         crate::library::native_path(&crate::assets::locations().config.bytes)?.join("database.xml");
-    Ok(open_store(
-        path.as_os_str().as_encoded_bytes(),
-        text,
-        resources,
-        codecs,
-    ))
+    Ok(open_store(path.as_os_str().as_encoded_bytes(), text))
 }
 
-pub fn open_store(
-    filename: &[u8],
-    text: &Text,
-    resources: &Resources,
-    codecs: &Codecs,
-) -> Box<Store> {
+pub fn open_store(filename: &[u8], text: &Text) -> Box<Store> {
     let mut store = Box::new(Store {
         book: book(filename),
         board: Board::default(),
         singers: Singers::default(),
     });
-    match store.book.load(text, resources, codecs) {
+    match store.book.load(text) {
         Ok(true) => store.summary("Loaded", "from"),
         Ok(false) => (),
         Err(e) => store.log(Level::Error, "Error loading file=", &format!(", error={e}")),

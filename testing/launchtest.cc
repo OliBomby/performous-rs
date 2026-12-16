@@ -87,7 +87,6 @@ namespace {
 		}
 		void ready() noexcept override { calls.emplace_back("ready"); }
 		library::Progress const& library_progress() const noexcept override { return *progress; }
-		void loaded(std::size_t) noexcept override { ADD_FAILURE() << "Unexpected library notification"; }
 		settings::Registry const& begin_frame() noexcept override {
 			observeMessage();
 			state->activate(frames == 0 ? "Songs" : "Sing");
@@ -231,7 +230,7 @@ namespace {
 				for (auto ch: text) result.push_back(ch);
 				return result;
 			}
-			rust::String item_count(std::size_t) const override { return {}; }
+			rust::String count_message(rust::Str, std::size_t) const override { return {}; }
 		} probe;
 		cli::AudioProbe audio_probe() noexcept override {
 			calls.emplace_back("devices");

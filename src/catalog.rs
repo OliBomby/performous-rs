@@ -25,9 +25,12 @@ pub mod ffi {
         id: u32,
     }
     // SAFETY: both resources outlive every chart and catalog operation.
-    // The configuration is read through the registry lock.
+    // The configuration is read through the registry lock. Each ICU
+    // search owns its term and stays on the calling thread. Native
+    // formatting returns owned text and never retains the format string.
     unsafe extern "C++" {
         include!("songloader.hh");
+        include!("encodinghost.hh");
         type Text;
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
@@ -35,6 +38,11 @@ pub mod ffi {
         type Registry = crate::settings::Registry;
         fn codecs(self: &Text) -> &Codecs;
         fn settings(self: &Text) -> &Registry;
+        #[namespace = "encoding"]
+        type Search = crate::encoding::ffi::Search;
+        fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
+        fn number(self: &Text, value: u32, width: usize) -> Result<String>;
+        fn date(self: &Text, timestamp: i64, format: &str) -> Result<String>;
     }
     struct Alphabet {
         lower: [u8; 256],

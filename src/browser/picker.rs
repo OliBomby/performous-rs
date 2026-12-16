@@ -104,7 +104,6 @@ impl Picker {
             queue: f.queue,
             book: f.access.score_book(),
             locale: f.locale.locale(),
-            resources: f.resources,
         };
         self.screen.paint(&frame, painter, window, &mut self.art)
     }

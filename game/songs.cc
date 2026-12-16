@@ -1,5 +1,4 @@
 #include "songs.hh"
-#include "players.hh"
 #include "configuration.hh"
 #include "performous-core/src/scores.rs.h"
 #include "unicode.hh"
@@ -14,7 +13,7 @@
 #include <stdexcept>
 
 Songs::Songs(rust::Slice<std::uint8_t const> songlist)
- : m_library(browser::open_library(*config.live, chartLocale(), profiles::resources(), UnicodeUtil::codecs(), songlist)) {}
+ : m_library(browser::open_library(chartLocale(), songlist)) {}
 
 struct Songs::SongAccess final : browser::SongAccess {
 	explicit SongAccess(Songs& collection) : songs(collection) {}

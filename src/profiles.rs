@@ -11,9 +11,7 @@ use std::collections::BTreeMap;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "profiles")]
 pub mod ffi {
-    // SAFETY: desktop calls borrow the strings synchronously. Each search
-    // owns its term and is used exclusively on the calling thread.
-    unsafe extern "C++" {
+    extern "C++" {
         include!("scorehost.hh");
         #[namespace = "highscores"]
         type Store = crate::scores::Store;
@@ -21,18 +19,12 @@ pub mod ffi {
         type NowPlaying = crate::playlist::NowPlaying;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
-        type Resources;
-        include!("performous-core/src/encoding.rs.h");
-        #[namespace = "encoding"]
-        type Search = crate::encoding::ffi::Search;
-        fn matcher(self: &Resources) -> Result<UniquePtr<Search>>;
         include!("performous-core/src/settings.rs.h");
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        fn settings(self: &Resources) -> &Registry;
-        fn points(self: &Resources, score: u32) -> Result<String>;
-        fn number(self: &Resources, score: u32) -> Result<String>;
-        fn date(self: &Resources, timestamp: i64, format: &str) -> Result<String>;
+        #[namespace = "settings"]
+        #[cxx_name = "Labels"]
+        type Translator = crate::settings::ffi::Labels;
     }
     struct Lookup {
         found: bool,
@@ -117,7 +109,8 @@ pub mod ffi {
 
     struct EntryFrame<'a> {
         store: &'a mut Store,
-        resources: &'a Resources,
+        locale: &'a Text,
+        translator: &'a Translator,
         parts: &'a mut VocalParts,
         audio: &'a Session,
     }
@@ -133,7 +126,7 @@ pub mod ffi {
         fn type_name(
             self: &mut ScoreEntry,
             players: &mut Profiles,
-            resources: &Resources,
+            locale: &Text,
             text: &[u8],
             backspace: bool,
         );
@@ -141,7 +134,7 @@ pub mod ffi {
             self: &mut ScoreEntry,
             button: NavButton,
             players: &mut Profiles,
-            resources: &Resources,
+            locale: &Text,
             score: bool,
         ) -> Action;
         fn selected_id(self: &Profiles) -> Lookup;
@@ -151,7 +144,7 @@ pub mod ffi {
         #[derive(ExternType)]
         type Profiles;
         fn new_profiles() -> Box<Profiles>;
-        fn load(self: &mut Profiles, players: Vec<Player>, resources: &Resources) -> Result<()>;
+        fn load(self: &mut Profiles, players: Vec<Player>, settings: &Registry) -> Result<()>;
         fn count(self: &Profiles) -> usize;
     }
 }
@@ -209,13 +202,13 @@ impl Profiles {
     pub fn load(
         &mut self,
         players: Vec<ffi::Player>,
-        resources: &ffi::Resources,
+        settings: &ffi::Registry,
     ) -> std::io::Result<()> {
         let start = self.entries.len();
         self.restore(players);
         for player in &mut self.entries[start..] {
             if !player.picture.is_empty() {
-                let theme = resources.settings().setting("game/theme");
+                let theme = settings.setting("game/theme");
                 let theme = theme.get();
                 player.path =
                     player.picture_path(crate::assets::installation()?, theme.enum_name())?;
@@ -318,11 +311,11 @@ impl Profiles {
         });
     }
 
-    fn filter(&mut self, text: &str, resources: &ffi::Resources) {
+    fn filter(&mut self, text: &str, locale: &ffi::Text) {
         if text.is_empty() {
             return self.show_all();
         }
-        let Ok(engine) = resources.matcher() else {
+        let Ok(engine) = locale.matcher() else {
             return self.show_all();
         };
         let Ok(mut search) = crate::encoding::Matcher::new(engine, text) else {
@@ -521,12 +514,12 @@ impl ScoreEntry {
     pub fn type_name(
         &mut self,
         players: &mut Profiles,
-        resources: &ffi::Resources,
+        locale: &ffi::Text,
         text: &[u8],
         backspace: bool,
     ) {
         if self.edit(text, backspace) {
-            players.filter(&self.search, resources);
+            players.filter(&self.search, locale);
         }
     }
 
@@ -534,12 +527,12 @@ impl ScoreEntry {
         &mut self,
         button: NavButton,
         players: &mut Profiles,
-        resources: &ffi::Resources,
+        locale: &ffi::Text,
         score: bool,
     ) -> Action {
         let action = self.navigate(button, players, score);
         if action == Action::Create {
-            players.filter(&self.search, resources);
+            players.filter(&self.search, locale);
         }
         action
     }

@@ -4,7 +4,6 @@
 #include "game.hh"
 #include "config.hh"
 #include "controllers.hh"
-#include "players.hh"
 #include "performous-core/src/scores.rs.h"
 #include "fs.hh"
 #include "graphic/glutil.hh"
@@ -23,7 +22,6 @@
 #include "performous-core/src/cli/desktop.rs.h"
 #include <portaudio.h>
 #include <boost/predef/os/windows.h>
-#include <fmt/format.h>
 #include <SDL_main.h>
 
 #include <cstdlib>
@@ -39,6 +37,7 @@
 #if 0 // Translation keys for the Rust startup sequence
 _("Loading audio samples...") _("Creating screens...")
 _("Entering main menu...") _("Loading complete!")
+_("Done Loading!\n Loaded {0} songs.")
 _("Screenshot taken!") _("Screenshot failed!")
 #endif
 
@@ -80,9 +79,6 @@ public:
 	library::Progress const& library_progress() const noexcept override { return songs.progress(); }
 	settings::Registry const& begin_frame() noexcept override {
 		return *config.live;
-	}
-	void loaded(std::size_t count) noexcept override {
-		gm.banners().open_dialog(TextRenderer{}, assets::bytes(fmt::format(_("Done Loading!\n Loaded {0} songs."), count)));
 	}
 
 	// CXX turns runtime errors into Rust Results. Keep logic errors and

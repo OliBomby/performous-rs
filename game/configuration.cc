@@ -8,7 +8,7 @@
 #include <string>
 
 #if 0 // Translation keys selected by the Rust settings formatter.
-_("Enabled") _("Disabled")
+_("Enabled") _("Disabled") _("{:d} items")
 #endif
 
 Config config;
@@ -22,8 +22,8 @@ settings::Labels const& configLabels() {
 			for (auto c: value) bytes.push_back(static_cast<std::uint8_t>(c));
 			return bytes;
 		}
-		rust::String item_count(std::size_t count) const override {
-			return fmt::format(_("{:d} items"), count);
+		rust::String count_message(rust::Str key, std::size_t count) const override {
+			return fmt::format(_(std::string(key)), count);
 		}
 		devices::Discovery const& audio_apis() const override { return portaudio::apis(); }
 	};

@@ -166,7 +166,7 @@ mod native {
         include!("settingshost.hh");
         type Labels;
         fn translate(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
-        fn item_count(self: &Labels, count: usize) -> Result<String>;
+        fn count_message(self: &Labels, key: &str, count: usize) -> Result<String>;
         fn audio_apis(self: &Labels) -> Result<&Discovery>;
     }
     // SAFETY: the desktop owns the locale generator and ICU handles.

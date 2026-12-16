@@ -2,7 +2,7 @@
 #include "performous-core/src/sing.rs.h"
 #include "config.hh"
 #include "assets.hh"
-#include "players.hh"
+#include "performous-core/src/profiles.rs.h"
 #include "audio.hh"
 #include "controllers.hh"
 #include "performous-core/src/scores.rs.h"
@@ -16,6 +16,7 @@
 #include <SDL_timer.h>
 
 #if 0 // Translation keys used in the Rust panels
+_("You reached {0} points!")
 _("Settings saved as system defaults.") _("Settings saved.")
 _("Song load status is error. Please check what's wrong with it.")
 _("No audio devices found!")
@@ -135,7 +136,7 @@ class ScreenPanels final: public menus::PanelHost {
 
 	browser::PickerFrame browse() override {
 		if (!access) access = songs.makeAccess();
-		return {songs.editable(), *access, queue(), game.getAudio(), chartLocale(), profiles::resources()};
+		return {songs.editable(), *access, queue(), game.getAudio(), chartLocale()};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
@@ -147,7 +148,7 @@ class ScreenPanels final: public menus::PanelHost {
 	profiles::EntryFrame entry_frame() override {
 		auto const& song = game.playing().score_song();
 		if (!song) throw std::logic_error("Missing song for player selection");
-		return {songs.database(), profiles::resources(), song->vocals, game.getAudio()};
+		return {songs.database(), chartLocale(), configLabels(), song->vocals, game.getAudio()};
 	}
 	profiles::SongScores song_scores() noexcept override {
 		return {songs.database(), game.playing(), chartLocale(), *config.live};

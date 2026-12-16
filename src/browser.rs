@@ -170,8 +170,6 @@ pub mod ffi {
         #[namespace = "highscores"]
         #[cxx_name = "Store"]
         type History = crate::scores::Store;
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
         include!("performous-core/src/assets.rs.h");
         #[namespace = "assets"]
         type Backgrounds = crate::assets::Backgrounds;
@@ -179,8 +177,6 @@ pub mod ffi {
         type DisplayLoader = crate::textures::DisplayLoader;
         #[namespace = "catalog"]
         type Text = crate::catalog::ffi::Text;
-        #[namespace = "profiles"]
-        type Resources = crate::profiles::ffi::Resources;
         include!("performous-core/src/game.rs.h");
         #[namespace = "desktop"]
         type ScreenInput<'a> = crate::game::ffi::ScreenInput<'a>;
@@ -280,7 +276,6 @@ pub mod ffi {
         queue: &'a Queue,
         audio: &'a Session,
         locale: &'a ChartText,
-        resources: &'a Resources,
     }
     // The browser lock pins these sources for the entire draw. Holding
     // references avoids making a native call for each cover or beat.
@@ -290,7 +285,6 @@ pub mod ffi {
         queue: &'a Queue,
         book: &'a Book,
         locale: &'a Text,
-        resources: &'a Resources,
     }
     // SAFETY: The browser lock pins the disjoint view, matcher and queue.
     // Only update_player borrows the chart mutably. Its shared owner stays
@@ -327,13 +321,7 @@ pub mod ffi {
             suppress: bool,
         ) -> Result<()>;
 
-        fn open_library(
-            settings: &Registry,
-            text: &Text,
-            profiles: &Resources,
-            codecs: &Codecs,
-            directory: &[u8],
-        ) -> Result<Box<Library>>;
+        fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
 
         type Loader;
         fn progress(self: &Loader) -> &Progress;
@@ -425,16 +413,13 @@ pub struct Browser {
 }
 
 fn open_library(
-    settings: &ffi::Registry,
     text: &ffi::Text,
-    profiles: &ffi::Resources,
-    codecs: &ffi::Codecs,
     directory: &[u8],
 ) -> Result<Box<ffi::Library>, Box<dyn std::error::Error>> {
     let artwork = crate::textures::display_loader()?;
     let backgrounds = crate::assets::installation()?.backgrounds()?;
-    let history = crate::scores::open_history(text, profiles, codecs)?;
-    let ffi::Collection { loader, view } = collection(settings, history.index(), directory)?;
+    let history = crate::scores::open_history(text)?;
+    let ffi::Collection { loader, view } = collection(text.settings(), history.index(), directory)?;
     Ok(Box::new(ffi::Library {
         loader,
         view,

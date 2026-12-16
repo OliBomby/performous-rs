@@ -2,7 +2,7 @@
 //! ID table before saving, releasing its read guard before filesystem I/O.
 use super::{
     Board, History,
-    ffi::{Chart, Codecs, Resources, SongIndex, Text},
+    ffi::{Chart, SongIndex, Text},
 };
 use crate::database::{decode, ffi::Records};
 use crate::logging::{
@@ -37,38 +37,27 @@ impl Book {
         Box::new(self.songs.clone())
     }
 
-    pub fn load(
-        &mut self,
-        text: &Text,
-        resources: &Resources,
-        codecs: &Codecs,
-    ) -> Result<bool, String> {
-        let result = self.read(text, resources, codecs);
+    pub fn load(&mut self, text: &Text) -> Result<bool, String> {
+        let result = self.read(text);
         // Keep the original file even if only the final score failed to
         // import. A later successful load must not clear an earlier failure.
         self.failed |= result.is_err();
         result
     }
 
-    fn read(
-        &mut self,
-        text: &Text,
-        resources: &Resources,
-        codecs: &Codecs,
-    ) -> Result<bool, String> {
+    fn read(&mut self, text: &Text) -> Result<bool, String> {
         let path = crate::library::native_path(&self.filename).map_err(|e| e.to_string())?;
         if !path.try_exists().map_err(|e| e.to_string())? {
             return Ok(false);
         }
-        let document = crate::xml::read_document(&self.filename, codecs)?;
+        let document = crate::xml::read_document(&self.filename, text.codecs())?;
         let rows = decode(&document)?;
         self.players
-            .load(rows.players, resources)
+            .load(rows.players, text.settings())
             .map_err(|e| e.to_string())?;
         self.songs.restore(&rows.songs, text)?;
         let minimum = u32::from(
-            resources
-                .settings()
+            text.settings()
                 .read("game/highscore_minimum", crate::settings::ffi::Item::count)?,
         );
         self.history.restore(rows.scores, minimum)?;
@@ -180,10 +169,10 @@ impl Book {
 
     pub fn panel(
         &self,
+        locale: &Text,
         song: u32,
         level: u16,
         format: &str,
-        resources: &Resources,
     ) -> Result<String, cxx::Exception> {
         let mut text = String::new();
         for line in self.history.panel(song, level) {
@@ -192,12 +181,12 @@ impl Book {
             let date = if entry.timestamp == 0 {
                 String::new()
             } else {
-                resources.date(entry.timestamp, format)?
+                locale.date(entry.timestamp, format)?
             };
             line.append(
                 &mut text,
                 entry,
-                &resources.number(entry.score)?,
+                &locale.number(entry.score, 10)?,
                 player.is_some(),
                 player.map_or("", |p| &p.name),
                 &date,
@@ -325,7 +314,6 @@ impl Book {
         text: &Text,
         level: u16,
         format: &str,
-        resources: &Resources,
     ) -> Result<String, String> {
         let Some(chart) = song.as_ref() else {
             return Ok(String::new());
@@ -334,7 +322,7 @@ impl Book {
         if !found.found {
             return Ok(String::new());
         }
-        self.panel(found.id, level, format, resources)
+        self.panel(text, found.id, level, format)
             .map_err(|e| e.to_string())
     }
 }

@@ -6,6 +6,15 @@
 
 namespace {
 	struct ChartLocale final: library::ChartText {
+		std::unique_ptr<encoding::Search> matcher() const override {
+			return std::make_unique<UnicodeSearch>();
+		}
+		rust::String number(std::uint32_t value, std::size_t width) const override {
+			return fmt::format("{:>{}L}", value, width);
+		}
+		rust::String date(std::int64_t timestamp, rust::Str format) const override {
+			return rust::String(timeFormat(std::chrono::seconds(timestamp), std::string(format)));
+		}
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		settings::Registry const& settings() const noexcept override { return *config.live; }
 

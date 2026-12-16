@@ -47,7 +47,19 @@ fn begin_frame(
         .read("graphic/fps", crate::settings::ffi::Item::flag)
         .expect("graphic/fps");
     if progress.take_notice() {
-        host.as_mut().loaded(progress.songs().count());
+        let mut panels = host.views().panels.try_borrow_mut()?;
+        let setup = panels
+            .as_mut()
+            .ok_or("Missing desktop panels")?
+            .panel_setup();
+        let text = setup.labels.count_message(
+            "Done Loading!\n Loaded {0} songs.",
+            progress.songs().count(),
+        )?;
+        setup
+            .host
+            .banners()
+            .open_dialog(setup.painter, text.as_bytes())?;
     }
     // A screenshot belongs to the previous frame, even when a navigation
     // request and the capture key arrived in the same event batch.
