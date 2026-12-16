@@ -6650,3 +6650,13 @@ the loader now claims a numbered sibling with exclusive creation. It only
 renames or cleans up its own file. The two-collision fixture reproduced
 AlreadyExists before the change. It passed with both earlier files intact,
 along with four cache integration checks and four cancellation checks.
+
+### Direct song cache serialization
+
+The writer borrows header fields and streams JSON keys in the sorted
+order used by Songs::saveCache. This removes the per-song property tree
+and temporary key allocations. On Linux, saving 12,000 headers took
+14.50 ms versus 36.51 ms median over eleven runs. All 10,562,672 bytes
+matched the prior writer, including Unicode, escaped strings, omitted
+fields, non-finite times, all 14 stems and capped load status. Six loader
+unit tests and five integration checks passed.

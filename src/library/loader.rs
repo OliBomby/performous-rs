@@ -570,8 +570,8 @@ mod tests {
         let track = saved.music[2].as_ptr();
         let next = chart.cache_update().unwrap()(saved);
         assert_eq!(
-            super::super::cache::encode(next.clone()),
-            super::super::cache::encode(reference)
+            serde_json::to_vec(&super::super::cache::CacheRow(&next)).unwrap(),
+            serde_json::to_vec(&super::super::cache::CacheRow(&reference)).unwrap()
         );
         assert_eq!(next.duration, 0.);
         assert_eq!(next.filename.as_ptr(), filename);

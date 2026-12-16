@@ -1,6 +1,6 @@
 use super::ffi::Header;
 use serde::de::{Deserializer, SeqAccess, Visitor};
-use serde::ser::{SerializeSeq, Serializer};
+use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use serde_json::{Map, Value};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -96,63 +96,101 @@ fn decode(value: Value) -> Option<Header> {
     })
 }
 
-pub(super) fn encode(h: Header) -> Value {
-    let mut obj = Map::new();
-    for (key, value) in [
-        ("txtFileFolder", h.folder),
-        ("txtFile", h.filename),
-        ("title", h.info.title),
-        ("artist", h.info.artist),
-        ("edition", h.info.edition),
-        ("tags", h.info.tags),
-        ("version", h.info.version),
-        ("language", h.info.language),
-        ("creator", h.info.creator),
-        ("providedBy", h.info.provider),
-        ("comment", h.info.comment),
-        ("genre", h.info.genre),
-        ("cover", h.cover),
-        ("background", h.background),
-        ("midiFile", h.midi),
-        ("videoFile", h.video),
-    ]
-    .into_iter()
-    .chain(MUSIC.into_iter().zip(h.music))
-    {
-        if !value.is_empty() {
-            obj.insert(key.into(), value.into());
+// nlohmann::json wrote objects in key order. Emit that order directly,
+// borrowing the strings from the header until the row is complete.
+pub(super) struct CacheRow<'a>(pub(super) &'a Header);
+
+fn text<M: SerializeMap>(row: &mut M, key: &str, value: &str) -> Result<(), M::Error> {
+    if !value.is_empty() {
+        row.serialize_entry(key, value)?;
+    }
+    Ok(())
+}
+
+impl Serialize for CacheRow<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let h = self.0;
+        let info = &h.info;
+        let mut row = serializer.serialize_map(None)?;
+        let [
+            song,
+            instrumental,
+            vocals,
+            backing,
+            preview,
+            guitar,
+            bass,
+            drums,
+            snare,
+            cymbals,
+            toms,
+            keyboard,
+            coop,
+            rhythm,
+        ] = &h.music;
+        text(&mut row, "artist", &info.artist)?;
+        text(&mut row, "background", &h.background)?;
+        text(&mut row, "bass", bass)?;
+        if h.has_bpm {
+            row.serialize_entry("bpm", &h.bpm)?;
         }
-    }
-    if h.info.year != 0 {
-        obj.insert("year".into(), h.info.year.into());
-    }
-    for (key, value) in [
-        ("start", h.info.start),
-        ("end", h.info.end),
-        ("videoGap", h.info.video_gap),
-        ("previewStart", h.preview_start),
-    ] {
-        if !value.is_nan() {
-            obj.insert(key.into(), value.into());
+        row.serialize_entry("collateByArtist", &h.by_artist)?;
+        row.serialize_entry("collateByArtistOnly", &h.artist_only)?;
+        row.serialize_entry("collateByTitle", &h.by_title)?;
+        row.serialize_entry("collateByTitleOnly", &h.title_only)?;
+        text(&mut row, "comment", &info.comment)?;
+        text(&mut row, "cover", &h.cover)?;
+        text(&mut row, "creator", &info.creator)?;
+        row.serialize_entry("danceTracks", &h.dance)?;
+        row.serialize_entry("drumTracks", &h.drums)?;
+        text(&mut row, "drums", drums)?;
+        text(&mut row, "drumsCymbals", cymbals)?;
+        text(&mut row, "drumsSnare", snare)?;
+        text(&mut row, "drumsToms", toms)?;
+        text(&mut row, "edition", &info.edition)?;
+        if !info.end.is_nan() {
+            row.serialize_entry("end", &info.end)?;
         }
+        text(&mut row, "genre", &info.genre)?;
+        text(&mut row, "guitar", guitar)?;
+        text(&mut row, "guitarCoop", coop)?;
+        text(&mut row, "guitarRhythm", rhythm)?;
+        row.serialize_entry("guitarTracks", &h.guitars)?;
+        text(&mut row, "instrumental", instrumental)?;
+        text(&mut row, "keyboard", keyboard)?;
+        row.serialize_entry("keyboardTracks", &h.keyboard)?;
+        text(&mut row, "language", &info.language)?;
+        row.serialize_entry("loadStatus", &h.status.min(1))?;
+        text(&mut row, "midiFile", &h.midi)?;
+        row.serialize_entry("mtime", &h.mtime)?;
+        text(&mut row, "preview", preview)?;
+        if !h.preview_start.is_nan() {
+            row.serialize_entry("previewStart", &h.preview_start)?;
+        }
+        text(&mut row, "providedBy", &info.provider)?;
+        text(&mut row, "songFile", song)?;
+        if !info.start.is_nan() {
+            row.serialize_entry("start", &info.start)?;
+        }
+        text(&mut row, "tags", &info.tags)?;
+        text(&mut row, "title", &info.title)?;
+        text(&mut row, "txtFile", &h.filename)?;
+        text(&mut row, "txtFileFolder", &h.folder)?;
+        text(&mut row, "version", &info.version)?;
+        text(&mut row, "videoFile", &h.video)?;
+        if !info.video_gap.is_nan() {
+            row.serialize_entry("videoGap", &info.video_gap)?;
+        }
+        if h.vocals != 0 {
+            row.serialize_entry("vocalTracks", &h.vocals)?;
+        }
+        text(&mut row, "vocals", vocals)?;
+        text(&mut row, "vocalsBacking", backing)?;
+        if info.year != 0 {
+            row.serialize_entry("year", &info.year)?;
+        }
+        row.end()
     }
-    if h.has_bpm {
-        obj.insert("bpm".into(), h.bpm.into());
-    }
-    if h.vocals != 0 {
-        obj.insert("vocalTracks".into(), h.vocals.into());
-    }
-    obj.insert("keyboardTracks".into(), h.keyboard.into());
-    obj.insert("drumTracks".into(), h.drums.into());
-    obj.insert("danceTracks".into(), h.dance.into());
-    obj.insert("guitarTracks".into(), h.guitars.into());
-    obj.insert("loadStatus".into(), h.status.min(1).into());
-    obj.insert("collateByTitle".into(), h.by_title.into());
-    obj.insert("collateByTitleOnly".into(), h.title_only.into());
-    obj.insert("collateByArtist".into(), h.by_artist.into());
-    obj.insert("collateByArtistOnly".into(), h.artist_only.into());
-    obj.insert("mtime".into(), h.mtime.into());
-    Value::Object(obj)
 }
 
 // Consume one JSON object at a time. Invalid rows are counted, but a
@@ -232,9 +270,9 @@ fn write_headers(
         if !running() {
             return Ok(false);
         }
-        seq.serialize_element(&encode(header))?;
+        seq.serialize_element(&CacheRow(&header))?;
     }
-    seq.end()?;
+    SerializeSeq::end(seq)?;
     Ok(true)
 }
 

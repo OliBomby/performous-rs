@@ -91,7 +91,7 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     assert_eq!(song.info.title, "唱歌");
     assert_eq!(song.mtime, -4_712_358_900_012_345_678);
     assert_eq!(song.info.video_gap, -0.00333333333333333);
-    assert_eq!(song.music[9], "audio9.ogg");
+    assert_eq!(song.music, std::array::from_fn(|i| format!("audio{i}.ogg")));
     assert_eq!(song.vocals, 3);
     assert_eq!(song.preview_start, 0.0);
     assert_eq!(song.status, 1);
