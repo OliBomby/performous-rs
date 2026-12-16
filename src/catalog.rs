@@ -10,7 +10,8 @@ mod score;
 use crate::library::Song;
 use ffi::{Chart, Text};
 pub use prefixes::{Prefixes, prefixes};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use smallvec::SmallVec;
+use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[allow(unsafe_code)]
@@ -225,7 +226,9 @@ pub struct Catalog {
     by_length: HashMap<(usize, usize), matching::Group>,
     // The catalog retains a shared owner for each address. These keys are
     // used for identity only and are removed before the owner is dropped.
-    linked: BTreeSet<(usize, u32)>,
+    // A live chart normally has one ID. Duplicate links must report
+    // the lowest ID and update every record when marked broken.
+    linked: HashMap<usize, SmallVec<[u32; 2]>>,
 }
 
 pub fn new_catalog() -> Box<Catalog> {
@@ -385,8 +388,19 @@ impl Catalog {
             return false;
         };
         let record = &mut self.records[index];
-        self.linked.remove(&(record.song.identity(), id));
-        self.linked.insert((song.identity(), id));
+        if !record.song.same(&song) {
+            if !record.song.is_null()
+                && let Entry::Occupied(mut entry) = self.linked.entry(record.song.identity())
+            {
+                entry.get_mut().retain(|old| *old != id);
+                if entry.get().is_empty() {
+                    entry.remove();
+                }
+            }
+            let ids = self.linked.entry(song.identity()).or_default();
+            let at = ids.partition_point(|&other| other < id);
+            ids.insert(at, id);
+        }
         chart.set_broken(record.broken);
         drop(chart);
         record.song = song;
@@ -398,9 +412,10 @@ impl Catalog {
     pub fn set_broken(&mut self, song: &Song, broken: bool) {
         let Some(chart) = song.read() else { return };
         chart.set_broken(broken);
-        let address = song.identity();
-        for &(_, id) in self.linked.range((address, 0)..=(address, u32::MAX)) {
-            self.records[self.by_id[&id]].broken = broken;
+        if let Some(ids) = self.linked.get(&song.identity()) {
+            for id in ids {
+                self.records[self.by_id[id]].broken = broken;
+            }
         }
     }
 
@@ -420,11 +435,9 @@ impl Catalog {
     }
 
     pub fn identify(&self, song: &Song) -> Result<u32, &'static str> {
-        let address = song.identity();
         self.linked
-            .range((address, 0)..=(address, u32::MAX))
-            .next()
-            .map(|&(_, id)| id)
+            .get(&song.identity())
+            .and_then(|ids| ids.first().copied())
             .ok_or("SongItems::getSongId: Did not find an item matching to song!")
     }
 }
@@ -456,6 +469,37 @@ mod tests {
         let saved = book.snapshot();
         assert_eq!(saved.songs[0].id, 3);
         assert!(saved.songs[0].broken);
+    }
+
+    #[test]
+    fn attached_chart_keeps_the_lowest_live_id_across_replacements() {
+        let mut catalog = new_catalog();
+        let shared = Song::new(empty_chart(1));
+        let other = Song::new(empty_chart(2));
+        for id in [29, 1, 15, 7, 0, u32::MAX] {
+            catalog
+                .insert("Band".into(), id.to_string(), false, true, id)
+                .unwrap();
+            assert!(catalog.attach(id, shared.clone()));
+            assert!(catalog.attach(id, shared.clone()));
+        }
+        assert_eq!(catalog.identify(&shared), Ok(0));
+        catalog.set_broken(&shared, true);
+        assert!(catalog.records().iter().all(|song| song.broken));
+        for (old, next) in [(0, 1), (1, 7), (7, 15), (15, 29), (29, u32::MAX)] {
+            assert!(catalog.attach(old, other.clone()));
+            assert_eq!(catalog.identify(&shared), Ok(next));
+            assert_eq!(catalog.identify(&other), Ok(0));
+        }
+        catalog.set_broken(&other, false);
+        assert!(
+            catalog
+                .records()
+                .iter()
+                .all(|row| row.broken == (row.id == u32::MAX))
+        );
+        assert!(catalog.attach(u32::MAX, other));
+        assert!(catalog.identify(&shared).is_err());
     }
 
     #[test]

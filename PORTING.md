@@ -6083,3 +6083,15 @@ Only the native fixtures build the score bridge. Retail browser
 operations borrow the Rust scorebook, song index and publication
 store directly. Both Linux configurations linked. All four score
 history tests and three focused catalog tests passed.
+
+Live song lookup
+----------------
+
+The catalog hashes a chart's identity while retaining a strong owner.
+IDs stay sorted per chart, including duplicate links and replacements.
+The ID list stores up to two entries inline using smallvec, already
+present in the lockfile. A successful score lookup no longer reads the
+chart behind its lock. Three Rust and five native cases passed. In
+alternating Linux release runs, shuffled lookups of 12,000 live songs
+took 177–180 µs, previously 1,068–1,108 µs. This excludes the sort and
+the score history lookup itself.

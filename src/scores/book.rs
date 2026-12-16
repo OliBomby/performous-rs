@@ -238,13 +238,14 @@ impl Book {
     }
 
     pub fn live_top(&self, song: &Song, level: u16) -> Result<u32, &'static str> {
-        let Some(chart) = song.read() else {
+        if song.is_null() {
             return Ok(0);
-        };
-        let id = self
-            .songs
-            .identify(song)
-            .inspect_err(|reason| invalid_song(&chart, Some(reason)))?;
+        }
+        let id = self.songs.identify(song).inspect_err(|reason| {
+            if let Some(chart) = song.read() {
+                invalid_song(&chart, Some(reason));
+            }
+        })?;
         Ok(self.top(id, level))
     }
 
