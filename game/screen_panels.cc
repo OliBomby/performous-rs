@@ -91,7 +91,6 @@ class ScreenPanels final: public menus::PanelHost {
 	Game& game;
 	Songs& songs;
 	inline static TextRenderer const renderer{};
-	std::unique_ptr<browser::SongAccess> access;
 	Song const& chart() const noexcept override { return *game.playing().stage_song(); }
 	input::Router& router() noexcept override { return game.controllers().router(); }
 	sing::StageResources resources() noexcept override {
@@ -133,9 +132,8 @@ class ScreenPanels final: public menus::PanelHost {
 		return bytes;
 	}
 
-	browser::PickerFrame browse() override {
-		if (!access) access = songs.makeAccess();
-		return {songs.editable(), *access, queue(), game.getAudio(), chartLocale()};
+	browser::PickerFrame browse() noexcept override {
+		return {songs.editable(), songs.access(), queue(), game.getAudio(), chartLocale()};
 	}
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }

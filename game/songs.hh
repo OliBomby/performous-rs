@@ -25,7 +25,7 @@ class Songs {
 	/// updates filtered songlist
 	void update();
 	browser::Browser& editable() noexcept { return *m_library->view; }
-	std::unique_ptr<browser::SongAccess> makeAccess();
+	browser::SongAccess access() noexcept;
 	browser::Loader const& loader() const noexcept { return *m_library->loader; }
 	/// array access
 	SongPtr const& operator[](std::size_t pos) const { return view().rows().at(view().visible().at(pos)).song; }
@@ -45,7 +45,5 @@ class Songs {
 	auto lockBrowser() const { return progress().browser_guard(); }
 
   private:
-	struct SongAccess;
-
 	rust::Box<browser::Library> m_library;
 };

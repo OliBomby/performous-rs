@@ -3941,3 +3941,11 @@ part needs separate measurement. The next plain part clears those tab
 stops. In 360 native comparisons the dimensions and pixels matched for
 multiple scripts, weights and scales. Six Rust checks and all 96,000 RGB
 values of a stationary Linux gameplay lyric strip matched.
+
+Song browsing now borrows the live library and score book through a
+shared Rust structure. The panel no longer allocates or retains a native
+access object. The remaining locale adapter supplies ICU operations,
+settings and MSVC path ordering. Seven catalog cases and two playlist
+checks passed. In a Linux session, filtering from the first song to the
+second, rescanning and starting the selected song kept the second track
+through preview and gameplay, followed by a normal exit.

@@ -4,7 +4,6 @@ use super::{
     Browser, Chart, Key, Order,
     ffi::{Item, Live, SongAccess},
 };
-use std::pin::Pin;
 
 impl Order {
     fn tag(self, chart: &Chart) -> &[u8] {
@@ -53,8 +52,8 @@ impl Browser {
             .unwrap_or_else(cxx::SharedPtr::null)
     }
 
-    pub fn update(&mut self, access: Pin<&mut SongAccess>) -> Result<(), String> {
-        if self.refresh_due(access.library_store().changed()) {
+    pub fn update(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
+        if self.refresh_due(access.store.changed()) {
             self.refresh(access)?;
         }
         if self.first_update() {
@@ -63,24 +62,24 @@ impl Browser {
         Ok(())
     }
 
-    pub fn refresh(&mut self, mut access: Pin<&mut SongAccess>) -> Result<(), String> {
+    pub fn refresh(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
         self.begin_filter();
-        let mut rows = access.library_store().read_changes();
+        let mut rows = access.store.read_changes();
         if !self.filter.is_empty() || self.kind() != 0 {
-            if self.filter_rows(&mut rows, access.as_mut()).is_err() {
+            if self.filter_rows(&mut rows, access).is_err() {
                 // A failed search can leave a partly filtered list. Include
                 // any new publications without acknowledging their change flag.
-                rows = access.library_store().snapshot();
+                rows = access.store.snapshot();
             }
         }
         // Keep the previous rows alive until the new order is committed.
         // Selection follows the same live song even across duplicate roots.
-        self.sort_rows(&rows, &self.selected(), &access, true, false)?;
+        self.sort_rows(&rows, &self.selected(), access, true, false)?;
         self.rows = rows;
         Ok(())
     }
 
-    pub fn sort_view(&mut self, access: &SongAccess, descending: bool) -> Result<(), String> {
+    pub fn sort_view(&mut self, access: &SongAccess<'_>, descending: bool) -> Result<(), String> {
         let selected = self.selected();
         let rows = std::mem::take(&mut self.rows);
         let result = self.sort_rows(&rows, &selected, access, false, descending);
@@ -91,9 +90,9 @@ impl Browser {
     fn filter_rows(
         &self,
         rows: &mut Vec<Live>,
-        access: Pin<&mut SongAccess>,
+        access: &SongAccess<'_>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let mut search = crate::encoding::Matcher::new(access.matcher()?, &self.filter)?;
+        let mut search = crate::encoding::Matcher::new(access.locale.matcher()?, &self.filter)?;
         let mut paths = if self.filter.is_empty() {
             None
         } else {
@@ -146,7 +145,7 @@ impl Browser {
         &mut self,
         rows: &[Live],
         selected: &cxx::SharedPtr<Chart>,
-        access: &SongAccess,
+        access: &SongAccess<'_>,
         refresh: bool,
         descending: bool,
     ) -> Result<(), String> {
@@ -163,8 +162,14 @@ impl Browser {
                 | Order::Language
                 | Order::Creator
         ) {
-            let sensitive = access.settings().read("game/case-sorting", Item::flag)?;
-            access.set_strength(sensitive).map_err(|e| e.to_string())?;
+            let sensitive = access
+                .locale
+                .settings()
+                .read("game/case-sorting", Item::flag)?;
+            access
+                .locale
+                .set_strength(sensitive)
+                .map_err(|e| e.to_string())?;
         }
         let selected = selected.as_ref();
         let mut keys = self.keys(rows.len(), refresh, |index| {
@@ -191,8 +196,12 @@ impl Browser {
         });
         match mode {
             Order::Score | Order::MostSung if !keys.is_empty() => {
-                let book = access.score_book();
-                let level = access.settings().read("game/difficulty", Item::count).ok();
+                let book = access.book;
+                let level = access
+                    .locale
+                    .settings()
+                    .read("game/difficulty", Item::count)
+                    .ok();
                 for key in &mut keys {
                     let song = &rows[key.index].song;
                     if let Some(level) = level {
@@ -227,6 +236,7 @@ impl Browser {
             }
             #[cfg(all(windows, not(target_env = "gnu")))]
             Order::Path => access
+                .locale
                 .sort_paths(rows, &mut keys)
                 .map_err(|e| e.to_string())?,
             _ => {}

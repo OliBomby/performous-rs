@@ -23,7 +23,15 @@ game port and avoid cybersecurity work per the user's explicit direction.
 Rust owns desktop startup and shutdown. CMake still links a C++ host
 with the Rust core and entry object through CXX. Substantial work remains.
 Start by checking the branch and working tree, then continue implementing.
-The most recent completed changes are as follows.
+The current Linux desktop uses one panel host. Rust manages the session,
+screen transitions, playback timeline, input dispatch, settings and live
+library. Recent changes include window-local shader binding (d994b0e57),
+per-phrase glyph and layout reuse (89403f8e0 and 6d5efae7d), player entry
+from the graded chart (28189c681), direct SDL tester polling (772f7d556),
+common decoder timing (115586906) and controller filters (66c13fd07).
+For remaining native code see game/ and the CXX modules in src/bridges.txt.
+The historical entries below describe individual steps. Later steps
+supersede earlier boundaries.
 
 * `5c326778` moved the decoder threads to Rust. The current reader
   constructs and destroys each codec on its worker. See the startup and
@@ -565,9 +573,10 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `3c113f3f3`. All 722 runtime files matched staging.
+root are from `115586906`. All 722 runtime files matched staging.
 Boost links statically in this build. The package reached the vocal
-stage and exited normally under Wine configured for Windows 11.
+stage, displayed a generated H.264 AVI and exited normally under
+Wine 10 configured for Windows 11.
 The MinGW song clock matched the native file clock on all eleven
 test paths. A prior release played all 10,212 frames of the two user
 AVIs under Wine. Those clips have since been removed at user request.

@@ -3,7 +3,6 @@ use super::ffi::{Action, Command, Context, Shortcut};
 use super::ffi::{ScreenInput, SongAccess};
 use super::{Browser, Screen};
 use crate::input::ffi::{NavButton, NavMenu};
-use std::pin::Pin;
 
 fn command(action: Action, amount: i32) -> Command {
     Command { action, amount }
@@ -153,35 +152,32 @@ impl Screen {
 }
 
 impl Browser {
-    pub fn search(&mut self, access: Pin<&mut SongAccess>, query: &str) -> Result<(), String> {
+    pub fn search(&mut self, access: &SongAccess<'_>, query: &str) -> Result<(), String> {
         if self.set_filter(query) {
             self.refresh(access)?;
         }
         Ok(())
     }
 
-    pub fn filter_kind(
-        &mut self,
-        access: Pin<&mut SongAccess>,
-        direction: i32,
-    ) -> Result<(), String> {
+    pub fn filter_kind(&mut self, access: &SongAccess<'_>, direction: i32) -> Result<(), String> {
         self.change_kind(direction);
         self.refresh(access)
     }
 
-    fn reorder(&mut self, access: Pin<&mut SongAccess>, descending: bool) -> Result<(), String> {
+    fn reorder(&mut self, access: &SongAccess<'_>, descending: bool) -> Result<(), String> {
         // Expose the new setting before sorting, even if a sort key fails.
         access
+            .locale
             .settings()
             .setting("songs/sort-order")
             .edit()
             .set_count(self.order.get())?;
-        self.sort_view(&access, descending)
+        self.sort_view(access, descending)
     }
 
     pub fn sort_specific(
         &mut self,
-        access: Pin<&mut SongAccess>,
+        access: &SongAccess<'_>,
         order: u16,
         descending: bool,
     ) -> Result<(), String> {
@@ -194,7 +190,7 @@ impl Browser {
     pub fn control(
         &mut self,
         picker: &mut Screen,
-        access: Pin<&mut SongAccess>,
+        access: &SongAccess<'_>,
         button: NavButton,
         axis: NavMenu,
         playlist_empty: bool,
@@ -228,7 +224,7 @@ impl Browser {
     pub fn key_input(
         &mut self,
         picker: &mut Screen,
-        access: Pin<&mut SongAccess>,
+        access: &SongAccess<'_>,
         shortcut: Shortcut,
     ) -> Result<bool, String> {
         let mut save = false;

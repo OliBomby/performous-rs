@@ -32,8 +32,8 @@ impl Picker {
         host: Pin<&mut PanelHost>,
         painter: &Painter,
     ) -> AssetResult<()> {
-        let f = host.browse()?;
-        f.songs.search(f.access, self.screen.search())?;
+        let f = host.browse();
+        f.songs.search(&f.access, self.screen.search())?;
         self.screen.open(f.audio, painter, &mut self.art)
     }
 
@@ -50,8 +50,8 @@ impl Picker {
         if shortcut == Shortcut::Reload {
             host.rescan()?;
         }
-        let f = host.as_mut().browse()?;
-        if f.songs.key_input(&mut self.screen, f.access, shortcut)? {
+        let f = host.as_mut().browse();
+        if f.songs.key_input(&mut self.screen, &f.access, shortcut)? {
             host.save_config(false)?;
         }
         Ok(())
@@ -62,10 +62,10 @@ impl Picker {
         mut host: Pin<&mut PanelHost>,
         event: &Action,
     ) -> AssetResult<()> {
-        let frame = host.as_mut().browse()?;
+        let frame = host.as_mut().browse();
         let command = frame.songs.control(
             &mut self.screen,
-            frame.access,
+            &frame.access,
             event.button,
             event.menu,
             frame.queue.empty(),
@@ -87,22 +87,18 @@ impl Picker {
         window: Pin<&mut Window>,
     ) -> AssetResult<()> {
         host.as_mut().banners().show_logo(!self.screen.jukebox());
-        let mut f = host.browse()?;
+        let f = host.browse();
         let output = f.audio.output();
-        if f.songs.update_player(
-            &mut self.screen,
-            f.access.as_mut(),
-            output,
-            f.locale,
-            &mut self.art,
-        )? {
+        if f.songs
+            .update_player(&mut self.screen, &f.access, output, f.locale, &mut self.art)?
+        {
             self.art.show_preview(painter)?;
         }
         let frame = Frame {
             songs: f.songs,
             output,
             queue: f.queue,
-            book: f.access.score_book(),
+            book: f.access.book,
             locale: f.locale.locale(),
         };
         self.screen.paint(&frame, painter, window, &mut self.art)

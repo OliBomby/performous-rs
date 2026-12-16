@@ -230,7 +230,7 @@ TEST_F(SongCatalog, OldSelectionCannotMarkReplacementBroken) {
 }
 
 namespace {
-	struct BrowserAccess final : browser::SongAccess {
+	struct BrowserAccess final : browser::BrowserLocale {
 		BrowserAccess() {
 			config.live->setup_item("songs/sort-order") = settings::blank_item("uint");
 			config.live->setup_item("game/case-sorting") = settings::blank_item("bool");
@@ -239,13 +239,13 @@ namespace {
 		rust::Box<library::Store> store = library::store();
 		bool failSort = false;
 		settings::Registry const& settings() const noexcept override { ++settingsReads; return *config.live; }
-		library::Store const& library_store() const noexcept override { return *store; }
-		std::string term;
-		std::vector<std::string> queries;
-		std::unique_ptr<encoding::Search> matcher() override {
+		operator browser::SongAccess() const { return {*store, *book, *this}; }
+		mutable std::string term;
+		mutable std::vector<std::string> queries;
+		std::unique_ptr<encoding::Search> matcher() const override {
 			struct Matcher final: encoding::Search {
-				BrowserAccess& source;
-				explicit Matcher(BrowserAccess& owner): source(owner) {}
+				BrowserAccess const& source;
+				explicit Matcher(BrowserAccess const& owner): source(owner) {}
 				encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 				void set_term(rust::Str text) override { source.term = std::string(text); }
 				bool matches(rust::Slice<std::uint8_t const> text) override {
@@ -261,7 +261,6 @@ namespace {
 			if (failSort) throw std::runtime_error("sort failed");
 		}
 		rust::Box<highscores::Book> book = highscores::book({});
-		highscores::Book const& score_book() const noexcept override { return *book; }
 		mutable unsigned settingsReads = 0;
 #if defined(_WIN32) && !defined(__MINGW32__)
 		void sort_paths(rust::Slice<library::Live const>, rust::Slice<browser::Key>) const override {}

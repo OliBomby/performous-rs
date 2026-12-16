@@ -130,20 +130,20 @@ impl Browser {
     pub fn update_player(
         &mut self,
         picker: &mut Screen,
-        mut access: Pin<&mut SongAccess>,
+        access: &SongAccess<'_>,
         output: &Output,
         locale: &crate::library::ffi::ChartText,
         art: &mut super::BrowserArt,
     ) -> AssetResult<bool> {
         if picker.collecting_beats() && !art.preview.is_null() {
-            picker.collect_beats(access.as_mut().preview_chart(&mut art.preview)?);
+            picker.collect_beats(super::ffi::preview_chart(access, &mut art.preview)?);
         }
-        let mut change = self.preview(picker, access.as_mut(), output)?;
+        let mut change = self.preview(picker, access, output)?;
         if !change.replace {
             return Ok(false);
         }
         if change.notes {
-            access.as_mut().preview_chart(&mut change.song)?.load_song(
+            super::ffi::preview_chart(access, &mut change.song)?.load_song(
                 locale,
                 crate::library::ffi::LoadPass::Notes,
                 true,
@@ -151,7 +151,7 @@ impl Browser {
         }
         let silent = change.song.is_null();
         art.replace_preview(change.song);
-        let suppress = access.settings().read(
+        let suppress = access.locale.settings().read(
             "audio/suppress_center_channel",
             crate::settings::ffi::Item::flag,
         )?;
@@ -162,7 +162,7 @@ impl Browser {
 
         // Loading notes may discover different paths. Read them only after
         // the pinned chart has been updated and playback has started.
-        let chart = access.as_mut().preview_chart(&mut art.preview)?;
+        let chart = super::ffi::preview_chart(access, &mut art.preview)?;
         picker.play_preview(chart, output, suppress)?;
         Ok(true)
     }

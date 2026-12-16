@@ -34,7 +34,7 @@ namespace menus {
 		virtual sing::BandCanvas band_canvas() = 0;
 		virtual input::Router& router() noexcept = 0;
 		virtual Song const& chart() const noexcept = 0;
-		virtual browser::PickerFrame browse() = 0;
+		virtual browser::PickerFrame browse() noexcept = 0;
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual playlist::NowPlaying& playing() noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;

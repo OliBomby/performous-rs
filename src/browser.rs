@@ -186,21 +186,26 @@ pub mod ffi {
         #[namespace = "input"]
         type NavMenu = crate::input::ffi::NavMenu;
     }
+    // One operation borrows the live library and score book directly.
+    // The locale owns no song, queue or screen state.
+    struct SongAccess<'a> {
+        store: &'a Store,
+        book: &'a Book,
+        locale: &'a BrowserLocale,
+    }
     // SAFETY: calls are synchronous under the browser lock. Native code
     // borrows each row for the call. Returned metadata and path bytes are
     // owned by that row's live song and remain immutable during sorting.
     unsafe extern "C++" {
         include!("songview.hh");
-        type SongAccess;
-        fn settings(self: &SongAccess) -> &Registry;
-        fn library_store(self: &SongAccess) -> &Store;
+        type BrowserLocale;
+        fn settings(self: &BrowserLocale) -> &Registry;
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
-        fn matcher(self: Pin<&mut SongAccess>) -> Result<UniquePtr<Search>>;
-        fn set_strength(self: &SongAccess, case_sensitive: bool) -> Result<()>;
-        fn score_book(self: &SongAccess) -> &Book;
+        fn matcher(self: &BrowserLocale) -> Result<UniquePtr<Search>>;
+        fn set_strength(self: &BrowserLocale, case_sensitive: bool) -> Result<()>;
         #[cfg(all(windows, not(target_env = "gnu")))]
-        fn sort_paths(self: &SongAccess, rows: &[Live], keys: &mut [Key<'_>]) -> Result<()>;
+        fn sort_paths(self: &BrowserLocale, rows: &[Live], keys: &mut [Key<'_>]) -> Result<()>;
     }
     #[derive(Debug, PartialEq, Eq)]
     enum Shortcut {
@@ -272,7 +277,7 @@ pub mod ffi {
     }
     struct PickerFrame<'a> {
         songs: &'a mut Browser,
-        access: Pin<&'a mut SongAccess>,
+        access: SongAccess<'a>,
         queue: &'a Queue,
         audio: &'a Session,
         locale: &'a ChartText,
@@ -294,9 +299,9 @@ pub mod ffi {
         #[namespace = "menus"]
         type PanelHost = crate::menu::ffi::PanelHost;
         fn loader(self: &PanelHost) -> &Loader;
-        fn browse(self: Pin<&mut PanelHost>) -> Result<PickerFrame<'_>>;
+        fn browse(self: Pin<&mut PanelHost>) -> PickerFrame<'_>;
         fn preview_chart<'a>(
-            self: Pin<&'a mut SongAccess>,
+            access: &'a SongAccess<'_>,
             song: &'a mut SharedPtr<Chart>,
         ) -> Result<&'a mut Chart>;
 
@@ -332,18 +337,14 @@ pub mod ffi {
         ) -> Result<Collection>;
         type Browser;
         fn new_browser(order: u16) -> Box<Browser>;
-        fn search(self: &mut Browser, access: Pin<&mut SongAccess>, query: &str) -> Result<()>;
+        fn search(self: &mut Browser, access: &SongAccess<'_>, query: &str) -> Result<()>;
         fn order(self: &Browser) -> Order;
         fn kind(self: &Browser) -> u16;
-        fn filter_kind(
-            self: &mut Browser,
-            access: Pin<&mut SongAccess>,
-            direction: i32,
-        ) -> Result<()>;
+        fn filter_kind(self: &mut Browser, access: &SongAccess<'_>, direction: i32) -> Result<()>;
         fn update_player(
             self: &mut Browser,
             picker: &mut Screen,
-            access: Pin<&mut SongAccess>,
+            access: &SongAccess<'_>,
             output: &Output,
             locale: &ChartText,
             art: &mut BrowserArt,
@@ -351,7 +352,7 @@ pub mod ffi {
         fn control(
             self: &mut Browser,
             picker: &mut Screen,
-            access: Pin<&mut SongAccess>,
+            access: &SongAccess<'_>,
             button: NavButton,
             axis: NavMenu,
             playlist_empty: bool,
@@ -360,24 +361,24 @@ pub mod ffi {
         fn key_input(
             self: &mut Browser,
             picker: &mut Screen,
-            access: Pin<&mut SongAccess>,
+            access: &SongAccess<'_>,
             shortcut: Shortcut,
         ) -> Result<bool>;
         fn sort_specific(
             self: &mut Browser,
-            access: Pin<&mut SongAccess>,
+            access: &SongAccess<'_>,
             order: u16,
             descending: bool,
         ) -> Result<()>;
-        fn update(self: &mut Browser, access: Pin<&mut SongAccess>) -> Result<()>;
+        fn update(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
         fn preview(
             self: &mut Browser,
             picker: &mut Screen,
-            access: Pin<&mut SongAccess>,
+            access: &SongAccess<'_>,
             output: &Output,
         ) -> Result<PreviewChange>;
-        fn refresh(self: &mut Browser, access: Pin<&mut SongAccess>) -> Result<()>;
-        fn sort_view(self: &mut Browser, access: &SongAccess, descending: bool) -> Result<()>;
+        fn refresh(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
+        fn sort_view(self: &mut Browser, access: &SongAccess<'_>, descending: bool) -> Result<()>;
         fn rows(self: &Browser) -> &[Live];
         fn selected(self: &Browser) -> SharedPtr<Chart>;
         fn visible(self: &Browser) -> &[usize];

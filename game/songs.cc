@@ -15,60 +15,51 @@
 Songs::Songs(rust::Slice<std::uint8_t const> songlist)
  : m_library(browser::open_library(chartLocale(), songlist)) {}
 
-struct Songs::SongAccess final : browser::SongAccess {
-	explicit SongAccess(Songs& collection) : songs(collection) {}
-	Songs& songs;
+namespace {
+	struct Locale final : browser::BrowserLocale {
+		settings::Registry const& settings() const noexcept override { return *config.live; }
+		std::unique_ptr<encoding::Search> matcher() const override { return chartLocale().matcher(); }
 
-	settings::Registry const& settings() const noexcept override { return *config.live; }
-
-	library::Store const& library_store() const noexcept override { return songs.progress().songs(); }
-
-	std::unique_ptr<encoding::Search> matcher() override { return std::make_unique<UnicodeSearch>(); }
-
-	void set_strength(bool caseSensitive) const override {
-		UnicodeUtil::m_sortCollator->setStrength(caseSensitive ? icu::Collator::TERTIARY : icu::Collator::SECONDARY);
-	}
-
-	highscores::Book const& score_book() const noexcept override { return songs.database().history(); }
+		void set_strength(bool caseSensitive) const override {
+			UnicodeUtil::m_sortCollator->setStrength(caseSensitive ? icu::Collator::TERTIARY : icu::Collator::SECONDARY);
+		}
 
 #if defined(_WIN32) && !defined(__MINGW32__)
-	void sort_paths(rust::Slice<library::Live const> rows, rust::Slice<browser::Key> keys) const override {
-		// Native drive and separator comparisons, with a single UTF-16
-		// conversion per row and no cross-language calls during sorting.
-		if (keys.size() < 2) return;
-		std::vector<fs::path> paths;
-		paths.reserve(rows.size());
-		for (auto const& row: rows) paths.push_back(row.song ? songFolder(*row.song) : fs::path{});
-		std::stable_sort(keys.data(), keys.data() + keys.size(), [&](auto const& a, auto const& b) {
-			auto const& left = rows.at(a.index).song;
-			auto const& right = rows.at(b.index).song;
-			if (!left || !right) return !left && right;
-			return paths[a.index].compare(paths[b.index]) < 0;
-		});
-	}
+		void sort_paths(rust::Slice<library::Live const> rows, rust::Slice<browser::Key> keys) const override {
+			// Native drive and separator comparisons, with a single UTF-16
+			// conversion per row and no cross-language calls during sorting.
+			if (keys.size() < 2) return;
+			std::vector<fs::path> paths;
+			paths.reserve(rows.size());
+			for (auto const& row: rows) paths.push_back(row.song ? songFolder(*row.song) : fs::path{});
+			std::stable_sort(keys.data(), keys.data() + keys.size(), [&](auto const& a, auto const& b) {
+				auto const& left = rows.at(a.index).song;
+				auto const& right = rows.at(b.index).song;
+				if (!left || !right) return !left && right;
+				return paths[a.index].compare(paths[b.index]) < 0;
+			});
+		}
 #endif
-};
-
-void Songs::update() {
-	SongAccess access(*this);
-	m_library->view->update(access);
+	};
 }
 
-std::unique_ptr<browser::SongAccess> Songs::makeAccess() {
-	return std::make_unique<SongAccess>(*this);
+browser::SongAccess Songs::access() noexcept {
+	static Locale const locale;
+	return {progress().songs(), database().history(), locale};
+}
+
+void Songs::update() {
+	m_library->view->update(access());
 }
 
 void Songs::setFilter(rust::Str query) {
-	SongAccess access(*this);
-	m_library->view->search(access, query);
+	m_library->view->search(access(), query);
 }
 
 void Songs::typeChange(SortChange diff) {
-	SongAccess access(*this);
-	m_library->view->filter_kind(access, static_cast<int>(diff));
+	m_library->view->filter_kind(access(), static_cast<int>(diff));
 }
 
 void Songs::sortSpecificChange(unsigned short sortOrder, bool descending) {
-	SongAccess access(*this);
-	m_library->view->sort_specific(access, sortOrder, descending);
+	m_library->view->sort_specific(access(), sortOrder, descending);
 }

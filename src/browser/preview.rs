@@ -50,13 +50,13 @@ impl Browser {
     pub fn preview(
         &mut self,
         picker: &mut Screen,
-        mut access: std::pin::Pin<&mut SongAccess>,
+        access: &SongAccess<'_>,
         output: &crate::playback::Output,
     ) -> Result<PreviewChange, String> {
         if !picker.ready() {
             return Ok(PreviewChange::unchanged());
         }
-        self.update(access.as_mut())?;
+        self.update(access)?;
         let action = if picker.preview_due(output.paused()) {
             picker.step_preview(output.ended())
         } else {

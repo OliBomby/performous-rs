@@ -10,28 +10,23 @@
 namespace library {
 	struct Chart;
 	struct Live;
-	struct Store;
 }
 
 namespace settings { struct Registry; struct Item; }
 namespace encoding { struct Search; }
-namespace highscores { struct Book; }
 namespace browser {
 	struct Key;
-	// One browser operation on the calling thread, under the browser lock.
-	// References into a song are valid for the lifetime of that live row.
-	struct SongAccess {
-		// The browser lock pins the selected song while its notes load.
-		library::Chart& preview_chart(std::shared_ptr<Song>& song) {
-			if (!song) throw std::logic_error("No active song preview");
-			return *song;
-		}
-		virtual ~SongAccess() = default;
+	struct SongAccess;
+	// The browser lock pins the selected song while its notes load.
+	inline library::Chart& preview_chart(SongAccess const&, std::shared_ptr<Song>& song) {
+		if (!song) throw std::logic_error("No active song preview");
+		return *song;
+	}
+	struct BrowserLocale {
+		virtual ~BrowserLocale() = default;
 		virtual settings::Registry const& settings() const noexcept = 0;
-		virtual library::Store const& library_store() const noexcept = 0;
-		virtual std::unique_ptr<encoding::Search> matcher() = 0;
+		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
 		virtual void set_strength(bool caseSensitive) const = 0;
-		virtual highscores::Book const& score_book() const noexcept = 0;
 #if defined(_WIN32) && !defined(__MINGW32__)
 		virtual void sort_paths(rust::Slice<library::Live const>, rust::Slice<Key>) const = 0;
 #endif
