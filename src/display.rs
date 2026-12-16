@@ -61,9 +61,7 @@ mod backend {
         type BlendState = crate::textures::ffi::BlendState;
     }
 
-    // SAFETY: the surface and render targets stay on the display thread.
-    // The panel host has its own target for nested loading screens.
-    // No window or overlay borrow crosses a screen callback.
+    // SAFETY: the surface and framebuffers stay on the display thread.
     // The driver strings belong to the current context, which outlives
     // the surface adapter used to read them during initialization.
     unsafe extern "C++" {
@@ -78,13 +76,6 @@ mod backend {
         fn unbind(self: &Framebuffer);
         fn allocate(self: Pin<&mut Framebuffer>, part: Attachment, size: Extent) -> Result<()>;
         fn attach(self: &Framebuffer, part: Attachment);
-        #[namespace = "desktop"]
-        type Banners = crate::game::Banners;
-        #[namespace = "desktop"]
-        type BannerArt = crate::game::BannerArt;
-        type RenderTarget;
-        #[cfg(feature = "desktop-sdl")]
-        fn overlay(self: Pin<&mut RenderTarget>) -> Overlay<'_>;
         type Surface;
         fn setup(self: &Surface, offset: usize, params: &StereoParams);
         fn view(self: &Surface, view: &DrawView) -> ViewErrors;
@@ -174,12 +165,6 @@ mod backend {
         target: u32,
         format: u32,
         element: u32,
-    }
-
-    #[cfg(feature = "desktop-sdl")]
-    struct Overlay<'a> {
-        banners: &'a mut Banners,
-        art: &'a mut BannerArt,
     }
 
     #[derive(Debug, Default, PartialEq, Clone, Copy)]

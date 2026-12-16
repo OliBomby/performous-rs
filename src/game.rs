@@ -48,13 +48,14 @@ pub mod ffi {
     }
     #[cfg(feature = "desktop-sdl")]
     struct Drawing<'a> {
-        target: Pin<&'a mut RenderTarget>,
+        banners: &'a Banners,
+        art: &'a BannerArt,
         system: &'a System,
         desktop: &'a Desktop,
         painter: &'a Painter,
     }
     struct Feedback<'a> {
-        banners: &'a mut Banners,
+        banners: &'a Banners,
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         settings: &'a Registry,
         labels: &'a Labels,
@@ -122,9 +123,6 @@ pub mod ffi {
         type Progress = crate::library::Progress;
         type FrameHost;
         #[cfg(feature = "desktop-sdl")]
-        #[namespace = "display"]
-        type RenderTarget = crate::display::ffi::RenderTarget;
-        #[cfg(feature = "desktop-sdl")]
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
         #[cfg(feature = "desktop-sdl")]
@@ -170,7 +168,8 @@ pub mod ffi {
         #[derive(ExternType)]
         type BannerArt;
         fn banners() -> Box<Banners>;
-        fn current_text(self: &Banners) -> &[u8];
+        #[cfg(feature = "native-tests")]
+        fn current_text(self: &mut Banners) -> &[u8];
 
         #[derive(ExternType)]
         type Desktop;

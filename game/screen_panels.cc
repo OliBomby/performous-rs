@@ -102,7 +102,6 @@ _("-Excellent!") _("-Great!") _(" -Good! ") _("  -OK!  ") _("-Early!") _("Way of
 
 class ScreenPanels final: public menus::PanelHost {
 	Game& game;
-	display::Target target{game};
 	browser::Library& library;
 	notegraph::Painter const& renderer{game.painter()};
 	menus::Performance const& performance() const noexcept override { return game.performance(); }
@@ -121,7 +120,7 @@ class ScreenPanels final: public menus::PanelHost {
 	std::unique_ptr<settings::LocaleHost> catalog() override { return i18n::catalog(); }
 	desktop_sdl::System& system() noexcept override { return game.system(); }
 	browser::Loader const& loader() const noexcept override { return *library.loader; }
-	desktop::Banners& banners() noexcept override { return game.banners(); }
+	desktop::Banners const& banners() const noexcept override { return game.banners(); }
 	std::uint32_t ticks() const noexcept override { return SDL_GetTicks(); }
 	rust::Vec<std::uint8_t> status_text() override {
 #ifdef USE_WEBSERVER
@@ -139,7 +138,7 @@ class ScreenPanels final: public menus::PanelHost {
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
-	desktop::Drawing drawing() noexcept override { return target.drawing(); }
+	desktop::Drawing drawing() noexcept override { return game.drawing(); }
 
 public:
 	explicit ScreenPanels(Game& owner): game(owner), library(owner.library()) {}

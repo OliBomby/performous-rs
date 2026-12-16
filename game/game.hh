@@ -5,7 +5,6 @@
 #include "performous-core/src/game.rs.h"
 
 #include "opengl_text.hh"
-#include "graphic/window.hh"
 #include "performous-core/src/playlist.rs.h"
 #include "texture.hh"
 #include "performous-core/src/browser.rs.h"
@@ -20,8 +19,10 @@ class Game {
 	browser::Library const& library() const noexcept { return *m_session->game.library; }
 	desktop::Desktop const& runtime() const { return *m_session->game.runtime; }
 	desktop::Desktop& runtime() { return *m_session->game.runtime; }
-	desktop::Banners& banners() noexcept { return *m_session->game.banners; }
-	desktop::BannerArt& bannerArt() noexcept { return *m_session->game.art; }
+	desktop::Banners const& banners() const noexcept { return *m_session->game.banners; }
+	desktop::Drawing drawing() noexcept {
+		return {banners(), *m_session->game.art, system(), runtime(), painter()};
+	}
 	menus::Performance& performance() noexcept { return *m_session->game.performance; }
 	playlist::NowPlaying& playing() noexcept { return performance().playing(); } // Replay generator
 	playlist::Queue const& getCurrentPlayList() const { return *m_session->game.queue; }

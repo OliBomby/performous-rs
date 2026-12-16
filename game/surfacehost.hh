@@ -6,7 +6,6 @@
 
 namespace textures { struct WrapErrors; enum class Wrap : std::int32_t; }
 namespace notegraph { struct Painter; }
-namespace desktop { struct Banners; struct BannerArt; struct Desktop; }
 
 namespace desktop_sdl {
 #ifdef PERFORMOUS_CORE_ONLY
@@ -25,7 +24,6 @@ namespace display {
 	struct ViewErrors;
 	struct LyricColors;
 	struct Matrices;
-	struct Overlay;
 	struct StereoParams;
 	struct Attachment;
 	struct Framebuffer {
@@ -36,12 +34,6 @@ namespace display {
 		virtual void attach(Attachment part) const noexcept = 0;
 		virtual void bind_color() const noexcept = 0;
 		virtual textures::WrapErrors wrap_color(textures::Wrap, bool changed) const noexcept = 0;
-	};
-
-	// The Rust draw scope owns the program change across both eyes.
-	struct RenderTarget {
-		virtual ~RenderTarget() = default;
-		virtual Overlay overlay() noexcept = 0;
 	};
 
 	// An SDL window and GL context on the calling thread.

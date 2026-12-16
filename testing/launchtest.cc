@@ -48,7 +48,7 @@ namespace {
 		bool failCapture = false;
 		rust::Box<desktop::Banners> messages = desktop::banners();
 		settings::Labels const& labels;
-		std::string text() const {
+		std::string text() {
 			auto bytes = messages->current_text();
 			return {bytes.begin(), bytes.end()};
 		}

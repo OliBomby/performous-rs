@@ -51,7 +51,7 @@ mod native {
         locale: &'a ChartText,
         store: &'a mut Store,
         queue: &'a Queue,
-        banners: &'a mut Banners,
+        banners: &'a Banners,
         labels: &'a Labels,
         desktop: &'a Desktop,
         version: &'a str,
@@ -111,7 +111,7 @@ mod native {
         fn views(self: &PanelHost) -> &Desktop;
         #[cfg(feature = "desktop-sdl")]
         fn drawing(self: Pin<&mut PanelHost>) -> Drawing<'_>;
-        fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;
+        fn banners(self: &PanelHost) -> &Banners;
         fn ticks(self: &PanelHost) -> u32;
         #[cfg(feature = "webserver")]
         fn status_text(self: Pin<&mut PanelHost>) -> Result<Vec<u8>>;
@@ -501,7 +501,7 @@ pub(crate) struct SongEdit<'a> {
     pub chart: &'a mut ffi::Chart,
     pub audio: &'a ffi::Session,
     pub store: &'a mut ffi::Store,
-    pub banners: &'a mut ffi::Banners,
+    pub banners: &'a ffi::Banners,
     pub locale: &'a ffi::ChartText,
 }
 

@@ -203,7 +203,7 @@ impl Target for Drawing<'_> {
             .restore_program(&mut self.system.drawing.borrow_mut(), saved);
     }
     fn notice(&mut self, message: &str) {
-        self.target.as_mut().overlay().banners.notice_text(message)
+        self.banners.notice_text(message)
     }
     fn settings(&mut self) -> &DisplaySettings {
         &self.system.settings
@@ -246,11 +246,8 @@ impl Target for Drawing<'_> {
         result
     }
     fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()> {
-        // A screen may render a nested loading frame. Borrow its resources
-        // only after returning from the screen, never across that callback.
-        let overlay = self.target.as_mut().overlay();
-        overlay.banners.draw(
-            overlay.art,
+        self.banners.draw(
+            self.art,
             self.painter,
             &mut self.system.drawing.borrow_mut(),
             layer,

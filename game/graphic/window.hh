@@ -1,25 +1,6 @@
 #pragma once
 
-#include "application.hh"
-#include "glshader.hh"
-#include "performous-core/src/sdl.rs.h"
-
-#include <cstdint>
-#include <memory>
-
-namespace desktop { struct GameSetup; enum class Layer: std::uint8_t; }
-class Game;
-
+namespace desktop { struct GameSetup; }
 namespace display {
 	desktop::GameSetup game_setup();
-
-	// One target per caller. A nested panel draw must not borrow the
-	// target used to draw the active screen.
-	class Target final: public display::RenderTarget {
-		Game& game;
-	public:
-		explicit Target(Game& owner): game(owner) {}
-		desktop::Drawing drawing() noexcept;
-		display::Overlay overlay() noexcept override;
-	};
 }

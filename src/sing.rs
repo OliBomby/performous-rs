@@ -311,7 +311,7 @@ pub mod ffi {
         pub output: &'a Output,
         pub chart: &'a Chart,
         pub desktop: &'a Desktop,
-        pub banners: &'a mut Banners,
+        pub banners: &'a Banners,
         pub version: &'a str,
     }
 }

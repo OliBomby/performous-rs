@@ -99,7 +99,7 @@ impl Stage {
         &mut self,
         painter: &Painter,
         store: &mut scores::Store,
-        banners: &mut Banners,
+        banners: &Banners,
     ) -> Result<()> {
         let (singers, board) = store.results();
         board.finish_vocals(singers);
@@ -136,7 +136,7 @@ impl Stage {
         singers: &mut Singers,
         chart: &mut Chart,
         audio: &Session,
-        banners: &mut Banners,
+        banners: &Banners,
     ) -> Result<()> {
         singers.clear();
         self.clear_views();

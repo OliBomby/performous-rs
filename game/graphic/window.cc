@@ -1,4 +1,5 @@
 #include "window.hh"
+#include "glshader.hh"
 #include "performous-core/src/display.rs.h"
 #include "performous-core/src/shader.rs.h"
 #include "rust/cxx.h"
@@ -71,14 +72,6 @@ desktop::GameSetup display::game_setup() {
 	static WindowSurface const surface;
 	static TextRenderer const painter{};
 	return {shaderDriver(), surface, PACKAGE " " VERSION, painter};
-}
-
-desktop::Drawing display::Target::drawing() noexcept {
-	return {*this, game.system(), game.runtime(), game.painter()};
-}
-
-display::Overlay display::Target::overlay() noexcept {
-	return {game.banners(), game.bannerArt()};
 }
 
 display::ViewErrors WindowSurface::view(display::DrawView const& view) const noexcept {

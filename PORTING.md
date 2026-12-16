@@ -5515,3 +5515,15 @@ and the stereo draw order. The core-only check passed. A Linux release
 matched the 96,000-byte lyric references in both normal and red/cyan
 modes. A separate dance run handled Up and Right, showed the scrolling
 arrows and quit normally.
+
+### Rust banner and overlay access
+
+The frame and panel adapters lend a shared drawing context. Rust owns
+the short borrows of dialog, text and label state. Each draw releases
+these before returning. The separate native RenderTarget, its overlay
+callback and the mutable banner references are gone. Only the launch
+fixture borrows the raw message bytes under exclusive access.
+
+Seven Rust banner and drawing cases and four native launch cases passed.
+Linux reached vocal gameplay with visible AVI color bars, matched the
+96,000-byte lyric strip and exited normally.

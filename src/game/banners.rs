@@ -7,6 +7,7 @@ use crate::{
     textures::ffi::Vertex,
     vocals::ffi::StarColor,
 };
+use std::cell::RefCell;
 
 /// A replacement dialog starts its own slide once its assets have loaded.
 /// The separate desktop timeout still runs from the original dialog request.
@@ -68,14 +69,16 @@ struct Dialog {
     image: Image,
 }
 
+// Shared by the active screen and nested loading frames. No borrow
+// of the text, panel or label survives the operation that uses it.
 pub struct Banners {
-    panel: Option<Dialog>,
-    overlay: Overlay,
+    panel: RefCell<Option<Dialog>>,
+    overlay: RefCell<Overlay>,
 }
 
 pub struct BannerArt {
     brand: Image,
-    message: Label,
+    message: RefCell<Label>,
 }
 
 pub(super) struct Overlay {
@@ -91,8 +94,8 @@ pub(super) struct Overlay {
 
 pub fn banners() -> Box<Banners> {
     Box::new(Banners {
-        panel: None,
-        overlay: Overlay::new(),
+        panel: RefCell::new(None),
+        overlay: RefCell::new(Overlay::new()),
     })
 }
 
@@ -101,7 +104,10 @@ pub(super) fn banner_art(painter: &Painter) -> crate::graph::AssetResult<Box<Ban
     let mut message = painter.themed("message_text.svg")?;
     let brand = painter.image("logo.svg")?;
     message.dimensions.centered(0., -0.05);
-    Ok(Box::new(BannerArt { brand, message }))
+    Ok(Box::new(BannerArt {
+        brand,
+        message: RefCell::new(message),
+    }))
 }
 
 impl Overlay {
@@ -227,7 +233,7 @@ impl Overlay {
 
 impl Banners {
     pub fn flash_option(
-        &mut self,
+        &self,
         settings: &crate::settings::Registry,
         name: &str,
         labels: &Labels,
@@ -235,39 +241,38 @@ impl Banners {
         let binding = settings.setting(name);
         let item = binding.get();
         let value = item.label(labels)?;
-        self.overlay.text.clear();
-        self.overlay
-            .text
-            .extend_from_slice(item.short_desc.as_bytes());
-        self.overlay.text.extend_from_slice(b": ");
-        self.overlay.text.extend_from_slice(&value);
-        self.overlay.flash(0.5, 1.5, 1.);
+        let mut overlay = self.overlay.borrow_mut();
+        overlay.text.clear();
+        overlay.text.extend_from_slice(item.short_desc.as_bytes());
+        overlay.text.extend_from_slice(b": ");
+        overlay.text.extend_from_slice(&value);
+        overlay.flash(0.5, 1.5, 1.);
         Ok(())
     }
 
-    pub fn notice(&mut self, text: &[u8]) {
-        self.overlay.notice(text);
+    pub fn notice(&self, text: &[u8]) {
+        self.overlay.borrow_mut().notice(text);
     }
 
-    pub fn notice_text(&mut self, text: &str) {
+    pub fn notice_text(&self, text: &str) {
         self.notice(text.as_bytes());
     }
 
-    pub fn join_hint(&mut self, text: &str) {
-        self.overlay.join_hint(text);
+    pub fn join_hint(&self, text: &str) {
+        self.overlay.borrow_mut().join_hint(text);
     }
 
-    pub fn load_message(&mut self, message: &str, progress: f32) {
-        self.overlay.load_message(message, progress);
+    pub fn load_message(&self, message: &str, progress: f32) {
+        self.overlay.borrow_mut().load_message(message, progress);
     }
 
-    pub fn show_logo(&mut self, show: bool) {
-        self.overlay.show_logo(show);
+    pub fn show_logo(&self, show: bool) {
+        self.overlay.borrow_mut().show_logo(show);
     }
 
-    pub fn open_dialog(&mut self, painter: &Painter, text: &[u8]) -> crate::graph::AssetResult<()> {
-        self.overlay.dialog();
-        self.panel = Some(Dialog {
+    pub fn open_dialog(&self, painter: &Painter, text: &[u8]) -> crate::graph::AssetResult<()> {
+        self.overlay.borrow_mut().dialog();
+        *self.panel.borrow_mut() = Some(Dialog {
             text: text.to_vec(),
             image: painter.image("warning.svg")?,
             label: painter.themed("dialog_txt.svg")?,
@@ -276,37 +281,41 @@ impl Banners {
         Ok(())
     }
 
-    pub fn close_dialog(&mut self) -> bool {
+    pub fn close_dialog(&self) -> bool {
         self.panel.take().is_some()
     }
     pub fn dialog_open(&self) -> bool {
-        self.panel.is_some()
+        self.panel.borrow().is_some()
     }
 
-    pub fn current_text(&self) -> &[u8] {
-        &self.overlay.text
+    pub fn current_text(&mut self) -> &[u8] {
+        &self.overlay.get_mut().text
     }
 
     pub fn draw(
-        &mut self,
-        art: &mut BannerArt,
+        &self,
+        art: &BannerArt,
         painter: &Painter,
         window: &mut DrawState,
         layer: Layer,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut overlay = self.overlay.borrow_mut();
         if layer != Layer::Notifications {
-            let y = self.overlay.logo_y();
+            let y = overlay.logo_y();
             let mut area = painter.area(&art.brand);
             area.fixed_height(0.1).left_at(-0.45).screen_top(y);
             painter.image_at(window, &art.brand, &area)?;
         }
-        let flash = self.overlay.message();
+        let flash = overlay.message();
         if flash.visible {
             painter.alpha(window, flash.alpha, |window| {
-                art.message.draw_bytes(painter, window, &self.overlay.text)
+                art.message
+                    .borrow_mut()
+                    .draw_bytes(painter, window, &overlay.text)
             })?;
         }
-        if let Some(dialog) = &mut self.panel {
+        let mut panel = self.panel.borrow_mut();
+        if let Some(dialog) = panel.as_mut() {
             let layout = dialog.motion.layout();
             let mut area = painter.area(&dialog.image);
             area.fixed_height(layout.height)
@@ -319,8 +328,8 @@ impl Banners {
                 .right_at(layout.text_right)
                 .screen_top(layout.text_top);
             dialog.label.draw_bytes(painter, window, &dialog.text)?;
-            if self.overlay.dialog_expired() {
-                self.close_dialog();
+            if overlay.dialog_expired() {
+                *panel = None;
             }
         }
         if layer == Layer::Loading {
@@ -328,10 +337,10 @@ impl Banners {
                 r: 0.2,
                 g: 0.7,
                 b: 0.7,
-                a: self.overlay.loading_alpha(),
+                a: overlay.loading_alpha(),
             };
             painter.tinted(window, color, |window| {
-                painter.solid_triangles(window, self.overlay.loading_vertices())
+                painter.solid_triangles(window, overlay.loading_vertices())
             })?;
         }
         Ok(())

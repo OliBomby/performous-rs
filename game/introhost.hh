@@ -41,7 +41,7 @@ namespace menus {
 		virtual desktop::Desktop const& views() const noexcept = 0;
 		virtual desktop::Drawing drawing() noexcept = 0;
 		virtual browser::Loader const& loader() const noexcept = 0;
-		virtual desktop::Banners& banners() noexcept = 0;
+		virtual desktop::Banners const& banners() const noexcept = 0;
 		virtual std::uint32_t ticks() const noexcept = 0;
 		virtual rust::Vec<std::uint8_t> status_text() = 0;
 		virtual settings::Labels const& labels() const noexcept = 0;
