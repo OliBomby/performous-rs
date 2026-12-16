@@ -138,7 +138,7 @@ class ScreenPanels final: public menus::PanelHost {
 	notegraph::Painter const& painter() const noexcept override { return renderer; }
 	desktop::Desktop const& views() const noexcept override { return game.runtime(); }
 	playlist::Queue const& queue() const noexcept override { return game.getCurrentPlayList(); }
-	void render_loading() override { game.getWindow().render(game, desktop::Layer::Loading); }
+	void render(desktop::Layer layer) override { game.getWindow().render(game, layer); }
 	playlist::NowPlaying& playing() noexcept override { return game.playing(); }
 
 	charts::VocalParts& entry_parts() override {

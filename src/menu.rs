@@ -21,6 +21,9 @@ pub mod ffi {
         #[namespace = "desktop"]
         type Desktop = crate::game::Desktop;
         #[namespace = "desktop"]
+        #[cxx_name = "Layer"]
+        type SceneLayer = crate::game::ffi::Layer;
+        #[namespace = "desktop"]
         type Banners = crate::game::Banners;
         include!("performous-core/src/input.rs.h");
         #[namespace = "input"]
@@ -95,7 +98,7 @@ pub mod ffi {
         fn queue(self: &PanelHost) -> &Queue;
         fn playing(self: Pin<&mut PanelHost>) -> &mut NowPlaying;
         fn views(self: &PanelHost) -> &Desktop;
-        fn render_loading(self: Pin<&mut PanelHost>) -> Result<()>;
+        fn render(self: Pin<&mut PanelHost>, layer: SceneLayer) -> Result<()>;
         fn audio_mut(self: Pin<&mut PanelHost>) -> &mut Session;
         fn practice_access(self: Pin<&mut PanelHost>) -> PracticeAccess<'_>;
         fn banners(self: Pin<&mut PanelHost>) -> &mut Banners;
@@ -574,6 +577,6 @@ impl ffi::PanelHost {
         value: f32,
     ) -> Result<(), cxx::Exception> {
         self.as_mut().banners().load_message(message, value);
-        self.render_loading()
+        self.render(crate::game::ffi::Layer::Loading)
     }
 }

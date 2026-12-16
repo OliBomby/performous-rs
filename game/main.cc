@@ -53,7 +53,7 @@ public:
 	desktop::Feedback feedback() noexcept override {
 		return {gm.banners(), *config.live, configLabels()};
 	}
-	void render_loading() noexcept override { window.render(gm, desktop::Layer::Loading); }
+	void render(desktop::Layer layer) override { window.render(gm, layer); }
 
 	std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
 		return makePanels(gm, gm.songs());
@@ -68,19 +68,6 @@ public:
 		return *config.live;
 	}
 
-	// CXX turns runtime errors into Rust Results. Keep logic errors and
-	// other fatal exceptions out of the recoverable frame path.
-	template<typename Callback>
-	static void guarded(Callback call) {
-		try { call(); }
-		catch (rust::Error const& e) { throw std::runtime_error(e.what()); }
-		catch (std::runtime_error const&) { throw; }
-		catch (...) { std::terminate(); }
-	}
-
-	void draw() override {
-		guarded([&] { window.render(gm, desktop::Layer::Screen); });
-	}
 	void sync_gpu() noexcept override { glFinish(); }
 	void swap() noexcept override { window.swap(); }
 	desktop::Desktop& runtime() noexcept override { return gm.runtime(); }

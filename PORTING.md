@@ -4173,3 +4173,13 @@ uses the actual stereo capacity and hop. Two decoder tests included a
 beat-for-beat comparison with the reference aubio loop. Four targeted
 Rust cases covered snapshot ownership, cancellation and publication.
 The MinGW tempo translation unit passed a syntax check.
+
+### Frame selection
+
+Rust selects the loading or gameplay layer through one render operation.
+A startup draw failure reaches the launcher before panel creation, while
+a gameplay draw failure displays its notice once and resumes next frame.
+Three launcher tests passed, including both failure paths. A live Linux
+song entered singing through the loading screens and matched all 96,000
+lyric channels. The final fixed-block aubio build also matched the original
+beat loop.

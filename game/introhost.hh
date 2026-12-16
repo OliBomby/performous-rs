@@ -14,7 +14,7 @@ namespace browser { struct Loader; struct PickerFrame; }
 namespace assets { struct Backgrounds; }
 namespace playlist { struct Queue; struct NowPlaying; }
 namespace devices { struct Session; }
-namespace desktop { struct Banners; struct Desktop; }
+namespace desktop { enum class Layer: std::uint8_t; struct Banners; struct Desktop; }
 namespace charts { struct VocalParts; }
 namespace profiles { struct SongScores; }
 namespace settings { struct Registry; struct Labels; struct LocaleHost; }
@@ -38,7 +38,7 @@ namespace menus {
 		virtual playlist::Queue const& queue() const noexcept = 0;
 		virtual playlist::NowPlaying& playing() noexcept = 0;
 		virtual desktop::Desktop const& views() const noexcept = 0;
-		virtual void render_loading() = 0;
+		virtual void render(desktop::Layer) = 0;
 		virtual devices::Session& audio_mut() noexcept = 0;
 		virtual charts::VocalParts& entry_parts() = 0;
 		virtual profiles::SongScores song_scores() noexcept = 0;

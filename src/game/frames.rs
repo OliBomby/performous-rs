@@ -1,6 +1,9 @@
 //! Own the frame clock and ordering without borrowing the live Desktop.
 //! Screen callbacks can change that Desktop, even during a draw or an event.
-use super::{View, ffi::FrameHost};
+use super::{
+    View,
+    ffi::{FrameHost, Layer},
+};
 use crate::animation::steady_ticks;
 use crate::library::Progress;
 use crate::menu::{PanelKind, panel_screen};
@@ -33,7 +36,7 @@ fn loading(
     let message = ui.labels.translate(key.as_bytes())?;
     ui.banners
         .load_message(std::str::from_utf8(&message)?, progress);
-    host.render_loading();
+    host.render(Layer::Loading)?;
     Ok(())
 }
 
@@ -109,7 +112,7 @@ fn wait_until(deadline: i64, now: i64, sleep: impl FnOnce(std::time::Duration)) 
 impl FrameOp {
     fn perform(self, host: Pin<&mut FrameHost>) -> Result<(), Box<dyn std::error::Error>> {
         match self {
-            Self::Draw => host.draw()?,
+            Self::Draw => host.render(Layer::Screen)?,
             Self::Swap => host.swap(),
             Self::Sync => host.sync_gpu(),
             Self::Upload => crate::textures::upload_frame()?,

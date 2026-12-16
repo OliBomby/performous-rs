@@ -12,6 +12,7 @@ namespace playback { struct Output; }
 namespace library { struct Progress; }
 
 namespace desktop {
+	enum class Layer: std::uint8_t;
 	struct Desktop;
 	struct InputBatch;
 	struct Feedback;
@@ -21,14 +22,13 @@ namespace desktop {
 	struct FrameHost {
 		virtual ~FrameHost() = default;
 		virtual Feedback feedback() noexcept = 0;
-		virtual void render_loading() noexcept = 0;
+		virtual void render(Layer) = 0;
 		virtual std::unique_ptr<menus::PanelHost> make_panels() noexcept = 0;
 		virtual Desktop const& views() const noexcept = 0;
 		virtual void screenshot() = 0;
 		virtual void ready() noexcept = 0;
 		virtual library::Progress const& library_progress() const noexcept = 0;
 		virtual settings::Registry const& begin_frame() noexcept = 0;
-		virtual void draw() = 0;
 		virtual void sync_gpu() noexcept = 0;
 		virtual void swap() noexcept = 0;
 		virtual Desktop& runtime() noexcept = 0;

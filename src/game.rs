@@ -106,13 +106,12 @@ pub mod ffi {
         type FrameHost;
         fn library_progress(self: &FrameHost) -> &Progress;
         fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
-        fn render_loading(self: Pin<&mut FrameHost>);
+        fn render(self: Pin<&mut FrameHost>, layer: Layer) -> Result<()>;
         fn make_panels(self: Pin<&mut FrameHost>) -> UniquePtr<PanelHost>;
         fn views(self: &FrameHost) -> &Desktop;
         fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
         fn ready(self: Pin<&mut FrameHost>);
         fn begin_frame(self: Pin<&mut FrameHost>) -> &Registry;
-        fn draw(self: Pin<&mut FrameHost>) -> Result<()>;
         fn sync_gpu(self: Pin<&mut FrameHost>);
         fn swap(self: Pin<&mut FrameHost>);
         fn runtime(self: Pin<&mut FrameHost>) -> &mut Desktop;

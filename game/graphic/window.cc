@@ -180,6 +180,9 @@ void Window::render(Game& game, desktop::Layer layer) {
 		desktop_sdl::render_window(painter, layer);
 	} catch (rust::Error const& error) {
 		throw std::runtime_error(error.what());
+	} catch (...) {
+		// Only a renderer Result can be recovered by the frame loop.
+		std::terminate();
 	}
 }
 

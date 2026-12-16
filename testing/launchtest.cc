@@ -42,6 +42,7 @@ namespace {
 		rust::Box<library::Progress> progress = library::progress();
 	public:
 		rust::Box<settings::Registry> config = settings::registry();
+		bool failLoading = false;
 		bool failDraw = false;
 		bool failCapture = false;
 		rust::Box<desktop::Banners> messages = desktop::banners();
@@ -71,7 +72,6 @@ namespace {
 		}
 		~TestDesktop() override { calls.emplace_back("drop"); }
 		desktop::Feedback feedback() noexcept override { return {*messages, *config, labels}; }
-		void render_loading() noexcept override { observeMessage(); }
 		std::unique_ptr<menus::PanelHost> make_panels() noexcept override {
 			calls.emplace_back("panels");
 			return {};
@@ -91,8 +91,13 @@ namespace {
 			polling = false;
 			return *config;
 		}
-		void draw() override {
+		void render(desktop::Layer layer) override {
 			observeMessage();
+			if (layer == desktop::Layer::Loading) {
+				if (failLoading) throw std::runtime_error("loading failed");
+				return;
+			}
+			EXPECT_EQ(layer, desktop::Layer::Screen);
 			calls.emplace_back("draw");
 			if (std::exchange(failDraw, false)) throw std::runtime_error("draw failed");
 		}
@@ -161,6 +166,7 @@ namespace {
 			Resource(TestApplication& owner, std::string id): app(owner), name(std::move(id)) {}
 			~Resource() override { app.released.push_back(name); }
 		};
+		bool failLoading = false;
 		bool failDraw = false;
 		bool failCapture = false;
 		rust::Box<settings::Registry> config = settings::registry();
@@ -253,6 +259,7 @@ namespace {
 		std::unique_ptr<desktop::FrameHost> open_game(Bytes path) noexcept override {
 			calls.emplace_back("game " + std::string(path.begin(), path.end()));
 			auto host = std::make_unique<TestDesktop>(calls, probe);
+			host->failLoading = failLoading;
 			host->failDraw = failDraw;
 			host->failCapture = failCapture;
 			return host;
@@ -313,6 +320,20 @@ TEST(Launch, FailedScreenshotShowsTheTranslatedNoticeAndStillDraws) {
 	ASSERT_NE(begin, app.calls.end());
 	EXPECT_THAT(std::vector<std::string>(begin, app.calls.end()), ElementsAre(
 		"capture", "Translated failure", "draw", "swap", "controllers", "resize", "drop"));
+}
+
+TEST(Launch, LoadingDrawFailureStopsBeforeScreenCreation) {
+	TestApplication app;
+	app.failLoading = true;
+	try {
+		app.run({"--log", "info"});
+		FAIL() << "A loading failure must reach the launcher";
+	} catch (rust::Error const& error) {
+		EXPECT_STREQ(error.what(), "loading failed");
+	}
+	EXPECT_THAT(app.calls, ElementsAre("audio", "paths", "log", "platform", "read", "catalog", "game ",
+		"Loading audio samples... 50%", "drop"));
+	EXPECT_THAT(app.released, ElementsAre("platform", "log", "audio"));
 }
 
 TEST(Launch, FrameErrorFlashesOnceAndResumesOnTheNextDraw) {
