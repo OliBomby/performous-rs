@@ -46,8 +46,18 @@ pub(super) mod ffi {
         fn preload(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
         #[cfg(feature = "native-tests")]
         fn system_locale(self: &LocaleHost) -> Result<String>;
-        fn select_locale(self: Pin<&mut LocaleHost>, key: &str) -> Result<String>;
-        fn order(self: Pin<&mut LocaleHost>, locale: &str, keyword: &str) -> Result<String>;
+        #[cfg(feature = "native-tests")]
+        fn scripted_locale(self: &LocaleHost) -> bool;
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "select_locale"]
+        fn scripted_select(self: Pin<&mut LocaleHost>, key: &str) -> Result<String>;
+        #[cfg(feature = "native-tests")]
+        #[cxx_name = "order"]
+        fn scripted_order(
+            self: Pin<&mut LocaleHost>,
+            locale: &str,
+            keyword: &str,
+        ) -> Result<String>;
         #[cfg(feature = "native-tests")]
         fn install_messages(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
         fn publish_collators(self: Pin<&mut LocaleHost>, search: &str, sort: &str) -> Result<()>;

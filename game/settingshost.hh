@@ -32,9 +32,10 @@ namespace settings {
 		virtual void preload(rust::Str) {}
 		virtual rust::String system_locale() const { return {}; }
 		virtual void install_messages(rust::Str) {}
+		virtual bool scripted_locale() const noexcept { return false; }
+		virtual rust::String select_locale(rust::Str) { return {}; }
+		virtual rust::String order(rust::Str, rust::Str) { return {}; }
 #endif
-		virtual rust::String select_locale(rust::Str key) = 0;
-		virtual rust::String order(rust::Str locale, rust::Str keyword) = 0;
 		virtual void publish_collators(rust::Str search, rust::Str sort) = 0;
 	};
 

@@ -1,5 +1,6 @@
 find_package(PkgConfig REQUIRED)
 find_package(Fontconfig REQUIRED)
+find_package(ICU 65 REQUIRED uc data i18n)
 pkg_check_modules(rust_text REQUIRED IMPORTED_TARGET pangocairo>=1.40 cairo-gobject gio-2.0)
 find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
 find_program(RUSTC_EXECUTABLE rustc HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
@@ -10,7 +11,7 @@ set(rust_output "${rust_dir}/release")
 set(rust_name "${CMAKE_STATIC_LIBRARY_PREFIX}performous_core${CMAKE_STATIC_LIBRARY_SUFFIX}")
 set(rust_archives)
 set(rust_merge)
-set(rust_env "CARGO_TARGET_DIR=${rust_dir}" "PERFORMOUS_DESKTOP=1")
+set(rust_env "CARGO_TARGET_DIR=${rust_dir}" "PERFORMOUS_DESKTOP=1" "PERFORMOUS_ICU_INCLUDE=${ICU_INCLUDE_DIR}")
 # Activating MIDI hardware (e-drums with USB/MIDI connection)
 set(ENABLE_MIDI AUTO CACHE STRING "Use midi hardware (e-drums with USB/MIDI connection)")
 set_property(CACHE ENABLE_MIDI PROPERTY STRINGS AUTO ON OFF)
@@ -175,13 +176,13 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
 add_dependencies(performous_core performous_cargo)
 target_include_directories(performous_core SYSTEM INTERFACE "${rust_dir}/cxxbridge")
-target_link_libraries(performous_core INTERFACE "${rust_lib}" PkgConfig::rust_text ${Fontconfig_LIBRARIES} ${CMAKE_DL_LIBS})
+target_link_libraries(performous_core INTERFACE "${rust_lib}" PkgConfig::rust_text ICU::uc ICU::data ICU::i18n ${Fontconfig_LIBRARIES} ${CMAKE_DL_LIBS})
 if(PortMidi_FOUND)
     target_link_libraries(performous_core INTERFACE ${PortMidi_LIBRARIES})
 endif()

@@ -7172,3 +7172,17 @@ limit above. A glibc child-process regression reproduced the missing
 zone before the change. Seven focused tests passed. The Linux probe
 matched all 14,126 previous cases and 2,018 more timestamps with a
 4,100-byte abbreviation. The 22 Windows calendar records still matched.
+
+## ICU locale preparation
+
+Rust now prepares the canonical locale ID and the standard and search
+collation keys through the ICU C library. The target headers provide the
+actual symbol suffix and initial buffer allowance. This also handles ICU
+builds without versioned names. The scripted host can inject a failure
+at the original points. C++ still owns the two published collators.
+
+All 3,138 input keys matched the prior implementation byte for byte,
+including 1,401 errors, existing keyword lists, language tags, empty
+IDs, embedded NULs and long values. The Linux retail game linked.
+Four native launch tests passed including all three locale fallback
+checks. The Linux and MinGW headers both selected the _78 suffix.

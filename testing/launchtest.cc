@@ -135,6 +135,7 @@ namespace {
 
 
 	struct Catalog final: settings::LocaleHost {
+		bool scripted_locale() const noexcept override { return true; }
 		unsigned warmed = 0;
 		bool failFallback = false;
 		bool failSorting = false;

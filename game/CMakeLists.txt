@@ -109,9 +109,6 @@ endif()
 # Libraries
 
 
-find_package(ICU 65 REQUIRED uc data i18n)
-target_link_libraries(performous PRIVATE ICU::uc ICU::data ICU::i18n)
-
 # LibEpoxy < 1.2 crashes with binary drivers (nvidia & fglrx) when creating shaders
 # (see https://github.com/anholt/libepoxy/issues/23 for the exact problem)
 find_package(LibEpoxy 1.2 REQUIRED)

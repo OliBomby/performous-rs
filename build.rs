@@ -8,9 +8,46 @@ fn configure(name: &str, enabled: bool) -> bool {
     enabled
 }
 
+fn configure_icu() {
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_ICU_INCLUDE");
+    println!("cargo:rerun-if-changed=cmake/icu.c");
+    let mut compiler = cc::Build::new();
+    if let Some(dir) = std::env::var_os("PERFORMOUS_ICU_INCLUDE") {
+        let dir = std::path::PathBuf::from(dir);
+        for header in ["uvernum.h", "uconfig.h", "uloc.h"] {
+            println!(
+                "cargo:rerun-if-changed={}",
+                dir.join("unicode").join(header).display()
+            );
+        }
+        compiler.include(dir);
+    }
+    // Use the target compiler, including for universal macOS builds.
+    let bytes = compiler.cpp(true).file("cmake/icu.c").expand();
+    let headers = String::from_utf8_lossy(&bytes);
+    let value = |key: &str| {
+        headers
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(key))
+            .and_then(|line| line.split('"').nth(1))
+            .expect("ICU header constant")
+    };
+    let suffix = value("performous_icu_symbol")
+        .strip_prefix("u_errorName")
+        .expect("ICU C symbol suffix");
+    let capacity: usize = value("performous_icu_capacity")
+        .parse()
+        .expect("ICU locale capacity");
+    println!("cargo:rustc-env=PERFORMOUS_ICU_SUFFIX={suffix}");
+    println!("cargo:rustc-env=PERFORMOUS_ICU_CAPACITY={capacity}");
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
+    if desktop {
+        configure_icu();
+    }
     println!("cargo:rerun-if-env-changed=PERFORMOUS_PORTMIDI");
     configure(
         "portmidi",

@@ -2,6 +2,8 @@
 mod access;
 mod choices;
 mod control;
+#[cfg(performous_desktop)]
+mod icu;
 mod item;
 mod labels;
 mod language;

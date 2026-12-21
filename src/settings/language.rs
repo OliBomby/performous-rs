@@ -268,6 +268,38 @@ struct Orders {
     search: String,
 }
 
+impl LocaleHost {
+    fn select_locale(self: Pin<&mut Self>, key: &str) -> Result<String, String> {
+        #[cfg(feature = "native-tests")]
+        if self.scripted_locale() {
+            return self.scripted_select(key).map_err(|e| e.to_string());
+        }
+        #[cfg(performous_desktop)]
+        return super::icu::select_locale(key);
+        #[cfg(not(performous_desktop))]
+        {
+            let _ = key;
+            Err("Opening a locale catalog requires the desktop build".into())
+        }
+    }
+
+    fn order(self: Pin<&mut Self>, locale: &str, keyword: &str) -> Result<String, String> {
+        #[cfg(feature = "native-tests")]
+        if self.scripted_locale() {
+            return self
+                .scripted_order(locale, keyword)
+                .map_err(|e| e.to_string());
+        }
+        #[cfg(performous_desktop)]
+        return super::icu::order(locale, keyword);
+        #[cfg(not(performous_desktop))]
+        {
+            let _ = (locale, keyword);
+            Err("Opening a locale catalog requires the desktop build".into())
+        }
+    }
+}
+
 // If a later step fails, the fallback catalog still uses the locale
 // and any orders already prepared for the requested language.
 impl Orders {
