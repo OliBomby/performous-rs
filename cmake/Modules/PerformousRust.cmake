@@ -174,7 +174,7 @@ file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" 
 # before Cargo replaces it with the other feature set. Only the test target
 # asks for the native fixtures, even in a test-enabled build tree.
 set(rust_inputs Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml
-    crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c ${rust_sources})
+    crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c cmake/msvc.c ${rust_sources})
 set(compat_inputs cmake/stdlib.cpp game/mixorder.hh game/order.hh)
 if(PERFORMOUS_NATIVE_STDLIB)
     list(APPEND rust_inputs ${compat_inputs})

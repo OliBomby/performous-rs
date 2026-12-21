@@ -99,13 +99,22 @@ fn configure_rust() {
     let os = target("CARGO_CFG_TARGET_OS");
     assert!(
         target("CARGO_CFG_TARGET_POINTER_WIDTH") == "64"
-            && target("CARGO_CFG_TARGET_ENDIAN") == "little"
-            && (os != "windows" || target("CARGO_CFG_TARGET_ENV") == "gnu"),
+            && target("CARGO_CFG_TARGET_ENDIAN") == "little",
         "enable native-compat for this target"
     );
     configure("libcxx", os == "macos");
-    configure("msvc", false);
-    configure("msvc_1451", false);
+    let msvc = configure(
+        "msvc",
+        os == "windows" && target("CARGO_CFG_TARGET_ENV") != "gnu",
+    );
+    configure(
+        "msvc_1451",
+        msvc && {
+            println!("cargo:rerun-if-changed=cmake/msvc.c");
+            let target = cc::Build::new().file("cmake/msvc.c").expand();
+            String::from_utf8_lossy(&target).contains("performous_msvc_1451")
+        },
+    );
     configure("wide_hash", false);
     configure("clang", cc::Build::new().get_compiler().is_like_clang());
     for name in ["native_sort", "native_shuffle", "native_tables", "bridge"] {
@@ -143,6 +152,7 @@ fn configure_native(desktop: bool) {
             "src/logging.rs",
         ]);
     println!("cargo:rerun-if-changed=cmake/stdlib.cpp");
+    println!("cargo:rerun-if-changed=cmake/msvc.c");
     let headers = cc::Build::new()
         .cpp(true)
         .std("c++17")

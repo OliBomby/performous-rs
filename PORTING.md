@@ -30,7 +30,7 @@ establish exact equivalence or certify the rest of the application.
 Install the native build dependencies linked in the README and a Rust toolchain
 with Cargo (Rust 1.88 or newer). Use a Rust host matching the target architecture.
 For a release game without a C++ compiler, use `-DBUILD_TESTS=OFF` on
-64-bit Linux, MinGW Windows or macOS with the standard package settings.
+64-bit Linux, Windows or macOS with the standard package settings.
 Use `-DPERFORMOUS_NATIVE_STDLIB=ON` for custom C++ standard libraries.
 The comparison tests require a C++ compiler.
 For 64-bit MinGW install the GNU target with
@@ -7481,3 +7481,18 @@ provided expected permutations and draws across the 32-bit boundary.
 The [toolset changelog](https://github.com/microsoft/STL/wiki/Changelog)
 dates the change to 14.51. Five shuffle checks passed, including the
 existing GNU reference comparisons.
+
+### MSVC tie ordering and release build
+
+The Rust sorter mirrors the [Microsoft median and partition rules](https://github.com/microsoft/STL/blob/vs-2022-17.14/stl/inc/algorithm)
+for dance notes and artist export. A temporary C++ comparator used the
+STL sample and partition functions on Linux. All 1,768 index permutations
+matched across repeated keys, ordered, reversed and random inputs through
+65,536 items. Nine focused ordering and folder checks passed.
+
+MSVC now follows the C and Rust release build path. A C preprocessor
+probe chooses the shuffle rule from the toolset version. With CXX
+unavailable, Cargo checked the core for both Windows targets and both
+macOS architectures. The MSVC check used the GNU preprocessor with the
+19.51 macro to select the newer distribution. Native MSVC linking and
+Apple SDK game builds remain unverified.
