@@ -1,7 +1,9 @@
 // Preprocessed for the target by build.rs. No target binary is run.
 // The compiler's chosen C++ library can differ from Rust's target triple.
 #include <cstddef>
-#if defined(_LIBCPP_VERSION)
+#if defined(_MSVC_STL_VERSION)
+performous_msvc
+#elif defined(_LIBCPP_VERSION)
 performous_libcxx
 # if defined(_LIBCPP_ABI_FIX_CITYHASH_IMPLEMENTATION)
 performous_wide_hash

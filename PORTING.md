@@ -7461,3 +7461,13 @@ Four focused tests cross-compiled for Windows GNU and ran under Wine with
 the UCRT. They covered embedded NULs, invalid UTF-8, Windows-1252, best-fit
 substitution, unmapped characters and the current code page. Both Linux
 startup and exception-message fixtures passed. MSVC itself remains untested.
+
+### MSVC audio and MIDI order
+
+64-bit MSVC builds now use Rust for track mixing, effect reload order,
+microphone columns and MIDI port priority. The implementation uses
+[Microsoft STL key hashing](https://github.com/microsoft/STL/blob/main/stl/inc/type_traits)
+and its [container traversal and growth rules](https://github.com/microsoft/STL/blob/main/stl/inc/xhash).
+Ten focused cases passed, including MSVC ordering examples and GNU
+comparisons with the linked C++ containers. The same comparison tests
+remain enabled on MSVC for native verification.

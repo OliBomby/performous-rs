@@ -4,35 +4,59 @@
 pub(crate) enum Table {
     Gnu,
     Libcxx,
+    Msvc,
 }
 
 pub(crate) fn host() -> Table {
-    if cfg!(performous_libcxx) {
+    if cfg!(performous_msvc) {
+        Table::Msvc
+    } else if cfg!(performous_libcxx) {
         Table::Libcxx
     } else {
         Table::Gnu
     }
 }
 
-// A new bucket goes to the front of the list. A collision goes to the
-// front of that bucket's contiguous group. The first duplicate wins.
-pub(crate) fn position<K: Copy>(
-    keys: impl Iterator<Item = K>,
-    name: K,
-    bucket: impl Fn(K) -> u64,
-    same: impl Fn(K, K) -> bool,
-) -> Option<usize> {
-    let wanted = bucket(name);
-    let mut head = None;
-    for (i, key) in keys.enumerate() {
-        if same(key, name) {
-            return None;
-        }
-        if head.is_none() && bucket(key) == wanted {
-            head = Some(i);
+// MSVC hashes the bytes of an unsigned port ID or string using FNV-1a.
+pub(crate) fn msvc_hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(14_695_981_039_346_656_037, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(1_099_511_628_211)
+    })
+}
+
+impl Table {
+    pub(crate) fn port(self, id: u32) -> u64 {
+        match self {
+            Self::Msvc => msvc_hash(&id.to_le_bytes()),
+            _ => u64::from(id),
         }
     }
-    Some(head.unwrap_or(0))
+
+    pub(crate) fn new_bucket(self, len: usize) -> usize {
+        if self == Self::Msvc { len } else { 0 }
+    }
+
+    // Collisions go to the front of a bucket. The first duplicate wins.
+    pub(crate) fn position<K: Copy>(
+        self,
+        keys: impl ExactSizeIterator<Item = K>,
+        name: K,
+        bucket: impl Fn(K) -> u64,
+        same: impl Fn(K, K) -> bool,
+    ) -> Option<usize> {
+        let new_bucket = self.new_bucket(keys.len());
+        let wanted = bucket(name);
+        let mut head = None;
+        for (i, key) in keys.enumerate() {
+            if same(key, name) {
+                return None;
+            }
+            if head.is_none() && bucket(key) == wanted {
+                head = Some(i);
+            }
+        }
+        Some(head.unwrap_or(new_bucket))
+    }
 }
 
 // Successive bucket counts at load factor one, through the largest
@@ -41,6 +65,7 @@ pub(crate) fn position<K: Copy>(
 impl Table {
     fn sizes(self) -> &'static [usize] {
         match self {
+            Self::Msvc => &[8, 64, 512],
             Self::Gnu => &[
                 13,
                 29,
@@ -161,11 +186,14 @@ impl Table {
     }
 
     pub(crate) fn next(self, size: usize) -> Option<usize> {
+        if self == Self::Msvc && size >= 512 {
+            return size.checked_mul(2);
+        }
         self.sizes().iter().copied().find(|&n| n > size)
     }
 }
 
-// Append to the ends of the groups and reverse both levels on traversal.
+// Reverse each group on traversal. MSVC visits buckets in first-seen order.
 // A rehash visits the old list from its head, not in insertion order.
 struct Groups<T> {
     slots: Vec<Vec<T>>,
@@ -195,7 +223,10 @@ impl<T> Groups<T> {
         self.len += 1;
     }
 
-    fn entries(mut self) -> impl Iterator<Item = T> {
+    fn entries(mut self, table: Table) -> impl Iterator<Item = T> {
+        if table == Table::Msvc {
+            self.used.reverse();
+        }
         self.used
             .into_iter()
             .rev()
@@ -239,7 +270,7 @@ impl<T> Groups<T> {
 impl Table {
     pub(crate) fn rehash<T>(self, items: &mut Vec<T>, size: usize, hash: impl Fn(&T) -> u64) {
         let groups = Groups::regroup(self, items.drain(..), size, hash);
-        items.extend(groups.entries());
+        items.extend(groups.entries(self));
     }
 
     pub(crate) fn arrange<T>(
@@ -255,7 +286,8 @@ impl Table {
         {
             let mut order = Vec::with_capacity(size);
             for item in items {
-                if let Some(at) = position(order.iter(), &item, |v| hash(v) % initial as u64, &same)
+                if let Some(at) =
+                    self.position(order.iter(), &item, |v| hash(v) % initial as u64, &same)
                 {
                     order.insert(at, item);
                 }
@@ -273,11 +305,11 @@ impl Table {
             }
             if groups.len == groups.slots.len() {
                 let size = self.next(groups.len).expect("bounded table size");
-                groups = Groups::regroup(self, groups.entries(), size, &hash);
+                groups = Groups::regroup(self, groups.entries(self), size, &hash);
             }
             groups.push(h, item);
         }
-        groups.entries().collect()
+        groups.entries(self).collect()
     }
 }
 
@@ -306,4 +338,21 @@ fn libcxx_port_collisions_keep_the_first_run_during_growth() {
             19, 23, 0, 4, 5, 17, 18, 22, 13, 21, 44, 3, 7, 10, 33, 11, 49, 2, 55, 9, 6, 16, 1, 12
         ]
     );
+}
+
+#[test]
+fn msvc_midi_order_after_collisions_growth_and_duplicates() {
+    let table = Table::Msvc;
+    let arrange =
+        |ports: &[u32]| table.arrange(ports.iter().copied(), |&id| table.port(id), u32::eq);
+    assert_eq!(arrange(&[1, 9, 2, 17, 3, 4, 0]), [17, 9, 1, 2, 3, 4, 0]);
+    assert_eq!(
+        arrange(&[
+            1, 9, 2, 17, 3, 4, 0, 65, 257, 260, 261, 8, 2, 1, 16, 513, 128, 64
+        ]),
+        [1, 65, 17, 9, 2, 260, 3, 4, 64, 128, 0, 257, 261, 8, 16, 513],
+    );
+    assert_eq!(table.next(8), Some(64));
+    assert_eq!(table.next(64), Some(512));
+    assert_eq!(table.next(512), Some(1024));
 }

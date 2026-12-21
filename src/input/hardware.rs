@@ -234,9 +234,11 @@ fn order_ports<S>(streams: &mut [MidiStream<S>]) -> Result<(), crate::HostError>
     #[cfg(performous_native_tables)]
     let indices = native_order(streams)?;
     #[cfg(not(performous_native_tables))]
-    let indices = crate::platform::buckets::host().arrange(
+    let table = crate::platform::buckets::host();
+    #[cfg(not(performous_native_tables))]
+    let indices = table.arrange(
         0..streams.len(),
-        |&i| u64::from(streams[i].device),
+        |&i| table.port(streams[i].device),
         |&a, &b| streams[a].device == streams[b].device,
     );
     order::apply(streams, indices);

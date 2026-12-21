@@ -104,6 +104,7 @@ fn configure_rust() {
         "enable native-compat for this target"
     );
     configure("libcxx", os == "macos");
+    configure("msvc", false);
     configure("wide_hash", false);
     configure("clang", cc::Build::new().get_compiler().is_like_clang());
     for name in ["native_sort", "native_shuffle", "native_tables", "bridge"] {
@@ -151,13 +152,14 @@ fn configure_native(desktop: bool) {
             .split(u8::is_ascii_whitespace)
             .any(|s| s == name.as_bytes())
     };
+    let msvc = configure("msvc", identifies("performous_msvc"));
     let libcxx = configure("libcxx", identifies("performous_libcxx"));
     configure("wide_hash", identifies("performous_wide_hash"));
     let native_sort = configure("native_sort", !identifies("performous_sort"));
     let native_shuffle = configure("native_shuffle", !identifies("performous_shuffle"));
     let native_tables = configure(
         "native_tables",
-        (!libcxx && !identifies("performous_gnu"))
+        (!libcxx && !msvc && !identifies("performous_gnu"))
             || std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").as_deref() != Ok("64")
             || std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() != Ok("little"),
     );

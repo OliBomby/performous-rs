@@ -1,12 +1,15 @@
 //! Preserve the original order of floating point additions, including
-//! growth and removal of effects on both GNU and libc++ desktops.
+//! growth and removal of effects on GNU, libc++ and MSVC desktops.
 mod libcxx;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
 
-use crate::platform::buckets::{Table, host, position};
+use crate::platform::buckets::{Table, host, msvc_hash};
 
 fn hash(table: Table, name: &str) -> u64 {
+    if table == Table::Msvc {
+        return msvc_hash(name.as_bytes());
+    }
     if table == Table::Libcxx {
         return libcxx::column(name.as_bytes(), cfg!(performous_wide_hash));
     }
@@ -65,7 +68,7 @@ impl Effects {
     pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, crate::HostError> {
         let table = self.table;
         let hash_to = |n: usize| move |key: &str| hash(table, key) % n as u64;
-        let Some(mut pos) = position(
+        let Some(mut pos) = table.position(
             self.names.iter().map(String::as_str),
             name,
             hash_to(self.capacity),
@@ -82,7 +85,7 @@ impl Effects {
                 .names
                 .iter()
                 .position(|key| slot(key) == wanted)
-                .unwrap_or(0);
+                .unwrap_or_else(|| table.new_bucket(self.names.len()));
         }
         self.names.insert(pos, name.to_owned());
         Ok(Cow::Borrowed(&self.names))
@@ -92,6 +95,36 @@ impl Effects {
         self.names.retain(|n| n != name);
         Ok(())
     }
+}
+
+#[test]
+fn msvc_stem_and_effect_order_keep_new_buckets_at_the_end() {
+    let tracks = [
+        "song", "bass", "guitar", "drums", "vocals", "keys", "drums_1", "drums_2", "drums_3",
+        "drums_4", "guitar",
+    ];
+    let expected = [
+        "song", "drums_1", "drums", "bass", "vocals", "drums_2", "guitar", "keys", "drums_3",
+        "drums_4",
+    ];
+    let table = Table::Msvc;
+    assert_eq!(
+        table.arrange(tracks.into_iter(), |s| hash(table, s), PartialEq::eq),
+        expected
+    );
+    let mut effects = Effects {
+        table,
+        names: Vec::new(),
+        capacity: table.initial(),
+    };
+    for name in tracks {
+        effects.insert(name).unwrap();
+    }
+    assert_eq!(effects.names, expected);
+    effects.erase("drums").unwrap();
+    effects.insert("drums").unwrap();
+    assert_eq!(effects.names.len(), expected.len());
+    assert!(effects.insert("drums").unwrap().is_empty());
 }
 
 #[cfg(all(test, performous_bridge))]
@@ -221,6 +254,7 @@ mod tests {
     #[test]
     fn effect_bank_retains_live_groups_across_removal_and_growth() {
         let full = match host() {
+            Table::Msvc => 64,
             Table::Gnu => 127,
             Table::Libcxx => 97,
         };
