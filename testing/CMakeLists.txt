@@ -87,7 +87,7 @@ if(GTest_FOUND)
 		WORKING_DIRECTORY "${blocked_logs}")
 
 	# Media formats
-	foreach(lib PangoCairo Fontconfig LibRSVG AVFormat SWResample SWScale JPEG WebP)
+	foreach(lib Fontconfig LibRSVG AVFormat SWResample SWScale JPEG WebP)
 		find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 		message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 		target_include_directories(performous_test SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})

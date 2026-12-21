@@ -27,6 +27,11 @@ Prioritize removing C++ dependencies and preserving correctness. Defer
 discretionary performance work until the migration is complete. Focus
 checks on changed behavior and build Windows packages less frequently.
 
+The preview detector now uses the safe aubio binding and the existing
+CMake library. Pango layouts, Cairo glyph painting and Pango font map
+selection use pangocairo in Rust. Fontconfig registration still uses a
+native adapter. The Windows ZIP predates these changes.
+
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
 (6a050f8cc), more controller filters (12ffa5224), concurrent save names

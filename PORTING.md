@@ -6977,3 +6977,22 @@ cross-builds. The snapshot still feeds 768 mono frames per hop into a
 The Linux release passed the DecoderReader comparison of every click
 track beat and the one-shot handoff with the original aubio loop.
 Three Rust tests passed for the snapshot, sparse pages and cancellation.
+
+### Text layout and painting in Rust
+
+The desktop now uses pangocairo for font map selection, both layouts
+of a tabbed phrase, pixel measurement and Cairo paths. Fontconfig still
+registers bundled fonts. Cairo takes ownership of a cleared ARGB buffer
+for the draw. Its final release returns the vector to the phrase.
+The Rust bindings require pangocairo 1.40 or newer and cairo-gobject.
+
+Compared all 90 Linux renders with the previous C++ TextRenderer using
+the same DejaVu Sans font. Dimensions and every ARGB byte agreed for
+three weights, alignments, caps and joins, filled and outlined text,
+tabs, multilingual text, empty runs and damaged UTF-8. Invalid sequences
+need one replacement glyph per byte. The Rust text tests passed with
+and without the optional desktop backend (six and four, respectively).
+Both Linux builds used PangoCairoFcFontMap and exited normally under
+Xvfb. The 1,133 solid black or white pixels in the menu label region
+agreed. The animated background and loading notice differed in time.
+Windows and macOS have not been retested since this change.

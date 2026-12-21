@@ -13,6 +13,7 @@ native-tests = []
 default = ["webserver"]
 desktop-sdl = ["dep:sdl2"]
 webserver = ["dep:axum", "dep:hostname", "dep:tokio"]
+pangocairo = ["dep:pangocairo"]
 
 [dependencies]
 aubio = { version = "0.2.1", features = ["check-size", "pkg-config"], optional = true }
@@ -29,6 +30,7 @@ smallvec = "1"
 png = "0.18"
 dunce = "1"
 zmij = "1"
+pangocairo = { version = "0.21", optional = true }
 
 [build-dependencies]
 cc = "1"

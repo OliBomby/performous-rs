@@ -7,7 +7,7 @@
 
 struct _FcConfig;
 namespace encoding { struct Codecs; }
-namespace textures { struct TextureDriver; struct BlendState; struct Raster; struct Vertex; }
+namespace textures { struct TextureDriver; struct BlendState; struct Vertex; }
 namespace display { struct LyricColors; struct Matrix; struct Matrices; }
 
 namespace notegraph {
@@ -28,32 +28,9 @@ namespace notegraph {
 #ifdef PERFORMOUS_CORE_ONLY
 	// Standalone Cargo tests have no desktop font map.
 	inline std::unique_ptr<FontConfig> font_config() { return {}; }
-	inline rust::String font_map(bool&) { return {}; }
-	inline rust::String switch_to_freetype() { return {}; }
 #else
 	std::unique_ptr<FontConfig> font_config();
-	rust::String font_map(bool& freetype);
-	rust::String switch_to_freetype();
 #endif
-
-	struct TextSize;
-	struct Ink;
-	struct Font;
-
-	struct GlyphCanvas {
-		virtual ~GlyphCanvas() = default;
-		virtual void path(float inset) noexcept = 0;
-		virtual void fill(std::array<float, 4> const&) noexcept = 0;
-		virtual void stroke(Ink const&) noexcept = 0;
-	};
-
-	struct TextLayout {
-		virtual ~TextLayout() = default;
-		virtual void paint(Ink const&, textures::Raster&) = 0;
-		virtual void clear_tabs() noexcept = 0;
-		virtual TextSize extents(rust::Slice<std::uint8_t const>) = 0;
-		virtual void tabs(rust::Slice<std::int32_t const>) = 0;
-	};
 
 	struct Painter {
 		virtual ~Painter() = default;
@@ -70,6 +47,5 @@ namespace notegraph {
 		virtual void upload_color(std::size_t, display::Matrix const&) const noexcept = 0;
 		virtual void upload_matrices(display::Matrices const&) const noexcept = 0;
 		virtual void lyric_colors(std::size_t, display::LyricColors const&) const noexcept = 0;
-		virtual std::unique_ptr<TextLayout> text_layout(Font const&, rust::Slice<std::uint8_t const>) const = 0;
 	};
 }

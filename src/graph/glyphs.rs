@@ -1,9 +1,9 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
 use super::ffi::{
-    Align, DrawState, Layout, Line, LyricColors, Painter, TextLayout, TextPart, TextRun, TextSize,
-    TextTheme, Texture, VocalLine,
+    Align, DrawState, Layout, Line, LyricColors, Painter, TextPart, TextRun, TextSize, TextTheme,
+    Texture, VocalLine,
 };
-use super::text::LabelStyle;
+use super::text::{LabelStyle, TextLayout};
 use crate::textures::{
     ffi::{Uv, Vertex},
     layout, rectangle,
@@ -79,7 +79,7 @@ pub struct Text {
     run: TextRun,
     images: Vec<std::rc::Rc<Texture>>,
     voices: Vec<Syllables<std::rc::Rc<Texture>>>,
-    label_layout: Option<cxx::UniquePtr<TextLayout>>,
+    label_layout: Option<TextLayout>,
     vertices: Vec<Vertex>,
 }
 
@@ -266,7 +266,7 @@ impl Text {
                     self.style
                         .as_ref()
                         .map_err(String::clone)?
-                        .phrase(painter, self.label_layout.take())
+                        .phrase(self.label_layout.take())
                         .map_err(|e| e.to_string())?,
                 ),
             };

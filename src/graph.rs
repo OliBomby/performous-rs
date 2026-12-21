@@ -23,6 +23,8 @@ mod staff;
 mod voice;
 pub use staff::{Graph, graph};
 pub(crate) use voice::VocalArt;
+#[cfg(feature = "pangocairo")]
+mod raster;
 mod text;
 pub use text::{cells, font, tab_stops};
 mod theme;
@@ -55,43 +57,10 @@ impl Default for DrawState {
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "notegraph")]
 mod backend {
-    #[derive(Debug, Default, Copy, Clone)]
-    struct Font {
-        alignment: i32,
-        weight: i32,
-        style: i32,
-        scale: f32,
-        absolute_size: f32,
-        border: f32,
-        join: u8,
-        cap: u8,
-    }
     struct SpriteDraw {
         block: DanceNote,
         first: [i32; 2],
         counts: [i32; 2],
-    }
-
-    #[derive(Debug, Default, Clone, Copy)]
-    struct TextSize {
-        width: f32,
-        height: f32,
-    }
-
-    struct Ink {
-        fill: [f32; 4],
-        stroke: [f32; 4],
-        inset: f32,
-        border: f32,
-        miter_limit: f32,
-        join: u8,
-        cap: u8,
-        fill_enabled: bool,
-        stroke_enabled: bool,
-    }
-
-    extern "Rust" {
-        fn draw(self: &Ink, canvas: Pin<&mut GlyphCanvas>);
     }
 
     extern "C++" {
@@ -101,14 +70,12 @@ mod backend {
         #[namespace = "textures"]
         type BlendState = crate::textures::ffi::BlendState;
         #[namespace = "textures"]
-        type Raster = crate::textures::ffi::Raster;
-        #[namespace = "textures"]
         type TextureDriver = crate::textures::ffi::TextureDriver;
         include!("encodinghost.hh");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
     }
-    // SAFETY: the painter consumes text, vertices and uniform contents
+    // SAFETY: the painter consumes vertices and uniform contents
     // synchronously. All GPU handles belong to the current context on
     // the display thread. The texture driver is a stateless process static.
     // No callback retains references to draw state.
@@ -130,8 +97,6 @@ mod backend {
         fn add_font(self: Pin<&mut FontConfig>, file: &[u8]) -> bool;
         fn build_fonts(self: Pin<&mut FontConfig>) -> bool;
         fn use_fonts(self: &FontConfig);
-        fn font_map(freetype: &mut bool) -> Result<String>;
-        fn switch_to_freetype() -> Result<String>;
         type Painter;
         fn codecs(self: &Painter) -> &Codecs;
         fn texture_driver(self: &Painter) -> &'static TextureDriver;
@@ -146,20 +111,6 @@ mod backend {
         fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);
         fn upload_matrices(self: &Painter, matrices: &Matrices);
         fn upload_color(self: &Painter, offset: usize, color: &Matrix);
-        fn text_layout(self: &Painter, font: &Font, family: &[u8])
-        -> Result<UniquePtr<TextLayout>>;
-        // Pango copies the family, text and stops. Cairo releases its surface
-        // before returning the exclusive bitmap borrow to Rust.
-        // The layout lends this canvas only for the synchronous draw call.
-        type GlyphCanvas;
-        fn path(self: Pin<&mut GlyphCanvas>, inset: f32);
-        fn fill(self: Pin<&mut GlyphCanvas>, color: &[f32; 4]);
-        fn stroke(self: Pin<&mut GlyphCanvas>, ink: &Ink);
-        type TextLayout;
-        fn paint(self: Pin<&mut TextLayout>, ink: &Ink, bitmap: &mut Raster) -> Result<()>;
-        fn clear_tabs(self: Pin<&mut TextLayout>);
-        fn extents(self: Pin<&mut TextLayout>, bytes: &[u8]) -> Result<TextSize>;
-        fn tabs(self: Pin<&mut TextLayout>, stops: &[i32]) -> Result<()>;
         fn lyric_colors(self: &Painter, offset: usize, colors: &LyricColors);
     }
 }
@@ -170,6 +121,7 @@ pub mod ffi {
     pub use crate::assets::Backgrounds;
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
     pub use crate::library::ffi::Chart;
+    pub use crate::textures::ffi::Raster;
     pub use crate::textures::{
         Texture,
         ffi::{Gauge, Layout, Quad},

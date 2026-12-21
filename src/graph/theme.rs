@@ -265,21 +265,8 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
         return Err("Could not build font database.".into());
     }
     db.use_fonts();
-    let mut freetype = false;
-    let map = ffi::font_map(&mut freetype)?;
-    info(format!("PangoCairo using font map={map}.").as_bytes());
-    if !freetype {
-        let map = ffi::switch_to_freetype()?;
-        if map.is_empty() {
-            record(
-                System::TEXT,
-                Level::Error,
-                b"Can't switch to FreeType; fonts will be unavailable!",
-            );
-        } else {
-            info(format!("Switching to font map={map}.").as_bytes());
-        }
-    }
+    #[cfg(feature = "pangocairo")]
+    super::raster::select_font_map();
     Ok(())
 }
 

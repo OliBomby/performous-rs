@@ -1,11 +1,38 @@
 //! Rust layout state and geometry shared by the graph and screen renderers.
-use super::{
-    MenuLabels, Text,
-    backend::{TextSize, Vertex},
-};
+use super::{MenuLabels, Text, backend::Vertex};
 use crate::graph::Image;
 use crate::textures::ffi::{Gauge, Layout};
 use crate::vocals::ffi::StarColor;
+
+#[derive(Debug, Default, Copy, Clone)]
+pub struct Font {
+    pub alignment: i32,
+    pub weight: i32,
+    pub style: i32,
+    pub scale: f32,
+    pub absolute_size: f32,
+    pub border: f32,
+    pub join: u8,
+    pub cap: u8,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TextSize {
+    pub width: f32,
+    pub height: f32,
+}
+
+pub struct Ink {
+    pub fill: [f32; 4],
+    pub stroke: [f32; 4],
+    pub inset: f32,
+    pub border: f32,
+    pub miter_limit: f32,
+    pub join: u8,
+    pub cap: u8,
+    pub fill_enabled: bool,
+    pub stroke_enabled: bool,
+}
 
 #[derive(Copy, Clone)]
 pub struct Range {

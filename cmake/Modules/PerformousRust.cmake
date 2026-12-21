@@ -1,3 +1,5 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(rust_text REQUIRED IMPORTED_TARGET pangocairo>=1.40 cairo-gobject gio-2.0)
 find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
 find_program(RUSTC_EXECUTABLE rustc HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
 set(rust_targets)
@@ -10,7 +12,17 @@ set(rust_merge)
 set(rust_env "CARGO_TARGET_DIR=${rust_dir}" "PERFORMOUS_DESKTOP=1")
 set(ENABLE_WEBSERVER AUTO CACHE STRING "Use webserver")
 set_property(CACHE ENABLE_WEBSERVER PROPERTY STRINGS AUTO ON OFF)
-set(rust_args --features desktop-sdl,aubio)
+set(rust_args --features desktop-sdl,aubio,pangocairo)
+# The GTK Rust bindings use the same target pkg-config as CMake.
+if(CMAKE_CROSSCOMPILING OR APPLE)
+    list(APPEND rust_env "PKG_CONFIG_ALLOW_CROSS=1" "PKG_CONFIG=${PKG_CONFIG_EXECUTABLE}")
+    # Ninja doesn't inherit variables set by the MinGW toolchain file.
+    foreach(var PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR)
+        if(DEFINED ENV{${var}})
+            list(APPEND rust_env "${var}=$ENV{${var}}")
+        endif()
+    endforeach()
+endif()
 if(NOT ENABLE_WEBSERVER)
     list(APPEND rust_args --no-default-features)
 endif()
@@ -130,7 +142,7 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
 add_dependencies(performous_core performous_cargo)
 target_include_directories(performous_core SYSTEM INTERFACE "${rust_dir}/cxxbridge")
-target_link_libraries(performous_core INTERFACE "${rust_lib}" ${CMAKE_DL_LIBS})
+target_link_libraries(performous_core INTERFACE "${rust_lib}" PkgConfig::rust_text ${CMAKE_DL_LIBS})
 # CMake links the Rust static library. Carry its platform dependencies
 # reported by rustc --print native-static-libs to both desktop targets.
 if(WIN32)

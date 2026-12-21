@@ -1,6 +1,6 @@
 //! Text measurements use Pango's pixel extents before the texture is scaled
 //! back down to screen units. Tab positions are integer pixel coordinates.
-use super::ffi::{Cell, Font, Ink, Painter, Raster, TabStops, TextLayout, TextSize, TextTheme};
+use super::ffi::{Cell, Font, Ink, Raster, TabStops, TextSize, TextTheme};
 
 pub fn font(
     anchor: &str,
@@ -123,19 +123,12 @@ pub fn tab_stops(cells: &[Cell], scale: f32, spacer: f32) -> TabStops {
     columns.stops(spacer)
 }
 
-impl Ink {
-    pub(super) fn draw(&self, mut canvas: std::pin::Pin<&mut super::ffi::GlyphCanvas>) {
-        // Keep the glyph path even for an outline-only run. Cairo fills
-        // without consuming the path so the stroke follows the same edges.
-        canvas.as_mut().path(self.inset);
-        if self.fill_enabled {
-            canvas.as_mut().fill(&self.fill);
-        }
-        if self.stroke_enabled {
-            canvas.stroke(self);
-        }
-    }
-}
+#[cfg(feature = "pangocairo")]
+pub(super) use super::raster::TextLayout;
+
+// Standalone builds have no desktop painter.
+#[cfg(not(feature = "pangocairo"))]
+pub(super) enum TextLayout {}
 
 impl TextTheme {
     fn ink(&self, font: Font) -> Ink {
@@ -158,7 +151,7 @@ impl TextTheme {
 pub(super) struct LabelStyle {
     pub(super) font: Font,
     pub(super) ink: Ink,
-    family: std::ffi::CString,
+    family: String,
     size: f32,
     stroke_width: f32,
 }
@@ -171,11 +164,10 @@ impl LabelStyle {
         if let Some(end) = theme.font_family.find('\0') {
             theme.font_family.truncate(end);
         }
-        let family = std::ffi::CString::new(theme.font_family).expect("family has no interior NUL");
         Ok(Self {
             font,
             ink,
-            family,
+            family: theme.font_family,
             size: theme.font_size,
             stroke_width: theme.stroke_width,
         })
@@ -187,19 +179,17 @@ impl LabelStyle {
             .scaled(self.size, self.stroke_width, self.font.scale)
     }
 
-    pub(super) fn phrase<'a>(
-        &'a self,
-        painter: &'a Painter,
-        layout: Option<cxx::UniquePtr<TextLayout>>,
-    ) -> super::AssetResult<Phrase<'a>> {
+    pub(super) fn phrase(&self, layout: Option<TextLayout>) -> super::AssetResult<Phrase<'_>> {
+        #[cfg(not(feature = "pangocairo"))]
+        return match layout {
+            None => Err("Missing desktop text renderer".into()),
+            Some(layout) => match layout {},
+        };
+        #[cfg(feature = "pangocairo")]
         Ok(Phrase {
             style: self,
-            painter,
-            layout: match layout {
-                Some(layout) => layout,
-                None => painter.text_layout(&self.font, self.family.as_bytes_with_nul())?,
-            },
-            measurement: cxx::UniquePtr::null(),
+            layout: layout.unwrap_or_else(|| TextLayout::new(&self.font, &self.family)),
+            measurement: None,
             bitmap: Raster::default(),
         })
     }
@@ -209,42 +199,44 @@ impl LabelStyle {
 /// text, an independent layout for measuring the columns.
 pub(super) struct Phrase<'a> {
     style: &'a LabelStyle,
-    painter: &'a Painter,
-    layout: cxx::UniquePtr<TextLayout>,
-    measurement: cxx::UniquePtr<TextLayout>,
+    layout: TextLayout,
+    measurement: Option<TextLayout>,
     bitmap: Raster,
 }
 
 impl Phrase<'_> {
-    pub(super) fn into_layout(self) -> cxx::UniquePtr<TextLayout> {
+    pub(super) fn into_layout(self) -> TextLayout {
         self.layout
     }
 
+    #[cfg(not(feature = "pangocairo"))]
+    pub(super) fn rasterize(&mut self, _: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
+        match self.layout {}
+    }
+
+    #[cfg(feature = "pangocairo")]
     pub(super) fn rasterize(&mut self, bytes: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
-        let mut layout = self.layout.pin_mut();
+        let layout = &self.layout;
         let style = self.style;
         let font = style.font;
         let tabbed = bytes.contains(&b'\t');
         if tabbed {
             let measurement = style.measurement_font()?;
-            if self.measurement.is_null() {
-                self.measurement = self
-                    .painter
-                    .text_layout(&measurement, style.family.as_bytes_with_nul())?;
-            }
+            let measure = self
+                .measurement
+                .get_or_insert_with(|| TextLayout::new(&measurement, &style.family));
             let stops = measure_tabs(bytes, font.scale, |field| {
-                self.measurement
-                    .pin_mut()
+                measure
                     .extents(field)
                     .map(|size| (size.width + measurement.border) / measurement.scale)
             })?;
-            layout.as_mut().tabs(&stops.positions[..stops.count])?;
+            layout.tabs(&stops.positions[..stops.count]);
         }
-        let pixels = layout.as_mut().extents(bytes)?;
+        let pixels = layout.extents(bytes)?;
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
         self.bitmap.reset_text(width.into(), height.into())?;
-        layout.as_mut().paint(&style.ink, &mut self.bitmap)?;
+        layout.paint(&style.ink, &mut self.bitmap)?;
         if tabbed {
             layout.clear_tabs();
         }
@@ -320,7 +312,7 @@ fn label_style_preserves_family_bytes_and_tab_measurement_scale() {
     theme.font_family = "歌 Sans\0ignored".into();
     let expected = theme.raster_font(2.5).unwrap();
     let style = LabelStyle::new(theme, 1.25).unwrap();
-    assert_eq!(style.family.as_bytes_with_nul(), "歌 Sans\0".as_bytes());
+    assert_eq!(style.family, "歌 Sans");
     let measured = style.measurement_font().unwrap();
     assert_eq!(measured.scale, expected.scale);
     assert_eq!(measured.absolute_size, expected.absolute_size);
