@@ -1,4 +1,4 @@
-#include "unicode.hh"
+#include "performous-core/src/catalog.rs.h"
 #include "assets.hh"
 #include "settingshost.hh"
 #include "songloader.hh"
@@ -131,35 +131,32 @@ TEST(SongText, AQueryMatchesTheFreshIcuIteratorAcrossRows) {
 	auto rules = dynamic_cast<icu::RuleBasedCollator*>(collator.get());
 	ASSERT_NE(rules, nullptr);
 	rules->setStrength(icu::Collator::PRIMARY);
-	UErrorCode status = U_ZERO_ERROR;
-	UnicodeUtil::Collator english(ucol_open("en", &status), &ucol_close);
-	ASSERT_TRUE(english && U_SUCCESS(status));
-	ucol_setStrength(english.get(), UCOL_PRIMARY);
-	UnicodeSearch search(english.get());
+	auto original = settings::current_language();
+	settings::desktop_language("en", false);
 	std::vector<std::string> rows = {"one", "Caf\xc3\xa9", "CAFETERIA", "Cafe\xcc\x81", "До свидания",
 		"東京", "x", std::string("a\0b", 3), "file\xff", "b", "second\nCafe\nalbum", "CAF\xc3\x89", "tail"};
 	for (auto query: {"cafe", "a", "東", "до", "b", "album", "absent"}) {
-		search.set_term(encoding::wide(assets::bytes(query)));
+		auto search = encoding::test_query(query);
 		auto pattern = icu::UnicodeString::fromUTF8(query);
 		error.reset();
 		for (auto const& row: rows) {
 			auto candidate = icu::UnicodeString::fromUTF8(row);
 			icu::StringSearch fresh(pattern, candidate, rules, nullptr, error);
 			auto expected = fresh.first(error) != USEARCH_DONE;
-			EXPECT_EQ(search.matches(encoding::wide(assets::bytes(row))), expected) << query << " in " << row;
+			EXPECT_EQ(search->matches(assets::bytes(row)), expected) << query << " in " << row;
 		}
 	}
+	settings::desktop_language(original, true);
 }
 
 TEST(SongText, LocaleChangesPreserveCaseAndArtistKeys) {
-	auto catalog = i18n::catalog();
 	auto original = settings::current_language();
 	std::string title = "i I ı İ ß ĳssel ijssel αΣ ﬃ 東京 🎤";
 	auto text = icu::UnicodeString::fromUTF8(title);
 	auto wide = encoding::wide(assets::bytes(title));
 	for (auto id: {"de_DE.UTF-8", "tr_TR.UTF-8", "az_AZ", "nl_NL", "lt_LT", "ja_JP", "zh_CN", "en_US.UTF-8"}) {
 		SCOPED_TRACE(id);
-		settings::set_language(*catalog, id, false);
+		settings::desktop_language(id, false);
 		auto locale = icu::Locale::createCanonical(id);
 		std::string expected;
 		icu::UnicodeString(text).toUpper(locale).toUTF8String(expected);
@@ -174,7 +171,7 @@ TEST(SongText, LocaleChangesPreserveCaseAndArtistKeys) {
 		ASSERT_TRUE(reference && status.isSuccess());
 		for (bool sensitive: {true, false}) {
 			chartLocale().set_strength(sensitive);
-			auto snapshot = library::copy_collator();
+			auto snapshot = catalog::copy_collator();
 			chartLocale().set_strength(!sensitive);
 			reference->setStrength(sensitive ? icu::Collator::TERTIARY : icu::Collator::SECONDARY);
 			std::vector<std::uint8_t> key(reference->getSortKey(text, nullptr, 0));
@@ -184,5 +181,20 @@ TEST(SongText, LocaleChangesPreserveCaseAndArtistKeys) {
 			EXPECT_EQ(result, key);
 		}
 	}
-	settings::set_language(*catalog, original, true);
+	settings::desktop_language(original, true);
+}
+
+TEST(SongText, QueryKeepsLocaleAndStopsAfterAnInvalidRow) {
+	auto original = settings::current_language();
+	settings::desktop_language("en_US.UTF-8", false);
+	auto english = encoding::test_query("i");
+	EXPECT_TRUE(english->matches(assets::bytes("I")));
+	settings::desktop_language("tr_TR.UTF-8", false);
+	auto turkish = encoding::test_query("i");
+	EXPECT_FALSE(turkish->matches(assets::bytes("I")));
+	EXPECT_TRUE(english->matches(assets::bytes("I")));
+	EXPECT_FALSE(english->matches({}));
+	EXPECT_FALSE(english->matches(assets::bytes("i")));
+	EXPECT_TRUE(turkish->matches(assets::bytes("i")));
+	settings::desktop_language(original, true);
 }

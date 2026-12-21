@@ -183,3 +183,69 @@ pub(super) fn folded_equal(left: &[u16], right: &[u16]) -> Result<bool, String> 
     check(status)?;
     Ok(diff == 0)
 }
+
+// Used by the native text compatibility checks. A mixed paragraph
+// has a distinct ICU direction even when its first strong run is LTR.
+#[cfg(feature = "native-tests")]
+pub(super) fn paragraph(text: &[u16]) -> Result<super::Paragraph, String> {
+    #[repr(transparent)]
+    struct Bidi(NonNull<c_void>);
+    #[repr(transparent)]
+    struct View<'a>(NonNull<c_void>, PhantomData<&'a mut Bidi>);
+    #[repr(transparent)]
+    struct DefaultLevels(*mut u8);
+
+    // SAFETY: ICU borrows the text until close. The paragraph is opened,
+    // read and closed within the input scope. Null selects default levels.
+    #[allow(unsafe_code)]
+    unsafe extern "C" {
+        #[link_name = concat!("ubidi_open", env!("PERFORMOUS_ICU_SUFFIX"))]
+        safe fn create() -> Option<Bidi>;
+        #[link_name = concat!("ubidi_setPara", env!("PERFORMOUS_ICU_SUFFIX"))]
+        safe fn set<'a>(
+            bidi: View<'_>,
+            text: Input<'a, u16>,
+            len: Capacity<'a>,
+            level: u8,
+            levels: DefaultLevels,
+            status: &mut i32,
+        );
+        #[link_name = concat!("ubidi_getDirection", env!("PERFORMOUS_ICU_SUFFIX"))]
+        safe fn direction(bidi: View<'_>) -> i32;
+        #[link_name = concat!("ubidi_close", env!("PERFORMOUS_ICU_SUFFIX"))]
+        safe fn release(bidi: Bidi);
+    }
+    impl Bidi {
+        fn view(&mut self) -> View<'_> {
+            View(self.0, PhantomData)
+        }
+    }
+    with_input(text, |text, len| {
+        const DEFAULT_LTR: u8 = 0xfe;
+        let mut status = 0;
+        let mut bidi = create().ok_or("Missing ICU paragraph")?;
+        set(
+            bidi.view(),
+            text,
+            len,
+            DEFAULT_LTR,
+            DefaultLevels(std::ptr::null_mut()),
+            &mut status,
+        );
+        let direction = if status > 0 {
+            0
+        } else {
+            direction(bidi.view())
+        };
+        release(bidi);
+        Ok(super::Paragraph {
+            direction,
+            error: status.max(0),
+            name: if status > 0 {
+                diagnostic(status).into()
+            } else {
+                String::new()
+            },
+        })
+    })
+}

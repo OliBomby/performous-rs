@@ -6,7 +6,5 @@ src/encoding.rs
 src/shader.rs
 src/graph.rs
 src/playback.rs
-src/settings/locale.rs
 src/textures.rs
 src/devices.rs
-src/catalog.rs

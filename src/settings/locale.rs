@@ -1,5 +1,4 @@
-//! Only ICU locale setup and scripted device lists require the host.
-//! Live settings, menu entries and the saved document remain Rust values.
+//! Device lists and scripted language changes for embedded hosts.
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "settings")]
 pub(super) mod ffi {
@@ -31,13 +30,11 @@ pub(super) mod ffi {
         fn desktop_apis() -> Result<&'static Discovery>;
     }
 
-    // SAFETY: the desktop owns the ICU handles.
-    // These calls copy strings and never keep references to settings.
+    // SAFETY: scripted hosts copy strings and retain no setting references.
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     unsafe extern "C++" {
         include!("settingshost.hh");
         type LocaleHost;
-        #[namespace = "i18n"]
-        fn catalog() -> Result<UniquePtr<LocaleHost>>;
         #[cfg(feature = "native-tests")]
         fn add_path(self: Pin<&mut LocaleHost>, path: &[u8]) -> Result<()>;
         #[cfg(feature = "native-tests")]
@@ -60,9 +57,11 @@ pub(super) mod ffi {
         ) -> Result<String>;
         #[cfg(feature = "native-tests")]
         fn install_messages(self: Pin<&mut LocaleHost>, key: &str) -> Result<()>;
+        #[cfg(feature = "native-tests")]
         fn publish_collators(self: Pin<&mut LocaleHost>, search: &str, sort: &str) -> Result<()>;
     }
 
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     impl UniquePtr<LocaleHost> {}
 
     #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]

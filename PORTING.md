@@ -7206,3 +7206,21 @@ catalog lookups reach the Rust conversion functions directly. Eleven
 focused Rust tests, eleven native text and parser cases and five
 launch and device checks passed. The Linux retail game opened its menu
 and exited normally under Xvfb.
+
+### ICU collation, song search and language switching
+
+Rust now validates the search and sort locales before publishing them.
+Each search retains its UTF-16 pattern, current row and primary-strength
+ICU collator until the iterator closes. Song list exports open their own
+ICU collator using the published locale and strength under the browser
+lock. No ICU pointer crosses threads. The C++ chart and search hosts
+only serve scripted tests. The native direction check uses the same ICU
+paragraph API from Rust. The MSVC folder comparator moved to the
+Windows platform adapter.
+
+Twenty-one native cases passed, including comparison against fresh ICU
+iterators, switching from English to Turkish during a query, sticky
+failure on an empty row, artist keys at both strengths in eight locales,
+scripted locale fallback and browser selection. Seventeen focused Rust
+checks and seven checks with native test bindings passed. The Linux
+retail game linked, opened the menu and exited normally under Xvfb.

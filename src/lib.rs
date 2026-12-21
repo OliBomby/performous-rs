@@ -9,6 +9,7 @@ mod calendar;
 pub mod catalog;
 pub mod charts;
 pub mod cli;
+mod collation;
 pub mod dance;
 pub mod database;
 pub mod devices;

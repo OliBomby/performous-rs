@@ -8,7 +8,6 @@ use crate::logging::{
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
-use std::pin::Pin;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 /// A menu can keep a binding while the scanner or another screen looks
@@ -286,7 +285,6 @@ impl Registry {
         audio: &mut crate::devices::Session,
         discovery: &crate::devices::ffi::Discovery,
         labels: &Labels,
-        mut catalog: Pin<&mut LocaleHost>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut pending = pending_save(system);
         for name in self.names() {
@@ -309,7 +307,7 @@ impl Registry {
                 }
                 Effect::Language => {
                     let chosen = binding.get().enum_name().to_owned();
-                    super::set_language(catalog.as_mut(), &chosen, true)?;
+                    super::set_language(&chosen, true)?;
                 }
                 _ => {}
             }

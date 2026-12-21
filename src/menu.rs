@@ -494,13 +494,11 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     pub(crate) fn save_config(&mut self, system: bool) -> crate::graph::AssetResult<()> {
-        let mut catalog = crate::settings::ffi::catalog()?;
         self.painter.settings().store(
             system,
             &mut self.performance.audio,
             self.discovery,
             self.labels,
-            catalog.pin_mut(),
         )
     }
 

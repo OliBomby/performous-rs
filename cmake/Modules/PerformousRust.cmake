@@ -152,10 +152,10 @@ file(STRINGS "${bridge_list}" bridges)
 add_library(performous_core INTERFACE)
 if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     list(APPEND rust_args --features native-tests)
-    set(expression_references testing/controllerhost.hh testing/controllerfilter.cc testing/articleexpression.hh)
+    set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc testing/articleexpression.hh testing/songloader.hh testing/encodinghost.hh)
     target_include_directories(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/testing")
     target_compile_definitions(performous_core INTERFACE PERFORMOUS_SCRIPTED_FRAMES)
-    list(APPEND bridges src/input.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
+    list(APPEND bridges src/input.rs src/catalog.rs src/settings/locale.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
 elseif(WIN32 AND NOT MINGW)
     list(APPEND bridges src/browser.rs)
 endif()
@@ -176,7 +176,7 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${fixture_sources} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")

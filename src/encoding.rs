@@ -10,7 +10,6 @@ mod common;
 mod detector;
 pub(crate) use common::page;
 mod sort;
-use cxx::UniquePtr;
 use ffi::Mapping;
 pub(crate) use sort::{Keys, sort_keys};
 use std::borrow::Cow;
@@ -27,12 +26,6 @@ pub mod ffi {
         Upper,
         Title,
     }
-    struct Paragraph {
-        direction: i32,
-        error: i32,
-        name: String,
-    }
-
     // SAFETY: The locale and its compiled expression are owned by one
     // thread. Native operations retain no references to the buffers.
     #[cfg(feature = "native-tests")]
@@ -50,16 +43,15 @@ pub mod ffi {
         fn replace(self: &SortLocale, value: &[u8], format: &str) -> Result<Vec<u8>>;
     }
 
-    // SAFETY: Search owns its term and candidate. The scripted paragraph
-    // helper borrows a UTF-16 range only while computing the direction.
+    // SAFETY: scripted failure fixtures take ownership of their UTF-16 data.
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         include!("encodinghost.hh");
         type Search;
         fn set_term(self: Pin<&mut Search>, text: Vec<u16>) -> Result<()>;
         fn matches(self: Pin<&mut Search>, text: Vec<u16>) -> Result<bool>;
-        #[cfg(feature = "native-tests")]
-        fn paragraph(text: &[u16]) -> Result<Paragraph>;
     }
+    #[cfg(feature = "native-tests")]
     impl UniquePtr<Search> {}
 
     extern "Rust" {
@@ -68,6 +60,9 @@ pub mod ffi {
 
     #[cfg(feature = "native-tests")]
     extern "Rust" {
+        type Matcher;
+        fn test_query(query: &str) -> Result<Box<Matcher>>;
+        fn matches(self: &mut Matcher, text: &[u8]) -> Result<bool>;
         fn wide(bytes: &[u8]) -> Vec<u16>;
         fn transcode(bytes: &[u8], name: &str) -> Result<String>;
         fn converted_bytes(bytes: &[u8]) -> Result<Vec<u8>>;
@@ -196,23 +191,49 @@ pub(crate) fn decode<'a>(bytes: &'a [u8], filename: &[u8]) -> Result<Cow<'a, str
     mapped_text(text, charset, Mapping::Keep)
 }
 
-/// One ICU iterator per filter operation. Drop it before the UI can
-/// replace its locale's collator or begin a different query.
-pub(crate) struct Matcher(UniquePtr<ffi::Search>);
+/// One iterator per filter operation. A scripted browser can supply a
+/// failure fixture instead of searching with the live locale.
+pub(crate) enum Matcher {
+    Live(crate::collation::Search),
+    #[cfg(feature = "native-tests")]
+    Scripted(cxx::UniquePtr<ffi::Search>),
+}
+
+#[cfg(feature = "native-tests")]
+fn test_query(query: &str) -> Result<Box<Matcher>, String> {
+    Matcher::live(query).map(Box::new)
+}
 
 impl Matcher {
-    pub(crate) fn new(mut search: UniquePtr<ffi::Search>, query: &str) -> Result<Self, String> {
-        // Only the query is normalized. Candidates can include native folder bytes.
-        let engine = search.as_mut().ok_or("Missing search adapter")?;
-        let term = decode(query.as_bytes(), &[])?;
-        engine
-            .set_term(term.encode_utf16().collect())
-            .map_err(|error| error.to_string())?;
-        Ok(Self(search))
+    pub(crate) fn new(_locale: &crate::catalog::ffi::Text, query: &str) -> Result<Self, String> {
+        #[cfg(feature = "native-tests")]
+        {
+            let mut search = _locale.matcher().map_err(|e| e.to_string())?;
+            if let Some(engine) = search.as_mut() {
+                let term = decode(query.as_bytes(), &[])?;
+                engine
+                    .set_term(term.encode_utf16().collect())
+                    .map_err(|error| error.to_string())?;
+                return Ok(Self::Scripted(search));
+            }
+        }
+        Self::live(query)
     }
 
-    pub(crate) fn matches(&mut self, text: &[u8]) -> Result<bool, cxx::Exception> {
-        self.0.pin_mut().matches(wide(text))
+    fn live(query: &str) -> Result<Self, String> {
+        let term = decode(query.as_bytes(), &[])?;
+        crate::collation::Search::new(term.encode_utf16().collect()).map(Self::Live)
+    }
+
+    pub(crate) fn matches(&mut self, text: &[u8]) -> Result<bool, String> {
+        match self {
+            Self::Live(search) => search.matches(wide(text)),
+            #[cfg(feature = "native-tests")]
+            Self::Scripted(search) => search
+                .pin_mut()
+                .matches(wide(text))
+                .map_err(|e| e.to_string()),
+        }
     }
 }
 
@@ -293,14 +314,27 @@ pub(crate) fn case_equal(left: &[u8], right: &[u8], assume_utf8: bool) -> Result
 #[cfg(feature = "native-tests")]
 fn right_to_left(bytes: &[u8]) -> Result<bool, String> {
     let (text, charset) = source(bytes);
-    let result = ffi::paragraph(&legacy(text, charset)?).map_err(|e| e.to_string())?;
+    #[cfg(performous_desktop)]
+    let result = icu::paragraph(&legacy(text, charset)?)?;
+    #[cfg(not(performous_desktop))]
+    let result = {
+        let _ = charset;
+        Err::<Paragraph, _>("Missing desktop codecs")?
+    };
     Ok(paragraph_rtl(text, result, |message| {
         record(System::I18N, Level::Warning, message)
     }))
 }
 
 #[cfg(any(test, feature = "native-tests"))]
-fn paragraph_rtl(text: &[u8], result: ffi::Paragraph, warn: impl FnOnce(&[u8])) -> bool {
+struct Paragraph {
+    direction: i32,
+    error: i32,
+    name: String,
+}
+
+#[cfg(any(test, feature = "native-tests"))]
+fn paragraph_rtl(text: &[u8], result: Paragraph, warn: impl FnOnce(&[u8])) -> bool {
     if result.error == 0 {
         // Performous treats mixed paragraphs like right-to-left text.
         return result.direction != 0;
@@ -323,7 +357,7 @@ mod tests {
 
     #[test]
     fn direction_failure_reports_the_original_bytes_and_assumes_ltr() {
-        let failure = ffi::Paragraph {
+        let failure = Paragraph {
             direction: 1,
             error: 1,
             name: "U_ILLEGAL_ARGUMENT_ERROR".into(),

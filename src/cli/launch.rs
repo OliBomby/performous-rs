@@ -8,11 +8,7 @@ use crate::logging::{
     ffi::{Level, System},
 };
 
-use crate::{
-    game::Running,
-    graph::AssetResult,
-    settings::{Registry, ffi::LocaleHost},
-};
+use crate::{game::Running, graph::AssetResult, settings::Registry};
 
 #[derive(Debug, PartialEq, Eq)]
 enum Exit {
@@ -87,8 +83,8 @@ pub(super) trait Host {
     fn settings(&self) -> &Registry;
     fn audio_probe(&mut self) -> AssetResult<AudioProbe<'_>>;
     fn joystick(&mut self, title: &str) -> AssetResult<()>;
-    fn catalog(&mut self) -> AssetResult<Option<cxx::UniquePtr<LocaleHost>>> {
-        Ok(None)
+    fn load_catalog(&mut self) -> AssetResult<()> {
+        crate::settings::open_desktop_catalog(&mut self.settings().setting("game/language").edit())
     }
     fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running>;
 }
@@ -209,11 +205,7 @@ pub(super) fn run(
         }
     } else {
         logging::record(System::LOGGER, Level::Info, b"Loading assets...");
-        let scripted = app.catalog()?;
-        crate::settings::open_desktop_catalog(
-            &mut app.settings().setting("game/language").edit(),
-            scripted,
-        )?;
+        app.load_catalog()?;
         let game = app.open_game(&options.songlist.bytes, &title)?;
         startup.game.insert(game).run(features.webcam)?;
         startup.game = None;

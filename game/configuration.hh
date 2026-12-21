@@ -1,11 +1,11 @@
 #pragma once
 
-#include "performous-core/src/settings/locale.rs.h"
 
 #include <utility>
 #include <string>
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
+#include "performous-core/src/settings/locale.rs.h"
 #include "performous-core/src/settings.rs.h"
 
 // The native fixtures can replace their registry between cases. The

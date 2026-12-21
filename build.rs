@@ -62,11 +62,14 @@ fn main() {
                 "src/cli/desktop.rs" | "src/cli/exception.rs" | "src/sdl.rs"
             )
     });
+    #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+    let bridges = bridges.chain(["src/settings/locale.rs"]);
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain([
         "src/input.rs",
+        "src/catalog.rs",
         "src/image.rs",
         "src/settings.rs",
         "src/assets.rs",
@@ -128,6 +131,8 @@ fn main() {
     {
         build.include("testing").file("testing/controllerfilter.cc");
         println!("cargo:rerun-if-changed=testing/articleexpression.hh");
+        println!("cargo:rerun-if-changed=testing/encodinghost.hh");
+        println!("cargo:rerun-if-changed=testing/songloader.hh");
         println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
         println!("cargo:rerun-if-changed=testing/controllerhost.hh");
     }

@@ -3,6 +3,7 @@ include(GoogleTest)
 
 set(SOURCE_FILES
 	"cameratest.cc"
+	"chartlocale.cc"
 	"decoderreadertest.cc"
 	"hiscoretest.cc"
 	"launchtest.cc"
@@ -25,10 +26,6 @@ set(GAME_SOURCES
 	"../game/ffmpeg.cc"
 	"../game/webcam.cc"
 	"../game/log.cc"
-
-	"../game/i18n.cc"
-	"../game/songparser.cc"
-	"../game/unicode.cc"
 )
 
 if(WIN32 OR APPLE)

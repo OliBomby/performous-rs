@@ -5,19 +5,7 @@
 #include <stdexcept>
 #include <cstdint>
 
-namespace library {
-	struct ChartText;
-
-	struct ArtistCollator {
-		virtual ~ArtistCollator() = default;
-		virtual std::int32_t artist_key(rust::Slice<std::uint16_t const>, rust::Slice<std::uint8_t>) const = 0;
-	};
-#ifdef PERFORMOUS_CORE_ONLY
-	inline std::unique_ptr<ArtistCollator> copy_collator() { throw std::runtime_error("Missing ICU collator"); }
-#else
-	std::unique_ptr<ArtistCollator> copy_collator();
-#endif
-}
+namespace library { struct ChartText; }
 
 #ifdef PERFORMOUS_CORE_ONLY
 inline library::ChartText const& chartLocale() { throw std::runtime_error("Missing song loader adapter"); }
@@ -31,9 +19,7 @@ namespace settings { struct Registry; }
 namespace catalog {
 	struct Text {
 		virtual ~Text() = default;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual settings::Registry const& settings() const noexcept = 0;
-#endif
 		virtual std::unique_ptr<encoding::Search> matcher() const = 0;
 	};
 }

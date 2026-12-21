@@ -225,10 +225,7 @@ impl Profiles {
         if text.is_empty() {
             return self.show_all();
         }
-        let Ok(engine) = locale.matcher() else {
-            return self.show_all();
-        };
-        let Ok(mut search) = crate::encoding::Matcher::new(engine, text) else {
+        let Ok(mut search) = crate::encoding::Matcher::new(locale, text) else {
             return self.show_all();
         };
         self.filter_by(|name| search.matches(name.as_bytes()));

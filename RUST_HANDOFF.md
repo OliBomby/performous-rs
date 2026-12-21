@@ -45,8 +45,11 @@ The later development executable reporting 7bad59ff3 reached the
 menu and exited normally under Wine. It was not repackaged.
 
 Rust owns ICU locale ID preparation, text converters, case mapping
-and comparisons. The codec host has been removed from the desktop,
-chart parser, configuration, score and device APIs.
+and comparisons. Rust publishes both collation orders together and
+owns search iterators and export keys in src/collation. The desktop
+does not need C++ chart, locale or codec hosts. The remaining scripted
+chart and search interfaces are in testing. The MSVC folder comparator
+is in game/platform.cc.
 
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands

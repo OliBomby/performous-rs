@@ -64,8 +64,16 @@ impl Host for Scripted<'_> {
         #[cfg(not(feature = "desktop-sdl"))]
         Ok(())
     }
-    fn catalog(&mut self) -> AssetResult<Option<UniquePtr<LocaleHost>>> {
-        Ok(Some(self.app.as_mut().scripted_catalog()?))
+    fn load_catalog(&mut self) -> AssetResult<()> {
+        let mut catalog = self.app.as_mut().scripted_catalog()?;
+        let locale = crate::assets::narrow_bytes(&crate::assets::locations().locale.bytes)?;
+        crate::settings::open_catalog(
+            catalog.as_mut().ok_or("Missing scripted catalog")?,
+            &mut self.settings().setting("game/language").edit(),
+            false,
+            &[],
+            &locale,
+        )
     }
     fn open_game(&mut self, directory: &[u8], _title: &str) -> AssetResult<Running> {
         Ok(Running::Scripted(

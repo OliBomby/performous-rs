@@ -1,3 +1,4 @@
+#include "encodinghost.hh"
 #include "game/assets.hh"
 #include "chartfixture.hh"
 #include "game/configuration.hh"
@@ -5,7 +6,6 @@
 #include "performous-core/src/catalog.rs.h"
 #include "performous-core/src/fixtures.rs.h"
 #include <chrono>
-#include "game/unicode.hh"
 #include "performous-core/src/encoding.rs.h"
 #include "performous-core/src/game.rs.h"
 #include "performous-core/src/browser.rs.h"

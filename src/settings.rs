@@ -7,14 +7,17 @@ mod icu;
 mod item;
 mod labels;
 mod language;
+#[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
 mod locale;
 mod messages;
 use language::current_language;
+#[cfg(performous_desktop)]
+pub(crate) use language::icu_locale;
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+pub(crate) use language::open_catalog;
 #[cfg(feature = "native-tests")]
-use language::open_catalog;
-pub(crate) use language::{
-    icu_locale, message_revision, open_desktop_catalog, set_language, turkic_case,
-};
+use language::scripted_language;
+pub(crate) use language::{message_revision, open_desktop_catalog, set_language, turkic_case};
 pub(crate) use messages::translate;
 mod live;
 mod pending;
@@ -44,6 +47,7 @@ pub mod ffi {
     pub use super::control::{Change, Edit};
     #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
     pub use super::labels::{Labels, config_labels};
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     pub use super::locale::ffi::*;
     pub use super::native::*;
 }
@@ -217,6 +221,8 @@ mod native {
         fn enum_name(self: &Item) -> &str;
         fn contains(self: &Control, bytes: &[u8]) -> bool;
         fn append(self: &mut Control, bytes: &[u8]);
+        #[rust_name = "set_language"]
+        fn desktop_language(key: &str, from_settings: bool) -> Result<()>;
         fn open_catalog(
             host: Pin<&mut FixtureLocale>,
             setting: &mut Item,
@@ -224,7 +230,8 @@ mod native {
             root: &[u8],
             locale: &[u8],
         ) -> Result<()>;
-        fn set_language(
+        #[cxx_name = "set_language"]
+        fn scripted_language(
             host: Pin<&mut FixtureLocale>,
             value: &str,
             from_settings: bool,

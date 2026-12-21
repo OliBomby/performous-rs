@@ -16,6 +16,14 @@ use smallvec::SmallVec;
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+#[cfg(feature = "native-tests")]
+use crate::collation::{ArtistCollator, set_strength};
+#[cfg(feature = "native-tests")]
+fn copy_collator() -> Result<Box<ArtistCollator>, String> {
+    crate::collation::copy_collator().map(Box::new)
+}
+
+#[cfg(feature = "native-tests")]
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "catalog")]
 mod native {
@@ -29,9 +37,7 @@ mod native {
         #[namespace = "library"]
         type Song = crate::library::Song;
     }
-    // SAFETY: both resources outlive every chart and catalog operation.
-    // The configuration is read through the registry lock. Each ICU
-    // search owns its term and stays on the calling thread.
+    // SAFETY: fixture text and chart adapters outlive their registries' reads.
     unsafe extern "C++" {
         include!("songloader.hh");
         include!("encodinghost.hh");
@@ -45,8 +51,7 @@ mod native {
         type Search = crate::encoding::ffi::Search;
         fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
     }
-    // SAFETY: chartLocale returns the process-wide stateless adapter.
-    // The scanner owns the ICU clone until all export keys are complete.
+    // SAFETY: chartLocale returns the process-wide stateless fixture.
     #[namespace = "library"]
     unsafe extern "C++" {
         type ChartText;
@@ -56,8 +61,11 @@ mod native {
         #[namespace = ""]
         #[cxx_name = "chartLocale"]
         fn chart_locale() -> Result<&'static ChartText>;
+    }
+    extern "Rust" {
         type ArtistCollator;
-        fn copy_collator() -> Result<UniquePtr<ArtistCollator>>;
+        fn set_strength(case_sensitive: bool);
+        fn copy_collator() -> Result<Box<ArtistCollator>>;
         fn artist_key(self: &ArtistCollator, text: &[u16], bytes: &mut [u8]) -> Result<i32>;
     }
     #[cfg(feature = "native-tests")]
@@ -89,6 +97,9 @@ mod native {
 }
 
 pub mod ffi {
+    #[cfg(not(feature = "native-tests"))]
+    pub use super::desktop::*;
+    #[cfg(feature = "native-tests")]
     pub use super::native::*;
     #[cfg(not(feature = "native-tests"))]
     pub use crate::database::ffi::Song as SavedSong;
@@ -109,6 +120,22 @@ pub mod ffi {
     }
 }
 
+#[cfg(not(feature = "native-tests"))]
+mod desktop {
+    pub struct Text;
+    pub type ChartText = Text;
+
+    impl Text {
+        pub(crate) fn locale(&self) -> &Text {
+            self
+        }
+    }
+
+    pub(crate) fn chart_locale() -> Result<&'static ChartText, &'static str> {
+        Ok(&Text)
+    }
+}
+
 pub struct Record {
     pub id: u32,
     pub artist: String,
@@ -125,7 +152,7 @@ pub fn song_index() -> Box<SongIndex> {
 }
 
 impl Text {
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    #[cfg(not(feature = "native-tests"))]
     pub(crate) fn settings(&self) -> &'static crate::settings::Registry {
         crate::settings::desktop_settings()
     }

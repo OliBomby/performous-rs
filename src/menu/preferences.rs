@@ -34,7 +34,7 @@ impl Preferences for PanelHost<'_> {
         Ok(String::from_utf8(item.get().label(self.labels())?)?)
     }
     fn language(&mut self, name: &str) -> AssetResult<()> {
-        crate::settings::set_language(crate::settings::ffi::catalog()?.pin_mut(), name, true)?;
+        crate::settings::set_language(name, true)?;
         Ok(())
     }
     fn rebuild_shaders(&mut self) -> AssetResult<()> {

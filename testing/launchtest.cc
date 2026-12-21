@@ -1,5 +1,4 @@
 #include "common.hh"
-#include "game/unicode.hh"
 #include "game/song.hh"
 #include "performous-core/src/display.rs.h"
 #include "performous-core/src/sdl.rs.h"

@@ -96,7 +96,7 @@ impl Browser {
         rows: &[Live],
         access: &SongAccess<'_>,
     ) -> Result<Vec<Live>, Box<dyn std::error::Error>> {
-        let mut search = crate::encoding::Matcher::new(access.text().matcher()?, &self.filter)?;
+        let mut search = crate::encoding::Matcher::new(access.text(), &self.filter)?;
         let mut paths = if self.filter.is_empty() {
             None
         } else {
@@ -165,6 +165,9 @@ impl Browser {
                 .text()
                 .settings()
                 .read("game/case-sorting", Item::flag)?;
+            #[cfg(not(feature = "native-tests"))]
+            crate::collation::set_strength(sensitive);
+            #[cfg(feature = "native-tests")]
             access
                 .charts
                 .set_strength(sensitive)

@@ -1,16 +1,12 @@
 #include "game/configuration.hh"
 #include "game/song.hh"
 #include "performous-core/src/fixtures.rs.h"
-#include "game/unicode.hh"
 #include <gtest/gtest.h>
-#include <unicode/ucol.h>
+#include "performous-core/src/settings.rs.h"
 
 TEST(Profiles, FilterMatchesAccentsAndRestoresSelection) {
-	UErrorCode error = U_ZERO_ERROR;
-	UnicodeUtil::Collator collator(ucol_open("en", &error), &ucol_close);
-	ASSERT_TRUE(collator && U_SUCCESS(error));
-	ucol_setStrength(collator.get(), UCOL_PRIMARY);
-	collator.swap(UnicodeUtil::m_searchCollator);
+	auto original = settings::current_language();
+	settings::desktop_language("en", false);
 	auto players = profiles::new_profiles();
 	rust::Vec<saved::Player> people;
 	people.push_back({4, true, "Cat", ""});
@@ -28,5 +24,5 @@ TEST(Profiles, FilterMatchesAccentsAndRestoresSelection) {
 		entry->type_name(*players, chartLocale(), {}, true);
 	EXPECT_EQ(players->count(), 3u);
 	EXPECT_EQ(std::string(players->current_name()), "Andrea");
-	collator.swap(UnicodeUtil::m_searchCollator);
+	settings::desktop_language(original, true);
 }

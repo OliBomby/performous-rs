@@ -237,5 +237,6 @@ pub mod ffi {
     };
     #[cfg(not(feature = "native-tests"))]
     pub use crate::catalog::ffi::ChartText;
-    pub use crate::catalog::ffi::{ArtistCollator, Text, chart_locale, copy_collator};
+    pub use crate::catalog::ffi::Text;
+    pub(crate) use crate::catalog::ffi::chart_locale;
 }

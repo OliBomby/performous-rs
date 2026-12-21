@@ -187,7 +187,7 @@ impl Host for DesktopScan<'_> {
             // The UI can replace both the collator and chart fields. Keep
             // conversion, sorting and filesystem work outside the UI lock.
             let _guard = self.progress.lock_browser();
-            let collator = super::ffi::copy_collator().map_err(io::Error::other)?;
+            let collator = crate::collation::copy_collator().map_err(io::Error::other)?;
             let metadata = rows
                 .iter()
                 .map(|row| {
