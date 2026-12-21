@@ -6996,3 +6996,21 @@ Both Linux builds used PangoCairoFcFontMap and exited normally under
 Xvfb. The 1,133 solid black or white pixels in the menu label region
 agreed. The animated background and loading notice differed in time.
 Windows and macOS have not been retested since this change.
+
+### SVG theme artwork
+
+With librsvg 2.52 and newer, Rust opens the document and uses its
+intrinsic pixel dimensions or its viewBox. The safe bindings call the
+installed renderer. Glyphs and SVGs share one Cairo buffer owner.
+Older systems retain the integer size API under game/legacy. The
+modern build omits the SVG C++ file, types and calls. The queue tests
+already use decode_other for missing files, so they no longer need a
+second scripted SVG reader.
+
+On Linux, ten default theme files and a fractional viewBox fixture at
+0.75, 1 and 1.375 scale matched all 33 original renders byte for byte.
+Five Rust checks covered SVG dimensions, damaged cache recovery,
+Unicode filenames, alpha, glyphs and buffer reuse. Two measurement
+and cache tests passed without the desktop renderer. The native
+cancellation test passed. The compatibility source compiled against
+the deprecated APIs here. A pre-2.52 runtime was unavailable.

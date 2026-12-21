@@ -13,6 +13,14 @@ set(rust_env "CARGO_TARGET_DIR=${rust_dir}" "PERFORMOUS_DESKTOP=1")
 set(ENABLE_WEBSERVER AUTO CACHE STRING "Use webserver")
 set_property(CACHE ENABLE_WEBSERVER PROPERTY STRINGS AUTO ON OFF)
 set(rust_args --features desktop-sdl,aubio,pangocairo)
+# Older librsvg uses integer dimensions and the legacy Cairo renderer.
+pkg_check_modules(rust_svg QUIET IMPORTED_TARGET librsvg-2.0>=2.52)
+if(rust_svg_FOUND)
+    list(APPEND rust_args --features librsvg-rebind)
+else()
+    set(legacy_svg LibRSVG)
+    set(legacy_svg_header game/legacy/svg.hh)
+endif()
 # The GTK Rust bindings use the same target pkg-config as CMake.
 if(CMAKE_CROSSCOMPILING OR APPLE)
     list(APPEND rust_env "PKG_CONFIG_ALLOW_CROSS=1" "PKG_CONFIG=${PKG_CONFIG_EXECUTABLE}")
@@ -136,13 +144,18 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
 add_dependencies(performous_core performous_cargo)
 target_include_directories(performous_core SYSTEM INTERFACE "${rust_dir}/cxxbridge")
 target_link_libraries(performous_core INTERFACE "${rust_lib}" PkgConfig::rust_text ${CMAKE_DL_LIBS})
+if(rust_svg_FOUND)
+    target_link_libraries(performous_core INTERFACE PkgConfig::rust_svg)
+else()
+    target_sources(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/game/legacy/svg.cc")
+endif()
 # CMake links the Rust static library. Carry its platform dependencies
 # reported by rustc --print native-static-libs to both desktop targets.
 if(WIN32)

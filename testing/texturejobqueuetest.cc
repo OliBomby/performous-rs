@@ -94,22 +94,6 @@ namespace {
 // fixture callback before publishing any jobs and clear it after joining.
 static std::function<void(textures::Raster&, fs::path const&)> testDecoder;
 
-std::unique_ptr<textures::Svg> textures::open_svg(Bytes path, SvgBounds& bounds) {
-	struct Document final : Svg {
-		fs::path name;
-		bool view_box(double&, double&) const noexcept override { return false; }
-		void rasterize(SvgBounds const&, float, Raster& frame) const override {
-			frame = {};
-			testDecoder(frame, name);
-		}
-	};
-	bounds = {1., 1., true, true};
-	auto document = std::make_unique<Document>();
-	if (path.empty() || path[path.size() - 1] != 0) throw std::logic_error("Missing SVG terminator");
-	document->name = fs::path(std::string(path.begin(), path.end() - 1));
-	return document;
-}
-
 bool textures::decode_other(Bytes path, Raster& frame) {
 	testDecoder(frame, assets::path(path));
 	return true;

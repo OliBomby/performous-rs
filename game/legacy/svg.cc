@@ -1,4 +1,4 @@
-#include "texturedecode.hh"
+#include "svg.hh"
 #include "performous-core/src/textures.rs.h"
 
 #include <librsvg/rsvg.h>
@@ -13,37 +13,19 @@ namespace textures {
 
 			explicit Document(RsvgHandle* svg): handle(svg, g_object_unref) {}
 
-			bool view_box(double& width, double& height) const noexcept override {
-#if LIBRSVG_MAJOR_VERSION >= 2 && LIBRSVG_MINOR_VERSION >= 52
-				gboolean defined = FALSE;
-				RsvgRectangle box{};
-				rsvg_handle_get_intrinsic_dimensions(handle.get(), nullptr, nullptr, nullptr, nullptr, &defined, &box);
-				width = box.width;
-				height = box.height;
-				return defined;
-#else
-				return false;
-#endif
-			}
-
-			void rasterize(SvgBounds const& bounds, float factor, Raster& frame) const override {
+			void rasterize(float factor, Raster& frame) const override {
 				auto image = cairo_image_surface_create_for_data(frame.pixels.data(), CAIRO_FORMAT_ARGB32,
 					static_cast<int>(frame.width), static_cast<int>(frame.height), static_cast<int>(frame.width * 4));
 				std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)> surface(image, cairo_surface_destroy);
 				std::unique_ptr<cairo_t, decltype(&cairo_destroy)> dc(cairo_create(image), cairo_destroy);
 				cairo_scale(dc.get(), factor, factor);
-#if LIBRSVG_MAJOR_VERSION >= 2 && LIBRSVG_MINOR_VERSION >= 52
-				RsvgRectangle viewport = {0, 0, bounds.width, bounds.height};
-				rsvg_handle_render_document(handle.get(), dc.get(), &viewport, nullptr);
-#else
 				rsvg_handle_render_cairo(handle.get(), dc.get());
-#endif
 				cairo_surface_flush(image);
 			}
 		};
 	}
 
-	std::unique_ptr<Svg> open_svg(Bytes path, SvgBounds& bounds) {
+	std::unique_ptr<Svg> open_svg(Bytes path, std::int32_t& width, std::int32_t& height) {
 #if !GLIB_CHECK_VERSION(2, 36, 0)
 		g_type_init();
 #endif
@@ -55,14 +37,10 @@ namespace textures {
 			if (error) g_error_free(error);
 			return {};
 		}
-#if LIBRSVG_MAJOR_VERSION >= 2 && LIBRSVG_MINOR_VERSION >= 52
-		bounds.modern = true;
-		bounds.intrinsic = rsvg_handle_get_intrinsic_size_in_pixels(doc->handle.get(), &bounds.width, &bounds.height);
-#else
 		RsvgDimensionData size;
 		rsvg_handle_get_dimensions(doc->handle.get(), &size);
-		bounds = {double(size.width), double(size.height), false, true};
-#endif
+		width = size.width;
+		height = size.height;
 		return doc;
 	}
 }

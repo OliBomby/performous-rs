@@ -15,12 +15,6 @@ namespace textures {
 		virtual bool start_rgb(bool expand_gray) noexcept = 0;
 		virtual std::size_t read_rows(std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept = 0;
 	};
-	struct SvgBounds;
-	struct Svg {
-		virtual ~Svg() = default;
-		virtual bool view_box(double& width, double& height) const noexcept = 0;
-		virtual void rasterize(SvgBounds const&, float factor, Raster&) const = 0;
-	};
 	struct Storage;
 	struct Transfer;
 	struct WrapErrors;
@@ -67,12 +61,10 @@ namespace textures {
 #endif
 #endif
 #ifdef PERFORMOUS_CORE_ONLY
-	inline std::unique_ptr<Svg> open_svg(Bytes, SvgBounds&) { throw std::runtime_error("Missing SVG renderer"); }
 	inline std::unique_ptr<Jpeg> open_jpeg(Bytes, JpegHeader&) { throw std::runtime_error("Missing JPEG decoder"); }
 	inline bool webp_info(Bytes, int&, int&) { return false; }
 	inline bool webp_rgba(Bytes, rust::Slice<std::uint8_t>, int) { return false; }
 #else
-	std::unique_ptr<Svg> open_svg(Bytes path, SvgBounds& bounds);
 	std::unique_ptr<Jpeg> open_jpeg(Bytes data, JpegHeader& header);
 	bool webp_info(Bytes data, int& width, int& height);
 	bool webp_rgba(Bytes data, rust::Slice<std::uint8_t> pixels, int stride);

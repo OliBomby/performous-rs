@@ -6,12 +6,12 @@ use super::{
 };
 use pangocairo::{
     FontMap,
-    cairo::{Antialias, Context, FontType, Format, ImageSurface, LineCap, LineJoin, Operator},
+    cairo::{Antialias, FontType, LineCap, LineJoin, Operator},
     functions,
     pango::{Alignment, FontDescription, Layout, Style, TabAlign, TabArray, Weight},
     prelude::*,
 };
-use std::{borrow::Cow, cell::Cell, mem, rc::Rc};
+use std::borrow::Cow;
 
 #[cfg(feature = "desktop-sdl")]
 pub(super) fn select_font_map() {
@@ -117,75 +117,38 @@ impl TextLayout {
     }
 
     pub(super) fn paint(&self, ink: &Ink, bitmap: &mut Raster) -> AssetResult<()> {
-        // reset_text bounds both dimensions to 16384, so the byte count
-        // and stride fit Cairo's signed arguments.
-        let returned = Rc::new(Cell::default());
-        let data = Pixels {
-            bytes: mem::take(&mut bitmap.pixels),
-            returned: Rc::clone(&returned),
-        };
-        let surface = ImageSurface::create_for_data(
-            data,
-            Format::ARgb32,
-            bitmap.width as i32,
-            bitmap.height as i32,
-            (bitmap.width * 4) as i32,
-        )?;
-        let dc = Context::new(&surface)?;
-        dc.set_antialias(Antialias::Fast);
-        dc.set_operator(Operator::Source);
-        dc.move_to(ink.inset.into(), ink.inset.into());
-        functions::update_layout(&dc, &self.0);
-        functions::layout_path(&dc, &self.0);
-        let source = |rgba: [f32; 4]| {
-            let [r, g, b, a] = rgba.map(f64::from);
-            dc.set_source_rgba(r, g, b, a);
-        };
-        if ink.fill_enabled {
-            source(ink.fill);
-            dc.fill_preserve()?;
-        }
-        if ink.stroke_enabled {
-            dc.set_line_join(match ink.join {
-                1 => LineJoin::Round,
-                2 => LineJoin::Bevel,
-                _ => LineJoin::Miter,
-            });
-            dc.set_line_cap(match ink.cap {
-                1 => LineCap::Round,
-                2 => LineCap::Square,
-                _ => LineCap::Butt,
-            });
-            dc.set_miter_limit(ink.miter_limit.into());
-            dc.set_line_width(ink.border.into());
-            source(ink.stroke);
-            dc.stroke()?;
-        }
-        dc.status()?;
-        surface.flush();
-        drop(dc);
-        drop(surface);
-        bitmap.pixels = returned.take().ok_or("Cairo retained the glyph surface")?;
-        Ok(())
-    }
-}
-
-// cairo-rs requires owned storage. Return the allocation on release so
-// the next syllable can reuse it without copying or aliasing live pixels.
-struct Pixels {
-    bytes: Vec<u8>,
-    returned: Rc<Cell<Option<Vec<u8>>>>,
-}
-
-impl AsMut<[u8]> for Pixels {
-    fn as_mut(&mut self) -> &mut [u8] {
-        &mut self.bytes
-    }
-}
-
-impl Drop for Pixels {
-    fn drop(&mut self) {
-        self.returned.set(Some(mem::take(&mut self.bytes)));
+        bitmap.paint_argb(|dc| {
+            dc.set_antialias(Antialias::Fast);
+            dc.set_operator(Operator::Source);
+            dc.move_to(ink.inset.into(), ink.inset.into());
+            functions::update_layout(dc, &self.0);
+            functions::layout_path(dc, &self.0);
+            let source = |rgba: [f32; 4]| {
+                let [r, g, b, a] = rgba.map(f64::from);
+                dc.set_source_rgba(r, g, b, a);
+            };
+            if ink.fill_enabled {
+                source(ink.fill);
+                dc.fill_preserve()?;
+            }
+            if ink.stroke_enabled {
+                dc.set_line_join(match ink.join {
+                    1 => LineJoin::Round,
+                    2 => LineJoin::Bevel,
+                    _ => LineJoin::Miter,
+                });
+                dc.set_line_cap(match ink.cap {
+                    1 => LineCap::Round,
+                    2 => LineCap::Square,
+                    _ => LineCap::Butt,
+                });
+                dc.set_miter_limit(ink.miter_limit.into());
+                dc.set_line_width(ink.border.into());
+                source(ink.stroke);
+                dc.stroke()?;
+            }
+            dc.status()
+        })
     }
 }
 

@@ -2,6 +2,8 @@
 //! deliver its pixels to a later texture, including one with the same filename.
 mod artwork;
 mod camera;
+#[cfg(feature = "pangocairo")]
+mod canvas;
 mod capture;
 mod display;
 pub(crate) use capture::camera_available;
@@ -170,16 +172,17 @@ mod backend {
         header_error: bool,
     }
 
-    #[derive(Default)]
-    struct SvgBounds {
-        width: f64,
-        height: f64,
-        modern: bool,
-        intrinsic: bool,
+    // SAFETY: The legacy renderer consumes the filename during open
+    // and borrows the resized image only during the synchronous draw.
+    #[cfg(not(feature = "librsvg-rebind"))]
+    unsafe extern "C++" {
+        include!("legacy/svg.hh");
+        type Svg;
+        fn open_svg(path: &[u8], width: &mut i32, height: &mut i32) -> Result<UniquePtr<Svg>>;
+        fn rasterize(self: &Svg, factor: f32, frame: &mut Raster) -> Result<()>;
     }
 
     // SAFETY: the worker exclusively owns the raster during I/O. The
-    // SVG reader consumes the terminated filename during open. The
     // JPEG decoder borrows its compressed bytes until it is dropped.
     // read_rgb checks the writable extent and retains no pixel pointer.
     // The desktop holds the target alive during submit. Its GL driver
@@ -218,11 +221,6 @@ mod backend {
             storage: &Snapshot,
             transfer: &Transfer,
         ) -> Result<()>;
-        type Svg;
-        fn open_svg(path: &[u8], bounds: &mut SvgBounds) -> Result<UniquePtr<Svg>>;
-        fn view_box(self: &Svg, width: &mut f64, height: &mut f64) -> bool;
-        fn rasterize(self: &Svg, bounds: &SvgBounds, factor: f32, frame: &mut Raster)
-        -> Result<()>;
         type Jpeg<'a>;
         fn open_jpeg<'a>(data: &'a [u8], header: &mut JpegHeader) -> Result<UniquePtr<Jpeg<'a>>>;
         fn start_rgb(self: Pin<&mut Jpeg>, expand_gray: bool) -> bool;

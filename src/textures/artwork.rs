@@ -56,9 +56,17 @@ fn cache_name(source: &[u8], factor: f32) -> io::Result<Vec<u8>> {
     )
 }
 
+#[derive(Default)]
+struct SvgBounds {
+    width: f64,
+    height: f64,
+    modern: bool,
+    intrinsic: bool,
+}
+
 fn measure_svg(
     path: &[u8],
-    bounds: &mut ffi::SvgBounds,
+    bounds: &mut SvgBounds,
     factor: f32,
     view_box: impl FnOnce(&mut f64, &mut f64) -> bool,
 ) -> Result<Size, String> {
@@ -80,20 +88,77 @@ fn measure_svg(
         .map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "librsvg-rebind")]
+fn open_document(file: &std::ffi::CStr) -> Option<librsvg_rebind::Handle> {
+    use librsvg_rebind::Handle;
+    if let Ok(name) = file.to_str() {
+        return Handle::from_file(name).ok().flatten();
+    }
+    #[cfg(unix)]
+    {
+        use librsvg_rebind::{HandleFlags, gio};
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        // GFile accepts the original filesystem bytes and preserves the
+        // parent directory for relative links from the document.
+        let source = gio::File::for_path(OsStr::from_bytes(file.to_bytes()));
+        Handle::from_gfile_sync(&source, HandleFlags::empty(), gio::Cancellable::NONE)
+            .ok()
+            .flatten()
+    }
+    #[cfg(not(unix))]
+    None
+}
+
+#[cfg(feature = "librsvg-rebind")]
 fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String> {
-    let mut bounds = ffi::SvgBounds::default();
+    use librsvg_rebind::{Rectangle, prelude::*};
     let file = assets::graphics_file(path).map_err(|e| e.to_string())?;
     let document =
-        ffi::open_svg(file.as_bytes_with_nul(), &mut bounds).map_err(|e| e.to_string())?;
-    let document = document
-        .as_ref()
-        .ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
-    let size = measure_svg(path, &mut bounds, factor, |w, h| document.view_box(w, h))?;
+        open_document(&file).ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
+    let dimensions = document.intrinsic_size_in_pixels();
+    let (width, height) = dimensions.unwrap_or_default();
+    let mut bounds = SvgBounds {
+        width,
+        height,
+        modern: true,
+        intrinsic: dimensions.is_some(),
+    };
+    let size = measure_svg(path, &mut bounds, factor, |w, h| {
+        let Some(view) = document.intrinsic_dimensions().2 else {
+            return false;
+        };
+        *w = view.width();
+        *h = view.height();
+        true
+    })?;
     frame.resize(size.width, size.height)?;
     frame.format = Format::Argb;
-    document
-        .rasterize(&bounds, factor, frame)
+    frame
+        .paint_argb(|dc| {
+            dc.scale(factor.into(), factor.into());
+            let viewport = Rectangle::new(0., 0., bounds.width, bounds.height);
+            // Keep partially rendered artwork on a drawing error, as the
+            // original render_document call did with a null error argument.
+            let _ = document.render_document(dc, &viewport);
+            Ok(())
+        })
         .map_err(|e| e.to_string())
+}
+
+#[cfg(not(feature = "librsvg-rebind"))]
+fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String> {
+    let file = assets::graphics_file(path).map_err(|e| e.to_string())?;
+    let (mut width, mut height) = (0, 0);
+    let doc = ffi::open_svg(file.as_bytes_with_nul(), &mut width, &mut height)
+        .map_err(|e| e.to_string())?;
+    let doc = doc
+        .as_ref()
+        .ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
+    let size =
+        image::svg_size(width.into(), height.into(), factor, false).map_err(|e| e.to_string())?;
+    frame.resize(size.width, size.height)?;
+    frame.format = Format::Argb;
+    doc.rasterize(factor, frame).map_err(|e| e.to_string())
 }
 
 fn svg(
@@ -337,7 +402,7 @@ mod tests {
 
     #[test]
     fn svg_measurement_only_uses_the_viewbox_when_intrinsic_size_is_missing() {
-        let mut bounds = ffi::SvgBounds {
+        let mut bounds = SvgBounds {
             width: 3.,
             height: 7.,
             modern: true,
@@ -363,6 +428,45 @@ mod tests {
                 .unwrap_err()
                 .ends_with("can't be rendered.")
         );
+    }
+
+    #[cfg(feature = "librsvg-rebind")]
+    #[test]
+    fn svg_draws_intrinsic_and_viewbox_sizes_with_premultiplied_color() {
+        let dir =
+            std::env::temp_dir().join(format!("performous-svg-render-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("曲.svg");
+        let path = file.as_os_str().as_encoded_bytes();
+        for dimensions in [r#"width="8" height="4""#, r#"viewBox="0 0 8 4""#] {
+            fs::write(
+                &file,
+                format!(
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" {dimensions}>
+                <rect width="8" height="4" fill="#ff0000" opacity="0.5"/></svg>"##
+                ),
+            )
+            .unwrap();
+            let mut frame = Raster::default();
+            render_svg(path, 1.5, &mut frame).unwrap();
+            assert_eq!((frame.width, frame.height), (12, 6));
+            assert_eq!(frame.format, Format::Argb);
+            assert!(
+                frame
+                    .pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|&p| u32::from_ne_bytes(p) == 0x80800000)
+            );
+        }
+        fs::write(&file, b"<svg").unwrap();
+        assert!(
+            render_svg(path, 1., &mut Raster::default())
+                .unwrap_err()
+                .starts_with("Unable to load ")
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

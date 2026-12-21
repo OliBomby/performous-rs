@@ -103,6 +103,8 @@ fn main() {
     println!("cargo:rerun-if-changed=game/encodinghost.hh");
     println!("cargo:rerun-if-changed=game/codec.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");
+    #[cfg(not(feature = "librsvg-rebind"))]
+    println!("cargo:rerun-if-changed=game/legacy/svg.hh");
     println!("cargo:rerun-if-changed=game/texturedecode.hh");
     println!("cargo:rerun-if-changed=game/framehost.hh");
     println!("cargo:rerun-if-changed=game/logplatform.hh");
