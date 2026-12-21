@@ -20,9 +20,9 @@ pub use desktop::{DesktopBuild, desktop};
 mod joystick;
 pub(crate) use joystick::Diagnostic;
 mod launch;
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 mod scripted;
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 use scripted::launch;
 
 #[allow(unsafe_code)]
@@ -35,28 +35,28 @@ mod native {
     }
     extern "C++" {
         include!("performous-core/src/devices.rs.h");
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "devices"]
         type Discovery = crate::devices::ffi::Discovery;
         include!("performous-core/src/logging.rs.h");
         #[namespace = "logging"]
         type Level = crate::logging::ffi::Level;
         include!("performous-core/src/settings/locale.rs.h");
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "settings"]
         type LocaleHost = crate::settings::ffi::LocaleHost;
     }
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     struct AudioProbe<'a> {
         devices: &'a Discovery,
         labels: &'a Labels,
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         config: &'a Registry,
     }
     struct Features {
@@ -65,7 +65,7 @@ mod native {
         server: bool,
     }
 
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     // SAFETY: the application remains pinned for the synchronous launch.
     // Platform calls consume the argument views before returning and never
     // propagate C++ exceptions through Rust. Audio error strings are
@@ -101,7 +101,7 @@ mod native {
         fn scripted_game(self: Pin<&mut Application>, songlist: &[u8]) -> UniquePtr<FrameHost>;
     }
 
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn launch(
             app: Pin<&mut Application>,
@@ -115,7 +115,7 @@ mod native {
 
 pub mod ffi {
     pub use super::native::*;
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    #[cfg(not(feature = "native-tests"))]
     pub struct AudioProbe<'a> {
         pub devices: &'a crate::devices::ffi::Discovery,
         pub labels: &'a crate::settings::ffi::Labels,
@@ -144,9 +144,9 @@ pub mod ffi {
 
 impl<'a> ffi::AudioProbe<'a> {
     pub(crate) fn settings(&self) -> &'a crate::settings::Registry {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         return self.config;
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        #[cfg(not(feature = "native-tests"))]
         crate::settings::desktop_settings()
     }
 }

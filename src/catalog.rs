@@ -42,10 +42,10 @@ mod native {
         include!("songloader.hh");
         include!("encodinghost.hh");
         type Text;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         fn settings(self: &Text) -> &Registry;
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;

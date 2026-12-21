@@ -28,7 +28,11 @@ establish exact equivalence or certify the rest of the application.
 ## Building and testing this checkout
 
 Install the native build dependencies linked in the README and a Rust toolchain
-with Cargo (Rust 1.88 or newer). Use a Rust host matching the C++ architecture.
+with Cargo (Rust 1.88 or newer). Use a Rust host matching the target architecture.
+For a release game without a C++ compiler, use `-DBUILD_TESTS=OFF` on
+64-bit Linux, MinGW Windows or macOS with the standard package settings.
+Use `-DPERFORMOUS_NATIVE_STDLIB=ON` for custom C++ standard libraries.
+The comparison tests require a C++ compiler.
 For 64-bit MinGW install the GNU target with
 `rustup target add x86_64-pc-windows-gnu`. For MSVC use the MSVC Rust host.
 Run from the repository root with a C++ compiler on PATH.
@@ -7397,3 +7401,21 @@ Wine 10 in Windows 11 mode opened the menu, rotated the old log unchanged,
 displayed the generated H.264 color bars in preview and vocal gameplay
 and exited normally. All 698 installed files matched the new ZIP and
 the project-root folder.
+
+### Optional native compatibility tools
+
+The retail CMake configuration selects its Cargo features explicitly.
+Standard 64-bit little-endian Linux and MinGW packages use the Rust
+implementations of GNU ordering (GCC 11 and newer). macOS uses the
+libc++ 18 ordering with the default stable ABI. The native-compat feature
+probes other standard libraries and enables the comparison fixtures for
+Cargo tests. The default Cargo test configuration retains these checks.
+The native-tests feature adds scripted C++ hosts. A standalone Cargo
+test build now correctly falls through to the missing desktop decoder
+diagnostic when no scripted reader exists.
+
+With CXX set to a nonexistent path, the Linux release game linked,
+reported its version, and four focused Rust cases passed. The full game
+Cargo dependency tree had no cxx, cxx-build or link-cplusplus. Six native
+ordering and encoding comparisons, four all-feature Cargo cases, eleven
+launch fixtures and nine device setup fixtures passed.

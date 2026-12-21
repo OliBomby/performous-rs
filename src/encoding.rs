@@ -75,7 +75,11 @@ pub mod ffi {
 }
 
 // Native translations and Windows narrow paths need not be UTF-8.
-#[cfg(any(test, feature = "native-tests", all(windows, not(target_env = "gnu"))))]
+#[cfg(any(
+    all(test, performous_bridge),
+    feature = "native-tests",
+    all(windows, not(target_env = "gnu"))
+))]
 fn owned_bytes(text: &cxx::CxxString) -> Vec<u8> {
     text.as_bytes().to_vec()
 }
@@ -353,6 +357,7 @@ fn paragraph_rtl(text: &[u8], result: Paragraph, warn: impl FnOnce(&[u8])) -> bo
 mod tests {
     use super::*;
     #[test]
+    #[cfg(performous_bridge)]
     fn owned_bytes_preserve_embedded_nuls_and_native_encoding() {
         cxx::let_cxx_string!(value = b"A\x00\xffz");
         assert_eq!(owned_bytes(&value), b"A\x00\xffz");

@@ -19,13 +19,13 @@ use std::sync::Arc;
 enum Stream {
     #[cfg(feature = "portaudio")]
     Live(super::stream::Stream),
-    #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+    #[cfg(feature = "native-tests")]
     Scripted(cxx::UniquePtr<super::ffi::NativeStream>),
 }
 
 impl Stream {
     fn open(host: &Discovery, spec: &StreamSpec) -> Result<Self, String> {
-        #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+        #[cfg(feature = "native-tests")]
         {
             #[cfg(feature = "portaudio")]
             if host.live_streams() {
@@ -35,6 +35,11 @@ impl Stream {
                 .map(Self::Scripted)
                 .map_err(|e| e.to_string())
         }
+        #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
+        {
+            let _ = spec;
+            match *host {}
+        }
         #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
         {
             let _ = host;
@@ -43,38 +48,42 @@ impl Stream {
     }
 
     fn is_null(&self) -> bool {
-        match self {
+        match *self {
             #[cfg(feature = "portaudio")]
-            Self::Live(stream) => stream.is_null(),
-            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
-            Self::Scripted(stream) => stream.is_null(),
+            Self::Live(ref stream) => stream.is_null(),
+            #[cfg(feature = "native-tests")]
+            Self::Scripted(ref stream) => stream.is_null(),
         }
     }
     fn start(&mut self, callback: Box<Callback>) -> Result<(), String> {
-        match self {
+        #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
+        let _ = callback;
+        match *self {
             #[cfg(feature = "portaudio")]
-            Self::Live(stream) => stream.start(callback),
-            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
-            Self::Scripted(stream) => stream
+            Self::Live(ref mut stream) => stream.start(callback),
+            #[cfg(feature = "native-tests")]
+            Self::Scripted(ref mut stream) => stream
                 .pin_mut()
                 .start_stream(callback)
                 .map_err(|e| e.to_string()),
         }
     }
     fn abort(&mut self) -> Result<(), String> {
-        match self {
+        match *self {
             #[cfg(feature = "portaudio")]
-            Self::Live(stream) => stream.stop(),
-            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
-            Self::Scripted(stream) => stream.pin_mut().stop_stream().map_err(|e| e.to_string()),
+            Self::Live(ref mut stream) => stream.stop(),
+            #[cfg(feature = "native-tests")]
+            Self::Scripted(ref mut stream) => {
+                stream.pin_mut().stop_stream().map_err(|e| e.to_string())
+            }
         }
     }
     fn close(&mut self) -> StreamClose<'_> {
-        match self {
+        match *self {
             #[cfg(feature = "portaudio")]
-            Self::Live(stream) => stream.close(),
-            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
-            Self::Scripted(stream) => stream.pin_mut().close_stream(),
+            Self::Live(ref mut stream) => stream.close(),
+            #[cfg(feature = "native-tests")]
+            Self::Scripted(ref mut stream) => stream.pin_mut().close_stream(),
         }
     }
 }

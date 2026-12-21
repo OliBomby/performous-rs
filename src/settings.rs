@@ -7,13 +7,13 @@ mod icu;
 mod item;
 mod labels;
 mod language;
-#[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+#[cfg(feature = "native-tests")]
 mod locale;
 mod messages;
 use language::current_language;
 #[cfg(performous_desktop)]
 pub(crate) use language::icu_locale;
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 pub(crate) use language::open_catalog;
 #[cfg(feature = "native-tests")]
 use language::scripted_language;
@@ -45,9 +45,9 @@ use std::io::{self, Write};
 
 pub mod ffi {
     pub use super::control::{Change, Edit};
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    #[cfg(not(feature = "native-tests"))]
     pub use super::labels::{Labels, config_labels};
-    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
+    #[cfg(feature = "native-tests")]
     pub use super::locale::ffi::*;
     pub use super::native::*;
 }
@@ -174,7 +174,7 @@ mod native {
         apply: bool,
     }
 
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         #[derive(ExternType)]
         type Registry;

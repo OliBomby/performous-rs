@@ -1,10 +1,33 @@
 cmake_minimum_required(VERSION 3.15)
-project(Performous CXX C)
+project(Performous C)
 
 set(CMAKE_VERBOSE_MAKEFILE TRUE CACHE BOOL "Produce verbose makefile" FORCE)
 
 include(GNUInstallDirs)
 
+set(BUILD_TESTS AUTO CACHE STRING "Build tests [OFF|AUTO*|ON]")
+set_property(CACHE BUILD_TESTS PROPERTY STRINGS AUTO ON OFF)
+if(BUILD_TESTS STREQUAL "AUTO")
+    find_package(GTest QUIET)
+    if(NOT GTest_FOUND)
+        set(BUILD_TESTS OFF)
+    else()
+        include(CheckLanguage)
+        check_language(CXX)
+        if(NOT CMAKE_CXX_COMPILER)
+            set(BUILD_TESTS OFF)
+        endif()
+    endif()
+endif()
+
+option(PERFORMOUS_NATIVE_STDLIB "Detect custom C++ standard library ordering rules" OFF)
+if((WIN32 AND NOT MINGW) OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR CMAKE_C_BYTE_ORDER STREQUAL "BIG_ENDIAN"
+   OR (NOT APPLE AND NOT MINGW AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+    set(PERFORMOUS_NATIVE_STDLIB ON)
+endif()
+if(PERFORMOUS_NATIVE_STDLIB OR BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
+    enable_language(CXX)
+endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -107,8 +130,6 @@ endif()
 
 add_subdirectory(data)
 
-set(BUILD_TESTS AUTO CACHE STRING "Build tests [OFF|AUTO*|ON]")
-set_property(CACHE BUILD_TESTS PROPERTY STRINGS AUTO ON OFF)
 include(PerformousRust)
 
 # Rust owns main and uses SDL directly. MinGW needs the SDL import library
@@ -124,7 +145,7 @@ target_include_directories(performous_core SYSTEM INTERFACE ${SDL2_INCLUDE_DIRS}
 
 add_subdirectory(game)
 
-target_compile_options(performous PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wextra> $<$<CXX_COMPILER_ID:gcc>:-fcx-limited-range> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wconversion>)
+target_compile_options(performous PRIVATE $<$<C_COMPILER_ID:MSVC>:/W4> $<$<NOT:$<C_COMPILER_ID:MSVC>>:-Wall;-Wextra;-Wconversion>)
 
 
 add_subdirectory(docs)

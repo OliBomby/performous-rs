@@ -147,6 +147,7 @@ fn write_rows<'a>(
 }
 
 #[test]
+#[cfg(performous_bridge)]
 fn export_preserves_equal_artist_order_and_retries_long_collation_keys() {
     use crate::platform::reference::ffi::{SortKey, native_order};
     let names = ["Ana", "B", "a", "ABC", "A", "B", "C", "Ana"];

@@ -5,6 +5,29 @@ mod backends;
 mod panel;
 #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
 mod portaudio;
+#[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
+mod offline {
+    use super::ffi::{Api, DeviceInfo};
+
+    // A core built without an audio driver has no device catalog.
+    pub enum Discovery {}
+
+    impl Discovery {
+        pub(super) fn api_count(&self) -> i32 {
+            match *self {}
+        }
+        pub(super) fn api_index(&self, _: i32) -> i32 {
+            match *self {}
+        }
+        pub(super) fn describe(&self, _: i32) -> Result<Api<'_>, crate::HostError> {
+            match *self {}
+        }
+        pub(super) fn device(&self, _: i32, _: i32) -> Result<DeviceInfo<'_>, crate::HostError> {
+            match *self {}
+        }
+    }
+}
+
 pub use art::{DeviceScreen, device_screen};
 pub(crate) use backends::{backend_name, discover_report};
 use backends::{detect, discover_names};
@@ -30,7 +53,7 @@ mod native {
     // name points into PortAudio descriptors for the lifetime of discovery.
     // Streams stay pinned in the session. PortAudio receives
     // only shared access to its callback until the stream is closed.
-    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         type Discovery;
         #[cfg(feature = "portaudio")]
@@ -42,7 +65,7 @@ mod native {
         fn open_stream(self: &Discovery, spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
     }
 
-    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         include!("streamhost.hh");
         type NativeStream;
@@ -112,7 +135,7 @@ mod native {
         code: i32,
         message: &'a [u8],
     }
-    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         type Callback;
         fn receive(self: &Callback, input: &[f32]);
@@ -173,6 +196,8 @@ mod native {
 // boundary. The routing plan and settings screen stay with the game.
 pub mod ffi {
     pub use super::native::*;
+    #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
+    pub use super::offline::Discovery;
     #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
     pub use super::portaudio::Discovery;
     #[cfg(not(feature = "native-tests"))]

@@ -218,7 +218,7 @@ impl PortInfo {
     }
 }
 
-#[cfg(any(test, performous_native_tables))]
+#[cfg(any(all(test, performous_bridge), performous_native_tables))]
 fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, crate::HostError> {
     let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
     crate::platform::tables::ffi::midi_order(&ids)
@@ -469,6 +469,7 @@ mod midi_selection {
     use super::*;
 
     #[test]
+    #[cfg(performous_bridge)]
     fn port_priority_matches_native_polling_for_gaps_and_collisions() {
         for step in [1, 2, 7, 13, 26, 31] {
             for len in (2..=16).chain([

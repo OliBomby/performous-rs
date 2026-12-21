@@ -16,11 +16,11 @@ use views::View;
 mod events;
 pub(crate) use events::EventSource;
 pub(crate) use events::Source;
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 pub(crate) use events::queued_input;
 mod frames;
 pub(crate) use frames::Running;
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 mod scripted;
 
 #[allow(unsafe_code)]
@@ -30,10 +30,10 @@ mod native {
     extern "C++" {
         include!("performous-core/src/settings/locale.rs.h");
         include!("framehost.hh");
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
     }
@@ -43,14 +43,14 @@ mod native {
         Fullscreen,
         Handled,
     }
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     struct Feedback<'a> {
         banners: &'a Banners,
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         settings: &'a Registry,
         labels: &'a Labels,
     }
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     struct InputBatch<'a> {
         events: &'a mut EventSource,
         settings: &'a Registry,
@@ -82,7 +82,7 @@ mod native {
     // SAFETY: the scripted application owns this test driver through
     // shutdown. Each callback releases its input and runtime borrows
     // before entering another callback.
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         #[namespace = "library"]
         type Progress = crate::library::Progress;
@@ -102,7 +102,7 @@ mod native {
         fn resize(self: Pin<&mut FrameHost>) -> Result<()>;
     }
 
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     impl UniquePtr<FrameHost> {}
 
     #[repr(u8)]
@@ -118,7 +118,7 @@ mod native {
         type Banners;
     }
 
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn banners() -> Box<Banners>;
         #[cfg(feature = "native-tests")]
@@ -141,9 +141,9 @@ mod native {
 // Banner layout and fade state never cross the display adapter.
 pub mod ffi {
     pub use super::native::*;
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    #[cfg(not(feature = "native-tests"))]
     pub use crate::settings::ffi::Labels;
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    #[cfg(not(feature = "native-tests"))]
     pub struct Feedback<'a> {
         pub banners: &'a super::Banners,
         pub labels: &'a Labels,
@@ -174,9 +174,9 @@ use ffi::*;
 
 impl<'a> Feedback<'a> {
     fn settings(&self) -> &'a crate::settings::Registry {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(feature = "native-tests")]
         return self.settings;
-        #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+        #[cfg(not(feature = "native-tests"))]
         crate::settings::desktop_settings()
     }
 }

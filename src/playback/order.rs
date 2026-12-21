@@ -94,7 +94,7 @@ impl Effects {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, performous_bridge))]
 mod tests {
     use super::*;
     use crate::library::ffi::Stem;

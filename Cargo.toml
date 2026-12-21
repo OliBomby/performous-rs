@@ -9,8 +9,9 @@ publish = false
 crate-type = ["rlib", "staticlib"]
 
 [features]
-native-tests = []
-default = ["webserver"]
+native-tests = ["native-compat"]
+native-compat = ["dep:cxx", "dep:cxx-build"]
+default = ["webserver", "native-compat"]
 desktop-sdl = ["dep:sdl2"]
 portaudio = ["desktop-sdl", "dep:safer-ffi"]
 webserver = ["dep:axum", "dep:hostname", "dep:tokio"]
@@ -26,7 +27,7 @@ sdl2 = { version = "0.38.1", default-features = false, optional = true }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 hostname = { version = "0.4", optional = true }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"], optional = true }
-cxx = "1"
+cxx = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf"] }
@@ -44,7 +45,7 @@ abistr = "0.2.0-rc3"
 
 [build-dependencies]
 cc = "1"
-cxx-build = "1"
+cxx-build = { version = "1", optional = true }
 
 [target."cfg(unix)".dependencies]
 rustix = { version = "1.1.4", features = ["stdio"] }

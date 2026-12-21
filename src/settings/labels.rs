@@ -1,6 +1,6 @@
 //! Translate units and toggles for both notifications and the configuration
 //! menu. Native directory names can contain arbitrary bytes.
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 use super::ffi::Labels;
 use super::{
     choices::BackendChoice,
@@ -15,23 +15,21 @@ static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
 // The live catalog is Rust-owned. Only scripted frames replace the
 // translator and supply a different device catalog.
-#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+#[cfg(not(feature = "native-tests"))]
 pub struct Labels;
 
-#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+#[cfg(not(feature = "native-tests"))]
 pub fn config_labels() -> Result<&'static Labels, crate::HostError> {
     Ok(&Labels)
 }
 
 impl Labels {
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-    pub(crate) fn audio_apis(
-        &self,
-    ) -> Result<&'static crate::devices::ffi::Discovery, crate::HostError> {
+    #[cfg(not(feature = "native-tests"))]
+    pub(crate) fn audio_apis(&self) -> std::io::Result<&'static crate::devices::ffi::Discovery> {
         #[cfg(feature = "portaudio")]
         return Ok(&crate::devices::ffi::Discovery);
         #[cfg(not(feature = "portaudio"))]
-        super::locale::ffi::desktop_apis()
+        Err(std::io::Error::other("Missing desktop labels"))
     }
 
     pub(crate) fn translate(&self, key: &[u8]) -> Result<Vec<u8>, crate::HostError> {

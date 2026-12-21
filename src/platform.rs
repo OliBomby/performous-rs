@@ -7,10 +7,14 @@ mod libcxx_sort;
 pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
-#[cfg(any(test, performous_native_sort, performous_native_shuffle))]
+#[cfg(any(
+    all(test, performous_bridge),
+    performous_native_sort,
+    performous_native_shuffle
+))]
 pub(crate) mod reference;
 mod shuffle;
-#[cfg(any(test, performous_native_tables))]
+#[cfg(any(all(test, performous_bridge), performous_native_tables))]
 pub(crate) mod tables;
 #[cfg(all(windows, performous_desktop))]
 pub(crate) mod windows;

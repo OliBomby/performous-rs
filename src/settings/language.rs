@@ -1,6 +1,6 @@
 //! Stable settings IDs follow the original locale-key order. Auto has its
 //! own sentinel in config.xml, independent of the selected system locale.
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 use super::ffi::LocaleHost;
 use super::ffi::{Item, Language, LanguageSetting};
 use super::messages;
@@ -8,7 +8,7 @@ use crate::logging::{
     ffi::{Level, System},
     record,
 };
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
@@ -160,7 +160,7 @@ type Fixture<'a> = std::marker::PhantomData<&'a ()>;
 #[derive(Default)]
 struct Catalog<'a>(Fixture<'a>);
 
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 pub(crate) fn open_catalog(
     host: Pin<&mut LocaleHost>,
     setting: &mut Item,
@@ -168,13 +168,7 @@ pub(crate) fn open_catalog(
     root: &[u8],
     locale: &[u8],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(feature = "native-tests")]
     let catalog = Catalog(Some(host));
-    #[cfg(not(feature = "native-tests"))]
-    let catalog = {
-        let _ = host;
-        Catalog::default()
-    };
     load_catalog(catalog, setting, has_root, root, locale)
 }
 

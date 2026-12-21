@@ -6,7 +6,7 @@ use std::io;
 enum Scheme {
     Gnu,
     Libcxx,
-    #[cfg(any(test, performous_native_shuffle))]
+    #[cfg(any(all(test, performous_bridge), performous_native_shuffle))]
     Native,
 }
 
@@ -57,7 +57,7 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), crate::H
     if len < 2 {
         return Ok(());
     }
-    #[cfg(any(test, performous_native_shuffle))]
+    #[cfg(any(all(test, performous_bridge), performous_native_shuffle))]
     if matches!(scheme, Scheme::Native) {
         let mut order: Vec<_> = (0..len).collect();
         crate::platform::reference::ffi::native_shuffle(&mut order, seed)?;
@@ -200,6 +200,7 @@ mod tests {
 
     #[cfg(not(performous_native_shuffle))]
     #[test]
+    #[cfg(performous_bridge)]
     fn large_uniform_ranges_match_the_desktop_distribution() {
         for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
             for bits in 1..=62 {
@@ -218,6 +219,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(performous_bridge)]
     fn seeded_queue_and_background_order_matches_the_host() {
         for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
             for n in (0..=32).chain([127, 624, 1251, 16385, 65534, 65535, 65536, 65537]) {

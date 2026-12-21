@@ -16,17 +16,19 @@ use crate::profiler::Profile;
 pub(crate) enum Running {
     #[cfg(feature = "desktop-sdl")]
     Live(Box<super::session::Live>),
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     Scripted(cxx::UniquePtr<super::ffi::FrameHost>),
 }
 
 impl Running {
     pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
-        match self {
+        #[cfg(not(any(feature = "desktop-sdl", feature = "native-tests")))]
+        let _ = camera_enabled;
+        match *self {
             #[cfg(feature = "desktop-sdl")]
-            Self::Live(game) => run(game.as_mut(), camera_enabled),
-            #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-            Self::Scripted(driver) => {
+            Self::Live(ref mut game) => run(game.as_mut(), camera_enabled),
+            #[cfg(feature = "native-tests")]
+            Self::Scripted(ref mut driver) => {
                 let mut frame = super::scripted::Scripted::new(driver);
                 run(&mut frame, camera_enabled)
             }

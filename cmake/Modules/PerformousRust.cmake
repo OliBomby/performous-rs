@@ -60,7 +60,7 @@ message(STATUS "Webcam support (FFmpeg): ${rust_webcam}")
 
 set(ENABLE_WEBSERVER AUTO CACHE STRING "Use webserver")
 set_property(CACHE ENABLE_WEBSERVER PROPERTY STRINGS AUTO ON OFF)
-set(rust_args --features desktop-sdl,portaudio,aubio,pangocairo,libwebp)
+set(rust_args --no-default-features --features desktop-sdl,portaudio,aubio,pangocairo,libwebp)
 # Older librsvg uses integer dimensions and the legacy Cairo renderer.
 pkg_check_modules(rust_svg QUIET IMPORTED_TARGET librsvg-2.0>=2.52)
 if(rust_svg_FOUND)
@@ -78,14 +78,18 @@ if(CMAKE_CROSSCOMPILING OR APPLE)
         endif()
     endforeach()
 endif()
-if(NOT ENABLE_WEBSERVER)
-    list(APPEND rust_args --no-default-features)
+if(ENABLE_WEBSERVER)
+    list(APPEND rust_args --features webserver)
 endif()
-# Use the desktop compiler for the CXX adapters too. The selected C++
-# compiler determines the spelling of the FFmpeg operation names. Keep
-# target-specific cross compilers (including MinGW below) independent.
-if(UNIX AND NOT CMAKE_CROSSCOMPILING AND CMAKE_CXX_COMPILER)
-    list(APPEND rust_env "CXX=${CMAKE_CXX_COMPILER}")
+if(PERFORMOUS_NATIVE_STDLIB)
+    list(APPEND rust_args --features native-compat)
+endif()
+# Preprocess the C library headers with the target C compiler.
+if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+    list(APPEND rust_env "CC=${CMAKE_C_COMPILER}")
+    if(CMAKE_CXX_COMPILER_LOADED)
+        list(APPEND rust_env "CXX=${CMAKE_CXX_COMPILER}")
+    endif()
 endif()
 if(MINGW AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     # rustc looks for the target-prefixed dlltool on PATH when importing
@@ -99,8 +103,11 @@ if(MINGW AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     list(APPEND rust_args --target ${rust_target})
     set(rust_output "${rust_dir}/${rust_target}/release")
     list(APPEND rust_env
-        "CXX_x86_64_pc_windows_gnu=${CMAKE_CXX_COMPILER}"
+        "CC_x86_64_pc_windows_gnu=${CMAKE_C_COMPILER}"
         "AR_x86_64_pc_windows_gnu=${CMAKE_AR}")
+    if(CMAKE_CXX_COMPILER_LOADED)
+        list(APPEND rust_env "CXX_x86_64_pc_windows_gnu=${CMAKE_CXX_COMPILER}")
+    endif()
 elseif(APPLE)
     if(CMAKE_OSX_DEPLOYMENT_TARGET)
         list(APPEND rust_env "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")

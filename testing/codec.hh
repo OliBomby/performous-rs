@@ -57,5 +57,10 @@ namespace playback {
 		virtual bool capture_diagnostic(logging::Level, rust::Slice<std::uint8_t const>) const { return false; }
 #endif
 	};
+#ifdef PERFORMOUS_CORE_ONLY
+	// Only the desktop test executable supplies scripted readers.
+	inline std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const>, DecoderStop const&) { return {}; }
+#else
 	std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const> filename, DecoderStop const& stop);
+#endif
 }

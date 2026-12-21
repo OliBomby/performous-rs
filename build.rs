@@ -23,7 +23,7 @@ fn configure_icu() {
         compiler.include(dir);
     }
     // Use the target compiler, including for universal macOS builds.
-    let bytes = compiler.cpp(true).file("cmake/icu.c").expand();
+    let bytes = compiler.file("cmake/icu.c").expand();
     let headers = String::from_utf8_lossy(&bytes);
     let value = |key: &str| {
         headers
@@ -57,7 +57,6 @@ fn main() {
                 path.join("libavutil/version.h").display()
             );
             let bytes = cc::Build::new()
-                .cpp(true)
                 .include(path)
                 .file("cmake/av_version.c")
                 .expand();
@@ -77,39 +76,73 @@ fn main() {
         "avdevice",
         desktop && std::env::var_os("PERFORMOUS_AVDEVICE").is_some(),
     );
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
+    configure("desktop", desktop);
+    #[cfg(feature = "portaudio")]
+    if !desktop {
+        cc::Build::new()
+            .file("cmake/portaudio.c")
+            .compile("performous-audio");
+        println!("cargo:rerun-if-changed=cmake/portaudio.c");
+    }
+    #[cfg(feature = "native-compat")]
+    configure_native(desktop);
+    #[cfg(not(feature = "native-compat"))]
+    configure_rust();
+}
+
+// Match the reference packages on the supported 64-bit targets. Custom
+// standard libraries can be detected with the native-compat feature.
+#[cfg(not(feature = "native-compat"))]
+fn configure_rust() {
+    let target = |key| std::env::var(key).unwrap();
+    let os = target("CARGO_CFG_TARGET_OS");
+    assert!(
+        target("CARGO_CFG_TARGET_POINTER_WIDTH") == "64"
+            && target("CARGO_CFG_TARGET_ENDIAN") == "little"
+            && (os != "windows" || target("CARGO_CFG_TARGET_ENV") == "gnu"),
+        "enable native-compat for this target"
+    );
+    configure("libcxx", os == "macos");
+    configure("wide_hash", false);
+    configure("clang", cc::Build::new().get_compiler().is_like_clang());
+    for name in ["native_sort", "native_shuffle", "native_tables", "bridge"] {
+        configure(name, false);
+    }
+}
+
+#[cfg(feature = "native-compat")]
+fn configure_native(desktop: bool) {
     let bridges = std::iter::empty::<&str>();
     #[cfg(feature = "native-tests")]
-    let bridges = bridges.chain(desktop.then_some("src/cli/exception.rs"));
-    #[cfg(feature = "native-tests")]
-    let bridges = bridges.chain(["src/textures.rs"]);
-    #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
-    let bridges = bridges.chain(["src/settings/locale.rs", "src/devices.rs"]);
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
-    let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
-    #[cfg(feature = "native-tests")]
-    let bridges = bridges.chain([
-        "src/playback.rs",
-        "src/input.rs",
-        "src/catalog.rs",
-        "src/shader.rs",
-        "src/display.rs",
-        "src/image.rs",
-        "src/settings.rs",
-        "src/assets.rs",
-        "src/database.rs",
-        "src/charts.rs",
-        "src/library.rs",
-        "src/scores.rs",
-        "src/fixtures.rs",
-    ]);
+    let bridges = bridges
+        .chain(desktop.then_some("src/cli/exception.rs"))
+        .chain([
+            "src/textures.rs",
+            "src/settings/locale.rs",
+            "src/devices.rs",
+            "src/game.rs",
+            "src/cli.rs",
+            "src/playback.rs",
+            "src/input.rs",
+            "src/catalog.rs",
+            "src/shader.rs",
+            "src/display.rs",
+            "src/image.rs",
+            "src/settings.rs",
+            "src/assets.rs",
+            "src/database.rs",
+            "src/charts.rs",
+            "src/library.rs",
+            "src/scores.rs",
+            "src/fixtures.rs",
+        ]);
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     let native_paths = windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
     let bridges = bridges
         .chain((native_paths || cfg!(feature = "native-tests")).then_some("src/encoding.rs"));
-    let bridges = bridges.chain(
-        (native_paths || cfg!(any(feature = "native-tests", not(feature = "desktop-sdl"))))
-            .then_some("src/logging.rs"),
-    );
+    let bridges =
+        bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/logging.rs"));
     // The MinGW and Unix pickers sort folders directly in Rust.
     let bridges =
         bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/browser.rs"));
@@ -137,28 +170,18 @@ fn main() {
     let bridges = bridges
         .chain((!desktop || native_tables).then_some("src/platform/tables.rs"))
         .chain((!desktop || native_sort || native_shuffle).then_some("src/platform/reference.rs"));
-    // CMake links the desktop codecs and image decoder.
-    println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     configure(
         "clang",
         cc::Build::new().cpp(true).get_compiler().is_like_clang(),
     );
-    configure("desktop", desktop);
     if !configure("bridge", bridges.clone().next().is_some()) {
         return;
     }
     let mut build = cxx_build::bridges(bridges.clone());
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
     if !desktop {
         build.define("PERFORMOUS_CORE_ONLY", None);
-        #[cfg(feature = "portaudio")]
-        {
-            cc::Build::new()
-                .file("cmake/portaudio.c")
-                .compile("performous-audio");
-            println!("cargo:rerun-if-changed=cmake/portaudio.c");
-        }
     }
     #[cfg(feature = "native-tests")]
     {

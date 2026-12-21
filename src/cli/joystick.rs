@@ -4,7 +4,7 @@ use super::launch::Host;
 use super::{button, ffi::*, hat, keycode};
 use crate::game::{EventSource, Source};
 use crate::input::ffi::{JoyEvent, JoyKind};
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -26,7 +26,7 @@ impl DiagnosticWindow for crate::sdl::System {
     }
 }
 
-#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(feature = "native-tests")]
 impl DiagnosticWindow for Pin<&mut TestWindow> {
     fn input(&mut self) -> &mut EventSource {
         self.as_mut().events()

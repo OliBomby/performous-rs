@@ -201,7 +201,7 @@ mod native {
         fn cache_header(self: &Chart) -> Result<Header>;
         fn drop_notes(self: &mut Chart);
     }
-    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         #[derive(ExternType)]
         type Progress;

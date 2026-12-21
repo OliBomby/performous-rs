@@ -11,7 +11,7 @@ endif()
 get_filename_component(_deps "${_deps}" ABSOLUTE)
 set(_target "${_deps}/mingw64")
 set(_host_bin "${_deps}/usr/bin")
-if(NOT EXISTS "${_host_bin}/x86_64-w64-mingw32-g++-posix")
+if(NOT EXISTS "${_host_bin}/x86_64-w64-mingw32-gcc-posix")
   message(FATAL_ERROR "Run 'mise run windows:deps' to install the Windows cross-build dependencies.")
 endif()
 

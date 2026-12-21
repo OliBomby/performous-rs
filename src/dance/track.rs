@@ -35,7 +35,7 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
 
 // Other standard libraries can select a different panel first in a
 // chord. Give the compatibility sorter times only, never live scores.
-#[cfg(any(test, performous_native_sort))]
+#[cfg(any(all(test, performous_bridge), performous_native_sort))]
 fn native_order(notes: &mut [Step]) -> Result<()> {
     let ends: Vec<_> = notes.iter().map(|note| note.end).collect();
     let order = crate::platform::reference::ffi::native_step_order(&ends)?;
@@ -268,6 +268,7 @@ fn batches_stop_for_judgements_and_texture_changes() {
 // Compare the complete permutation, including chord notes with equal ends.
 #[test]
 #[cfg(not(performous_native_sort))]
+#[cfg(performous_bridge)]
 fn same_end_order_matches_the_compiled_standard_library() {
     let order = crate::platform::order::host();
     for n in (0..=70).chain([97, 127, 128, 129, 255, 512, 2047, 8192]) {
