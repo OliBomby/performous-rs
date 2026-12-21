@@ -42,7 +42,24 @@ fn configure_icu() {
     println!("cargo:rustc-env=PERFORMOUS_ICU_CAPACITY={capacity}");
 }
 
+fn mingw_time() -> bool {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
+        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu")
+    {
+        return false;
+    }
+    println!("cargo:rerun-if-changed=cmake/mingw_time.c");
+    let mut compiler = cc::Build::new();
+    compiler.file("cmake/mingw_time.c");
+    if !String::from_utf8_lossy(&compiler.expand()).contains("performous_get_timezone") {
+        return false;
+    }
+    compiler.compile("performous-mingw-time");
+    true
+}
+
 fn main() {
+    configure("mingw_time", mingw_time());
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
     println!("cargo:rerun-if-env-changed=PERFORMOUS_AVUTIL_INCLUDE");
     println!("cargo:rerun-if-changed=cmake/av_version.c");
@@ -110,8 +127,9 @@ fn configure_rust() {
             || std::env::var_os("PERFORMOUS_LIBCXX").is_some()
             || (os == "windows" && target("CARGO_CFG_TARGET_ABI") == "llvm"),
     );
+    let mingw = os == "windows" && target("CARGO_CFG_TARGET_ENV") == "gnu";
     assert!(
-        rust_tables(os == "linux" && !libcxx),
+        rust_tables((os == "linux" || mingw) && !libcxx),
         "enable native-compat for this target"
     );
     println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX_LEGACY");
@@ -119,10 +137,7 @@ fn configure_rust() {
         "libcxx_legacy",
         libcxx && std::env::var_os("PERFORMOUS_LIBCXX_LEGACY").is_some(),
     );
-    let msvc = configure(
-        "msvc",
-        os == "windows" && target("CARGO_CFG_TARGET_ENV") != "gnu",
-    );
+    let msvc = configure("msvc", os == "windows" && !mingw);
     configure(
         "msvc_1451",
         msvc && {

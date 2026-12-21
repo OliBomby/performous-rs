@@ -30,12 +30,13 @@ establish exact equivalence or certify the rest of the application.
 Install the native build dependencies linked in the README and a Rust toolchain
 with Cargo (Rust 1.88 or newer). Use a Rust host matching the target architecture.
 For a release game without a C++ compiler, use `-DBUILD_TESTS=OFF` on
-little-endian Linux with GNU ordering (32-bit or 64-bit), Windows x64
-or 64-bit macOS with the standard package settings.
+little-endian Linux with GNU ordering (32-bit or 64-bit), Windows x64,
+32-bit GNU MinGW or 64-bit macOS with the standard package settings.
 Use `-DPERFORMOUS_NATIVE_STDLIB=ON` for custom C++ standard libraries.
 The comparison tests require a C++ compiler.
 For 64-bit MinGW install the GNU target with
-`rustup target add x86_64-pc-windows-gnu`. For MSVC use the MSVC Rust host.
+`rustup target add x86_64-pc-windows-gnu`. For 32-bit GNU MinGW install
+`i686-pc-windows-gnu`. For MSVC use the MSVC Rust host.
 Run from the repository root with a C++ compiler on PATH.
 
 ```sh
@@ -7645,3 +7646,21 @@ using the local development headers and 32-bit Aubio bindings. The
 64-bit Linux game linked again with the C compiler. Its version was
 1.3.1-1330-g39b99bd97. Documentation links and shell syntax were
 checked locally. The package lists were not installed on each platform.
+
+### GNU MinGW i686
+
+CMake selects the MinGW Rust target and compiler variables from the
+target word size. The i686 game uses the 32-bit GNU mixer order above.
+Pre-14 MinGW headers targeting MSVCRT need two C accessors for the
+timezone and daylight bias macros. Linking previously failed on missing
+_get_timezone and _get_dstbias. UCRT and newer MinGW use the CRT getters.
+
+The Windows i686 Rust core test executable linked without C++ and used
+the expected MSVCRT imports. The Rust desktop modules passed cargo check
+using cross headers. The local Wine installation only runs x64. There,
+the old macro and new getter paths agreed across 2,400 timezone samples
+and five date and ordering checks passed. CMake passed ten ABI cases and
+both MinGW target selection checks. Three installer fixtures covered
+native SDL2 and SDL2-compat with and without its required SDL3.dll.
+The MXE package list now includes the font, ICU and audio dependencies.
+The complete MXE toolchain and 32-bit desktop package remain untested.

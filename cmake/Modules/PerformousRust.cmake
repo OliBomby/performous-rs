@@ -101,22 +101,31 @@ if(UNIX AND NOT CMAKE_CROSSCOMPILING)
         list(APPEND rust_env "CXX=${CMAKE_CXX_COMPILER}")
     endif()
 endif()
-if(MINGW AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+if(MINGW)
     # rustc looks for the target-prefixed dlltool on PATH when importing
     # Windows APIs. A cross toolchain may only be known to CMake.
     if(CMAKE_HOST_UNIX AND CMAKE_DLLTOOL)
         get_filename_component(mingw_bin "${CMAKE_DLLTOOL}" DIRECTORY)
         list(APPEND rust_env "PATH=${mingw_bin}:$ENV{PATH}")
     endif()
-    set(rust_target x86_64-pc-windows-gnu)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+        set(rust_target i686-pc-windows-gnu)
+    else()
+        set(rust_target x86_64-pc-windows-gnu)
+    endif()
+    # MXE and other toolchains can add a suffix to the dlltool name.
+    if(CMAKE_HOST_UNIX AND CMAKE_DLLTOOL AND NOT CMAKE_DLLTOOL MATCHES "/(x86_64|i686)-w64-mingw32-dlltool$")
+        list(APPEND rust_args --config "target.${rust_target}.rustflags=['-Cdlltool=${CMAKE_DLLTOOL}']")
+    endif()
+    string(REPLACE "-" "_" rust_env_target "${rust_target}")
     list(APPEND rust_targets ${rust_target})
     list(APPEND rust_args --target ${rust_target})
     set(rust_output "${rust_dir}/${rust_target}/release")
     list(APPEND rust_env
-        "CC_x86_64_pc_windows_gnu=${CMAKE_C_COMPILER}"
-        "AR_x86_64_pc_windows_gnu=${CMAKE_AR}")
+        "CC_${rust_env_target}=${CMAKE_C_COMPILER}"
+        "AR_${rust_env_target}=${CMAKE_AR}")
     if(CMAKE_CXX_COMPILER_LOADED)
-        list(APPEND rust_env "CXX_x86_64_pc_windows_gnu=${CMAKE_CXX_COMPILER}")
+        list(APPEND rust_env "CXX_${rust_env_target}=${CMAKE_CXX_COMPILER}")
     endif()
 elseif(APPLE)
     if(CMAKE_OSX_DEPLOYMENT_TARGET)
@@ -184,7 +193,7 @@ file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" 
 # before Cargo replaces it with the other feature set. Only the test target
 # asks for the native fixtures, even in a test-enabled build tree.
 set(rust_inputs Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml
-    crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c cmake/msvc.c ${rust_sources})
+    crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c cmake/msvc.c cmake/mingw_time.c ${rust_sources})
 set(compat_inputs cmake/stdlib.cpp cmake/compat/mixorder.hh cmake/compat/order.hh)
 if(PERFORMOUS_NATIVE_STDLIB)
     list(APPEND rust_inputs ${compat_inputs})

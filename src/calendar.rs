@@ -50,8 +50,10 @@ unsafe extern "C" {
     #[cfg(windows)]
     safe fn _gmtime64_s(fields: &mut tm, seconds: &i64) -> libc::c_int;
     #[cfg(windows)]
+    #[cfg_attr(performous_mingw_time, link_name = "performous_get_timezone")]
     safe fn _get_timezone(west: &mut libc::c_long) -> libc::c_int;
     #[cfg(windows)]
+    #[cfg_attr(performous_mingw_time, link_name = "performous_get_dstbias")]
     safe fn _get_dstbias(bias: &mut libc::c_long) -> libc::c_int;
     safe fn strftime(
         out: &mut [u8; CAPACITY],

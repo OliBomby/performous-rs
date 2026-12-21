@@ -225,38 +225,23 @@ For a native build, use the matching Rust MSVC host with Visual Studio,
 or install `x86_64-pc-windows-gnu` for MSYS2. CMake selects the matching
 GNU or libc++ ordering for the MinGW and CLANG64 packages.
 
-### Cross compiling MXE
+### Cross compiling for 32-bit Windows with MXE
 
-The dependencies can be cross-compiled for Windows from Debian/Ubuntu Linux (possibly others, too), using the MinGW32/MinGW54 cross compiler. Best results are currently achieved using the "M cross environment" aka. [http://mxe.cc/ MXE]:
+The experimental [MXE](https://mxe.cc/) build targets shared i686 MinGW
+libraries. Install the MXE prerequisites and Rust, then run these commands
+from the repository root for a fresh build.
 
-Get MXE:
-
-```bash
-git clone -b master https://github.com/mxe/mxe.git
+```sh
+rustup target add i686-pc-windows-gnu
+cd win32/mingw64
+./make-mxe.sh
+./make-performous.sh
 ```
 
-Set up the settings.mk file (adjust JOBS to your number of CPU cores):
-
-```bash
-JOBS := 4
-MXE_TARGETS :=  i686-w64-mingw32.shared
-LOCAL_PKG_LIST := gettext sdl2 portaudio ffmpeg portmidi pango \
-   gdk-pixbuf librsvg libepoxy
-.DEFAULT local-pkg-list:
-local-pkg-list: $(LOCAL_PKG_LIST)
-```
-
-Run `make` to build the cross-compiler and packages (you can speed up the process by doing `make -j3`, where 3 is the number of CPU cores you wish to use).
-
-When building later, replace the plain cmake command with these commands:
-
-```bash
-MXE_PREFIX=/where/mxe/is/installed
-MXE_TARGET=i686-w64-mingw32.shared
-cmake .. -DPKG_CONFIG_EXECUTABLE=$MXE_PREFIX/usr/bin/$MXE_TARGET-pkg-config \
- -DCMAKE_TOOLCHAIN_FILE=$MXE_PREFIX/usr/$MXE_TARGET/share/cmake/mxe-conf.cmake \
- -DENABLE_WEBCAM=OFF
-```
+The first script clones MXE and builds the packages listed in
+[settings.mk](../win32/mingw64/settings.mk). The second builds the game
+without the comparison tests or webcam and installs it under `stage`.
+The full i686 desktop package still needs a Windows run.
 
 ## Building
 
