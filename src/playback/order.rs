@@ -1,5 +1,6 @@
 //! Preserve the original order of floating point additions, including
 //! growth and removal of effects on GNU, libc++ and MSVC desktops.
+#[cfg(target_pointer_width = "64")]
 mod libcxx;
 use crate::library::ffi::Music as Files;
 use std::borrow::Cow;
@@ -7,24 +8,29 @@ use std::borrow::Cow;
 use crate::platform::buckets::{Table, host, msvc_hash};
 
 fn hash(table: Table, name: &str) -> u64 {
-    if table == Table::Msvc {
-        return msvc_hash(name.as_bytes());
+    let bytes = name.as_bytes();
+    match table {
+        Table::Msvc => msvc_hash(bytes),
+        #[cfg(target_pointer_width = "32")]
+        Table::Libcxx => column32(bytes, 0),
+        #[cfg(target_pointer_width = "32")]
+        Table::Gnu => column32(bytes, GNU_SEED),
+        #[cfg(target_pointer_width = "64")]
+        Table::Libcxx => libcxx::column(bytes, cfg!(performous_wide_hash)),
+        #[cfg(target_pointer_width = "64")]
+        Table::Gnu => gnu64_column(bytes),
     }
-    if table == Table::Libcxx {
-        return libcxx::column(name.as_bytes(), cfg!(performous_wide_hash));
-    }
-    #[cfg(target_pointer_width = "32")]
-    return gnu32_column(name.as_bytes());
-    #[cfg(target_pointer_width = "64")]
-    gnu64_column(name.as_bytes())
 }
 
-// GNU's 32-bit string buckets determine the traversal order of song
-// stems, microphone names and effects. All three use a byte count.
 #[cfg(any(test, target_pointer_width = "32"))]
-fn gnu32_column(name: &[u8]) -> u64 {
+const GNU_SEED: u32 = 0xc70f_6907;
+
+// GNU and libc++ use the same 32-bit string bucket calculation with
+// different initial values. Both count bytes even for UTF-8 track names.
+#[cfg(any(test, target_pointer_width = "32"))]
+fn column32(name: &[u8], seed: u32) -> u64 {
     const M: u32 = 0x5bd1_e995;
-    let mut column = 0xc70f_6907 ^ name.len() as u32;
+    let mut column = seed ^ name.len() as u32;
     let (words, tail) = name.as_chunks::<4>();
     for word in words {
         let v = u32::from_le_bytes(*word).wrapping_mul(M);
@@ -124,6 +130,24 @@ impl Effects {
     }
 }
 
+#[cfg(target_pointer_width = "32")]
+#[test]
+fn short_track_names_use_the_target_library_columns() {
+    let tracks = ["", "a", "ab", "abc", "abcd", "guitar", "音声"];
+    assert_eq!(
+        tracks.map(|s| hash(Table::Libcxx, s)),
+        [
+            0, 2456313694, 446775395, 324500635, 646393889, 904783502, 2696080515
+        ]
+    );
+    assert_eq!(
+        tracks.map(|s| hash(Table::Msvc, s)),
+        [
+            2166136261, 3826002220, 1294271946, 440920331, 3459545533, 2938588943, 1982582218
+        ]
+    );
+}
+
 #[test]
 fn gnu32_track_names_keep_the_reference_mixing_order() {
     // Includes each trailing byte count, a UTF-8 track and a bucket collision.
@@ -132,7 +156,7 @@ fn gnu32_track_names_keep_the_reference_mixing_order() {
     ];
     let actual = Table::Gnu.arrange(
         names.into_iter(),
-        |s| gnu32_column(s.as_bytes()),
+        |s| column32(s.as_bytes(), GNU_SEED),
         PartialEq::eq,
     );
     assert_eq!(
@@ -149,10 +173,17 @@ fn msvc_stem_and_effect_order_keep_new_buckets_at_the_end() {
         "song", "bass", "guitar", "drums", "vocals", "keys", "drums_1", "drums_2", "drums_3",
         "drums_4", "guitar",
     ];
-    let expected = [
-        "song", "drums_1", "drums", "bass", "vocals", "drums_2", "guitar", "keys", "drums_3",
-        "drums_4",
-    ];
+    let expected = if cfg!(target_pointer_width = "32") {
+        [
+            "song", "drums_1", "bass", "drums", "vocals", "drums_2", "guitar", "keys", "drums_3",
+            "drums_4",
+        ]
+    } else {
+        [
+            "song", "drums_1", "drums", "bass", "vocals", "drums_2", "guitar", "keys", "drums_3",
+            "drums_4",
+        ]
+    };
     let table = Table::Msvc;
     assert_eq!(
         table.arrange(tracks.into_iter(), |s| hash(table, s), PartialEq::eq),

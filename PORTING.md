@@ -30,8 +30,8 @@ establish exact equivalence or certify the rest of the application.
 Install the native build dependencies linked in the README and a Rust toolchain
 with Cargo (Rust 1.88 or newer). Use a Rust host matching the target architecture.
 For a release game without a C++ compiler, use `-DBUILD_TESTS=OFF` on
-little-endian Linux with GNU ordering (32-bit or 64-bit), Windows x64,
-32-bit GNU MinGW or 64-bit macOS with the standard package settings.
+little-endian Linux and Windows (32-bit or 64-bit) or 64-bit macOS with
+the standard package settings.
 Use `-DPERFORMOUS_NATIVE_STDLIB=ON` for custom C++ standard libraries.
 The comparison tests require a C++ compiler.
 For 64-bit MinGW install the GNU target with
@@ -7664,3 +7664,22 @@ both MinGW target selection checks. Three installer fixtures covered
 native SDL2 and SDL2-compat with and without its required SDL3.dll.
 The MXE package list now includes the font, ICU and audio dependencies.
 The complete MXE toolchain and 32-bit desktop package remain untested.
+
+### 32-bit MSVC and libc++ audio ordering
+
+The 32-bit desktop no longer needs a C++ library to determine the order
+of stems, microphone columns, effects or MIDI ports. MSVC uses the target
+word size for both names and port IDs. The 32-bit libc++ name calculation
+shares the GNU byte loop with a different initial value.
+
+Under qemu-i386 three new checks reproduced the differences before the
+change, including the relative order of bass and drums. The corrected
+Rust functions matched 4,130 inputs each against the original routines
+from [Microsoft STL](https://github.com/microsoft/STL/blob/vs-2022-17.14/stl/inc/type_traits)
+and [LLVM libc++](https://github.com/llvm/llvm-project/blob/llvmorg-17.0.6/libcxx/include/__functional/hash.h)
+compiled into a local 32-bit driver. Six Rust checks passed without CXX.
+Twelve focused tests passed on each of i686 and x86_64 Linux with the
+GNU comparison library. Twelve CMake ABI cases passed. The i686 MSVC
+desktop passed cargo check using MinGW for header preprocessing and a
+simulated compiler version. This check did not use the Visual Studio
+linker or execute an MSVC build.

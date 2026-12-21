@@ -22,13 +22,14 @@ game port and avoid cybersecurity work per the user's explicit direction.
 
 Rust owns desktop startup, the session, rendering, audio, video and
 shutdown. Standard 64-bit Linux, Windows and macOS games no longer build
-CXX. Little-endian 32-bit GNU Linux and GNU MinGW also use Rust for
-ordering. The i686 Windows core linked without C++. The desktop modules
-passed cargo check, but no 32-bit Windows desktop was linked or run.
+CXX. Little-endian 32-bit Linux and Windows also use Rust for
+ordering. Both MSVC and MinGW i686 desktop modules passed cargo check.
+The MinGW i686 test executable linked without C++. No 32-bit Windows
+desktop was linked or run.
 CMake saves separate game and scripted comparison archives under
 cargo/game and cargo/testing, even with BUILD_TESTS=ON. Only tests and
-optional compatibility builds need C++. Cross-platform verification
-and the remaining standard library fallbacks still need attention.
+optional compatibility builds need C++. The compatibility paths cover other standard libraries and ABIs.
+Cross-platform verification is still outstanding.
 Prioritize removing C++ dependencies and preserving correctness. Defer
 discretionary performance work until the migration is complete. Focus
 checks on changed behavior and build Windows packages less frequently.

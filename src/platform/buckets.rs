@@ -19,9 +19,13 @@ pub(crate) fn host() -> Table {
 
 // MSVC hashes the bytes of an unsigned port ID or string using FNV-1a.
 pub(crate) fn msvc_hash(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(14_695_981_039_346_656_037, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(1_099_511_628_211)
-    })
+    #[cfg(target_pointer_width = "32")]
+    let (offset, prime) = (2_166_136_261usize, 16_777_619);
+    #[cfg(target_pointer_width = "64")]
+    let (offset, prime) = (14_695_981_039_346_656_037usize, 1_099_511_628_211);
+    bytes
+        .iter()
+        .fold(offset, |h, &b| (h ^ usize::from(b)).wrapping_mul(prime)) as u64
 }
 
 impl Table {
@@ -351,11 +355,16 @@ fn msvc_midi_order_after_collisions_growth_and_duplicates() {
     let arrange =
         |ports: &[u32]| table.arrange(ports.iter().copied(), |&id| table.port(id), u32::eq);
     assert_eq!(arrange(&[1, 9, 2, 17, 3, 4, 0]), [17, 9, 1, 2, 3, 4, 0]);
+    let expected = if cfg!(target_pointer_width = "32") {
+        [1, 65, 17, 9, 2, 3, 4, 64, 128, 0, 257, 260, 261, 8, 16, 513]
+    } else {
+        [1, 65, 17, 9, 2, 260, 3, 4, 64, 128, 0, 257, 261, 8, 16, 513]
+    };
     assert_eq!(
         arrange(&[
             1, 9, 2, 17, 3, 4, 0, 65, 257, 260, 261, 8, 2, 1, 16, 513, 128, 64
         ]),
-        [1, 65, 17, 9, 2, 260, 3, 4, 64, 128, 0, 257, 261, 8, 16, 513],
+        expected,
     );
     assert_eq!(table.next(8), Some(64));
     assert_eq!(table.next(64), Some(512));

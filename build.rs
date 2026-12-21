@@ -108,10 +108,10 @@ fn main() {
     configure_rust();
 }
 
-fn rust_tables(gnu: bool) -> bool {
+fn rust_tables() -> bool {
     let width = std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap();
     let little = std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() == Ok("little");
-    little && (width == "64" || (width == "32" && gnu))
+    little && matches!(width.as_str(), "32" | "64")
 }
 
 // Match the reference packages on the supported targets. Custom
@@ -128,10 +128,7 @@ fn configure_rust() {
             || (os == "windows" && target("CARGO_CFG_TARGET_ABI") == "llvm"),
     );
     let mingw = os == "windows" && target("CARGO_CFG_TARGET_ENV") == "gnu";
-    assert!(
-        rust_tables((os == "linux" || mingw) && !libcxx),
-        "enable native-compat for this target"
-    );
+    assert!(rust_tables(), "enable native-compat for this target");
     println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX_LEGACY");
     configure(
         "libcxx_legacy",
@@ -208,10 +205,7 @@ fn configure_native(desktop: bool) {
     let native_sort = configure("native_sort", !identifies("performous_sort"));
     let native_shuffle = configure("native_shuffle", !identifies("performous_shuffle"));
     let gnu = identifies("performous_gnu");
-    let native_tables = configure(
-        "native_tables",
-        !(libcxx || msvc || gnu) || !rust_tables(gnu),
-    );
+    let native_tables = configure("native_tables", !(libcxx || msvc || gnu) || !rust_tables());
     let bridges = bridges
         .chain((!desktop || native_tables).then_some("src/platform/tables.rs"))
         .chain((!desktop || native_sort || native_shuffle).then_some("src/platform/reference.rs"));
