@@ -307,13 +307,6 @@ desktop_sdl::Drivers desktop_sdl::drivers() {
 	throw std::logic_error("Scripted startup requested a live device");
 }
 
-std::uint32_t desktop_sdl::ticks() noexcept { return 0; }
-
-bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>) noexcept {
-	ADD_FAILURE() << "Scripted windows must not read an OpenGL framebuffer";
-	return false;
-}
-
 // The Rust launcher calls the PortAudio C entry points directly. Keep
 // scripted startup isolated from live devices, including on failure.
 extern "C" int Pa_Initialize() { ADD_FAILURE(); return -1; }

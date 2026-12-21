@@ -1,7 +1,37 @@
 //! SDL2 context requests, window creation and full-resolution anaglyph passes.
-//! Attribute and flag values are checked against the platform SDL headers.
+//! Attribute and flag values are checked against the SDL2 bindings.
 use super::{Eye, channels, ffi::*, place};
 use crate::textures::ffi::{Anchor, Layout, Uv};
+
+#[cfg(feature = "desktop-sdl")]
+const _: () = {
+    use sdl2::sys::{
+        SDL_GLattr::*, SDL_GLcontextReleaseFlag::*, SDL_GLprofile::*, SDL_WINDOWPOS_UNDEFINED_MASK,
+        SDL_WindowFlags::*,
+    };
+    assert!(SDL_GL_ACCELERATED_VISUAL as u32 == 15);
+    assert!(SDL_GL_CONTEXT_MAJOR_VERSION as u32 == 17 && SDL_GL_CONTEXT_MINOR_VERSION as u32 == 18);
+    assert!(SDL_GL_CONTEXT_PROFILE_MASK as u32 == 21 && SDL_GL_CONTEXT_PROFILE_CORE as u32 == 1);
+    assert!(
+        SDL_GL_CONTEXT_RELEASE_BEHAVIOR as u32 == 24
+            && SDL_GL_CONTEXT_RELEASE_BEHAVIOR_FLUSH as u32 == 1
+    );
+    assert!(SDL_GL_RED_SIZE as u32 == 0 && SDL_GL_GREEN_SIZE as u32 == 1);
+    assert!(SDL_GL_BLUE_SIZE as u32 == 2 && SDL_GL_ALPHA_SIZE as u32 == 3);
+    assert!(
+        SDL_GL_BUFFER_SIZE as u32 == 4
+            && SDL_GL_DOUBLEBUFFER as u32 == 5
+            && SDL_GL_DEPTH_SIZE as u32 == 6
+    );
+    assert!(
+        SDL_WINDOW_OPENGL as u32 == 2
+            && SDL_WINDOW_HIDDEN as u32 == 8
+            && SDL_WINDOW_RESIZABLE as u32 == 32
+    );
+    assert!(
+        SDL_WINDOW_ALLOW_HIGHDPI as u32 == 0x2000 && SDL_WINDOWPOS_UNDEFINED_MASK == 0x1fff0000
+    );
+};
 
 #[derive(Debug, Copy, Clone)]
 pub struct GlAttribute {

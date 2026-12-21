@@ -55,6 +55,11 @@ through Core Foundation. The process environment writes remain native.
 Both Apple architectures compiled the new module. The complete app
 still needs an Apple SDK and a real macOS run.
 
+The C++ SDL window adapter is removed. src/display/gl.rs owns GL
+surface operations. cmake/epoxy.c only reads the current libepoxy
+function pointers and is linked through performous_core. The Windows
+package predates this display change.
+
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
 (6a050f8cc), more controller filters (12ffa5224), concurrent save names

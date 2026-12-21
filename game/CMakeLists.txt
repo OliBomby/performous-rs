@@ -114,8 +114,9 @@ endif()
 # LibEpoxy < 1.2 crashes with binary drivers (nvidia & fglrx) when creating shaders
 # (see https://github.com/anholt/libepoxy/issues/23 for the exact problem)
 find_package(LibEpoxy 1.2 REQUIRED)
-target_include_directories(performous SYSTEM PRIVATE ${LibEpoxy_INCLUDE_DIRS})
-target_link_libraries(performous PRIVATE ${LibEpoxy_LIBRARIES})
+target_sources(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/cmake/epoxy.c")
+target_include_directories(performous_core SYSTEM INTERFACE ${LibEpoxy_INCLUDE_DIRS})
+target_link_libraries(performous_core INTERFACE ${LibEpoxy_LIBRARIES})
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(deps REQUIRED IMPORTED_TARGET glib-2.0 gio-2.0 gobject-2.0)

@@ -144,7 +144,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/application.hh");
     println!("cargo:rerun-if-changed=game/streamhost.hh");
     println!("cargo:rerun-if-changed=game/mixorder.hh");
-    println!("cargo:rerun-if-changed=game/surfacehost.hh");
     println!("cargo:rerun-if-changed=game/shaderhost.hh");
     println!("cargo:rerun-if-changed=game/texthost.hh");
     println!("cargo:rerun-if-changed=game/codec.hh");

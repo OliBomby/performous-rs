@@ -1,6 +1,8 @@
 //! Window placement, drawable bounds, stereo eye selection and projection.
 //! Matrix elements follow GLM's column-major order and single-precision arithmetic.
 mod context;
+#[cfg(feature = "desktop-sdl")]
+mod gl;
 #[cfg(any(feature = "desktop-sdl", test))]
 mod render;
 mod viewport;
@@ -57,38 +59,6 @@ pub(crate) use render::StereoBuffer;
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "display")]
 mod backend {
-    // SAFETY: the surface and framebuffers stay on the display thread.
-    // The driver strings belong to the current context, which outlives
-    // the surface adapter used to read them during initialization.
-    unsafe extern "C++" {
-        include!("surfacehost.hh");
-        type Surface;
-        fn setup(self: &Surface, offset: usize, params: &StereoParams);
-        fn activate_main_texture(self: &Surface);
-        fn clear_color(self: &Surface, color: &[f32; 4]);
-        fn disable_culling(self: &Surface);
-        fn enable_srgb(self: &Surface);
-        fn viewport(self: &Surface, screen: &Rect);
-        fn eye_viewports(self: &Surface, eyes: &[f32; 8]);
-        fn create_buffer(self: &Surface) -> u32;
-        fn delete_buffer(self: &Surface, id: u32);
-        fn bind_framebuffer(self: &Surface, id: u32);
-        fn attach(self: &Surface, texture: u32, target: u32);
-        fn enable_blend(self: &Surface, enabled: bool);
-        fn sync_gpu(self: &Surface);
-        fn blank(self: &Surface);
-        fn set_attribute(self: &Surface, id: u32, value: i32) -> bool;
-        fn get_attribute(self: &Surface, id: u32, value: &mut i32) -> bool;
-        fn extensions(self: &Surface) -> Extensions;
-        fn gl_version(self: &Surface) -> i32;
-        fn gl_info(self: &Surface, field: u32) -> &[u8];
-    }
-
-    struct Extensions {
-        viewport_array: bool,
-        anisotropic: bool,
-    }
-
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
     struct Rect {
         x: i32,
@@ -143,6 +113,8 @@ mod backend {
 }
 
 pub mod ffi {
+    #[cfg(feature = "desktop-sdl")]
+    pub(crate) use super::gl::Surface;
     #[derive(Default, PartialEq, Eq)]
     pub struct ViewErrors {
         pub entry: u32,

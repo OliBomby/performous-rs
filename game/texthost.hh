@@ -25,3 +25,8 @@ namespace notegraph {
 		virtual void lyric_colors(std::size_t, display::LyricColors const&) const noexcept = 0;
 	};
 }
+
+namespace desktop_sdl {
+	struct Drivers;
+	Drivers drivers();
+}

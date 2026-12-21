@@ -7268,3 +7268,21 @@ cases matched the former C++ implementation, including null results,
 type mismatches, percent escapes and UTF-8 conversion failure. Three
 Rust bundle tests passed. No macOS SDK or hardware was available to
 link or run the application.
+
+### Window and OpenGL surface
+
+Rust now handles SDL ticks, GL attributes, context capability queries,
+the framebuffer and viewport operations, stereo uniform writes and
+screenshot readback. The readback consumes the dimensions and aligned
+buffer of one validated Screenshot. SDL attribute values are asserted
+against the SDL2 bindings. cmake/epoxy.c only returns libepoxy's current
+function pointers. Its mutable dispatch slots cannot be imported as
+immutable Rust statics. The game no longer compiles graphic/window.cc.
+
+Eight focused Rust checks and the native launch diagnostic passed.
+Both Linux configurations linked. MinGW and Linux compiled the epoxy
+accessors. The Linux launch logged the same GL driver strings and
+context release warning. Separate intro captures differed by up to
+two RGB levels during the time-based hue rotation. On the stationary
+song screen the game's 1024 by 768 screenshots matched byte for byte.
+Both executables exited normally.

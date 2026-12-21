@@ -154,18 +154,24 @@ impl crate::sdl::System {
             .map_err(|e| format!("SDL_GL_CreateContext failed with error: {e}"))?;
         self.context = Some(context);
         self.window = Some(window);
-        if surface.gl_version() < setup.version {
+        if surface.version() < setup.version {
             return Err("Performous needs at least OpenGL 3.3+ Core profile to run.".into());
         }
         // A context's extension set is stable across resizes and theme changes.
-        let extensions = surface.extensions();
-        self.viewport_array = extensions.viewport_array;
-        crate::textures::set_anisotropy(extensions.anisotropic);
+        self.viewport_array = surface.viewport_array();
+        crate::textures::set_anisotropy(surface.anisotropic());
         self.programs.get_mut().init_buffers();
         Ok(())
     }
 
     pub fn open(&mut self, surface: &Surface, title: &str) -> Result<(), String> {
+        // SAFETY: the video subsystem is initialized on this thread. SDL
+        // synchronously reads or fills one integer per attribute.
+        #[allow(unsafe_code)]
+        unsafe extern "C" {
+            safe fn SDL_GL_SetAttribute(id: u32, value: i32) -> i32;
+            safe fn SDL_GL_GetAttribute(id: u32, value: &mut i32) -> i32;
+        }
         let high_dpi = crate::settings::desktop_settings().read("graphic/highdpi", Item::flag)?;
         const DPI_HINT: &str = "SDL_HINT_VIDEO_HIGHDPI_DISABLED";
         self.joysticks.set_event_state(true);
@@ -173,14 +179,14 @@ impl crate::sdl::System {
         hint::set_with_priority(DPI_HINT, "0", &Hint::Default);
         with_attributes(
             &setup,
-            |attr| surface.set_attribute(attr.id, attr.value),
+            |attr| SDL_GL_SetAttribute(attr.id, attr.value) == 0,
             || {
                 if !high_dpi {
                     hint::set_with_priority(DPI_HINT, "1", &Hint::Override);
                 }
                 self.create(surface, &setup, title)
             },
-            |id, value| surface.get_attribute(id, value),
+            |id, value| SDL_GL_GetAttribute(id, value) == 0,
         )?;
         self.logical_pixels = logical_pixels(hint::get(DPI_HINT).as_deref().unwrap_or("0"))?;
         let window = self.window.as_mut().ok_or("SDL window unavailable")?;
@@ -188,6 +194,7 @@ impl crate::sdl::System {
         (self.events.window.x, self.events.window.y) = window.position();
 
         // These are driver strings. Preserve their bytes in the log.
+        let context = self.context.as_ref().ok_or("OpenGL context unavailable")?;
         let mut info = Vec::new();
         for (field, label) in [
             (0x1f00, "GL_VENDOR"),
@@ -197,7 +204,7 @@ impl crate::sdl::System {
             info.extend_from_slice("\n             └---".as_bytes());
             info.extend_from_slice(label.as_bytes());
             info.extend_from_slice(b": ");
-            info.extend_from_slice(surface.gl_info(field));
+            info.extend_from_slice(surface.info(context, field));
             info.push(b'.');
         }
         record(System::OPENGL, Level::Info, &info);

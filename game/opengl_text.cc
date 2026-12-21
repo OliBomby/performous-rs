@@ -1,11 +1,17 @@
 #include "opengl_text.hh"
 
+#include "graphic/glshader.hh"
 #include "graphic/text_renderer.hh"
+#include "performous-core/src/sdl.rs.h"
 #include "performous-core/src/graph.rs.h"
 
 #include <algorithm>
 #include <cstdint>
 
+desktop_sdl::Drivers desktop_sdl::drivers() {
+	static TextRenderer const painter{};
+	return {shaderDriver(), painter};
+}
 
 textures::TextureDriver const& TextRenderer::texture_driver() const noexcept {
 	static GLTextures const driver;

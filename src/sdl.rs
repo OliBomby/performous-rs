@@ -20,25 +20,17 @@ mod ffi {
         include!("performous-core/src/shader.rs.h");
         #[namespace = "shaders"]
         type Driver = crate::shader::ffi::Driver;
-        include!("performous-core/src/display.rs.h");
-        #[namespace = "display"]
-        type Surface = crate::display::ffi::Surface;
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
     }
     struct Drivers {
         driver: &'static Driver,
-        surface: &'static Surface,
         painter: &'static Painter,
     }
-    // SAFETY: all three drivers are static and used on the GL thread.
-    // The RGB driver checks the full aligned extent before writing and
-    // releases the exclusive pixel slice before returning.
+    // SAFETY: both drivers are static and used on the GL thread.
     unsafe extern "C++" {
         fn drivers() -> Result<Drivers>;
-        fn ticks() -> u32;
-        fn read_rgb(width: i32, height: i32, pixels: &mut [u8]) -> bool;
     }
 }
 
@@ -67,10 +59,12 @@ impl System {
     // Match SDL_GetTicks' wrapping 32-bit clock. Starting a separate
     // timer subsystem would add a thread to the desktop session.
     pub(crate) fn ticks(&self) -> u32 {
-        #[cfg(performous_desktop)]
-        return ffi::ticks();
-        #[cfg(not(performous_desktop))]
-        0
+        // SAFETY: the SDL clock takes no arguments or references.
+        #[allow(unsafe_code)]
+        unsafe extern "C" {
+            safe fn SDL_GetTicks() -> u32;
+        }
+        SDL_GetTicks()
     }
 }
 
@@ -81,11 +75,8 @@ pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
 
 #[cfg(performous_desktop)]
 pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
-    let ffi::Drivers {
-        driver,
-        surface,
-        painter,
-    } = ffi::drivers()?;
+    let ffi::Drivers { driver, painter } = ffi::drivers()?;
+    let surface = crate::display::ffi::Surface::current();
     let open = || -> Result<_, String> {
         let sdl = sdl2::init()?;
         let video = sdl.video()?;
@@ -191,9 +182,7 @@ impl System {
     pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
         let (width, height) = self.native_size();
         let mut frame = crate::image::Screenshot::new(width, height)?;
-        if !ffi::read_rgb(width, height, frame.pixels()) {
-            return Err("Invalid screenshot buffer".into());
-        }
+        self.surface.read_rgb(&mut frame);
         let paths = crate::assets::locations();
         let path = frame.save(&paths.home.bytes)?;
         let mut line = b"Screenshot taken, file=".to_vec();
