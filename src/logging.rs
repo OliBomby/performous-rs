@@ -82,7 +82,6 @@ mod native {
     // slices. No buffers or OS handles are retained after returning.
     unsafe extern "C++" {
         include!("logplatform.hh");
-        fn local_fields(seconds: i64, fields: &mut [i32; 6], fallback: &mut [u8]) -> bool;
         #[cfg(all(windows, not(target_env = "gnu")))]
         fn native_path(name: &[u8]) -> Result<Vec<u8>>;
         #[cfg(all(windows, not(target_env = "gnu")))]
@@ -148,11 +147,14 @@ pub mod ffi {
 /// profiler sinks reuse different portions of these same 19 ASCII bytes.
 pub fn local_clock(seconds: i64, text: &mut [u8]) {
     use std::io::Write;
-    let mut fields = [0; 6];
-    if text.len() < 20 || !native::local_fields(seconds, &mut fields, text) {
+    if text.len() < 20 {
         return;
     }
-    let [year, month, day, hour, minute, second] = fields;
+    let Some([year, month, day, hour, minute, second]) =
+        crate::calendar::local_fields(seconds, text)
+    else {
+        return;
+    };
     write!(
         &mut text[..20],
         "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}\0"

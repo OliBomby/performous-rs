@@ -1,6 +1,6 @@
 //! High scores use the desktop time zone and the classic calendar names
 //! of the original format call, which receives no explicit locale.
-use super::ffi::Calendar;
+use crate::calendar::Calendar;
 use crate::fields::{Alignment, field_width};
 use std::fmt::Write;
 
@@ -293,7 +293,7 @@ impl<'a> DateColumn<'a> {
     pub(crate) fn display(&mut self, timestamp: i64, utc: bool) -> Result<&str, String> {
         let timestamp = clock_seconds(timestamp);
         self.write_with(timestamp, utc, |universal, zone| {
-            super::ffi::calendar(timestamp, universal, zone).map_err(|e| e.to_string())
+            Ok(Calendar::at(timestamp, universal, zone))
         })?;
         Ok(&self.text)
     }

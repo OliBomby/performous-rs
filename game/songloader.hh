@@ -29,8 +29,6 @@ namespace encoding { struct Codecs; struct Search; }
 namespace settings { struct Registry; }
 
 namespace catalog {
-	struct Calendar;
-	Calendar calendar(std::int64_t timestamp, bool utc, bool zone);
 	struct Text {
 		virtual ~Text() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;

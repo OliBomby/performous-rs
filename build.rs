@@ -33,9 +33,13 @@ fn main() {
         "src/scores.rs",
         "src/fixtures.rs",
     ]);
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    let bridges = bridges.chain(
+        (windows || cfg!(any(feature = "native-tests", not(feature = "desktop-sdl"))))
+            .then_some("src/logging.rs"),
+    );
     // The MinGW and Unix pickers sort folders directly in Rust.
-    let native_paths = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
-        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
+    let native_paths = windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
     let bridges =
         bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/browser.rs"));
     println!("cargo:rerun-if-changed=cmake/stdlib.cpp");
@@ -86,9 +90,11 @@ fn main() {
         println!("cargo:rerun-if-changed=testing/articleexpression.hh");
         println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
     }
+    if windows {
+        build.file("game/logplatform.cc");
+    }
     build
         .include("game")
-        .file("game/logplatform.cc")
         .std("c++17")
         .compile("performous-bridge");
     println!("cargo:rerun-if-changed=game/order.hh");

@@ -29,20 +29,6 @@ mod native {
         #[namespace = "library"]
         type Song = crate::library::Song;
     }
-    #[derive(Default)]
-    struct Calendar {
-        valid: bool,
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: i32,
-        minute: i32,
-        second: i32,
-        weekday: i32,
-        yearday: i32,
-        offset: i32,
-        zone: String,
-    }
     // SAFETY: both resources outlive every chart and catalog operation.
     // The configuration is read through the registry lock. Each ICU
     // search owns its term and stays on the calling thread.
@@ -61,7 +47,6 @@ mod native {
         #[namespace = "encoding"]
         type Search = crate::encoding::ffi::Search;
         fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
-        fn calendar(timestamp: i64, utc: bool, zone: bool) -> Result<Calendar>;
     }
     // SAFETY: chartLocale returns the process-wide stateless adapter.
     // The scanner owns the ICU clone until all export keys are complete.

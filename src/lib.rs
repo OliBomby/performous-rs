@@ -5,6 +5,7 @@ pub mod animation;
 pub mod assets;
 pub mod audio;
 pub mod browser;
+mod calendar;
 pub mod catalog;
 pub mod charts;
 pub mod cli;

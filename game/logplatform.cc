@@ -29,34 +29,3 @@ namespace logging {
 	}
 }
 #endif
-
-#include "performous-core/src/catalog.rs.h"
-
-// The CRT supplies local timezone and daylight saving rules.
-// Score date patterns and all rendering live in Rust.
-catalog::Calendar catalog::calendar(std::int64_t timestamp, bool utc, bool zone) {
-	auto time = static_cast<std::time_t>(timestamp);
-	std::tm fields{};
-#ifdef _WIN32
-	if ((utc ? gmtime_s(&fields, &time) : localtime_s(&fields, &time)) != 0) return {};
-#else
-	if (!(utc ? gmtime_r(&time, &fields) : localtime_r(&time, &fields))) return {};
-#endif
-	catalog::Calendar result{true, fields.tm_year + 1900, fields.tm_mon + 1, fields.tm_mday,
-		fields.tm_hour, fields.tm_min, fields.tm_sec, fields.tm_wday, fields.tm_yday, 0, {}};
-	if (zone) {
-#ifdef _WIN32
-		long west = 0, bias = 0;
-		_get_timezone(&west);
-		if (fields.tm_isdst) _get_dstbias(&bias);
-		result.offset = -west - bias;
-		char name[256]{};
-		if (auto n = std::strftime(name, sizeof(name), "%Z", &fields))
-			result.zone = rust::String::lossy(name, n);
-#else
-		result.offset = static_cast<std::int32_t>(fields.tm_gmtoff);
-		if (fields.tm_zone) result.zone = rust::String::lossy(fields.tm_zone);
-#endif
-	}
-	return result;
-}

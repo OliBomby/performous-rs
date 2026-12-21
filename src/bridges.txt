@@ -4,7 +4,6 @@ src/display.rs
 src/sdl.rs
 src/encoding.rs
 src/shader.rs
-src/logging.rs
 src/graph.rs
 src/input.rs
 src/playback.rs

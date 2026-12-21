@@ -7094,3 +7094,21 @@ stderr and exit with an open log. Two native launch checks passed. The
 Linux retail game opened its menu, redirected four native diagnostics
 and exited normally. Windows and macOS runtime checks for this change
 are outstanding.
+
+## Score and log calendars
+
+Rust now owns the broken-down calendar fields. src/calendar.rs uses
+libc::tm and the reentrant system time functions. It keeps Windows CRT
+range checks, UTC fallback, timezone offsets and the original partial
+writes outside four-digit years. Unix uses strftime for the zone
+abbreviation with a 4096-byte buffer. The original Unix code read
+tm_zone directly. A custom abbreviation exceeding the buffer would
+produce an empty zone. Windows retains the original 256-byte limit.
+Only Windows builds logplatform.cc. Unix retail builds no longer
+generate the C++ logging bridge.
+
+The original and replacement Linux retail builds gave identical score
+strings and log clock bytes for 14,126 timestamp and timezone pairs,
+including DST boundaries and out-of-range values. A MinGW probe under
+Wine matched all 22 UTC and local calendar records. Six Rust tests and
+three native score date checks passed.

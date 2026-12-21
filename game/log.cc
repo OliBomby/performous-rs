@@ -1,5 +1,7 @@
 #include "platform.hh"
+#if defined(_WIN32) || defined(PERFORMOUS_SCRIPTED_FRAMES)
 #include "performous-core/src/logging.rs.h"
+#endif
 #include "performous-core/src/cli/exception.rs.h"
 #include "performous-core/src/encoding.rs.h"
 #include <exception>
