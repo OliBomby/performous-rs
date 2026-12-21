@@ -153,7 +153,7 @@ impl<'a> ffi::AudioProbe<'a> {
 
 // SDL passes UTF-8 paths on Windows. Unix paths can contain arbitrary
 // nonzero bytes, so converting through a String would lose filenames.
-#[cfg(any(feature = "desktop-sdl", test))]
+#[cfg(any(performous_desktop, test))]
 fn native_argument(value: std::ffi::OsString) -> Argument {
     #[cfg(windows)]
     let bytes = value.to_string_lossy().as_bytes().to_vec();

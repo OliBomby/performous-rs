@@ -17,9 +17,10 @@ use std::sync::{Mutex, Once};
 pub(super) fn initialize() {
     static INITIALIZE: Once = Once::new();
     INITIALIZE.call_once(|| {
-        let mut versions = ffi::LibraryVersions::default();
         #[cfg(performous_desktop)]
-        crate::av::library_versions(&mut versions);
+        let versions = crate::av::library_versions();
+        #[cfg(not(performous_desktop))]
+        let versions = ffi::LibraryVersions::default();
         let message = library_report(versions.built, versions.running);
         record(System::FFMPEG, Level::Info, message.as_bytes());
     });

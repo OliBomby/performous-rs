@@ -200,12 +200,11 @@ impl Host for DesktopScan<'_> {
                 .collect::<io::Result<Vec<_>>>()?;
             (collator, metadata)
         };
-        let order = super::export::artist_order(&metadata, |text, bytes| {
+        let order = super::export::artist_order(&metadata, move |text, bytes| {
             collator
                 .artist_key(&text.encode_utf16().collect::<Vec<_>>(), bytes)
                 .map_err(io::Error::other)
         })?;
-        drop(collator);
         for error in super::export_ordered(self.export, &metadata, &order)? {
             let _guard = self.progress.lock_browser();
             let chart = rows[error.index]

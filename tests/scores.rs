@@ -91,7 +91,6 @@ fn awards_use_strict_thresholds_and_the_first_winner_of_a_tie() {
                 board.instrument(score, DevType::DANCEPAD, "Dance".into(), "Dance")
             }
             Category::Band => board.instrument(score, DevType::GUITAR, "Guitar".into(), "Guitar"),
-            _ => unreachable!(),
         }
         assert_eq!(board.rank(), expected);
     }

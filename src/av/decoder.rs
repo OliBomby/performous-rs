@@ -102,7 +102,8 @@ unsafe extern "C" {
     safe fn performous_av_samples(frame: Handle<'_, Frame>) -> i32;
 }
 
-pub(crate) fn library_versions(versions: &mut LibraryVersions) {
+pub(crate) fn library_versions() -> LibraryVersions {
+    let mut versions = LibraryVersions::default();
     performous_av_built(&mut versions.built);
     versions.running = [
         avutil_version(),
@@ -111,6 +112,7 @@ pub(crate) fn library_versions(versions: &mut LibraryVersions) {
         swresample_version(),
         swscale_version(),
     ];
+    versions
 }
 
 extern "C" fn stopped(stop: &DecoderStop) -> i32 {
@@ -262,7 +264,8 @@ impl<'a> Decoder<'a> {
         Ok(code)
     }
     pub(crate) fn duration_micros(&self) -> i64 {
-        self.input().map_or(0, |input| performous_av_duration(input))
+        self.input()
+            .map_or(0, |input| performous_av_duration(input))
     }
     pub(crate) fn gain_tags(&self) -> Result<GainTags<'_>> {
         let stream = self.stream()?;

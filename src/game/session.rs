@@ -123,6 +123,13 @@ impl Frame for Live {
     }
 }
 
+#[cfg_attr(
+    not(performous_desktop),
+    allow(
+        dead_code,
+        reason = "standalone SDL builds check the session without the CMake entry point"
+    )
+)]
 pub(crate) fn open_game(
     directory: &[u8],
     title: &str,

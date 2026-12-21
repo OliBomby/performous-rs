@@ -7549,3 +7549,21 @@ tree. Wine 10 in Windows 11 mode preserved the rotated log byte for
 byte, loaded the bundled fonts and switched to Fontconfig. Both song
 selection and vocal gameplay showed the seven bars of a generated H.264
 AVI before a normal exit. Windows hardware was unavailable.
+
+### Scripted and live driver checks
+
+A standalone Cargo native-tests build now skips PortAudio's callback
+adapter and hardware stream handles. The callback and buffer parameter
+tests still run. Decoder conversion rejects a mismatched driver only
+when live and scripted drivers coexist. PortMidi selection checks now
+compare each opened ID to its handle as well as the attempted IDs.
+
+The all-target, all-feature Clippy check and cargo fmt --check passed.
+Cargo separately reports that the Rust data macro dependency is unused
+when the CXX reference bridges supply those types. Clippy also passed
+with the CMake desktop flags for camera, MIDI and webserver enabled
+and CXX pointing to a missing executable. Standalone Cargo
+with desktop features but no CMake entry point reports unused code.
+The focused checks passed for 24 Rust units, five integrations, 22
+native startup, device and decoder cases, and three additional audio
+conversion cases including a live stereo to mono to stereo switch.

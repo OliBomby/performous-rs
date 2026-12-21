@@ -96,7 +96,7 @@ impl SpriteBatch {
     }
 
     fn paint(&self, painter: &Painter, window: &mut DrawState, image: &Texture) -> Result<()> {
-        Ok(painter.sprites(window, image, &self.draws, &self.vertices)?)
+        painter.sprites(window, image, &self.draws, &self.vertices)
     }
 }
 

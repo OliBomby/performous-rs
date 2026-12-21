@@ -24,7 +24,8 @@ impl Item {
         for language in languages {
             self.add_enum(&language.name);
         }
-        self.select_initial(&language_value(self.enum_name()).to_owned())
+        let initial = language_value(self.enum_name()).to_owned();
+        self.select_initial(&initial)
     }
 
     pub fn add_backends(&mut self, names: &[String]) {

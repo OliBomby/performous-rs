@@ -467,7 +467,7 @@ fn overlapping_reloads_and_consuming_completion_from_two_readers() {
 
 #[test]
 fn library_clear_invalidates_view_even_when_the_new_scan_is_empty() {
-    let mut store = performous_core::library::store();
+    let store = performous_core::library::store();
     store.clear();
     assert!(store.changed());
     assert!(store.snapshot().is_empty());

@@ -85,7 +85,6 @@ pub struct Queue {
 }
 
 impl Queue {
-    #[expect(clippy::boxed_local, reason = "CXX transfers the opaque Music by Box")]
     pub fn enqueue(&mut self, output: &Output, song: Box<Music>) {
         let label = std::ptr::from_ref(&*song).addr();
         if let Some(Preload { label: old, .. }) = self.pending.take() {

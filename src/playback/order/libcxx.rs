@@ -103,7 +103,7 @@ fn long_name(bytes: &[u8]) -> Word {
     let mut left = block(tail, len, z);
     let mut right = block(&tail[32..], y + K1, x);
     x = x * K1 + read(bytes, 0);
-    for chunk in bytes[..bytes.len() - 1].chunks_exact(64) {
+    for chunk in bytes[..bytes.len() - 1].as_chunks::<64>().0 {
         let next_z = (rotate(x + y + left.0 + read(chunk, 8), 37) * K1) ^ right.1;
         y = rotate(y + left.1 + read(chunk, 48), 42) * K1 + left.0 + read(chunk, 40);
         x = rotate(z + right.0, 33) * K1;

@@ -248,7 +248,10 @@ impl Decoder<'_> {
         stereo: &mut [i16],
     ) -> Result<i32> {
         let frame = self.audio_frame()?;
-        if stereo.is_empty() || stereo.len() % 2 != 0 || size_of_val(stereo) > i32::MAX as usize {
+        if stereo.is_empty()
+            || !stereo.len().is_multiple_of(2)
+            || size_of_val(stereo) > i32::MAX as usize
+        {
             return Err(Error::other("Invalid converted audio frame"));
         }
         let out = audio.output.handle();

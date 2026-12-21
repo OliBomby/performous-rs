@@ -304,8 +304,8 @@ fn full_level_mix_matches_the_stereo_fade_loop_bit_for_bit() {
                 *dest += (f64::from(*sample) * 1.0 * f64::from(volume)) as f32;
             }
             if suppress {
-                for pair in expected.chunks_exact_mut(2) {
-                    pair.fill(pair[0] - pair[1]);
+                for pair in expected.as_chunks_mut::<2>().0 {
+                    *pair = [pair[0] - pair[1]; 2];
                 }
             }
             let (mut level, mut rate) = (1., 0.);
@@ -361,8 +361,8 @@ fn stereo_ramps_match_the_scalar_loop_at_block_boundaries() {
                         expected[i] += (f64::from(*sample) * gain * f64::from(volume)) as f32;
                     }
                     if suppress && playing {
-                        for pair in expected.chunks_exact_mut(2) {
-                            pair.fill(pair[0] - pair[1]);
+                        for pair in expected.as_chunks_mut::<2>().0 {
+                            *pair = [pair[0] - pair[1]; 2];
                         }
                     }
                     let (mut level, mut rate) = (start, delta);

@@ -25,6 +25,7 @@ pub(crate) fn msvc_hash(bytes: &[u8]) -> u64 {
 }
 
 impl Table {
+    #[cfg(any(test, performous_portmidi))]
     pub(crate) fn port(self, id: u32) -> u64 {
         match self {
             Self::Msvc => msvc_hash(&id.to_le_bytes()),

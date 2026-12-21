@@ -47,6 +47,16 @@ pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, Stri
     })
 }
 
+// Live queries copy labels from PortAudio. Scripted descriptors borrow
+// bytes from the fixture and use the same two conversions.
+fn menu_label(bytes: impl AsRef<[u8]>) -> Result<String, std::str::Utf8Error> {
+    std::str::from_utf8(bytes.as_ref()).map(str::to_owned)
+}
+
+fn device_label(bytes: impl AsRef<[u8]>) -> Result<String, String> {
+    Ok(crate::encoding::decode(bytes.as_ref(), &[])?.into_owned())
+}
+
 pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<String>), String> {
     let index = resolve_api(host, id)?.index;
     if index < 0 {
@@ -57,7 +67,7 @@ pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<Str
     // devices. The diagnostic report separately decodes the host encoding.
     let name = api
         .available
-        .then(|| std::str::from_utf8(api.name.as_ref()).map(str::to_owned))
+        .then(|| menu_label(api.name))
         .transpose()
         .map_err(|_| "data for rust::String is not utf-8")?;
     Ok((index, name))
@@ -81,7 +91,7 @@ pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, Stri
         if info.name.is_empty() {
             continue;
         }
-        let name = crate::encoding::decode(info.name.as_ref(), &[])?.into_owned();
+        let name = device_label(info.name)?;
         devices.push(Device {
             id: local,
             index: info.index,
@@ -107,7 +117,7 @@ fn discover(host: &Discovery, include_devices: bool) -> Result<Vec<Backend>, Str
         }
         rows.push(Backend {
             index,
-            name: crate::encoding::decode(api.name.as_ref(), &[])?.into_owned(),
+            name: device_label(api.name)?,
             count: api.count,
             devices: if include_devices {
                 detect(host, api.kind)?

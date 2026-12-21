@@ -20,6 +20,10 @@ pub use profiles::parse_profiles;
 use std::collections::{BTreeMap, VecDeque};
 
 #[cfg(feature = "native-tests")]
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "the C++ matcher is a Rust unit test oracle")
+)]
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "input")]
 mod native {

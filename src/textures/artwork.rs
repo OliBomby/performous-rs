@@ -360,7 +360,7 @@ mod tests {
         let image = jpeg(b"mono.jpg", encoded.clone()).unwrap();
         assert_eq!((image.width, image.height), (3, 35));
         assert_eq!(image.format, Format::Rgb);
-        for row in image.pixels.chunks_exact(12) {
+        for row in image.pixels.as_chunks::<12>().0 {
             assert_eq!(row[..9], [120; 9]);
             assert_eq!(row[9..], [0; 3]);
         }
@@ -414,7 +414,7 @@ mod tests {
             ("src", "File not found"),
             ("absent-texture-test.png", "File not found"),
         ] {
-            let error = decode(path.as_bytes()).err().expect("invalid artwork");
+            let error = decode(path.as_bytes()).expect_err("invalid artwork");
             assert_eq!(error, format!("{message}: {path}"));
         }
     }

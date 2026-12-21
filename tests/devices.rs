@@ -115,8 +115,8 @@ fn no_devices_and_reset_shortcuts() {
     assert_eq!(ui.navigate(B::START), Action::Idle);
     assert_eq!(ui.navigate(B::CANCEL), Action::Cancel);
     assert_eq!(ui.navigate(B::PAUSE), Action::Pause);
-    let mut game = performous_core::game::desktop();
-    let mut key = |code, mods| {
+    let game = performous_core::game::desktop();
+    let key = |code, mods| {
         settings_key(
             Style::Audio,
             0,

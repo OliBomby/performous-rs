@@ -15,6 +15,13 @@ use crate::profiler::Profile;
 // have only the Rust session. Native launch tests use a scripted window.
 pub(crate) enum Running {
     #[cfg(feature = "desktop-sdl")]
+    #[cfg_attr(
+        not(performous_desktop),
+        allow(
+            dead_code,
+            reason = "only the CMake entry point launches the live session"
+        )
+    )]
     Live(Box<super::session::Live>),
     #[cfg(feature = "native-tests")]
     Scripted(cxx::UniquePtr<super::ffi::FrameHost>),

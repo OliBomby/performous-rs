@@ -430,7 +430,9 @@ fn flame_batches_keep_fret_order_and_split_when_power_expires() {
                     draws.push((
                         power,
                         batch
-                            .chunks_exact(6)
+                            .as_chunks::<6>()
+                            .0
+                            .iter()
                             .map(|quad| quad[0].position[0])
                             .collect::<Vec<_>>(),
                     ));

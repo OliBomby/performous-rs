@@ -14,6 +14,7 @@ use crate::{
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+#[derive(Default)]
 pub struct BrowserArt {
     pub(super) settings: std::cell::OnceCell<super::paint::FrameSettings>,
     pub(super) preview: Song,
@@ -24,22 +25,6 @@ pub struct BrowserArt {
     pub(super) ground: Image,
     pub(super) covers: CoverCache,
     pub(super) instruments: Image,
-}
-
-impl Default for BrowserArt {
-    fn default() -> Self {
-        Self {
-            settings: Default::default(),
-            preview: Song::default(),
-            media: graph::Media::default(),
-            theme: None,
-            popup: Popup::default(),
-            default: Image::default(),
-            ground: Image::default(),
-            covers: CoverCache::default(),
-            instruments: Image::default(),
-        }
-    }
 }
 
 pub fn browser_art() -> Box<BrowserArt> {
@@ -58,6 +43,10 @@ impl BrowserArt {
     }
 
     #[cfg(feature = "native-tests")]
+    #[allow(
+        clippy::boxed_local,
+        reason = "the fixture transfers a Song through CXX"
+    )]
     pub(super) fn replace_copy(&mut self, song: Box<Song>) {
         self.replace_preview(*song)
     }

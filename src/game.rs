@@ -711,7 +711,7 @@ mod tests {
         for (x, group) in bar
             .centers
             .iter()
-            .zip(game.loading_vertices().chunks_exact(6))
+            .zip(game.loading_vertices().as_chunks::<6>().0)
         {
             let r = bar.radius;
             let old = crate::textures::solid(x - r, r, x + r, -r);

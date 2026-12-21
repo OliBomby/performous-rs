@@ -56,7 +56,9 @@ macro_rules! conversion {
                 (Self::Live(driver),$converter::Live(state)) => driver.$name(state,$($arg),*),
                 #[cfg(feature="native-tests")]
                 (Self::Script(driver),$converter::Script(state)) => driver.pin_mut().$name(state.pin_mut(),$($arg),*).map_err(Error::other),
-                #[cfg(any(not(performous_desktop),feature="native-tests"))]
+                #[cfg(not(any(performous_desktop,feature="native-tests")))]
+                (Self::Unavailable(never),_) => match **never {},
+                #[cfg(all(performous_desktop,feature="native-tests"))]
                 _ => Err(Error::other("Mismatched conversion context")),
             }
         }

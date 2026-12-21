@@ -60,9 +60,8 @@ impl Frame<'_> {
         let format = settings.date.get();
         let date = std::str::from_utf8(format.selected_option()?)?;
         let level = settings.difficulty.get().count()?;
-        Ok(self
-            .book
-            .append_panel(song, self.locale, level, date, label)?)
+        self.book
+            .append_panel(song, self.locale, level, date, label)
     }
 }
 

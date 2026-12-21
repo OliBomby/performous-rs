@@ -209,7 +209,11 @@ impl Panel {
         self.nav.reset();
     }
 
-    fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> Result<String, crate::HostError> {
+    fn lefty_comment(
+        &self,
+        painter: &Painter,
+        tracks: &Tracks,
+    ) -> Result<String, crate::HostError> {
         if tracks.device() == DevType::DANCEPAD {
             return Ok(String::new());
         }
@@ -410,12 +414,6 @@ impl EventBatch {
         }
         run(Command::Adjust)?;
         run(Command::Refresh)
-    }
-}
-
-impl Default for PanelEffect {
-    fn default() -> Self {
-        Self::Idle
     }
 }
 

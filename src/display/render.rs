@@ -1,8 +1,10 @@
 //! Draw the scene exactly once. Anaglyph modes render the two views into
 //! a shared buffer before combining them on the drawable surface.
+#[cfg(any(test, performous_desktop))]
+use super::ffi::Registry;
 use super::{
     Eye, canvas, composite_eye,
-    ffi::{Extent, Layer, Matrix, Registry, SceneLayer, StereoParams, Transforms},
+    ffi::{Extent, Layer, Matrix, SceneLayer, StereoParams, Transforms},
     stereo,
 };
 #[cfg(feature = "desktop-sdl")]
@@ -150,6 +152,7 @@ pub(crate) struct DisplaySettings {
 }
 
 impl DisplaySettings {
+    #[cfg(any(test, performous_desktop))]
     pub(crate) fn new(registry: &Registry) -> Self {
         Self {
             fullscreen: registry.setting("graphic/fullscreen"),

@@ -647,7 +647,7 @@ fn run<Q: Sink>(
     let (track, mode) = match Q::start(codec, &buffer, quit) {
         Ok(info) => info,
         Err(error) => {
-            report(&codec, &error.to_string());
+            report(codec, &error.to_string());
             return;
         }
     };
@@ -665,7 +665,7 @@ fn run<Q: Sink>(
                     }
                 }
                 Err(error) => {
-                    report(&codec, &error.to_string());
+                    report(codec, &error.to_string());
                     if Q::VIDEO {
                         return;
                     }
@@ -676,10 +676,10 @@ fn run<Q: Sink>(
                 Ok(Status::End) => eof = true,
                 Ok(_) => time.errors = 0,
                 Err(error) => {
-                    report(&codec, &error.to_string());
+                    report(codec, &error.to_string());
                     eof = time.failed(false);
                     if eof && Q::VIDEO {
-                        report(&codec, "Terminating due to multiple errors.");
+                        report(codec, "Terminating due to multiple errors.");
                         return;
                     }
                 }
@@ -717,7 +717,7 @@ fn decode<Q: Sink>(
         let mut retry = false;
         loop {
             let code = codec.send_packet(dts.is_none())?;
-            let status = track.check(&codec, code, retry, "avcodec_send_packet")?;
+            let status = track.check(codec, code, retry, "avcodec_send_packet")?;
             if status == Status::End {
                 return Ok(Status::End);
             }
@@ -733,7 +733,7 @@ fn decode<Q: Sink>(
             // draining all available frames from the codec.
             while !quit.stopped() {
                 let frame = Q::receive(codec, buffer)?;
-                match track.check(&codec, frame.result, false, "avcodec_receive_frame")? {
+                match track.check(codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
                     Status::Ready => {
                         let scale =

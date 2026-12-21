@@ -18,6 +18,10 @@ pub struct EventSource {
 
 pub(crate) enum Source {
     #[cfg(feature = "desktop-sdl")]
+    #[cfg_attr(
+        not(performous_desktop),
+        allow(dead_code, reason = "only the desktop initializer opens SDL")
+    )]
     Live(sdl2::EventPump),
     #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
     Recorded(std::vec::IntoIter<PlatformInput>),

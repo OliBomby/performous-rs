@@ -209,8 +209,9 @@ pub mod ffi {
         pub lefty: bool,
         pub rejoin: bool,
     }
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+    #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
     pub enum PanelEffect {
+        #[default]
         Idle,
         Changed,
         Report,

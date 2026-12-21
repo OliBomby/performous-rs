@@ -2,13 +2,10 @@
 //! when initial output priming or the later abort fails.
 use super::{Callback, ffi::StreamSpec};
 
-use super::ffi::StreamClose;
 use safer_ffi::slice;
 use std::{
     ffi::{c_double, c_int, c_ulong, c_void},
-    marker::PhantomData,
-    ptr::NonNull,
-    sync::{Arc, OnceLock},
+    sync::OnceLock,
 };
 
 #[repr(C)]
@@ -77,127 +74,137 @@ impl State {
     }
 }
 
-#[repr(transparent)]
-struct Handle(NonNull<c_void>);
-#[repr(transparent)]
-struct Borrowed<'a>(NonNull<c_void>, PhantomData<&'a mut Handle>);
-impl Handle {
-    fn borrow(&mut self) -> Borrowed<'_> {
-        Borrowed(self.0, PhantomData)
+#[cfg(not(feature = "native-tests"))]
+pub(super) use driver::Stream;
+
+#[cfg(not(feature = "native-tests"))]
+mod driver {
+    use super::*;
+    use crate::devices::ffi::StreamClose;
+    use std::{marker::PhantomData, ptr::NonNull, sync::Arc};
+
+    #[repr(transparent)]
+    struct Handle(NonNull<c_void>);
+    #[repr(transparent)]
+    struct Borrowed<'a>(NonNull<c_void>, PhantomData<&'a mut Handle>);
+    impl Handle {
+        fn borrow(&mut self) -> Borrowed<'_> {
+            Borrowed(self.0, PhantomData)
+        }
     }
-}
 
-#[repr(transparent)]
-struct Context(*const c_void);
-type Process = unsafe extern "C" fn(
-    *const c_void,
-    *mut c_void,
-    c_ulong,
-    *const c_void,
-    c_ulong,
-    *mut c_void,
-) -> c_int;
-
-// SAFETY: PortAudio copies the parameters on open. The session keeps the
-// Arc allocation stable through close, including any in-flight callbacks.
-// Start and abort borrow a live handle. Only close consumes it. PortAudio
-// owns the static error text independently of the stream and library.
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_desktop), link(name = "portaudio"))]
-unsafe extern "C" {
-    fn performous_audio_buffers(
-        input: *const c_void,
-        output: *mut c_void,
-        frames: c_ulong,
-        time: *const c_void,
-        flags: c_ulong,
-        context: *mut c_void,
+    #[repr(transparent)]
+    struct Context(*const c_void);
+    type Process = unsafe extern "C" fn(
+        *const c_void,
+        *mut c_void,
+        c_ulong,
+        *const c_void,
+        c_ulong,
+        *mut c_void,
     ) -> c_int;
-    safe fn Pa_OpenStream(
-        stream: &mut Option<Handle>,
-        input: Option<&Parameters>,
-        output: Option<&Parameters>,
-        rate: c_double,
-        frames: c_ulong,
-        flags: c_ulong,
-        process: Process,
-        context: Context,
-    ) -> c_int;
-    safe fn Pa_StartStream(stream: Borrowed<'_>) -> c_int;
-    safe fn Pa_AbortStream(stream: Borrowed<'_>) -> c_int;
-    safe fn Pa_CloseStream(stream: Handle) -> c_int;
-    safe fn Pa_GetErrorText(code: c_int) -> abistr::CStrPtr<'static>;
-}
 
-fn check(code: i32) -> Result<(), String> {
-    if code == 0 {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(Pa_GetErrorText(code).to_units()).into_owned())
-    }
-}
-
-pub(super) struct Stream {
-    handle: Option<Handle>,
-    state: Arc<State>,
-}
-
-impl Stream {
-    pub(super) fn open(spec: &StreamSpec) -> Result<Self, String> {
-        let state = Arc::new(State::new(spec.inputs as usize, spec.outputs as usize));
-        let input = Parameters::new(spec, spec.inputs);
-        let output = Parameters::new(spec, spec.outputs);
-        let mut handle = None;
-        check(Pa_OpenStream(
-            &mut handle,
-            input.as_ref(),
-            output.as_ref(),
-            f64::from(spec.rate),
-            0,
-            spec.flags.into(),
-            performous_audio_buffers,
-            Context(Arc::as_ptr(&state).cast()),
-        ))?;
-        Ok(Self { handle, state })
+    // SAFETY: PortAudio copies the parameters on open. The session keeps the
+    // Arc allocation stable through close, including any in-flight callbacks.
+    // Start and abort borrow a live handle. Only close consumes it. PortAudio
+    // owns the static error text independently of the stream and library.
+    #[allow(unsafe_code)]
+    #[cfg_attr(not(performous_desktop), link(name = "portaudio"))]
+    unsafe extern "C" {
+        fn performous_audio_buffers(
+            input: *const c_void,
+            output: *mut c_void,
+            frames: c_ulong,
+            time: *const c_void,
+            flags: c_ulong,
+            context: *mut c_void,
+        ) -> c_int;
+        safe fn Pa_OpenStream(
+            stream: &mut Option<Handle>,
+            input: Option<&Parameters>,
+            output: Option<&Parameters>,
+            rate: c_double,
+            frames: c_ulong,
+            flags: c_ulong,
+            process: Process,
+            context: Context,
+        ) -> c_int;
+        safe fn Pa_StartStream(stream: Borrowed<'_>) -> c_int;
+        safe fn Pa_AbortStream(stream: Borrowed<'_>) -> c_int;
+        safe fn Pa_CloseStream(stream: Handle) -> c_int;
+        safe fn Pa_GetErrorText(code: c_int) -> abistr::CStrPtr<'static>;
     }
 
-    pub(super) fn is_null(&self) -> bool {
-        self.handle.is_none()
-    }
-
-    pub(super) fn start(&mut self, callback: Box<Callback>) -> Result<(), String> {
-        let handle = self.handle.as_mut().expect("opened stream");
-        // PortAudio can request output synchronously before start returns.
-        self.state
-            .callback
-            .set(callback)
-            .map_err(|_| "Stream already started")?;
-        check(Pa_StartStream(handle.borrow()))
-    }
-
-    pub(super) fn stop(&mut self) -> Result<(), String> {
-        check(Pa_AbortStream(
-            self.handle.as_mut().expect("opened stream").borrow(),
-        ))
-    }
-
-    pub(super) fn close(&mut self) -> StreamClose<'_> {
-        let handle = self.handle.take().expect("opened stream");
-        let id = handle.0.as_ptr() as usize;
-        let code = Pa_CloseStream(handle);
-        let message = if code == 0 {
-            &[][..]
+    fn check(code: i32) -> Result<(), String> {
+        if code == 0 {
+            Ok(())
         } else {
-            Pa_GetErrorText(code).to_units()
-        };
-        StreamClose { id, code, message }
+            Err(String::from_utf8_lossy(Pa_GetErrorText(code).to_units()).into_owned())
+        }
     }
-}
 
-impl Drop for Stream {
-    fn drop(&mut self) {
-        if let Some(handle) = self.handle.take() {
-            Pa_CloseStream(handle);
+    pub(in crate::devices) struct Stream {
+        handle: Option<Handle>,
+        state: Arc<State>,
+    }
+
+    impl Stream {
+        pub(in crate::devices) fn open(spec: &StreamSpec) -> Result<Self, String> {
+            let state = Arc::new(State::new(spec.inputs as usize, spec.outputs as usize));
+            let input = Parameters::new(spec, spec.inputs);
+            let output = Parameters::new(spec, spec.outputs);
+            let mut handle = None;
+            check(Pa_OpenStream(
+                &mut handle,
+                input.as_ref(),
+                output.as_ref(),
+                f64::from(spec.rate),
+                0,
+                spec.flags.into(),
+                performous_audio_buffers,
+                Context(Arc::as_ptr(&state).cast()),
+            ))?;
+            Ok(Self { handle, state })
+        }
+
+        pub(in crate::devices) fn is_null(&self) -> bool {
+            self.handle.is_none()
+        }
+
+        pub(in crate::devices) fn start(&mut self, callback: Box<Callback>) -> Result<(), String> {
+            let handle = self.handle.as_mut().expect("opened stream");
+            // PortAudio can request output synchronously before start returns.
+            self.state
+                .callback
+                .set(callback)
+                .map_err(|_| "Stream already started")?;
+            check(Pa_StartStream(handle.borrow()))
+        }
+
+        pub(in crate::devices) fn stop(&mut self) -> Result<(), String> {
+            check(Pa_AbortStream(
+                self.handle.as_mut().expect("opened stream").borrow(),
+            ))
+        }
+
+        pub(in crate::devices) fn close(&mut self) -> StreamClose<'_> {
+            let handle = self.handle.take().expect("opened stream");
+            let id = handle.0.as_ptr() as usize;
+            let code = Pa_CloseStream(handle);
+            let message = if code == 0 {
+                &[][..]
+            } else {
+                Pa_GetErrorText(code).to_units()
+            };
+            StreamClose { id, code, message }
+        }
+    }
+
+    impl Drop for Stream {
+        fn drop(&mut self) {
+            if let Some(handle) = self.handle.take() {
+                Pa_CloseStream(handle);
+            }
         }
     }
 }

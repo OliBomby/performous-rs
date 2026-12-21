@@ -217,6 +217,7 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
 
 /// SDL also supports a windowless error box during early initialization.
 /// Keep raw library diagnostics in the file, converting only for display.
+#[cfg(performous_desktop)]
 pub(crate) fn report_fatal(exception: &[u8]) {
     use sdl2::messagebox::{MessageBoxFlag, show_simple_message_box};
     use std::io::Write;

@@ -199,7 +199,6 @@ mod tests {
                         file: if i % 11 == 0 { vec![] } else { vec![1] },
                     })
                     .collect(),
-                ..Files::default()
             };
             assert!(stems(&files).unwrap() == native_stems(&files).unwrap());
             assert!(

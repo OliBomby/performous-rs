@@ -84,22 +84,12 @@ impl Stream {
     }
 }
 
+#[derive(Default)]
 pub struct Session {
     devices: Vec<(i32, Stream)>,
     pub(crate) inputs: Inputs,
     pub(crate) output: Arc<Output>,
     pub(crate) sample_order: crate::playback::Effects,
-}
-
-impl Default for Session {
-    fn default() -> Self {
-        Self {
-            devices: Vec::new(),
-            inputs: Inputs::default(),
-            output: Arc::default(),
-            sample_order: Default::default(),
-        }
-    }
 }
 
 impl Session {

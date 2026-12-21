@@ -99,7 +99,7 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), crate::H
         // libstdc++ packs two successive Fisher-Yates choices into one
         // uniform draw when the square of the length fits in 32 bits.
         let mut i = 1;
-        if len % 2 == 0 {
+        if len.is_multiple_of(2) {
             values.swap(i, engine.prefix(2, scheme) as usize);
             i += 1;
         }

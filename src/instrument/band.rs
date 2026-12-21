@@ -200,7 +200,11 @@ impl BandSession {
         Ok(())
     }
 
-    fn notify(&self, overlay: &mut Overlay, signals: &impl Feedback) -> Result<(), crate::HostError> {
+    fn notify(
+        &self,
+        overlay: &mut Overlay,
+        signals: &impl Feedback,
+    ) -> Result<(), crate::HostError> {
         for &event in self.game.notifications() {
             match event {
                 Effect::Miss(fret) => {

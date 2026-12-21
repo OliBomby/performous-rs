@@ -206,13 +206,13 @@ impl StripBatch {
 
     fn draw(&mut self, painter: &Painter, window: &mut DrawState, image: &Texture) -> DrawResult {
         self.ranges()?;
-        Ok(painter.strips(
+        painter.strips(
             window,
             image,
             &self.mesh.vertices,
             &self.first,
             &self.counts,
-        )?)
+        )
     }
 }
 
@@ -229,13 +229,13 @@ impl Painter {
         image: &Texture,
         vertices: &[Vertex],
     ) -> DrawResult {
-        Ok(self.strips(
+        self.strips(
             window,
             image,
             vertices,
             &[0],
             &[i32::try_from(vertices.len())?],
-        )?)
+        )
     }
 
     fn quad(

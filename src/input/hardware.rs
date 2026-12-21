@@ -1,9 +1,11 @@
 //! SDL joystick instances and PortMidi devices both feed the same router.
 //! Preserve the instance ID across hotplug and keep the original event time.
+#[cfg(any(test, performous_portmidi))]
 use super::dispatch::report;
 #[cfg(performous_portmidi)]
 use super::ports::{MidiInput, PortMidi};
 use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, ffi::*, joystick_axis};
+#[cfg(any(test, performous_portmidi))]
 use crate::logging::ffi::Level;
 use crate::number::Decimal;
 use crate::settings::Registry;
@@ -122,6 +124,7 @@ impl JoyEvent {
     }
 }
 
+#[cfg(any(test, performous_portmidi))]
 struct MidiStream<S> {
     device: u32,
     stream: S,
@@ -156,6 +159,7 @@ impl MidiSession {
     }
 }
 
+#[cfg(any(test, performous_portmidi))]
 trait PortList {
     type Stream;
     fn count(&self) -> i32;
@@ -184,6 +188,7 @@ impl PortList for PortMidi {
     }
 }
 
+#[cfg(any(test, performous_portmidi))]
 impl PortInfo {
     fn error(&self, message: &str) -> String {
         let name = if self.name.present {
@@ -218,7 +223,10 @@ impl PortInfo {
     }
 }
 
-#[cfg(any(all(test, performous_bridge), performous_native_tables))]
+#[cfg(any(
+    all(test, performous_bridge),
+    all(performous_portmidi, performous_native_tables)
+))]
 fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, crate::HostError> {
     let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
     crate::platform::tables::ffi::midi_order(&ids)
@@ -226,6 +234,7 @@ fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, crate::HostE
 
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
+#[cfg(any(test, performous_portmidi))]
 fn order_ports<S>(streams: &mut [MidiStream<S>]) -> Result<(), crate::HostError> {
     use crate::platform::order;
     if streams.len() < 2 {
@@ -269,6 +278,7 @@ impl MidiSession {
     }
 }
 
+#[cfg(any(test, performous_portmidi))]
 fn connect_midi<P: PortList>(
     ports: &mut P,
     expression: &str,
@@ -305,6 +315,7 @@ fn connect_midi<P: PortList>(
 
 /// A note restarts the scan at the first port. Other messages and empty
 /// reads advance to the next port, leaving later messages for another pass.
+#[cfg(any(test, performous_portmidi))]
 fn next_midi(
     time: i64,
     mut read: impl FnMut(usize) -> Option<(u32, MidiRead)>,
@@ -496,7 +507,7 @@ mod midi_selection {
     struct Ports(Vec<i32>);
 
     impl PortList for Ports {
-        type Stream = ();
+        type Stream = i32;
         fn count(&self) -> i32 {
             6
         }
@@ -513,7 +524,7 @@ mod midi_selection {
             if id == 3 {
                 Err("unavailable".into())
             } else {
-                Ok(())
+                Ok(id)
             }
         }
     }
@@ -567,8 +578,11 @@ mod midi_selection {
         let mut ports = Ports::default();
         let streams = connect_midi(&mut ports, "").unwrap();
         assert_eq!(
-            streams.iter().map(|p| p.device).collect::<Vec<_>>(),
-            [2, 4, 5]
+            streams
+                .iter()
+                .map(|p| (p.device, p.stream))
+                .collect::<Vec<_>>(),
+            [(2, 2), (4, 4), (5, 5)]
         );
         assert_eq!(ports.0, [2, 3, 4, 5]);
         ports.0.clear();

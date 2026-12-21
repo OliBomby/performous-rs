@@ -78,7 +78,7 @@ fn main() {
     );
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
     configure("desktop", desktop);
-    #[cfg(feature = "portaudio")]
+    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
     if !desktop {
         cc::Build::new()
             .file("cmake/portaudio.c")
