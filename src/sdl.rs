@@ -214,9 +214,7 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
         match subsystem.open(id) {
             Ok(joystick) => {
                 // SDL's event ID differs from the enumeration slot after hotplug.
-                let label = crate::input::ffi::joystick_name(joystick.instance_id() as i32)
-                    .map_err(|error| error.to_string())?
-                    .label();
+                let label = crate::input::joystick_name(&joystick).label();
                 let mut message = format!("Joystick {id} opened: ").into_bytes();
                 message.extend_from_slice(&label);
                 message.extend_from_slice(

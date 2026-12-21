@@ -8,8 +8,10 @@ mod dispatch;
 pub use devices::{EventQueue, queue};
 pub(crate) use dispatch::{ControllerState, controllers};
 mod hardware;
-use hardware::named_device;
+mod ports;
 pub use hardware::{joystick_button, joystick_hat, joystick_motion};
+#[cfg(feature = "desktop-sdl")]
+pub(crate) use ports::joystick_name;
 mod keyboard;
 pub use keyboard::{Key, Keyboard, keyboard};
 mod profiles;
@@ -17,53 +19,23 @@ pub use profiles::parse_profiles;
 
 use std::collections::{BTreeMap, VecDeque};
 
+#[cfg(feature = "native-tests")]
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "input")]
 mod native {
-    #[derive(Default)]
-    struct DeviceName {
-        present: bool,
-        bytes: Vec<u8>,
-    }
-    #[derive(Default)]
-    struct PortInfo {
-        valid: bool,
-        input: bool,
-        opened: bool,
-        name: DeviceName,
-    }
-    struct MidiRead {
-        count: i32,
-        message: u32,
-    }
-    // SAFETY: Rust owns each handle and only calls it on the SDL thread.
-    // The host returns owned values and never retains a Rust reference.
+    // SAFETY: the reference matcher borrows the name only during a call.
     unsafe extern "C++" {
         include!("controllerhost.hh");
-        fn joystick_name(instance: i32) -> Result<DeviceName>;
-        fn start_midi() -> Result<bool>;
-        fn stop_midi();
-        fn midi_count() -> i32;
-        fn midi_info(id: i32) -> Result<PortInfo>;
-        fn midi_open(id: i32, capacity: i32) -> Result<UniquePtr<MidiInput>>;
-        type MidiInput;
-        fn read(self: Pin<&mut MidiInput>) -> MidiRead;
-        #[cfg(feature = "native-tests")]
         type NativePattern;
-        #[cfg(feature = "native-tests")]
         fn compile_pattern(expression: &str) -> Result<UniquePtr<NativePattern>>;
-        #[cfg(feature = "native-tests")]
         fn matches(self: &NativePattern, name: &[u8]) -> Result<bool>;
-    }
-    extern "Rust" {
-        fn named_device(bytes: &[u8]) -> DeviceName;
     }
 }
 
 /// The platform supplies raw device data. Mapping and input batches stay
 /// with the Rust router until a screen consumes the resulting action.
 pub mod ffi {
-    pub use super::native::{DeviceName, MidiInput, MidiRead, PortInfo, joystick_name};
+    pub use super::ports::{DeviceName, MidiRead, PortInfo};
     #[repr(i32)]
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -1,7 +1,8 @@
 //! SDL joystick instances and PortMidi devices both feed the same router.
 //! Preserve the instance ID across hotplug and keep the original event time.
 use super::dispatch::report;
-use super::native;
+#[cfg(performous_portmidi)]
+use super::ports::{MidiInput, PortMidi};
 use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, ffi::*, joystick_axis};
 use crate::logging::ffi::Level;
 use crate::number::Decimal;
@@ -68,8 +69,7 @@ pub fn joystick_hat(instance: i32, index: u8, value: u8, time: i64) -> InputEven
     joystick(instance).raw(HAT + u32::from(index), f64::from(value), time)
 }
 
-// Both libraries lend a C string. Copy it once before the next driver
-// call, without replacing bytes that are not valid UTF-8.
+#[cfg(test)]
 pub(super) fn named_device(bytes: &[u8]) -> DeviceName {
     DeviceName {
         present: true,
@@ -122,51 +122,65 @@ impl JoyEvent {
     }
 }
 
-struct MidiStream {
+struct MidiStream<S> {
     device: u32,
-    stream: cxx::UniquePtr<MidiInput>,
+    stream: S,
 }
 
-// The driver lends no pointers to Rust. All open streams are closed
-// before the library guard drops, including on an error during setup.
+#[cfg(performous_portmidi)]
 pub(super) struct MidiSession {
-    streams: Vec<MidiStream>,
+    streams: Vec<MidiStream<MidiInput>>,
     library: PortMidi,
 }
 
-struct PortMidi;
+#[cfg(not(performous_portmidi))]
+pub(super) enum MidiSession {}
 
-impl Drop for PortMidi {
-    fn drop(&mut self) {
-        native::stop_midi();
+#[cfg(not(performous_portmidi))]
+impl MidiSession {
+    pub(super) fn open(_: &Registry) -> Result<Option<Self>, String> {
+        if cfg!(performous_desktop) {
+            // With MIDI disabled, even a malformed port filter is ignored.
+            Ok(None)
+        } else {
+            Err("recorded events must not open live controller ports".into())
+        }
+    }
+
+    pub(super) fn label(&self, _: i32) -> Result<Vec<u8>, String> {
+        match *self {}
+    }
+
+    pub(super) fn next(&mut self, _: i64) -> Option<InputEvent> {
+        match *self {}
     }
 }
 
 trait PortList {
+    type Stream;
     fn count(&self) -> i32;
     fn info(&self, id: i32) -> Result<PortInfo, String>;
-    fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String>;
+    fn open(&mut self, id: i32) -> Result<Self::Stream, String>;
 }
 
+#[cfg(performous_portmidi)]
 impl PortList for PortMidi {
+    type Stream = MidiInput;
     fn count(&self) -> i32 {
-        native::midi_count()
+        PortMidi::count(self)
     }
     fn info(&self, id: i32) -> Result<PortInfo, String> {
-        native::midi_info(id).map_err(|e| e.to_string())
+        Ok(PortMidi::info(self, id))
     }
-    fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String> {
+    fn open(&mut self, id: i32) -> Result<Self::Stream, String> {
         // An input may have disappeared or changed since enumeration.
         if id < 0 || id >= self.count() {
             return Err("Invalid PortMidi device ID".into());
         }
-        let info = self.info(id)?;
+        let info = self.info(id);
         info.check_input()?;
-        let stream = native::midi_open(id, 1024).map_err(|e| e.to_string())?;
-        if stream.is_null() {
-            return Err(info.error("Pm_OpenInput failed"));
-        }
-        Ok(stream)
+        self.open_input(id)
+            .ok_or_else(|| info.error("Pm_OpenInput failed"))
     }
 }
 
@@ -205,14 +219,14 @@ impl PortInfo {
 }
 
 #[cfg(any(test, performous_native_tables))]
-fn native_order(streams: &[MidiStream]) -> Result<Vec<usize>, cxx::Exception> {
+fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, cxx::Exception> {
     let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
     crate::platform::tables::ffi::midi_order(&ids)
 }
 
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
-fn order_ports(streams: &mut [MidiStream]) -> Result<(), cxx::Exception> {
+fn order_ports<S>(streams: &mut [MidiStream<S>]) -> Result<(), cxx::Exception> {
     use crate::platform::order;
     if streams.len() < 2 {
         return Ok(());
@@ -229,15 +243,10 @@ fn order_ports(streams: &mut [MidiStream]) -> Result<(), cxx::Exception> {
     Ok(())
 }
 
+#[cfg(performous_portmidi)]
 impl MidiSession {
     pub(super) fn open(settings: &Registry) -> Result<Option<Self>, String> {
-        // A build without MIDI must also skip reading the port filter.
-        // The original driver attempts enumeration after Pm_Initialize
-        // regardless of its status. The flag only indicates build support.
-        if !native::start_midi().map_err(|error| error.to_string())? {
-            return Ok(None);
-        }
-        let mut library = PortMidi;
+        let mut library = PortMidi::start()?;
         let input = settings.setting("game/midi_input");
         let input = input.get();
         let expression = std::str::from_utf8(input.text()?).map_err(|error| error.to_string())?;
@@ -247,18 +256,21 @@ impl MidiSession {
     }
 
     pub(super) fn label(&self, id: i32) -> Result<Vec<u8>, String> {
-        Ok(self.library.info(id)?.label(id))
+        Ok(self.library.info(id).label(id))
     }
 
     pub(super) fn next(&mut self, time: i64) -> Option<InputEvent> {
         next_midi(time, |slot| {
             let port = self.streams.get_mut(slot)?;
-            Some((port.device, port.stream.pin_mut().read()))
+            Some((port.device, port.stream.read()))
         })
     }
 }
 
-fn connect_midi(ports: &mut impl PortList, expression: &str) -> Result<Vec<MidiStream>, String> {
+fn connect_midi<P: PortList>(
+    ports: &mut P,
+    expression: &str,
+) -> Result<Vec<MidiStream<P::Stream>>, String> {
     let mut streams = Vec::new();
     let filter = super::pattern::Filter::expression(expression)?;
     let mut id = 0;
@@ -466,7 +478,7 @@ mod midi_selection {
                 let mut ports: Vec<_> = (0..len)
                     .map(|i| MidiStream {
                         device: i * step + i / 3,
-                        stream: cxx::UniquePtr::null(),
+                        stream: (),
                     })
                     .collect();
                 let order = native_order(&ports).unwrap();
@@ -481,6 +493,7 @@ mod midi_selection {
     struct Ports(Vec<i32>);
 
     impl PortList for Ports {
+        type Stream = ();
         fn count(&self) -> i32 {
             6
         }
@@ -492,14 +505,24 @@ mod midi_selection {
                 name: named_device(if id == 4 { b"Other" } else { b"Pad" }),
             })
         }
-        fn open(&mut self, id: i32) -> Result<cxx::UniquePtr<MidiInput>, String> {
+        fn open(&mut self, id: i32) -> Result<Self::Stream, String> {
             self.0.push(id);
             if id == 3 {
                 Err("unavailable".into())
             } else {
-                Ok(cxx::UniquePtr::null())
+                Ok(())
             }
         }
+    }
+
+    #[test]
+    fn driver_names_copy_null_empty_and_non_utf8_labels() {
+        use abistr::CStrPtr;
+        let copied = |name: CStrPtr<'_>| DeviceName::from(name);
+        assert_eq!(copied(CStrPtr::NULL).label(), b"Unknown joystick");
+        assert_eq!(copied(c"".into()).label(), b"");
+        let raw = CStrPtr::from_bytes_with_nul(b"Pad\xff\0").unwrap();
+        assert_eq!(copied(raw).label(), b"Pad\xff");
     }
 
     #[test]

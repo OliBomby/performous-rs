@@ -7112,3 +7112,23 @@ strings and log clock bytes for 14,126 timestamp and timezone pairs,
 including DST boundaries and out-of-range values. A MinGW probe under
 Wine matched all 22 UTC and local calendar records. Six Rust tests and
 three native score date checks passed.
+
+## Controller hardware
+
+Removed the desktop controller C++ adapter. The live Rust controller
+state keeps its SDL handles through name lookup and copies the original
+bytes with abistr. The MIDI adapter checks the common PortMidi record
+layout at configuration time. It keeps PortMidi initialized until every
+stream is closed, requests the original 1,024-event buffer, reads one
+event at a time and retains the signed return code. Recorded input
+cannot initialize the driver. Only native comparison tests build the
+controller expression bridge.
+
+Twelve Rust hardware and dispatch tests and the native launch test
+passed. A Linux probe used a virtual SDL joystick with a non-UTF-8
+name and a PortMidi test driver built against the installed headers.
+It checked initialization errors, empty and missing names, unavailable
+devices, single-event reads, errors, empty reads and close order.
+The retail game loaded the live controller profiles, accepted Cancel
+and Start, and exited normally. Physical MIDI and joystick checks
+remain outstanding.

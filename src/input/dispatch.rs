@@ -1,6 +1,6 @@
 //! Keep button delivery and the diagnostic for that delivery together.
 //! The platform only looks up the device name on first contact.
-use super::ffi::{self, JoyEvent, SourceType};
+use super::ffi::{JoyEvent, SourceType};
 use super::hardware::MidiSession;
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
 use crate::encoding::ffi::Codecs;
@@ -28,7 +28,7 @@ pub struct ControllerState {
     router: Router,
     bindings: Bindings,
     #[cfg(feature = "desktop-sdl")]
-    joysticks: Vec<sdl2::joystick::Joystick>,
+    joysticks: Option<Vec<sdl2::joystick::Joystick>>,
 }
 
 pub(crate) fn controllers(
@@ -52,7 +52,7 @@ pub(crate) fn controllers(
     }
     #[cfg(feature = "desktop-sdl")]
     {
-        state.joysticks = crate::sdl::open_joysticks()?;
+        state.joysticks = Some(crate::sdl::open_joysticks()?);
     }
     state.midi = MidiSession::open(settings)?;
     Ok(state)
@@ -63,13 +63,28 @@ impl ControllerState {
         &mut self.router
     }
 
+    fn joystick_label(&self, id: i32) -> Result<Vec<u8>, String> {
+        #[cfg(feature = "desktop-sdl")]
+        if let Some(joysticks) = &self.joysticks {
+            return Ok(joysticks
+                .iter()
+                .find(|joystick| joystick.instance_id() as i32 == id)
+                .map(super::joystick_name)
+                .unwrap_or_default()
+                .label());
+        }
+        #[cfg(not(feature = "desktop-sdl"))]
+        let _ = id;
+        Err("recorded events must not open live controller ports".into())
+    }
+
     fn hardware(&mut self, input: InputEvent) -> Result<(), String> {
         if !self.router.dispatch_device(input, &self.bindings)? {
             let id = input.source.device as i32;
             let name = if input.source.kind == SourceType::MIDI {
                 self.midi.as_ref().ok_or("Missing MIDI host")?.label(id)?
             } else {
-                ffi::joystick_name(id).map_err(|e| e.to_string())?.label()
+                self.joystick_label(id)?
             };
             self.router
                 .identify_device(input, &mut self.bindings, &name)?;

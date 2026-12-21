@@ -11,6 +11,11 @@ fn configure(name: &str, enabled: bool) -> bool {
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_PORTMIDI");
+    configure(
+        "portmidi",
+        desktop && std::env::var_os("PERFORMOUS_PORTMIDI").is_some(),
+    );
     // Only CMake links the desktop entry, console and GL drivers. MinGW
     // also resolves unused hooks in a linked bridge translation unit.
     let bridges = include_str!("src/bridges.txt").lines().filter(|file| {
@@ -24,6 +29,7 @@ fn main() {
     let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain([
+        "src/input.rs",
         "src/image.rs",
         "src/settings.rs",
         "src/assets.rs",
@@ -73,10 +79,7 @@ fn main() {
     build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
     println!("cargo:rustc-check-cfg=cfg(performous_desktop)");
     if !desktop {
-        build
-            .define("PERFORMOUS_CORE_ONLY", None)
-            .file("game/controllers.cc");
-        println!("cargo:rerun-if-changed=game/controllers.cc");
+        build.define("PERFORMOUS_CORE_ONLY", None);
     } else {
         println!("cargo:rustc-cfg=performous_desktop");
     }
@@ -89,6 +92,7 @@ fn main() {
         build.include("testing").file("testing/controllerfilter.cc");
         println!("cargo:rerun-if-changed=testing/articleexpression.hh");
         println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
+        println!("cargo:rerun-if-changed=testing/controllerhost.hh");
     }
     if windows {
         build.file("game/logplatform.cc");
@@ -98,7 +102,6 @@ fn main() {
         .std("c++17")
         .compile("performous-bridge");
     println!("cargo:rerun-if-changed=game/order.hh");
-    println!("cargo:rerun-if-changed=game/controllerhost.hh");
     println!("cargo:rerun-if-changed=game/application.hh");
     println!("cargo:rerun-if-changed=game/streamhost.hh");
     println!("cargo:rerun-if-changed=game/mixorder.hh");

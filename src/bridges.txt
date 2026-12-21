@@ -5,7 +5,6 @@ src/sdl.rs
 src/encoding.rs
 src/shader.rs
 src/graph.rs
-src/input.rs
 src/playback.rs
 src/settings/locale.rs
 src/textures.rs

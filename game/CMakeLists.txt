@@ -141,34 +141,6 @@ foreach(lib ${legacy_svg} AVFormat SWResample SWScale WebP PortAudio Aubio)
 	add_definitions(${${lib}_DEFINITIONS})
 endforeach(lib)
 
-# Activating MIDI hardware (e-drums with USB/MIDI connection)
-set(ENABLE_MIDI AUTO CACHE STRING "Use midi hardware (e-drums with USB/MIDI connection)")
-set_property(CACHE ENABLE_MIDI PROPERTY STRINGS AUTO ON OFF)
-if("AUTO" STREQUAL "${ENABLE_MIDI}")
-	# Midi support not requested explicitly, best effort try to find it
-	find_package(PortMidi QUIET)
-	if(PortMidi_FOUND)
-		message(STATUS "MIDI I/O support: Enabled (automatically found)")
-	else()
-		message(STATUS "MIDI I/O support: Disabled (libportmidi not found)")
-	endif()
-elseif(ENABLE_MIDI)
-	# Midi support explicitly requested, make it mandatory
-	find_package(PortMidi REQUIRED)
-	message(STATUS "MIDI I/O support: Enabled (explicitly enabled)")
-else()
-	# Midi support explicitly disabled
-	message(STATUS "MIDI I/O support: Disabled (explicitly disabled)")
-endif()
-
-set(rust_midi false)
-if(PortMidi_FOUND)
-	set(rust_midi true)
-	include_directories(${PortMidi_INCLUDE_DIRS})
-	list(APPEND LIBS ${PortMidi_LIBRARIES})
-	add_definitions("-DUSE_PORTMIDI")
-endif()
-
 # Activating webcam
 set(ENABLE_WEBCAM AUTO CACHE STRING "Use webcam")
 set_property(CACHE ENABLE_WEBCAM PROPERTY STRINGS AUTO ON OFF)
