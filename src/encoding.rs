@@ -55,7 +55,7 @@ pub mod ffi {
     #[cfg(feature = "native-tests")]
     impl UniquePtr<Search> {}
 
-    #[cfg(any(feature = "native-tests", all(windows, not(target_env = "gnu"))))]
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn owned_bytes(text: &CxxString) -> Vec<u8>;
     }
@@ -74,12 +74,8 @@ pub mod ffi {
     }
 }
 
-// Native translations and Windows narrow paths need not be UTF-8.
-#[cfg(any(
-    all(test, performous_bridge),
-    feature = "native-tests",
-    all(windows, not(target_env = "gnu"))
-))]
+// Native exception diagnostics may contain arbitrary bytes.
+#[cfg(any(all(test, performous_bridge), feature = "native-tests"))]
 fn owned_bytes(text: &cxx::CxxString) -> Vec<u8> {
     text.as_bytes().to_vec()
 }

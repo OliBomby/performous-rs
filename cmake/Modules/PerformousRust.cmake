@@ -175,8 +175,7 @@ file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" 
 # asks for the native fixtures, even in a test-enabled build tree.
 set(rust_inputs Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml
     crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c ${rust_sources})
-set(compat_inputs cmake/stdlib.cpp game/mixorder.hh game/order.hh
-    game/logplatform.hh)
+set(compat_inputs cmake/stdlib.cpp game/mixorder.hh game/order.hh)
 if(PERFORMOUS_NATIVE_STDLIB)
     list(APPEND rust_inputs ${compat_inputs})
 endif()
@@ -206,7 +205,7 @@ if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     set(fixture_lib "${rust_dir}/testing/${rust_name}")
     set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc
         testing/articleexpression.hh testing/songloader.hh testing/shaderhost.hh
-        testing/encodinghost.hh testing/codec.hh game/application.hh game/streamhost.hh
+        testing/encodinghost.hh testing/logplatform.hh testing/codec.hh game/application.hh game/streamhost.hh
         game/capture.hh game/framehost.hh game/scorehost.hh game/settingshost.hh game/texturedecode.hh)
     # List generated headers so Ninja follows ABI changes in existing trees.
     set(bridge_headers)

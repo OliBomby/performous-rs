@@ -96,19 +96,10 @@ mod native {
         Off,
     }
 
-    // SAFETY: platform functions operate synchronously on the supplied
-    // slices. No buffers or OS handles are retained after returning.
-    unsafe extern "C++" {
-        include!("logplatform.hh");
-        #[cfg(all(windows, not(target_env = "gnu")))]
-        fn native_path(name: &[u8]) -> Result<Vec<u8>>;
-        #[cfg(all(windows, not(target_env = "gnu")))]
-        fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
-    }
-
     // SAFETY: the capture guard detaches the fixture before closing its descriptor.
     #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
+        include!("logplatform.hh");
         // Scripted C++ diagnostics borrow the original console until detach.
         fn attach_test_console(saved: i32);
         fn detach_test_console();
@@ -126,8 +117,6 @@ pub mod ffi {
     pub use super::System;
     pub use super::local_clock;
     pub use super::native::Level;
-    #[cfg(all(windows, not(target_env = "gnu")))]
-    pub use super::native::{narrow_path, native_path};
 }
 
 /// Write the cached desktop timestamp and its trailing NUL. The file and

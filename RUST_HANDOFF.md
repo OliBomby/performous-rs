@@ -52,7 +52,7 @@ and comparisons. Rust publishes both collation orders together and
 owns search iterators and export keys in src/collation. The desktop
 does not need C++ chart, locale or codec hosts. The remaining scripted
 chart and search interfaces are in testing. The MSVC folder comparator
-and parent-folder logic are in src/platform/paths.rs.
+and parent-folder logic are in src/platform/paths.rs. The filesystem byte conversions are in src/platform/msvc.rs.
 
 Rust reads macOS bundle resources and the first AppleLanguages entry
 through Core Foundation. The process environment writes remain native.
@@ -76,7 +76,7 @@ scripted fault interface only. The Windows ZIP includes this change.
 
 The 64-bit GNU Linux retail build now links without a direct C++ runtime
 dependency. The plain Rust data definitions use crates/shared-types.
-The C++ termination hook and console now live under testing. The Rust
+The scripted exception and console fixtures live under testing. The Rust
 entry handles panic reporting, Windows CRT setup and macOS bundle settings.
 
 Since the cache changes below, Rust owns stereo attachment storage

@@ -137,13 +137,9 @@ fn configure_native(desktop: bool) {
             "src/scores.rs",
             "src/fixtures.rs",
             "src/browser.rs",
+            "src/encoding.rs",
+            "src/logging.rs",
         ]);
-    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
-    let native_paths = windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
-    let bridges = bridges
-        .chain((native_paths || cfg!(feature = "native-tests")).then_some("src/encoding.rs"));
-    let bridges =
-        bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/logging.rs"));
     println!("cargo:rerun-if-changed=cmake/stdlib.cpp");
     let headers = cc::Build::new()
         .cpp(true)
@@ -183,6 +179,7 @@ fn configure_native(desktop: bool) {
     }
     #[cfg(feature = "native-tests")]
     {
+        println!("cargo:rerun-if-changed=testing/logplatform.hh");
         build.include("testing").file("testing/controllerfilter.cc");
         println!("cargo:rerun-if-changed=testing/articleexpression.hh");
         println!("cargo:rerun-if-changed=testing/encodinghost.hh");
@@ -203,7 +200,6 @@ fn configure_native(desktop: bool) {
     println!("cargo:rerun-if-changed=game/capture.hh");
     println!("cargo:rerun-if-changed=game/texturedecode.hh");
     println!("cargo:rerun-if-changed=game/framehost.hh");
-    println!("cargo:rerun-if-changed=game/logplatform.hh");
     println!("cargo:rerun-if-changed=game/scorehost.hh");
     println!("cargo:rerun-if-changed=game/settingshost.hh");
     for path in bridges {

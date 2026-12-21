@@ -75,11 +75,7 @@ pub(crate) fn path_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
 }
 
 #[cfg(all(windows, not(target_env = "gnu")))]
-pub(crate) fn path_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
-    crate::logging::ffi::native_path(bytes)
-        .map(Cow::Owned)
-        .map_err(io::Error::other)
-}
+pub(crate) use crate::platform::msvc::path_bytes;
 
 pub(crate) fn from_narrow(bytes: &[u8]) -> io::Result<PathBuf> {
     #[cfg(windows)]
@@ -92,9 +88,7 @@ pub(crate) fn narrow_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
     #[cfg(all(windows, target_env = "gnu"))]
     return path_bytes(bytes);
     #[cfg(all(windows, not(target_env = "gnu")))]
-    return crate::logging::ffi::narrow_path(bytes)
-        .map(Cow::Owned)
-        .map_err(io::Error::other);
+    return crate::platform::msvc::narrow_bytes(bytes);
     #[cfg(not(windows))]
     Ok(Cow::Borrowed(bytes))
 }

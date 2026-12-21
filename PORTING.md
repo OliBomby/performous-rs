@@ -7447,3 +7447,17 @@ Six focused Rust path cases passed. A temporary Linux harness used
 All parents and the full stable ordering matched for 21,109 generated
 paths with drive-relative names, UNC servers, device prefixes, repeated
 separators and Unicode. This comparison did not run the MSVC executable.
+
+### Windows filesystem conversions
+
+The MSVC path from configuration bytes to song and log filenames now
+uses the current CRT code page and Win32 conversion APIs from Rust.
+The UTF-8 path validates without replacement. Other code pages reject
+substitution and retry without strict flags only for unsupported flags,
+following the [Microsoft filesystem conversion routines](https://github.com/microsoft/STL/blob/main/stl/src/filesystem.cpp).
+Only scripted diagnostics include testing/logplatform.hh.
+
+Four focused tests cross-compiled for Windows GNU and ran under Wine with
+the UCRT. They covered embedded NULs, invalid UTF-8, Windows-1252, best-fit
+substitution, unmapped characters and the current code page. Both Linux
+startup and exception-message fixtures passed. MSVC itself remains untested.
