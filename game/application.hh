@@ -12,8 +12,6 @@ namespace desktop { struct EventSource; }
 
 namespace cli {
 #if defined(__APPLE__)
-	rust::String bundle_resources() noexcept;
-	rust::String preferred_language() noexcept;
 	void set_bundle_value(rust::Slice<std::uint8_t const>, rust::String) noexcept;
 #endif
 	struct NativeException;

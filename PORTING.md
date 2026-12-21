@@ -7248,3 +7248,23 @@ the original LF diagnostic and restored CRT CRLF. Help and invalid-option
 output matched the previous desktop after accounting for the version
 string and the Xvfb shutdown messages. The Windows game reached the
 menu, rotated the old log unchanged and exited normally.
+
+The Windows 11 x64 portable folder and ZIP now report 0e566c963.
+All 698 files matched staging. Under Wine 10 configured for Windows
+11, the staged game opened the menu and exited normally after checking
+the bundled fonts and rotating a prior log without changing its bytes.
+
+### macOS resource directory and preferred language
+
+The Rust Core Foundation adapter obtains the absolute resource URL and
+copies its path without unescaping it. The preference must be an array
+with a string as its first item. The retained values are released in
+reverse order. The existing native setter still installs the resulting
+environment values.
+
+Rust 1.88 emitted arm64 and x86_64 Mach-O objects with the expected
+Core Foundation symbols. Seventeen simulated bundle and preference
+cases matched the former C++ implementation, including null results,
+type mismatches, percent escapes and UTF-8 conversion failure. Three
+Rust bundle tests passed. No macOS SDK or hardware was available to
+link or run the application.

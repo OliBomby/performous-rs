@@ -1,17 +1,19 @@
 //! Host defaults and platform services.
+#[cfg(all(target_os = "macos", performous_desktop))]
+pub(crate) mod apple;
 #[cfg(not(performous_native_tables))]
 pub(crate) mod buckets;
 mod libcxx_sort;
 pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
-#[cfg(all(windows, performous_desktop))]
-pub(crate) mod windows;
 #[cfg(any(test, performous_native_sort, performous_native_shuffle))]
 pub(crate) mod reference;
 mod shuffle;
 #[cfg(any(test, performous_native_tables))]
 pub(crate) mod tables;
+#[cfg(all(windows, performous_desktop))]
+pub(crate) mod windows;
 pub(crate) use shuffle::shuffle;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Defaults {

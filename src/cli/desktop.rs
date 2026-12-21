@@ -36,16 +36,12 @@ pub struct DesktopBuild {
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
-    // SAFETY: Called on the SDL main thread. The bundle queries return owned strings.
+    // SAFETY: Called on the SDL main thread. The CRT copies environment strings.
     unsafe extern "C++" {
         include!("application.hh");
         fn install_terminate();
         #[cfg(windows)]
         fn initialize_crt();
-        #[cfg(target_os = "macos")]
-        fn bundle_resources() -> String;
-        #[cfg(target_os = "macos")]
-        fn preferred_language() -> String;
         #[cfg(target_os = "macos")]
         fn set_bundle_value(key: &[u8], value: String);
     }
@@ -53,8 +49,11 @@ mod ffi {
 
 #[cfg(target_os = "macos")]
 fn configure_bundle() -> Result<(), &'static str> {
-    let environment =
-        crate::platform::desktop_bundle(&ffi::bundle_resources(), ffi::preferred_language)?;
+    use crate::platform::{apple, desktop_bundle};
+    let resources = apple::bundle_resources().unwrap_or_default();
+    let environment = desktop_bundle(&resources, || {
+        apple::preferred_language().unwrap_or_default()
+    })?;
     environment.apply(|key, value| ffi::set_bundle_value(key.to_bytes_with_nul(), value));
     Ok(())
 }

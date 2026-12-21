@@ -41,8 +41,7 @@ PortAudio discovery. Windows now uses Rust for console attachment,
 roaming directory lookup and ISO locale fallback. Rust also owns Windows console output, CRT file stream setup
 and the guard for native stderr redirection. Scripted builds still have a reference
 audio discovery host. The audio callback currently crosses CXX.
-The later development executable reporting 7bad59ff3 reached the
-menu and exited normally under Wine. It was not repackaged.
+The Windows package now includes these changes and the ICU port below.
 
 Rust owns ICU locale ID preparation, text converters, case mapping
 and comparisons. Rust publishes both collation orders together and
@@ -50,6 +49,11 @@ owns search iterators and export keys in src/collation. The desktop
 does not need C++ chart, locale or codec hosts. The remaining scripted
 chart and search interfaces are in testing. The MSVC folder comparator
 is in game/platform.cc.
+
+Rust reads macOS bundle resources and the first AppleLanguages entry
+through Core Foundation. The process environment writes remain native.
+Both Apple architectures compiled the new module. The complete app
+still needs an Apple SDK and a real macOS run.
 
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
@@ -735,7 +739,7 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root report `a6eb86ede` and include the static aubio link order fix.
+root report `0e566c963` and include the static aubio link order fix.
 All 698 runtime files matched staging. Under Wine 10 configured for
 Windows 11 the game opened the menu, loaded the bundled fonts, switched
 to the Fontconfig map and exited normally. With a previous log in place,
