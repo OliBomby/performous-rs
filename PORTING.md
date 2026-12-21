@@ -7386,3 +7386,14 @@ the compatibility entry points on the installed library.
 Cargo still includes CXX as a build dependency. The toolchain probes
 select compatible sort, shuffle and hash behavior. MSVC paths and a few
 standard library variants still have native fallback implementations.
+
+### Windows retail executable
+
+The Windows 11 x64 package reports a89a7041a with the graphics.def linker
+fix. MinGW needs the definition file on the executable link line to retain
+the AMD and NVIDIA exports. Both are present. The executable no longer
+imports libstdc++ directly. Third-party DLLs still use their own runtimes.
+Wine 10 in Windows 11 mode opened the menu, rotated the old log unchanged,
+displayed the generated H.264 color bars in preview and vocal gameplay
+and exited normally. All 698 installed files matched the new ZIP and
+the project-root folder.

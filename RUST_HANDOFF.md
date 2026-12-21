@@ -42,7 +42,7 @@ roaming directory lookup and ISO locale fallback. Rust also owns Windows console
 and the guard for native stderr redirection. Scripted builds still have a reference
 audio discovery host. Rust now owns the PortAudio streams and callbacks.
 cmake/portaudio.c lends the buffers as safer-ffi slices. The Windows ZIP
-predates the stream migration.
+includes the stream migration.
 The Windows package includes discovery and the ICU port below.
 
 Rust owns ICU locale ID preparation, text converters, case mapping
@@ -63,14 +63,14 @@ function pointers and is linked through performous_core. src/shader/driver.rs no
 linking and vertex layout. Only scripted checks use testing/shaderhost.hh.
 Rust now submits all draws and texture transfers in src/graph/painter.rs
 and src/textures/driver.rs. No C++ GL renderer remains.
-The Windows package predates these display changes.
+The Windows package includes these display changes.
 
 Rust owns camera registration and selection as well as MPEG-1 recording
 in src/av. The recorder shares FFmpeg field accessors in cmake/av.c.
 The C++ webcam adapter is gone.
 Rust now drives FFmpeg input, decoding, conversion and resampling from
 src/av/decoder.rs. The C++ codec is removed. testing/codec.hh is the
-scripted fault interface only. The Windows ZIP predates this change.
+scripted fault interface only. The Windows ZIP includes this change.
 
 The 64-bit GNU Linux retail build now links without a direct C++ runtime
 dependency. The plain Rust data definitions use crates/shared-types.
@@ -761,7 +761,9 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root report `0e566c963` and include the static aubio link order fix.
+root report `a89a7041a` with the graphics.def linker fix. Both Windows GPU
+preference exports were verified. A generated 642 by 360 H.264 AVI
+showed all seven test bars in both preview and vocal gameplay.
 All 698 runtime files matched staging. Under Wine 10 configured for
 Windows 11 the game opened the menu, loaded the bundled fonts, switched
 to the Fontconfig map and exited normally. With a previous log in place,
