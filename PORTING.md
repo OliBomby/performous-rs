@@ -7516,3 +7516,12 @@ Explicit native tests still require a C++ compiler. With --no-regenerate
 the bundler keeps the configured build directory and skips compiler
 checks and CMake generation. Seven command-generation cases passed in
 a Linux harness that captured the requested CMake arguments.
+
+### Earlier GNU shuffle rules
+
+GCC 7 through 10 desktop builds now use the Rust equal-interval draw
+for playlists and artwork. A standalone C++ driver using the
+[GCC 10 distribution](https://github.com/gcc-mirror/gcc/blob/releases/gcc-10.5.0/libstdc%2B%2B-v3/include/bits/uniform_int_dist.h)
+and [shuffle](https://github.com/gcc-mirror/gcc/blob/releases/gcc-10.5.0/libstdc%2B%2B-v3/include/bits/stl_algo.h)
+matched all 30 permutations through 65,537 items and 18 range draws.
+Six focused Rust checks passed, including modern GNU comparisons.

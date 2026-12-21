@@ -5,6 +5,7 @@ use std::io;
 #[derive(Copy, Clone, Debug)]
 enum Scheme {
     Gnu,
+    GnuLegacy,
     Libcxx,
     Msvc,
     Msvc1451,
@@ -24,6 +25,8 @@ fn host() -> Scheme {
         Scheme::Msvc
     } else if cfg!(performous_libcxx) {
         Scheme::Libcxx
+    } else if cfg!(performous_gnu_legacy) {
+        Scheme::GnuLegacy
     } else {
         Scheme::Gnu
     }
@@ -90,19 +93,19 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), crate::H
         }
     } else if len > 65535 {
         for i in 1..len {
-            values.swap(i, engine.prefix(i as u64 + 1) as usize);
+            values.swap(i, engine.prefix(i as u64 + 1, scheme) as usize);
         }
     } else {
         // libstdc++ packs two successive Fisher-Yates choices into one
         // uniform draw when the square of the length fits in 32 bits.
         let mut i = 1;
         if len % 2 == 0 {
-            values.swap(i, engine.below(2) as usize);
+            values.swap(i, engine.prefix(2, scheme) as usize);
             i += 1;
         }
         while i < len {
             let radix = i + 2;
-            let pair = engine.below(((i + 1) * radix) as u32) as usize;
+            let pair = engine.prefix(((i + 1) * radix) as u64, scheme) as usize;
             values.swap(i, pair / radix);
             values.swap(i + 1, pair % radix);
             i += 2;
@@ -210,8 +213,19 @@ impl Mt19937 {
 
     // GNU upscales a draw for the high word with a full-width low
     // word, retrying both together when the result reaches the bound.
-    fn prefix(&mut self, count: u64) -> u64 {
+    fn prefix(&mut self, count: u64, scheme: Scheme) -> u64 {
         if let Ok(bound) = u32::try_from(count) {
+            // libstdc++ 7 through 10 divided by the width of an equal
+            // interval, rejecting leftover values at the high end.
+            if matches!(scheme, Scheme::GnuLegacy) {
+                let width = u32::MAX / bound;
+                loop {
+                    let draw = self.word();
+                    if draw < width * bound {
+                        return u64::from(draw / width);
+                    }
+                }
+            }
             return self.below(bound).into();
         }
         let high = (count - 1) >> 32;
@@ -219,7 +233,7 @@ impl Mt19937 {
             return self.word().into();
         }
         loop {
-            let value = (self.prefix(high + 1) << 32) | u64::from(self.word());
+            let value = (self.prefix(high + 1, scheme) << 32) | u64::from(self.word());
             if value < count {
                 return value;
             }
@@ -241,6 +255,22 @@ impl Mt19937 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gnu_legacy_packed_draws_and_range_retries() {
+        let mut order: Vec<_> = (0..1024).collect();
+        seeded(&mut order, 0, Scheme::GnuLegacy).unwrap();
+        assert_eq!(
+            &order[..12],
+            &[882, 396, 455, 362, 1015, 298, 89, 664, 849, 545, 658, 709]
+        );
+        let mut engine = Mt19937::new(42);
+        let counts = [2, 3, (1 << 31) + 1, 1 << 32, (1 << 32) + 1, (1 << 63) + 1];
+        assert_eq!(
+            counts.map(|count| engine.prefix(count, Scheme::GnuLegacy)),
+            [0, 2, 787846414, 3143890026, 669991378, 1844211772641153354]
+        );
+    }
 
     #[test]
     fn msvc_draws_once_per_prefix_with_the_selected_toolset() {
@@ -307,7 +337,7 @@ mod tests {
                     } else if cfg!(performous_libcxx) {
                         engine.suffix(count)
                     } else {
-                        engine.prefix(count)
+                        engine.prefix(count, host())
                     };
                     assert_eq!(actual, expected, "seed {seed}, count {count}");
                 }

@@ -20,7 +20,10 @@ performous_shuffle
 #elif defined(__GLIBCXX__) && !defined(_GLIBCXX_PARALLEL)
 performous_gnu
 performous_sort
-# if _GLIBCXX_RELEASE >= 11
+# if _GLIBCXX_RELEASE >= 7
 performous_shuffle
+#  if _GLIBCXX_RELEASE < 11
+performous_gnu_legacy
+#  endif
 # endif
 #endif

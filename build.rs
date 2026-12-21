@@ -115,6 +115,11 @@ fn configure_rust() {
             String::from_utf8_lossy(&target).contains("performous_msvc_1451")
         },
     );
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_GNU_LEGACY");
+    configure(
+        "gnu_legacy",
+        std::env::var_os("PERFORMOUS_GNU_LEGACY").is_some(),
+    );
     configure("wide_hash", false);
     configure("clang", cc::Build::new().get_compiler().is_like_clang());
     for name in ["native_sort", "native_shuffle", "native_tables", "bridge"] {
@@ -163,6 +168,7 @@ fn configure_native(desktop: bool) {
             .split(u8::is_ascii_whitespace)
             .any(|s| s == name.as_bytes())
     };
+    configure("gnu_legacy", identifies("performous_gnu_legacy"));
     configure("msvc_1451", identifies("performous_msvc_1451"));
     let msvc = configure("msvc", identifies("performous_msvc"));
     let libcxx = configure("libcxx", identifies("performous_libcxx"));

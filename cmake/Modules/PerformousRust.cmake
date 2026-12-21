@@ -83,6 +83,8 @@ if(ENABLE_WEBSERVER)
 endif()
 if(PERFORMOUS_NATIVE_STDLIB)
     list(APPEND rust_args --features native-compat)
+elseif(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 11)
+    list(APPEND rust_env "PERFORMOUS_GNU_LEGACY=1")
 endif()
 # Preprocess the C library headers with the target C compiler.
 if(UNIX AND NOT CMAKE_CROSSCOMPILING)
