@@ -105,8 +105,6 @@ pub fn aubio(dir: &Path) {
     for flag in [
         "HAVE_FFTW3",
         "HAVE_FFTW3F",
-        "HAVE_BLAS",
-        "HAVE_OPENBLAS_CBLAS_H",
         "HAVE_STDLIB_H",
         "HAVE_STDIO_H",
         "HAVE_MATH_H",
@@ -118,9 +116,9 @@ pub fn aubio(dir: &Path) {
     ] {
         build.define(flag, "1");
     }
-    for lib in ["fftw3f", "openblas"] {
-        build.includes(super::package(lib).include_paths);
-    }
+    // The preview uses a 1536-sample FFT. aubio's built-in FFT requires
+    // powers of two, but its built-in vector operations work at any size.
+    build.includes(super::package("fftw3f").include_paths);
     sources(&mut build, &src);
     // The Rust aubio wrapper comes after this crate in the link order.
     // Keep its definitions available until the final link.

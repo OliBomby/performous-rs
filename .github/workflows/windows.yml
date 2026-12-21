@@ -15,16 +15,30 @@ env:
   PERFORMOUS_VERSION: ${{ inputs.package_complete_version }}
 
 jobs:
+  native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo dist windows
+      - name: Check the native package
+        run: |
+          Set-Location target/dist/windows
+          if (Test-Path libopenblas.dll) { throw "Unexpected OpenBLAS dependency" }
+          if (!(Test-Path libportmidi.dll)) { throw "Missing MIDI support" }
+          if (!(Test-Path avdevice-*.dll)) { throw "Missing webcam support" }
+          ./Performous.exe --version
+
   package:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.14'
-      - run: rustup target add x86_64-pc-windows-gnu
-      - run: python3 win32/mingw64/linux-deps.py
       - run: cargo dist windows target/Performous
+      - name: Check the cross-compiled package
+        run: |
+          cd target/Performous
+          test ! -f libopenblas.dll
+          test -f libportmidi.dll
+          test -f avdevice-*.dll
       - name: Package the portable game
         run: |
           cd target

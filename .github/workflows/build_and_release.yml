@@ -2,8 +2,7 @@ name: Build and Release Performous
 
 # Controls when the workflow will run
 on:
-  # Run on a schedule to get weekly updates for the Linux containers
-  # and keep the cache fresh for Windows builds. Runs Mondays and Thursdays at midnight.
+  # Refresh the Linux containers on Mondays and Thursdays at midnight UTC.
   schedule:
     - cron: "0 0 * * 1,4"
   # Triggers the workflow on merges to master, release branches,

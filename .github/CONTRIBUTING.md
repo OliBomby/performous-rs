@@ -2,8 +2,10 @@
 
 ## Building
 
-Use Rust 1.88 or later, Cargo, pkg-config, a C compiler and the development
-packages for the desktop libraries. Use a matching set of FFmpeg packages.
+For Windows builds on either host, skip to [Windows](#windows).
+For native Linux and macOS builds, use Rust 1.88 or later, Cargo, pkg-config,
+a C compiler and the development packages for the desktop libraries.
+Use a matching set of FFmpeg packages.
 The web interface ships in the default theme.
 
 ### Ubuntu and Debian
@@ -35,9 +37,34 @@ export PKG_CONFIG_PATH="$(brew --prefix icu4c)/lib/pkgconfig:$PKG_CONFIG_PATH"
 
 ### Windows
 
-Use the Rust GNU toolchain and a matching MinGW environment with pkg-config
-and the libraries listed above. For the pinned Windows 11 SDK, follow the
-cross-build instructions below on x86-64 Linux.
+Use a working x64 Rust 1.88+ toolchain with rustup, including the host linker
+needed to run Cargo programs. On Windows 11, use PowerShell with the system
+`curl.exe`. On x86-64 Linux, use curl, dpkg-deb and pkg-config. For example,
+on Ubuntu 24.04 install `build-essential curl dpkg pkg-config`.
+
+Run the same command from the checkout on either host.
+
+```sh
+cargo dist windows
+```
+
+Cargo adds the Rust GNU target if missing, downloads the pinned MinGW tools
+and libraries, verifies their SHA-256 checksums, and packages the game.
+Copy the whole `target/dist/windows` directory to Windows and start
+`Performous.exe`. To choose an empty output directory, use
+`cargo dist windows Performous-Windows-11-x64`.
+
+Use `cargo dist windows --setup` to prepare just the SDK and Rust target.
+The SDK cache lives under `%LOCALAPPDATA%\performous\windows-x64-deps` on
+Windows and `$XDG_CACHE_HOME/performous/windows-x64-deps` (normally
+`~/.cache/performous/windows-x64-deps`) on Linux. Override the cache location
+with `PERFORMOUS_WINDOWS_DEPS_DIR`. Changes to the relevant lockfiles in
+`win32/mingw64` select a new cache directory.
+
+To use your own MinGW installation on Windows, set `MINGW_PREFIX` to its
+absolute Windows path. It must include the compiler, pkg-config, gettext and
+the desktop libraries including single-precision aubio. Leave it unset for
+the automatic setup. The SDK environment applies only to `cargo dist windows`.
 
 ### Running and testing
 
@@ -69,24 +96,7 @@ the version derived from Git tags.
   directory layout intact. The game uses the system multimedia libraries.
 - On macOS, run `cargo dist macos` to produce `target/dist/macos/Performous.app`.
   Packaging uses Python 3 and dylibbundler to relink and check the bundle.
-- In MinGW, set `MINGW_PREFIX` to an absolute Windows path for the toolchain
-  prefix, then use `cargo dist windows`.
-
-### Windows 11 x64 from Linux
-
-Install Python 3.14 or later, pkg-config, dpkg-deb and Rust via rustup.
-Provision the cross compiler and libraries once, then use Cargo.
-
-```sh
-rustup target add x86_64-pc-windows-gnu
-python3 win32/mingw64/linux-deps.py
-cargo dist windows Performous-Windows-11-x64
-```
-
-Copy the entire output directory to Windows and start `Performous.exe`.
-The SDK defaults to `$XDG_CACHE_HOME/performous/windows-x64-deps` or
-`~/.cache/performous/windows-x64-deps`. Set `PERFORMOUS_WINDOWS_DEPS_DIR`
-for both commands to store it elsewhere.
+- For a [portable Windows build](#windows), run `cargo dist windows`.
 
 For an optional NSIS installer, run `cargo dist windows` with its default
 destination and then `python3 win32/make-installer.py` from the checkout.

@@ -1,0 +1,13 @@
+# Native MinGW64 compiler, pkgconf and translation tools.
+a5e6de675bcd9d47bdb94f555ab6af9589a4c7dc813ab053c1c9c71f4aa03406 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-binutils-2.47-5-any.pkg.tar.zst
+575c06a98a421cc97445e543ccc942fcd5f828fae18f56c5a5d4e9c3bc9a6a7f https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-crt-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst
+a804b652af7176620c99906e9e58d90f8447838a4489b6cedc451ad8492de201 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gcc-16.2.0-7-any.pkg.tar.zst
+ba416376ad8e2461cc02936310c02643da71a4ef5b38e999fdb647e10dbd4573 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gettext-libtextstyle-1.0-1-any.pkg.tar.zst
+090e056cd318d1cdd9e3b7442604ab915c341775cad66752eddb1db43de619db https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gettext-tools-1.0-1-any.pkg.tar.zst
+16a50c456cd3e05db746e32c2c26cd417292a69e469087de30aa52b4143873f8 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-headers-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst
+03ed191718a89edc46e783deed46b8fd20ec47a09fcdefb37c6c4169b6188b08 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-isl-0.28-1-any.pkg.tar.zst
+ce024a90d59c8a591d2c88ef94a386c6367750bf9edc6a944e80815ec5d93344 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-mpc-1.4.1-1-any.pkg.tar.zst
+43c77b27b9c5942a3d5be27feb0366f43dc0a78b4fb01072e09b471f6bf7b285 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-mpfr-4.2.2-5-any.pkg.tar.zst
+f2beb7911203aa75d54ca48606a5d2bf3fa49b7c187b10a13f680cd8d2232139 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-pkgconf-1~3.0.11-2-any.pkg.tar.zst
+d2dd9a4f3a3362bc85ca273dff2b0f9868cfba7ba60151499b5935a049f00d74 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-windows-default-manifest-20260815-1-any.pkg.tar.zst
+59bbbc9e0bdf317a24471f635ca101beacacf906716bacc1743f3630d33c5c3b https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-winpthreads-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst

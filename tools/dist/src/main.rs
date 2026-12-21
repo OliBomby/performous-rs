@@ -7,12 +7,19 @@ use std::{
     process::Command,
 };
 
+#[cfg(any(windows, target_os = "linux"))]
 mod windows;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn run(command: &mut Command) -> Result {
-    if !command.status()?.success() {
+    let status = command.status().map_err(|e| {
+        format!(
+            "Cannot run {}: {e}",
+            command.get_program().to_string_lossy()
+        )
+    })?;
+    if !status.success() {
         return Err(format!("Command failed: {command:?}").into());
     }
     Ok(())
@@ -33,7 +40,7 @@ fn copy(src: impl AsRef<Path>, dest: &Path) -> Result {
     Ok(())
 }
 
-fn install_data(data: &Path, locales: &Path, msgfmt: &Path) -> Result {
+fn install_data(data: &Path, locales: &Path, msgfmt: impl Fn() -> Command) -> Result {
     for name in [
         "config",
         "backgrounds",
@@ -53,10 +60,7 @@ fn install_data(data: &Path, locales: &Path, msgfmt: &Path) -> Result {
         if path.extension().is_some_and(|ext| ext == "po") {
             let dir = locales.join(path.file_stem().unwrap()).join("LC_MESSAGES");
             fs::create_dir_all(&dir)?;
-            run(Command::new(msgfmt)
-                .arg("-o")
-                .arg(dir.join("Performous.mo"))
-                .arg(path))?;
+            run(msgfmt().arg("-o").arg(dir.join("Performous.mo")).arg(path))?;
         }
     }
     Ok(())
@@ -99,14 +103,26 @@ fn main() -> Result {
         || !matches!(system, "windows" | "macos" | "linux")
         || (system != env::consts::OS && !(cfg!(target_os = "linux") && system == "windows"))
     {
-        return Err("Usage: cargo dist [linux|windows|macos] [destination] (native, or Linux to Windows x64)".into());
+        return Err(
+            "Usage: cargo dist [linux|windows|macos] [destination] or cargo dist windows --setup"
+                .into(),
+        );
+    }
+    #[cfg(any(windows, target_os = "linux"))]
+    if system == "windows" && dir == Path::new("--setup") {
+        println!(
+            "Windows build tools ready in {}",
+            windows::setup()?.display()
+        );
+        return Ok(());
     }
     let dir = std::path::absolute(dir)?;
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let mut cargo = Command::new(env!("CARGO"));
     cargo.args(["build", "--locked", "--release", "--bin", "performous"]);
-    let msgfmt = Path::new("msgfmt");
+    let msgfmt = || Command::new("msgfmt");
     match system {
+        #[cfg(any(windows, target_os = "linux"))]
         "windows" => windows::package(&mut cargo, &dir)?,
         "macos" => {
             let app = dir.join("Performous.app/Contents");

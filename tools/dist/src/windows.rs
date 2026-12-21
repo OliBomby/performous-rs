@@ -1,4 +1,6 @@
-use super::{Result, build, copy, install_data};
+mod sdk;
+
+use super::{Result, build, copy, install_data, run};
 use std::{
     collections::HashMap,
     env, fs,
@@ -6,46 +8,59 @@ use std::{
     process::Command,
 };
 
-fn sdk() -> Result<PathBuf> {
-    let path = env::var_os("PERFORMOUS_WINDOWS_DEPS_DIR")
-        .map(PathBuf::from)
-        .or_else(|| {
-            let cache = env::var_os("XDG_CACHE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| env::var_os("HOME").map(|p| Path::new(&p).join(".cache")))?;
-            Some(cache.join("performous/windows-x64-deps"))
-        })
-        .ok_or("Set PERFORMOUS_WINDOWS_DEPS_DIR")?;
-    path.canonicalize().map_err(|e| {
-        format!(
-            "{}: {e}. Run python3 win32/mingw64/linux-deps.py first",
-            path.display()
-        )
-        .into()
-    })
+const TARGET: &str = "x86_64-pc-windows-gnu";
+
+pub(super) fn setup() -> Result<PathBuf> {
+    if !cfg!(target_arch = "x86_64") {
+        return Err("The Windows SDK requires an x86-64 host".into());
+    }
+    let output = Command::new("rustc")
+        .args(["--print", "target-libdir", "--target", TARGET])
+        .output()?;
+    if !output.status.success() || !Path::new(std::str::from_utf8(&output.stdout)?.trim()).is_dir()
+    {
+        run(Command::new("rustup").args(["target", "add", TARGET]))
+            .map_err(|e| format!("Install the Rust target {TARGET}: {e}"))?;
+    }
+    if cfg!(windows)
+        && let Some(prefix) = env::var_os("MINGW_PREFIX")
+    {
+        let path = PathBuf::from(prefix);
+        if !path.is_absolute() || !path.join("bin").is_dir() {
+            return Err(
+                "Set MINGW_PREFIX to an absolute Windows path or unset it to use the pinned SDK"
+                    .into(),
+            );
+        }
+        return Ok(path);
+    }
+    Ok(sdk::install()?.join("mingw64"))
 }
 
-fn cross_compile(cargo: &mut Command, sdk: &Path) -> Result {
-    let mut paths = vec![sdk.join("usr/bin"), sdk.join("host-tools")];
+fn configure(cargo: &mut Command, prefix: &Path, bin: &Path) -> Result {
+    let mut paths = vec![bin.to_owned()];
     paths.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
-    let cc = "x86_64-w64-mingw32-gcc-posix";
+    let (cc, ar, windres) = if cfg!(windows) {
+        ("gcc", "ar", "windres")
+    } else {
+        (
+            "x86_64-w64-mingw32-gcc-posix",
+            "x86_64-w64-mingw32-ar",
+            "x86_64-w64-mingw32-windres",
+        )
+    };
     cargo
-        .args(["--target", "x86_64-pc-windows-gnu"])
+        .args(["--target", TARGET])
         .env("PATH", env::join_paths(paths)?)
         .env("CC_x86_64_pc_windows_gnu", cc)
-        .env("AR_x86_64_pc_windows_gnu", "x86_64-w64-mingw32-ar")
+        .env("AR_x86_64_pc_windows_gnu", ar)
         .env("CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER", cc)
-        .env("WINDRES", "x86_64-w64-mingw32-windres")
-        .env("PERFORMOUS_AUBIO_SOURCE", sdk.join("source/aubio"))
+        .env("WINDRES", windres)
         .env("PKG_CONFIG_ALLOW_CROSS", "1")
         .env("PKG_CONFIG_PATH", "")
-        .env("PKG_CONFIG_SYSROOT_DIR", sdk)
         .env(
             "PKG_CONFIG_LIBDIR",
-            env::join_paths([
-                sdk.join("mingw64/lib/pkgconfig"),
-                sdk.join("mingw64/share/pkgconfig"),
-            ])?,
+            env::join_paths([prefix.join("lib/pkgconfig"), prefix.join("share/pkgconfig")])?,
         );
     Ok(())
 }
@@ -111,25 +126,33 @@ fn runtime(prefix: &Path, objdump: &Path, dir: &Path) -> Result {
 }
 
 pub(super) fn package(cargo: &mut Command, dir: &Path) -> Result {
-    let (prefix, objdump, msgfmt) = if cfg!(windows) {
-        (
-            PathBuf::from(
-                env::var_os("MINGW_PREFIX")
-                    .ok_or("Set MINGW_PREFIX to the MinGW installation directory")?,
-            ),
-            PathBuf::from("objdump"),
-            PathBuf::from("msgfmt"),
-        )
+    let prefix = setup()?;
+    let sdk = prefix.parent().ok_or("Invalid MinGW prefix")?;
+    let bin = if cfg!(windows) {
+        prefix.join("bin")
     } else {
-        let sdk = sdk()?;
-        cross_compile(cargo, &sdk)?;
-        (
-            sdk.join("mingw64"),
-            sdk.join("usr/bin/x86_64-w64-mingw32-objdump"),
-            sdk.join("host-tools/msgfmt"),
-        )
+        sdk.join("usr/bin")
+    };
+    configure(cargo, &prefix, &bin)?;
+    if !cfg!(windows) || env::var_os("MINGW_PREFIX").is_none() {
+        cargo.env("PERFORMOUS_AUBIO_SOURCE", sdk.join("source/aubio"));
+    }
+    let objdump = if cfg!(windows) {
+        cargo.env_remove("PKG_CONFIG_SYSROOT_DIR");
+        bin.join("objdump.exe")
+    } else {
+        cargo.env("PKG_CONFIG_SYSROOT_DIR", sdk);
+        bin.join("x86_64-w64-mingw32-objdump")
     };
     copy(build(cargo)?, &dir.join("Performous.exe"))?;
-    install_data(dir, &dir.join("locale"), &msgfmt)?;
+    install_data(dir, &dir.join("locale"), || {
+        if cfg!(windows) {
+            Command::new(bin.join("msgfmt.exe"))
+        } else {
+            let mut command = Command::new(bin.join("msgfmt"));
+            command.env("LD_LIBRARY_PATH", sdk.join("usr/lib/x86_64-linux-gnu"));
+            command
+        }
+    })?;
     runtime(&prefix, &objdump, dir)
 }

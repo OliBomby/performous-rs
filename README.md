@@ -12,6 +12,22 @@ Discord at https://discord.gg/NS3m3ad
 
 ## Build from source
 
+### Windows 11 x64
+
+From PowerShell on Windows or a shell on x86-64 Linux, use a working Rust
+1.88+ toolchain installed with rustup and run
+
+```sh
+cargo dist windows
+```
+
+The first build downloads and caches the compiler and libraries. On Linux,
+you also need curl, dpkg-deb and pkg-config. Start `Performous.exe` from
+`target/dist/windows`. Keep the whole directory together.
+See the [Windows build guide](.github/CONTRIBUTING.md#windows) for details.
+
+### Linux and macOS
+
 Install [the desktop dependencies](.github/CONTRIBUTING.md) and Rust 1.88 or later.
 Run these commands from the project root.
 
@@ -22,8 +38,8 @@ cargo dist
 ```
 
 `cargo dist` stages the game, themes, fonts and translations in `target/dist/<platform>`.
-See the [packaging guide](.github/CONTRIBUTING.md#packaging) for Windows 11,
-macOS bundles and Linux installation.
+See the [packaging guide](.github/CONTRIBUTING.md#packaging) for macOS bundles
+and Linux installation.
 
 # Pre-compiled builds
 Performous runs on Windows, macOS and Linux.
