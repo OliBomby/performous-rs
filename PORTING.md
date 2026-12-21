@@ -7537,3 +7537,15 @@ Neither path compiles a C++ probe in a standard game build.
 Linux test drivers compiled against libc++ 16.0.1 and 17.0.0 each
 matched all 4,168 permutations. Four CMake toolchain selection cases
 and four focused Cargo sort checks passed.
+
+### Windows release without a C++ compiler
+
+The Windows 11 x64 portable directory and ZIP now report 10d08a80c.
+CMake and Cargo built the release with CXX set to a nonexistent path.
+Performous.exe exports both GPU preferences and has no direct libstdc++
+import. Third-party DLLs can still have their own runtime dependencies.
+All 698 files in the ZIP and installed directory matched the staging
+tree. Wine 10 in Windows 11 mode preserved the rotated log byte for
+byte, loaded the bundled fonts and switched to Fontconfig. Both song
+selection and vocal gameplay showed the seven bars of a generated H.264
+AVI before a normal exit. Windows hardware was unavailable.

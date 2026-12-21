@@ -760,7 +760,8 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root report `a89a7041a` with the graphics.def linker fix. Both Windows GPU
+root report `10d08a80c`. This release was built with CXX pointing to a
+missing executable. Both Windows GPU
 preference exports were verified. A generated 642 by 360 H.264 AVI
 showed all seven test bars in both preview and vocal gameplay.
 All 698 runtime files matched staging. Under Wine 10 configured for
