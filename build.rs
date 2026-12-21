@@ -59,7 +59,7 @@ fn main() {
         .lines()
         .filter(|file| desktop || !matches!(*file, "src/cli/desktop.rs" | "src/cli/exception.rs"));
     #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
-    let bridges = bridges.chain(["src/settings/locale.rs"]);
+    let bridges = bridges.chain(["src/settings/locale.rs", "src/devices.rs"]);
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
     #[cfg(feature = "native-tests")]
@@ -118,6 +118,13 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(performous_desktop)");
     if !desktop {
         build.define("PERFORMOUS_CORE_ONLY", None);
+        #[cfg(feature = "portaudio")]
+        {
+            cc::Build::new()
+                .file("cmake/portaudio.c")
+                .compile("performous-audio");
+            println!("cargo:rerun-if-changed=cmake/portaudio.c");
+        }
     } else {
         println!("cargo:rustc-cfg=performous_desktop");
     }

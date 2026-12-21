@@ -3,4 +3,3 @@ src/cli/exception.rs
 src/encoding.rs
 src/playback.rs
 src/textures.rs
-src/devices.rs

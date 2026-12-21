@@ -1,6 +1,6 @@
 use super::{
     Streams, backend,
-    ffi::{Device, Discovery, Labels, NativeStream, Routing, StreamSpec},
+    ffi::{Device, Discovery, Labels, Routing, StreamClose, StreamSpec},
     parse,
 };
 use crate::playback::{Capture, Inputs, MAX_ANALYZERS, Output, capture};
@@ -16,8 +16,71 @@ use crate::{
 };
 use std::sync::Arc;
 
+enum Stream {
+    #[cfg(feature = "portaudio")]
+    Live(super::stream::Stream),
+    #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+    Scripted(cxx::UniquePtr<super::ffi::NativeStream>),
+}
+
+impl Stream {
+    fn open(host: &Discovery, spec: &StreamSpec) -> Result<Self, String> {
+        #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+        {
+            #[cfg(feature = "portaudio")]
+            if host.live_streams() {
+                return super::stream::Stream::open(spec).map(Self::Live);
+            }
+            host.open_stream(spec)
+                .map(Self::Scripted)
+                .map_err(|e| e.to_string())
+        }
+        #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
+        {
+            let _ = host;
+            super::stream::Stream::open(spec).map(Self::Live)
+        }
+    }
+
+    fn is_null(&self) -> bool {
+        match self {
+            #[cfg(feature = "portaudio")]
+            Self::Live(stream) => stream.is_null(),
+            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+            Self::Scripted(stream) => stream.is_null(),
+        }
+    }
+    fn start(&mut self, callback: Box<Callback>) -> Result<(), String> {
+        match self {
+            #[cfg(feature = "portaudio")]
+            Self::Live(stream) => stream.start(callback),
+            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+            Self::Scripted(stream) => stream
+                .pin_mut()
+                .start_stream(callback)
+                .map_err(|e| e.to_string()),
+        }
+    }
+    fn abort(&mut self) -> Result<(), String> {
+        match self {
+            #[cfg(feature = "portaudio")]
+            Self::Live(stream) => stream.stop(),
+            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+            Self::Scripted(stream) => stream.pin_mut().stop_stream().map_err(|e| e.to_string()),
+        }
+    }
+    fn close(&mut self) -> StreamClose<'_> {
+        match self {
+            #[cfg(feature = "portaudio")]
+            Self::Live(stream) => stream.close(),
+            #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
+            Self::Scripted(stream) => stream.pin_mut().close_stream(),
+        }
+    }
+}
+
 pub struct Session {
-    devices: Vec<(i32, cxx::UniquePtr<NativeStream>)>,
+    devices: Vec<(i32, Stream)>,
     pub(crate) inputs: Inputs,
     pub(crate) output: Arc<Output>,
     pub(crate) sample_order: crate::playback::Effects,
@@ -124,7 +187,7 @@ impl Drop for Session {
         // Abort every device before closing any. Even an unsuccessful
         // start leaves a live PortAudio handle until this point.
         for (index, stream) in &mut self.devices {
-            if let Err(e) = stream.pin_mut().stop_stream() {
+            if let Err(e) = stream.abort() {
                 report(
                     Level::Error,
                     format!(
@@ -136,7 +199,7 @@ impl Drop for Session {
         // Keep the callback alive through Pa_CloseStream, then release
         // it before closing the next device, including on an error.
         for (_, mut stream) in self.devices.drain(..) {
-            let result = stream.pin_mut().close_stream();
+            let result = stream.close();
             if result.code != 0 {
                 close_error(result.id, result.message);
             }
@@ -151,6 +214,14 @@ pub struct Callback {
 }
 
 impl Callback {
+    pub(super) fn new(rate: f64, capture: Capture, output: Option<Arc<Output>>) -> Self {
+        Self {
+            rate,
+            capture,
+            output,
+        }
+    }
+
     // All allocations, including the output reference, precede stream start.
     pub fn receive(&self, input: &[f32]) {
         self.capture.receive(input);
@@ -258,9 +329,7 @@ fn start_one(
         // opening each stream. A restart can change it without a new rule.
         latency: settings.read("audio/latency", Item::decimal)?,
     };
-    let stream = host
-        .open_stream(&spec)
-        .map_err(|e| format!("Pa_OpenStream failed: {e}"))?;
+    let stream = Stream::open(host, &spec).map_err(|e| format!("Pa_OpenStream failed: {e}"))?;
     if stream.is_null() {
         return Err("Audio stream unavailable".into());
     }
@@ -271,19 +340,18 @@ fn start_one(
     session
         .inputs
         .connect(&mut capture, device.index, rate, &routing)?;
-    let callback = Box::new(Callback {
+    let callback = Box::new(Callback::new(
         rate,
         capture,
-        output: routing.playback.then(|| Arc::clone(&session.output)),
-    });
+        routing.playback.then(|| Arc::clone(&session.output)),
+    ));
     report(
         Level::Info,
         assignment_report(device, &routing, request.outputs),
     );
     let (_, stream) = session.devices.last_mut().expect("opened stream");
     stream
-        .pin_mut()
-        .start_stream(callback)
+        .start(callback)
         .map_err(|e| format!("Pa_StartStream: {e}"))
 }
 

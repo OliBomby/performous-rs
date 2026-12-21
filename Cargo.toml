@@ -12,13 +12,14 @@ crate-type = ["rlib", "staticlib"]
 native-tests = []
 default = ["webserver"]
 desktop-sdl = ["dep:sdl2"]
-portaudio = ["desktop-sdl"]
+portaudio = ["desktop-sdl", "dep:safer-ffi"]
 webserver = ["dep:axum", "dep:hostname", "dep:tokio"]
 pangocairo = ["dep:pangocairo"]
 librsvg-rebind = ["dep:librsvg-rebind", "pangocairo"]
 libwebp = ["dep:libwebp"]
 
 [dependencies]
+safer-ffi = { version = "0.1.13", default-features = false, optional = true }
 aubio = { version = "0.2.1", features = ["check-size", "pkg-config"], optional = true }
 sdl2 = { version = "0.38.1", default-features = false, optional = true }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }

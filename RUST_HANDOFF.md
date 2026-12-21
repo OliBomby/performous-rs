@@ -40,8 +40,10 @@ calendar access, live SDL joystick labels, PortMidi streams and retail
 PortAudio discovery. Windows now uses Rust for console attachment,
 roaming directory lookup and ISO locale fallback. Rust also owns Windows console output, CRT file stream setup
 and the guard for native stderr redirection. Scripted builds still have a reference
-audio discovery host. The audio callback currently crosses CXX.
-The Windows package now includes these changes and the ICU port below.
+audio discovery host. Rust now owns the PortAudio streams and callbacks.
+cmake/portaudio.c lends the buffers as safer-ffi slices. The Windows ZIP
+predates the stream migration.
+The Windows package includes discovery and the ICU port below.
 
 Rust owns ICU locale ID preparation, text converters, case mapping
 and comparisons. Rust publishes both collation orders together and

@@ -1,43 +1,35 @@
-diff --git a/game/audio.cc b/game/audio.cc
---- a/game/audio.cc
-+++ b/game/audio.cc
-@@ -1,3 +1,5 @@
-+#include <thread>
-+#include <cstdlib>
- #include "performous-core/src/devices.rs.h"
- #include "application.hh"
+diff --git a/src/devices/stream.rs b/src/devices/stream.rs
+--- a/src/devices/stream.rs
++++ b/src/devices/stream.rs
+@@ -72,7 +72,15 @@
+         let Some(callback) = self.callback.get() else {
+             return 0;
+         };
+-        callback.render(&mut samples);
++        if callback.render(&mut samples) && std::env::var_os("PERFORMOUS_AUTOPLAY").is_some() {
++            // Pace null audio devices in real time during replay generation.
++            use std::{sync::Mutex, time::{Duration, Instant}};
++            static CLOCK: Mutex<Option<(Instant, f64)>> = Mutex::new(None);
++            let mut clock = CLOCK.lock().unwrap();
++            let (start, played) = clock.get_or_insert_with(|| (Instant::now(), 0.));
++            *played += (samples.len() / self.buffers.outputs) as f64 / callback.sample_rate();
++            std::thread::sleep(Duration::from_secs_f64(*played).saturating_sub(start.elapsed()));
++        }
+         1
+     }
+ }
+diff --git a/src/devices/startup.rs b/src/devices/startup.rs
+--- a/src/devices/startup.rs
++++ b/src/devices/startup.rs
+@@ -214,6 +214,8 @@
+ }
  
-@@ -13,13 +15,14 @@
- 	struct Device final: ::devices::NativeStream {
- 		Device(Device const&) = delete;
- 		Device& operator=(Device const&) = delete;
-+		double rate;
- 		std::size_t inputs;
- 		std::size_t outputs;
- 		std::optional<rust::Box<::devices::Callback>> callback;
- 		PaStream* stream = nullptr;
- 
- 		explicit Device(::devices::StreamSpec const& request):
--		  inputs(static_cast<std::size_t>(request.inputs)), outputs(static_cast<std::size_t>(request.outputs)) {
-+		  rate(request.rate), inputs(static_cast<std::size_t>(request.inputs)), outputs(static_cast<std::size_t>(request.outputs)) {
- 			PaStreamParameters in{request.index, request.inputs, paFloat32, request.latency, nullptr};
- 			PaStreamParameters out{request.index, request.outputs, paFloat32, request.latency, nullptr};
- 			check(Pa_OpenStream(&stream, request.inputs > 0 ? &in : nullptr,
-@@ -47,7 +50,13 @@
- 			// End the capture borrow before lending out the output buffer.
- 			auto const& callback = **device.callback;
- 			if (inbuf) callback.receive({static_cast<float const*>(inbuf), frames * device.inputs});
--			if (outbuf) callback.render({static_cast<float*>(outbuf), frames * device.outputs});
-+			if (outbuf && callback.render({static_cast<float*>(outbuf), frames * device.outputs}) && std::getenv("PERFORMOUS_AUTOPLAY")) {
-+				// Pace null audio devices in real time during replay generation.
-+				static auto const start = std::chrono::steady_clock::now();
-+				static double played = 0.0;
-+				played += static_cast<double>(frames) / device.rate;
-+				std::this_thread::sleep_until(start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(played)));
-+			}
- 			return paContinue;
- 		}
- 	};
+ impl Callback {
++    pub(super) fn sample_rate(&self) -> f64 { self.rate }
++
+     pub(super) fn new(rate: f64, capture: Capture, output: Option<Arc<Output>>) -> Self {
+         Self {
+             rate,
 diff --git a/src/sing/frame.rs b/src/sing/frame.rs
 --- a/src/sing/frame.rs
 +++ b/src/sing/frame.rs

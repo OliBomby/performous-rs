@@ -1,6 +1,5 @@
 //! PortAudio owns the descriptors between initialization and termination.
 //! Copy the device labels while the discovery call still has access.
-use super::native::{NativeStream, StreamSpec};
 use abistr::CStrPtr;
 use std::{ffi::c_int, marker::PhantomData};
 
@@ -99,12 +98,5 @@ impl Discovery {
             inputs: info.inputs,
             outputs: info.outputs,
         })
-    }
-
-    pub(super) fn open_stream(
-        &self,
-        spec: &StreamSpec,
-    ) -> Result<cxx::UniquePtr<NativeStream>, cxx::Exception> {
-        super::native::open_native_stream(spec)
     }
 }

@@ -7314,3 +7314,19 @@ checks passed. Both Linux configurations linked. The stationary song
 screen PNG matched the earlier C++ renderer byte for byte. A generated
 642 by 360 H.264 AVI with reordered frames showed all seven test bars in
 song preview and vocal gameplay. The game exited normally.
+
+### Live PortAudio streams
+
+Rust now opens each stream, publishes its callback before priming, aborts
+all streams before closing any and releases each callback after close.
+An open handle stays owned across a failed start. cmake/portaudio.c lends
+the untyped device buffers as safer-ffi slices, finishing the input borrow
+before initializing output. Only scripted discovery and device fixtures
+use CXX. The replay generator still paces null output at the device rate.
+
+Five Rust stream and playback checks and 11 native setup and launch cases
+passed. A separate buffer check covered zero frames, mono capture, stereo
+output, overlapping buffers and overflow. Linux and MinGW compiled the
+adapter. Both Linux games opened the same PulseAudio input and output and
+exited normally. After aligning the two monitor captures, 325,120 consecutive
+stereo frames of vocal gameplay matched bit for bit at 48 kHz.

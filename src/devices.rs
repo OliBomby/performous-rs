@@ -11,6 +11,8 @@ use backends::{detect, discover_names};
 #[cfg(feature = "native-tests")]
 use backends::{preferred_backend, resolve_api};
 mod startup;
+#[cfg(feature = "portaudio")]
+mod stream;
 use crate::input::ffi::NavButton;
 #[cfg(feature = "native-tests")]
 use crate::playback::Inputs;
@@ -30,6 +32,8 @@ mod native {
     #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     unsafe extern "C++" {
         type Discovery;
+        #[cfg(feature = "portaudio")]
+        fn live_streams(self: &Discovery) -> bool;
         fn api_count(self: &Discovery) -> i32;
         fn api_index(self: &Discovery, api: i32) -> i32;
         fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;
@@ -37,11 +41,7 @@ mod native {
         fn open_stream(self: &Discovery, spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
     }
 
-    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-    unsafe extern "C++" {
-        fn open_native_stream(spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
-    }
-
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     unsafe extern "C++" {
         include!("streamhost.hh");
         type NativeStream;
@@ -111,6 +111,7 @@ mod native {
         code: i32,
         message: &'a [u8],
     }
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     extern "Rust" {
         type Callback;
         fn receive(self: &Callback, input: &[f32]);
