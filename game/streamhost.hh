@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 namespace encoding { struct Codecs; }
+namespace cli { encoding::Codecs const& desktop_codecs() noexcept; }
 
 namespace devices {
 	struct DeviceInfo;
@@ -20,6 +21,7 @@ namespace devices {
 		if (!name) return {};
 		return {reinterpret_cast<std::uint8_t const*>(name), std::strlen(name)};
 	}
+#if defined(PERFORMOUS_SCRIPTED_FRAMES) || defined(PERFORMOUS_CORE_ONLY)
 	struct Discovery {
 		virtual ~Discovery() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;
@@ -29,6 +31,8 @@ namespace devices {
 		virtual DeviceInfo device(std::int32_t api, std::int32_t local) const = 0;
 		virtual std::unique_ptr<NativeStream> open_stream(StreamSpec const& request) const = 0;
 	};
+#endif
+	std::unique_ptr<NativeStream> open_native_stream(StreamSpec const& request);
 	struct Callback;
 
 	// Each successful open transfers ownership to the session. The callback
@@ -42,6 +46,7 @@ namespace devices {
 
 }
 
+#if defined(PERFORMOUS_SCRIPTED_FRAMES) || defined(PERFORMOUS_CORE_ONLY)
 namespace portaudio {
 #ifdef PERFORMOUS_CORE_ONLY
 	inline devices::Discovery const& apis() { throw std::runtime_error("Missing desktop labels"); }
@@ -49,3 +54,4 @@ namespace portaudio {
 	devices::Discovery const& apis() noexcept;
 #endif
 }
+#endif

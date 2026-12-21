@@ -6,11 +6,10 @@
 #include <optional>
 #include <stdexcept>
 
-std::int32_t cli::initialize_audio() noexcept { return Pa_Initialize(); }
-rust::Str cli::audio_error(std::int32_t code) noexcept { return Pa_GetErrorText(code); }
-void cli::terminate_audio() noexcept { Pa_Terminate(); }
-
 namespace {
+	static_assert(paAudioScienceHPI == 14 && paHostApiNotFound == -9979);
+	static_assert(offsetof(PaHostApiInfo, name) == 8 && offsetof(PaHostApiInfo, deviceCount) == 8 + sizeof(void*));
+	static_assert(offsetof(PaDeviceInfo, name) == sizeof(void*) && offsetof(PaDeviceInfo, maxInputChannels) == 2 * sizeof(void*) + 4);
 	static_assert(paPrimeOutputBuffersUsingStreamCallback == 0x08 && paNoFlag == 0);
 	void check(PaError code) {
 		if (code != paNoError) throw std::runtime_error(Pa_GetErrorText(code));
@@ -64,12 +63,12 @@ namespace {
 		}
 	};
 
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct HostApis final : devices::Discovery {
 		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		std::int32_t api_count() const noexcept override { return Pa_GetHostApiCount(); }
 
 		std::int32_t api_index(std::int32_t type) const noexcept override {
-			static_assert(paAudioScienceHPI == 14 && paHostApiNotFound == -9979);
 			if (type < 0 || type > paAudioScienceHPI) return paHostApiNotFound;
 			return Pa_HostApiTypeIdToHostApiIndex(PaHostApiTypeId(type));
 		}
@@ -92,14 +91,19 @@ namespace {
 			return std::make_unique<Device>(request);
 		}
 	};
+#endif
 }
 
+#ifndef PERFORMOUS_SCRIPTED_FRAMES
+std::unique_ptr<devices::NativeStream> devices::open_native_stream(StreamSpec const& request) {
+	return std::make_unique<::Device>(request);
+}
+#else
 devices::Discovery const& portaudio::apis() noexcept {
 	static HostApis catalog;
 	return catalog;
 }
 
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 // Scripted frames can substitute the device list as well as messages.
 settings::Labels const& configLabels() {
 	struct Host final : settings::Labels {

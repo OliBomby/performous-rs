@@ -1,4 +1,4 @@
-//! Only ICU locale setup and device discovery require the host.
+//! Only ICU locale setup and scripted device lists require the host.
 //! Live settings, menu entries and the saved document remain Rust values.
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "settings")]
@@ -20,7 +20,11 @@ pub(super) mod ffi {
         fn audio_apis(self: &Labels) -> Result<&Discovery>;
     }
     // SAFETY: The PortAudio catalog is a stateless process static.
-    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    #[cfg(all(
+        feature = "desktop-sdl",
+        not(feature = "native-tests"),
+        not(feature = "portaudio")
+    ))]
     unsafe extern "C++" {
         #[namespace = "portaudio"]
         #[cxx_name = "apis"]
@@ -54,6 +58,7 @@ pub(super) mod ffi {
 
     impl UniquePtr<LocaleHost> {}
 
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     extern "C++" {
         include!("streamhost.hh");
         #[namespace = "devices"]

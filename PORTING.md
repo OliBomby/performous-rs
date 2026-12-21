@@ -7132,3 +7132,20 @@ devices, single-event reads, errors, empty reads and close order.
 The retail game loaded the live controller profiles, accepted Cancel
 and Start, and exited normally. Physical MIDI and joystick checks
 remain outstanding.
+
+## PortAudio setup and discovery
+
+The desktop launch guard now calls Pa_Initialize, Pa_GetErrorText and
+Pa_Terminate directly. The retail catalog reads the PortAudio host and
+device descriptors in Rust, copying each raw name during the query.
+The C++ reference discovery adapter is confined to scripted builds.
+The native stream adapter still lends input and output buffers to the
+Rust callback and owns the PortAudio stream through close.
+
+With the same virtual PulseAudio sink the previous and current Linux
+retail executables printed identical audio help after normalizing the
+build ID and clock. The report contained two ALSA devices and four
+PulseAudio devices. Six Rust checks and four native checks passed for
+backend selection, startup failure, enumeration and label reload.
+The scripted test host now intercepts the PortAudio entry points directly.
+The replay patch applies cleanly.

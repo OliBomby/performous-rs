@@ -316,9 +316,11 @@ bool desktop_sdl::read_rgb(std::int32_t, std::int32_t, rust::Slice<std::uint8_t>
 	return false;
 }
 
-std::int32_t cli::initialize_audio() noexcept { ADD_FAILURE(); return -1; }
-rust::Str cli::audio_error(std::int32_t) noexcept { ADD_FAILURE(); return ""; }
-void cli::terminate_audio() noexcept { ADD_FAILURE(); }
+// The Rust launcher calls the PortAudio C entry points directly. Keep
+// scripted startup isolated from live devices, including on failure.
+extern "C" int Pa_Initialize() { ADD_FAILURE(); return -1; }
+extern "C" char const* Pa_GetErrorText(int) { ADD_FAILURE(); return ""; }
+extern "C" int Pa_Terminate() { ADD_FAILURE(); return -1; }
 settings::Labels const& configLabels() {
 	throw std::logic_error("Scripted startup requested live desktop settings");
 }

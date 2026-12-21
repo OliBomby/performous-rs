@@ -39,7 +39,7 @@ endif()
 
 set(ENABLE_WEBSERVER AUTO CACHE STRING "Use webserver")
 set_property(CACHE ENABLE_WEBSERVER PROPERTY STRINGS AUTO ON OFF)
-set(rust_args --features desktop-sdl,aubio,pangocairo,libwebp)
+set(rust_args --features desktop-sdl,portaudio,aubio,pangocairo,libwebp)
 # Older librsvg uses integer dimensions and the legacy Cairo renderer.
 pkg_check_modules(rust_svg QUIET IMPORTED_TARGET librsvg-2.0>=2.52)
 if(rust_svg_FOUND)

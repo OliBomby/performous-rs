@@ -3,6 +3,8 @@
 mod art;
 mod backends;
 mod panel;
+#[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
+mod portaudio;
 pub use art::{DeviceScreen, device_screen};
 pub(crate) use backends::{backend_name, discover_report};
 use backends::{detect, discover_names};
@@ -30,6 +32,10 @@ mod native {
         include!("performous-core/src/encoding.rs.h");
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
+    }
+
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
+    unsafe extern "C++" {
         type Discovery;
         fn codecs(self: &Discovery) -> &Codecs;
         fn api_count(self: &Discovery) -> i32;
@@ -37,6 +43,17 @@ mod native {
         fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;
         fn device(self: &Discovery, api: i32, local: i32) -> Result<DeviceInfo<'_>>;
         fn open_stream(self: &Discovery, spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
+    }
+
+    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
+    unsafe extern "C++" {
+        #[namespace = "cli"]
+        #[cxx_name = "desktop_codecs"]
+        fn host_codecs() -> &'static Codecs;
+        fn open_native_stream(spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
+    }
+
+    unsafe extern "C++" {
         type NativeStream;
         fn start_stream(self: Pin<&mut NativeStream>, callback: Box<Callback>) -> Result<()>;
         fn stop_stream(self: Pin<&mut NativeStream>) -> Result<()>;
@@ -66,6 +83,7 @@ mod native {
         inputs: i32,
         outputs: i32,
     }
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     #[derive(Default, Debug)]
     struct DeviceInfo<'a> {
         index: i32,
@@ -73,6 +91,7 @@ mod native {
         inputs: i32,
         outputs: i32,
     }
+    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     #[derive(Default, Debug)]
     struct Api<'a> {
         kind: i32,
@@ -162,6 +181,8 @@ mod native {
 // boundary. The routing plan and settings screen stay with the game.
 pub mod ffi {
     pub use super::native::*;
+    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
+    pub use super::portaudio::Discovery;
     #[cfg(not(feature = "native-tests"))]
     pub use crate::settings::ffi::{Field, Labels};
     pub use crate::{input::ffi::NavButton, textures::ffi::Layout};

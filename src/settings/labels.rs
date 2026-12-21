@@ -28,6 +28,9 @@ impl Labels {
     pub(crate) fn audio_apis(
         &self,
     ) -> Result<&'static crate::devices::ffi::Discovery, cxx::Exception> {
+        #[cfg(feature = "portaudio")]
+        return Ok(&crate::devices::ffi::Discovery);
+        #[cfg(not(feature = "portaudio"))]
         super::locale::ffi::desktop_apis()
     }
 
@@ -78,7 +81,7 @@ impl Item {
             };
             let host = labels.audio_apis().map_err(|e| e.to_string())?;
             let (index, name) = crate::devices::backend_name(host, id)?;
-            return Ok(choice.backend_label(index, name).into_bytes());
+            return Ok(choice.backend_label(index, name.as_deref()).into_bytes());
         }
         self.localized(
             |key| labels.translate(key).map_err(|e| e.to_string()),

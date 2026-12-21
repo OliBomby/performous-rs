@@ -23,9 +23,6 @@ namespace cli {
 	NativeException active_exception() noexcept;
 	void install_terminate() noexcept;
 	encoding::Codecs const& desktop_codecs() noexcept;
-	std::int32_t initialize_audio() noexcept;
-	rust::Str audio_error(std::int32_t) noexcept;
-	void terminate_audio() noexcept;
 #ifdef _WIN32
 	void open_console() noexcept;
 	void close_console() noexcept;

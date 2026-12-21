@@ -47,7 +47,7 @@ pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, Stri
     })
 }
 
-pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<&str>), String> {
+pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<String>), String> {
     let index = resolve_api(host, id)?.index;
     if index < 0 {
         return Ok((index, None));
@@ -57,7 +57,7 @@ pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<&st
     // devices. The diagnostic report separately decodes the host encoding.
     let name = api
         .available
-        .then(|| std::str::from_utf8(api.name))
+        .then(|| std::str::from_utf8(api.name.as_ref()).map(str::to_owned))
         .transpose()
         .map_err(|_| "data for rust::String is not utf-8")?;
     Ok((index, name))
@@ -81,7 +81,7 @@ pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, Stri
         if info.name.is_empty() {
             continue;
         }
-        let name = crate::encoding::decode(host.codecs(), info.name, &[])?.into_owned();
+        let name = crate::encoding::decode(host.codecs(), info.name.as_ref(), &[])?.into_owned();
         devices.push(Device {
             id: local,
             index: info.index,
@@ -107,7 +107,7 @@ fn discover(host: &Discovery, include_devices: bool) -> Result<Vec<Backend>, Str
         }
         rows.push(Backend {
             index,
-            name: crate::encoding::decode(host.codecs(), api.name, &[])?.into_owned(),
+            name: crate::encoding::decode(host.codecs(), api.name.as_ref(), &[])?.into_owned(),
             count: api.count,
             devices: if include_devices {
                 detect(host, api.kind)?

@@ -284,7 +284,7 @@ impl Registry {
         &self,
         system: bool,
         audio: &mut crate::devices::Session,
-        discovery: &Discovery,
+        discovery: &crate::devices::ffi::Discovery,
         labels: &Labels,
         mut catalog: Pin<&mut LocaleHost>,
     ) -> Result<(), Box<dyn std::error::Error>> {

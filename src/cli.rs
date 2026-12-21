@@ -24,6 +24,7 @@ mod native {
     }
     extern "C++" {
         include!("performous-core/src/devices.rs.h");
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "devices"]
         type Discovery = crate::devices::ffi::Discovery;
         include!("performous-core/src/logging.rs.h");
@@ -109,7 +110,7 @@ pub mod ffi {
     pub use super::native::*;
     #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
     pub struct AudioProbe<'a> {
-        pub devices: &'a Discovery,
+        pub devices: &'a crate::devices::ffi::Discovery,
         pub labels: &'a crate::settings::ffi::Labels,
     }
     #[derive(Debug, Default)]

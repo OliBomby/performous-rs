@@ -50,9 +50,6 @@ mod ffi {
         #[cfg(windows)]
         fn close_console();
         fn desktop_codecs() -> &'static Codecs;
-        fn initialize_audio() -> i32;
-        fn audio_error(code: i32) -> &'static str;
-        fn terminate_audio();
         #[cfg(windows)]
         fn console_write(error: bool, bytes: &[u8]);
         #[cfg(windows)]
@@ -89,17 +86,29 @@ pub(super) fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
     std::process::abort()
 }
 
+// SAFETY: the desktop launch guard balances every successful initialization
+// with termination after the last stream closes. PortAudio owns static
+// error messages independently of device and library lifetimes.
+#[allow(unsafe_code)]
+unsafe extern "C" {
+    safe fn Pa_Initialize() -> i32;
+    safe fn Pa_GetErrorText(code: i32) -> abistr::CStrPtr<'static>;
+    safe fn Pa_Terminate() -> i32;
+}
+
 struct PortAudio;
 
 impl Driver for PortAudio {
     fn initialize(&self) -> i32 {
-        ffi::initialize_audio()
+        Pa_Initialize()
     }
     fn error_text(&self, code: i32) -> &str {
-        ffi::audio_error(code)
+        Pa_GetErrorText(code)
+            .to_str()
+            .expect("PortAudio error text is ASCII")
     }
     fn terminate(&self) {
-        ffi::terminate_audio();
+        Pa_Terminate();
     }
 }
 
