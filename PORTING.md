@@ -5867,7 +5867,7 @@ Removed the last native list adapter and its two CXX bridges. The Rust
 desktop resolves theme filenames and localizes the 41 interface messages
 through the game settings and ICU. The frontend and transport stay in
 place. The launcher reports the Cargo feature directly. Keep the matching
-gettext extraction entries in game/screen_panels.cc when editing labels.
+gettext extraction entries in game/translation_keys.h when editing labels.
 
 The message keys and order matched the previous C++ source. Four Rust
 asset and label tests and three native Unicode and startup tests passed.
@@ -7513,7 +7513,7 @@ Use native-compat to run the standard library comparisons or native-tests
 for scripted hosts. All-feature builds keep both. CMake generates the
 test configuration header only for the test executable. The last game
 header consumers have moved into testing and cmake/compat. The disabled
-translation key list in game/screen_panels.cc is gettext input only.
+translation key list in game/translation_keys.h is gettext input only.
 
 With CXX unavailable, four default Cargo integration tests passed for
 asset paths, folder ordering and device enumeration. Seven all-feature
@@ -7700,3 +7700,14 @@ Wine. Six date and calendar cases passed on x86_64 Linux. Both macOS
 Rust desktop targets passed cargo check with CXX disabled. This used
 Linux headers to preprocess media and ICU constants, so Apple SDK
 linking, packaging and execution still require a Mac.
+
+### Translation extraction
+
+Poedit can now use its C extractor for game/translation_keys.h. The
+file is translation data only. The previous list omitted all 18 language
+names, two playlist hints and the unassigned audio label. A language
+test failed on Auto before the repair and all four language tests passed
+afterwards with CXX disabled. GNU xgettext 0.23.2 extracted all 258 IDs
+from the original game at d7ed6e21 with identical format flags, plus the
+two existing Rust entries for Instrumental and No audio devices found!
+This preserves catalog updates without changing the shipped translations.

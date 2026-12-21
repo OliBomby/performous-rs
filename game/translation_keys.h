@@ -1,13 +1,40 @@
+// Gettext input only. Poedit scans this directory using the C extractor.
+// Preserve the original format checks on labels with replacement fields.
+#if 0 // Language names in src/settings/language.rs
+translate_noop("Auto")
+translate_noop("Asturian")
+translate_noop("Danish")
+translate_noop("German")
+translate_noop("English")
+translate_noop("Spanish")
+translate_noop("Persian")
+translate_noop("Finnish")
+translate_noop("French")
+translate_noop("Hungarian")
+translate_noop("Italian")
+translate_noop("Japanese")
+translate_noop("Dutch")
+translate_noop("Polish")
+translate_noop("Portuguese")
+translate_noop("Slovak")
+translate_noop("Swedish")
+translate_noop("Chinese")
+#endif
+
 #if 0 // Translation keys used in the Rust panels and startup
-_("Enabled") _("Disabled") _("{:d} items")
+_("Enabled") _("Disabled")
+// xgettext:c++-format
+_("{:d} items")
 _("Loading audio samples...") _("Creating screens...")
 _("Entering main menu...") _("Loading complete!")
+// xgettext:c++-format
 _("Done Loading!\n Loaded {0} songs.")
 _("Screenshot taken!") _("Screenshot failed!")
+// xgettext:c++-format
 _("You reached {0} points!")
 _("Settings saved as system defaults.") _("Settings saved.")
 _("Song load status is error. Please check what's wrong with it.")
-_("No audio devices found!")
+_("No audio devices found!") _("- Unassigned -")
 _("It seems you have some manual configurations\nincompatible with this user interface.\nSaving these settings will override\nall existing audio device configuration.\nYour other options changes will be saved too.")
 _("Some devices failed to open!")
 _("Perform") _("Start performing!")
@@ -39,7 +66,8 @@ _("Remove") _("Remove this song from the list")
 _("Move up") _("Move this song up the list")
 _("Move down") _("Move this song down the list")
 _("Back") _("Back to playlist viewer")
-_("View more options")
+_("Press enter to view song options")
+_("View more options") _("View general playlist settings")
 _("Initializing webcam...") _("Loading song timestamps...")
 #endif
 

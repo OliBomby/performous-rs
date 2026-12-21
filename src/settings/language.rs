@@ -431,6 +431,17 @@ mod tests {
     }
 
     #[test]
+    fn language_names_are_available_to_translators() {
+        let keys = include_str!("../../game/translation_keys.h");
+        for (_, name) in LANGUAGES {
+            assert!(
+                keys.contains(&format!("translate_noop({name:?})")),
+                "missing translation key for {name}"
+            );
+        }
+    }
+
+    #[test]
     fn config_ids_and_locale_keys_round_trip() {
         let options = languages();
         assert_eq!(options.len(), 18);

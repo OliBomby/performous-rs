@@ -26,6 +26,8 @@ CXX. Little-endian 32-bit Linux and Windows also use Rust for
 ordering. Both MSVC and MinGW i686 desktop modules passed cargo check.
 The MinGW i686 test executable linked without C++. No 32-bit Windows
 desktop was linked or run.
+The final .cc file in game was only gettext data. Keep Rust labels in
+game/translation_keys.h for Poedit. It is never compiled into the game.
 CMake saves separate game and scripted comparison archives under
 cargo/game and cargo/testing, even with BUILD_TESTS=ON. Only tests and
 optional compatibility builds need C++. The compatibility paths cover other standard libraries and ABIs.

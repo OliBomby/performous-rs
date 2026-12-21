@@ -2,3 +2,14 @@ Translation guide
 =================
 
 See https://github.com/performous/performous/wiki/Translation
+
+Poedit scans game/translation_keys.h for Rust game labels and the web
+interface. Keep the entries there in sync with the Rust strings. Use
+the C extractor with the _ and translate_noop keywords. The header is
+only for translation extraction. Its format comments preserve checks
+on translated replacement fields. Run this from the repository root
+to preview the game keys without updating any translations.
+
+    xgettext --from-code=UTF-8 -k_ -ktranslate_noop -o - game/translation_keys.h
+
+The XML extractor in lang/xml_gettext.py handles the configuration labels.
