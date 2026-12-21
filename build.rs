@@ -45,6 +45,26 @@ fn configure_icu() {
 fn main() {
     println!("cargo:rerun-if-changed=src/bridges.txt");
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_AVUTIL_INCLUDE");
+    println!("cargo:rerun-if-changed=cmake/av_version.c");
+    configure(
+        "ch_layout",
+        desktop && {
+            let path = std::path::PathBuf::from(
+                std::env::var_os("PERFORMOUS_AVUTIL_INCLUDE").expect("FFmpeg headers"),
+            );
+            println!(
+                "cargo:rerun-if-changed={}",
+                path.join("libavutil/version.h").display()
+            );
+            let bytes = cc::Build::new()
+                .cpp(true)
+                .include(path)
+                .file("cmake/av_version.c")
+                .expand();
+            String::from_utf8_lossy(&bytes).contains("performous_has_ch_layout")
+        },
+    );
     if desktop {
         configure_icu();
     }
@@ -71,6 +91,7 @@ fn main() {
     let bridges = bridges.chain(["src/game.rs", "src/cli.rs"]);
     #[cfg(feature = "native-tests")]
     let bridges = bridges.chain([
+        "src/playback.rs",
         "src/input.rs",
         "src/catalog.rs",
         "src/shader.rs",
@@ -157,7 +178,7 @@ fn main() {
     println!("cargo:rerun-if-changed=game/application.hh");
     println!("cargo:rerun-if-changed=game/streamhost.hh");
     println!("cargo:rerun-if-changed=game/mixorder.hh");
-    println!("cargo:rerun-if-changed=game/codec.hh");
+    println!("cargo:rerun-if-changed=testing/codec.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");
     #[cfg(not(feature = "librsvg-rebind"))]
     println!("cargo:rerun-if-changed=game/legacy/svg.hh");

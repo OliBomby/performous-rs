@@ -13,37 +13,21 @@ struct SwrContext;
 struct AVFrame;
 
 namespace playback {
-	// Opaque to the reader. A scaler never borrows a decoded picture.
-	struct VideoScaler {
-		std::unique_ptr<SwsContext, void(*)(SwsContext*)> context{nullptr, nullptr};
-		int width = 0, height = 0, format = 0;
-	};
-
-	// The output descriptor carries format information only. Sample storage
-	// belongs to the reader and is lent to convert_audio for a single call.
-	struct Resampler {
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
-		virtual ~Resampler() = default;
-#endif
-		std::unique_ptr<AVFrame, void(*)(AVFrame*)> output{nullptr, nullptr};
-		std::unique_ptr<SwrContext, void(*)(SwrContext*)> context{nullptr, nullptr};
-	};
+	struct VideoScaler {};
+	struct Resampler { virtual ~Resampler() = default; };
 
 	enum class AudioOption: std::uint8_t;
 	struct DecoderStop;
-	struct CameraMode;
 	struct ErrorDetails;
 	struct StreamInfo;
 	struct EncodedPacket;
 	struct DecodedFrame;
 	struct GainTags;
-	struct LibraryVersions;
 
 	// Constructed, used and destroyed on one thread. Rust keeps the
 	// NUL-terminated filename alive until the codec has been destroyed.
 	struct Codec {
 		virtual ~Codec() = default;
-		virtual void camera_mode(CameraMode&) const {}
 		virtual std::int32_t open_input() = 0;
 		virtual std::int32_t discover_streams() = 0;
 		virtual StreamInfo probe(bool video) = 0;
@@ -73,17 +57,5 @@ namespace playback {
 		virtual bool capture_diagnostic(logging::Level, rust::Slice<std::uint8_t const>) const { return false; }
 #endif
 	};
-#ifdef PERFORMOUS_CORE_ONLY
-	// Standalone Cargo tests link the queue and timeline without FFmpeg.
-	// MinGW also resolves unused CXX entry points in this translation unit.
-	inline std::unique_ptr<Codec> camera_codec(DecoderStop const&, rust::Str, rust::Str, rust::Str) { return {}; }
-	inline void library_versions(LibraryVersions&) noexcept {}
-	inline std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const>, DecoderStop const&) {
-		throw std::runtime_error("Opening media requires the Performous desktop build");
-	}
-#else
-	std::unique_ptr<Codec> camera_codec(DecoderStop const&, rust::Str, rust::Str, rust::Str);
-	void library_versions(LibraryVersions& versions) noexcept;
 	std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const> filename, DecoderStop const& stop);
-#endif
 }

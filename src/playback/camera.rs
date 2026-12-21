@@ -1,18 +1,21 @@
 //! A camera has no song clock, transport seeks or presentation queue.
 //! Keep the driver, decoder and scaler on the capture thread.
-use super::{DecoderStop, ffi, startup};
+use super::{
+    DecoderStop,
+    codec::{Codec, VideoScaler},
+    ffi, startup,
+};
 use crate::textures::{ffi::Captured, resize_pixels};
-use cxx::UniquePtr;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) struct CameraFeed<'a> {
-    codec: UniquePtr<ffi::Codec<'a>>,
+    codec: Codec<'a>,
     stop: &'a DecoderStop,
     track: ffi::Track,
     pub mode: ffi::CameraMode,
     format: Option<(i32, i32, i32)>,
-    scaler: UniquePtr<ffi::VideoScaler>,
+    scaler: Option<VideoScaler>,
     pixels: Vec<u8>,
 }
 
@@ -50,34 +53,28 @@ impl<'a> CameraFeed<'a> {
         size: &str,
     ) -> Result<Self> {
         startup::initialize();
-        #[cfg(performous_avdevice)]
-        crate::av::camera::register();
-        if !cfg!(performous_avdevice) {
-            return Err("Camera input unavailable".into());
-        }
-        let mut codec = ffi::camera_codec(stop, driver, path, size)?;
-        let mut input = codec.as_mut().ok_or("Camera input unavailable")?;
-        let (track, _) = input.as_mut().open_video(stop)?;
+        let mut codec = Codec::camera(stop, driver, path, size)?;
+        let (track, _) = codec.open_video(stop)?;
         let mut mode = ffi::CameraMode::default();
-        input.camera_mode(&mut mode)?;
+        codec.camera_mode(&mut mode)?;
         Ok(Self {
             codec,
             stop,
             track,
             mode,
             format: None,
-            scaler: UniquePtr::null(),
+            scaler: None,
             pixels: Vec::new(),
         })
     }
 
     pub fn next(&mut self) -> Result<Captured<'_>> {
-        let mut codec = self.codec.pin_mut();
+        let codec = &mut self.codec;
         let frame = loop {
             if self.stop.stopped() {
                 return Err("Camera stopped".into());
             }
-            let frame = codec.as_mut().receive_video()?;
+            let frame = codec.receive_video()?;
             if frame.result >= 0 {
                 break frame;
             }
@@ -86,12 +83,12 @@ impl<'a> CameraFeed<'a> {
                     .codec_failure(frame.result, "avcodec_receive_frame")
                     .into());
             }
-            let packet = codec.as_mut().read_packet()?;
+            let packet = codec.read_packet()?;
             if packet.stream < 0 {
                 return Err(codec.codec_failure(packet.stream, "av_read_frame").into());
             }
             if packet.stream == self.track.index {
-                let sent = codec.as_mut().send_packet(false)?;
+                let sent = codec.send_packet(false)?;
                 if sent < 0 {
                     return Err(codec.codec_failure(sent, "avcodec_send_packet").into());
                 }
@@ -99,7 +96,7 @@ impl<'a> CameraFeed<'a> {
         };
         let format = (frame.width, frame.height, frame.pixel_format);
         if self.format != Some(format) {
-            self.scaler = codec.video_scaler()?;
+            self.scaler = Some(codec.video_scaler()?);
             self.format = Some(format);
         }
         if !(1..=16384).contains(&frame.width) || !(1..=16384).contains(&frame.height) {
@@ -114,9 +111,7 @@ impl<'a> CameraFeed<'a> {
             .ok_or("Invalid BGR webcam frame")?;
         resize_pixels(&mut self.pixels, size)?;
         let scaler = self.scaler.as_mut().ok_or("Missing camera scaler")?;
-        let rows = codec
-            .as_mut()
-            .convert_video(scaler, &mut self.pixels, stride)?;
+        let rows = codec.convert_video(scaler, &mut self.pixels, stride)?;
         if rows != frame.height {
             return Err("Invalid BGR webcam frame".into());
         }

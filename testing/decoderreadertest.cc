@@ -1,6 +1,6 @@
 #include "common.hh"
 #include "performous-core/src/logging.rs.h"
-#include "game/ffmpeg.hh"
+#include "codec.hh"
 #include "game/assets.hh"
 
 #include "performous-core/src/devices.rs.h"
@@ -329,7 +329,7 @@ std::unique_ptr<playback::Codec> playback::make_codec(rust::Slice<std::uint8_t c
 		throw std::logic_error("Expected a terminated media path");
 	if (filename.size() > 1) {
 		++fileOpens;
-		return std::make_unique<FFmpeg>(filename, stop);
+		return {}; // Let the Rust worker open real media.
 	}
 	std::lock_guard lock(fixtureMutex);
 	if (!nextTrace) throw std::logic_error("No test decoder prepared");

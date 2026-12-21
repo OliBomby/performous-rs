@@ -49,3 +49,105 @@ int performous_av_media_type(const AVDeviceInfoList *list, int i, int j) {
     return d && j >= 0 && j < d->nb_media_types ? d->media_types[j] : INT32_MIN;
 }
 #endif
+
+#include <libswresample/swresample.h>
+#include <libavutil/replaygain.h>
+#include <libavutil/opt.h>
+#include <libavutil/channel_layout.h>
+
+_Static_assert(AVMEDIA_TYPE_VIDEO == 0 && AVMEDIA_TYPE_AUDIO == 1 && AV_CODEC_ID_H264 == 27, "stream types");
+_Static_assert(AVERROR_INPUT_CHANGED == -0x636e6701 && AVERROR_DEMUXER_NOT_FOUND == -0x4d4544f8, "input errors");
+_Static_assert(AV_ERROR_MAX_STRING_SIZE == 64 && AV_LOG_ERROR == 16 && AV_TIME_BASE == 1000000, "libavutil");
+_Static_assert(AVFMT_FLAG_GENPTS == 1 && FF_BUG_AUTODETECT == 1 && AVSEEK_FLAG_BACKWARD == 1 && AV_PKT_FLAG_KEY == 1, "decoder flags");
+_Static_assert(AV_PIX_FMT_RGB24 == 2 && SWS_POINT == 0x10 && AV_SAMPLE_FMT_S16 == 1, "conversion formats");
+_Static_assert(offsetof(AVReplayGain, track_gain) == 0 && sizeof(((AVReplayGain*)0)->track_gain) == 4, "track gain");
+
+void performous_av_built(unsigned *versions) {
+    versions[0] = LIBAVUTIL_VERSION_INT;
+    versions[1] = LIBAVCODEC_VERSION_INT;
+    versions[2] = LIBAVFORMAT_VERSION_INT;
+    versions[3] = LIBSWRESAMPLE_VERSION_INT;
+    versions[4] = LIBSWSCALE_VERSION_INT;
+#if LIBAVFORMAT_VERSION_MAJOR < 58
+    av_register_all();
+#endif
+}
+void performous_av_interrupt(AVFormatContext *f, int (*callback)(void *), void *data) {
+    f->interrupt_callback.callback = callback;
+    f->interrupt_callback.opaque = data;
+}
+const char *performous_av_name(const AVFormatContext *f) { return f->iformat->name; }
+int64_t performous_av_duration(const AVFormatContext *f) { return f->duration; }
+void performous_av_format_flags(AVFormatContext *f, int mask) { f->flags |= mask; }
+int performous_av_codec_id(const AVCodec *c) { return c->id; }
+int performous_av_codec_type(const AVCodecContext *c) { return c->codec_type; }
+void performous_av_workaround(AVCodecContext *c, int flags) { c->workaround_bugs = flags; }
+int performous_av_codec_width(const AVCodecContext *c) { return c->width; }
+int performous_av_codec_height(const AVCodecContext *c) { return c->height; }
+int performous_av_record_camera(void) {
+#ifdef SAVE_WEBCAM_VIDEO
+    return 1;
+#else
+    return 0;
+#endif
+}
+const AVDictionary *performous_av_metadata(const AVStream *s) { return s->metadata; }
+const char *performous_av_value(const AVDictionaryEntry *e) { return e->value; }
+struct Bytes { const uint8_t *ptr; size_t len; };
+struct Bytes performous_av_replay(const AVStream *stream) {
+    static const uint8_t empty = 0;
+    struct Bytes bytes = {&empty, 0};
+#if LIBAVFORMAT_VERSION_MAJOR < 61
+#if LIBAVFORMAT_VERSION_MAJOR <= 58
+    int size = 0;
+#else
+    size_t size = 0;
+#endif
+    const uint8_t *data = av_stream_get_side_data(stream, AV_PKT_DATA_REPLAYGAIN, &size);
+    if (data && size > 0) { bytes.ptr = data; bytes.len = (size_t)size; }
+#else
+    const AVCodecParameters *p = stream->codecpar;
+    const AVPacketSideData *data = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data, AV_PKT_DATA_REPLAYGAIN);
+    if (data && data->data) { bytes.ptr = data->data; bytes.len = data->size; }
+#endif
+    return bytes;
+}
+int64_t performous_av_dts(const AVPacket *p) { return p->dts; }
+int performous_av_packet_index(const AVPacket *p) { return p->stream_index; }
+int performous_av_packet_flags(const AVPacket *p) { return p->flags; }
+int64_t performous_av_start(const AVStream *s) { return s->start_time; }
+int64_t performous_av_pts(const AVFrame *f) { return f->pts; }
+int performous_av_width(const AVFrame *f) { return f->width; }
+int performous_av_height(const AVFrame *f) { return f->height; }
+int performous_av_format(const AVFrame *f) { return f->format; }
+int performous_av_has_pixels(const AVFrame *f) { return f->data[0] != NULL; }
+int performous_av_samples(const AVFrame *f) { return f->nb_samples; }
+int performous_av_rate(const AVFrame *f) { return f->sample_rate; }
+int performous_av_audio_rate(const AVCodecContext *c) { return c->sample_rate; }
+int performous_av_audio_format(const AVCodecContext *c) { return c->sample_fmt; }
+void performous_av_set_audio(AVFrame *f, int format, int rate) {
+    f->format = format;
+    f->sample_rate = rate;
+}
+void performous_av_sample_buffer(AVFrame *f, uint8_t *data, int bytes, int count) {
+    f->data[0] = data;
+    f->linesize[0] = bytes;
+    f->nb_samples = count;
+}
+int performous_av_has_data(const AVFrame *f) { return f->extended_data != NULL; }
+int performous_av_has_plane(const AVFrame *f, int index) { return f->extended_data[index] != NULL; }
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57,28,100)
+const AVChannelLayout *performous_av_input_layout(const AVCodecContext *c) { return &c->ch_layout; }
+AVChannelLayout *performous_av_frame_layout(AVFrame *f) { return &f->ch_layout; }
+int performous_av_channels(const AVChannelLayout *l) { return l->nb_channels; }
+int performous_av_unspecified(const AVChannelLayout *l) { return l->order == AV_CHANNEL_ORDER_UNSPEC; }
+#else
+int performous_av_frame_channels(const AVFrame *f) { return f->channels; }
+int64_t performous_av_frame_mask(const AVFrame *f) { return f->channel_layout; }
+void performous_av_set_mask(AVFrame *f, int channels, int64_t mask) {
+    f->channels = channels;
+    f->channel_layout = mask;
+}
+int64_t performous_av_input_mask(const AVCodecContext *c) { return c->channel_layout; }
+int performous_av_input_channels(const AVCodecContext *c) { return c->channels; }
+#endif

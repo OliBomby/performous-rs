@@ -14,13 +14,6 @@ const EOF: i32 = -541478725;
 
 #[repr(transparent)]
 struct IoSlot<'a>(NonNull<*mut std::ffi::c_void>, PhantomData<&'a Format>);
-#[repr(transparent)]
-struct Pixels<'a>(*const u8, PhantomData<&'a [u8]>);
-#[repr(transparent)]
-struct Planes<'a>(*const *mut u8, PhantomData<&'a Frame>);
-#[repr(transparent)]
-struct Strides<'a>(*const i32, PhantomData<&'a Frame>);
-
 // SAFETY: all handles are private to the recorder thread. There is one
 // output stream owned by the muxer. Each frame has the encoder dimensions,
 // pixel format and aligned planes. Source pixels are borrowed only during
@@ -59,34 +52,11 @@ unsafe extern "C" {
     ) -> i32;
     safe fn performous_av_encoder_time_base(ctx: Handle<'_, CodecContext>) -> Rational;
     safe fn performous_av_set_stream_time_base(stream: Handle<'_, Stream>, time: Rational);
-    safe fn sws_getContext(
-        w: i32,
-        h: i32,
-        format: i32,
-        dw: i32,
-        dh: i32,
-        dest: i32,
-        flags: i32,
-        src_filter: Null,
-        dst_filter: Null,
-        param: Null,
-    ) -> Option<Owner<Scaler>>;
     safe fn performous_av_io(output: Handle<'_, Format>) -> IoSlot<'_>;
     safe fn avio_open(slot: IoSlot<'_>, file: CStrPtr<'_>, mode: i32) -> i32;
     safe fn avformat_write_header(output: Handle<'_, Format>, options: Null) -> i32;
     safe fn av_frame_make_writable(frame: Handle<'_, Frame>) -> i32;
     safe fn performous_av_set_pts(frame: Handle<'_, Frame>, pts: i64);
-    safe fn performous_av_planes(frame: Handle<'_, Frame>) -> Planes<'_>;
-    safe fn performous_av_strides(frame: Handle<'_, Frame>) -> Strides<'_>;
-    safe fn sws_scale(
-        scaler: Handle<'_, Scaler>,
-        source: &[Pixels<'_>; 4],
-        strides: &[i32; 4],
-        y: i32,
-        height: i32,
-        dest: Planes<'_>,
-        dest_strides: Strides<'_>,
-    ) -> i32;
     safe fn avcodec_send_frame(
         encoder: Handle<'_, CodecContext>,
         frame: Option<Handle<'_, Frame>>,
@@ -100,11 +70,6 @@ unsafe extern "C" {
         source: Rational,
         destination: Rational,
     );
-    safe fn performous_av_stream(
-        output: Handle<'_, Format>,
-        index: u32,
-    ) -> Option<Handle<'_, Stream>>;
-    safe fn performous_av_index(stream: Handle<'_, Stream>) -> i32;
     safe fn performous_av_set_index(packet: Handle<'_, Packet>, index: i32);
     safe fn av_interleaved_write_frame(
         output: Handle<'_, Format>,
@@ -156,7 +121,7 @@ impl Recorder {
         };
         performous_av_encoder_fields(encoder.handle(), width, height, YUV420P, time, 12);
         performous_av_frame_fields(frame.handle(), width, height, YUV420P);
-        if avcodec_open2(encoder.handle(), codec, NONE) < 0
+        if avcodec_open2(encoder.handle(), Some(codec), NONE) < 0
             || av_frame_get_buffer(frame.handle(), 32) < 0
             || avcodec_parameters_from_context(performous_av_parameters(stream), encoder.handle())
                 < 0
@@ -230,9 +195,9 @@ impl Recorder {
         let planes = std::array::from_fn(|i| {
             Pixels(
                 if i == 0 {
-                    image.pixels.as_ptr()
+                    image.pixels.as_ptr().cast_mut()
                 } else {
-                    std::ptr::null()
+                    std::ptr::null_mut()
                 },
                 PhantomData,
             )
@@ -240,8 +205,8 @@ impl Recorder {
         performous_av_set_pts(frame, pts);
         let rows = sws_scale(
             self.scaler.handle(),
-            &planes,
-            &[image.stride as i32, 0, 0, 0],
+            (&planes).into(),
+            (&[image.stride as i32, 0, 0, 0]).into(),
             0,
             self.height,
             performous_av_planes(frame),

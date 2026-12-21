@@ -68,6 +68,9 @@ The Windows package predates these display changes.
 Rust owns camera registration and selection as well as MPEG-1 recording
 in src/av. The recorder shares FFmpeg field accessors in cmake/av.c.
 The C++ webcam adapter is gone.
+Rust now drives FFmpeg input, decoding, conversion and resampling from
+src/av/decoder.rs. The C++ codec is removed. testing/codec.hh is the
+scripted fault interface only. The Windows ZIP predates this change.
 
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
@@ -187,7 +190,7 @@ supersede earlier boundaries.
 * `5c326778` moved the decoder threads to Rust. The current reader
   constructs and destroys each codec on its worker. See the startup and
   shutdown tests in `testing/decoderreadertest.cc`. The desktop links the
-  FFmpeg factory through CMake. Cargo alone builds the core without FFmpeg.
+  FFmpeg C libraries through CMake. Cargo alone builds the core without FFmpeg.
 * `7aee9fa8` and `02dbd218` cover song timing, previews, duet selection,
   instrument and stage presentation and the browser high-score panel.
 * `89852a2b` stores the library, reload state, cache index and snapshots

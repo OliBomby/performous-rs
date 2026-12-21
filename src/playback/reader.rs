@@ -2,7 +2,8 @@
 //! producers before joining them, including readers waiting at EOF.
 use super::{
     Stream, Timeline, TimestampMode, Video,
-    ffi::{Action, AudioStatus, Codec, DecodedFrame, EncodedPacket, Request, Resampler, Track},
+    codec::{Codec, Resampler, VideoScaler},
+    ffi::{Action, AudioStatus, DecodedFrame, EncodedPacket, Request, Track},
     seek_timestamp, stream, timeline,
     video::Picture,
     video_queue,
@@ -15,7 +16,6 @@ use crate::logging::{
 use crate::textures::ffi::Raster;
 use std::ffi::{CStr, CString};
 use std::io;
-use std::pin::Pin;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -77,8 +77,8 @@ impl Track {
 }
 
 impl Codec<'_> {
-    fn seek(mut self: Pin<&mut Self>, seconds: f64, video: bool) -> DecodeResult<()> {
-        let code = self.as_mut().seek_backward(seek_timestamp(seconds)?)?;
+    fn seek(&mut self, seconds: f64, video: bool) -> DecodeResult<()> {
+        let code = self.seek_backward(seek_timestamp(seconds)?)?;
         if code < 0 {
             return Err(self.failure(code, "av_seek_frame"));
         }
@@ -88,15 +88,12 @@ impl Codec<'_> {
         Ok(())
     }
 
-    fn reconfigure_audio(
-        mut self: Pin<&mut Self>,
-        mut audio: Pin<&mut Resampler>,
-    ) -> DecodeResult<()> {
-        let code = self.as_mut().configure_audio(audio.as_mut())?;
+    fn reconfigure_audio(&mut self, audio: &mut Resampler) -> DecodeResult<()> {
+        let code = self.configure_audio(audio)?;
         if code < 0 {
             return Err(self.failure(code, "swr_config_frame"));
         }
-        let code = self.as_mut().init_audio(audio)?;
+        let code = self.init_audio(audio)?;
         if code < 0 {
             return Err(self.failure(code, "swr_init"));
         }
@@ -165,19 +162,16 @@ trait Sink: Send + Sync + 'static {
     // Owned by the decoder thread. Only the queue crosses threads.
     type Buffer;
     fn start(
-        codec: Pin<&mut Codec>,
+        codec: &mut Codec,
         buffer: &Self::Buffer,
         quit: &DecoderStop,
     ) -> io::Result<(Track, TimestampMode)>;
-    fn receive(
-        codec: Pin<&mut Codec>,
-        buffer: &mut Self::Buffer,
-    ) -> Result<DecodedFrame, cxx::Exception>;
+    fn receive(codec: &mut Codec, buffer: &mut Self::Buffer) -> io::Result<DecodedFrame>;
     const VIDEO: bool;
     fn request(&self, eof: bool) -> Request;
     fn convert(
         &self,
-        codec: Pin<&mut Codec>,
+        codec: &mut Codec,
         time: &mut Timeline,
         frame: &DecodedFrame,
         time_base: f64,
@@ -223,25 +217,22 @@ impl Stream {
 
 struct AudioConversion {
     track: Track,
-    resampler: cxx::UniquePtr<Resampler>,
+    resampler: Resampler,
     pcm: Pcm,
 }
 
 impl Sink for Stream {
     type Buffer = AudioConversion;
     fn start(
-        _: Pin<&mut Codec>,
+        _: &mut Codec,
         buffer: &Self::Buffer,
         _: &DecoderStop,
     ) -> io::Result<(Track, TimestampMode)> {
         // Audio has to be ready before publishing its length and gain.
         Ok((buffer.track, TimestampMode::Normal))
     }
-    fn receive(
-        codec: Pin<&mut Codec>,
-        buffer: &mut Self::Buffer,
-    ) -> Result<DecodedFrame, cxx::Exception> {
-        codec.receive_audio(buffer.resampler.pin_mut())
+    fn receive(codec: &mut Codec, buffer: &mut Self::Buffer) -> io::Result<DecodedFrame> {
+        codec.receive_audio(&mut buffer.resampler)
     }
     const VIDEO: bool = false;
 
@@ -250,7 +241,7 @@ impl Sink for Stream {
     }
     fn convert(
         &self,
-        mut codec: Pin<&mut Codec>,
+        codec: &mut Codec,
         time: &mut Timeline,
         frame: &DecodedFrame,
         time_base: f64,
@@ -280,7 +271,7 @@ impl Sink for Stream {
                 break;
             }
             let samples = pcm.prepare(capacity)?;
-            let count = codec.as_mut().convert_audio(resampler.pin_mut(), samples)?;
+            let count = codec.convert_audio(resampler, samples)?;
             if count < 0 {
                 let error = count;
                 if retry || error != track.input_changed {
@@ -289,10 +280,10 @@ impl Sink for Stream {
                 if time.has_audio() {
                     self.format_changed();
                 }
-                codec.as_mut().reconfigure_audio(resampler.pin_mut())?;
+                codec.reconfigure_audio(resampler)?;
                 // Only a new resampler invalidates the capacity reported
                 // with the decoded frame. Query again before borrowing PCM.
-                capacity = codec.as_mut().audio_capacity(resampler.pin_mut())?;
+                capacity = codec.audio_capacity(resampler)?;
                 retry = true;
                 continue;
             }
@@ -327,23 +318,20 @@ impl Sink for Stream {
 // seeks. Padded output widths can coincide for different source sizes.
 struct VideoConversion {
     source: (i32, i32, i32),
-    scaler: cxx::UniquePtr<super::ffi::VideoScaler>,
+    scaler: VideoScaler,
 }
 
 impl Sink for Video {
     type Buffer = Option<VideoConversion>;
     fn start(
-        codec: Pin<&mut Codec>,
+        codec: &mut Codec,
         _: &Self::Buffer,
         quit: &DecoderStop,
     ) -> io::Result<(Track, TimestampMode)> {
         // Publish the picture queue before opening a potentially slow file.
         codec.open_video(quit)
     }
-    fn receive(
-        codec: Pin<&mut Codec>,
-        _: &mut Self::Buffer,
-    ) -> Result<DecodedFrame, cxx::Exception> {
+    fn receive(codec: &mut Codec, _: &mut Self::Buffer) -> io::Result<DecodedFrame> {
         codec.receive_video()
     }
     const VIDEO: bool = true;
@@ -353,7 +341,7 @@ impl Sink for Video {
     }
     fn convert(
         &self,
-        mut codec: Pin<&mut Codec>,
+        codec: &mut Codec,
         time: &mut Timeline,
         frame: &DecodedFrame,
         _time_base: f64,
@@ -374,11 +362,9 @@ impl Sink for Video {
             }
             let scaler = conversion
                 .as_mut()
-                .and_then(|current| current.scaler.as_mut())
+                .map(|current| &mut current.scaler)
                 .ok_or("Cannot initialize video conversion")?;
-            let rows = codec
-                .as_mut()
-                .convert_video(scaler, &mut rgb.pixels, rgb.width * 3)?;
+            let rows = codec.convert_video(scaler, &mut rgb.pixels, rgb.width * 3)?;
             // This picture already consumed its presentation timestamp.
             // Never publish a partial conversion or reuse its slot.
             if rows < 0 {
@@ -402,6 +388,7 @@ impl Sink for Video {
 // FFmpeg can poll this flag while it owns the calling thread, including
 // during discovery, before any packet reaches the Rust decoder loop.
 #[derive(Default)]
+#[repr(transparent)]
 pub struct DecoderStop(AtomicBool);
 
 impl DecoderStop {
@@ -409,7 +396,7 @@ impl DecoderStop {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    pub(super) fn stopped(&self) -> bool {
+    pub(crate) fn stopped(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -470,7 +457,7 @@ impl Chart {
             let filename = media_path(filename)?;
             let stop = DecoderStop::default();
             let mut codec = make_codec(&filename, &stop)?;
-            codec.pin_mut().probe_duration()
+            codec.probe_duration()
         })
     }
 }
@@ -481,15 +468,8 @@ fn media_path(filename: &[u8]) -> io::Result<CString> {
     CString::new(filename).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
-fn make_codec<'a>(
-    filename: &'a CStr,
-    stop: &'a DecoderStop,
-) -> io::Result<cxx::UniquePtr<Codec<'a>>> {
-    let codec =
-        super::ffi::make_codec(filename.to_bytes_with_nul(), stop).map_err(io::Error::other)?;
-    if codec.is_null() {
-        return Err(io::Error::other("Missing media decoder"));
-    }
+fn make_codec<'a>(filename: &'a CStr, stop: &'a DecoderStop) -> io::Result<Codec<'a>> {
+    let codec = Codec::file(filename, stop)?;
     super::startup::initialize();
     Ok(codec)
 }
@@ -504,7 +484,7 @@ impl<Q: Sink> Reader<Q> {
 
     fn start(
         filename: &[u8],
-        prepare: impl FnOnce(Pin<&mut Codec>) -> io::Result<(Q, Q::Buffer)> + Send + 'static,
+        prepare: impl FnOnce(&mut Codec) -> io::Result<(Q, Q::Buffer)> + Send + 'static,
     ) -> io::Result<Self> {
         let filename = media_path(filename)?;
         let name = if Q::VIDEO { "video" } else { "audio" };
@@ -516,14 +496,14 @@ impl<Q: Sink> Reader<Q> {
         let worker = thread::Builder::new().name(name.into()).spawn(move || {
             let open = || -> io::Result<_> {
                 let mut codec = make_codec(&filename, &cancel)?;
-                let (queue, buffer) = prepare(codec.pin_mut())?;
+                let (queue, buffer) = prepare(&mut codec)?;
                 Ok((codec, buffer, Arc::new(queue)))
             };
             match open() {
                 Ok((mut codec, buffer, queue)) => {
                     if ready.send(Ok(Arc::clone(&queue))).is_ok() {
                         run(
-                            codec.pin_mut(),
+                            &mut codec,
                             buffer,
                             queue.as_ref(),
                             &cancel,
@@ -645,7 +625,7 @@ fn error_message(message: &str, video: Option<&[u8]>) -> io::Result<Vec<u8>> {
 }
 
 fn run<Q: Sink>(
-    mut codec: Pin<&mut Codec>,
+    codec: &mut Codec,
     mut buffer: Q::Buffer,
     out: &Q,
     quit: &DecoderStop,
@@ -664,7 +644,7 @@ fn run<Q: Sink>(
     if quit.stopped() {
         return;
     }
-    let (track, mode) = match Q::start(codec.as_mut(), &buffer, quit) {
+    let (track, mode) = match Q::start(codec, &buffer, quit) {
         Ok(info) => info,
         Err(error) => {
             report(&codec, &error.to_string());
@@ -677,7 +657,7 @@ fn run<Q: Sink>(
         let request = out.request(eof);
         eof = false;
         match request.action {
-            Action::Seek => match codec.as_mut().seek(request.seconds, Q::VIDEO) {
+            Action::Seek => match codec.seek(request.seconds, Q::VIDEO) {
                 Ok(()) => {
                     time.after_seek(mode);
                     if !Q::VIDEO {
@@ -692,15 +672,7 @@ fn run<Q: Sink>(
                     eof = time.failed(true);
                 }
             },
-            Action::Decode => match decode(
-                codec.as_mut(),
-                track,
-                out,
-                &mut time,
-                mode,
-                quit,
-                &mut buffer,
-            ) {
+            Action::Decode => match decode(codec, track, out, &mut time, mode, quit, &mut buffer) {
                 Ok(Status::End) => eof = true,
                 Ok(_) => time.errors = 0,
                 Err(error) => {
@@ -718,7 +690,7 @@ fn run<Q: Sink>(
 }
 
 fn decode<Q: Sink>(
-    mut codec: Pin<&mut Codec>,
+    codec: &mut Codec,
     track: Track,
     out: &Q,
     time: &mut Timeline,
@@ -727,7 +699,7 @@ fn decode<Q: Sink>(
     buffer: &mut Q::Buffer,
 ) -> DecodeResult {
     while !quit.stopped() {
-        let read = codec.as_mut().read_packet()?;
+        let read = codec.read_packet()?;
         let packet = track
             .packet(read, time)
             .map_err(|error| codec.failure(error, "av_read_frame"))?;
@@ -744,7 +716,7 @@ fn decode<Q: Sink>(
         };
         let mut retry = false;
         loop {
-            let code = codec.as_mut().send_packet(dts.is_none())?;
+            let code = codec.send_packet(dts.is_none())?;
             let status = track.check(&codec, code, retry, "avcodec_send_packet")?;
             if status == Status::End {
                 return Ok(Status::End);
@@ -760,14 +732,14 @@ fn decode<Q: Sink>(
             // EAGAIN means the same packet must be sent again after
             // draining all available frames from the codec.
             while !quit.stopped() {
-                let frame = Q::receive(codec.as_mut(), buffer)?;
+                let frame = Q::receive(codec, buffer)?;
                 match track.check(&codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
                     Status::Ready => {
                         let scale =
                             super::decoder::seconds_per_tick(frame.numerator, frame.denominator);
                         time.timestamp(frame.pts, frame.start, scale);
-                        out.convert(codec.as_mut(), time, &frame, scale, buffer)?;
+                        out.convert(codec, time, &frame, scale, buffer)?;
                     }
                     _ => break,
                 }

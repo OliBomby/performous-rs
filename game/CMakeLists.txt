@@ -100,7 +100,7 @@ set_source_files_properties("${rust_main}" PROPERTIES GENERATED TRUE EXTERNAL_OB
 add_executable(performous ${SUBSYSTEM_WIN32} ${SOURCES} "${rust_main}")
 target_link_libraries(performous PRIVATE performous_core)
 if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
-    target_sources(performous PRIVATE ../testing/chartlocale.cc ../testing/audiohost.cc)
+    target_sources(performous PRIVATE ../testing/chartlocale.cc ../testing/audiohost.cc ../testing/desktopfixtures.cc)
 endif()
 if(MSVC)
 	# Our manifest already carries trustInfo; stop the linker adding a second copy.
@@ -140,7 +140,7 @@ foreach(lib ${legacy_svg} AVFormat SWResample SWScale WebP Aubio)
 	find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 	message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 	target_include_directories(performous SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})
-	target_link_libraries(performous PRIVATE ${${lib}_LIBRARIES})
+	target_link_libraries(performous_core INTERFACE ${${lib}_LIBRARIES})
 	add_definitions(${${lib}_DEFINITIONS})
 endforeach(lib)
 

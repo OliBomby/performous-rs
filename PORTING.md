@@ -7346,3 +7346,21 @@ frames at both 25 and 30000/1001 fps. Linux linked the game and test
 host. MinGW compiled the FFmpeg field accessors and the Windows Rust
 target compiled the camera and recorder modules in isolation. No
 hardware camera was available.
+
+### Decoder and converters
+
+The production FFmpeg decoder now lives in src/av/decoder.rs and its
+audio and video modules. Rust owns input, stream selection, gain tags,
+packet and frame lifetimes, seeks, resampling, pixel conversion and the
+interrupt callback. cmake/av.c reads fields using the installed C headers.
+The build selects channel masks or AVChannelLayout from libavutil.
+testing/codec.hh provides only scripted faults. Real files in those
+same tests open through the Rust decoder.
+
+Twenty Rust reader and timeline checks and 38 native decoder and camera
+cases passed. The two-rate AAC fixture matched all 33,000 floats against
+the C++ driver. For the reordered AVI, both passes of 25 pictures matched
+all 464,000 bytes including padding. Both MPEG camera outputs still
+matched. The Linux retail game showed the same seven color bars in
+preview and vocal gameplay and exited normally. Both Linux and MinGW
+compiled the C field accessors.

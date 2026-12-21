@@ -23,7 +23,6 @@ set(SOURCE_FILES
 	"main.cc"
 )
 set(GAME_SOURCES
-	"../game/ffmpeg.cc"
 	"../game/log.cc"
 )
 
@@ -79,7 +78,6 @@ if(GTest_FOUND)
 		find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 		message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 		target_include_directories(performous_test SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})
-		target_link_libraries(performous_test PRIVATE ${${lib}_LIBRARIES})
 	endforeach(lib)
 
 

@@ -16,14 +16,12 @@ pub(crate) fn name(id: i32) -> Option<String> {
     use super::*;
     use abistr::CStrPtr;
 
-    enum Driver {}
     resource!(Devices, avdevice_free_list_devices);
     // SAFETY: the list owns all descriptions and their strings. The
     // header accessors check both device and media indexes. Copy the
     // selected name before dropping the list on every exit path.
     #[allow(unsafe_code)]
     unsafe extern "C" {
-        safe fn av_find_input_format(name: CStrPtr<'_>) -> Option<Handle<'static, Driver>>;
         safe fn avdevice_list_input_sources(
             driver: Handle<'_, Driver>,
             name: Null,

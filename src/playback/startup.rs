@@ -1,8 +1,9 @@
 //! Decoder startup and the one-time FFmpeg library report.
 use super::{
     DecoderStop, TimestampMode,
+    codec::{Codec, Resampler},
     decoder::track_gain,
-    ffi::{self, Codec, Track},
+    ffi::{self, Track},
     timestamp_mode,
 };
 use crate::logging::{
@@ -10,15 +11,15 @@ use crate::logging::{
     record,
 };
 use std::fmt::Write;
-use std::io::{self, Error};
-use std::pin::Pin;
+use std::io;
 use std::sync::{Mutex, Once};
 
 pub(super) fn initialize() {
     static INITIALIZE: Once = Once::new();
     INITIALIZE.call_once(|| {
         let mut versions = ffi::LibraryVersions::default();
-        ffi::library_versions(&mut versions);
+        #[cfg(performous_desktop)]
+        crate::av::library_versions(&mut versions);
         let message = library_report(versions.built, versions.running);
         record(System::FFMPEG, Level::Info, message.as_bytes());
     });
@@ -26,7 +27,7 @@ pub(super) fn initialize() {
 
 pub(super) struct AudioInfo {
     pub track: Track,
-    pub resampler: cxx::UniquePtr<ffi::Resampler>,
+    pub resampler: Resampler,
     pub duration: f64,
     pub gain: f32,
 }
@@ -62,7 +63,7 @@ impl Codec<'_> {
     }
 
     fn start_decoder(
-        mut self: Pin<&mut Self>,
+        &mut self,
         video: Option<&DecoderStop>,
     ) -> io::Result<(Track, TimestampMode, f32)> {
         // Buffered probes can succeed even after an interrupt. Stop before
@@ -73,23 +74,23 @@ impl Codec<'_> {
             }
             Ok(())
         };
-        let result = self.as_mut().open_input().map_err(Error::other)?;
+        let result = self.open_input()?;
         self.check_open(result)?;
         check_active()?;
-        let result = self.as_mut().discover_streams().map_err(Error::other)?;
+        let result = self.discover_streams()?;
         self.check_open(result)?;
         check_active()?;
-        let stream = self.as_mut().probe(video.is_some()).map_err(Error::other)?;
+        let stream = self.probe(video.is_some())?;
         let track = stream.track;
         let mode = timestamp_mode(stream.format, video.is_some(), stream.h264);
         self.check_open(track.index)?;
-        let result = self.as_mut().copy_parameters().map_err(Error::other)?;
+        let result = self.copy_parameters()?;
         if result < 0 {
             return Err(self.codec_failure(result, "avcodec_parameters_to_context"));
         }
         check_active()?;
         let gain = if crate::settings::normalize_songs() {
-            let tags = self.gain_tags().map_err(Error::other)?;
+            let tags = self.gain_tags()?;
             track_gain(super::gain_tag::r128(tags.r128), tags.replay)
         } else {
             1.0
@@ -102,17 +103,13 @@ impl Codec<'_> {
             let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
             check_active()?;
             // Generated timestamps would put reordered AVI pictures in decode order.
-            self.as_mut().activate(mode != TimestampMode::AviH264)
-        }
-        .map_err(Error::other)?;
+            self.activate(mode != TimestampMode::AviH264)
+        }?;
         self.check_open(result)?;
         Ok((track, mode, gain))
     }
 
-    pub(super) fn open_video(
-        self: Pin<&mut Self>,
-        quit: &DecoderStop,
-    ) -> io::Result<(Track, TimestampMode)> {
+    pub(super) fn open_video(&mut self, quit: &DecoderStop) -> io::Result<(Track, TimestampMode)> {
         self.start_decoder(Some(quit))
             .map(|(track, mode, _)| (track, mode))
     }
@@ -121,17 +118,14 @@ impl Codec<'_> {
         self.duration_micros() as f64 / super::decoder::MICROS_PER_SECOND
     }
 
-    pub(super) fn probe_duration(mut self: Pin<&mut Self>) -> io::Result<f64> {
-        self.as_mut().start_decoder(None)?;
+    pub(super) fn probe_duration(&mut self) -> io::Result<f64> {
+        self.start_decoder(None)?;
         Ok(self.duration())
     }
 
-    pub(super) fn open_audio(mut self: Pin<&mut Self>, rate: i32) -> io::Result<AudioInfo> {
-        let (track, _, gain) = self.as_mut().start_decoder(None)?;
-        let mut resampler = self.as_mut().resampler(rate).map_err(Error::other)?;
-        if resampler.is_null() {
-            return Err(Error::other("Cannot create resampling context"));
-        }
+    pub(super) fn open_audio(&mut self, rate: i32) -> io::Result<AudioInfo> {
+        let (track, _, gain) = self.start_decoder(None)?;
+        let mut resampler = self.resampler(rate)?;
         // A rejected input layout must stop setup before configuring
         // the stereo output, rates or formats.
         use ffi::AudioOption;
@@ -143,18 +137,12 @@ impl Codec<'_> {
             AudioOption::InputFormat,
             AudioOption::OutputFormat,
         ] {
-            let code = self
-                .as_mut()
-                .set_audio_option(resampler.pin_mut(), option)
-                .map_err(Error::other)?;
+            let code = self.set_audio_option(&mut resampler, option)?;
             if code < 0 {
                 return Err(self.codec_failure(code, OPEN_AUDIO));
             }
         }
-        let result = self
-            .as_mut()
-            .init_audio(resampler.pin_mut())
-            .map_err(Error::other)?;
+        let result = self.init_audio(&mut resampler)?;
         if result < 0 {
             return Err(self.codec_failure(result, OPEN_AUDIO));
         }

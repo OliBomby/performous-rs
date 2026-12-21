@@ -3,6 +3,8 @@
 use std::{marker::PhantomData, ptr::NonNull};
 
 pub(crate) mod camera;
+mod decoder;
+pub(crate) use decoder::{Decoder, Resampler, VideoScaler, library_versions};
 mod recorder;
 pub(crate) use recorder::Recorder;
 
@@ -50,7 +52,6 @@ macro_rules! resource {
         }
     };
 }
-#[cfg(all(windows, performous_avdevice))]
 use resource;
 resource!(Frame, av_frame_free);
 resource!(Packet, av_packet_free);
@@ -59,6 +60,7 @@ enum Codec {}
 enum Stream {}
 enum Parameters {}
 enum Format {}
+enum Driver {}
 enum Scaler {}
 
 #[repr(C)]
@@ -70,18 +72,64 @@ struct Rational {
 
 #[repr(transparent)]
 struct Null(*mut std::ffi::c_void);
+#[repr(transparent)]
+struct Pixels<'a>(*mut u8, PhantomData<&'a [u8]>);
+#[repr(transparent)]
+struct Planes<'a>(*const *mut u8, PhantomData<&'a Frame>);
+#[repr(transparent)]
+struct Strides<'a>(*const i32, PhantomData<&'a Frame>);
+impl<'a> From<&'a [Pixels<'a>; 4]> for Planes<'a> {
+    fn from(p: &'a [Pixels<'a>; 4]) -> Self {
+        Self(p.as_ptr().cast(), PhantomData)
+    }
+}
+impl<'a> From<&'a [i32; 4]> for Strides<'a> {
+    fn from(p: &'a [i32; 4]) -> Self {
+        Self(p.as_ptr(), PhantomData)
+    }
+}
+
 const NONE: Null = Null(std::ptr::null_mut());
 
 // SAFETY: FFmpeg allocators transfer exclusive ownership. A codec is a
 // static descriptor. Stream parameters are borrowed from the format.
 #[allow(unsafe_code)]
 unsafe extern "C" {
+    safe fn sws_getContext(
+        w: i32,
+        h: i32,
+        format: i32,
+        dw: i32,
+        dh: i32,
+        dest: i32,
+        flags: i32,
+        src_filter: Null,
+        dst_filter: Null,
+        param: Null,
+    ) -> Option<Owner<Scaler>>;
+    safe fn performous_av_planes(frame: Handle<'_, Frame>) -> Planes<'_>;
+    safe fn performous_av_strides(frame: Handle<'_, Frame>) -> Strides<'_>;
+    safe fn sws_scale(
+        scaler: Handle<'_, Scaler>,
+        source: Planes<'_>,
+        strides: Strides<'_>,
+        y: i32,
+        height: i32,
+        dest: Planes<'_>,
+        dest_strides: Strides<'_>,
+    ) -> i32;
+    safe fn performous_av_stream(
+        output: Handle<'_, Format>,
+        index: u32,
+    ) -> Option<Handle<'_, Stream>>;
+    safe fn performous_av_index(stream: Handle<'_, Stream>) -> i32;
+    safe fn av_find_input_format(name: abistr::CStrPtr<'_>) -> Option<Handle<'static, Driver>>;
     safe fn av_frame_alloc() -> Option<Owner<Frame>>;
     safe fn av_packet_alloc() -> Option<Owner<Packet>>;
     safe fn avcodec_alloc_context3(codec: Handle<'_, Codec>) -> Option<Owner<CodecContext>>;
     safe fn avcodec_open2(
         ctx: Handle<'_, CodecContext>,
-        codec: Handle<'_, Codec>,
+        codec: Option<Handle<'_, Codec>>,
         options: Null,
     ) -> i32;
     safe fn avformat_free_context(ctx: NonNull<Format>);

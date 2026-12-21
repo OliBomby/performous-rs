@@ -1,5 +1,6 @@
 //! Decoded audio and video. Audio positions count interleaved samples.
 mod camera;
+mod codec;
 pub(crate) use camera::CameraFeed;
 mod callback;
 pub use callback::{Capture, Inputs, capture, inputs};
@@ -119,19 +120,15 @@ mod native {
         replay: &'a [u8],
     }
 
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
         type DecoderStop;
         fn stopped(self: &DecoderStop) -> bool;
     }
 
-    // SAFETY: Codec borrows the worker's filename and cancellation flag.
-    // FFmpeg can poll the atomic flag until the codec is destroyed. The
-    // adapter checks the terminator before passing it to FFmpeg. Native
-    // conversion writes only to the supplied output slice and drops its
-    // pointer before returning. Format names and gain metadata are borrowed
-    // until the next mutation. Opening operation names are static literals.
-    // Error details borrow the same filename and carry their own text.
-    // The scaler checks frame geometry and format without retaining a frame.
+    // SAFETY: only the scripted test double uses this interface. The
+    // worker holds its filename and stop token until the script closes.
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         include!("codec.hh");
         #[cfg(feature = "native-tests")]
@@ -142,14 +139,6 @@ mod native {
             filename: &'a [u8],
             stop: &'a DecoderStop,
         ) -> Result<UniquePtr<Codec<'a>>>;
-        fn camera_codec<'a>(
-            stop: &'a DecoderStop,
-            driver: &str,
-            path: &str,
-            size: &str,
-        ) -> Result<UniquePtr<Codec<'a>>>;
-        fn camera_mode(self: &Codec, mode: &mut CameraMode) -> Result<()>;
-        fn library_versions(versions: &mut LibraryVersions);
         fn open_input(self: Pin<&mut Codec>) -> Result<i32>;
         fn discover_streams(self: Pin<&mut Codec>) -> Result<i32>;
         fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;

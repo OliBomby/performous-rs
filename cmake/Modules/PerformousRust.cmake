@@ -39,6 +39,7 @@ if(PortMidi_FOUND)
 endif()
 
 find_package(AVFormat REQUIRED)
+list(APPEND rust_env "PERFORMOUS_AVUTIL_INCLUDE=${AVUtil_INCLUDE_DIR}")
 # Activating webcam
 set(ENABLE_WEBCAM AUTO CACHE STRING "Use webcam")
 set_property(CACHE ENABLE_WEBCAM PROPERTY STRINGS AUTO ON OFF)
@@ -177,7 +178,7 @@ if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc testing/articleexpression.hh testing/songloader.hh testing/shaderhost.hh testing/encodinghost.hh)
     target_include_directories(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/testing")
     target_compile_definitions(performous_core INTERFACE PERFORMOUS_SCRIPTED_FRAMES)
-    list(APPEND bridges src/devices.rs src/input.rs src/catalog.rs src/shader.rs src/display.rs src/settings/locale.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
+    list(APPEND bridges src/playback.rs src/devices.rs src/input.rs src/catalog.rs src/shader.rs src/display.rs src/settings/locale.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
 elseif(WIN32 AND NOT MINGW)
     list(APPEND bridges src/browser.rs)
 endif()
@@ -198,7 +199,7 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${fixture_sources} game/application.hh game/streamhost.hh game/mixorder.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${fixture_sources} game/application.hh game/streamhost.hh game/mixorder.hh game/capture.hh testing/codec.hh game/framehost.hh game/logplatform.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c cmake/av_version.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
