@@ -1,12 +1,3 @@
-# The development sandbox installs these tools during initialization.
+# The development sandbox installs Rust during initialization.
 [tools]
 rust = "stable"
-python = "3.14.2"
-
-[tasks."windows:deps"]
-description = "Prepare the Windows x64 compiler and libraries"
-run = "cargo dist windows --setup"
-
-[tasks."windows:build"]
-description = "Build and package Performous for Windows 11 x64"
-run = "cargo dist windows"
