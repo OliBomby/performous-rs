@@ -27,6 +27,5 @@ namespace notegraph {
 }
 
 namespace desktop_sdl {
-	struct Drivers;
-	Drivers drivers();
+	notegraph::Painter const& painter();
 }

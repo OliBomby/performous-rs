@@ -1,7 +1,10 @@
 //! Shader stages in compilation order, theme source expansion and driver logs.
+mod driver;
 mod program;
 use crate::assets::read_file;
-pub use program::{Programs, programs};
+pub use program::Programs;
+#[cfg(feature = "native-tests")]
+pub use program::programs;
 use std::io;
 
 #[allow(unsafe_code)]
@@ -23,13 +26,15 @@ mod backend {
         type Installation = crate::assets::Installation;
     }
 
-    // SAFETY: the renderer uses the driver on the current GL thread.
-    // Uploads copy bytes before returning. Driver calls retain no borrows.
-    unsafe extern "C++" {
-        include!("shaderhost.hh");
+    extern "C++" {
         include!("performous-core/src/display.rs.h");
         #[namespace = "display"]
         type Uniforms = crate::display::ffi::Uniforms;
+    }
+    // SAFETY: fixture calls copy their inputs before returning.
+    #[cfg(feature = "native-tests")]
+    unsafe extern "C++" {
+        include!("shaderhost.hh");
         type Driver;
         fn uniform_alignment(self: &Driver) -> u32;
         fn new_array(self: &Driver) -> u32;
@@ -62,6 +67,7 @@ mod backend {
         fn delete_program(self: &Driver, id: u32);
     }
 
+    #[cfg(feature = "native-tests")]
     impl UniquePtr<Driver> {}
 
     #[cfg(feature = "native-tests")]

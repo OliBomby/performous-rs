@@ -57,8 +57,9 @@ still needs an Apple SDK and a real macOS run.
 
 The C++ SDL window adapter is removed. src/display/gl.rs owns GL
 surface operations. cmake/epoxy.c only reads the current libepoxy
-function pointers and is linked through performous_core. The Windows
-package predates this display change.
+function pointers and is linked through performous_core. src/shader/driver.rs now owns the GL calls for shader compilation,
+linking and vertex layout. Only scripted checks use testing/shaderhost.hh.
+The Windows package predates these display changes.
 
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands

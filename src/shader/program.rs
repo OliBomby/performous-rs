@@ -2,7 +2,8 @@
 //! Reserve a place for each stage before creating it, including on an error path.
 use super::{
     diagnostic,
-    ffi::{Driver, Handles, Source, Stage, Uniforms},
+    driver::Driver,
+    ffi::{Handles, Source, Stage, Uniforms},
     source_plan,
 };
 use crate::{
@@ -16,7 +17,7 @@ use crate::{
         record,
     },
 };
-use std::{borrow::Cow, collections::BTreeMap, ops::Deref};
+use std::{borrow::Cow, collections::BTreeMap};
 
 struct Buffers {
     array: u32,
@@ -57,10 +58,9 @@ impl Buffers {
     }
 }
 
-// The desktop borrows the stateless GL adapter. Test programs own the
-// driver that records their operations. Both release objects identically.
-pub struct Programs<D: Deref<Target = Driver> = cxx::UniquePtr<Driver>> {
-    driver: D,
+// Each window owns its GL names and the operations used to release them.
+pub struct Programs {
+    driver: Driver,
     buffers: Option<(Buffers, Uniforms)>,
     entries: BTreeMap<Cow<'static, str>, Program>,
 }
@@ -72,11 +72,12 @@ struct Program {
     uniforms: BTreeMap<String, i32>,
 }
 
-pub fn programs(driver: cxx::UniquePtr<Driver>) -> Result<Box<Programs>, &'static str> {
+#[cfg(feature = "native-tests")]
+pub fn programs(driver: cxx::UniquePtr<super::ffi::Driver>) -> Result<Box<Programs>, &'static str> {
     if driver.is_null() {
         return Err("Missing OpenGL driver.");
     }
-    Ok(Box::new(Programs::new(driver)))
+    Ok(Box::new(Programs::new(Driver::scripted(driver))))
 }
 
 fn error(message: String) {
@@ -154,7 +155,7 @@ impl Program {
         }
         self.stages.push(id);
         check.at("glCreateShader");
-        driver.upload(id, bytes).map_err(|e| e.to_string())?;
+        driver.upload(id, bytes)?;
         check.at("glShaderSource");
         driver.compile(id);
         check.at("glCompileShader");
@@ -203,9 +204,7 @@ impl Program {
             (c"lyricColors", 9, blocks.lyrics, size_of::<LyricColors>()),
             (c"danceNote", 10, blocks.dance, size_of::<DanceNote>()),
         ] {
-            let index = driver
-                .block_index(self.id, name.to_bytes_with_nul())
-                .map_err(|e| e.to_string())?;
+            let index = driver.block_index(self.id, name.to_bytes_with_nul())?;
             // A linked program can omit a block or optimize it away.
             if index == u32::MAX {
                 continue;
@@ -220,8 +219,13 @@ impl Program {
     }
 }
 
-impl<D: Deref<Target = Driver>> Programs<D> {
-    pub(crate) fn new(driver: D) -> Self {
+impl Programs {
+    #[cfg(performous_desktop)]
+    pub(crate) fn live() -> Self {
+        Self::new(Driver::live())
+    }
+
+    fn new(driver: Driver) -> Self {
         Self {
             driver,
             buffers: None,
@@ -291,10 +295,7 @@ impl<D: Deref<Target = Driver>> Programs<D> {
         let mut key = String::with_capacity(name.len() + 1);
         key.push_str(name);
         key.push('\0');
-        let id = self
-            .driver
-            .location(entry.id, key.as_bytes())
-            .map_err(|e| e.to_string())?;
+        let id = self.driver.location(entry.id, key.as_bytes())?;
         key.pop();
         if id == -1 {
             return Err(format!(
@@ -316,7 +317,7 @@ impl<D: Deref<Target = Driver>> Programs<D> {
     }
 }
 
-impl<D: Deref<Target = Driver>> Drop for Programs<D> {
+impl Drop for Programs {
     fn drop(&mut self) {
         if let Some((buffers, _)) = self.buffers.take() {
             buffers.release(&self.driver);

@@ -17,20 +17,13 @@ use std::cell::{Cell, RefCell};
 #[cxx::bridge(namespace = "desktop_sdl")]
 mod ffi {
     extern "C++" {
-        include!("performous-core/src/shader.rs.h");
-        #[namespace = "shaders"]
-        type Driver = crate::shader::ffi::Driver;
         include!("performous-core/src/graph.rs.h");
         #[namespace = "notegraph"]
         type Painter = crate::graph::ffi::Painter;
     }
-    struct Drivers {
-        driver: &'static Driver,
-        painter: &'static Painter,
-    }
-    // SAFETY: both drivers are static and used on the GL thread.
+    // SAFETY: the painter is static and used on the GL thread.
     unsafe extern "C++" {
-        fn drivers() -> Result<Drivers>;
+        fn painter() -> Result<&'static Painter>;
     }
 }
 
@@ -45,7 +38,7 @@ pub struct System {
     pub(crate) settings: DisplaySettings,
     pub(crate) buffer: RefCell<StereoBuffer>,
     pub(crate) stereo: Cell<Option<[u32; 4]>>,
-    pub(crate) programs: RefCell<crate::shader::Programs<&'static crate::shader::ffi::Driver>>,
+    pub(crate) programs: RefCell<crate::shader::Programs>,
     pub(crate) context: Option<GLContext>,
     pub(crate) viewport_array: bool,
     pub(crate) window: Option<Window>,
@@ -75,7 +68,7 @@ pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
 
 #[cfg(performous_desktop)]
 pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
-    let ffi::Drivers { driver, painter } = ffi::drivers()?;
+    let painter = ffi::painter()?;
     let surface = crate::display::ffi::Surface::current();
     let open = || -> Result<_, String> {
         let sdl = sdl2::init()?;
@@ -92,7 +85,7 @@ pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
             settings: DisplaySettings::new(crate::settings::desktop_settings()),
             stereo: Cell::new(None),
             buffer: RefCell::default(),
-            programs: RefCell::new(crate::shader::Programs::new(driver)),
+            programs: RefCell::new(crate::shader::Programs::live()),
             context: None,
             viewport_array: false,
             window: None,

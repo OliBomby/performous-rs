@@ -7286,3 +7286,18 @@ context release warning. Separate intro captures differed by up to
 two RGB levels during the time-based hue rotation. On the stationary
 song screen the game's 1024 by 768 screenshots matched byte for byte.
 Both executables exited normally.
+
+### Shader driver
+
+Rust now creates GL buffers and programs, installs vertex attributes,
+submits shader source, retrieves logs, binds uniform blocks and deletes
+the GL names. The C++ driver interface is only compiled for native
+test recorders. Uniform size and field offsets are checked at compile
+time in Rust.
+
+Thirteen Rust shader and uniform checks and all five native shader
+fixtures passed. These include compiler rejection, link failure,
+missing blocks, cached locations and cleanup. The Linux retail game
+rendered a byte-identical song selection PNG through the new driver
+and exited normally. Both Linux and MinGW compiled the extended
+libepoxy accessor list.

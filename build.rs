@@ -70,6 +70,7 @@ fn main() {
     let bridges = bridges.chain([
         "src/input.rs",
         "src/catalog.rs",
+        "src/shader.rs",
         "src/image.rs",
         "src/settings.rs",
         "src/assets.rs",
@@ -133,6 +134,7 @@ fn main() {
         println!("cargo:rerun-if-changed=testing/articleexpression.hh");
         println!("cargo:rerun-if-changed=testing/encodinghost.hh");
         println!("cargo:rerun-if-changed=testing/songloader.hh");
+        println!("cargo:rerun-if-changed=testing/shaderhost.hh");
         println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
         println!("cargo:rerun-if-changed=testing/controllerhost.hh");
     }
@@ -144,7 +146,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/application.hh");
     println!("cargo:rerun-if-changed=game/streamhost.hh");
     println!("cargo:rerun-if-changed=game/mixorder.hh");
-    println!("cargo:rerun-if-changed=game/shaderhost.hh");
     println!("cargo:rerun-if-changed=game/texthost.hh");
     println!("cargo:rerun-if-changed=game/codec.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");

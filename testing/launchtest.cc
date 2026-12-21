@@ -303,7 +303,7 @@ namespace {
 
 // The test executable supplies its own process entry and application.
 // No SDL, audio or graphics device is needed for startup diagnostics.
-desktop_sdl::Drivers desktop_sdl::drivers() {
+notegraph::Painter const& desktop_sdl::painter() {
 	throw std::logic_error("Scripted startup requested a live device");
 }
 

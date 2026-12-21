@@ -112,6 +112,14 @@ mod backend {
     }
 }
 
+// Uniform layouts are shared with the theme shaders.
+const _: () = {
+    use backend::{DanceNote, LyricColors, Matrices, StereoParams};
+    assert!(size_of::<Matrices>() == 256 && std::mem::offset_of!(Matrices, color) == 192);
+    assert!(size_of::<StereoParams>() == 16 && size_of::<LyricColors>() == 64);
+    assert!(size_of::<DanceNote>() == 32 && std::mem::offset_of!(DanceNote, position) == 16);
+};
+
 pub mod ffi {
     #[cfg(feature = "desktop-sdl")]
     pub(crate) use super::gl::Surface;

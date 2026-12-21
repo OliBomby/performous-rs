@@ -1,6 +1,5 @@
 #include "opengl_text.hh"
 
-#include "graphic/glshader.hh"
 #include "graphic/text_renderer.hh"
 #include "performous-core/src/sdl.rs.h"
 #include "performous-core/src/graph.rs.h"
@@ -8,9 +7,9 @@
 #include <algorithm>
 #include <cstdint>
 
-desktop_sdl::Drivers desktop_sdl::drivers() {
+notegraph::Painter const& desktop_sdl::painter() {
 	static TextRenderer const painter{};
-	return {shaderDriver(), painter};
+	return painter;
 }
 
 textures::TextureDriver const& TextRenderer::texture_driver() const noexcept {
