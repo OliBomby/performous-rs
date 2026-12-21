@@ -84,7 +84,7 @@ impl Discovery {
         };
         Ok(Api {
             kind: info.kind,
-            name: info.name.to_bytes().to_vec(),
+            name: info.name.to_units().to_vec(),
             count: info.count,
             available: true,
         })
@@ -104,7 +104,7 @@ impl Discovery {
         }
         Ok(DeviceInfo {
             index,
-            name: info.name.to_bytes().to_vec(),
+            name: info.name.to_units().to_vec(),
             inputs: info.inputs,
             outputs: info.outputs,
         })

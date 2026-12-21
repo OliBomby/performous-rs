@@ -14,14 +14,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>  // Before the other Windows headers, which need its types
-#include <errhandlingapi.h>
-#include <cwchar>
-#include <shlobj.h>
-#include <fcntl.h>
-#include <intsafe.h>
-#include <processenv.h>
-#include <wincon.h>
+#include <windows.h>
 
 #elif defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
@@ -73,25 +66,9 @@ void cli::set_bundle_value(rust::Slice<std::uint8_t const> key, rust::String val
 	setenv(reinterpret_cast<char const*>(key.data()), value.c_str(), 1);
 }
 #elif defined(_WIN32)
-void cli::open_console() noexcept {
+void cli::initialize_crt() noexcept {
 	_putenv_s("FONTCONFIG_PATH",".\\");
 	setlocale(LC_ALL, ".UTF8");
-	Platform::initWindowsConsole();
-}
-
-rust::Vec<std::uint16_t> cli::roaming_folder() {
-	PWSTR folder = nullptr;
-	auto status = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &folder);
-	std::unique_ptr<WCHAR, decltype(&CoTaskMemFree)> cleanup(folder, CoTaskMemFree);
-	if (FAILED(status) || !folder) throw std::runtime_error("Unable to determine where Application Data is stored");
-	rust::Vec<std::uint16_t> result;
-	result.reserve(std::wcslen(folder));
-	for (auto* p = folder; *p; ++p) result.push_back(static_cast<std::uint16_t>(*p));
-	return result;
-}
-
-void cli::close_console() noexcept {
-	FreeConsole();
 }
 
 void cli::console_write(bool error, rust::Slice<std::uint8_t const> bytes) noexcept {
@@ -102,10 +79,9 @@ void cli::console_write(bool error, rust::Slice<std::uint8_t const> bytes) noexc
 
 int Platform::stderr_fd = 2;
 
-void Platform::initWindowsConsole() {
+void cli::connect_console(bool attached) noexcept {
 	// Preserve inherited pipes and redirected files. A GUI launch can have
 	// no standard handles, and its parent may not have a console either.
-	bool attached = AttachConsole(ATTACH_PARENT_PROCESS) != 0;
 	auto ensureOutput = [attached](FILE* file) {
 		if (fileno(file) >= 0) return;
 		FILE* opened = nullptr;
@@ -114,7 +90,7 @@ void Platform::initWindowsConsole() {
 	};
 	ensureOutput(stdout);
 	ensureOutput(stderr);
-	stderr_fd = fileno(stderr);
+	Platform::stderr_fd = fileno(stderr);
 	std::cout.clear();
 	std::wcout.clear();
 	std::cerr.clear();

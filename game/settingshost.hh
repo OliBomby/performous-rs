@@ -48,11 +48,4 @@ namespace i18n {
 #else
 	std::unique_ptr<settings::LocaleHost> catalog();
 #endif
-#ifdef _WIN32
-#ifdef PERFORMOUS_CORE_ONLY
-	inline rust::String user_locale() { return "C"; }
-#else
-	rust::String user_locale();
-#endif
-#endif
 }

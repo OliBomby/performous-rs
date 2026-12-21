@@ -521,7 +521,7 @@ mod midi_selection {
         let copied = |name: CStrPtr<'_>| DeviceName::from(name);
         assert_eq!(copied(CStrPtr::NULL).label(), b"Unknown joystick");
         assert_eq!(copied(c"".into()).label(), b"");
-        let raw = CStrPtr::from_bytes_with_nul(b"Pad\xff\0").unwrap();
+        let raw = CStrPtr::from_units_with_nul(b"Pad\xff\0").unwrap();
         assert_eq!(copied(raw).label(), b"Pad\xff");
     }
 

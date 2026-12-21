@@ -20,6 +20,5 @@
 struct Platform {
 #if defined(_WIN32)
 	static int stderr_fd;
-	static void initWindowsConsole();
 #endif
 };

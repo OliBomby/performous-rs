@@ -46,14 +46,12 @@ mod ffi {
         type Codecs = crate::encoding::ffi::Codecs;
         fn install_terminate();
         #[cfg(windows)]
-        fn open_console();
+        fn initialize_crt();
         #[cfg(windows)]
-        fn close_console();
+        fn connect_console(attached: bool);
         fn desktop_codecs() -> &'static Codecs;
         #[cfg(windows)]
         fn console_write(error: bool, bytes: &[u8]);
-        #[cfg(windows)]
-        fn roaming_folder() -> Result<Vec<u16>>;
         #[cfg(target_os = "macos")]
         fn bundle_resources() -> String;
         #[cfg(target_os = "macos")]
@@ -147,7 +145,7 @@ impl Host for Desktop<'_> {
     }
     fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()> {
         #[cfg(windows)]
-        let roaming = String::from_utf16(&ffi::roaming_folder()?)?;
+        let roaming = String::from_utf16(&crate::platform::windows::roaming_folder()?)?;
         #[cfg(not(windows))]
         let roaming = "";
         crate::assets::bootstrap(self.build.shared, self.build.locale, roaming.as_bytes())?;
@@ -195,7 +193,7 @@ struct Console;
 #[cfg(windows)]
 impl Drop for Console {
     fn drop(&mut self) {
-        ffi::close_console();
+        crate::platform::windows::detach();
     }
 }
 
@@ -204,7 +202,8 @@ pub fn desktop(build: DesktopBuild) -> ExitCode {
     SDL_SetMainReady();
     #[cfg(windows)]
     let _console = {
-        ffi::open_console();
+        ffi::initialize_crt();
+        ffi::connect_console(crate::platform::windows::attach_parent());
         Console
     };
     crate::platform::random::seed();

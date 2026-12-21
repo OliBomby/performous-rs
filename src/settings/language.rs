@@ -230,9 +230,9 @@ fn system_locale(_host: &LocaleHost) -> Result<String, cxx::Exception> {
             return Ok(value);
         }
     }
-    #[cfg(windows)]
-    return super::ffi::user_locale();
-    #[cfg(not(windows))]
+    #[cfg(all(windows, performous_desktop))]
+    return Ok(crate::platform::windows::user_locale());
+    #[cfg(not(all(windows, performous_desktop)))]
     Ok("C".into())
 }
 

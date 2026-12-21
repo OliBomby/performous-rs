@@ -12,7 +12,7 @@ impl From<CStrPtr<'_>> for DeviceName {
     fn from(name: CStrPtr<'_>) -> Self {
         Self {
             present: !name.is_null(),
-            bytes: name.to_bytes().to_vec(),
+            bytes: name.to_units().to_vec(),
         }
     }
 }

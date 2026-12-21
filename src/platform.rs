@@ -5,6 +5,8 @@ mod libcxx_sort;
 pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
+#[cfg(all(windows, performous_desktop))]
+pub(crate) mod windows;
 #[cfg(any(test, performous_native_sort, performous_native_shuffle))]
 pub(crate) mod reference;
 mod shuffle;

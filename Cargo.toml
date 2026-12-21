@@ -38,7 +38,7 @@ librsvg-rebind = { version = "0.2", optional = true }
 libwebp = { version = "0.1.2", optional = true }
 libjpeg-turbo-rs = "0.10.2"
 libc = "0.2"
-abistr = "0.1.1"
+abistr = "0.2.0-rc3"
 
 [build-dependencies]
 cc = "1"
@@ -46,3 +46,6 @@ cxx-build = "1"
 
 [target."cfg(unix)".dependencies]
 rustix = { version = "1.1.4", features = ["stdio"] }
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_System_Console", "Win32_UI_Shell"] }

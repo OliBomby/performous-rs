@@ -3,16 +3,6 @@
 #include "unicode.hh"
 #include <unicode/uloc.h>
 
-#ifdef _WIN32
-#include <windows.h>
-rust::String i18n::user_locale() {
-	char language[16]{}, country[16]{};
-	if (!GetLocaleInfoA(LOCALE_USER_DEFAULT, LOCALE_SISO639LANGNAME, language, sizeof language) ||
-		!GetLocaleInfoA(LOCALE_USER_DEFAULT, LOCALE_SISO3166CTRYNAME, country, sizeof country)) return "C";
-	return std::string(language) + "_" + country + ".UTF-8";
-}
-#endif
-
 namespace {
 	UnicodeUtil::Collator collator(rust::Str locale, UCollationStrength strength) {
 		UErrorCode error = U_ZERO_ERROR;

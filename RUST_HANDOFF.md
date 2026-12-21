@@ -35,6 +35,15 @@ the installed library from Rust. SVG artwork uses Rust on librsvg 2.52+
 and keeps an older compatibility adapter under game/legacy.
 The Windows ZIP includes these changes and the Rust label provider.
 
+Since that package, Rust owns Unix stderr capture, the exit hook, CRT
+calendar access, live SDL joystick labels, PortMidi streams and retail
+PortAudio discovery. Windows now uses Rust for console attachment,
+roaming directory lookup and ISO locale fallback. The Windows CRT
+still sets up file streams. Scripted builds still have a reference
+audio discovery host. The audio callback currently crosses CXX.
+The later development executable reporting 7bad59ff3 reached the
+menu and exited normally under Wine. It was not repackaged.
+
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
 (6a050f8cc), more controller filters (12ffa5224), concurrent save names
@@ -709,8 +718,8 @@ supersede earlier boundaries.
 Keep tests focused on changed code and space out Windows packages, as
 requested. Continue moving screen logic, media and host ownership to Rust. Important
 areas include native resource creation and desktop callbacks, screen drawing,
-localization, logging, controller and device access,
-font and image rendering, OpenGL, FFmpeg and PortAudio adapters. Rust owns the
+ICU text services, Windows CRT streams, macOS bundle preferences,
+legacy SVG, OpenGL, FFmpeg and the PortAudio stream adapter. Rust owns the
 list reader thread and queue operations. Preserve the web frontend. Replace
 temporary bridges and build dependencies and
 verify packaging and native runs on all three platforms. Do not remove
@@ -740,7 +749,7 @@ and macOS device testing is outstanding.
 For incremental Windows builds use `PERFORMOUS_WINDOWS_DEPS_DIR=/tmp/w11sdk`
 with the `windows-x64-linux` preset, build directory `/tmp/w11build` and
 install prefix `/tmp/w11stage` when available. The dependency cache in
-this environment needed the pinned OpenCV and PortMidi packages added
+this environment needed the pinned PortMidi package added
 to a temporary copy. On a fresh checkout use `mise run windows:build`.
 
 Earlier scene changes passed 274 Rust tests on stable, release and 1.88.

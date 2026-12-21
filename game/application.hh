@@ -12,9 +12,7 @@ namespace logging { enum class Level: std::uint8_t; }
 namespace desktop { struct EventSource; }
 
 namespace cli {
-#ifdef _WIN32
-	rust::Vec<std::uint16_t> roaming_folder();
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
 	rust::String bundle_resources() noexcept;
 	rust::String preferred_language() noexcept;
 	void set_bundle_value(rust::Slice<std::uint8_t const>, rust::String) noexcept;
@@ -24,8 +22,8 @@ namespace cli {
 	void install_terminate() noexcept;
 	encoding::Codecs const& desktop_codecs() noexcept;
 #ifdef _WIN32
-	void open_console() noexcept;
-	void close_console() noexcept;
+	void initialize_crt() noexcept;
+	void connect_console(bool attached) noexcept;
 	void console_write(bool, rust::Slice<std::uint8_t const>) noexcept;
 #endif
 

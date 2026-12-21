@@ -4,18 +4,18 @@ version = 4
 
 [[package]]
 name = "abistr"
-version = "0.1.1"
+version = "0.2.0-rc3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "295d27671f550749195982685127b0d8a05b57de8143434ddd05594cd6a61223"
+checksum = "e7de73941ad2564b82f4ac974b9df97f7033adf8773074cbb24cb1d358519f52"
 dependencies = [
  "abistr-macros",
 ]
 
 [[package]]
 name = "abistr-macros"
-version = "0.1.0"
+version = "0.2.0-rc3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78b449594dc1467a3721120c9f6989ec290f8d677201c07bab1c777d672a3e54"
+checksum = "8aeb952f369a5255b28bd4d57984d84edc2d3b5ee72c93427b47b703e1df8e15"
 
 [[package]]
 name = "adler2"
@@ -857,6 +857,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "tokio",
+ "windows-sys",
  "zmij",
 ]
 

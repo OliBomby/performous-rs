@@ -7149,3 +7149,18 @@ PulseAudio devices. Six Rust checks and four native checks passed for
 backend selection, startup failure, enumeration and label reload.
 The scripted test host now intercepts the PortAudio entry points directly.
 The replay patch applies cleanly.
+
+## Windows startup
+
+The Rust launcher now attaches to the parent console between CRT setup
+and stream connection, then detaches on drop. It reads the roaming known
+folder with KF_FLAG_CREATE and copies all UTF-16 units before releasing
+the shell allocation. A missing locale environment falls back to the
+same two ISO fields with GetLocaleInfoA. The Windows binding uses abistr
+0.2.0-rc3 for both narrow and wide C strings.
+
+A MinGW comparison under Wine 10 configured for Windows 11 matched
+the C++ locale key and the full UTF-16 path. Five focused Rust tests
+passed. The development executable reporting 7bad59ff3 printed the
+version, opened the menu, rotated the existing log intact and exited
+normally. The portable ZIP still reports a6eb86ede.

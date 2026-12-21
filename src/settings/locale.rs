@@ -38,9 +38,6 @@ pub(super) mod ffi {
         type LocaleHost;
         #[namespace = "i18n"]
         fn catalog() -> Result<UniquePtr<LocaleHost>>;
-        #[cfg(windows)]
-        #[namespace = "i18n"]
-        fn user_locale() -> Result<String>;
         #[cfg(feature = "native-tests")]
         fn add_path(self: Pin<&mut LocaleHost>, path: &[u8]) -> Result<()>;
         #[cfg(feature = "native-tests")]
