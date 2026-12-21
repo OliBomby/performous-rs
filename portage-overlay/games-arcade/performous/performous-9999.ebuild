@@ -4,7 +4,7 @@
 EAPI=8
 [[ ${PV} = 9999 ]] && GIT="git-r3"
 
-CMAKE_REMOVE_MODULES_LIST=(FindALSA FindGettext FindJpeg FindPng Findwebp FindTiff FindZ)
+CMAKE_REMOVE_MODULES_LIST=(FindALSA FindGettext FindPng Findwebp FindTiff FindZ)
 
 inherit cmake ${GIT}
 
@@ -51,7 +51,6 @@ RDEPEND="media-libs/portaudio
 	dev-libs/libxml2
 	gnome-base/librsvg
 	tools? ( media-gfx/imagemagick )
-	virtual/jpeg
 	media-libs/libpng:0
 	media-libs/libsdl2[joystick,video]
 	virtual/ffmpeg

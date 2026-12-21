@@ -164,14 +164,6 @@ mod backend {
         fn image_pixels(self: Pin<&mut FrameSource>) -> Result<Captured<'_>>;
     }
 
-    #[derive(Default)]
-    struct JpegHeader {
-        width: u32,
-        height: u32,
-        components: i32,
-        header_error: bool,
-    }
-
     // SAFETY: The legacy renderer consumes the filename during open
     // and borrows the resized image only during the synchronous draw.
     #[cfg(not(feature = "librsvg-rebind"))]
@@ -182,10 +174,7 @@ mod backend {
         fn rasterize(self: &Svg, factor: f32, frame: &mut Raster) -> Result<()>;
     }
 
-    // SAFETY: the worker exclusively owns the raster during I/O. The
-    // JPEG decoder borrows its compressed bytes until it is dropped.
-    // read_rgb checks the writable extent and retains no pixel pointer.
-    // The desktop holds the target alive during submit. Its GL driver
+    // SAFETY: the desktop holds the target alive during submit. Its GL driver
     // consumes the raster synchronously on the display thread.
     unsafe extern "C++" {
         include!("texturedecode.hh");
@@ -221,10 +210,6 @@ mod backend {
             storage: &Snapshot,
             transfer: &Transfer,
         ) -> Result<()>;
-        type Jpeg<'a>;
-        fn open_jpeg<'a>(data: &'a [u8], header: &mut JpegHeader) -> Result<UniquePtr<Jpeg<'a>>>;
-        fn start_rgb(self: Pin<&mut Jpeg>, expand_gray: bool) -> bool;
-        fn read_rows(self: Pin<&mut Jpeg>, stride: usize, pixels: &mut [u8]) -> usize;
         #[cfg(feature = "native-tests")]
         fn decode_other(path: &[u8], frame: &mut Raster) -> Result<bool>;
     }

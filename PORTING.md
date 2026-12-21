@@ -7023,3 +7023,22 @@ and no longer links optional WebP muxers. The new test failed on the
 standalone stub and passed after the change. It checks all four RGBA
 channels and the different errors for a bad header and a short payload.
 The native queued artwork comparison passed on Linux.
+
+### JPEG artwork in Rust
+
+The artwork worker uses libjpeg-turbo-rs with the original integer
+transform, grayscale expansion and progressive block smoothing. It
+supplies the end marker that jpeg_mem_src used at EOF. RGB rows expand
+backwards to four-byte boundaries. The previous renderer also started
+four-component rows at the RGB pitch. The Rust worker preserves that
+overlap and the unused bytes at the end of the allocation.
+
+On Linux, compared the full buffers from the old adapter and Rust for
+16 bundled images, 160 generated baseline and progressive images with
+different sizes, sampling factors, grayscale and CMYK, and 30 interrupted
+downloads. Initial results differed on four interrupted progressive
+images. Enabling block smoothing fixed those differences. All 206
+rasters matched byte for byte. Three focused Rust tests and the queued
+artwork comparison passed. The executable has no direct libjpeg
+dependency. Packages can still need it through other libraries.
+Malformed JPEG diagnostics from the old native decoder can differ.

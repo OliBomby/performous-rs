@@ -216,44 +216,42 @@ fn encoded(path: &[u8], kind: &str, mut file: BufReader<File>) -> Result<Vec<u8>
     Ok(data)
 }
 
-fn jpeg_rows(
-    height: usize,
-    stride: usize,
-    pixels: &mut [u8],
-    mut read: impl FnMut(&mut [u8]) -> usize,
-) -> bool {
-    let mut done = 0;
-    while done < height {
-        let count = read(&mut pixels[done * stride..]);
-        if count == 0 || count > height - done {
-            return false;
+fn jpeg(path: &[u8], mut data: Vec<u8>) -> Result<Raster, String> {
+    use libjpeg_turbo_rs::{Decoder, PixelFormat};
+    let failed = || file_error("Error in libjpeg when decoding ", path);
+    // jpeg_mem_src supplies an end marker at EOF. Progressive covers can
+    // display the scans that arrived before an interrupted download.
+    if !data.ends_with(&[0xff, 0xd9]) {
+        if !data.windows(2).any(|p| p == [0xff, 0xd9]) {
+            use std::io::Write;
+            let _ = writeln!(io::stderr(), "Premature end of JPEG file");
         }
-        done += count;
+        data.extend([0xff, 0xd9]);
     }
-    true
-}
-
-fn jpeg(path: &[u8], data: &[u8]) -> Result<Raster, String> {
-    let mut header = ffi::JpegHeader::default();
-    let mut decoder = ffi::open_jpeg(data, &mut header).map_err(|e| e.to_string())?;
-    if header.header_error {
-        return file_error("Cannot read header of ", path);
+    let Ok(mut decoder) = Decoder::new(&data) else {
+        return failed();
+    };
+    let header = decoder.header();
+    let (width, height) = header.dimensions();
+    let format = match header.components.len() {
+        1 | 3 => PixelFormat::Rgb,
+        4 => PixelFormat::Cmyk,
+        _ => return failed(),
+    };
+    let mut frame = Raster::default();
+    frame.resize(width as u32, height as u32)?;
+    decoder.set_output_format(format);
+    decoder.set_lenient(true);
+    decoder.set_block_smoothing(true);
+    let row = width * format.bytes_per_pixel();
+    let Ok(decoded) = decoder.decode_image_into(&mut frame.pixels[..row * height]) else {
+        return failed();
+    };
+    if (decoded.width, decoded.height, decoded.bytes_written) != (width, height, row * height) {
+        return failed();
     }
-    if let Some(mut decoder) = decoder.as_mut() {
-        let mut frame = Raster::default();
-        let layout = frame.jpeg_layout(header.width, header.height, header.components)?;
-        if decoder.as_mut().start_rgb(layout.expand_gray)
-            && jpeg_rows(
-                header.height as usize,
-                layout.stride,
-                &mut frame.pixels,
-                |pixels| decoder.as_mut().read_rows(layout.stride, pixels),
-            )
-        {
-            return Ok(frame);
-        }
-    }
-    file_error("Error in libjpeg when decoding ", path)
+    frame.align_jpeg(row);
+    Ok(frame)
 }
 
 fn file_error(prefix: &str, path: &[u8]) -> Result<Raster, String> {
@@ -289,7 +287,7 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
         match image::probe(&mut file).unwrap_or(Kind::Unknown) {
             Kind::Png => return png(path, || image::read_png(file)),
             Kind::Webp => return webp(&encoded(path, "WEBP", file)?),
-            Kind::Jpeg => return jpeg(path, &encoded(path, "JPEG", file)?),
+            Kind::Jpeg => return jpeg(path, encoded(path, "JPEG", file)?),
             Kind::Svg => {
                 drop(file);
                 let factor = settings::svg_lod();
@@ -352,19 +350,49 @@ mod tests {
     }
 
     #[test]
-    fn jpeg_batches_resume_at_padded_rows_and_reject_missing_scanlines() {
-        let mut pixels = [0; 12 * 35];
-        let mut counts = [16, 16, 3].into_iter();
-        assert!(jpeg_rows(35, 12, &mut pixels, |data| {
-            let count = counts.next().unwrap();
-            data[0] = count as u8;
-            count
-        }));
-        assert_eq!([pixels[0], pixels[192], pixels[384]], [16, 16, 3]);
-        for invalid in [0, 4] {
-            let mut rows = [16, 16, invalid].into_iter();
-            assert!(!jpeg_rows(35, 12, &mut pixels, |_| rows.next().unwrap()));
+    fn jpeg_expands_grayscale_and_finishes_a_progressive_cover_missing_its_end_marker() {
+        use libjpeg_turbo_rs::{PixelFormat, Subsampling, compress_progressive};
+        let pixels = [120; 3 * 35];
+        let mut encoded = compress_progressive(
+            &pixels,
+            3,
+            35,
+            PixelFormat::Grayscale,
+            100,
+            Subsampling::S444,
+        )
+        .unwrap();
+        let image = jpeg(b"mono.jpg", encoded.clone()).unwrap();
+        assert_eq!((image.width, image.height), (3, 35));
+        assert_eq!(image.format, Format::Rgb);
+        for row in image.pixels.chunks_exact(12) {
+            assert_eq!(row[..9], [120; 9]);
+            assert_eq!(row[9..], [0; 3]);
         }
+        encoded.truncate(encoded.len() - 2);
+        assert_eq!(
+            jpeg(b"partial.jpg", encoded.clone()).unwrap().pixels,
+            image.pixels
+        );
+        encoded.truncate(12);
+        assert_eq!(
+            jpeg(b"broken.jpg", encoded).err().as_deref(),
+            Some("Error in libjpeg when decoding broken.jpg")
+        );
+    }
+
+    #[test]
+    fn four_component_jpeg_preserves_the_original_row_overlap() {
+        let mut frame = Raster::default();
+        frame.resize(4, 3).unwrap();
+        frame
+            .pixels
+            .copy_from_slice(&std::array::from_fn::<_, 48, _>(|i| i as u8));
+        frame.align_jpeg(16);
+        assert_eq!(&frame.pixels[..12], &(0..12).collect::<Vec<_>>());
+        assert_eq!(&frame.pixels[12..24], &(16..28).collect::<Vec<_>>());
+        assert_eq!(&frame.pixels[24..40], &(32..48).collect::<Vec<_>>());
+        assert_eq!(frame.pixels[40..], [0; 8]);
     }
 
     #[test]

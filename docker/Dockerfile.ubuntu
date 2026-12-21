@@ -37,7 +37,7 @@ RUN <<EOR
 	apt-get install -y --no-install-recommends build-essential cmake \
 		gcc g++ gettext git help2man libopenblas-dev libfftw3-dev libicu-dev libepoxy-dev \
 		libsdl2-dev libfreetype6-dev libpango1.0-dev librsvg2-dev \
-		libavcodec-dev libavformat-dev libswscale-dev libjpeg-dev \
+		libavcodec-dev libavformat-dev libswscale-dev \
 		portaudio19-dev \
 		libssl-dev \
 		libportmidi-dev libavdevice-dev libaubio-dev libwebp-dev \

@@ -9,12 +9,6 @@
 
 namespace textures {
 	struct Raster;
-	struct JpegHeader;
-	struct Jpeg {
-		virtual ~Jpeg() = default;
-		virtual bool start_rgb(bool expand_gray) noexcept = 0;
-		virtual std::size_t read_rows(std::size_t stride, rust::Slice<std::uint8_t> pixels) noexcept = 0;
-	};
 	struct Storage;
 	struct Transfer;
 	struct WrapErrors;
@@ -59,10 +53,5 @@ namespace textures {
 #else
 	bool decode_other(Bytes, Raster&);
 #endif
-#endif
-#ifdef PERFORMOUS_CORE_ONLY
-	inline std::unique_ptr<Jpeg> open_jpeg(Bytes, JpegHeader&) { throw std::runtime_error("Missing JPEG decoder"); }
-#else
-	std::unique_ptr<Jpeg> open_jpeg(Bytes data, JpegHeader& header);
 #endif
 }

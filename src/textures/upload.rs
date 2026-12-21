@@ -53,11 +53,6 @@ impl Sampler {
     }
 }
 
-pub(super) struct JpegLayout {
-    pub stride: usize,
-    pub expand_gray: bool,
-}
-
 impl Raster {
     /// Cairo draws directly into this surface. Clear the retained prefix
     /// after a successful resize, even when two syllables have equal size.
@@ -100,18 +95,29 @@ impl Raster {
         *super::layout(self.aspect).fixed_width(1.)
     }
 
-    pub(super) fn jpeg_layout(
-        &mut self,
-        width: u32,
-        height: u32,
-        components: i32,
-    ) -> Result<JpegLayout, String> {
-        self.resize(width, height)?;
+    /// Repack the decoder's contiguous rows using the same GL_RGB pitch
+    /// as the original scanline destinations. CMYK output used four bytes
+    /// per pixel even though its next row also started at the RGB pitch.
+    pub(super) fn align_jpeg(&mut self, row: usize) {
+        let pitch = crate::image::ffi::Size {
+            width: self.width,
+            height: self.height,
+        }
+        .rgb_stride();
+        let height = self.height as usize;
         self.format = Format::Rgb;
-        Ok(JpegLayout {
-            stride: crate::image::ffi::Size { width, height }.rgb_stride(),
-            expand_gray: components == 1,
-        })
+        if row < pitch {
+            // Expand backwards so moving a row cannot overwrite the next.
+            for y in (0..height).rev() {
+                self.pixels.copy_within(y * row..(y + 1) * row, y * pitch);
+                self.pixels[y * pitch + row..(y + 1) * pitch].fill(0);
+            }
+        } else if row > pitch && height > 0 {
+            for y in 1..height {
+                self.pixels.copy_within(y * row..(y + 1) * row, y * pitch);
+            }
+            self.pixels[(height - 1) * pitch + row..].fill(0);
+        }
     }
 
     /// JPEG writes padded RGB rows, still images and Cairo need four
@@ -487,12 +493,22 @@ mod tests {
     fn jpeg_rows_use_the_gl_rgb_alignment_within_the_raster_allocation() {
         let mut raster = Raster::default();
         for (width, stride) in [(1, 4), (2, 8), (3, 12), (4, 12), (5, 16), (641, 1924)] {
-            let rgb = raster.jpeg_layout(width, 3, 3).unwrap();
-            assert!(!rgb.expand_gray);
-            assert_eq!(rgb.stride, stride);
-            let mono = raster.jpeg_layout(width, 3, 1).unwrap();
-            assert!(mono.expand_gray);
-            assert_eq!(mono.stride, stride);
+            raster.resize(width, 3).unwrap();
+            let row = width as usize * 3;
+            raster.pixels[..row * 3].fill(123);
+            raster.align_jpeg(row);
+            for y in 0..3 {
+                assert!(
+                    raster.pixels[y * stride..y * stride + row]
+                        .iter()
+                        .all(|&b| b == 123)
+                );
+                assert!(
+                    raster.pixels[y * stride + row..(y + 1) * stride]
+                        .iter()
+                        .all(|&b| b == 0)
+                );
+            }
             assert_eq!(raster.format, Format::Rgb);
             assert_eq!(raster.pixels.len(), width as usize * 3 * 4);
             assert!(stride * 3 <= raster.pixels.len());

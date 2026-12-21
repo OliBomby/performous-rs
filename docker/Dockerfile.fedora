@@ -17,7 +17,7 @@ RUN <<EOR
 #		https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
 	dnf install -y git cmake gcc-c++ gettext cairo-devel librsvg2-devel \
 		SDL2-devel libepoxy-devel ffmpeg-free-devel \
-		portaudio-devel help2man redhat-lsb portmidi-devel libjpeg-turbo-devel \
+		portaudio-devel help2man redhat-lsb portmidi-devel \
 		pango-devel openblas-devel fftw-devel \
 		aubio-devel rpm-build gtest-devel gmock-devel gtest \
 		libwebp-devel

@@ -35,6 +35,7 @@ zmij = "1"
 pangocairo = { version = "0.21", optional = true }
 librsvg-rebind = { version = "0.2", optional = true }
 libwebp = { version = "0.1.2", optional = true }
+libjpeg-turbo-rs = "0.10.2"
 
 [build-dependencies]
 cc = "1"
