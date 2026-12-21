@@ -43,7 +43,7 @@ impl ScorePanel {
         board: &mut Board,
         singers: &mut Singers,
         band: &mut Band,
-    ) -> Result<(), cxx::Exception> {
+    ) -> crate::graph::AssetResult<()> {
         board.collect(singers);
         board.collect_band(painter, band)?;
         self.caption = painter.translate(board.rank().caption())?;

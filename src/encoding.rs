@@ -13,8 +13,9 @@ mod sort;
 use cxx::UniquePtr;
 use ffi::{Codecs, Mapping};
 pub(crate) use sort::{Keys, sort_keys};
-use std::rc::Rc;
-use std::{borrow::Cow, cell::RefCell, collections::HashMap};
+use std::borrow::Cow;
+#[cfg(performous_desktop)]
+mod icu;
 
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "encoding")]
@@ -49,9 +50,8 @@ pub mod ffi {
         fn replace(self: &SortLocale, value: &[u8], format: &str) -> Result<Vec<u8>>;
     }
 
-    // SAFETY: Each converter belongs to the calling thread. The stateless host
-    // borrows its handle only until the current operation returns.
-    // ICU consumes the byte ranges synchronously and never retains them.
+    // SAFETY: Search owns its term and candidate. The scripted paragraph
+    // helper borrows a UTF-16 range only while computing the direction.
     unsafe extern "C++" {
         include!("encodinghost.hh");
         type Search;
@@ -59,22 +59,6 @@ pub mod ffi {
         fn set_term(self: Pin<&mut Search>, text: Vec<u16>) -> Result<()>;
         fn matches(self: Pin<&mut Search>, text: Vec<u16>) -> Result<bool>;
         type Codecs;
-        type Converter;
-        fn open(self: &Codecs, name: &str) -> Result<UniquePtr<Converter>>;
-        fn convert(
-            self: &Codecs,
-            text: &[u8],
-            decoder: &Converter,
-            dest: &mut [u16],
-        ) -> Result<usize>;
-        fn map(
-            self: &Codecs,
-            text: &[u16],
-            dest: &mut [u16],
-            mapping: Mapping,
-            locale: &str,
-        ) -> Result<usize>;
-        fn folded_equal(self: &Codecs, left: &[u16], right: &[u16]) -> Result<bool>;
         #[cfg(feature = "native-tests")]
         fn paragraph(self: &Codecs, text: &[u16]) -> Result<Paragraph>;
     }
@@ -135,27 +119,9 @@ fn source(bytes: &[u8]) -> (&[u8], &'static str) {
     detect(bytes, detector::detect)
 }
 
-// Keep the converter alive outside the thread-local cache borrow.
-type CachedConverter = Rc<UniquePtr<ffi::Converter>>;
-
-// ICU converters carry state. Give the scanner, UI and other readers
-// independent caches. An invalid charset must not poison a later open.
-fn converter(host: &Codecs, name: &str) -> Result<CachedConverter, cxx::Exception> {
-    thread_local! {
-        static CACHE: RefCell<HashMap<String, CachedConverter>> = RefCell::default();
-    }
-    CACHE.with_borrow_mut(|cache| {
-        if let Some(decoder) = cache.get(name) {
-            return Ok(decoder.clone());
-        }
-        let decoder = Rc::new(host.open(name)?);
-        cache.insert(name.to_owned(), decoder.clone());
-        Ok(decoder)
-    })
-}
-
 // ICU returns the required length, excluding any optional terminator.
 // Expansion (for example ﬃ -> FFI) must retry the entire operation.
+#[cfg(performous_desktop)]
 fn fill<E>(
     size: usize,
     mut write: impl FnMut(&mut [u16]) -> Result<usize, E>,
@@ -175,12 +141,17 @@ fn wide(bytes: &[u8]) -> Vec<u16> {
     String::from_utf8_lossy(bytes).encode_utf16().collect()
 }
 
-fn legacy(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, cxx::Exception> {
-    let source = converter(host, charset)?;
-    fill(bytes.len(), |dest| host.convert(bytes, &source, dest))
+fn legacy(_host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
+    #[cfg(performous_desktop)]
+    return icu::legacy(bytes, charset);
+    #[cfg(not(performous_desktop))]
+    {
+        let _ = (bytes, charset);
+        Err("Missing desktop codecs".into())
+    }
 }
 
-fn unicode(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, cxx::Exception> {
+fn unicode(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
     if charset == "UTF-8" {
         Ok(wide(bytes))
     } else {
@@ -188,7 +159,7 @@ fn unicode(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, cxx::
     }
 }
 
-pub(crate) fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String, cxx::Exception> {
+pub(crate) fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String, String> {
     read_as(host, bytes, name).map(Cow::into_owned)
 }
 
@@ -196,7 +167,7 @@ pub(crate) fn read_as<'a>(
     host: &Codecs,
     bytes: &'a [u8],
     name: &str,
-) -> Result<Cow<'a, str>, cxx::Exception> {
+) -> Result<Cow<'a, str>, String> {
     if let Some(text) = common::decode(bytes, name) {
         return Ok(text);
     }
@@ -234,7 +205,7 @@ pub(crate) fn decode<'a>(
         });
     }
     log_charset(filename, charset);
-    mapped_text(host, text, charset, Mapping::Keep).map_err(|e| e.to_string())
+    mapped_text(host, text, charset, Mapping::Keep)
 }
 
 /// One ICU iterator per filter operation. Drop it before the UI can
@@ -259,7 +230,7 @@ impl Matcher {
 
 // Sort keys are byte strings and preserve the original bytes following
 // a UTF-8 signature, including embedded NULs and invalid sequences.
-fn decode_bytes<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, cxx::Exception> {
+fn decode_bytes<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, String> {
     let (text, charset) = source(bytes);
     if charset == "UTF-8" {
         return Ok(Cow::Borrowed(text));
@@ -271,7 +242,7 @@ fn decode_bytes<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, cxx
 }
 
 #[cfg(feature = "native-tests")]
-fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>, cxx::Exception> {
+fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>, String> {
     decode_bytes(host, bytes).map(Cow::into_owned)
 }
 
@@ -280,7 +251,7 @@ fn mapped_text<'a>(
     text: &'a [u8],
     charset: &str,
     mapping: Mapping,
-) -> Result<Cow<'a, str>, cxx::Exception> {
+) -> Result<Cow<'a, str>, String> {
     let mut mapped = if mapping == Mapping::Keep {
         if charset == "UTF-8" {
             String::from_utf8_lossy(text)
@@ -288,10 +259,14 @@ fn mapped_text<'a>(
             read_as(host, text, charset)?
         }
     } else {
-        let input = unicode(host, text, charset)?;
-        let locale = crate::settings::icu_locale();
-        let result = fill(input.len(), |dest| host.map(&input, dest, mapping, &locale))?;
-        Cow::Owned(String::from_utf16_lossy(&result))
+        #[cfg(performous_desktop)]
+        {
+            let input = unicode(host, text, charset)?;
+            let result = icu::map(&input, mapping, &crate::settings::icu_locale())?;
+            Cow::Owned(String::from_utf16_lossy(&result))
+        }
+        #[cfg(not(performous_desktop))]
+        return Err("Missing desktop codecs".into());
     };
     // A legacy decoder may emit its own leading signature.
     if mapped.as_bytes().starts_with(BOM) {
@@ -300,11 +275,7 @@ fn mapped_text<'a>(
     Ok(mapped)
 }
 
-pub(crate) fn map_case(
-    host: &Codecs,
-    bytes: &[u8],
-    mapping: Mapping,
-) -> Result<String, cxx::Exception> {
+pub(crate) fn map_case(host: &Codecs, bytes: &[u8], mapping: Mapping) -> Result<String, String> {
     let (text, charset) = source(bytes);
     mapped_text(host, text, charset, mapping).map(Cow::into_owned)
 }
@@ -314,7 +285,7 @@ pub(crate) fn case_equal(
     left: &[u8],
     right: &[u8],
     assume_utf8: bool,
-) -> Result<bool, cxx::Exception> {
+) -> Result<bool, String> {
     if left == right {
         return Ok(true);
     }
@@ -326,13 +297,23 @@ pub(crate) fn case_equal(
     } else {
         (source(left), source(right))
     };
-    host.folded_equal(&unicode(host, a, ac)?, &unicode(host, b, bc)?)
+    let left = unicode(host, a, ac)?;
+    let right = unicode(host, b, bc)?;
+    #[cfg(performous_desktop)]
+    return icu::folded_equal(&left, &right);
+    #[cfg(not(performous_desktop))]
+    {
+        let _ = (left, right);
+        Err("Missing desktop codecs".into())
+    }
 }
 
 #[cfg(feature = "native-tests")]
-fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, cxx::Exception> {
+fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, String> {
     let (text, charset) = source(bytes);
-    let result = host.paragraph(&legacy(host, text, charset)?)?;
+    let result = host
+        .paragraph(&legacy(host, text, charset)?)
+        .map_err(|e| e.to_string())?;
     Ok(paragraph_rtl(text, result, |message| {
         record(System::I18N, Level::Warning, message)
     }))

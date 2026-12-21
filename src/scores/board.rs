@@ -97,7 +97,7 @@ impl Board {
         &mut self,
         painter: &crate::graph::ffi::Painter,
         band: &mut crate::sing::Band,
-    ) -> Result<(), cxx::Exception> {
+    ) -> crate::graph::AssetResult<()> {
         band.views
             .retain(|view| active(view.score(), Category::Band));
         for view in &band.views {

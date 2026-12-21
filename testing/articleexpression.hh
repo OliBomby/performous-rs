@@ -25,7 +25,7 @@ namespace encoding {
 		void compile(rust::Str pattern) {
 			expression.emplace(std::string(pattern), std::regex_constants::icase);
 		}
-		rust::Vec<std::uint8_t> replace(Bytes value, rust::Str format) const {
+		rust::Vec<std::uint8_t> replace(rust::Slice<std::uint8_t const> value, rust::Str format) const {
 			rust::Vec<std::uint8_t> result;
 			result.reserve(value.size());
 			auto start = reinterpret_cast<char const*>(value.data());

@@ -7186,3 +7186,16 @@ including 1,401 errors, existing keyword lists, language tags, empty
 IDs, embedded NULs and long values. The Linux retail game linked.
 Four native launch tests passed including all three locale fallback
 checks. The Linux and MinGW headers both selected the _78 suffix.
+
+## ICU conversion and case mapping
+
+Rust owns each thread's cached ICU conversion handles and calls the
+same ICU C functions for transcoding, locale-sensitive lower, upper
+and title case, and full case comparison. Input and output arguments
+pair the borrowed buffer with its checked length in a scoped call.
+The desktop no longer uses the C++ converter class.
+
+Nine Rust encoding and catalog checks and eleven native text and
+parser checks passed. These include interleaved failed opens, a second
+thread, malformed multibyte data, embedded NULs, expanding title and
+case mappings, and locale changes. The Linux retail game linked.

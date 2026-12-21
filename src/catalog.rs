@@ -147,7 +147,7 @@ impl Text {
         .map_err(|error| error.to_string())
     }
 
-    fn equal(&self, key: &[u8], value: &str) -> Result<bool, cxx::Exception> {
+    fn equal(&self, key: &[u8], value: &str) -> Result<bool, String> {
         crate::encoding::case_equal(self.codecs(), key, value.as_bytes(), true)
     }
 }
@@ -303,7 +303,7 @@ impl Catalog {
     fn matching_id(
         &self,
         chart: &Chart,
-        unicode_equal: impl Fn(&[u8], &str) -> Result<bool, cxx::Exception>,
+        unicode_equal: impl Fn(&[u8], &str) -> Result<bool, String>,
     ) -> Result<Option<u32>, String> {
         let keys = &chart.cache;
         let artist = keys
@@ -320,7 +320,7 @@ impl Catalog {
             } else if key.is_ascii() && value.is_ascii() {
                 Ok(key.eq_ignore_ascii_case(value.as_bytes()))
             } else {
-                unicode_equal(key, value).map_err(|e| e.to_string())
+                unicode_equal(key, value)
             }
         };
         let Some(group) = self.by_length.get(&(artist.len(), title.len())) else {

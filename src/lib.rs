@@ -23,6 +23,8 @@ pub mod graph;
 pub mod guitar;
 #[cfg(feature = "webserver")]
 pub mod http;
+#[cfg(performous_desktop)]
+mod icu;
 pub mod image;
 pub mod input;
 pub mod instrument;

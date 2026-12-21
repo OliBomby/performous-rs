@@ -1,15 +1,6 @@
 //! Prepare the ICU locale ID and its two collation orders. ICU may
 //! rewrite keywords already in the ID, including their order.
-use abistr::CStrPtr;
-use std::{ffi::CString, marker::PhantomData};
-
-const BUFFER_OVERFLOW: i32 = 15;
-const TOO_LONG: &str = "unicode/error: Text too long";
-
-fn input(value: &str) -> CString {
-    // The native API sees only the prefix through the first terminator.
-    CString::new(value.split('\0').next().unwrap_or_default()).expect("no interior NUL")
-}
+use crate::icu::{BUFFER_OVERFLOW, TOO_LONG, diagnostic, input};
 
 fn text(mut bytes: Vec<u8>, size: i32) -> Result<String, String> {
     let len = usize::try_from(size).map_err(|_| TOO_LONG)?;
@@ -34,10 +25,7 @@ pub(super) fn select_locale(key: &str) -> Result<String, String> {
         size = api::canonicalize(&name, &mut buffer, &mut status)?;
     }
     if status > 0 {
-        return Err(format!(
-            "unicode/error: {status}: {}",
-            api::diagnostic(status)
-        ));
+        return Err(format!("unicode/error: {status}: {}", diagnostic(status)));
     }
     text(buffer, size)
 }
@@ -58,39 +46,20 @@ pub(super) fn order(locale: &str, keyword: &str) -> Result<String, String> {
         };
         return Err(format!(
             "Error {status} creating {operation} locale: {}",
-            api::diagnostic(status)
+            diagnostic(status)
         ));
     }
     text(buffer, size)
 }
 
 mod api {
-    use super::*;
+    use crate::icu::{Capacity, Output, with_buffer};
+    use abistr::CStrPtr;
     use std::ffi::CStr;
-
-    // The pointer and length have the same invariant lifetime. The
-    // higher-ranked callback keeps each pair together and prevents any
-    // borrow from escaping the synchronous ICU call.
-    type Scope<'a> = PhantomData<fn(&'a ()) -> &'a ()>;
-    #[repr(transparent)]
-    struct Output<'a>(*mut u8, Scope<'a>);
-    #[repr(transparent)]
-    struct Capacity<'a>(i32, Scope<'a>);
-
-    fn with_buffer(
-        bytes: &mut [u8],
-        call: impl for<'a> FnOnce(Output<'a>, Capacity<'a>) -> i32,
-    ) -> Result<i32, String> {
-        let len = i32::try_from(bytes.len()).map_err(|_| TOO_LONG)?;
-        Ok(call(
-            Output(bytes.as_mut_ptr(), PhantomData),
-            Capacity(len, PhantomData),
-        ))
-    }
 
     // SAFETY: ICU borrows the terminated inputs and writes only within
     // the supplied capacity. setKeywordValue requires an existing
-    // terminated ID. u_errorName returns a static library string.
+    // terminated ID.
     #[allow(unsafe_code)]
     unsafe extern "C" {
         #[link_name = concat!("uloc_canonicalize", env!("PERFORMOUS_ICU_SUFFIX"))]
@@ -108,8 +77,7 @@ mod api {
             capacity: Capacity<'a>,
             status: &mut i32,
         ) -> i32;
-        #[link_name = concat!("u_errorName", env!("PERFORMOUS_ICU_SUFFIX"))]
-        safe fn error_name(status: i32) -> CStrPtr<'static>;
+
     }
 
     pub(super) fn canonicalize(
@@ -131,11 +99,5 @@ mod api {
         with_buffer(bytes, |out, capacity| {
             set_keyword(c"collation".into(), value.into(), out, capacity, status)
         })
-    }
-
-    pub(super) fn diagnostic(status: i32) -> &'static str {
-        error_name(status)
-            .to_str()
-            .expect("ICU error names are ASCII")
     }
 }
