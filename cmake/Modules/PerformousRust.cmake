@@ -12,7 +12,7 @@ set(rust_merge)
 set(rust_env "CARGO_TARGET_DIR=${rust_dir}" "PERFORMOUS_DESKTOP=1")
 set(ENABLE_WEBSERVER AUTO CACHE STRING "Use webserver")
 set_property(CACHE ENABLE_WEBSERVER PROPERTY STRINGS AUTO ON OFF)
-set(rust_args --features desktop-sdl,aubio,pangocairo)
+set(rust_args --features desktop-sdl,aubio,pangocairo,libwebp)
 # Older librsvg uses integer dimensions and the legacy Cairo renderer.
 pkg_check_modules(rust_svg QUIET IMPORTED_TARGET librsvg-2.0>=2.52)
 if(rust_svg_FOUND)
@@ -89,14 +89,14 @@ elseif(APPLE)
     endif()
 endif()
 
-# Link the same single-precision aubio for Rust and the native reference.
-# Override aubio-sys's links script so Cargo never silently builds a second
-# copy (with a different FFT) when cross compiling or using SELF_BUILT_AUBIO.
-set(aubio_targets ${rust_targets})
-if(NOT aubio_targets)
+# CMake links the same libraries for Rust and the reference. Override
+# Cargo links scripts that would otherwise compile separate bundled
+# copies when cross compiling or using SELF_BUILT_AUBIO.
+set(library_targets ${rust_targets})
+if(NOT library_targets)
     execute_process(COMMAND "${RUSTC_EXECUTABLE}" -vV OUTPUT_VARIABLE rust_version)
     string(REGEX MATCH "host: ([^ \r\n]+)" host_line "${rust_version}")
-    set(aubio_targets "${CMAKE_MATCH_1}")
+    set(library_targets "${CMAKE_MATCH_1}")
 endif()
 # The generated bindings use C scalar types and differ only in pointer
 # width. The 64-bit macOS and Linux bindings are byte-identical.
@@ -105,7 +105,8 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
 else()
     set(aubio_bindings x86-linux-gnu_single.rs)
 endif()
-foreach(triple IN LISTS aubio_targets)
+foreach(triple IN LISTS library_targets)
+    list(APPEND rust_args --config "target.${triple}.webp.rustc-link-lib=[]")
     list(APPEND rust_args --config "target.${triple}.aubio.rustc-env.AUBIO_BINDINGS='${aubio_bindings}'")
 endforeach()
 

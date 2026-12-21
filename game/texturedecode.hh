@@ -62,11 +62,7 @@ namespace textures {
 #endif
 #ifdef PERFORMOUS_CORE_ONLY
 	inline std::unique_ptr<Jpeg> open_jpeg(Bytes, JpegHeader&) { throw std::runtime_error("Missing JPEG decoder"); }
-	inline bool webp_info(Bytes, int&, int&) { return false; }
-	inline bool webp_rgba(Bytes, rust::Slice<std::uint8_t>, int) { return false; }
 #else
 	std::unique_ptr<Jpeg> open_jpeg(Bytes data, JpegHeader& header);
-	bool webp_info(Bytes data, int& width, int& height);
-	bool webp_rgba(Bytes data, rust::Slice<std::uint8_t> pixels, int stride);
 #endif
 }

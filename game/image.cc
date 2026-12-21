@@ -6,7 +6,6 @@
 #include <climits>
 #include <cstdio>
 #include <jpeglib.h>
-#include <webp/decode.h>
 
 #include <csetjmp>
 
@@ -113,12 +112,4 @@ std::size_t Decoder::read_rows(std::size_t stride, rust::Slice<std::uint8_t> pix
 		done += read;
 	}
 	return count;
-}
-
-bool textures::webp_info(Bytes data, int& width, int& height) {
-	return WebPGetInfo(data.data(), data.size(), &width, &height);
-}
-
-bool textures::webp_rgba(Bytes data, rust::Slice<std::uint8_t> pixels, int stride) {
-	return WebPDecodeRGBAInto(data.data(), data.size(), pixels.data(), pixels.size(), stride) != nullptr;
 }

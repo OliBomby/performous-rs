@@ -39,37 +39,6 @@ find_path(WebP_INCLUDE_DIR
     /sw/include
 )
 
-# Find optional WebP libraries (demux, mux)
-find_library(WebP_DEMUX_LIBRARY
-  NAMES webpdemux libwebpdemux
-  HINTS ${WebP_PKGCONF_LIBRARY_DIRS}
-  PATHS
-    /usr/lib
-    /usr/local/lib
-    /opt/local/lib
-    /sw/lib
-  PATH_SUFFIXES
-    x86_64-linux-gnu
-    i386-linux-gnu
-    arm-linux-gnueabihf
-    aarch64-linux-gnu
-)
-
-find_library(WebP_MUX_LIBRARY
-  NAMES webpmux libwebpmux
-  HINTS ${WebP_PKGCONF_LIBRARY_DIRS}
-  PATHS
-    /usr/lib
-    /usr/local/lib
-    /opt/local/lib
-    /sw/lib
-  PATH_SUFFIXES
-    x86_64-linux-gnu
-    i386-linux-gnu
-    arm-linux-gnueabihf
-    aarch64-linux-gnu
-)
-
 # Version detection
 if(WebP_PKGCONF_VERSION)
   set(WebP_VERSION ${WebP_PKGCONF_VERSION})
@@ -92,14 +61,5 @@ endif()
 # Set up the library list
 set(WebP_PROCESS_INCLUDES WebP_INCLUDE_DIR)
 set(WebP_PROCESS_LIBS WebP_LIBRARY)
-
-# Add optional libraries if found
-if(WebP_DEMUX_LIBRARY)
-  list(APPEND WebP_PROCESS_LIBS WebP_DEMUX_LIBRARY)
-endif()
-
-if(WebP_MUX_LIBRARY)
-  list(APPEND WebP_PROCESS_LIBS WebP_MUX_LIBRARY)
-endif()
 
 libfind_process(WebP)

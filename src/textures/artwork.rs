@@ -261,17 +261,23 @@ fn file_error(prefix: &str, path: &[u8]) -> Result<Raster, String> {
     Err(format!("{prefix}{}", String::from_utf8_lossy(&name)))
 }
 
+#[cfg(feature = "libwebp")]
 fn webp(data: &[u8]) -> Result<Raster, String> {
-    let (mut width, mut height) = (0, 0);
-    if !ffi::webp_info(data, &mut width, &mut height) || width <= 0 || height <= 0 {
-        return Err("Failed Checking WEBP file".into());
-    }
+    let (width, height) = libwebp::WebPGetInfo(data)
+        .ok()
+        .filter(|&(w, h)| w > 0 && h > 0)
+        .ok_or("Failed Checking WEBP file")?;
     let mut frame = Raster::default();
-    frame.resize(width as u32, height as u32)?;
-    if !ffi::webp_rgba(data, &mut frame.pixels, width * 4) {
-        return Err("Failed Decoding WEBP file".into());
-    }
+    frame.resize(width, height)?;
+    // resize bounds the dimensions before forming the signed row stride.
+    libwebp::WebPDecodeRGBAInto(data, &mut frame.pixels, width * 4)
+        .map_err(|_| "Failed Decoding WEBP file")?;
     Ok(frame)
+}
+
+#[cfg(not(feature = "libwebp"))]
+fn webp(_: &[u8]) -> Result<Raster, String> {
+    Err("Failed Checking WEBP file".into())
 }
 
 fn decode(path: &[u8]) -> Result<Raster, String> {
@@ -323,6 +329,27 @@ pub(super) fn load(path: &[u8]) -> Raster {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[cfg(feature = "libwebp")]
+    #[test]
+    fn webp_preserves_alpha_and_reports_header_and_payload_errors_separately() {
+        let pixels = [
+            12, 31, 254, 255, 66, 111, 32, 127, 3, 5, 6, 1, 21, 22, 23, 24,
+        ];
+        let encoded = libwebp::WebPEncodeLosslessRGBA(&pixels, 2, 2, 8).unwrap();
+        let image = webp(&encoded).unwrap();
+        assert_eq!((image.width, image.height), (2, 2));
+        assert_eq!(image.format, Format::Rgba);
+        assert_eq!(image.pixels, pixels);
+        assert_eq!(
+            webp(&encoded[..8]).err().as_deref(),
+            Some("Failed Checking WEBP file")
+        );
+        assert_eq!(
+            webp(&encoded[..25]).err().as_deref(),
+            Some("Failed Decoding WEBP file")
+        );
+    }
 
     #[test]
     fn jpeg_batches_resume_at_padded_rows_and_reject_missing_scanlines() {

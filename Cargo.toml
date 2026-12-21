@@ -15,6 +15,7 @@ desktop-sdl = ["dep:sdl2"]
 webserver = ["dep:axum", "dep:hostname", "dep:tokio"]
 pangocairo = ["dep:pangocairo"]
 librsvg-rebind = ["dep:librsvg-rebind", "pangocairo"]
+libwebp = ["dep:libwebp"]
 
 [dependencies]
 aubio = { version = "0.2.1", features = ["check-size", "pkg-config"], optional = true }
@@ -33,6 +34,7 @@ dunce = "1"
 zmij = "1"
 pangocairo = { version = "0.21", optional = true }
 librsvg-rebind = { version = "0.2", optional = true }
+libwebp = { version = "0.1.2", optional = true }
 
 [build-dependencies]
 cc = "1"

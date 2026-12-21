@@ -7014,3 +7014,12 @@ Unicode filenames, alpha, glyphs and buffer reuse. Two measurement
 and cache tests passed without the desktop renderer. The native
 cancellation test passed. The compatibility source compiled against
 the deprecated APIs here. A pre-2.52 runtime was unavailable.
+
+### WebP covers
+
+Rust now calls the same WebPGetInfo and WebPDecodeRGBAInto functions
+through the safe libwebp crate. CMake supplies libwebp on every target
+and no longer links optional WebP muxers. The new test failed on the
+standalone stub and passed after the change. It checks all four RGBA
+channels and the different errors for a bad header and a short payload.
+The native queued artwork comparison passed on Linux.
