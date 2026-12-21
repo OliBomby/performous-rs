@@ -6956,3 +6956,11 @@ Score timestamp conversion now uses the target clock's signed tick
 range in Rust. Only the CRT calendar and timezone query remain native.
 Four date tests each passed on GNU, libc++ and MinGW under Wine,
 including imported times that wrap at the clock boundary.
+
+The Windows 11 x64 portable directory and ZIP at 341abb492 both
+matched all 698 files in the clean install, including libavdevice.
+Under Wine 10 in Windows 11 mode the previous log rotated byte for
+byte. Preview and vocal play opened the drive-relative Unicode audio
+path, the stage displayed all seven bars of the generated H.264 AVI
+with reordered frames, and the game exited normally. Hardware checks
+on Windows remain open.

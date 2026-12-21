@@ -49,9 +49,9 @@ and the compatibility paths for other standard libraries and ABIs.
 The current webcam uses Rust with FFmpeg libavdevice in place of
 OpenCV. The Linux native tests exercise generated frames and MPEG-1
 recording. Check device negotiation and shutdown on real hardware.
-The previous Windows package still includes OpenCV.
+The Windows package includes libavdevice and no longer ships OpenCV.
 
-Since the Windows package, Rust clips offscreen dance and instrument
+Rust clips offscreen dance and instrument
 beats (db0fe8414, 01ead2948), preserves companion media selection and
 warnings (e991961c2), and cancels in-progress cache I/O (d38601ac0).
 Cache saves handle stale temporary files (3fd81c81d). Header writes
@@ -67,10 +67,10 @@ stereo drawing, texture uploads and JPEG row batches (b4a94bed8,
 dc07ad454, c03eff8f1). Pitch cursors avoid rescanning long charts
 (014f04a57). See the end of PORTING.md for focused comparisons.
 
-The Windows package at 9635e7ec9 also includes page-based audio seeks
+The package also includes page-based audio seeks
 (7bea5dd49) and sparse tempo snapshots (227cccb83). The Linux buffer
 reset benchmark fell from 118 to 0.41 microseconds per stem.
-The previous cross-build was 63355a408. Rust resolves MinGW media
+Rust resolves MinGW media
 paths and folder navigation (2aa602825, 5eda20e6b, 9bf89a581). The loader
 copies shared rows outside the write lock (cb0e2662f). Standalone Cargo
 tests leave out desktop-only bridges (767fd4c03). Stereo ramps use fixed
@@ -711,14 +711,14 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `9635e7ec9`. All 722 runtime files matched staging.
+root are from `341abb492`. All 698 runtime files matched staging.
 With a previous log in place, the game rotated it to infolog.1.txt
 without changing a byte.
-Boost links statically in this build. The package reached the vocal
+The package reached the vocal
 stage and exited normally under Wine 10 configured for Windows 11.
 The test used drive-relative paths to 曲/Zoë.ogg and 曲/vidéo-🎤.avi.
 Both preview and gameplay opened the music, and the gameplay capture
-included all seven bars of the generated H.264 fixture. Revision ced922d77 built both macOS
+included all seven bars of the generated H.264 fixture. Revision 06148a421 built both macOS
 Rust core slices and entry objects. Extracting arm64 and x86_64 from
 the combined archive and entry object reproduced both inputs exactly.
 This cross-build does not link a macOS application.
