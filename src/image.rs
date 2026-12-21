@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "images")]
 mod native {
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]

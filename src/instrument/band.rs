@@ -27,7 +27,7 @@ pub(super) trait Feedback {
     fn paused(&self) -> bool;
     fn random_index(&self) -> u32;
     fn sample(&self, name: &str);
-    fn message(&self, key: &str) -> Result<String, cxx::Exception>;
+    fn message(&self, key: &str) -> Result<String, crate::HostError>;
 }
 
 impl Feedback for BandFrame<'_> {
@@ -40,7 +40,7 @@ impl Feedback for BandFrame<'_> {
     fn sample(&self, name: &str) {
         self.output.trigger(name.into());
     }
-    fn message(&self, key: &str) -> Result<String, cxx::Exception> {
+    fn message(&self, key: &str) -> Result<String, crate::HostError> {
         self.painter.translate(key)
     }
 }
@@ -115,7 +115,7 @@ impl BandSession {
         tracks: &Tracks,
         overlay: &mut Overlay,
         signals: &impl Feedback,
-    ) -> Result<EventBatch, cxx::Exception> {
+    ) -> Result<EventBatch, crate::HostError> {
         while let Some((route, value)) = player.next_input(device, menu, self.time) {
             self.buttons(&route, value);
             if let Some(adjust) = menu.process_menu(&route, tracks) {
@@ -193,14 +193,14 @@ impl BandSession {
         player: &mut Participation,
         overlay: &mut Overlay,
         signals: &impl Feedback,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         if self.end_frame(player) {
             self.notify(overlay, signals)?;
         }
         Ok(())
     }
 
-    fn notify(&self, overlay: &mut Overlay, signals: &impl Feedback) -> Result<(), cxx::Exception> {
+    fn notify(&self, overlay: &mut Overlay, signals: &impl Feedback) -> Result<(), crate::HostError> {
         for &event in self.game.notifications() {
             match event {
                 Effect::Miss(fret) => {

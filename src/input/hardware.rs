@@ -219,14 +219,14 @@ impl PortInfo {
 }
 
 #[cfg(any(test, performous_native_tables))]
-fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, cxx::Exception> {
+fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, crate::HostError> {
     let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
     crate::platform::tables::ffi::midi_order(&ids)
 }
 
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
-fn order_ports<S>(streams: &mut [MidiStream<S>]) -> Result<(), cxx::Exception> {
+fn order_ports<S>(streams: &mut [MidiStream<S>]) -> Result<(), crate::HostError> {
     use crate::platform::order;
     if streams.len() < 2 {
         return Ok(());

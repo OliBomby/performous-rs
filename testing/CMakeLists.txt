@@ -23,10 +23,10 @@ set(SOURCE_FILES
 	"main.cc"
 )
 set(GAME_SOURCES
-	"../game/log.cc"
+	"log.cc"
 )
 
-if(WIN32 OR APPLE)
+if(MSVC)
     list(APPEND GAME_SOURCES "../game/platform.cc")
 endif()
 

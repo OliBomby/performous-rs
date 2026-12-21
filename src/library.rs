@@ -1,4 +1,5 @@
 //! Discovery and header caching for the song library.
+#[cfg(performous_bridge)]
 use crate::guitar::ffi::Part;
 mod cache;
 mod file_clock;
@@ -30,6 +31,7 @@ pub(crate) use scan::{native_path, path};
 pub use store::{Cached, Progress, Refresh, Reload, Store, progress, refresh, store};
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data({super::ChartCache, crate::guitar::ffi::Part, crate::assets::ffi::Name, crate::charts::ffi::{Format,SongInfo,Timeline,VocalParts,DanceTracks}}))]
 #[cxx::bridge(namespace = "library")]
 mod native {
     extern "C++" {

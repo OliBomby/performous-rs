@@ -52,7 +52,7 @@ pub(crate) fn shuffle<T>(values: &mut [T]) -> io::Result<()> {
     seeded(values, seed()?, host()).map_err(io::Error::other)
 }
 
-fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), cxx::Exception> {
+fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), crate::HostError> {
     let len = values.len();
     if len < 2 {
         return Ok(());

@@ -53,6 +53,7 @@ pub mod ffi {
 }
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "settings")]
 mod native {
     #[derive(Debug, PartialEq, Eq)]

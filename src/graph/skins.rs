@@ -39,7 +39,7 @@ pub(crate) fn load_label(painter: &Painter, file: &str, factor: f32) -> AssetRes
 }
 
 impl Painter {
-    pub(crate) fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
+    pub(crate) fn translate(&self, key: &str) -> Result<String, crate::HostError> {
         Ok(crate::settings::translate(key))
     }
 
@@ -102,7 +102,7 @@ impl Painter {
         &self,
         name: &str,
         comment: &str,
-    ) -> Result<crate::menu::ffi::Caption, cxx::Exception> {
+    ) -> Result<crate::menu::ffi::Caption, crate::HostError> {
         Ok(crate::menu::ffi::Caption {
             name: self.translate(name)?,
             comment: self.translate(comment)?,

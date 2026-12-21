@@ -16,6 +16,8 @@ pub(crate) use display::prefetch_skin;
 pub use display::request;
 pub use display::{DisplayLoader, Ticket, display_loader, upload_frame};
 mod geometry;
+#[cfg(all(feature = "pangocairo", not(feature = "librsvg-rebind")))]
+mod legacy_svg;
 pub(crate) use geometry::append_quad;
 pub use geometry::{layout, rectangle, solid, song_icon};
 mod mesh;
@@ -51,6 +53,7 @@ pub mod ffi {
 }
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "textures")]
 mod backend {
     #[derive(Debug, Copy, Clone, Default)]
@@ -158,16 +161,6 @@ mod backend {
         fn image_pixels(self: Pin<&mut FrameSource>) -> Result<Captured<'_>>;
     }
 
-    // SAFETY: The legacy renderer consumes the filename during open
-    // and borrows the resized image only during the synchronous draw.
-    #[cfg(not(feature = "librsvg-rebind"))]
-    unsafe extern "C++" {
-        include!("legacy/svg.hh");
-        type Svg;
-        fn open_svg(path: &[u8], width: &mut i32, height: &mut i32) -> Result<UniquePtr<Svg>>;
-        fn rasterize(self: &Svg, factor: f32, frame: &mut Raster) -> Result<()>;
-    }
-
     // SAFETY: scripted jobs own their test targets and submit before returning.
     #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
@@ -189,43 +182,28 @@ mod backend {
     #[cfg(feature = "native-tests")]
     impl WeakPtr<ImageTarget> {}
 
+    #[cfg(feature = "native-tests")]
     extern "Rust" {
-        #[cfg(feature = "native-tests")]
         type Camera;
-        #[cfg(feature = "native-tests")]
         type Capture;
-        #[cfg(feature = "native-tests")]
         fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>>;
-        #[cfg(feature = "native-tests")]
         fn camera_sample(path: &[u8], ntsc: bool) -> Result<Raster>;
-        #[cfg(feature = "native-tests")]
         fn frames(self: &Capture) -> &Camera;
-        #[cfg(feature = "native-tests")]
         fn pause(self: &Camera, paused: bool);
-        #[cfg(feature = "native-tests")]
         fn running(self: &Camera) -> bool;
-        #[cfg(feature = "native-tests")]
         fn take(self: &Camera) -> Raster;
-        #[cfg(feature = "native-tests")]
         fn recycle(self: &Camera, pixels: Vec<u8>);
 
-        #[cfg(feature = "native-tests")]
         type Loader;
         #[derive(ExternType)]
         type DisplayLoader;
-        #[cfg(feature = "native-tests")]
         type Ticket;
         fn display_loader() -> Result<Box<DisplayLoader>>;
-        #[cfg(feature = "native-tests")]
         fn request(path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<Box<Ticket>>;
         fn upload_frame() -> Result<()>;
-        #[cfg(feature = "native-tests")]
         fn loader() -> Result<Box<Loader>>;
-        #[cfg(feature = "native-tests")]
         fn push(self: &Loader, path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<u64>;
-        #[cfg(feature = "native-tests")]
         fn remove(self: &Loader, ticket: u64);
-        #[cfg(feature = "native-tests")]
         fn apply(self: &Loader) -> Result<()>;
         fn resize(self: &mut Raster, width: u32, height: u32) -> Result<()>;
     }

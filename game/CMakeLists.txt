@@ -6,7 +6,7 @@ file(GLOB SOURCE_FILES CONFIGURE_DEPENDS
 )
 # Panel translation keys are input for gettext only.
 list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/screen_panels.cc")
-if(NOT WIN32 AND NOT APPLE)
+if(NOT MSVC)
     list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform.cc")
 endif()
 file(GLOB HEADER_FILES
@@ -100,7 +100,10 @@ set_source_files_properties("${rust_main}" PROPERTIES GENERATED TRUE EXTERNAL_OB
 add_executable(performous ${SUBSYSTEM_WIN32} ${SOURCES} "${rust_main}")
 target_link_libraries(performous PRIVATE performous_core)
 if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
-    target_sources(performous PRIVATE ../testing/chartlocale.cc ../testing/audiohost.cc ../testing/desktopfixtures.cc)
+    target_sources(performous PRIVATE ../testing/log.cc ../testing/chartlocale.cc ../testing/audiohost.cc ../testing/desktopfixtures.cc)
+endif()
+if(WIN32)
+    target_sources(performous PRIVATE graphics.def)
 endif()
 if(MSVC)
 	# Our manifest already carries trustInfo; stop the linker adding a second copy.

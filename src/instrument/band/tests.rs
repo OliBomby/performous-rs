@@ -48,7 +48,7 @@ impl Feedback for Sounds {
     fn sample(&self, name: &str) {
         self.misses.borrow_mut().push(name.into());
     }
-    fn message(&self, key: &str) -> Result<String, cxx::Exception> {
+    fn message(&self, key: &str) -> Result<String, crate::HostError> {
         Ok(key.into())
     }
 }

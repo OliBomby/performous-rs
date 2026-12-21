@@ -47,6 +47,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 pub use video::{Video, rgb_frame, video_queue};
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "playback")]
 mod native {
     #[derive(Clone, Copy)]

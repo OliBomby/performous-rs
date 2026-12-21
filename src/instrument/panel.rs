@@ -209,7 +209,7 @@ impl Panel {
         self.nav.reset();
     }
 
-    fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> Result<String, cxx::Exception> {
+    fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> Result<String, crate::HostError> {
         if tracks.device() == DevType::DANCEPAD {
             return Ok(String::new());
         }
@@ -223,7 +223,7 @@ impl Panel {
         painter: &Painter,
         tracks: &Tracks,
         level: i32,
-    ) -> Result<bool, cxx::Exception> {
+    ) -> Result<bool, crate::HostError> {
         let labels = JoinLabels {
             ready: painter.caption("Ready!", "Start performing!")?,
             track: painter.caption(tracks.current(), "Select track")?,
@@ -245,7 +245,7 @@ impl Panel {
         painter: &Painter,
         tracks: &Tracks,
         level: i32,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         self.refresh(
             painter.translate(tracks.current())?,
             painter.translate(super::level_name(tracks.device(), level))?,
@@ -254,7 +254,7 @@ impl Panel {
         Ok(())
     }
 
-    pub fn setup_pause(&mut self, painter: &Painter, report: bool) -> Result<(), cxx::Exception> {
+    pub fn setup_pause(&mut self, painter: &Painter, report: bool) -> Result<(), crate::HostError> {
         self.pause(
             report,
             PauseLabels {

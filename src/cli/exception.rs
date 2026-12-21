@@ -26,8 +26,13 @@ mod ffi {
     // calling thread. No pointers to the exception cross the bridge.
     unsafe extern "C++" {
         include!("application.hh");
+        fn install_terminate();
         fn active_exception() -> NativeException;
     }
+}
+
+pub(super) fn install() {
+    ffi::install_terminate();
 }
 
 fn exception_message() -> Vec<u8> {

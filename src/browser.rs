@@ -23,6 +23,7 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "browser")]
 mod native {
     #[repr(u16)]

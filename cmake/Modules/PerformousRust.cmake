@@ -67,7 +67,6 @@ if(rust_svg_FOUND)
     list(APPEND rust_args --features librsvg-rebind)
 else()
     set(legacy_svg LibRSVG)
-    set(legacy_svg_header game/legacy/svg.hh)
 endif()
 # The GTK Rust bindings use the same target pkg-config as CMake.
 if(CMAKE_CROSSCOMPILING OR APPLE)
@@ -166,21 +165,16 @@ set(rust_settings "${CMAKE_BINARY_DIR}/game/desktop.rs")
 file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" "${CMAKE_SOURCE_DIR}/src/encoding/detector/model.bin")
 # Ninja must know which headers Cargo may replace before checking the
 # C++ dependency files. Otherwise it can link objects built for an older ABI.
-set(bridge_list "${CMAKE_SOURCE_DIR}/src/bridges.txt")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${bridge_list}")
-file(STRINGS "${bridge_list}" bridges)
-if(NOT rust_svg_FOUND OR BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
-    list(APPEND bridges src/textures.rs)
-endif()
+set(bridges)
 add_library(performous_core INTERFACE)
 if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     list(APPEND rust_args --features native-tests)
     set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc testing/articleexpression.hh testing/songloader.hh testing/shaderhost.hh testing/encodinghost.hh)
     target_include_directories(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/testing")
     target_compile_definitions(performous_core INTERFACE PERFORMOUS_SCRIPTED_FRAMES)
-    list(APPEND bridges src/playback.rs src/devices.rs src/input.rs src/catalog.rs src/shader.rs src/display.rs src/settings/locale.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
+    list(APPEND bridges src/textures.rs src/cli/exception.rs src/encoding.rs src/playback.rs src/devices.rs src/input.rs src/catalog.rs src/shader.rs src/display.rs src/settings/locale.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
 elseif(WIN32 AND NOT MINGW)
-    list(APPEND bridges src/browser.rs)
+    list(APPEND bridges src/encoding.rs src/browser.rs)
 endif()
 if((WIN32 AND NOT MINGW) OR BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     list(APPEND bridges src/logging.rs)
@@ -199,7 +193,7 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs ${fixture_sources} game/application.hh game/streamhost.hh game/mixorder.hh game/capture.hh testing/codec.hh game/framehost.hh game/logplatform.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c cmake/av_version.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${legacy_svg_header} ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml crates/shared-types/src/lib.rs ${fixture_sources} game/application.hh game/streamhost.hh game/mixorder.hh game/capture.hh testing/codec.hh game/framehost.hh game/logplatform.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c cmake/av_version.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
@@ -211,8 +205,6 @@ if(PortMidi_FOUND)
 endif()
 if(rust_svg_FOUND)
     target_link_libraries(performous_core INTERFACE PkgConfig::rust_svg)
-else()
-    target_sources(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/game/legacy/svg.cc")
 endif()
 # CMake links the Rust static library. Carry its platform dependencies
 # reported by rustc --print native-static-libs to both desktop targets.
@@ -220,4 +212,6 @@ if(WIN32)
     target_link_libraries(performous_core INTERFACE ws2_32 userenv bcrypt ntdll advapi32 synchronization dbghelp)
 elseif(APPLE)
     target_link_libraries(performous_core INTERFACE iconv)
+else()
+    target_link_libraries(performous_core INTERFACE m)
 endif()

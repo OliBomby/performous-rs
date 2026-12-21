@@ -450,7 +450,7 @@ impl<'host> ffi::PanelHost<'host> {
         0
     }
     #[cfg(feature = "webserver")]
-    fn status_text(&mut self) -> Result<Vec<u8>, cxx::Exception> {
+    fn status_text(&mut self) -> Result<Vec<u8>, crate::HostError> {
         let mut text = self
             .labels
             .translate(b"Webserver active!\n connect to this computer\nusing: ")?;

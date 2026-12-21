@@ -33,20 +33,6 @@ pub struct DesktopBuild {
     pub webcam: bool,
 }
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "cli")]
-mod ffi {
-    // SAFETY: Called on the SDL main thread. The CRT copies environment strings.
-    unsafe extern "C++" {
-        include!("application.hh");
-        fn install_terminate();
-        #[cfg(windows)]
-        fn initialize_crt();
-        #[cfg(target_os = "macos")]
-        fn set_bundle_value(key: &[u8], value: String);
-    }
-}
-
 #[cfg(target_os = "macos")]
 fn configure_bundle() -> Result<(), &'static str> {
     use crate::platform::{apple, desktop_bundle};
@@ -54,7 +40,10 @@ fn configure_bundle() -> Result<(), &'static str> {
     let environment = desktop_bundle(&resources, || {
         apple::preferred_language().unwrap_or_default()
     })?;
-    environment.apply(|key, value| ffi::set_bundle_value(key.to_bytes_with_nul(), value));
+    environment.apply(|key, value| {
+        // The bundle provides UTF-8 paths, and all keys are ASCII literals.
+        let _ = pangocairo::glib::setenv(key.to_str().expect("bundle key"), value, true);
+    });
     Ok(())
 }
 
@@ -184,11 +173,15 @@ impl Drop for Console {
 }
 
 pub fn desktop(build: DesktopBuild) -> ExitCode {
-    ffi::install_terminate();
+    #[cfg(feature = "native-tests")]
+    super::exception::install();
+    std::panic::set_hook(Box::new(|info| {
+        abort_with(|| super::panic_message(info.payload()))
+    }));
     SDL_SetMainReady();
     #[cfg(windows)]
     let _console = {
-        ffi::initialize_crt();
+        crate::platform::windows::initialize_crt();
         logging::connect_console(crate::platform::windows::attach_parent());
         Console
     };

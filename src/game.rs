@@ -24,6 +24,7 @@ pub(crate) use frames::Running;
 mod scripted;
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "desktop")]
 mod native {
     extern "C++" {

@@ -21,6 +21,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "assets")]
 mod native {
     #[derive(Debug, Default, PartialEq, Eq)]

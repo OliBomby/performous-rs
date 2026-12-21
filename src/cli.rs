@@ -3,7 +3,17 @@
 use ffi::{Argument, Options};
 #[cfg(performous_desktop)]
 mod desktop;
-#[cfg(performous_desktop)]
+#[cfg(any(test, performous_desktop))]
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> Vec<u8> {
+    if let Some(message) = payload.downcast_ref::<String>() {
+        message.as_bytes().to_vec()
+    } else if let Some(message) = payload.downcast_ref::<&str>() {
+        message.as_bytes().to_vec()
+    } else {
+        b"Unknown exception (not derived from std::exception).".to_vec()
+    }
+}
+#[cfg(all(performous_desktop, feature = "native-tests"))]
 mod exception;
 #[cfg(performous_desktop)]
 pub use desktop::{DesktopBuild, desktop};
@@ -16,6 +26,7 @@ mod scripted;
 use scripted::launch;
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "cli")]
 mod native {
     #[derive(Debug, Default, PartialEq, Eq)]
@@ -90,8 +101,8 @@ mod native {
         fn scripted_game(self: Pin<&mut Application>, songlist: &[u8]) -> UniquePtr<FrameHost>;
     }
 
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     extern "Rust" {
-        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn launch(
             app: Pin<&mut Application>,
             args: Vec<Argument>,
@@ -427,4 +438,17 @@ impl ffi::JoystickTest {
         };
         format!("Joy ID={device}, axis={axis}, value={value}.")
     }
+}
+
+#[test]
+fn panic_payload_preserves_borrowed_and_owned_diagnostics() {
+    assert_eq!(panic_message(&"opening 曲"), "opening 曲".as_bytes());
+    assert_eq!(
+        panic_message(&String::from("mixer stopped")),
+        b"mixer stopped"
+    );
+    assert_eq!(
+        panic_message(&42),
+        b"Unknown exception (not derived from std::exception)."
+    );
 }

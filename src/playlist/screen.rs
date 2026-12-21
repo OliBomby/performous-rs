@@ -19,7 +19,7 @@ pub(crate) trait Host {
     fn camera_enabled(&self) -> bool;
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult;
     fn pause(&mut self);
-    fn translate(&self, key: &str) -> Result<String, cxx::Exception>;
+    fn translate(&self, key: &str) -> Result<String, crate::HostError>;
     fn has_stage(&self) -> Result<bool, String>;
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>>;
     fn select(&mut self, song: Song);
@@ -60,7 +60,7 @@ impl Host for PanelHost<'_> {
     fn pause(&mut self) {
         self.audio().toggle_pause();
     }
-    fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
+    fn translate(&self, key: &str) -> Result<String, crate::HostError> {
         self.painter().translate(key)
     }
     fn has_stage(&self) -> Result<bool, String> {
@@ -230,7 +230,7 @@ impl List {
 fn titles(
     queue: &super::Queue,
     timeout: u32,
-    translate: impl Fn(&str) -> Result<String, cxx::Exception>,
+    translate: impl Fn(&str) -> Result<String, crate::HostError>,
 ) -> ScreenResult<Vec<String>> {
     let songs = queue.snapshot();
     let mut schedule = Schedule::default();
@@ -474,7 +474,7 @@ mod lifecycle {
         fn pause(&mut self) {
             self.log.push("pause".into());
         }
-        fn translate(&self, key: &str) -> Result<String, cxx::Exception> {
+        fn translate(&self, key: &str) -> Result<String, crate::HostError> {
             Ok(key.to_owned())
         }
         fn has_stage(&self) -> Result<bool, String> {

@@ -237,7 +237,7 @@ fn load_catalog(
     Ok(())
 }
 
-fn system_locale(_host: &Catalog<'_>) -> Result<String, cxx::Exception> {
+fn system_locale(_host: &Catalog<'_>) -> Result<String, crate::HostError> {
     #[cfg(feature = "native-tests")]
     if let Some(h) = &_host.0 {
         let scripted = h.system_locale()?;

@@ -102,3 +102,26 @@ pub(crate) fn roaming_folder() -> Result<Vec<u16>, &'static str> {
     }
     Ok(folder.path.0.to_units().to_vec())
 }
+
+// The display drivers read these two exported 32-bit constants from
+// the executable. graphics.def keeps them visible on MSVC and MinGW.
+// SAFETY: this module provides the only definitions of both ABI names.
+#[allow(unsafe_code)]
+#[unsafe(export_name = "NvOptimusEnablement")]
+pub static NVIDIA_HIGH_PERFORMANCE: u32 = 1;
+#[allow(unsafe_code)]
+#[unsafe(export_name = "AmdPowerXpressRequestHighPerformance")]
+pub static AMD_HIGH_PERFORMANCE: i32 = 1;
+
+pub(crate) fn initialize_crt() {
+    // SAFETY: the desktop entry calls this before starting workers.
+    // The CRT copies the two terminated strings. The previous locale
+    // pointer is never used across a subsequent locale change.
+    #[allow(unsafe_code)]
+    unsafe extern "C" {
+        safe fn _putenv_s(key: CStrPtr<'_>, value: CStrPtr<'_>) -> i32;
+        safe fn setlocale(category: i32, locale: CStrPtr<'_>) -> *const std::ffi::c_char;
+    }
+    _putenv_s(c"FONTCONFIG_PATH".into(), c".\\".into());
+    setlocale(libc::LC_ALL, c".UTF8".into());
+}

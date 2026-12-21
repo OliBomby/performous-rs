@@ -102,7 +102,7 @@ impl PanelHost<'_> {
 
 impl FolderPicker {
     pub fn open(&mut self, painter: &Painter, host: &mut PanelHost<'_>) -> graph::AssetResult<()> {
-        let caption = |name, comment| -> Result<Caption, cxx::Exception> {
+        let caption = |name, comment| -> Result<Caption, crate::HostError> {
             Ok(Caption {
                 name: painter.translate(name)?,
                 comment: painter.translate(comment)?,

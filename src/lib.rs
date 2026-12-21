@@ -1,6 +1,13 @@
 //! Gameplay and song loading shared by the desktop game and the replay tests.
 #![deny(unsafe_code)]
 
+// Only the scripted fixtures and standard library compatibility
+// adapters can produce an exception across the host boundary.
+#[cfg(performous_bridge)]
+pub type HostError = cxx::Exception;
+#[cfg(not(performous_bridge))]
+pub type HostError = std::io::Error;
+
 pub mod animation;
 pub mod assets;
 pub mod audio;

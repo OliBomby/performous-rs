@@ -29,7 +29,7 @@ fn hash(table: Table, name: &str) -> u64 {
     hash ^ (hash >> 47)
 }
 
-pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
+pub(super) fn stems(files: &Files) -> Result<Vec<usize>, crate::HostError> {
     let table = host();
     let stems = &files.stems;
     Ok(table.arrange(
@@ -39,7 +39,7 @@ pub(super) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
     ))
 }
 
-pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, cxx::Exception> {
+pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, crate::HostError> {
     let table = host();
     Ok(table.arrange(keys.into_iter(), |s| hash(table, s), String::eq))
 }
@@ -62,7 +62,7 @@ impl Default for Effects {
 }
 
 impl Effects {
-    pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, cxx::Exception> {
+    pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, crate::HostError> {
         let table = self.table;
         let hash_to = |n: usize| move |key: &str| hash(table, key) % n as u64;
         let Some(mut pos) = position(
@@ -88,7 +88,7 @@ impl Effects {
         Ok(Cow::Borrowed(&self.names))
     }
 
-    pub(super) fn erase(&mut self, name: &str) -> Result<(), cxx::Exception> {
+    pub(super) fn erase(&mut self, name: &str) -> Result<(), crate::HostError> {
         self.names.retain(|n| n != name);
         Ok(())
     }

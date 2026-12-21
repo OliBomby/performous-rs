@@ -40,7 +40,7 @@ impl BandLabel {
         &mut self,
         painter: &Painter,
         key: &str,
-    ) -> Result<&str, cxx::Exception> {
+    ) -> Result<&str, crate::HostError> {
         self.lookup(key, crate::settings::message_revision(), |s| {
             painter.translate(s)
         })

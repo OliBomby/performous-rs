@@ -19,7 +19,7 @@ static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 pub struct Labels;
 
 #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
-pub fn config_labels() -> Result<&'static Labels, cxx::Exception> {
+pub fn config_labels() -> Result<&'static Labels, crate::HostError> {
     Ok(&Labels)
 }
 
@@ -27,14 +27,14 @@ impl Labels {
     #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
     pub(crate) fn audio_apis(
         &self,
-    ) -> Result<&'static crate::devices::ffi::Discovery, cxx::Exception> {
+    ) -> Result<&'static crate::devices::ffi::Discovery, crate::HostError> {
         #[cfg(feature = "portaudio")]
         return Ok(&crate::devices::ffi::Discovery);
         #[cfg(not(feature = "portaudio"))]
         super::locale::ffi::desktop_apis()
     }
 
-    pub(crate) fn translate(&self, key: &[u8]) -> Result<Vec<u8>, cxx::Exception> {
+    pub(crate) fn translate(&self, key: &[u8]) -> Result<Vec<u8>, crate::HostError> {
         #[cfg(feature = "native-tests")]
         if self.scripted_labels() {
             return self.scripted_translation(key);

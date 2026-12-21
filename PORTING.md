@@ -7364,3 +7364,25 @@ all 464,000 bytes including padding. Both MPEG camera outputs still
 matched. The Linux retail game showed the same seven color bars in
 preview and vocal gameplay and exited normally. Both Linux and MinGW
 compiled the C field accessors.
+
+### Retail link and desktop diagnostics
+
+On the standard 64-bit Linux build, the game now links with the C linker
+and has no direct C++ runtime dependency. The game uses plain Rust records
+from the same declarations as the native fixtures. crates/shared-types
+retains the declared integer discriminants, unknown values and C layout
+without generating exported C++ callbacks. The original CXX diagnostics
+and console bridge moved to testing. Rust panics reach the desktop fatal
+dialog with their original text. Rust now sets the macOS bundle environment
+through GLib and initializes the Windows CRT. The two GPU preferences are
+exported from Rust via graphics.def.
+
+Five Rust launch and platform cases and two native launch cases passed.
+The Linux retail song selection screenshot matched byte for byte and
+the application exited normally. The Rust renderer for pre-2.52 librsvg
+passed the intrinsic-size, viewBox, alpha and malformed-file checks using
+the compatibility entry points on the installed library.
+
+Cargo still includes CXX as a build dependency. The toolchain probes
+select compatible sort, shuffle and hash behavior. MSVC paths and a few
+standard library variants still have native fallback implementations.

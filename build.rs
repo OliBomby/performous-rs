@@ -43,7 +43,6 @@ fn configure_icu() {
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=src/bridges.txt");
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
     println!("cargo:rerun-if-env-changed=PERFORMOUS_AVUTIL_INCLUDE");
     println!("cargo:rerun-if-changed=cmake/av_version.c");
@@ -78,12 +77,10 @@ fn main() {
         "avdevice",
         desktop && std::env::var_os("PERFORMOUS_AVDEVICE").is_some(),
     );
-    // Only CMake links the desktop entry, console and GL drivers. MinGW
-    // also resolves unused hooks in a linked bridge translation unit.
-    let bridges = include_str!("src/bridges.txt")
-        .lines()
-        .filter(|file| desktop || !matches!(*file, "src/cli/desktop.rs" | "src/cli/exception.rs"));
-    #[cfg(any(feature = "native-tests", not(feature = "librsvg-rebind")))]
+    let bridges = std::iter::empty::<&str>();
+    #[cfg(feature = "native-tests")]
+    let bridges = bridges.chain(desktop.then_some("src/cli/exception.rs"));
+    #[cfg(feature = "native-tests")]
     let bridges = bridges.chain(["src/textures.rs"]);
     #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
     let bridges = bridges.chain(["src/settings/locale.rs", "src/devices.rs"]);
@@ -107,6 +104,8 @@ fn main() {
     ]);
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     let native_paths = windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
+    let bridges = bridges
+        .chain((native_paths || cfg!(feature = "native-tests")).then_some("src/encoding.rs"));
     let bridges = bridges.chain(
         (native_paths || cfg!(any(feature = "native-tests", not(feature = "desktop-sdl"))))
             .then_some("src/logging.rs"),
@@ -140,10 +139,17 @@ fn main() {
         .chain((!desktop || native_sort || native_shuffle).then_some("src/platform/reference.rs"));
     // CMake links the desktop codecs and image decoder.
     println!("cargo:rerun-if-env-changed=PERFORMOUS_DESKTOP");
+    configure(
+        "clang",
+        cc::Build::new().cpp(true).get_compiler().is_like_clang(),
+    );
+    configure("desktop", desktop);
+    if !configure("bridge", bridges.clone().next().is_some()) {
+        return;
+    }
     let mut build = cxx_build::bridges(bridges.clone());
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
-    println!("cargo:rustc-check-cfg=cfg(performous_desktop)");
     if !desktop {
         build.define("PERFORMOUS_CORE_ONLY", None);
         #[cfg(feature = "portaudio")]
@@ -153,12 +159,6 @@ fn main() {
                 .compile("performous-audio");
             println!("cargo:rerun-if-changed=cmake/portaudio.c");
         }
-    } else {
-        println!("cargo:rustc-cfg=performous_desktop");
-    }
-    println!("cargo:rustc-check-cfg=cfg(performous_clang)");
-    if build.get_compiler().is_like_clang() {
-        println!("cargo:rustc-cfg=performous_clang");
     }
     #[cfg(feature = "native-tests")]
     {
@@ -180,8 +180,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/mixorder.hh");
     println!("cargo:rerun-if-changed=testing/codec.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");
-    #[cfg(not(feature = "librsvg-rebind"))]
-    println!("cargo:rerun-if-changed=game/legacy/svg.hh");
     println!("cargo:rerun-if-changed=game/texturedecode.hh");
     println!("cargo:rerun-if-changed=game/framehost.hh");
     println!("cargo:rerun-if-changed=game/logplatform.hh");

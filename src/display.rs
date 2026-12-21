@@ -57,6 +57,7 @@ pub struct Eye {
 pub(crate) use render::StereoBuffer;
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "display")]
 mod backend {
     #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]

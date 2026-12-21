@@ -189,7 +189,7 @@ impl Painter {
         window: &mut DrawState,
         image: &Texture,
         quad: &Quad,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         let _check = self.check(Marker::Quad);
         self.draw_with(window, Program::Texture, Some(image), |_| {
             image.wrap(quad.wrap);

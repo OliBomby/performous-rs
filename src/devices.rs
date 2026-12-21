@@ -23,6 +23,7 @@ pub use startup::{Callback, Session};
 use startup::{idle_session, test_audio, test_streams};
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "devices")]
 mod native {
     // SAFETY: the factory borrows requests synchronously. Each returned

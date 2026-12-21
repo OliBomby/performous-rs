@@ -81,6 +81,7 @@ log_systems!(
 );
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "logging")]
 mod native {
     #[repr(u8)]

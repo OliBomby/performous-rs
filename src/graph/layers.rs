@@ -89,7 +89,7 @@ impl Painter {
         window: &mut DrawState,
         image: &Texture,
         area: &Layout,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         image.place(*area);
         self.image_at(window, image, area)
     }
@@ -115,7 +115,7 @@ impl Painter {
         window: &mut DrawState,
         image: &Texture,
         area: &Layout,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         if !self.blend_image(window, image) {
             return Ok(());
         }

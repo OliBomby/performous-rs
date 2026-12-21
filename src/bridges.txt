@@ -1,3 +1,0 @@
-src/cli/desktop.rs
-src/cli/exception.rs
-src/encoding.rs

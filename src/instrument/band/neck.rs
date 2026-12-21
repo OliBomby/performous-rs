@@ -214,7 +214,7 @@ impl Pass<'_> {
         y: f32,
         color: Tint,
         level: f32,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         let mut area = self.painter.area(button);
         area.center(y).middle(x);
         self.painter

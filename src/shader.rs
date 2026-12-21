@@ -8,6 +8,7 @@ pub use program::programs;
 use std::io;
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data(crate::display::ffi::Uniforms))]
 #[cxx::bridge(namespace = "shaders")]
 mod backend {
     #[derive(Debug, Default)]

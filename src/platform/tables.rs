@@ -25,7 +25,7 @@ pub(crate) mod ffi {
 use crate::library::ffi::Music as Files;
 // Only the platform container order is native on unsupported hosts.
 // Never pass filenames or chart storage to the ordering adapter.
-pub(crate) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
+pub(crate) fn stems(files: &Files) -> Result<Vec<usize>, crate::HostError> {
     let keys: Vec<_> = files
         .stems
         .iter()
@@ -40,7 +40,7 @@ pub(crate) fn stems(files: &Files) -> Result<Vec<usize>, cxx::Exception> {
 }
 
 #[cfg(performous_native_tables)]
-pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, cxx::Exception> {
+pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, crate::HostError> {
     ffi::SampleOrder::columns(&keys)
 }
 
@@ -59,14 +59,14 @@ impl Effects {
     pub(crate) fn insert(
         &mut self,
         name: &str,
-    ) -> Result<std::borrow::Cow<'_, [String]>, cxx::Exception> {
+    ) -> Result<std::borrow::Cow<'_, [String]>, crate::HostError> {
         if self.0.is_null() {
             self.0 = ffi::sample_order()?;
         }
         self.0.pin_mut().insert(name).map(std::borrow::Cow::Owned)
     }
 
-    pub(crate) fn erase(&mut self, name: &str) -> Result<(), cxx::Exception> {
+    pub(crate) fn erase(&mut self, name: &str) -> Result<(), crate::HostError> {
         if let Some(native) = self.0.as_mut() {
             native.erase(name)?;
         }

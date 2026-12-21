@@ -133,7 +133,7 @@ impl crate::devices::Session {
         Ok(())
     }
 
-    pub fn unload_effect(&mut self, name: &str) -> Result<(), cxx::Exception> {
+    pub fn unload_effect(&mut self, name: &str) -> Result<(), crate::HostError> {
         self.output.remove_sample(name);
         self.sample_order.erase(name)
     }

@@ -72,7 +72,7 @@ impl Discovery {
         Pa_HostApiTypeIdToHostApiIndex(kind)
     }
 
-    pub(super) fn describe(&self, index: i32) -> Result<Api, cxx::Exception> {
+    pub(super) fn describe(&self, index: i32) -> Result<Api, crate::HostError> {
         let Some(info) = Pa_GetHostApiInfo(self.index(index)) else {
             return Ok(Api::default());
         };
@@ -84,7 +84,7 @@ impl Discovery {
         })
     }
 
-    pub(super) fn device(&self, api: i32, local: i32) -> Result<DeviceInfo, cxx::Exception> {
+    pub(super) fn device(&self, api: i32, local: i32) -> Result<DeviceInfo, crate::HostError> {
         let index = Pa_HostApiDeviceIndexToDeviceIndex(api, local);
         let Some(info) = Pa_GetDeviceInfo(self.index(index)) else {
             return Ok(DeviceInfo::default());

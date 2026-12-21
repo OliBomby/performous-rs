@@ -905,6 +905,7 @@ dependencies = [
  "librsvg-rebind",
  "libwebp",
  "pangocairo",
+ "performous-shared-types",
  "png",
  "regex",
  "roxmltree",
@@ -917,6 +918,14 @@ dependencies = [
  "tokio",
  "windows-sys",
  "zmij",
+]
+
+[[package]]
+name = "performous-shared-types"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

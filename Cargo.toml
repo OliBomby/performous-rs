@@ -19,6 +19,7 @@ librsvg-rebind = ["dep:librsvg-rebind", "pangocairo"]
 libwebp = ["dep:libwebp"]
 
 [dependencies]
+performous-shared-types = { path = "crates/shared-types" }
 safer-ffi = { version = "0.1.13", default-features = false, optional = true }
 aubio = { version = "0.2.1", features = ["check-size", "pkg-config"], optional = true }
 sdl2 = { version = "0.38.1", default-features = false, optional = true }

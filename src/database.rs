@@ -8,6 +8,7 @@ use roxmltree::{Document, Node, ParsingOptions};
 use std::io::{self, Write};
 
 #[allow(unsafe_code)]
+#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
 #[cxx::bridge(namespace = "saved")]
 pub mod ffi {
     #[derive(Debug, Default, PartialEq, Eq)]

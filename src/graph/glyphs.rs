@@ -301,7 +301,7 @@ impl Text {
         &self,
         painter: &Painter,
         window: &mut DrawState,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         if let Some(image) = self.images.first() {
             painter.image_at(window, image, &self.area)?;
         }

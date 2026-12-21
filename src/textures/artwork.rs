@@ -1,5 +1,5 @@
 //! Image dispatch and the premultiplied PNG cache for SVG artwork.
-#[cfg(any(test, feature = "native-tests", not(feature = "librsvg-rebind")))]
+#[cfg(any(test, feature = "native-tests"))]
 use super::ffi;
 use super::ffi::{Format, Raster};
 use crate::{
@@ -147,20 +147,13 @@ fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
-#[cfg(not(feature = "librsvg-rebind"))]
-fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String> {
-    let file = assets::graphics_file(path).map_err(|e| e.to_string())?;
-    let (mut width, mut height) = (0, 0);
-    let doc = ffi::open_svg(file.as_bytes_with_nul(), &mut width, &mut height)
-        .map_err(|e| e.to_string())?;
-    let doc = doc
-        .as_ref()
-        .ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
-    let size =
-        image::svg_size(width.into(), height.into(), factor, false).map_err(|e| e.to_string())?;
-    frame.resize(size.width, size.height)?;
-    frame.format = Format::Argb;
-    doc.rasterize(factor, frame).map_err(|e| e.to_string())
+#[cfg(all(feature = "pangocairo", not(feature = "librsvg-rebind")))]
+use super::legacy_svg::render_svg;
+
+#[cfg(not(feature = "pangocairo"))]
+fn render_svg(path: &[u8], _: f32, _: &mut Raster) -> Result<(), String> {
+    assets::graphics_file(path).map_err(|e| e.to_string())?;
+    Err("Missing SVG renderer".into())
 }
 
 fn svg(
@@ -487,7 +480,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "librsvg-rebind")]
+    #[cfg(feature = "pangocairo")]
     #[test]
     fn svg_draws_intrinsic_and_viewbox_sizes_with_premultiplied_color() {
         let dir =

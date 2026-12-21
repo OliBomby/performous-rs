@@ -244,7 +244,7 @@ impl Painter {
         image: &Texture,
         area: Layout,
         uv: Uv,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         self.paint_quad(
             window,
             image,
@@ -324,7 +324,7 @@ impl StaffArt {
         painter: &Painter,
         window: &mut DrawState,
         frame: &StaffFrame,
-    ) -> Result<(), cxx::Exception> {
+    ) -> Result<(), crate::HostError> {
         for award in &frame.stars {
             let star = &award.star;
             let transform = display::star_transform(star.x, star.y, star.rotation);

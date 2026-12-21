@@ -32,7 +32,7 @@ CMake library. Pango layouts, Cairo glyph painting and Pango font map
 selection use pangocairo in Rust. Rust also owns the Fontconfig database
 and registers the bundled fonts directly. JPEG decoding now uses libjpeg-turbo-rs. WebP calls
 the installed library from Rust. SVG artwork uses Rust on librsvg 2.52+
-and keeps an older compatibility adapter under game/legacy.
+and uses src/textures/legacy_svg.rs for older libraries.
 The Windows ZIP includes these changes and the Rust label provider.
 
 Since the a6eb86ede package, Rust owns Unix stderr capture, the exit hook, CRT
@@ -71,6 +71,11 @@ The C++ webcam adapter is gone.
 Rust now drives FFmpeg input, decoding, conversion and resampling from
 src/av/decoder.rs. The C++ codec is removed. testing/codec.hh is the
 scripted fault interface only. The Windows ZIP predates this change.
+
+The 64-bit GNU Linux retail build now links without a direct C++ runtime
+dependency. The plain Rust data definitions use crates/shared-types.
+The C++ termination hook and console now live under testing. The Rust
+entry handles panic reporting, Windows CRT setup and macOS bundle settings.
 
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
@@ -183,7 +188,7 @@ Rust keeps drawing state inside the SDL system and reads desktop
 settings directly for input, audio, launch and catalog operations.
 Only Rust accesses controller state. The desktop entry and native fixtures use different
 configuration sources. Configure BUILD_TESTS=OFF for a retail build.
-For remaining native code see game/ and the CXX modules in src/bridges.txt.
+For remaining compatibility code see game/, src/platform/ and build.rs.
 The historical entries below describe individual steps. Later steps
 supersede earlier boundaries.
 

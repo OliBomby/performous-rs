@@ -11,16 +11,9 @@ namespace logging { enum class Level: std::uint8_t; }
 namespace desktop { struct EventSource; }
 
 namespace cli {
-#if defined(__APPLE__)
-	void set_bundle_value(rust::Slice<std::uint8_t const>, rust::String) noexcept;
-#endif
 	struct NativeException;
 	NativeException active_exception() noexcept;
 	void install_terminate() noexcept;
-#ifdef _WIN32
-	void initialize_crt() noexcept;
-#endif
-
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct AudioProbe;
 	struct Features;
