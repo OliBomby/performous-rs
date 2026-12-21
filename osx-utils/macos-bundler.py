@@ -43,7 +43,7 @@ def execute(command):
 def str_to_path(somePath: str) -> Path:
 	ret : Path = Path(somePath)
 	if somePath[0] == "~":
-		ret = somePath.expanduser()
+		ret = ret.expanduser()
 	return ret.resolve()
 
 
@@ -345,7 +345,7 @@ Options:
 Environment:
 	--arch <architecture>  Target architecture name passed to the compiler. Defaults to the currently detected architecture as reported by uname. [default: {uname().machine}]
 	--cc <path/to/compiler>  Change C compiler [default: /usr/bin/clang]
-	--cxx <path/to/compiler>  Change C compiler [default: /usr/bin/clang++]
+	--cxx <path/to/compiler>  C++ compiler for native comparison tests [default: /usr/bin/clang++]
 	--internal-aubio <auto | always | never>  Find previously installed aubio on system [default: auto]
 	--internal-json <auto | always | never>  Ignored compatibility option [default: auto]
 	-p <prefix>, --prefix <prefix>  Set prefix path for searching of libraries and headers. By default, the tool tries to detect whether MacPorts or Homebrew are installed and the prefix is set accordingly. Note: If both are installed, MacPorts is preferred unless --prefer-homebrew is passed.
@@ -404,7 +404,7 @@ if __name__ == "__main__":
 
 	performous_build_dir = performous_source_dir / build_dir
 
-	if arguments["--preserve-build"] != True:
+	if not arguments["--preserve-build"] and not arguments["--no-regenerate"]:
 		clean_build_dir()
 
 	if arguments["--output"] != None and str_to_path(arguments["--output"]).is_dir():
@@ -449,14 +449,17 @@ if __name__ == "__main__":
 		print("--- Removing stale .dmg from a previous run: " + str(stale_dmg))
 		stale_dmg.unlink()
 
-	file_exists(arguments["--cc"])
-	file_exists(arguments["--cxx"])
-
 	print("--- Performous source: " + str(performous_source_dir))
 	print("--- Performous build folder: " + str(performous_build_dir))
 	print("--- Performous output folder: " + str(performous_out_dir) + "\n")
 
-	if arguments["--no-regenerate"] != True:
+	if not arguments["--no-regenerate"]:
+		file_exists(arguments["--cc"])
+		tests = arguments["--build-tests"].upper()
+		cxx_option = ""
+		if tests == "ON" or (tests == "AUTO" and str_to_path(arguments["--cxx"]).is_file()):
+			file_exists(arguments["--cxx"])
+			cxx_option = f'-DCMAKE_CXX_COMPILER:PATH="{Path(arguments["--cxx"]).expanduser()}"'
 		prefix = ""
 		if script_prefix != None:
 			prefix += str(script_prefix)
@@ -476,14 +479,14 @@ if __name__ == "__main__":
 		-DENABLE_MIDI:STRING="{arguments['--enable-midi'].upper()}" \
 		-DENABLE_WEBCAM:STRING="{arguments['--enable-webcam'].upper()}" \
 		-DENABLE_WEBSERVER:STRING="{arguments['--enable-webserver'].upper()}" \
-		-DBUILD_TESTS:STRING="{arguments['--build-tests'].upper()}" \
+		-DBUILD_TESTS:STRING="{tests}" \
 		-DFETCHCONTENT_QUIET:BOOL=ON \
 		-DCMAKE_POLICY_DEFAULT_CMP0126=NEW \
 		-DCMAKE_PREFIX_PATH:STRING="{prefix}" \
 		-DCMAKE_BUILD_TYPE:STRING={release_type} \
 		-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING={arguments['--target']} \
-		-DCMAKE_C_COMPILER:PATH="{arguments['--cc']}" \
-		-DCMAKE_CXX_COMPILER:PATH="{arguments['--cxx']}" \
+		-DCMAKE_C_COMPILER:PATH="{Path(arguments['--cc']).expanduser()}" \
+		{cxx_option} \
 		-DCMAKE_OSX_ARCHITECTURES="{arguments['--arch']}" \
 		-DCMAKE_XCODE_GENERATE_SCHEME:BOOL={xcode_gen_scheme} \
 		-DPERFORMOUS_VERSION:STRING="{package_version}" \
@@ -493,8 +496,8 @@ if __name__ == "__main__":
 		-S="{str(performous_source_dir)}" \
 		-B="{str(performous_build_dir)}"
 		"""
-	print(f"Generating Buildsystem with command:\n")
-	execute(command)
+		print("Generating CMake build system")
+		execute(command)
 
 	if arguments["--xcode-project"] == True:
 		if ask_user("Would you build the XCode project we just created?") == True:

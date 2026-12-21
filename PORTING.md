@@ -7508,3 +7508,11 @@ With CXX unavailable, four default Cargo integration tests passed for
 asset paths, folder ordering and device enumeration. Seven all-feature
 Cargo checks and 22 native launch, device and decoder cases passed after
 the header move. The replay generator patch still applies.
+
+### macOS build helper
+
+The macOS bundler accepts a C-only compiler setup for a game build.
+Explicit native tests still require a C++ compiler. With --no-regenerate
+the bundler keeps the configured build directory and skips compiler
+checks and CMake generation. Seven command-generation cases passed in
+a Linux harness that captured the requested CMake arguments.
