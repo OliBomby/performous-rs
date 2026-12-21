@@ -7071,3 +7071,11 @@ their translation and device overrides. The Linux retail game linked
 with the web frontend enabled and printed the configured version. Three
 Rust label checks, native version output and device label reload passed.
 The replay patch applies after the audio header removal.
+
+Link aubio through performous_core so the static MinGW library follows
+its Rust caller. The Linux native preview beat comparison passed. The
+Windows 11 x64 package reporting a6eb86ede includes this fix. All 698
+files matched staging in both the ZIP and the portable folder. Wine 10
+reported the configured version, displayed the menu, switched to the
+Fontconfig font map, rotated the prior log intact and exited normally.
+This build has not been tested on physical Windows hardware.

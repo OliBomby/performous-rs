@@ -209,7 +209,10 @@ endif()
 list(APPEND LIBS ${FFTW3_LIBRARIES})
 
 find_package(Threads)
-target_link_libraries(performous PRIVATE aubio ${LIBS} PkgConfig::deps Threads::Threads)
+# The Rust tempo detector is the only consumer of aubio. Static archives
+# must follow libperformous_core in the link order.
+target_link_libraries(performous_core INTERFACE aubio)
+target_link_libraries(performous PRIVATE ${LIBS} PkgConfig::deps Threads::Threads)
 
 if (NOT APPLE)
 	install(TARGETS performous DESTINATION ${BIN_INSTALL})

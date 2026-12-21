@@ -33,7 +33,7 @@ selection use pangocairo in Rust. Rust also owns the Fontconfig database
 and registers the bundled fonts directly. JPEG decoding now uses libjpeg-turbo-rs. WebP calls
 the installed library from Rust. SVG artwork uses Rust on librsvg 2.52+
 and keeps an older compatibility adapter under game/legacy.
-The Windows ZIP predates these changes.
+The Windows ZIP includes these changes and the Rust label provider.
 
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
@@ -719,11 +719,12 @@ the reference inputs or substitute approximations to reach a line count.
 ## Verification and local resources
 
 The current Windows 11 x64 ZIP and portable directory in the project
-root are from `341abb492`. All 698 runtime files matched staging.
-With a previous log in place, the game rotated it to infolog.1.txt
-without changing a byte.
-The package reached the vocal
-stage and exited normally under Wine 10 configured for Windows 11.
+root report `a6eb86ede` and include the static aubio link order fix.
+All 698 runtime files matched staging. Under Wine 10 configured for
+Windows 11 the game opened the menu, loaded the bundled fonts, switched
+to the Fontconfig map and exited normally. With a previous log in place,
+the game rotated it to infolog.1.txt without changing a byte.
+The earlier `341abb492` package reached the vocal stage and exited normally.
 The test used drive-relative paths to 曲/Zoë.ogg and 曲/vidéo-🎤.avi.
 Both preview and gameplay opened the music, and the gameplay capture
 included all seven bars of the generated H.264 fixture. Revision 06148a421 built both macOS
