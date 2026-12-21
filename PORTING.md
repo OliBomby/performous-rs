@@ -7471,3 +7471,13 @@ and its [container traversal and growth rules](https://github.com/microsoft/STL/
 Ten focused cases passed, including MSVC ordering examples and GNU
 comparisons with the linked C++ containers. The same comparison tests
 remain enabled on MSVC for native verification.
+
+### MSVC playlist and artwork shuffle
+
+Rust now handles both MSVC shuffle distributions for the same MT19937
+seed. A temporary C++ driver using the [17.14 adapter](https://github.com/microsoft/STL/blob/vs-2022-17.14/stl/inc/algorithm)
+and the [newer adapter](https://github.com/microsoft/STL/blob/main/stl/inc/algorithm)
+provided expected permutations and draws across the 32-bit boundary.
+The [toolset changelog](https://github.com/microsoft/STL/wiki/Changelog)
+dates the change to 14.51. Five shuffle checks passed, including the
+existing GNU reference comparisons.

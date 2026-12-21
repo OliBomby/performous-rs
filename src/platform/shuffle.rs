@@ -6,6 +6,8 @@ use std::io;
 enum Scheme {
     Gnu,
     Libcxx,
+    Msvc,
+    Msvc1451,
     #[cfg(any(all(test, performous_bridge), performous_native_shuffle))]
     Native,
 }
@@ -16,7 +18,11 @@ fn host() -> Scheme {
         Scheme::Native
     }
     #[cfg(not(performous_native_shuffle))]
-    if cfg!(performous_libcxx) {
+    if cfg!(performous_msvc_1451) {
+        Scheme::Msvc1451
+    } else if cfg!(performous_msvc) {
+        Scheme::Msvc
+    } else if cfg!(performous_libcxx) {
         Scheme::Libcxx
     } else {
         Scheme::Gnu
@@ -72,6 +78,15 @@ fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), crate::H
         for first in 0..len - 1 {
             let offset = engine.suffix((len - first) as u64) as usize;
             values.swap(first, first + offset);
+        }
+    } else if matches!(scheme, Scheme::Msvc | Scheme::Msvc1451) {
+        for i in 1..len {
+            let count = i as u64 + 1;
+            let index = match scheme {
+                Scheme::Msvc => engine.modulo(count),
+                _ => engine.multiply(count),
+            };
+            values.swap(i, index as usize);
         }
     } else if len > 65535 {
         for i in 1..len {
@@ -150,6 +165,49 @@ impl Mt19937 {
         }
     }
 
+    fn double_word(&mut self) -> u64 {
+        (u64::from(self.word()) << 32) | u64::from(self.word())
+    }
+
+    // Before MSVC 14.51 shuffle discarded the incomplete final interval
+    // and used the remainder. Wider bounds consume the high word first.
+    fn modulo(&mut self, count: u64) -> u64 {
+        let single = count <= 1 << 32;
+        let max = if single {
+            u64::from(u32::MAX)
+        } else {
+            u64::MAX
+        };
+        let limit = max - (max % count + 1) % count;
+        loop {
+            let draw = if single {
+                u64::from(self.word())
+            } else {
+                self.double_word()
+            };
+            if draw <= limit {
+                return draw % count;
+            }
+        }
+    }
+
+    // Newer shuffles use the same multiply-high rule as the toolset's
+    // uniform_int_distribution. Keep the 2^32 case to a single draw.
+    fn multiply(&mut self, count: u64) -> u64 {
+        if let Ok(bound) = u32::try_from(count) {
+            return u64::from(self.below(bound));
+        }
+        if count == 1 << 32 {
+            return u64::from(self.word());
+        }
+        loop {
+            let product = u128::from(self.double_word()) * u128::from(count);
+            if product as u64 >= count.wrapping_neg() % count {
+                return (product >> 64) as u64;
+            }
+        }
+    }
+
     // GNU upscales a draw for the high word with a full-width low
     // word, retrying both together when the result reaches the bound.
     fn prefix(&mut self, count: u64) -> u64 {
@@ -185,6 +243,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn msvc_draws_once_per_prefix_with_the_selected_toolset() {
+        for (scheme, expected) in [
+            (
+                Scheme::Msvc,
+                [9, 0, 12, 6, 7, 8, 13, 15, 3, 14, 11, 2, 10, 1, 5, 4],
+            ),
+            (
+                Scheme::Msvc1451,
+                [13, 12, 2, 3, 10, 8, 14, 5, 6, 0, 7, 9, 11, 15, 1, 4],
+            ),
+        ] {
+            let mut actual = (0..16).collect::<Vec<_>>();
+            seeded(&mut actual, 42, scheme).unwrap();
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn msvc_draw_width_and_retries_match_at_word_boundaries() {
+        let mut old = Mt19937::new(42);
+        let mut new = Mt19937::new(42);
+        for n in 2..=16 {
+            old.modulo(n);
+            new.multiply(n);
+        }
+        let bounds = [(1 << 31) + 1, 1 << 32, (1 << 32) + 1, (1 << 63) + 1];
+        assert_eq!(
+            bounds.map(|n| old.modulo(n)),
+            [1433267572, 2581769315, 2427540272, 1040609917868442369]
+        );
+        assert_eq!(
+            bounds.map(|n| new.multiply(n)),
+            [306804147, 3041148567, 2795544706, 520304958934221184]
+        );
+    }
+
+    #[test]
     fn libcxx_draws_from_the_remaining_suffix() {
         // Recorded from libc++ with std::mt19937 and std::shuffle.
         for (seed, expected) in [
@@ -207,7 +302,9 @@ mod tests {
                 for count in [(1u64 << bits) + 1, 1u64 << bits, (1u64 << bits) * 2 - 1] {
                     let expected = crate::platform::reference::ffi::native_choice(seed, count);
                     let mut engine = Mt19937::new(seed);
-                    let actual = if cfg!(performous_libcxx) {
+                    let actual = if cfg!(performous_msvc) {
+                        engine.multiply(count)
+                    } else if cfg!(performous_libcxx) {
                         engine.suffix(count)
                     } else {
                         engine.prefix(count)

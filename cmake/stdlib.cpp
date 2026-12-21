@@ -3,6 +3,12 @@
 #include <cstddef>
 #if defined(_MSVC_STL_VERSION)
 performous_msvc
+# if _MSC_VER >= 1944
+performous_shuffle
+# endif
+# if _MSC_VER >= 1951
+performous_msvc_1451
+# endif
 #elif defined(_LIBCPP_VERSION)
 performous_libcxx
 # if defined(_LIBCPP_ABI_FIX_CITYHASH_IMPLEMENTATION)
