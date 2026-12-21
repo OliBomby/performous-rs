@@ -14,6 +14,8 @@ pub(crate) use skins::{
     load_label, playlist_screen_theme, popup_text, result_text, sing_theme, songs_theme,
 };
 pub(crate) type AssetResult<T> = Result<T, Box<dyn std::error::Error>>;
+#[cfg(all(feature = "desktop-sdl", feature = "pangocairo"))]
+mod fontconfig;
 mod glyphs;
 mod lyrics;
 mod skins;
@@ -90,13 +92,6 @@ mod backend {
         type Matrices = crate::display::ffi::Matrices;
         #[namespace = "display"]
         type Matrix = crate::display::ffi::Matrix;
-        // A non-null handle owns one reference on the startup thread.
-        // Fontconfig retains a separate reference when it becomes current.
-        type FontConfig;
-        fn font_config() -> Result<UniquePtr<FontConfig>>;
-        fn add_font(self: Pin<&mut FontConfig>, file: &[u8]) -> bool;
-        fn build_fonts(self: Pin<&mut FontConfig>) -> bool;
-        fn use_fonts(self: &FontConfig);
         type Painter;
         fn codecs(self: &Painter) -> &Codecs;
         fn texture_driver(self: &Painter) -> &'static TextureDriver;

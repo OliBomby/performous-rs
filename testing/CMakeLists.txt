@@ -27,7 +27,6 @@ set(GAME_SOURCES
 	"../game/controllers.cc"
 	"../game/ffmpeg.cc"
 	"../game/webcam.cc"
-	"../game/fonts.cc"
 	"../game/log.cc"
 	"../game/platform.cc"
 
@@ -86,7 +85,7 @@ if(GTest_FOUND)
 		WORKING_DIRECTORY "${blocked_logs}")
 
 	# Media formats
-	foreach(lib Fontconfig ${legacy_svg} AVFormat SWResample SWScale WebP)
+	foreach(lib ${legacy_svg} AVFormat SWResample SWScale WebP)
 		find_package(${lib} ${${lib}_REQUIRED_VERSION} REQUIRED)
 		message(STATUS "${lib} includes: ${${lib}_INCLUDE_DIRS}")
 		target_include_directories(performous_test SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})

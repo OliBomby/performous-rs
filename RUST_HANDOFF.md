@@ -29,8 +29,8 @@ checks on changed behavior and build Windows packages less frequently.
 
 The preview detector now uses the safe aubio binding and the existing
 CMake library. Pango layouts, Cairo glyph painting and Pango font map
-selection use pangocairo in Rust. Fontconfig registration still uses a
-native adapter. JPEG decoding now uses libjpeg-turbo-rs. WebP calls
+selection use pangocairo in Rust. Rust also owns the Fontconfig database
+and registers the bundled fonts directly. JPEG decoding now uses libjpeg-turbo-rs. WebP calls
 the installed library from Rust. SVG artwork uses Rust on librsvg 2.52+
 and keeps an older compatibility adapter under game/legacy.
 The Windows ZIP predates these changes.

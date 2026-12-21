@@ -173,7 +173,7 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
 * Rust owns the replaceable animation clock and shared song references.
   The CXX bridge provides the shared C random sequence used by the
   audio clock. Rust denies unsafe code by default. Native calls
-  are declared at the CXX boundary. The reader sends owned filename bytes
+  use CXX or isolated typed C declarations. The reader sends owned filename bytes
   to its worker, which constructs and drops the native codec on that same
   thread. Miri was unavailable on the installed
   stable toolchain and cannot exercise FFmpeg calls. Extremely large MIDI beat
@@ -7042,3 +7042,11 @@ rasters matched byte for byte. Three focused Rust tests and the queued
 artwork comparison passed. The executable has no direct libjpeg
 dependency. Packages can still need it through other libraries.
 Malformed JPEG diagnostics from the old native decoder can differ.
+
+Fontconfig registration now uses a small typed Rust binding. It owns
+one reference until the end of startup, borrows a C string for each file
+and leaves the current configuration with its own reference. The only
+unsafe declaration is the C ABI contract. All callers use safe Rust.
+The rejected-font test passed. The previous and current Linux release
+builds agreed on the order and result of all 12 font attempts, selected
+PangoCairoFcFontMap and exited normally under Xvfb.

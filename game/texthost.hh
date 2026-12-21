@@ -3,35 +3,13 @@
 #include "rust/cxx.h"
 #include <array>
 #include <cstdint>
-#include <memory>
 
-struct _FcConfig;
 namespace encoding { struct Codecs; }
 namespace textures { struct TextureDriver; struct BlendState; struct Vertex; }
 namespace display { struct LyricColors; struct Matrix; struct Matrices; }
 
 namespace notegraph {
 	struct SpriteDraw;
-	struct FontConfig {
-		std::unique_ptr<_FcConfig, void(*)(_FcConfig*)> handle;
-#ifdef PERFORMOUS_CORE_ONLY
-		bool add_font(rust::Slice<std::uint8_t const>) noexcept { return false; }
-		bool build_fonts() noexcept { return false; }
-		void use_fonts() const noexcept {}
-#else
-		FontConfig();
-		bool add_font(rust::Slice<std::uint8_t const>) noexcept;
-		bool build_fonts() noexcept;
-		void use_fonts() const noexcept;
-#endif
-	};
-#ifdef PERFORMOUS_CORE_ONLY
-	// Standalone Cargo tests have no desktop font map.
-	inline std::unique_ptr<FontConfig> font_config() { return {}; }
-#else
-	std::unique_ptr<FontConfig> font_config();
-#endif
-
 	struct Painter {
 		virtual ~Painter() = default;
 		virtual encoding::Codecs const& codecs() const noexcept = 0;

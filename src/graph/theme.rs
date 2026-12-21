@@ -236,11 +236,16 @@ pub fn text_layout(
     TextSize { width, height }
 }
 
+#[cfg(all(feature = "desktop-sdl", not(feature = "pangocairo")))]
+pub(crate) fn load_fonts(_: &crate::settings::Registry) -> super::AssetResult<()> {
+    Err("Could not build font database.".into())
+}
+
 /// Register files in theme search order. A rejected file is diagnostic only.
 /// Keep native path bytes all the way through Fontconfig and the startup log.
-#[cfg(feature = "desktop-sdl")]
+#[cfg(all(feature = "desktop-sdl", feature = "pangocairo"))]
 pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
-    use super::ffi;
+    use super::fontconfig::Config;
     use crate::{
         assets,
         logging::{
@@ -248,8 +253,7 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
             record,
         },
     };
-    let mut config = ffi::font_config()?;
-    let mut db = config.as_mut().ok_or("Could not build font database.")?;
+    let mut db = Config::load().ok_or("Could not build font database.")?;
     let info = |text: &[u8]| record(System::TEXT, Level::Info, text);
     let theme = settings.setting("game/theme");
     let theme = theme.get();
@@ -257,15 +261,14 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
         let mut line = b"Loading font=".to_vec();
         line.extend(assets::locations().label(&font)?);
         let file = assets::graphics_file(font.bytes)?;
-        let added = db.as_mut().add_font(file.as_bytes_with_nul());
+        let added = db.add_font(&file);
         line.extend_from_slice(if added { b" : OK)" } else { b" : Error)" });
         info(&line);
     }
-    if !db.as_mut().build_fonts() {
+    if !db.build_fonts() {
         return Err("Could not build font database.".into());
     }
     db.use_fonts();
-    #[cfg(feature = "pangocairo")]
     super::raster::select_font_map();
     Ok(())
 }
