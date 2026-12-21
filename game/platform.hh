@@ -1,13 +1,5 @@
 #pragma once
 
-#include <array>
-#include <cstdint>
-#include <fstream>
-#include <iostream>
-#include <memory>
-
-#include <SDL_events.h>
-
 #if defined(_MSC_VER)
 #define NOMINMAX
 #if defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || defined(__x86_64) || defined(_M_X64) || defined(_M_AMD64)
@@ -20,9 +12,7 @@
 #endif
 
 #if defined(_WIN32)
-#include <handleapi.h>
-
-#include <cstdio>
+#include <io.h>
 #else
 #include <unistd.h>
 #endif

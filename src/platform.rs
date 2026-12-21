@@ -11,34 +11,16 @@ mod shuffle;
 #[cfg(any(test, performous_native_tables))]
 pub(crate) mod tables;
 pub(crate) use shuffle::shuffle;
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "platform")]
-mod native {
-    // SAFETY: the two independent runtime sources return copied values.
-    unsafe extern "C++" {
-        include!("random.hh");
-        #[cfg(windows)]
-        fn shuffle_seed() -> Result<u32>;
-        fn random_sample() -> [i32; 2];
-    }
-
-    #[derive(Debug, PartialEq, Eq)]
-    struct Defaults {
-        macos: bool,
-        modifier: u16,
-        backend: i32,
-    }
-
-    extern "Rust" {
-        fn defaults() -> Defaults;
-    }
+#[derive(Debug, PartialEq, Eq)]
+pub struct Defaults {
+    pub macos: bool,
+    pub modifier: u16,
+    pub backend: i32,
 }
 
 pub mod ffi {
-    pub use super::{Bundle, native::*};
+    pub use super::{Bundle, Defaults};
 }
-
-use ffi::Defaults;
 
 pub struct Bundle {
     pub language: String,

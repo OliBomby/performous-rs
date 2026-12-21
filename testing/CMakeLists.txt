@@ -28,12 +28,15 @@ set(GAME_SOURCES
 	"../game/ffmpeg.cc"
 	"../game/webcam.cc"
 	"../game/log.cc"
-	"../game/platform.cc"
 
 	"../game/i18n.cc"
 	"../game/songparser.cc"
 	"../game/unicode.cc"
 )
+
+if(WIN32 OR APPLE)
+    list(APPEND GAME_SOURCES "../game/platform.cc")
+endif()
 
 set(GTEST_REQUIRED "")
 

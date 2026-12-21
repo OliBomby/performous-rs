@@ -811,6 +811,7 @@ dependencies = [
  "cxx-build",
  "dunce",
  "hostname",
+ "libc",
  "libjpeg-turbo-rs",
  "librsvg-rebind",
  "libwebp",

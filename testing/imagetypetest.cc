@@ -8,7 +8,6 @@
 #include <random>
 #include <sys/stat.h>
 
-#include "platform.hh"
 
 #if defined(_WIN32)
 #include <io.h>

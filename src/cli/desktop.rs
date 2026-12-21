@@ -45,16 +45,14 @@ mod ffi {
         #[namespace = "encoding"]
         type Codecs = crate::encoding::ffi::Codecs;
         fn install_terminate();
-        fn main_ready();
         #[cfg(windows)]
-        fn open_console() -> UniquePtr<Console>;
-        fn seed_random();
+        fn open_console();
+        #[cfg(windows)]
+        fn close_console();
         fn desktop_codecs() -> &'static Codecs;
         fn initialize_audio() -> i32;
         fn audio_error(code: i32) -> &'static str;
         fn terminate_audio();
-        #[cfg(windows)]
-        type Console;
         #[cfg(windows)]
         fn console_write(error: bool, bytes: &[u8]);
         #[cfg(windows)]
@@ -175,12 +173,32 @@ impl Host for Desktop<'_> {
     }
 }
 
+// SAFETY: SDL_SetMainReady has no arguments or result. Call it once
+// from the desktop entry, before any SDL initialization or worker.
+#[allow(unsafe_code)]
+unsafe extern "C" {
+    safe fn SDL_SetMainReady();
+}
+
+#[cfg(windows)]
+struct Console;
+
+#[cfg(windows)]
+impl Drop for Console {
+    fn drop(&mut self) {
+        ffi::close_console();
+    }
+}
+
 pub fn desktop(build: DesktopBuild) -> ExitCode {
     ffi::install_terminate();
-    ffi::main_ready();
+    SDL_SetMainReady();
     #[cfg(windows)]
-    let _console = ffi::open_console();
-    ffi::seed_random();
+    let _console = {
+        ffi::open_console();
+        Console
+    };
+    crate::platform::random::seed();
     let args = std::env::args_os().skip(1).map(native_argument).collect();
     let mut startup = Startup::new(Desktop {
         build: &build,

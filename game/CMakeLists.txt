@@ -8,6 +8,9 @@ file(GLOB SOURCE_FILES CONFIGURE_DEPENDS
 # Cargo compiles these adapters for both the desktop and standalone Rust tests.
 # Panel translation keys are input for gettext only.
 list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/screen_panels.cc" "${CMAKE_CURRENT_SOURCE_DIR}/logplatform.cc")
+if(NOT WIN32 AND NOT APPLE)
+    list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform.cc")
+endif()
 file(GLOB HEADER_FILES
 	"*.hh"
 	"graphic/*.hh"

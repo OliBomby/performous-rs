@@ -1,6 +1,3 @@
-#if defined(_WIN32) && !defined(_CRT_RAND_S)
-#define _CRT_RAND_S
-#endif
 #include "logplatform.hh"
 
 #ifdef _WIN32
@@ -8,14 +5,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include "random.hh"
-#include <stdexcept>
-
-std::uint32_t platform::shuffle_seed() {
-	unsigned value;
-	if (rand_s(&value) != 0) throw std::runtime_error("Cannot initialize shuffle");
-	return value;
-}
 
 namespace logging {
 	void write_console(bool error, std::uint16_t color, rust::Slice<std::uint8_t const> line,

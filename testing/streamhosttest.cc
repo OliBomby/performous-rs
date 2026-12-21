@@ -2,7 +2,6 @@
 #include "game/unicode.hh"
 #include "performous-core/src/devices.rs.h"
 #include "performous-core/src/playback.rs.h"
-#include "performous-core/src/platform.rs.h"
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -95,7 +94,7 @@ namespace {
 TEST(DeviceSetup, enumeratesTheReportBeforeEachSetOfDeviceRules) {
 	DeviceSetup host;
 	host.run({"dev=Missing out=2", "bad=rule", "out=2"});
-	auto preferred = platform::defaults().backend;
+	auto preferred = devices::preferred_backend();
 	EXPECT_THAT(host.requested, ElementsAre(8, preferred, preferred));
 	EXPECT_THAT(host.calls, ElementsAre("list APIs", "enumerate", "enumerate", "enumerate",
 		"open 17 48000", "output", "start", "OUT 17", "stop 1", "close 1"));

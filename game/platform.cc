@@ -1,10 +1,7 @@
-#define SDL_MAIN_HANDLED
 #include "platform.hh"
 #include "application.hh"
 
-#include <SDL_main.h>
-#include <ctime>
-
+#include <cstdio>
 #include <clocale>
 #include <cstdlib>
 #include <memory>
@@ -67,11 +64,6 @@ namespace {
 }
 #endif
 
-void cli::main_ready() noexcept { SDL_SetMainReady(); }
-void cli::seed_random() noexcept { std::srand(static_cast<unsigned>(std::time(nullptr))); }
-
-static_assert(KMOD_CTRL == 0xc0 && KMOD_GUI == 0xc00);
-
 #if defined(__APPLE__)
 rust::String cli::bundle_resources() noexcept { return resources(); }
 rust::String cli::preferred_language() noexcept { return preferredLanguage(); }
@@ -81,9 +73,7 @@ void cli::set_bundle_value(rust::Slice<std::uint8_t const> key, rust::String val
 	setenv(reinterpret_cast<char const*>(key.data()), value.c_str(), 1);
 }
 #elif defined(_WIN32)
-std::unique_ptr<cli::Console> cli::open_console() noexcept { return std::make_unique<Console>(); }
-
-cli::Console::Console() {
+void cli::open_console() noexcept {
 	_putenv_s("FONTCONFIG_PATH",".\\");
 	setlocale(LC_ALL, ".UTF8");
 	Platform::initWindowsConsole();
@@ -100,7 +90,7 @@ rust::Vec<std::uint16_t> cli::roaming_folder() {
 	return result;
 }
 
-cli::Console::~Console() {
+void cli::close_console() noexcept {
 	FreeConsole();
 }
 

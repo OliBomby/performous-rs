@@ -63,8 +63,12 @@ pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<&st
     Ok((index, name))
 }
 
+pub(super) fn preferred_backend() -> i32 {
+    crate::platform::defaults().backend
+}
+
 pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, String> {
-    let preferred = crate::platform::defaults().backend;
+    let preferred = preferred_backend();
     let selected = if backend == AUTO { preferred } else { backend };
     let mut api = resolve_api(host, selected)?;
     if api.missing {

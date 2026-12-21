@@ -4,10 +4,10 @@ mod art;
 mod backends;
 mod panel;
 pub use art::{DeviceScreen, device_screen};
-#[cfg(feature = "native-tests")]
-use backends::resolve_api;
 pub(crate) use backends::{backend_name, discover_report};
 use backends::{detect, discover_names};
+#[cfg(feature = "native-tests")]
+use backends::{preferred_backend, resolve_api};
 mod startup;
 use crate::input::ffi::NavButton;
 #[cfg(feature = "native-tests")]
@@ -110,6 +110,7 @@ mod native {
 
     #[cfg(feature = "native-tests")]
     extern "Rust" {
+        fn preferred_backend() -> i32;
         fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup>;
         fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>>;
         fn discover_names(host: &Discovery) -> Result<Vec<String>>;

@@ -8,7 +8,6 @@ src/logging.rs
 src/graph.rs
 src/input.rs
 src/playback.rs
-src/platform.rs
 src/settings/locale.rs
 src/textures.rs
 src/devices.rs

@@ -25,7 +25,20 @@ fn host() -> Scheme {
 
 fn seed() -> io::Result<u32> {
     #[cfg(windows)]
-    return super::ffi::shuffle_seed().map_err(io::Error::other);
+    {
+        // SAFETY: The CRT writes one unsigned integer to the caller's
+        // live output slot and never retains its address.
+        #[allow(unsafe_code)]
+        unsafe extern "C" {
+            safe fn rand_s(value: &mut u32) -> i32;
+        }
+        let mut value = 0;
+        if rand_s(&mut value) == 0 {
+            Ok(value)
+        } else {
+            Err(io::Error::other("Cannot initialize shuffle"))
+        }
+    }
     #[cfg(not(windows))]
     {
         use io::Read;

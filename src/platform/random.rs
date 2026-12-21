@@ -1,14 +1,47 @@
 //! Audio, lyrics, instruments and song ordering share the desktop CRT sequence.
 //! Keep the precision and order of each conversion used by the game.
 
+// SAFETY: These CRT calls take and return only native scalar values.
+// The desktop seeds the sequence before starting the game workers.
+#[allow(unsafe_code)]
+unsafe extern "C" {
+    safe fn rand() -> libc::c_int;
+    #[cfg(performous_desktop)]
+    safe fn srand(seed: libc::c_uint);
+}
+
+#[cfg(performous_desktop)]
+pub(crate) fn seed() {
+    use std::time::SystemTime;
+    let seconds = match SystemTime::now().duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(value) => value.as_secs() as u32,
+        Err(error) => {
+            let before = error.duration();
+            (before.as_secs() as u32)
+                .wrapping_neg()
+                .wrapping_sub(u32::from(before.subsec_nanos() != 0))
+        }
+    };
+    srand(seconds);
+}
+
 pub(crate) struct Sample {
     value: i32,
     maximum: i32,
 }
 
 pub(crate) fn draw() -> Sample {
-    let [value, maximum] = super::ffi::random_sample();
-    Sample { value, maximum }
+    // The Windows CRT owns one sequence per thread and glibc serializes
+    // calls. Other C runtimes can share an unguarded process-wide state.
+    #[cfg(not(any(windows, all(target_os = "linux", target_env = "gnu"))))]
+    let _guard = {
+        static SEQUENCE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        SEQUENCE.lock().unwrap_or_else(|e| e.into_inner())
+    };
+    Sample {
+        value: rand(),
+        maximum: libc::RAND_MAX,
+    }
 }
 
 pub(crate) fn index() -> i32 {

@@ -9,7 +9,15 @@ use crate::{
         ffi::{JoyEvent, JoyKind},
     },
 };
-use sdl2::event::{Event, WindowEvent};
+use sdl2::{
+    event::{Event, WindowEvent},
+    keyboard::Mod,
+};
+
+const _: () = {
+    assert!(Mod::LCTRLMOD.bits() | Mod::RCTRLMOD.bits() == 0xc0);
+    assert!(Mod::LGUIMOD.bits() | Mod::RGUIMOD.bits() == 0xc00);
+};
 
 fn joystick(event: &Event) -> Option<JoyEvent> {
     let (kind, id, index, value) = match *event {

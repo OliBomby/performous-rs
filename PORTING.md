@@ -7050,3 +7050,17 @@ unsafe declaration is the C ABI contract. All callers use safe Rust.
 The rejected-font test passed. The previous and current Linux release
 builds agreed on the order and result of all 12 font attempts, selected
 PangoCairoFcFontMap and exited normally under Xvfb.
+
+### Desktop startup and platform defaults
+
+The Rust entry signals SDL readiness, owns the Windows console guard
+and seeds the shared CRT sequence. The game still uses the platform's
+rand and RAND_MAX for music, timing and instruments. Windows playlist
+shuffles use the separate rand_s call. The platform CXX bridge and
+random.hh are gone. Only Windows and macOS compile platform.cc.
+
+Linux comparisons matched 32,768 draws, normalized doubles and
+centered floats across four seeds. Five Rust checks passed for scaling,
+platform defaults and SDL events. Two native device tests passed,
+including fallback to the preferred host. Windows and macOS startup
+still need runtime checks.

@@ -22,18 +22,13 @@ namespace cli {
 	struct NativeException;
 	NativeException active_exception() noexcept;
 	void install_terminate() noexcept;
-	void main_ready() noexcept;
-	void seed_random() noexcept;
 	encoding::Codecs const& desktop_codecs() noexcept;
 	std::int32_t initialize_audio() noexcept;
 	rust::Str audio_error(std::int32_t) noexcept;
 	void terminate_audio() noexcept;
 #ifdef _WIN32
-	struct Console {
-		Console();
-		~Console();
-	};
-	std::unique_ptr<Console> open_console() noexcept;
+	void open_console() noexcept;
+	void close_console() noexcept;
 	void console_write(bool, rust::Slice<std::uint8_t const>) noexcept;
 #endif
 
