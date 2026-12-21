@@ -155,10 +155,10 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
 * Rust handles installation discovery, theme lookup, background scanning,
   PNG decoding and encoding, image signatures, mesh loading, texture jobs, pixel ownership
   and camera frame exchange. Rust resolves resource paths. A Windows
-  adapter locates the roaming directory. libjpeg, libwebp, librsvg,
-  OpenCV and the OpenGL upload calls remain native.
+  adapter locates the roaming directory. Rust handles JPEG and WebP,
+  modern librsvg and the OpenGL upload calls.
 * Rust selects and expands shader sources and formats driver diagnostics.
-  The native host compiles, links and binds them. Shader handles enter
+  Rust compiles, links and binds them. Shader handles enter
   the cleanup list before compilation, including on driver errors.
 * Rust handles window placement, aspect limits, viewport and stereo mode
   selection, per-eye channel mixing and perspective matrices. Minimized
@@ -166,7 +166,7 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   when window creation failed before buffers were allocated.
 * Rust creates the vertex strips used for textures, dance arrows, pad icons,
   necks, tails, drum fills, flames and accuracy meters. The host supplies
-  the same C random sequence for whammy and still issues draw calls.
+  the same C random sequence for whammy. Rust issues draw calls.
 * The remaining C++ sources wrap platform and library calls, preserve
   standard-library behavior where required and provide test interfaces.
   The web frontend is unchanged.
@@ -7301,3 +7301,16 @@ missing blocks, cached locations and cleanup. The Linux retail game
 rendered a byte-identical song selection PNG through the new driver
 and exited normally. Both Linux and MinGW compiled the extended
 libepoxy accessor list.
+
+### Drawing and texture transfers
+
+Rust now uploads uniform blocks and vertex arrays, draws ranges
+of glyphs and sprites, sets blend and depth state, and owns texture names,
+samplers, mipmaps, and image transfers. Each upload borrows the validated
+raster along with the transfer plan. The C++ GL adapters are gone.
+
+Twenty-four focused Rust checks and 33 native shader, queue and launch
+checks passed. Both Linux configurations linked. The stationary song
+screen PNG matched the earlier C++ renderer byte for byte. A generated
+642 by 360 H.264 AVI with reordered frames showed all seven test bars in
+song preview and vocal gameplay. The game exited normally.

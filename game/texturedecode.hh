@@ -11,27 +11,6 @@ namespace textures {
 	struct Raster;
 	struct Storage;
 	struct Transfer;
-	struct WrapErrors;
-	enum class Wrap : std::int32_t;
-	// Stateless entry points for the current GL context. Rust owns each
-	// texture name until its final display-thread reference goes away.
-	struct TextureDriver {
-		virtual ~TextureDriver() = default;
-		virtual std::uint32_t create_texture() const noexcept = 0;
-		virtual void delete_texture(std::uint32_t id) const noexcept = 0;
-		virtual std::uint32_t texture_error() const noexcept = 0;
-		virtual void filters(std::int32_t minification, std::int32_t magnification) const noexcept = 0;
-		virtual void max_level(std::uint8_t level) const noexcept = 0;
-		virtual void anisotropy(std::uint8_t value) const noexcept = 0;
-		virtual void unpack_swap(bool swap) const noexcept = 0;
-		virtual void define_empty(std::int32_t width, std::int32_t height, std::uint32_t format, std::uint32_t element) const noexcept = 0;
-		virtual void define_image(Raster const&, Transfer const&) const noexcept = 0;
-		virtual void update_image(Raster const&, Transfer const&) const noexcept = 0;
-		virtual void generate_mipmaps() const noexcept = 0;
-		virtual void bind_texture(std::uint32_t id) const noexcept = 0;
-		virtual WrapErrors wrap(Wrap, bool changed) const noexcept = 0;
-		virtual WrapErrors draw_glyph(std::uint32_t id, std::int32_t first, Wrap, bool changed) const noexcept = 0;
-	};
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;

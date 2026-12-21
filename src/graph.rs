@@ -56,63 +56,20 @@ impl Default for DrawState {
     }
 }
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "notegraph")]
-mod backend {
-    struct SpriteDraw {
-        block: DanceNote,
-        first: [i32; 2],
-        counts: [i32; 2],
-    }
-
-    extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Vertex = crate::textures::ffi::Vertex;
-        #[namespace = "textures"]
-        type BlendState = crate::textures::ffi::BlendState;
-        #[namespace = "textures"]
-        type TextureDriver = crate::textures::ffi::TextureDriver;
-    }
-    // SAFETY: the painter consumes vertices and uniform contents
-    // synchronously. All GPU handles belong to the current context on
-    // the display thread. The texture driver is a stateless process static.
-    // No callback retains references to draw state.
-    unsafe extern "C++" {
-        include!("texthost.hh");
-        include!("performous-core/src/display.rs.h");
-        #[namespace = "display"]
-        type LyricColors = crate::display::ffi::LyricColors;
-        #[namespace = "display"]
-        type DanceNote = crate::display::ffi::DanceNote;
-        #[namespace = "display"]
-        type Matrices = crate::display::ffi::Matrices;
-        #[namespace = "display"]
-        type Matrix = crate::display::ffi::Matrix;
-        type Painter;
-        fn texture_driver(self: &Painter) -> &'static TextureDriver;
-        fn draw_error(self: &Painter) -> u32;
-        fn depth_test(self: &Painter, enabled: bool, clear: bool);
-        fn use_program(self: &Painter, program: u32, restoring: bool) -> [u32; 2];
-        fn blend_func(self: &Painter, factors: &BlendState);
-        #[cxx_name = "draw_arrays"]
-        fn submit_arrays(self: &Painter, mode: u32, vertices: &[Vertex]) -> [u32; 3];
-        fn upload_vertices(self: &Painter, vertices: &[Vertex]);
-        fn draw_sprite(self: &Painter, offset: usize, draw: &SpriteDraw);
-        fn draw_ranges(self: &Painter, first: &[i32], counts: &[i32]);
-        fn upload_matrices(self: &Painter, matrices: &Matrices);
-        fn upload_color(self: &Painter, offset: usize, color: &Matrix);
-        fn lyric_colors(self: &Painter, offset: usize, colors: &LyricColors);
-    }
-}
-
 mod model;
+mod painter;
 pub mod ffi {
-    pub use super::{DrawState, backend::*, model::*};
+    pub use super::{
+        DrawState,
+        model::*,
+        painter::{Painter, SpriteDraw},
+    };
     pub use crate::assets::Backgrounds;
     pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
+    pub use crate::display::ffi::{DanceNote, LyricColors, Matrices, Matrix};
     pub use crate::library::ffi::Chart;
     pub use crate::textures::ffi::Raster;
+    pub use crate::textures::ffi::{BlendState, Vertex};
     pub use crate::textures::{
         Texture,
         ffi::{Gauge, Layout, Quad},

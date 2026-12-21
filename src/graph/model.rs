@@ -1,7 +1,7 @@
 //! Rust layout state and geometry shared by the graph and screen renderers.
-use super::{MenuLabels, Text, backend::Vertex};
+use super::{MenuLabels, Text};
 use crate::graph::Image;
-use crate::textures::ffi::{Gauge, Layout};
+use crate::textures::ffi::{Gauge, Layout, Vertex};
 use crate::vocals::ffi::StarColor;
 
 #[derive(Debug, Default, Copy, Clone)]

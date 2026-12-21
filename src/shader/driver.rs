@@ -6,14 +6,9 @@ use std::{
     marker::PhantomData,
 };
 
-const ARRAY_BUFFER: u32 = 0x8892;
-const UNIFORM_BUFFER: u32 = 0x8a11;
+use crate::gl::{self, ARRAY_BUFFER, One, UNIFORM_BUFFER};
 const INFO_LOG_LENGTH: u32 = 0x8b84;
 
-#[repr(i32)]
-enum One {
-    Object = 1,
-}
 #[repr(u32)]
 enum Integer {
     UniformOffsetAlignment = 0x8a34,
@@ -28,8 +23,6 @@ enum ProgramParameter {
     Linked = 0x8b82,
     LogLength = INFO_LOG_LENGTH,
 }
-#[repr(transparent)]
-struct Empty(*const c_void);
 #[repr(transparent)]
 struct Offset(*const c_void);
 #[repr(transparent)]
@@ -46,12 +39,10 @@ unsafe extern "C" {
     safe fn performous_glBindVertexArray() -> extern "system" fn(u32);
     safe fn performous_glGenBuffers() -> extern "system" fn(One, &mut u32);
     safe fn performous_glBindBuffer() -> extern "system" fn(u32, u32);
-    safe fn performous_glBufferData() -> extern "system" fn(u32, isize, Empty, u32);
     safe fn performous_glEnableVertexAttribArray() -> extern "system" fn(u32);
     safe fn performous_glVertexAttribPointer() -> extern "system" fn(u32, i32, u32, u8, i32, Offset);
     safe fn performous_glDeleteBuffers() -> extern "system" fn(One, &u32);
     safe fn performous_glDeleteVertexArrays() -> extern "system" fn(One, &u32);
-    safe fn performous_glGetError() -> extern "system" fn() -> u32;
     safe fn performous_glCreateShader() -> extern "system" fn(u32) -> u32;
     safe fn performous_glShaderSource() -> extern "system" fn(u32, One, &CStrPtr<'_>, Terminated);
     safe fn performous_glCompileShader() -> extern "system" fn(u32);
@@ -61,7 +52,6 @@ unsafe extern "C" {
     safe fn performous_glLinkProgram() -> extern "system" fn(u32);
     safe fn performous_glDetachShader() -> extern "system" fn(u32, u32);
     safe fn performous_glGetProgramiv() -> extern "system" fn(u32, ProgramParameter, &mut i32);
-    safe fn performous_glUseProgram() -> extern "system" fn(u32);
     safe fn performous_glGetUniformBlockIndex() -> extern "system" fn(u32, CStrPtr<'_>) -> u32;
     safe fn performous_glBindBufferRange() -> extern "system" fn(u32, u32, u32, isize, isize);
     safe fn performous_glUniformBlockBinding() -> extern "system" fn(u32, u32, u32);
@@ -138,13 +128,7 @@ impl Driver {
     }
     pub(super) fn reserve_uniforms(&self, bytes: usize) {
         fixture!(self.reserve_uniforms(bytes));
-        const DYNAMIC_DRAW: u32 = 0x88e8;
-        performous_glBufferData()(
-            UNIFORM_BUFFER,
-            bytes as isize,
-            Empty(std::ptr::null()),
-            DYNAMIC_DRAW,
-        );
+        gl::reserve_uniforms(bytes);
     }
     pub(super) fn bind_vertices(&self, id: u32) {
         fixture!(self.bind_vertices(id));
@@ -173,7 +157,7 @@ impl Driver {
     }
     pub(super) fn error(&self) -> u32 {
         fixture!(self.error());
-        performous_glGetError()()
+        gl::error()
     }
     pub(super) fn new_stage(&self, kind: u32) -> u32 {
         fixture!(self.new_stage(kind));
@@ -254,7 +238,7 @@ impl Driver {
     }
     pub(super) fn activate(&self, program: u32) {
         fixture!(self.activate(program));
-        performous_glUseProgram()(program);
+        gl::use_program(program);
     }
     pub(super) fn bind_uniforms(&self, buffer: u32) {
         fixture!(self.bind_uniforms(buffer));

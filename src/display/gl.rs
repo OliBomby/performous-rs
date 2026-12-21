@@ -1,6 +1,7 @@
 //! Window OpenGL operations. Only the display thread has a current
 //! context. The surface owns no GL names and cannot cross threads.
 use super::ffi::{Rect, StereoParams};
+use crate::gl::{self, One, Uniform};
 use abistr::CStrPtr;
 use sdl2::video::GLContext;
 use std::marker::PhantomData;
@@ -10,16 +11,8 @@ const BLEND: u32 = 0x0be2;
 const FRAMEBUFFER: u32 = 0x8d40;
 
 #[repr(i32)]
-enum One {
-    Object = 1,
-}
-#[repr(i32)]
 enum Pair {
     Eyes = 2,
-}
-#[repr(isize)]
-enum Block {
-    Stereo = size_of::<StereoParams>() as isize,
 }
 
 // SAFETY: the C accessors expose libepoxy's current GLAPIENTRY pointers.
@@ -28,12 +21,8 @@ enum Block {
 #[allow(unsafe_code)]
 unsafe extern "C" {
     safe fn performous_glFinish() -> extern "system" fn();
-    safe fn performous_glClear() -> extern "system" fn(u32);
-    safe fn performous_glBufferSubData() -> extern "system" fn(u32, isize, Block, &StereoParams);
     safe fn performous_glActiveTexture() -> extern "system" fn(u32);
     safe fn performous_glClearColor() -> extern "system" fn(f32, f32, f32, f32);
-    safe fn performous_glDisable() -> extern "system" fn(u32);
-    safe fn performous_glEnable() -> extern "system" fn(u32);
     safe fn performous_glViewport() -> extern "system" fn(i32, i32, i32, i32);
     safe fn performous_glViewportArrayv() -> extern "system" fn(u32, Pair, &[f32; 8]);
     safe fn performous_glGenFramebuffers() -> extern "system" fn(One, &mut u32);
@@ -58,11 +47,10 @@ impl Surface {
     pub(crate) fn blank(&self) {
         const COLOR: u32 = 0x4000;
         const DEPTH: u32 = 0x0100;
-        performous_glClear()(COLOR | DEPTH);
+        gl::clear(COLOR | DEPTH);
     }
     pub(crate) fn setup(&self, offset: usize, params: &StereoParams) {
-        const UNIFORM_BUFFER: u32 = 0x8a11;
-        performous_glBufferSubData()(UNIFORM_BUFFER, offset as isize, Block::Stereo, params);
+        params.upload(offset);
     }
     pub(crate) fn activate_main_texture(&self) {
         const TEXTURE0: u32 = 0x84c0;
@@ -73,11 +61,11 @@ impl Surface {
     }
     pub(crate) fn disable_culling(&self) {
         const CULL_FACE: u32 = 0x0b44;
-        performous_glDisable()(CULL_FACE);
+        gl::enable(CULL_FACE, false);
     }
     pub(crate) fn enable_srgb(&self) {
         const FRAMEBUFFER_SRGB: u32 = 0x8db9;
-        performous_glEnable()(FRAMEBUFFER_SRGB);
+        gl::enable(FRAMEBUFFER_SRGB, true);
     }
     pub(crate) fn viewport(&self, rect: &Rect) {
         performous_glViewport()(rect.x, rect.y, rect.width, rect.height);
@@ -104,11 +92,7 @@ impl Surface {
         performous_glFramebufferTexture2D()(DRAW_FRAMEBUFFER, target, TEXTURE_2D, texture, 0);
     }
     pub(crate) fn enable_blend(&self, enabled: bool) {
-        if enabled {
-            performous_glEnable()(BLEND);
-        } else {
-            performous_glDisable()(BLEND);
-        }
+        gl::enable(BLEND, enabled);
     }
 
     pub(super) fn version(&self) -> i32 {

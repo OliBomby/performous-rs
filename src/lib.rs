@@ -20,6 +20,7 @@ mod fields;
 #[cfg(feature = "native-tests")]
 mod fixtures;
 pub mod game;
+mod gl;
 pub mod graph;
 pub mod guitar;
 #[cfg(feature = "webserver")]

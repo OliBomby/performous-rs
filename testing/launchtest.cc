@@ -1,7 +1,6 @@
 #include "common.hh"
 #include "game/song.hh"
 #include "performous-core/src/display.rs.h"
-#include "performous-core/src/sdl.rs.h"
 #include "performous-core/src/cli.rs.h"
 #include "config.hh"
 #include "performous-core/src/cli/exception.rs.h"
@@ -299,12 +298,6 @@ namespace {
 			return cli::launch(*this, std::move(list), "Game", "v");
 		}
 	};
-}
-
-// The test executable supplies its own process entry and application.
-// No SDL, audio or graphics device is needed for startup diagnostics.
-notegraph::Painter const& desktop_sdl::painter() {
-	throw std::logic_error("Scripted startup requested a live device");
 }
 
 // The Rust launcher calls the PortAudio C entry points directly. Keep

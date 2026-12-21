@@ -1,5 +1,6 @@
 use super::{
-    ffi::{Layout, Raster, Storage, TextureDriver, Transfer, Wrap},
+    driver::Upload,
+    ffi::{Layout, Raster, Storage, TextureDriver, Wrap},
     upload::Sampler,
 };
 use crate::display::report_operation;
@@ -21,15 +22,14 @@ impl Resident {
         frame: &Raster,
         premultiplied: bool,
         levels: u8,
-        submit: impl FnOnce(&Transfer, u8) -> [u32; 4],
+        submit: impl FnOnce(&Upload<'_>, u8) -> [u32; 4],
     ) -> Result<bool, &'static str> {
         let mut next = if self.reallocate.get() {
             Storage::default()
         } else {
             self.storage.get()
         };
-        let transfer = next.transfer(frame, premultiplied, levels)?;
-        frame.check_rows()?;
+        let transfer = Upload::prepare(&mut next, frame, premultiplied, levels)?;
         let [entry, parameters, anisotropy, finish] = submit(&transfer, next.levels);
         // Entry belongs to the previous GL operation. An optional sampler
         // setting can fail independently of the actual pixel transfer.
@@ -104,7 +104,7 @@ impl GlTexture {
         self.driver.max_level(0);
     }
 
-    fn upload(&self, frame: &Raster, transfer: &Transfer, levels: u8) -> [u32; 4] {
+    fn upload(&self, transfer: &Upload<'_>, levels: u8) -> [u32; 4] {
         let gl = self.driver;
         let mut errors = [gl.texture_error(), 0, 0, 0];
         self.bind();
@@ -121,11 +121,7 @@ impl GlTexture {
         }
         // Unpack state belongs to the context even on a reused movie texture.
         gl.unpack_swap(transfer.swap);
-        if transfer.reuse {
-            gl.update_image(frame, transfer);
-        } else {
-            gl.define_image(frame, transfer);
-        }
+        gl.image(transfer);
         if levels != 0 {
             gl.generate_mipmaps();
         }
@@ -190,7 +186,7 @@ impl Texture {
         Ok(self
             .resident
             .upload(frame, premultiplied, levels, |transfer, count| {
-                self.gl.upload(frame, transfer, count)
+                self.gl.upload(transfer, count)
             })?)
     }
 

@@ -13,20 +13,6 @@ use sdl2::{
 };
 use std::cell::{Cell, RefCell};
 
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "desktop_sdl")]
-mod ffi {
-    extern "C++" {
-        include!("performous-core/src/graph.rs.h");
-        #[namespace = "notegraph"]
-        type Painter = crate::graph::ffi::Painter;
-    }
-    // SAFETY: the painter is static and used on the GL thread.
-    unsafe extern "C++" {
-        fn painter() -> Result<&'static Painter>;
-    }
-}
-
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
@@ -68,7 +54,7 @@ pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
 
 #[cfg(performous_desktop)]
 pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
-    let painter = ffi::painter()?;
+    let painter = crate::graph::ffi::Painter::current();
     let surface = crate::display::ffi::Surface::current();
     let open = || -> Result<_, String> {
         let sdl = sdl2::init()?;

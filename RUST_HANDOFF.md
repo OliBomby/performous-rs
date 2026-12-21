@@ -59,6 +59,8 @@ The C++ SDL window adapter is removed. src/display/gl.rs owns GL
 surface operations. cmake/epoxy.c only reads the current libepoxy
 function pointers and is linked through performous_core. src/shader/driver.rs now owns the GL calls for shader compilation,
 linking and vertex layout. Only scripted checks use testing/shaderhost.hh.
+Rust now submits all draws and texture transfers in src/graph/painter.rs
+and src/textures/driver.rs. No C++ GL renderer remains.
 The Windows package predates these display changes.
 
 Since the cache changes below, Rust owns stereo attachment storage

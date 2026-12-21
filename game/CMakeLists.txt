@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.15)
 
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS
 	"*.cc"
-	"graphic/*.cc"
 	"utils/*.cc"
 )
 # Panel translation keys are input for gettext only.
@@ -12,7 +11,6 @@ if(NOT WIN32 AND NOT APPLE)
 endif()
 file(GLOB HEADER_FILES
 	"*.hh"
-	"graphic/*.hh"
 	"utils/*.hh"
 )
 

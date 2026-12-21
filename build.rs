@@ -55,13 +55,9 @@ fn main() {
     );
     // Only CMake links the desktop entry, console and GL drivers. MinGW
     // also resolves unused hooks in a linked bridge translation unit.
-    let bridges = include_str!("src/bridges.txt").lines().filter(|file| {
-        desktop
-            || !matches!(
-                *file,
-                "src/cli/desktop.rs" | "src/cli/exception.rs" | "src/sdl.rs"
-            )
-    });
+    let bridges = include_str!("src/bridges.txt")
+        .lines()
+        .filter(|file| desktop || !matches!(*file, "src/cli/desktop.rs" | "src/cli/exception.rs"));
     #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
     let bridges = bridges.chain(["src/settings/locale.rs"]);
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
@@ -71,6 +67,7 @@ fn main() {
         "src/input.rs",
         "src/catalog.rs",
         "src/shader.rs",
+        "src/display.rs",
         "src/image.rs",
         "src/settings.rs",
         "src/assets.rs",
@@ -146,7 +143,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/application.hh");
     println!("cargo:rerun-if-changed=game/streamhost.hh");
     println!("cargo:rerun-if-changed=game/mixorder.hh");
-    println!("cargo:rerun-if-changed=game/texthost.hh");
     println!("cargo:rerun-if-changed=game/codec.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");
     #[cfg(not(feature = "librsvg-rebind"))]

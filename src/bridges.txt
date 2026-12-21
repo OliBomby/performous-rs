@@ -1,9 +1,6 @@
 src/cli/desktop.rs
 src/cli/exception.rs
-src/display.rs
-src/sdl.rs
 src/encoding.rs
-src/graph.rs
 src/playback.rs
 src/textures.rs
 src/devices.rs

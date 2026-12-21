@@ -6,6 +6,7 @@ mod camera;
 mod canvas;
 mod capture;
 mod display;
+mod driver;
 pub(crate) use capture::camera_available;
 #[cfg(feature = "native-tests")]
 use capture::camera_sample;
@@ -40,6 +41,7 @@ pub use worker::loader;
 pub use worker::{Loader, Worker, worker};
 
 pub mod ffi {
+    pub(crate) use super::driver::TextureDriver;
     pub use super::{
         backend::*,
         geometry::{Anchor, Direction, Fill, Gauge, Layout, Quad, Sizing, Uv},
@@ -174,32 +176,10 @@ mod backend {
         fn rasterize(self: &Svg, factor: f32, frame: &mut Raster) -> Result<()>;
     }
 
-    // SAFETY: the desktop holds the target alive during submit. Its GL driver
-    // consumes the raster synchronously on the display thread.
+    // SAFETY: scripted jobs own their test targets and submit before returning.
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         include!("texturedecode.hh");
-        type TextureDriver;
-        fn create_texture(self: &TextureDriver) -> u32;
-        fn delete_texture(self: &TextureDriver, id: u32);
-        fn bind_texture(self: &TextureDriver, id: u32);
-        fn wrap(self: &TextureDriver, mode: Wrap, changed: bool) -> WrapErrors;
-        fn draw_glyph(
-            self: &TextureDriver,
-            id: u32,
-            first: i32,
-            mode: Wrap,
-            changed: bool,
-        ) -> WrapErrors;
-        fn texture_error(self: &TextureDriver) -> u32;
-        fn filters(self: &TextureDriver, minification: i32, magnification: i32);
-        fn max_level(self: &TextureDriver, level: u8);
-        fn anisotropy(self: &TextureDriver, value: u8);
-        fn unpack_swap(self: &TextureDriver, swap: bool);
-        fn define_empty(self: &TextureDriver, width: i32, height: i32, format: u32, element: u32);
-        fn define_image(self: &TextureDriver, frame: &Raster, transfer: &Transfer);
-        fn update_image(self: &TextureDriver, frame: &Raster, transfer: &Transfer);
-        fn generate_mipmaps(self: &TextureDriver);
-        #[cfg(feature = "native-tests")]
         type ImageTarget;
         #[cfg(feature = "native-tests")]
         fn snapshot(self: &ImageTarget) -> Snapshot;
