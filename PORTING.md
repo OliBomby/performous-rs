@@ -7627,3 +7627,21 @@ Rust test executable had no C++ dependency. Eight checks against the
 MIDI priority, dance steps and playlist shuffling. Seven focused 64-bit
 checks and eight CMake target selection cases passed. The i686 exercise
 covered the core only. It did not link a 32-bit SDL desktop.
+
+### Optional comparison environment
+
+With BUILD_TESTS=AUTO, CMake now checks for GoogleMock as well as
+GoogleTest before probing for a C++ compiler. The test executable
+already has its own main. It no longer links gtest_main. The original
+AUTO configuration failed to generate a game build with a partial
+GoogleTest installation. The same setup now generates the game and
+reports the missing test dependency. BUILD_TESTS=ON rejects that setup.
+AUTO also selected the game with CXX unavailable and included the
+native tests with all tools available. Three CTest cases passed for
+version reporting, missing media and unavailable startup logs.
+
+The i686 desktop Rust modules passed cargo check with CXX disabled,
+using the local development headers and 32-bit Aubio bindings. The
+64-bit Linux game linked again with the C compiler. Its version was
+1.3.1-1330-g39b99bd97. Documentation links and shell syntax were
+checked locally. The package lists were not installed on each platform.

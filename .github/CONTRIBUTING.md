@@ -10,8 +10,13 @@ rm -rf /usr/local/bin/performous /usr/local/share/games/performous/
 
 ## Dependencies
 
-Install Rust 1.88 or later with Cargo, CMake and a C++17 compiler for
-the native library adapters. The lists below cover the platform packages.
+Install Rust 1.88 or later with Cargo, CMake and a C compiler.
+Use `-DBUILD_TESTS=OFF` for the desktop game on supported targets.
+The native comparisons need CMake 3.24 or newer, a C++17 compiler,
+GoogleTest and GoogleMock.
+Custom standard library compatibility builds also need C++17.
+See [PORTING.md](../PORTING.md#building-and-testing-this-checkout) for
+the supported targets and comparison commands.
 
 Gettext builds translations and Help2Man generates Unix manual pages.
 Webcam capture uses FFmpeg's libavdevice. MIDI drums use PortMidi.
@@ -20,13 +25,15 @@ You can omit these packages if you disable the corresponding features.
 ### Debian and Ubuntu
 
 ```bash
-sudo apt-get install git-core cmake build-essential gettext help2man \
+sudo apt-get install git-core cmake gcc libc6-dev make pkg-config gettext help2man \
    libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev \
    libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
-   libpng-dev libjpeg-dev portaudio19-dev \
+   libicu-dev libfontconfig1-dev portaudio19-dev libaubio-dev libopenblas-dev libfftw3-dev \
    libavdevice-dev libportmidi-dev \
    libwebp-dev
 ```
+
+For the comparison tests, also install `g++ libgtest-dev libgmock-dev`.
 
 Notice: Dependency problems may prevent installation of portaudio19-dev. At least with Ubuntu 13.04 this can be solved by first installing libjack-jackd2-dev, even though that package is not actually needed for Performous.
 
@@ -57,17 +64,17 @@ sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfre
 
 #### Fedora 42 and earlier
 ```bash
-sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel \
+sudo dnf install git cmake gcc make gettext cairo-devel librsvg2-devel \
    SDL2-devel libepoxy-devel ffmpeg-devel \
-   portaudio-devel help2man redhat-lsb portmidi-devel libjpeg-turbo-devel \
-   pango-devel libwebp-devel
+   portaudio-devel help2man redhat-lsb portmidi-devel libicu-devel fontconfig-devel aubio-devel \
+   pango-devel openblas-devel fftw-devel libwebp-devel
 ```
 
 #### Fedora 43 and later
 ```bash
-sudo dnf install git cmake gcc-c++ gettext cairo-devel librsvg2-devel \
+sudo dnf install git cmake gcc make gettext cairo-devel librsvg2-devel \
 SDL2-devel libepoxy-devel ffmpeg-devel \
-portaudio-devel help2man lsb-release portmidi-devel libjpeg-turbo-devel \
+portaudio-devel help2man lsb-release portmidi-devel libicu-devel fontconfig-devel aubio-devel \
 pango-devel openblas-devel fftw-devel \
 libwebp-devel
 ```
@@ -77,7 +84,7 @@ libwebp-devel
 If you also plan to run unit tests, further packages are required.
 (This is **not** needed just to play Performous)
 ```bash
-sudo dnf install gtest-devel gmock-devel
+sudo dnf install gcc-c++ gtest-devel gmock-devel
 ```
 
 ### MacOS
@@ -99,7 +106,7 @@ echo macosx_deployment_target 15.0 | sudo tee -a /opt/local/etc/macports/macport
 ```bash
 sudo port install cairo cmake dylibbundler ffmpeg8 \
    fftw-3-single fontconfig freetype help2man icu libepoxy \
-   librsvg libsdl2 openssl pango \
+   librsvg libsdl2 openssl pango webp \
    portaudio portmidi
 ```
 
@@ -186,9 +193,11 @@ MacPorts remains the recommended, CI-verified package manager. Homebrew is commu
 
 ```bash
 brew install cairo cmake dylibbundler ffmpeg fftw fontconfig freetype \
-   googletest help2man icu4c libepoxy librsvg \
+   help2man icu4c libepoxy librsvg webp \
    pango portaudio portmidi sdl2
 ```
+
+Install `googletest` as well for native comparisons.
 
 Then, from `osx-utils/`, run the bundler script in debug mode with `--prefer-homebrew --debug`. Building the dmg (not using `--debug`) will fail.
 
@@ -206,7 +215,15 @@ python3 ./macos-bundler.py --prefer-homebrew --debug
 
 ### Windows
 
-Building in Windows is a bit trickier since you cannot get the dependencies as easily as in other systems. You should download the Git version (see [[Developing]]) and look at the scripts in win32 folder. They attempt to automatically set up the build environment (download and compile dependencies). Native builds should work with MSYS2, but have not been tested by anyone recently (that we know of, test reports welcome). The commonly used method is cross-compiling from Linux via MXE.
+For a Windows 11 x64 portable build from Linux, run
+`mise run windows:build` at the repository root. Keep the executable,
+DLLs and data in `build/windows-x64-linux-install` together. The
+[Windows instructions](../PORTING.md#windows-11-x64-portable-build)
+also cover the optional comparison SDK.
+
+For a native build, use the matching Rust MSVC host with Visual Studio,
+or install `x86_64-pc-windows-gnu` for MSYS2. CMake selects the matching
+GNU or libc++ ordering for the MinGW and CLANG64 packages.
 
 ### Cross compiling MXE
 

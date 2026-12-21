@@ -12,8 +12,11 @@ Discord at https://discord.gg/NS3m3ad
 
 For compiling instructions visit the wiki page: https://github.com/performous/performous/wiki/Building-and-installing-from-source
 
-Building this checkout also requires Rust 1.88 or later with Cargo. See
-[the Rust build and test instructions](PORTING.md) for platform setup and the current migration status.
+This branch builds the desktop game with Rust 1.88 or later, Cargo, CMake
+and a C compiler. Use `-DBUILD_TESTS=OFF` to skip the C++ comparison
+fixtures. See [the Rust build instructions](PORTING.md#building-and-testing-this-checkout)
+for supported targets and [the Windows 11 build](PORTING.md#windows-11-x64-portable-build)
+for Linux cross-compilation.
 
 # Pre-compiled builds
 Performous currently builds on Windows(MSVC and MSYS2), macOS, and various versions of Ubuntu, Debian, Fedora, as well as an AppImage build.
