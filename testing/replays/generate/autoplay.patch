@@ -4,7 +4,7 @@ diff --git a/game/audio.cc b/game/audio.cc
 @@ -1,4 +1,6 @@
 +#include <thread>
 +#include <cstdlib>
- #include "audio.hh"
+ #include "performous-core/src/devices.rs.h"
  #include "application.hh"
  #include "unicode.hh"
  

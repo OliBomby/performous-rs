@@ -33,12 +33,14 @@ mod native {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type LocaleHost = crate::settings::ffi::LocaleHost;
     }
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     struct AudioProbe<'a> {
         devices: &'a Discovery,
         labels: &'a Labels,
@@ -105,6 +107,11 @@ mod native {
 
 pub mod ffi {
     pub use super::native::*;
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    pub struct AudioProbe<'a> {
+        pub devices: &'a Discovery,
+        pub labels: &'a crate::settings::ffi::Labels,
+    }
     #[derive(Debug, Default)]
     pub struct Options {
         pub help: bool,

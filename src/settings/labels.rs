@@ -1,8 +1,10 @@
 //! Translate units and toggles for both notifications and the configuration
 //! menu. Native directory names can contain arbitrary bytes.
+#[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
+use super::ffi::Labels;
 use super::{
     choices::BackendChoice,
-    ffi::{DisplayMode, Item, Labels},
+    ffi::{DisplayMode, Item},
 };
 use crate::fields::substitute_count;
 use std::sync::{LazyLock, Mutex};
@@ -11,7 +13,24 @@ use std::sync::{LazyLock, Mutex};
 // Retain that conversion state for subsequent menu and audio restarts.
 static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
+// The live catalog is Rust-owned. Only scripted frames replace the
+// translator and supply a different device catalog.
+#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+pub struct Labels;
+
+#[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+pub fn config_labels() -> Result<&'static Labels, cxx::Exception> {
+    Ok(&Labels)
+}
+
 impl Labels {
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    pub(crate) fn audio_apis(
+        &self,
+    ) -> Result<&'static crate::devices::ffi::Discovery, cxx::Exception> {
+        super::locale::ffi::desktop_apis()
+    }
+
     pub(crate) fn translate(&self, key: &[u8]) -> Result<Vec<u8>, cxx::Exception> {
         #[cfg(feature = "native-tests")]
         if self.scripted_labels() {

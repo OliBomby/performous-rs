@@ -5,23 +5,25 @@
 #include <stdexcept>
 
 namespace devices { struct Session; struct Discovery; }
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 namespace settings { struct Labels; }
 #ifdef PERFORMOUS_CORE_ONLY
 inline settings::Labels const& configLabels() { throw std::runtime_error("Missing desktop labels"); }
 #else
 settings::Labels const& configLabels();
 #endif
+#endif
 
 namespace settings {
 	struct Item;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct Labels {
 		virtual ~Labels() = default;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual bool scripted_labels() const noexcept { return false; }
 		virtual rust::Vec<std::uint8_t> translate(rust::Slice<std::uint8_t const>) const { return {}; }
-#endif
 		virtual devices::Discovery const& audio_apis() const = 0;
 	};
+#endif
 	struct LocaleHost {
 		virtual ~LocaleHost() = default;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES

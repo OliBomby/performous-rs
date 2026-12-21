@@ -1,4 +1,4 @@
-#include "audio.hh"
+#include "performous-core/src/devices.rs.h"
 #include "application.hh"
 #include "unicode.hh"
 
@@ -98,3 +98,14 @@ devices::Discovery const& portaudio::apis() noexcept {
 	static HostApis catalog;
 	return catalog;
 }
+
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
+// Scripted frames can substitute the device list as well as messages.
+settings::Labels const& configLabels() {
+	struct Host final : settings::Labels {
+		devices::Discovery const& audio_apis() const override { return portaudio::apis(); }
+	};
+	static Host const host;
+	return host;
+}
+#endif

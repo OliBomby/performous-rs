@@ -7064,3 +7064,10 @@ centered floats across four seeds. Five Rust checks passed for scaling,
 platform defaults and SDL events. Two native device tests passed,
 including fallback to the preferred host. Windows and macOS startup
 still need runtime checks.
+
+The production label provider is now a Rust value. Device names come
+from the PortAudio discovery adapter directly. Scripted frames retain
+their translation and device overrides. The Linux retail game linked
+with the web frontend enabled and printed the configured version. Three
+Rust label checks, native version output and device label reload passed.
+The replay patch applies after the audio header removal.

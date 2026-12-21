@@ -40,6 +40,8 @@ use std::io::{self, Write};
 
 pub mod ffi {
     pub use super::control::{Change, Edit};
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    pub use super::labels::{Labels, config_labels};
     pub use super::locale::ffi::*;
     pub use super::native::*;
     pub use crate::encoding::ffi::Codecs;

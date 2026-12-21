@@ -1,4 +1,5 @@
 #if 0 // Translation keys used in the Rust panels and startup
+_("Enabled") _("Disabled") _("{:d} items")
 _("Loading audio samples...") _("Creating screens...")
 _("Entering main menu...") _("Loading complete!")
 _("Done Loading!\n Loaded {0} songs.")

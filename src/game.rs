@@ -32,6 +32,7 @@ mod native {
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
+        #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Labels = crate::settings::ffi::Labels;
     }
@@ -41,6 +42,7 @@ mod native {
         Fullscreen,
         Handled,
     }
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     struct Feedback<'a> {
         banners: &'a Banners,
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
@@ -138,6 +140,13 @@ mod native {
 // Banner layout and fade state never cross the display adapter.
 pub mod ffi {
     pub use super::native::*;
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    pub use crate::settings::ffi::Labels;
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    pub struct Feedback<'a> {
+        pub banners: &'a super::Banners,
+        pub labels: &'a Labels,
+    }
 
     #[derive(Debug, Default)]
     pub struct Loading {

@@ -5,8 +5,8 @@
 pub(super) mod ffi {
     // SAFETY: Test labels copy translations without retaining the key.
     // The device catalog outlives the labels that expose it.
+    #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
     unsafe extern "C++" {
-        include!("settingshost.hh");
         type Labels;
         #[cfg(any(feature = "webserver", feature = "desktop-sdl"))]
         #[namespace = ""]
@@ -19,9 +19,18 @@ pub(super) mod ffi {
         fn scripted_translation(self: &Labels, key: &[u8]) -> Result<Vec<u8>>;
         fn audio_apis(self: &Labels) -> Result<&Discovery>;
     }
+    // SAFETY: The PortAudio catalog is a stateless process static.
+    #[cfg(all(feature = "desktop-sdl", not(feature = "native-tests")))]
+    unsafe extern "C++" {
+        #[namespace = "portaudio"]
+        #[cxx_name = "apis"]
+        fn desktop_apis() -> Result<&'static Discovery>;
+    }
+
     // SAFETY: the desktop owns the ICU handles.
     // These calls copy strings and never keep references to settings.
     unsafe extern "C++" {
+        include!("settingshost.hh");
         type LocaleHost;
         #[namespace = "i18n"]
         fn catalog() -> Result<UniquePtr<LocaleHost>>;

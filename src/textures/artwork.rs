@@ -1,5 +1,7 @@
 //! Image dispatch and the premultiplied PNG cache for SVG artwork.
-use super::ffi::{self, Format, Raster};
+#[cfg(any(test, feature = "native-tests", not(feature = "librsvg-rebind")))]
+use super::ffi;
+use super::ffi::{Format, Raster};
 use crate::{
     assets,
     image::{

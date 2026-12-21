@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <cstring>
+#include <stdexcept>
 
 namespace encoding { struct Codecs; }
 
@@ -39,4 +40,12 @@ namespace devices {
 		virtual StreamClose close_stream() noexcept = 0;
 	};
 
+}
+
+namespace portaudio {
+#ifdef PERFORMOUS_CORE_ONLY
+	inline devices::Discovery const& apis() { throw std::runtime_error("Missing desktop labels"); }
+#else
+	devices::Discovery const& apis() noexcept;
+#endif
 }
