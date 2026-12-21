@@ -3,7 +3,6 @@
 #include "performous-core/src/graph.rs.h"
 
 struct TextRenderer final: notegraph::Painter {
-	encoding::Codecs const& codecs() const noexcept override;
 	textures::TextureDriver const& texture_driver() const noexcept override;
 	std::uint32_t draw_error() const noexcept override;
 	void depth_test(bool, bool) const noexcept override;

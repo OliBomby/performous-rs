@@ -88,7 +88,7 @@ pub(super) fn poll(
     let mut events = window.input();
     let mut controls = match &events.source {
         #[cfg(feature = "desktop-sdl")]
-        Source::Live(_) => crate::input::controllers(app.codecs(), app.settings())?,
+        Source::Live(_) => crate::input::controllers(app.settings())?,
         #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
         Source::Recorded(_) => crate::input::ControllerState::default(),
     };

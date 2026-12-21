@@ -33,9 +33,6 @@ impl Host for Scripted<'_> {
     fn print(&mut self, error: bool, bytes: &[u8]) {
         self.app.as_mut().print(error, bytes);
     }
-    fn codecs(&self) -> &Codecs {
-        self.app.codecs()
-    }
     fn audio_driver(&mut self) -> Self::Audio {
         self.app.as_mut().audio_driver()
     }

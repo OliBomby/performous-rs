@@ -11,7 +11,7 @@ mod detector;
 pub(crate) use common::page;
 mod sort;
 use cxx::UniquePtr;
-use ffi::{Codecs, Mapping};
+use ffi::Mapping;
 pub(crate) use sort::{Keys, sort_keys};
 use std::borrow::Cow;
 #[cfg(performous_desktop)]
@@ -55,12 +55,10 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("encodinghost.hh");
         type Search;
-        fn codecs(self: &Search) -> &Codecs;
         fn set_term(self: Pin<&mut Search>, text: Vec<u16>) -> Result<()>;
         fn matches(self: Pin<&mut Search>, text: Vec<u16>) -> Result<bool>;
-        type Codecs;
         #[cfg(feature = "native-tests")]
-        fn paragraph(self: &Codecs, text: &[u16]) -> Result<Paragraph>;
+        fn paragraph(text: &[u16]) -> Result<Paragraph>;
     }
     impl UniquePtr<Search> {}
 
@@ -71,11 +69,11 @@ pub mod ffi {
     #[cfg(feature = "native-tests")]
     extern "Rust" {
         fn wide(bytes: &[u8]) -> Vec<u16>;
-        fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String>;
-        fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>>;
-        fn map_case(host: &Codecs, bytes: &[u8], mapping: Mapping) -> Result<String>;
-        fn case_equal(host: &Codecs, left: &[u8], right: &[u8], assume_utf8: bool) -> Result<bool>;
-        fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool>;
+        fn transcode(bytes: &[u8], name: &str) -> Result<String>;
+        fn converted_bytes(bytes: &[u8]) -> Result<Vec<u8>>;
+        fn map_case(bytes: &[u8], mapping: Mapping) -> Result<String>;
+        fn case_equal(left: &[u8], right: &[u8], assume_utf8: bool) -> Result<bool>;
+        fn right_to_left(bytes: &[u8]) -> Result<bool>;
     }
 }
 
@@ -141,7 +139,7 @@ fn wide(bytes: &[u8]) -> Vec<u16> {
     String::from_utf8_lossy(bytes).encode_utf16().collect()
 }
 
-fn legacy(_host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
+fn legacy(bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
     #[cfg(performous_desktop)]
     return icu::legacy(bytes, charset);
     #[cfg(not(performous_desktop))]
@@ -151,29 +149,23 @@ fn legacy(_host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, Strin
     }
 }
 
-fn unicode(host: &Codecs, bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
+fn unicode(bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
     if charset == "UTF-8" {
         Ok(wide(bytes))
     } else {
-        legacy(host, bytes, charset)
+        legacy(bytes, charset)
     }
 }
 
-pub(crate) fn transcode(host: &Codecs, bytes: &[u8], name: &str) -> Result<String, String> {
-    read_as(host, bytes, name).map(Cow::into_owned)
+pub(crate) fn transcode(bytes: &[u8], name: &str) -> Result<String, String> {
+    read_as(bytes, name).map(Cow::into_owned)
 }
 
-pub(crate) fn read_as<'a>(
-    host: &Codecs,
-    bytes: &'a [u8],
-    name: &str,
-) -> Result<Cow<'a, str>, String> {
+pub(crate) fn read_as<'a>(bytes: &'a [u8], name: &str) -> Result<Cow<'a, str>, String> {
     if let Some(text) = common::decode(bytes, name) {
         return Ok(text);
     }
-    Ok(Cow::Owned(String::from_utf16_lossy(&legacy(
-        host, bytes, name,
-    )?)))
+    Ok(Cow::Owned(String::from_utf16_lossy(&legacy(bytes, name)?)))
 }
 
 fn log_charset(filename: &[u8], charset: &str) {
@@ -189,11 +181,7 @@ fn log_charset(filename: &[u8], charset: &str) {
 
 /// A borrowed result is the input itself or its suffix after the signature.
 /// Only legacy encodings need a separate UTF-8 allocation.
-pub(crate) fn decode<'a>(
-    host: &Codecs,
-    bytes: &'a [u8],
-    filename: &[u8],
-) -> Result<Cow<'a, str>, String> {
+pub(crate) fn decode<'a>(bytes: &'a [u8], filename: &[u8]) -> Result<Cow<'a, str>, String> {
     let (text, charset) = source(bytes);
     if charset == "UTF-8" {
         return std::str::from_utf8(text).map(Cow::Borrowed).map_err(|_| {
@@ -205,7 +193,7 @@ pub(crate) fn decode<'a>(
         });
     }
     log_charset(filename, charset);
-    mapped_text(host, text, charset, Mapping::Keep)
+    mapped_text(text, charset, Mapping::Keep)
 }
 
 /// One ICU iterator per filter operation. Drop it before the UI can
@@ -216,7 +204,7 @@ impl Matcher {
     pub(crate) fn new(mut search: UniquePtr<ffi::Search>, query: &str) -> Result<Self, String> {
         // Only the query is normalized. Candidates can include native folder bytes.
         let engine = search.as_mut().ok_or("Missing search adapter")?;
-        let term = decode(engine.codecs(), query.as_bytes(), &[])?;
+        let term = decode(query.as_bytes(), &[])?;
         engine
             .set_term(term.encode_utf16().collect())
             .map_err(|error| error.to_string())?;
@@ -230,24 +218,23 @@ impl Matcher {
 
 // Sort keys are byte strings and preserve the original bytes following
 // a UTF-8 signature, including embedded NULs and invalid sequences.
-fn decode_bytes<'a>(host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, String> {
+fn decode_bytes<'a>(bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, String> {
     let (text, charset) = source(bytes);
     if charset == "UTF-8" {
         return Ok(Cow::Borrowed(text));
     }
-    Ok(match mapped_text(host, text, charset, Mapping::Keep)? {
+    Ok(match mapped_text(text, charset, Mapping::Keep)? {
         Cow::Borrowed(s) => Cow::Borrowed(s.as_bytes()),
         Cow::Owned(s) => Cow::Owned(s.into_bytes()),
     })
 }
 
 #[cfg(feature = "native-tests")]
-fn converted_bytes(host: &Codecs, bytes: &[u8]) -> Result<Vec<u8>, String> {
-    decode_bytes(host, bytes).map(Cow::into_owned)
+fn converted_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    decode_bytes(bytes).map(Cow::into_owned)
 }
 
 fn mapped_text<'a>(
-    host: &Codecs,
     text: &'a [u8],
     charset: &str,
     mapping: Mapping,
@@ -256,12 +243,12 @@ fn mapped_text<'a>(
         if charset == "UTF-8" {
             String::from_utf8_lossy(text)
         } else {
-            read_as(host, text, charset)?
+            read_as(text, charset)?
         }
     } else {
         #[cfg(performous_desktop)]
         {
-            let input = unicode(host, text, charset)?;
+            let input = unicode(text, charset)?;
             let result = icu::map(&input, mapping, &crate::settings::icu_locale())?;
             Cow::Owned(String::from_utf16_lossy(&result))
         }
@@ -275,17 +262,12 @@ fn mapped_text<'a>(
     Ok(mapped)
 }
 
-pub(crate) fn map_case(host: &Codecs, bytes: &[u8], mapping: Mapping) -> Result<String, String> {
+pub(crate) fn map_case(bytes: &[u8], mapping: Mapping) -> Result<String, String> {
     let (text, charset) = source(bytes);
-    mapped_text(host, text, charset, mapping).map(Cow::into_owned)
+    mapped_text(text, charset, mapping).map(Cow::into_owned)
 }
 
-pub(crate) fn case_equal(
-    host: &Codecs,
-    left: &[u8],
-    right: &[u8],
-    assume_utf8: bool,
-) -> Result<bool, String> {
+pub(crate) fn case_equal(left: &[u8], right: &[u8], assume_utf8: bool) -> Result<bool, String> {
     if left == right {
         return Ok(true);
     }
@@ -297,8 +279,8 @@ pub(crate) fn case_equal(
     } else {
         (source(left), source(right))
     };
-    let left = unicode(host, a, ac)?;
-    let right = unicode(host, b, bc)?;
+    let left = unicode(a, ac)?;
+    let right = unicode(b, bc)?;
     #[cfg(performous_desktop)]
     return icu::folded_equal(&left, &right);
     #[cfg(not(performous_desktop))]
@@ -309,11 +291,9 @@ pub(crate) fn case_equal(
 }
 
 #[cfg(feature = "native-tests")]
-fn right_to_left(host: &Codecs, bytes: &[u8]) -> Result<bool, String> {
+fn right_to_left(bytes: &[u8]) -> Result<bool, String> {
     let (text, charset) = source(bytes);
-    let result = host
-        .paragraph(&legacy(host, text, charset)?)
-        .map_err(|e| e.to_string())?;
+    let result = ffi::paragraph(&legacy(text, charset)?).map_err(|e| e.to_string())?;
     Ok(paragraph_rtl(text, result, |message| {
         record(System::I18N, Level::Warning, message)
     }))

@@ -44,9 +44,9 @@ pub struct Registry {
 // the fully installed schema. Runtime edits go through the item bindings.
 static DESKTOP: OnceLock<Registry> = OnceLock::new();
 
-pub(crate) fn load_desktop(codecs: &Codecs) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn load_desktop() -> Result<(), Box<dyn std::error::Error>> {
     let mut registry = Registry::default();
-    registry.load(codecs)?;
+    registry.load()?;
     DESKTOP
         .set(registry)
         .map_err(|_| "Desktop settings already installed".into())
@@ -63,8 +63,8 @@ pub fn registry() -> Box<Registry> {
 }
 
 impl Registry {
-    pub fn load(&mut self, codecs: &Codecs) -> Result<(), Box<dyn std::error::Error>> {
-        self.install_desktop(load_settings(codecs)?, crate::assets::installation()?)?;
+    pub fn load(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        self.install_desktop(load_settings()?, crate::assets::installation()?)?;
         crate::logging::toggle_profile(self.read("graphic/fps", Item::flag)?)?;
         Ok(())
     }

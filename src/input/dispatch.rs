@@ -3,7 +3,6 @@
 use super::ffi::{JoyEvent, SourceType};
 use super::hardware::MidiSession;
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
-use crate::encoding::ffi::Codecs;
 use crate::logging::{
     ffi::{Level, System},
     record_message,
@@ -31,10 +30,7 @@ pub struct ControllerState {
     joysticks: Option<Vec<sdl2::joystick::Joystick>>,
 }
 
-pub(crate) fn controllers(
-    codecs: &Codecs,
-    settings: &crate::settings::Registry,
-) -> Result<ControllerState, String> {
+pub(crate) fn controllers(settings: &crate::settings::Registry) -> Result<ControllerState, String> {
     let paths = crate::assets::locations();
     let mut state = ControllerState::default();
     for (root, name) in [
@@ -45,7 +41,7 @@ pub(crate) fn controllers(
             .map_err(|e| e.to_string())?
             .join(name);
         if let Some(profiles) =
-            codecs.load_layer(&path, System::CONTROLLERS, super::parse_profiles)?
+            crate::xml::load_layer(&path, System::CONTROLLERS, super::parse_profiles)?
         {
             state.bindings.install(profiles)?;
         }

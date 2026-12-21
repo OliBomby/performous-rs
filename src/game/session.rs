@@ -139,7 +139,7 @@ pub(crate) fn open_game(
     crate::graph::load_fonts(config)?;
     system.start(title)?;
     let audio = devices::open_audio(discovery, labels, config)?;
-    let controllers = input::controllers(text.codecs(), config)?;
+    let controllers = input::controllers(config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
     let queue = std::sync::Arc::new(playlist::Queue::default());

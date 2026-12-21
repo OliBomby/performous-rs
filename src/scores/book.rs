@@ -54,7 +54,7 @@ impl Book {
         if !path.try_exists().map_err(|e| e.to_string())? {
             return Ok(false);
         }
-        let document = crate::xml::read_document(&self.filename, text.codecs())?;
+        let document = crate::xml::read_document(&self.filename)?;
         let rows = decode(&document)?;
         self.players
             .load(rows.players, text.settings())

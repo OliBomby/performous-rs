@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <memory>
 
-namespace encoding { struct Codecs; }
 namespace logging { enum class Level: std::uint8_t; }
 
 namespace desktop { struct EventSource; }
@@ -20,7 +19,6 @@ namespace cli {
 	struct NativeException;
 	NativeException active_exception() noexcept;
 	void install_terminate() noexcept;
-	encoding::Codecs const& desktop_codecs() noexcept;
 #ifdef _WIN32
 	void initialize_crt() noexcept;
 	void connect_console(bool attached) noexcept;
@@ -50,7 +48,6 @@ namespace cli {
 	struct Application {
 		virtual ~Application() = default;
 		virtual void print(bool error, rust::Slice<std::uint8_t const> bytes) noexcept = 0;
-		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::unique_ptr<AudioDriver> audio_driver() noexcept = 0;
 		virtual Features features() const noexcept = 0;
 		virtual void configure_embedded() {}

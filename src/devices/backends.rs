@@ -81,7 +81,7 @@ pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, Stri
         if info.name.is_empty() {
             continue;
         }
-        let name = crate::encoding::decode(host.codecs(), info.name.as_ref(), &[])?.into_owned();
+        let name = crate::encoding::decode(info.name.as_ref(), &[])?.into_owned();
         devices.push(Device {
             id: local,
             index: info.index,
@@ -107,7 +107,7 @@ fn discover(host: &Discovery, include_devices: bool) -> Result<Vec<Backend>, Str
         }
         rows.push(Backend {
             index,
-            name: crate::encoding::decode(host.codecs(), api.name.as_ref(), &[])?.into_owned(),
+            name: crate::encoding::decode(api.name.as_ref(), &[])?.into_owned(),
             count: api.count,
             devices: if include_devices {
                 detect(host, api.kind)?

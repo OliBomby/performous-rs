@@ -27,17 +27,9 @@ mod native {
     // name points into PortAudio descriptors for the lifetime of discovery.
     // Streams stay pinned in the session. PortAudio receives
     // only shared access to its callback until the stream is closed.
-    unsafe extern "C++" {
-        include!("streamhost.hh");
-        include!("performous-core/src/encoding.rs.h");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
-    }
-
     #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
     unsafe extern "C++" {
         type Discovery;
-        fn codecs(self: &Discovery) -> &Codecs;
         fn api_count(self: &Discovery) -> i32;
         fn api_index(self: &Discovery, api: i32) -> i32;
         fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;
@@ -47,13 +39,11 @@ mod native {
 
     #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
     unsafe extern "C++" {
-        #[namespace = "cli"]
-        #[cxx_name = "desktop_codecs"]
-        fn host_codecs() -> &'static Codecs;
         fn open_native_stream(spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
     }
 
     unsafe extern "C++" {
+        include!("streamhost.hh");
         type NativeStream;
         fn start_stream(self: Pin<&mut NativeStream>, callback: Box<Callback>) -> Result<()>;
         fn stop_stream(self: Pin<&mut NativeStream>) -> Result<()>;

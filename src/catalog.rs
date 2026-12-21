@@ -36,12 +36,9 @@ mod native {
         include!("songloader.hh");
         include!("encodinghost.hh");
         type Text;
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         #[namespace = "settings"]
         type Registry = crate::settings::Registry;
-        fn codecs(self: &Text) -> &Codecs;
         #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]
         fn settings(self: &Text) -> &Registry;
         #[namespace = "encoding"]
@@ -138,17 +135,12 @@ impl Text {
         artist: &'a str,
         title: &'a str,
     ) -> Result<crate::encoding::Keys<'a>, String> {
-        crate::encoding::sort_keys(
-            self.codecs(),
-            self.settings(),
-            artist.as_bytes(),
-            title.as_bytes(),
-        )
-        .map_err(|error| error.to_string())
+        crate::encoding::sort_keys(self.settings(), artist.as_bytes(), title.as_bytes())
+            .map_err(|error| error.to_string())
     }
 
     fn equal(&self, key: &[u8], value: &str) -> Result<bool, String> {
-        crate::encoding::case_equal(self.codecs(), key, value.as_bytes(), true)
+        crate::encoding::case_equal(key, value.as_bytes(), true)
     }
 }
 

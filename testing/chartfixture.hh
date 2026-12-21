@@ -13,7 +13,7 @@ inline fs::path songFilename(Song const& song) {
 
 inline library::Source readChart(Song& chart) {
 	library::ParseReport report{};
-	return chart.read_source(chartLocale(), report);
+	return chart.read_source(report);
 }
 
 inline void parseChart(Song& chart, charts::Format format, std::string_view bytes) {

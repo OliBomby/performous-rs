@@ -1,5 +1,5 @@
 //! Shared XML input and libxml-compatible escaping.
-use crate::encoding::{ffi::Codecs, transcode};
+use crate::encoding::transcode;
 use crate::library::path;
 use crate::logging::{
     ffi::{Level, System},
@@ -47,35 +47,30 @@ pub fn read_xml(filename: &[u8]) -> io::Result<Vec<u8>> {
     fs::read(path)
 }
 
-pub(crate) fn read_document(filename: &[u8], codecs: &Codecs) -> Result<String, String> {
+pub(crate) fn read_document(filename: &[u8]) -> Result<String, String> {
     let bytes = read_xml(filename).map_err(|e| e.to_string())?;
-    codecs.decode_xml(bytes)
+    decode_xml(bytes)
 }
 
-impl Codecs {
-    fn decode_xml(&self, bytes: Vec<u8>) -> Result<String, String> {
-        decode_document(bytes, |raw, encoding| {
-            transcode(self, raw, encoding).map_err(|e| e.to_string())
-        })
-    }
+fn decode_xml(bytes: Vec<u8>) -> Result<String, String> {
+    decode_document(bytes, transcode)
+}
 
-    pub(crate) fn load_layer<T>(
-        &self,
-        filename: &Path,
-        system: System,
-        parse: impl FnOnce(&str) -> Result<T, String>,
-    ) -> Result<Option<T>, String> {
-        layer(
-            filename,
-            system,
-            |file| {
-                crate::assets::locations()
-                    .label_bytes(file)
-                    .map_err(|e| e.to_string())
-            },
-            |raw| parse(&self.decode_xml(raw)?),
-        )
-    }
+pub(crate) fn load_layer<T>(
+    filename: &Path,
+    system: System,
+    parse: impl FnOnce(&str) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    layer(
+        filename,
+        system,
+        |file| {
+            crate::assets::locations()
+                .label_bytes(file)
+                .map_err(|e| e.to_string())
+        },
+        |raw| parse(&decode_xml(raw)?),
+    )
 }
 
 // Settings check for existence, controller definitions require a regular

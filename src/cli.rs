@@ -64,10 +64,6 @@ mod native {
         type Application;
         type Resource;
         fn print(self: Pin<&mut Application>, error: bool, bytes: &[u8]);
-        include!("performous-core/src/encoding.rs.h");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
-        fn codecs(self: &Application) -> &Codecs;
         type AudioDriver;
         fn audio_driver(self: Pin<&mut Application>) -> UniquePtr<AudioDriver>;
         fn initialize(self: &AudioDriver) -> i32;

@@ -1,13 +1,11 @@
 #include "opengl_text.hh"
 
-#include "unicode.hh"
 #include "graphic/text_renderer.hh"
 #include "performous-core/src/graph.rs.h"
 
 #include <algorithm>
 #include <cstdint>
 
-encoding::Codecs const& TextRenderer::codecs() const noexcept { return UnicodeUtil::codecs(); }
 
 textures::TextureDriver const& TextRenderer::texture_driver() const noexcept {
 	static GLTextures const driver;

@@ -1,6 +1,6 @@
 //! Keep one immutable set of article rules per scanning or screen thread.
 //! An edit to the word list invalidates it on next use.
-use super::{Codecs, decode_bytes};
+use super::decode_bytes;
 use crate::expression::Expression;
 use crate::{
     catalog::{Prefixes, ffi::Alphabet, prefixes},
@@ -78,8 +78,8 @@ impl Rules {
         })
     }
 
-    fn key<'a>(&self, host: &Codecs, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        let raw = decode_bytes(host, bytes)?;
+    fn key<'a>(&self, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
+        let raw = decode_bytes(bytes)?;
         if let Some(expression) = &self.custom {
             return Ok(Cow::Owned(expression.reorder(&raw)));
         }
@@ -98,14 +98,13 @@ pub(crate) struct Keys<'a> {
 }
 
 pub(crate) fn sort_keys<'a>(
-    host: &Codecs,
     settings: &Registry,
     artist: &'a [u8],
     title: &'a [u8],
 ) -> Result<Keys<'a>> {
     let rules = Rules::current(settings)?;
     Ok(Keys {
-        artist: rules.key(host, artist)?,
-        title: rules.key(host, title)?,
+        artist: rules.key(artist)?,
+        title: rules.key(title)?,
     })
 }

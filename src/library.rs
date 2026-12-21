@@ -172,11 +172,7 @@ mod native {
     extern "Rust" {
         fn is_broken(self: &Chart) -> bool;
         fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
-        fn read_source(
-            self: &mut Chart,
-            host: &ChartText,
-            report: &mut ParseReport,
-        ) -> Result<Source>;
+        fn read_source(self: &mut Chart, report: &mut ParseReport) -> Result<Source>;
         fn load_song(
             self: &mut Chart,
             host: &ChartText,

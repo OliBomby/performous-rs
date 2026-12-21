@@ -9,7 +9,6 @@ use crate::logging::{
 };
 
 use crate::{
-    encoding::ffi::Codecs,
     game::Running,
     graph::AssetResult,
     settings::{Registry, ffi::LocaleHost},
@@ -81,7 +80,6 @@ pub(super) trait Host {
     type Audio: Driver;
 
     fn print(&mut self, error: bool, bytes: &[u8]);
-    fn codecs(&self) -> &Codecs;
     fn audio_driver(&mut self) -> Self::Audio;
     fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()>;
     fn features(&self) -> Features;
@@ -120,8 +118,7 @@ fn initialize(
     version: &str,
 ) -> AssetResult<bool> {
     let app = &mut startup.host;
-    let upper =
-        crate::encoding::map_case(app.codecs(), level, crate::encoding::ffi::Mapping::Upper)?;
+    let upper = crate::encoding::map_case(level, crate::encoding::ffi::Mapping::Upper)?;
     let console = logging::level(&upper);
     match AudioLibrary::open(app.audio_driver()) {
         Ok(audio) => startup.audio = Some(audio),

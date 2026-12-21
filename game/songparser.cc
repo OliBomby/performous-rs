@@ -39,7 +39,6 @@ namespace {
 		std::unique_ptr<encoding::Search> matcher() const override {
 			return std::make_unique<UnicodeSearch>();
 		}
-		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		settings::Registry const& settings() const noexcept override { return config.get(); }
 #endif

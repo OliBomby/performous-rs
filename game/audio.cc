@@ -1,6 +1,5 @@
 #include "performous-core/src/devices.rs.h"
 #include "application.hh"
-#include "unicode.hh"
 
 #include <portaudio.h>
 #include <optional>
@@ -65,7 +64,6 @@ namespace {
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct HostApis final : devices::Discovery {
-		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		std::int32_t api_count() const noexcept override { return Pa_GetHostApiCount(); }
 
 		std::int32_t api_index(std::int32_t type) const noexcept override {

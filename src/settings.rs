@@ -46,7 +46,6 @@ pub mod ffi {
     pub use super::labels::{Labels, config_labels};
     pub use super::locale::ffi::*;
     pub use super::native::*;
-    pub use crate::encoding::ffi::Codecs;
 }
 
 #[allow(unsafe_code)]
@@ -254,7 +253,7 @@ fn config_file(
     Ok(crate::library::native_path(&dir.bytes)?.join("config.xml"))
 }
 
-fn load_settings(codecs: &Codecs) -> Result<Settings, String> {
+fn load_settings() -> Result<Settings, String> {
     use crate::logging::{
         ffi::{Level, System},
         record,
@@ -271,7 +270,7 @@ fn load_settings(codecs: &Codecs) -> Result<Settings, String> {
     ] {
         let path = file.map_err(|e| e.to_string())?;
         if let Some(warnings) =
-            codecs.load_layer(&path, System::CONFIG, |xml| loader.apply(xml, layer))?
+            crate::xml::load_layer(&path, System::CONFIG, |xml| loader.apply(xml, layer))?
         {
             for warning in warnings {
                 record(System::CONFIG, Level::Warning, warning.as_bytes());

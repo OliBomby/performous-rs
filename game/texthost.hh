@@ -4,7 +4,6 @@
 #include <array>
 #include <cstdint>
 
-namespace encoding { struct Codecs; }
 namespace textures { struct TextureDriver; struct BlendState; struct Vertex; }
 namespace display { struct LyricColors; struct Matrix; struct Matrices; }
 
@@ -12,7 +11,6 @@ namespace notegraph {
 	struct SpriteDraw;
 	struct Painter {
 		virtual ~Painter() = default;
-		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual textures::TextureDriver const& texture_driver() const noexcept = 0;
 		virtual std::uint32_t draw_error() const noexcept = 0;
 		virtual void depth_test(bool, bool) const noexcept = 0;

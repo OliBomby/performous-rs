@@ -64,7 +64,6 @@ namespace {
 			requested.push_back(backend);
 			return 0;
 		}
-		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		devices::Api describe(std::int32_t) const override {
 			return {8, devices::name_bytes("ALSA"), 1, true};
 		}
@@ -154,7 +153,6 @@ TEST(DeviceSetup, discoveryFallsBackOnlyForMissingApisAndPreservesNativeIds) {
 			if (type == 13) return -2;
 			return 2;
 		}
-		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		devices::Api describe(std::int32_t index) const override {
 			if (index == 0) return {1337, {}, 0, true};
 			if (index == 1) return {16, devices::name_bytes("Future"), 0, true};

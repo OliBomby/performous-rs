@@ -188,7 +188,6 @@ namespace {
 		void print(bool error, Bytes bytes) noexcept override {
 			calls.emplace_back((error ? "error " : "out ") + std::string(bytes.begin(), bytes.end()));
 		}
-		encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 		struct Audio final : cli::AudioDriver {
 			TestApplication& app;
 			explicit Audio(TestApplication& owner): app(owner) {}
@@ -238,7 +237,6 @@ namespace {
 		struct Probe final: devices::Discovery, settings::Labels {
 			std::int32_t api_count() const noexcept override { return 1; }
 			std::int32_t api_index(std::int32_t) const noexcept override { return 0; }
-			encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 			devices::Api describe(std::int32_t) const override { return {8, devices::name_bytes("\xef\xbb\xbf" "ALSA"), 1, true}; }
 			devices::DeviceInfo device(std::int32_t, std::int32_t) const override {
 				return {0, devices::name_bytes("Test device"), 2, 2};

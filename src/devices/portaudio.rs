@@ -1,7 +1,6 @@
 //! PortAudio owns the descriptors between initialization and termination.
 //! Copy the device labels while the discovery call still has access.
 use super::native::{NativeStream, StreamSpec};
-use crate::encoding::ffi::Codecs;
 use abistr::CStrPtr;
 use std::{ffi::c_int, marker::PhantomData};
 
@@ -65,10 +64,6 @@ impl Discovery {
         Index(index, PhantomData)
     }
 
-    pub(super) fn codecs(&self) -> &Codecs {
-        super::native::host_codecs()
-    }
-
     pub(super) fn api_count(&self) -> i32 {
         Pa_GetHostApiCount()
     }
@@ -90,11 +85,7 @@ impl Discovery {
         })
     }
 
-    pub(super) fn device(
-        &self,
-        api: i32,
-        local: i32,
-    ) -> Result<DeviceInfo, cxx::Exception> {
+    pub(super) fn device(&self, api: i32, local: i32) -> Result<DeviceInfo, cxx::Exception> {
         let index = Pa_HostApiDeviceIndexToDeviceIndex(api, local);
         let Some(info) = Pa_GetDeviceInfo(self.index(index)) else {
             return Ok(DeviceInfo::default());

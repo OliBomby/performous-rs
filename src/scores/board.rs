@@ -105,7 +105,6 @@ impl Board {
                 view.score(),
                 view.device(),
                 crate::encoding::map_case(
-                    painter.codecs(),
                     view.mode_name().as_bytes(),
                     crate::encoding::ffi::Mapping::Title,
                 )?,

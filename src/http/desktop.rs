@@ -48,17 +48,12 @@ impl Host {
     pub fn language(&self) -> AssetResult<Vec<Translation>> {
         let _frame = self.progress.lock_browser();
         let labels = crate::settings::ffi::config_labels()?;
-        let codecs = crate::library::ffi::chart_locale()?.locale().codecs();
         web::LABELS
             .iter()
             .map(|message| {
                 let bytes = message.as_bytes();
                 Ok(Translation {
-                    key: crate::encoding::map_case(
-                        codecs,
-                        bytes,
-                        crate::encoding::ffi::Mapping::Lower,
-                    )?,
+                    key: crate::encoding::map_case(bytes, crate::encoding::ffi::Mapping::Lower)?,
                     text: String::from_utf8(labels.translate(bytes)?)?,
                 })
             })

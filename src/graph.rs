@@ -73,9 +73,6 @@ mod backend {
         type BlendState = crate::textures::ffi::BlendState;
         #[namespace = "textures"]
         type TextureDriver = crate::textures::ffi::TextureDriver;
-        include!("encodinghost.hh");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
     }
     // SAFETY: the painter consumes vertices and uniform contents
     // synchronously. All GPU handles belong to the current context on
@@ -93,7 +90,6 @@ mod backend {
         #[namespace = "display"]
         type Matrix = crate::display::ffi::Matrix;
         type Painter;
-        fn codecs(self: &Painter) -> &Codecs;
         fn texture_driver(self: &Painter) -> &'static TextureDriver;
         fn draw_error(self: &Painter) -> u32;
         fn depth_test(self: &Painter, enabled: bool, clear: bool);

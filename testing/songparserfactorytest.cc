@@ -167,7 +167,7 @@ TEST(UnitTest_SongParserFactory, source_failures_keep_line_and_visible_warning) 
     auto check = [](Song& song, unsigned line, char const* message) {
         auto filename = songFilename(song);
         library::ParseReport report{};
-        EXPECT_THROW(song.read_source(chartLocale(), report), rust::Error);
+        EXPECT_THROW(song.read_source(report), rust::Error);
         EXPECT_EQ(report.line, line);
         try {
             song.load_song(chartLocale(), library::LoadPass::Parse, false);

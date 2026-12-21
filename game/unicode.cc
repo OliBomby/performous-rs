@@ -1,6 +1,5 @@
 #include "icu.hh"
 #include "unicode.hh"
-#include "application.hh"
 #include "performous-core/src/encoding.rs.h"
 #include <unicode/usearch.h>
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
@@ -10,29 +9,16 @@
 UnicodeUtil::Collator UnicodeUtil::m_searchCollator(nullptr, &ucol_close);
 UnicodeUtil::Collator UnicodeUtil::m_sortCollator(nullptr, &ucol_close);
 
-namespace {
-	using namespace encoding;
-
-	struct Icu final: Codecs {
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
-		Paragraph paragraph(Text text) const override {
-			UErrorCode error = U_ZERO_ERROR;
-			std::unique_ptr<UBiDi, decltype(&ubidi_close)> bidi(ubidi_open(), &ubidi_close);
-			ubidi_setPara(bidi.get(), text.data(), length(text.size()), UBIDI_DEFAULT_LTR, nullptr, &error);
-			static_assert(UBIDI_LTR == 0);
-			if (U_FAILURE(error)) return {0, static_cast<std::int32_t>(error), u_errorName(error)};
-			return {static_cast<std::int32_t>(ubidi_getDirection(bidi.get())), 0, {}};
-		}
+encoding::Paragraph encoding::paragraph(Text text) {
+	UErrorCode error = U_ZERO_ERROR;
+	std::unique_ptr<UBiDi, decltype(&ubidi_close)> bidi(ubidi_open(), &ubidi_close);
+	ubidi_setPara(bidi.get(), text.data(), length(text.size()), UBIDI_DEFAULT_LTR, nullptr, &error);
+	static_assert(UBIDI_LTR == 0);
+	if (U_FAILURE(error)) return {0, static_cast<std::int32_t>(error), u_errorName(error)};
+	return {static_cast<std::int32_t>(ubidi_getDirection(bidi.get())), 0, {}};
+}
 #endif
-	};
-}
-
-encoding::Codecs const& cli::desktop_codecs() noexcept { return UnicodeUtil::codecs(); }
-
-encoding::Codecs const& UnicodeUtil::codecs() noexcept {
-	static Icu const icu;
-	return icu;
-}
 
 UnicodeSearch::UnicodeSearch(UCollator const* collator): locale(collator), search(nullptr, &usearch_close) {}
 

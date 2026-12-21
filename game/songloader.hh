@@ -25,13 +25,12 @@ inline library::ChartText const& chartLocale() { throw std::runtime_error("Missi
 library::ChartText const& chartLocale() noexcept;
 #endif
 
-namespace encoding { struct Codecs; struct Search; }
+namespace encoding { struct Search; }
 namespace settings { struct Registry; }
 
 namespace catalog {
 	struct Text {
 		virtual ~Text() = default;
-		virtual encoding::Codecs const& codecs() const noexcept = 0;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 		virtual settings::Registry const& settings() const noexcept = 0;
 #endif

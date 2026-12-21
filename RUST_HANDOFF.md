@@ -44,6 +44,10 @@ audio discovery host. The audio callback currently crosses CXX.
 The later development executable reporting 7bad59ff3 reached the
 menu and exited normally under Wine. It was not repackaged.
 
+Rust owns ICU locale ID preparation, text converters, case mapping
+and comparisons. The codec host has been removed from the desktop,
+chart parser, configuration, score and device APIs.
+
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
 (6a050f8cc), more controller filters (12ffa5224), concurrent save names

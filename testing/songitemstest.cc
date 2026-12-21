@@ -288,7 +288,6 @@ namespace {
 			struct Matcher final: encoding::Search {
 				BrowserAccess const& source;
 				explicit Matcher(BrowserAccess const& owner): source(owner) {}
-				encoding::Codecs const& codecs() const noexcept override { return UnicodeUtil::codecs(); }
 				void set_term(encoding::Wide text) override {
 					source.term = std::string(rust::String::lossy(reinterpret_cast<char16_t const*>(text.data()), text.size()));
 				}
@@ -306,7 +305,6 @@ namespace {
 		}
 		rust::Box<highscores::Book> book = highscores::book({});
 		mutable unsigned settingsReads = 0;
-		encoding::Codecs const& codecs() const noexcept override { return chartLocale().codecs(); }
 	};
 
 	struct PreviewClock {

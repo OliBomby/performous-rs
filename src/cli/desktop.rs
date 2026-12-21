@@ -6,7 +6,6 @@ use super::{
     native_argument,
 };
 use crate::{
-    encoding::ffi::Codecs,
     game::Running,
     graph::AssetResult,
     logging::{self, ffi::Level},
@@ -37,19 +36,15 @@ pub struct DesktopBuild {
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
-    // SAFETY: Called on the SDL main thread. The descriptors, codecs and
-    // PortAudio messages are static. Console output is consumed synchronously.
+    // SAFETY: Called on the SDL main thread. Console output is consumed
+    // synchronously and the bundle queries return owned strings.
     unsafe extern "C++" {
         include!("application.hh");
-        include!("performous-core/src/encoding.rs.h");
-        #[namespace = "encoding"]
-        type Codecs = crate::encoding::ffi::Codecs;
         fn install_terminate();
         #[cfg(windows)]
         fn initialize_crt();
         #[cfg(windows)]
         fn connect_console(attached: bool);
-        fn desktop_codecs() -> &'static Codecs;
         #[cfg(windows)]
         fn console_write(error: bool, bytes: &[u8]);
         #[cfg(target_os = "macos")]
@@ -137,9 +132,6 @@ impl Host for Desktop<'_> {
             }
         }
     }
-    fn codecs(&self) -> &Codecs {
-        ffi::desktop_codecs()
-    }
     fn audio_driver(&mut self) -> Self::Audio {
         PortAudio
     }
@@ -162,7 +154,7 @@ impl Host for Desktop<'_> {
         }
     }
     fn configure(&mut self) -> AssetResult<()> {
-        crate::settings::load_desktop(self.codecs())?;
+        crate::settings::load_desktop()?;
         Ok(())
     }
     fn settings(&self) -> &Registry {

@@ -6,8 +6,6 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace encoding { struct Codecs; }
-namespace cli { encoding::Codecs const& desktop_codecs() noexcept; }
 
 namespace devices {
 	struct DeviceInfo;
@@ -24,7 +22,6 @@ namespace devices {
 #if defined(PERFORMOUS_SCRIPTED_FRAMES) || defined(PERFORMOUS_CORE_ONLY)
 	struct Discovery {
 		virtual ~Discovery() = default;
-		virtual encoding::Codecs const& codecs() const noexcept = 0;
 		virtual std::int32_t api_count() const noexcept = 0;
 		virtual std::int32_t api_index(std::int32_t type) const noexcept = 0;
 		virtual Api describe(std::int32_t index) const = 0;

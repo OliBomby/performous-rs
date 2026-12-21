@@ -7199,3 +7199,10 @@ Nine Rust encoding and catalog checks and eleven native text and
 parser checks passed. These include interleaved failed opens, a second
 thread, malformed multibyte data, embedded NULs, expanding title and
 case mappings, and locale changes. The Linux retail game linked.
+
+The codec host is gone from both the desktop and scripted interfaces.
+Song reads, XML documents, device labels, command line parsing and
+catalog lookups reach the Rust conversion functions directly. Eleven
+focused Rust tests, eleven native text and parser cases and five
+launch and device checks passed. The Linux retail game opened its menu
+and exited normally under Xvfb.

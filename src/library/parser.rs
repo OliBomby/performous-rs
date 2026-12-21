@@ -15,9 +15,7 @@ fn message(error: impl std::fmt::Display) -> String {
 
 impl ChartText {
     fn section_title(&self, bytes: &[u8]) -> Result<String, String> {
-        let title =
-            encoding::map_case(self.locale().codecs(), bytes, encoding::ffi::Mapping::Title)
-                .map_err(message)?;
+        let title = encoding::map_case(bytes, encoding::ffi::Mapping::Title).map_err(message)?;
         Ok(title.replace('_', " "))
     }
 }
@@ -99,15 +97,11 @@ impl Chart {
     }
 
     pub fn load_chart(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
-        let source = self.read_source(host, report)?;
+        let source = self.read_source(report)?;
         self.parse_song(host, source.format, &source.bytes, report)
     }
 
-    pub fn read_source(
-        &mut self,
-        host: &ChartText,
-        report: &mut ParseReport,
-    ) -> Result<Source, String> {
+    pub fn read_source(&mut self, report: &mut ParseReport) -> Result<Source, String> {
         *report = ParseReport {
             platform_error: false,
             line: 1,
@@ -119,7 +113,7 @@ impl Chart {
                 report.line = 0;
             }
         })?;
-        let text = encoding::decode(host.locale().codecs(), &bytes, filename)?;
+        let text = encoding::decode(&bytes, filename)?;
         let format = self.detect(&bytes, &text)?;
         // XML declares its own encoding. Preserve the original bytes until
         // we have inspected the declaration, including on the notes pass.
@@ -179,8 +173,7 @@ impl Chart {
         let text = if encoding.is_empty() {
             std::str::from_utf8(bytes).map_err(message)?
         } else {
-            converted = crate::encoding::read_as(host.locale().codecs(), bytes, &encoding)
-                .map_err(message)?;
+            converted = crate::encoding::read_as(bytes, &encoding).map_err(message)?;
             &converted
         };
         if full && format != Format::Txt {
@@ -254,12 +247,11 @@ impl Chart {
 
     fn midi_pass(&mut self, host: &ChartText, report: &mut Diagnostics) -> Result<(), String> {
         let mut notes = midi::read_notes(self)?;
-        let codecs = host.locale().codecs();
         for track in &notes.file.tracks {
             let text = track
                 .lyrics
                 .iter()
-                .map(|line| encoding::decode(codecs, &line.text, &[]).map(Cow::into_owned))
+                .map(|line| encoding::decode(&line.text, &[]).map(Cow::into_owned))
                 .collect::<Result<Vec<_>, _>>()?;
             let mut voice = notes
                 .file
