@@ -4,7 +4,9 @@ mod redirect;
 mod terminal;
 mod worker;
 pub use file::{LogFile, open_log};
-use redirect::{DesktopCapture, StderrPipe};
+use redirect::DesktopCapture;
+#[cfg(windows)]
+use redirect::StderrPipe;
 pub use redirect::{Redirect, redirect};
 use std::sync::Mutex;
 pub(crate) use worker::record_message;
@@ -102,20 +104,28 @@ mod native {
     // functions. Installation duplicates the pipe before it returns.
     // Restoration closes that duplicate before Rust joins its reader.
     unsafe extern "C++" {
+        #[cfg(windows)]
         fn has_stderr() -> bool;
+        #[cfg(windows)]
         fn install_stderr(pipe: &StderrPipe) -> bool;
+        #[cfg(windows)]
         fn restore_stderr();
-        fn observe_exit();
+        // Scripted C++ diagnostics borrow the original console until detach.
+        #[cfg(all(unix, feature = "native-tests"))]
+        fn attach_test_console(saved: i32);
+        #[cfg(all(unix, feature = "native-tests"))]
+        fn detach_test_console();
     }
 
     extern "Rust" {
+        #[cfg(windows)]
         type StderrPipe;
+        #[cfg(windows)]
         fn endpoint(self: &StderrPipe) -> usize;
         #[cfg(feature = "native-tests")]
         type DesktopLog;
         #[cfg(feature = "native-tests")]
         fn start_test_log(package: &str, version: &str, level: Level) -> Result<Box<DesktopLog>>;
-        fn library_exit() -> bool;
     }
 }
 
@@ -185,7 +195,7 @@ pub(crate) fn start_desktop(
         level,
     )?;
     *capture = Some(DesktopCapture::new());
-    native::observe_exit();
+    observe_exit();
     Ok(DesktopLog(()))
 }
 
@@ -204,8 +214,23 @@ impl Drop for DesktopLog {
     }
 }
 
-fn library_exit() -> bool {
-    end_desktop(true)
+fn observe_exit() {
+    // The CRT retains only a static, non-unwinding function pointer. The
+    // callback can run after normal shutdown, or on a library thread.
+    #[allow(unsafe_code)]
+    unsafe extern "C" {
+        safe fn atexit(callback: extern "C" fn()) -> libc::c_int;
+        safe fn _exit(status: libc::c_int) -> !;
+    }
+
+    extern "C" fn library_exit() {
+        if end_desktop(true) {
+            // Skip static destructors under still-active game threads.
+            _exit(libc::EXIT_FAILURE);
+        }
+    }
+
+    atexit(library_exit);
 }
 
 fn end_desktop(unexpected: bool) -> bool {

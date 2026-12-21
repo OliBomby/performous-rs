@@ -4,9 +4,9 @@
 #include "performous-core/src/encoding.rs.h"
 #include <exception>
 
+#if defined(_WIN32) || defined(PERFORMOUS_SCRIPTED_FRAMES)
 #include <cerrno>
 #include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <optional>
 
@@ -25,8 +25,8 @@
 #endif
 
 namespace {
-	bool connectStderr(std::uintptr_t endpoint) {
 #if defined(_WIN32)
+	bool connectStderr(std::uintptr_t endpoint) {
 		// Rust lends its writer. The CRT takes ownership of a different
 		// handle and closes it after duplicating it into the stderr slot.
 		auto process = GetCurrentProcess();
@@ -41,10 +41,8 @@ namespace {
 		bool installed = _dup2(fd, Platform::stderr_fd) == 0;
 		_close(fd);
 		return installed;
-#else
-		return dup2(static_cast<int>(endpoint), Platform::stderr_fd) >= 0;
-#endif
 	}
+#endif
 
 	// Keep C++ diagnostics on the original console while native libraries
 	// write into the pipe. Only the CRT may replace its stderr descriptor.
@@ -76,6 +74,7 @@ namespace {
 		}
 
 	public:
+#ifdef _WIN32
 		bool install(logging::StderrPipe const& pipe) noexcept {
 			saved = dup(Platform::stderr_fd);
 			if (saved < 0 || !connectStderr(pipe.endpoint())) return false;
@@ -89,6 +88,10 @@ namespace {
 			}
 			if (saved >= 0) close(saved);
 		}
+#else
+		explicit Console(int fd): saved(fd), previous(std::cerr.rdbuf(this)) {}
+		~Console() override { std::cerr.rdbuf(previous); }
+#endif
 	};
 
 	// Only the process-wide CRT stream buffer stays here. Rust serializes
@@ -96,6 +99,7 @@ namespace {
 	std::optional<Console> console;
 }
 
+#ifdef _WIN32
 bool logging::has_stderr() noexcept { return Platform::stderr_fd >= 0; }
 
 bool logging::install_stderr(StderrPipe const& pipe) noexcept {
@@ -105,6 +109,11 @@ bool logging::install_stderr(StderrPipe const& pipe) noexcept {
 }
 
 void logging::restore_stderr() noexcept { console.reset(); }
+#else
+void logging::attach_test_console(int saved) noexcept { console.emplace(saved); }
+void logging::detach_test_console() noexcept { console.reset(); }
+#endif
+#endif
 
 void cli::install_terminate() noexcept { std::set_terminate(terminate_native); }
 
@@ -120,11 +129,4 @@ cli::NativeException cli::active_exception() noexcept {
 	} catch (...) {
 		return {ExceptionKind::Foreign, {}};
 	}
-}
-
-void logging::observe_exit() noexcept {
-	std::atexit([] {
-		// Avoid running static destructors under still-active game threads.
-		if (logging::library_exit()) std::_Exit(EXIT_FAILURE);
-	});
 }

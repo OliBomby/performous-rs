@@ -10,18 +10,12 @@ use std::thread::{self, JoinHandle};
 
 pub struct StderrPipe(PipeWriter);
 
+#[cfg(windows)]
 impl StderrPipe {
     /// Borrowed for the duration of installation. The CRT gets its own copy.
     pub fn endpoint(&self) -> usize {
-        #[cfg(unix)]
-        use std::os::fd::AsRawFd;
-        #[cfg(windows)]
         use std::os::windows::io::AsRawHandle;
-
-        #[cfg(unix)]
-        return self.0.as_raw_fd() as usize;
-        #[cfg(windows)]
-        return self.0.as_raw_handle() as usize;
+        self.0.as_raw_handle() as usize
     }
 }
 
@@ -61,7 +55,40 @@ impl<H> Drop for Capture<H> {
     }
 }
 
+#[cfg(unix)]
+struct InstalledStderr(std::os::fd::OwnedFd);
+
+#[cfg(unix)]
+impl InstalledStderr {
+    fn install(pipe: &StderrPipe) -> Option<Self> {
+        let saved = rustix::io::dup(io::stderr()).ok()?;
+        rustix::stdio::dup2_stderr(&pipe.0).ok()?;
+        #[cfg(feature = "native-tests")]
+        super::native::attach_test_console(std::os::fd::AsRawFd::as_raw_fd(&saved));
+        Some(Self(saved))
+    }
+}
+
+#[cfg(unix)]
+impl Drop for InstalledStderr {
+    fn drop(&mut self) {
+        #[cfg(feature = "native-tests")]
+        super::native::detach_test_console();
+        let _ = rustix::stdio::dup2_stderr(&self.0);
+    }
+}
+
+#[cfg(windows)]
 struct InstalledStderr;
+
+#[cfg(windows)]
+impl InstalledStderr {
+    fn install(pipe: &StderrPipe) -> Option<Self> {
+        super::native::install_stderr(pipe).then_some(Self)
+    }
+}
+
+#[cfg(windows)]
 
 impl Drop for InstalledStderr {
     fn drop(&mut self) {
@@ -76,10 +103,11 @@ pub(super) struct DesktopCapture {
 impl DesktopCapture {
     pub(super) fn new() -> Self {
         let mut log = Self { _stderr: None };
+        #[cfg(windows)]
         if !super::native::has_stderr() {
             return log;
         }
-        match capture(|pipe| super::native::install_stderr(pipe).then(|| InstalledStderr)) {
+        match capture(InstalledStderr::install) {
             Ok(capture) if capture.installed.is_some() => {
                 log._stderr = Some(capture);
                 record(
@@ -187,6 +215,75 @@ impl Redirect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn native_stderr_is_redirected_until_the_reader_is_drained() {
+        use std::{io::Write, process::Command};
+
+        // Descriptor 2 is process-wide. Only replace it in the child.
+        const CHILD: &str = "PERFORMOUS_STDERR_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let mut reader = capture(InstalledStderr::install).unwrap();
+            io::stderr().write_all(b"native diagnostic\n").unwrap();
+            let lines = reader.join();
+            io::stderr().write_all(b"console restored\n").unwrap();
+            assert_eq!(lines, 1);
+            return;
+        }
+
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "logging::redirect::tests::native_stderr_is_redirected_until_the_reader_is_drained",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert_eq!(child.stderr, b"console restored\n");
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn library_exit_preserves_pending_diagnostics_and_reports_failure() {
+        use std::{fs, io::Write, process::Command};
+
+        const CHILD: &str = "PERFORMOUS_LIBRARY_EXIT_TEST";
+        if let Some(dir) = std::env::var_os(CHILD) {
+            let dir = std::path::PathBuf::from(dir);
+            crate::logging::start(
+                dir.join("infolog.txt").as_os_str().as_encoded_bytes(),
+                dir.join("profiler.txt").as_os_str().as_encoded_bytes(),
+                "Performous",
+                "test",
+                "2026/12/14 @ 09:08:07",
+                Level::Off,
+            )
+            .unwrap();
+            *crate::logging::CAPTURE.lock().unwrap() = Some(DesktopCapture::new());
+            crate::logging::observe_exit();
+            io::stderr().write_all(b"last native message\n").unwrap();
+            std::process::exit(13);
+        }
+
+        let dir = std::env::temp_dir().join(format!("performous-exit-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "logging::redirect::tests::library_exit_preserves_pending_diagnostics_and_reports_failure"])
+            .env(CHILD, &dir)
+            .output()
+            .unwrap();
+        let log = fs::read_to_string(dir.join("infolog.txt")).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(child.status.code(), Some(libc::EXIT_FAILURE));
+        let message = log.find("stderr redirect: last native message").unwrap();
+        assert!(log[message..].contains("A library ended Performous"));
+    }
 
     #[test]
     fn every_read_boundary_preserves_diagnostics_and_filters_console_echo() {

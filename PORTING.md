@@ -7079,3 +7079,18 @@ files matched staging in both the ZIP and the portable folder. Wine 10
 reported the configured version, displayed the menu, switched to the
 Fontconfig font map, rotated the prior log intact and exited normally.
 This build has not been tested on physical Windows hardware.
+
+## Desktop diagnostic capture
+
+On Linux and macOS the capture guard owns a duplicate of stderr and
+uses rustix to switch the descriptor to the pipe and back. Only the
+scripted C++ host borrows that descriptor for std::cerr. Windows keeps
+its CRT console adapter. Rust registers the process exit callback on
+all three platforms and drains pending messages before reporting failure
+if a library exits while the desktop log is active.
+
+Six pipe checks passed, including child processes that write directly to
+stderr and exit with an open log. Two native launch checks passed. The
+Linux retail game opened its menu, redirected four native diagnostics
+and exited normally. Windows and macOS runtime checks for this change
+are outstanding.

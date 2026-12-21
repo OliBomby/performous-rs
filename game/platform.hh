@@ -21,7 +21,5 @@ struct Platform {
 #if defined(_WIN32)
 	static int stderr_fd;
 	static void initWindowsConsole();
-#else
-	static constexpr int stderr_fd = STDERR_FILENO;
 #endif
 };
