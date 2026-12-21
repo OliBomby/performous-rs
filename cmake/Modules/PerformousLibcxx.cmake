@@ -1,6 +1,23 @@
+# CLANG64 uses libc++ while UCRT64 and MINGW64 use libstdc++.
+# All three build the same Rust GNU target, so pass the toolchain choice.
+function(performous_uses_libcxx result)
+    set(enabled OFF)
+    if(APPLE)
+        set(enabled ON)
+    elseif(MINGW AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        get_filename_component(bin "${CMAKE_C_COMPILER}" DIRECTORY)
+        string(TOLOWER "${bin}" name)
+        if("$ENV{MSYSTEM}" STREQUAL "CLANG64" OR name MATCHES "/clang64/bin$"
+           OR EXISTS "${bin}/../include/c++/v1/__config")
+            set(enabled ON)
+        endif()
+    endif()
+    set(${result} "${enabled}" PARENT_SCOPE)
+endfunction()
+
 # Toolchains that ship libc++ headers identify the reference sort exactly.
 # The Rust game still builds with only the C compiler and SDK.
-function(performous_apple_sort result)
+function(performous_libcxx_sort result)
     set(legacy OFF)
     if((CMAKE_C_COMPILER_ID STREQUAL "AppleClang" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 15)
        OR (CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 17))
@@ -11,7 +28,7 @@ function(performous_apple_sort result)
     if(CMAKE_OSX_SYSROOT)
         list(APPEND roots "${CMAKE_OSX_SYSROOT}/usr")
     endif()
-    if(CMAKE_HOST_APPLE)
+    if(APPLE AND CMAKE_HOST_APPLE)
         execute_process(COMMAND xcrun --find clang OUTPUT_VARIABLE cc OUTPUT_STRIP_TRAILING_WHITESPACE)
         if(cc)
             get_filename_component(bin "${cc}" DIRECTORY)

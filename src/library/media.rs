@@ -345,7 +345,10 @@ impl Music {
     }
 }
 
-#[cfg(all(windows, target_env = "gnu"))]
+#[cfg(all(windows, performous_libcxx))]
+use crate::platform::paths::{libcxx_media_base as media_base, libcxx_media_path as resolve};
+
+#[cfg(all(windows, target_env = "gnu", not(performous_libcxx)))]
 use crate::platform::paths::{media_base, media_path as resolve};
 
 #[cfg(not(all(windows, target_env = "gnu")))]
@@ -458,7 +461,10 @@ fn mingw_song_hints_keep_the_native_directory_spelling() {
         .unwrap();
     assert_eq!(chart.video.bytes, b"E:/Songs/Artist/film.avi");
     assert_eq!(chart.cover.bytes, br"D:\art\cover.jpg");
+    #[cfg(not(performous_libcxx))]
     assert_eq!(chart.background.bytes, br"D:\\share\wall.jpg");
+    #[cfg(performous_libcxx)]
+    assert_eq!(chart.background.bytes, br"\\share\wall.jpg");
     assert_eq!(
         chart.music.track("background"),
         b"D:/Songs/Artist/../track.ogg"

@@ -10,12 +10,12 @@ const NANOS: i128 = 1_000_000_000;
 enum FileClock {
     Gnu,
     MinGw,
-    Apple,
+    Libcxx,
     Msvc,
 }
 
-const CLOCK: FileClock = if cfg!(target_vendor = "apple") {
-    FileClock::Apple
+const CLOCK: FileClock = if cfg!(performous_libcxx) {
+    FileClock::Libcxx
 } else if cfg!(target_env = "msvc") {
     FileClock::Msvc
 } else if cfg!(windows) {
@@ -36,7 +36,7 @@ impl FileClock {
         match self {
             Self::Gnu => unix - GNU_EPOCH * NANOS,
             Self::MinGw => (unix.max(0) / NANOS - GNU_EPOCH) * NANOS,
-            Self::Apple => unix,
+            Self::Libcxx => unix,
             Self::Msvc => (unix + 11_644_473_600 * NANOS) / 100,
         }
     }
@@ -130,13 +130,15 @@ mod tests {
         let date = UNIX_EPOCH + Duration::new(1_590_000_000, 123_456_700);
         assert_eq!(FileClock::Gnu.ticks(date), -4_847_663_999_876_543_300);
         assert_eq!(FileClock::Gnu.seconds(date), -4_847_663_999);
-        assert_eq!(FileClock::Apple.ticks(date), 1_590_000_000_123_456_700);
-        assert_eq!(FileClock::Apple.seconds(date), 1_590_000_000);
+        assert_eq!(FileClock::Libcxx.ticks(date), 1_590_000_000_123_456_700);
+        assert_eq!(FileClock::Libcxx.seconds(date), 1_590_000_000);
+        #[cfg(performous_libcxx)]
+        assert_eq!(CLOCK.ticks(date), 1_590_000_000_123_456_700);
         assert_eq!(FileClock::Msvc.ticks(date), 132_344_736_001_234_567);
         assert_eq!(FileClock::Msvc.seconds(date), 13_234_473_600);
         let before = UNIX_EPOCH - Duration::from_millis(800);
         assert_eq!(FileClock::Gnu.seconds(before), -6_437_664_000);
-        assert_eq!(FileClock::Apple.seconds(before), 0);
+        assert_eq!(FileClock::Libcxx.seconds(before), 0);
         assert_eq!(FileClock::Msvc.seconds(before), 11_644_473_599);
     }
 

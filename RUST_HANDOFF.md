@@ -53,6 +53,9 @@ owns search iterators and export keys in src/collation. The desktop
 does not need C++ chart, locale or codec hosts. The remaining scripted
 chart and search interfaces are in testing. The MSVC folder comparator
 and parent-folder logic are in src/platform/paths.rs. The filesystem byte conversions are in src/platform/msvc.rs.
+MSYS2 CLANG64 now selects libc++ in cmake/Modules/PerformousLibcxx.cmake.
+Its folder and network media paths differ from GNU MinGW's. Both
+rule sets ran in Windows core tests under Wine.
 
 Rust reads macOS bundle resources and the first AppleLanguages entry
 through Core Foundation. The process environment writes remain native.

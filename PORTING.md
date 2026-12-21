@@ -7567,3 +7567,24 @@ with desktop features but no CMake entry point reports unused code.
 The focused checks passed for 24 Rust units, five integrations, 22
 native startup, device and decoder cases, and three additional audio
 conversion cases including a live stereo to mono to stereo switch.
+
+### Windows Clang toolchain behavior
+
+[MSYS2 CLANG64](https://www.msys2.org/docs/environments/) uses libc++.
+CMake now selects its ordering, Unix-epoch file timestamps and path
+rules even when Cargo uses x86_64-pc-windows-gnu. MINGW64 and UCRT64
+retain the GNU behavior. Standalone Cargo can set PERFORMOUS_LIBCXX=1.
+The selected implementation handles server roots in the folder browser,
+diagnostics and chart media. The GNU implementation prepends the current
+drive to a double separator, which was incorrect for CLANG64.
+
+A Linux driver using LLVM's Windows [path parser](https://github.com/llvm/llvm-project/blob/main/libcxx/src/filesystem/path_parser.h),
+[parent and compare operations](https://github.com/llvm/llvm-project/blob/main/libcxx/src/filesystem/path.cpp)
+and [path append](https://github.com/llvm/llvm-project/blob/main/libcxx/include/__filesystem/path.h)
+matched all 21,109 folder parents, their sorted order and 15,330 chart
+media combinations using the original game/fs.hh helper. The MSVC
+folder comparison still matched. Nine CMake selection cases passed.
+Wine ran 12 focused Windows Rust tests with each set of rules, using
+the MinGW cross compiler with CXX disabled. Both macOS core targets
+passed cargo check and Linux linked the game through the C compiler.
+A native CLANG64 desktop run remains outstanding.

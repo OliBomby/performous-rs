@@ -102,11 +102,17 @@ fn configure_rust() {
             && target("CARGO_CFG_TARGET_ENDIAN") == "little",
         "enable native-compat for this target"
     );
-    configure("libcxx", os == "macos");
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX");
+    let libcxx = configure(
+        "libcxx",
+        os == "macos"
+            || std::env::var_os("PERFORMOUS_LIBCXX").is_some()
+            || (os == "windows" && target("CARGO_CFG_TARGET_ABI") == "llvm"),
+    );
     println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX_LEGACY");
     configure(
         "libcxx_legacy",
-        os == "macos" && std::env::var_os("PERFORMOUS_LIBCXX_LEGACY").is_some(),
+        libcxx && std::env::var_os("PERFORMOUS_LIBCXX_LEGACY").is_some(),
     );
     let msvc = configure(
         "msvc",

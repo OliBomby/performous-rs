@@ -7,14 +7,16 @@ pub(crate) fn folder_parent(path: &[u8]) -> std::io::Result<Vec<u8>> {
     #[cfg(windows)]
     {
         let path = std::str::from_utf8(path).map_err(std::io::Error::other)?;
-        #[cfg(target_env = "gnu")]
+        #[cfg(performous_libcxx)]
+        return Ok(libcxx_parent(path).to_vec());
+        #[cfg(all(target_env = "gnu", not(performous_libcxx)))]
         return Ok(mingw_parent(path).to_vec());
         #[cfg(not(target_env = "gnu"))]
         Ok(msvc_parent(path).to_vec())
     }
 }
 
-#[cfg(any(test, unix, all(windows, target_env = "gnu")))]
+#[cfg(any(test, unix, all(windows, target_env = "gnu", not(performous_libcxx))))]
 fn parent(path: &[u8], drive: usize, separator: impl Fn(u8) -> bool) -> &[u8] {
     let relative = &path[drive..];
     let Some(last) = relative.iter().rposition(|&b| separator(b)) else {
@@ -31,7 +33,7 @@ fn parent(path: &[u8], drive: usize, separator: impl Fn(u8) -> bool) -> &[u8] {
 
 // MinGW recognizes a single non-separator UTF-16 unit followed by ':'.
 // Return the byte length so the menu can borrow the original spelling.
-#[cfg(any(test, all(windows, target_env = "gnu")))]
+#[cfg(any(test, all(windows, target_env = "gnu", not(performous_libcxx))))]
 pub(crate) fn drive_len(path: &str) -> usize {
     let Some(first) = path.chars().next() else {
         return 0;
@@ -46,7 +48,7 @@ pub(crate) fn drive_len(path: &str) -> usize {
     }
 }
 
-#[cfg(any(test, all(windows, target_env = "gnu")))]
+#[cfg(any(test, all(windows, target_env = "gnu", not(performous_libcxx))))]
 fn mingw_parent(path: &str) -> &[u8] {
     parent(path.as_bytes(), drive_len(path), |b| {
         matches!(b, b'/' | b'\\')
@@ -58,6 +60,11 @@ fn mingw_parent(path: &str) -> &[u8] {
 // Keep offsets in UTF-8 bytes for slicing, including non-ASCII servers.
 #[cfg(any(test, all(windows, not(target_env = "gnu"))))]
 fn msvc_root(path: &str) -> usize {
+    windows_root(path, true)
+}
+
+#[cfg(any(test, all(windows, any(not(target_env = "gnu"), performous_libcxx))))]
+fn windows_root(path: &str, device_names: bool) -> usize {
     let bytes = path.as_bytes();
     if matches!(bytes, [b'a'..=b'z' | b'A'..=b'Z', b':', ..]) {
         return 2;
@@ -67,7 +74,7 @@ fn msvc_root(path: &str) -> usize {
         return 0;
     }
     let device = (slash(1) && matches!(bytes[2], b'?' | b'.')) || &bytes[1..3] == b"??";
-    if device && slash(3) && !slash(4) {
+    if device_names && device && slash(3) && !slash(4) {
         return 3;
     }
     if slash(1) && !slash(2) {
@@ -78,18 +85,103 @@ fn msvc_root(path: &str) -> usize {
 
 #[cfg(any(test, all(windows, not(target_env = "gnu"))))]
 fn msvc_parent(path: &str) -> &[u8] {
+    windows_parent(path, msvc_root(path))
+}
+
+#[cfg(any(test, all(windows, any(not(target_env = "gnu"), performous_libcxx))))]
+fn windows_parent(path: &str, root: usize) -> &[u8] {
     let sep = ['/', '\\'];
-    let relative = path[msvc_root(path)..].trim_start_matches(sep);
+    let relative = path[root..].trim_start_matches(sep);
     let root_end = path.len() - relative.len();
     let directory = relative.rsplit_once(sep).map_or("", |(dir, _)| dir);
     &path.as_bytes()[..root_end + directory.trim_end_matches(sep).len()]
 }
 
+// LLVM treats drive letters and server names as roots. A single leading
+// separator followed by ?? does not start a device namespace here.
+#[cfg(any(test, all(windows, performous_libcxx)))]
+pub(crate) fn libcxx_root(path: &str) -> usize {
+    windows_root(path, false)
+}
+
+#[cfg(any(test, all(windows, performous_libcxx)))]
+fn libcxx_parent(path: &str) -> &[u8] {
+    let len = libcxx_root(path);
+    let parent = windows_parent(path, len);
+    // When parsing backwards libc++ first consumes a trailing drive
+    // letter. This also applies to a server name ending in a drive prefix.
+    if len >= 4
+        && parent.len() > len
+        && parent[..len].ends_with(b":")
+        && parent[len - 2].is_ascii_alphabetic()
+        && parent[len..].iter().all(|c| matches!(c, b'/' | b'\\'))
+        && parent.len() < path.len()
+    {
+        return &parent[..len];
+    }
+    parent
+}
+
+#[cfg(any(test, all(windows, performous_libcxx)))]
+fn libcxx_join(base: &str, file: &str) -> String {
+    let sep = ['/', '\\'];
+    let (drive, tail) = file.split_at(libcxx_root(file));
+    let (root, path) = base.split_at(libcxx_root(base));
+    if drive.len() > 2 || (!drive.is_empty() && (tail.starts_with(sep) || drive != root)) {
+        return file.to_owned();
+    }
+    if tail.starts_with(sep) {
+        return format!("{root}{tail}");
+    }
+    let mut joined = base.to_owned();
+    if (!path.is_empty() && !path.ends_with(sep)) || (path.is_empty() && root.len() > 2) {
+        joined.push('\\');
+    }
+    joined.push_str(tail);
+    joined
+}
+
+#[cfg(all(windows, performous_libcxx))]
+pub(crate) fn libcxx_media_base(root: &[u8]) -> std::io::Result<std::borrow::Cow<'_, str>> {
+    use std::io::{Error, ErrorKind};
+    let text = std::str::from_utf8(root).map_err(|e| Error::new(ErrorKind::InvalidInput, e))?;
+    let len = libcxx_root(text);
+    if len > 2 || (len != 0 && text[len..].starts_with(['/', '\\'])) {
+        return Ok(text.into());
+    }
+    let cwd = std::env::current_dir()?;
+    let cwd = cwd
+        .to_str()
+        .ok_or_else(|| Error::new(ErrorKind::InvalidData, "Invalid working directory"))?;
+    Ok(libcxx_join(cwd, text).into())
+}
+
+// The chart helper combines a drive-relative hint with the base's root
+// directory and relative components separately. Only this operation
+// collapses the root separators to the first one.
+#[cfg(any(test, all(windows, performous_libcxx)))]
+pub(crate) fn libcxx_media_path(base: &str, hint: &str) -> std::path::PathBuf {
+    let (drive, tail) = hint.split_at(libcxx_root(hint));
+    let sep = ['/', '\\'];
+    if drive.is_empty() || tail.starts_with(sep) {
+        return libcxx_join(base, hint).into();
+    }
+    let path = &base[libcxx_root(base)..];
+    let slash = if path.starts_with(sep) {
+        &path[..1]
+    } else {
+        ""
+    };
+    let folder = libcxx_join(&libcxx_join(drive, slash), path.trim_start_matches(sep));
+    libcxx_join(&folder, tail).into()
+}
 #[cfg(windows)]
 pub(crate) fn order<'a>(
     folders: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
 ) -> Result<Vec<usize>, String> {
-    #[cfg(target_env = "gnu")]
+    #[cfg(performous_libcxx)]
+    return order_by(folders, libcxx_root);
+    #[cfg(all(target_env = "gnu", not(performous_libcxx)))]
     return order_by(folders, drive_len);
     #[cfg(not(target_env = "gnu"))]
     order_by(folders, msvc_root)
@@ -146,7 +238,7 @@ fn append(path: &str, output: &mut Vec<u16>, root: fn(&str) -> usize) {
 // The MinGW filesystem treats any leading separators without a drive
 // as one root directory on the current drive when making a base absolute.
 // Already absolute folders keep their original slashes and dot components.
-#[cfg(all(windows, target_env = "gnu"))]
+#[cfg(all(windows, target_env = "gnu", not(performous_libcxx)))]
 pub(crate) fn media_base(root: &[u8]) -> std::io::Result<std::borrow::Cow<'_, str>> {
     use std::io::{Error, ErrorKind};
     let text = std::str::from_utf8(root).map_err(|e| Error::new(ErrorKind::InvalidInput, e))?;
@@ -169,7 +261,7 @@ pub(crate) fn media_base(root: &[u8]) -> std::io::Result<std::borrow::Cow<'_, st
 // Reproduce the two-argument absolute() used for chart media. A rooted
 // hint inherits only the drive. A drive-relative hint inherits the rest
 // of the base directory, including its original spelling.
-#[cfg(any(test, all(windows, target_env = "gnu")))]
+#[cfg(any(test, all(windows, target_env = "gnu", not(performous_libcxx))))]
 pub(crate) fn media_path(base: &str, hint: &str) -> std::path::PathBuf {
     let (drive, relative) = hint.split_at(drive_len(hint));
     let (root, directory) = base.split_at(drive_len(base));
@@ -291,7 +383,7 @@ fn mingw_folder_steps_and_sorting_use_the_same_drive_boundary() {
         ("/:/a", "/:"),
     ] {
         assert_eq!(mingw_parent(input), expected.as_bytes(), "{input}");
-        #[cfg(all(windows, target_env = "gnu"))]
+        #[cfg(all(windows, target_env = "gnu", not(performous_libcxx)))]
         assert_eq!(
             folder_parent(input.as_bytes()).unwrap(),
             expected.as_bytes()
@@ -362,4 +454,43 @@ fn msvc_compares_root_names_before_components() {
     )
     .unwrap();
     assert_eq!(indices, [10, 4, 11, 9, 6, 7, 0, 8, 2, 12, 1, 3, 5]);
+}
+
+#[test]
+fn libcxx_windows_folders_keep_network_and_drive_roots() {
+    for (path, expected) in [
+        ("", ""),
+        ("1:file", ""),
+        ("Z:relative", "Z:"),
+        ("c:/\\song", "c:/\\"),
+        ("///song", "///"),
+        ("//server", "//server"),
+        ("//server/share", "//server/"),
+        ("//楽曲/歌//", "//楽曲/歌"),
+        (r"\??\path", r"\??"),
+        ("//B:/song", "//B:"),
+        ("//serverB:/song", "//serverB:"),
+        ("//B:/", "//B:/"),
+    ] {
+        assert_eq!(libcxx_parent(path), expected.as_bytes(), "{path:?}");
+        #[cfg(all(windows, performous_libcxx))]
+        assert_eq!(folder_parent(path.as_bytes()).unwrap(), expected.as_bytes());
+    }
+    let names = ["C:a", "C:/a", "/:/a", "/a", "//share", "Å:a", "🎶:a"];
+    let indices = order_by(names.iter().map(|name| Some(name.as_bytes())), libcxx_root).unwrap();
+    assert_eq!(indices, [5, 6, 2, 3, 4, 0, 1]);
+}
+
+#[test]
+fn libcxx_windows_media_retains_network_shares_and_relative_components() {
+    for (base, hint, expected) in [
+        ("D:/曲/", "C:film.avi", "C:/曲/film.avi"),
+        ("D:/曲/", r"\\share\wall.jpg", r"\\share\wall.jpg"),
+        (r"\\share\music", "/art.jpg", r"\\share/art.jpg"),
+        (r"\\share\music", r"C:track.ogg", r"C:\music\track.ogg"),
+        ("D:/曲/", "Å:track.ogg", "D:/曲/Å:track.ogg"),
+        ("D:/曲/", "a/../track.ogg", "D:/曲/a/../track.ogg"),
+    ] {
+        assert_eq!(libcxx_media_path(base, hint).to_str(), Some(expected));
+    }
 }

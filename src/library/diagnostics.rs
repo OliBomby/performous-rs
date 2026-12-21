@@ -38,7 +38,10 @@ pub(super) struct Diagnostics {
 fn basename_bytes(path: &[u8]) -> &[u8] {
     #[cfg(all(windows, target_env = "gnu"))]
     let path = match std::str::from_utf8(path) {
+        #[cfg(not(performous_libcxx))]
         Ok(text) => &path[crate::platform::paths::drive_len(text)..],
+        #[cfg(performous_libcxx)]
+        Ok(text) => &path[crate::platform::paths::libcxx_root(text)..],
         Err(_) => path,
     };
     #[cfg(all(windows, not(target_env = "gnu")))]
@@ -236,7 +239,13 @@ mod tests {
         assert_eq!(asset_label(br"C:cover.jpg", true), b"cover.jpg");
         #[cfg(all(windows, target_env = "gnu"))]
         {
+            #[cfg(not(performous_libcxx))]
             assert_eq!(basename_bytes("Å:cover.jpg".as_bytes()), b"cover.jpg");
+            #[cfg(performous_libcxx)]
+            assert_eq!(
+                basename_bytes("Å:cover.jpg".as_bytes()),
+                "Å:cover.jpg".as_bytes()
+            );
             assert_eq!(basename_bytes(br"\\server\share"), b"share");
         }
     }
