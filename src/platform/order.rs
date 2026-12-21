@@ -23,6 +23,7 @@ pub(crate) fn apply<T>(values: &mut [T], mut order: Vec<usize>) {
 pub(crate) enum Sort {
     Gnu,
     Libcxx,
+    LibcxxLegacy,
     Msvc,
 }
 
@@ -30,6 +31,8 @@ pub(crate) enum Sort {
 pub(crate) fn host() -> Sort {
     if cfg!(performous_msvc) {
         Sort::Msvc
+    } else if cfg!(performous_libcxx_legacy) {
+        Sort::LibcxxLegacy
     } else if cfg!(performous_libcxx) {
         Sort::Libcxx
     } else {
@@ -45,6 +48,7 @@ impl Sort {
         match self {
             Self::Msvc => msvc_sort(values, values.len(), &less),
             Self::Gnu => partition(values, values.len().ilog2() * 2, &less),
+            Self::LibcxxLegacy => super::libcxx_sort::legacy(values, &less),
             Self::Libcxx => super::libcxx_sort::sort(values, &less),
         }
     }

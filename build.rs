@@ -103,6 +103,11 @@ fn configure_rust() {
         "enable native-compat for this target"
     );
     configure("libcxx", os == "macos");
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX_LEGACY");
+    configure(
+        "libcxx_legacy",
+        os == "macos" && std::env::var_os("PERFORMOUS_LIBCXX_LEGACY").is_some(),
+    );
     let msvc = configure(
         "msvc",
         os == "windows" && target("CARGO_CFG_TARGET_ENV") != "gnu",
@@ -171,6 +176,7 @@ fn configure_native(desktop: bool) {
     configure("gnu_legacy", identifies("performous_gnu_legacy"));
     configure("msvc_1451", identifies("performous_msvc_1451"));
     let msvc = configure("msvc", identifies("performous_msvc"));
+    configure("libcxx_legacy", identifies("performous_libcxx_legacy"));
     let libcxx = configure("libcxx", identifies("performous_libcxx"));
     configure("wide_hash", identifies("performous_wide_hash"));
     let native_sort = configure("native_sort", !identifies("performous_sort"));

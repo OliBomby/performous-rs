@@ -7525,3 +7525,15 @@ for playlists and artwork. A standalone C++ driver using the
 and [shuffle](https://github.com/gcc-mirror/gcc/blob/releases/gcc-10.5.0/libstdc%2B%2B-v3/include/bits/stl_algo.h)
 matched all 30 permutations through 65,537 items and 18 range draws.
 Six focused Rust checks passed, including modern GNU comparisons.
+
+### Earlier libc++ tie ordering
+
+Rust now handles the [libc++ 16 partition rules](https://github.com/llvm/llvm-project/blob/llvmorg-16.0.6/libcxx/include/__algorithm/sort.h)
+and selects the existing newer implementation starting with [libc++ 17](https://github.com/llvm/llvm-project/blob/llvmorg-17.0.6/libcxx/include/__algorithm/sort.h).
+For macOS, CMake reads the version if the selected toolchain supplies
+the header. With a C-only SDK the compiler version supplies the default.
+Neither path compiles a C++ probe in a standard game build.
+
+Linux test drivers compiled against libc++ 16.0.1 and 17.0.0 each
+matched all 4,168 permutations. Four CMake toolchain selection cases
+and four focused Cargo sort checks passed.

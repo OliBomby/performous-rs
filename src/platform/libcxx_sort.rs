@@ -8,6 +8,116 @@ pub(super) fn sort<T: Copy>(values: &mut [T], less: &impl Fn(&T, &T) -> bool) {
     }
 }
 
+// libc++ 15 and 16 use a different median and partition for vectors of
+// indices. Both export rows and dance notes were sorted by index.
+pub(super) fn legacy<T: Copy>(values: &mut [T], less: &impl Fn(&T, &T) -> bool) {
+    if values.len() > 1 {
+        legacy_partition(values, 2 * values.len().ilog2(), less);
+    }
+}
+
+fn legacy_partition<T: Copy>(v: &mut [T], depth: u32, less: &impl Fn(&T, &T) -> bool) {
+    let n = v.len();
+    if n <= 30 {
+        insert(v, false, less);
+        return;
+    }
+    if depth == 0 {
+        heap(v, less);
+        return;
+    }
+    let mut mid = n / 2;
+    let small = [0, mid, n - 1];
+    let large = [0, mid / 2, mid, mid + mid / 2, n - 1];
+    let sample: &[usize] = if n < 1000 { &small } else { &large };
+    let mut changed = false;
+    for i in 1..sample.len() {
+        for j in (1..=i).rev() {
+            let (a, b) = (sample[j - 1], sample[j]);
+            if !less(&v[b], &v[a]) {
+                break;
+            }
+            v.swap(a, b);
+            changed = true;
+        }
+    }
+
+    let pivot = v[mid];
+    let mut right = n - 1;
+    if !less(&v[0], &pivot) {
+        // Find a strict lower guard. If the pivot is already the
+        // minimum, put all of its ties before the next partition.
+        if let Some(index) = v[1..right].iter().rposition(|item| less(item, &pivot)) {
+            right = index + 1;
+            v.swap(0, right);
+            changed = true;
+        } else {
+            let mut first = 1;
+            while first < right {
+                if !less(&pivot, &v[first]) {
+                    first += 1;
+                } else if less(&pivot, &v[right]) {
+                    right -= 1;
+                } else {
+                    v.swap(first, right);
+                    first += 1;
+                    right -= 1;
+                }
+            }
+            if first == right && !less(&pivot, &v[first]) {
+                first += 1;
+            }
+            legacy_partition(&mut v[first..], depth - 1, less);
+            return;
+        }
+    }
+
+    let mut left = 1;
+    while left < right {
+        while left < right && less(&v[left], &pivot) {
+            left += 1;
+        }
+        while left < right && !less(&v[right - 1], &pivot) {
+            right -= 1;
+        }
+        if left == right {
+            break;
+        }
+        right -= 1;
+        v.swap(left, right);
+        if left == mid {
+            mid = right;
+        }
+        left += 1;
+        changed = true;
+    }
+    if less(&pivot, &v[left]) {
+        v.swap(mid, left);
+        changed = true;
+    }
+    let (a, b) = v.split_at_mut(left);
+    let b = &mut b[1..];
+    if changed || !insert(a, true, less) {
+        legacy_partition(a, depth - 1, less);
+    }
+    if changed || !insert(b, true, less) {
+        legacy_partition(b, depth - 1, less);
+    }
+}
+
+#[test]
+fn legacy_sort_preserves_libcxx16_panel_ties() {
+    let mut indices: Vec<_> = (0..31).collect();
+    legacy(&mut indices, &|a, b| a % 3 < b % 3);
+    assert_eq!(
+        indices,
+        [
+            0, 30, 27, 3, 24, 21, 6, 18, 15, 9, 12, 10, 13, 16, 7, 19, 22, 4, 25, 28, 1, 11, 14, 8,
+            17, 20, 5, 23, 26, 2, 29
+        ]
+    );
+}
+
 // Order a sample without exchanging equivalent values.
 fn triple<T>(v: &mut [T], [a, b, c]: [usize; 3], less: &impl Fn(&T, &T) -> bool) {
     if less(&v[b], &v[a]) {
