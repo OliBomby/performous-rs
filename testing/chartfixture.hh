@@ -1,7 +1,7 @@
 #pragma once
 
-#include "game/assets.hh"
-#include "game/song.hh"
+#include "assets.hh"
+#include "song.hh"
 
 inline void setSource(Song& chart, fs::path const& folder, fs::path const& file = {}) {
 	chart.set_source(assets::bytes(folder.u8string()), assets::bytes(file.u8string()));

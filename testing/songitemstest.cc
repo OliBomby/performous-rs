@@ -1,8 +1,8 @@
 #include "encodinghost.hh"
-#include "game/assets.hh"
+#include "assets.hh"
 #include "chartfixture.hh"
-#include "game/configuration.hh"
-#include "game/song.hh"
+#include "configuration.hh"
+#include "song.hh"
 #include "performous-core/src/catalog.rs.h"
 #include "performous-core/src/fixtures.rs.h"
 #include <chrono>

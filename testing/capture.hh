@@ -7,7 +7,6 @@
 namespace textures {
 	struct Captured;
 	struct Recording;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct FrameSource {
 		virtual ~FrameSource() = default;
 		virtual double width() const = 0;
@@ -26,6 +25,5 @@ namespace textures {
 #else
 	bool scripted_camera();
 	std::unique_ptr<FrameSource> open_device(std::int32_t id);
-#endif
 #endif
 }

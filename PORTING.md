@@ -1,9 +1,9 @@
 # Native Rust migration
 
-The target is a standalone Rust Performous desktop game on Linux, Windows and
-macOS. The web frontend and game assets stay in place. The temporary boundary
-uses a Rust entry object for the desktop and a Rust static library shared
-by the game and the native test host. The original
+The desktop game runs in Rust on Linux, Windows and macOS. CMake links
+the Rust entry point and game archive with the native media libraries.
+The web frontend and game assets stay in place. The native test executable
+links a separate archive with comparison fixtures. The original
 reference is commit `d7ed6e21`. Do not remove the remaining desktop code until
 the corresponding paths can be exercised in Rust.
 
@@ -81,11 +81,11 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   same storage from parsing through difficulty changes and report export.
   Rust also owns StepMania tracks and stops from header loading through
   recording. Rust reproduces the order of simultaneous step endings
-  for supported libstdc++ and libc++ versions. Other standard libraries
-  still sort the end times through the native adapter.
+  for the standard GNU, MSVC and libc++ packages. Optional compatibility
+  builds can use the native sorter on other standard libraries.
 * Rust computes practice notation, captions and meter positions. It selects
   drum samples, parses device strings, matches and assigns audio devices,
-  builds the device grid and verifies opened channels. The host enumerates
+  builds the device grid and verifies opened channels. Rust enumerates
   PortAudio hardware and opens the streams. Rust synchronizes the playback
   clock and mixes the tracks, crossfades and effects. Rust separates
   interleaved microphone channels into independent analysis and monitor
@@ -97,24 +97,23 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   Rust handles the playback queue, crossfade order, command batches, pause,
   effect triggers, guides and retirement. Rust checks pending decoders,
   produces mono preview buffers for aubio and drops expired reader groups
-  on the loading thread. The native adapter runs aubio. The callback
+  on the loading thread. Rust calls aubio directly. The callback
   never joins an FFmpeg worker. Rust owns the audio
   and video reader threads, selects packets, drains frames, retries sends
-  and handles seeks, cancellation, errors and EOF. FFmpeg calls and frame
-  conversion remain in the native adapter.
+  and handles seeks, cancellation, errors and EOF. Rust drives FFmpeg and owns
+  the frame conversion and resampling contexts.
 * Rust stores the song catalog, player profiles and score history. It
   handles song ID allocation, live song links, filtered player selection,
   score admission, queries, winner selection, awards and bar placement.
   Rust handles score entry, Unicode editing, timeout and avatar placement.
   Rust reads and writes the XML database, resolves picture paths and
-  draws the results. The native adapter calls ICU for collation and search.
+  draws the results. Rust calls ICU for collation and search.
 * Rust walks song directories, lists folders, reads and writes the JSON
   header cache and controls browser selection, category filters, sort
   order, input, jukebox transitions, idle preview changes, cover selection,
   background animation, cover motion and instrument sprites. The browser
   and playlist use the Rust navigation events directly.
-  Rust owns the live metadata. The non-GNU Windows picker uses native
-  filesystem path comparisons.
+  Rust owns the live metadata and handles both Windows path orderings.
   Each preview publishes detected beats to its own Rust timeline. The
   audio callback no longer accesses the screen or edits the selected song.
 * Rust owns the desktop entry, command-line options, help, diagnostics,
@@ -141,8 +140,8 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   definitions, maps axes and hats, filters duplicate values, owns player
   event queues and handles device claims, navigation and repeat timing.
   Rust selects profiles, caches assignments and routes each claimed
-  queue to its instrument graph. The native adapter calls PortMidi,
-  reads raw joystick names and handles fallback ECMAScript filters.
+  queue to its instrument graph. It calls PortMidi, reads raw joystick
+  names and handles fallback ECMAScript filters.
 * Rust controls singing-screen navigation, participation rules, breaks,
   shortcuts, results and outro timing, track levels and lane placement.
   It assigns duet parts to microphones, chooses the visible vocal lines and
@@ -169,15 +168,14 @@ lipo -archs build-mac/cargo/universal/libperformous_core.a
   windows keep a nonzero drawable extent. The host skips OpenGL cleanup
   when window creation failed before buffers were allocated.
 * Rust creates the vertex strips used for textures, dance arrows, pad icons,
-  necks, tails, drum fills, flames and accuracy meters. The host supplies
-  the same C random sequence for whammy. Rust issues draw calls.
-* The remaining C++ sources wrap platform and library calls, preserve
-  standard-library behavior where required and provide test interfaces.
-  The web frontend is unchanged.
+  necks, tails, drum fills, flames and accuracy meters. Rust issues draw
+  calls and shares the platform C random sequence between whammy and
+  the audio clock.
+* C++ is confined to the comparison fixtures and optional standard
+  library compatibility paths. The web frontend is unchanged.
 * Rust owns the replaceable animation clock and shared song references.
-  The CXX bridge provides the shared C random sequence used by the
-  audio clock. Rust denies unsafe code by default. Native calls
-  use CXX or isolated typed C declarations. The reader sends owned filename bytes
+  Rust denies unsafe code by default. The game uses typed C declarations
+  and library bindings. The reader sends owned filename bytes
   to its worker, which constructs and drops the native codec on that same
   thread. Miri was unavailable on the installed
   stable toolchain and cannot exercise FFmpeg calls. Extremely large MIDI beat
@@ -7409,8 +7407,8 @@ Standard 64-bit little-endian Linux and MinGW packages use the Rust
 implementations of GNU ordering (GCC 11 and newer). macOS uses the
 libc++ 18 ordering with the default stable ABI. The native-compat feature
 probes other standard libraries and enables the comparison fixtures for
-Cargo tests. The default Cargo test configuration retains these checks.
-The native-tests feature adds scripted C++ hosts. A standalone Cargo
+Cargo tests. Use cargo test --features native-compat or --all-features to include
+these checks. The native-tests feature adds scripted C++ hosts. A standalone Cargo
 test build now correctly falls through to the missing desktop decoder
 diagnostic when no scripted reader exists.
 
@@ -7496,3 +7494,17 @@ unavailable, Cargo checked the core for both Windows targets and both
 macOS architectures. The MSVC check used the GNU preprocessor with the
 19.51 macro to select the newer distribution. Native MSVC linking and
 Apple SDK game builds remain unverified.
+
+### Default Cargo build and fixture headers
+
+Cargo's default feature set now builds the Rust library without CXX.
+Use native-compat to run the standard library comparisons or native-tests
+for scripted hosts. All-feature builds keep both. CMake generates the
+test configuration header only for the test executable. The last game
+header consumers have moved into testing and cmake/compat. The disabled
+translation key list in game/screen_panels.cc is gettext input only.
+
+With CXX unavailable, four default Cargo integration tests passed for
+asset paths, folder ordering and device enumeration. Seven all-feature
+Cargo checks and 22 native launch, device and decoder cases passed after
+the header move. The replay generator patch still applies.

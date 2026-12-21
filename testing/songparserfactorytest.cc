@@ -1,7 +1,7 @@
 #include "common.hh"
 
-#include "game/assets.hh"
-#include "game/configuration.hh"
+#include "assets.hh"
+#include "configuration.hh"
 #include "chartfixture.hh"
 
 #include <fstream>

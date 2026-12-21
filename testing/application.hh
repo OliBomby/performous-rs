@@ -13,7 +13,6 @@ namespace desktop { struct EventSource; }
 namespace cli {
 	struct NativeException;
 	NativeException active_exception() noexcept;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct AudioProbe;
 	struct Features;
 	struct Resource { virtual ~Resource() = default; };
@@ -48,5 +47,4 @@ namespace cli {
 		virtual std::unique_ptr<TestWindow> joystick_test() { return {}; }
 		virtual std::unique_ptr<desktop::FrameHost> scripted_game(rust::Slice<std::uint8_t const>) noexcept { return {}; }
 	};
-#endif
 }

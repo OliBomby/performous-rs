@@ -134,3 +134,7 @@ translate_noop("Failed adding song to the playlist!")
 translate_noop("No songs found with current filter.")
 translate_noop("Has error")
 #endif
+
+#if 0 // Translation keys used by Rust track selection
+_("Together") _("Guitar") _("Coop guitar") _("Rhythm guitar") _("Bass") _("Drums") _("Vocals") _("Harmonic 1") _("Harmonic 2") _("Harmonic 3")
+#endif

@@ -11,7 +11,6 @@ namespace textures {
 	struct Raster;
 	struct Storage;
 	struct Transfer;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct ImageTarget {
 		virtual ~ImageTarget() = default;
 		virtual Storage snapshot() const noexcept = 0;
@@ -24,13 +23,10 @@ namespace textures {
 			catch (...) { std::terminate(); }
 		}
 	};
-#endif
 	using Bytes = rust::Slice<std::uint8_t const>;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #ifdef PERFORMOUS_CORE_ONLY
 	inline bool decode_other(Bytes, Raster&) { return false; }
 #else
 	bool decode_other(Bytes, Raster&);
-#endif
 #endif
 }

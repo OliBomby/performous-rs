@@ -94,8 +94,8 @@ expressions use the Rust matcher (1d5c590c6). Compile with native-tests
 to include C++ references for comparison.
 
 Mixer, MIDI, dance, artist and playlist ordering use target-specific
-Rust algorithms on current GNU and libc++ desktops. The build probes
-the target headers in cmake/stdlib.cpp. Keep the Cargo reference tests
+Rust algorithms on current GNU, MSVC and libc++ desktops. Only native
+comparison and compatibility builds probe cmake/stdlib.cpp. Keep the Cargo reference tests
 and the compatibility paths for other standard libraries and ABIs.
 
 The current webcam uses Rust with FFmpeg libavdevice in place of
@@ -190,7 +190,7 @@ Rust keeps drawing state inside the SDL system and reads desktop
 settings directly for input, audio, launch and catalog operations.
 Only Rust accesses controller state. The desktop entry and native fixtures use different
 configuration sources. Configure BUILD_TESTS=OFF for a retail build.
-For remaining compatibility code see game/, src/platform/ and build.rs.
+For remaining compatibility code see cmake/compat, src/platform and build.rs.
 The historical entries below describe individual steps. Later steps
 supersede earlier boundaries.
 
@@ -751,12 +751,9 @@ supersede earlier boundaries.
   those fixtures. See the latest sections of PORTING.md for measurements.
 
 Keep tests focused on changed code and space out Windows packages, as
-requested. Continue moving screen logic, media and host ownership to Rust. Important
-areas include native resource creation and desktop callbacks, screen drawing,
-ICU text services, Windows CRT streams, macOS bundle preferences,
-legacy SVG, OpenGL, FFmpeg and the PortAudio stream adapter. Rust owns the
-list reader thread and queue operations. Preserve the web frontend. Replace
-temporary bridges and build dependencies and
+requested. The desktop game now uses the Rust session, drivers and
+screen implementations. Keep comparison headers in testing. Preserve
+the web frontend. Check remaining cross-platform behavior and
 verify packaging and native runs on all three platforms. Do not remove
 the reference inputs or substitute approximations to reach a line count.
 

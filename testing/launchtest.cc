@@ -1,5 +1,5 @@
 #include "common.hh"
-#include "game/song.hh"
+#include "song.hh"
 #include "performous-core/src/display.rs.h"
 #include "performous-core/src/cli.rs.h"
 #include "config.hh"

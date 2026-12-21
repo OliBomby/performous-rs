@@ -35,6 +35,7 @@ endif()
 find_package(GTest ${GTEST_REQUIRED})
 
 if(GTest_FOUND)
+	configure_file(config.hh.in config.hh @ONLY)
 	message(STATUS "Testing enabled: Building test host")
 
 	set(SOURCES ${SOURCE_FILES} ${HEADER_FILES} ${GAME_SOURCES})
@@ -44,12 +45,12 @@ if(GTest_FOUND)
 	if(AVDevice_LIBRARY AND (ENABLE_WEBCAM OR ENABLE_WEBCAM STREQUAL "AUTO"))
 		target_compile_definitions(performous_test PRIVATE USE_AVDEVICE SAVE_WEBCAM_VIDEO)
 	endif()
-	target_compile_definitions(performous_test PRIVATE PERFORMOUS_TEST_HOST REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
+	target_compile_definitions(performous_test PRIVATE REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
 
 
 	target_link_libraries(performous_test PRIVATE GTest::gtest GTest::gtest_main GTest::gmock)
 
-	target_include_directories(performous_test PRIVATE ".." "../game" "${Performous_BINARY_DIR}/game")
+	target_include_directories(performous_test PRIVATE ".." "${CMAKE_CURRENT_BINARY_DIR}")
 
 	if(PERFORMOUS_WERROR)
 		target_compile_options(performous_test PUBLIC ${PERFORMOUS_WERROR_FLAG})

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "config.hh"
-
 #include <cstdint>
 #include <filesystem>
 #include <fstream>

@@ -217,10 +217,6 @@ endif()
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/desktop.cmake.rs" "${rust_settings}" @ONLY)
 
-# Generate config.hh
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.cmake.hh" "${CMAKE_CURRENT_BINARY_DIR}/config.hh" @ONLY)
-target_include_directories(performous PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
-
 if(WIN32 AND MSVC)
 	install(CODE [[
 		file(GET_RUNTIME_DEPENDENCIES

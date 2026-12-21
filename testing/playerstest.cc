@@ -1,5 +1,5 @@
-#include "game/configuration.hh"
-#include "game/song.hh"
+#include "configuration.hh"
+#include "song.hh"
 #include "performous-core/src/fixtures.rs.h"
 #include <gtest/gtest.h>
 #include "performous-core/src/settings.rs.h"

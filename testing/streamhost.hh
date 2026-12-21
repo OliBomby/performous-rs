@@ -19,7 +19,6 @@ namespace devices {
 		if (!name) return {};
 		return {reinterpret_cast<std::uint8_t const*>(name), std::strlen(name)};
 	}
-#if defined(PERFORMOUS_SCRIPTED_FRAMES) || defined(PERFORMOUS_CORE_ONLY)
 	struct Discovery {
 		virtual ~Discovery() = default;
 		virtual std::int32_t api_count() const noexcept = 0;
@@ -28,7 +27,6 @@ namespace devices {
 		virtual DeviceInfo device(std::int32_t api, std::int32_t local) const = 0;
 		virtual std::unique_ptr<NativeStream> open_stream(StreamSpec const& request) const = 0;
 	};
-#endif
 	struct Callback;
 
 	// Each successful open transfers ownership to the session. The callback

@@ -1,7 +1,7 @@
 #include "common.hh"
 
 #include "texturejobqueue.hh"
-#include "game/texturedecode.hh"
+#include "texturedecode.hh"
 
 #include <chrono>
 #include <condition_variable>

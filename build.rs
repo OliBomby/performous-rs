@@ -186,36 +186,38 @@ fn configure_native(desktop: bool) {
         return;
     }
     let mut build = cxx_build::bridges(bridges.clone());
-    #[cfg(feature = "native-tests")]
-    build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
     if !desktop {
         build.define("PERFORMOUS_CORE_ONLY", None);
     }
     #[cfg(feature = "native-tests")]
     {
-        println!("cargo:rerun-if-changed=testing/logplatform.hh");
         build.include("testing").file("testing/controllerfilter.cc");
-        println!("cargo:rerun-if-changed=testing/articleexpression.hh");
-        println!("cargo:rerun-if-changed=testing/encodinghost.hh");
-        println!("cargo:rerun-if-changed=testing/songloader.hh");
-        println!("cargo:rerun-if-changed=testing/shaderhost.hh");
-        println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
-        println!("cargo:rerun-if-changed=testing/controllerhost.hh");
+        for fixture in [
+            "application.hh",
+            "articleexpression.hh",
+            "capture.hh",
+            "codec.hh",
+            "controllerfilter.cc",
+            "controllerhost.hh",
+            "encodinghost.hh",
+            "framehost.hh",
+            "logplatform.hh",
+            "scorehost.hh",
+            "settingshost.hh",
+            "shaderhost.hh",
+            "songloader.hh",
+            "streamhost.hh",
+            "texturedecode.hh",
+        ] {
+            println!("cargo:rerun-if-changed=testing/{fixture}");
+        }
     }
     build
-        .include("game")
+        .include("cmake/compat")
         .std("c++17")
         .compile("performous-bridge");
-    println!("cargo:rerun-if-changed=game/order.hh");
-    println!("cargo:rerun-if-changed=game/application.hh");
-    println!("cargo:rerun-if-changed=game/streamhost.hh");
-    println!("cargo:rerun-if-changed=game/mixorder.hh");
-    println!("cargo:rerun-if-changed=testing/codec.hh");
-    println!("cargo:rerun-if-changed=game/capture.hh");
-    println!("cargo:rerun-if-changed=game/texturedecode.hh");
-    println!("cargo:rerun-if-changed=game/framehost.hh");
-    println!("cargo:rerun-if-changed=game/scorehost.hh");
-    println!("cargo:rerun-if-changed=game/settingshost.hh");
+    println!("cargo:rerun-if-changed=cmake/compat/order.hh");
+    println!("cargo:rerun-if-changed=cmake/compat/mixorder.hh");
     for path in bridges {
         println!("cargo:rerun-if-changed={path}");
     }

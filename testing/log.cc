@@ -1,12 +1,9 @@
 #include "platform.hh"
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include "performous-core/src/logging.rs.h"
-#endif
 #include "performous-core/src/cli/exception.rs.h"
 #include "performous-core/src/encoding.rs.h"
 #include <exception>
 
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include <cerrno>
 #include <cstdint>
 #include <iostream>
@@ -68,7 +65,6 @@ namespace {
 
 void logging::attach_test_console(int saved) noexcept { console.emplace(saved); }
 void logging::detach_test_console() noexcept { console.reset(); }
-#endif
 
 // Rethrow only the local copy. The original throw site and its frames
 // stay intact while Rust reports the failure on this thread.

@@ -175,7 +175,7 @@ file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" 
 # asks for the native fixtures, even in a test-enabled build tree.
 set(rust_inputs Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml
     crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c cmake/msvc.c ${rust_sources})
-set(compat_inputs cmake/stdlib.cpp game/mixorder.hh game/order.hh)
+set(compat_inputs cmake/stdlib.cpp cmake/compat/mixorder.hh cmake/compat/order.hh)
 if(PERFORMOUS_NATIVE_STDLIB)
     list(APPEND rust_inputs ${compat_inputs})
 endif()
@@ -205,8 +205,8 @@ if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     set(fixture_lib "${rust_dir}/testing/${rust_name}")
     set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc
         testing/articleexpression.hh testing/songloader.hh testing/shaderhost.hh
-        testing/encodinghost.hh testing/logplatform.hh testing/codec.hh game/application.hh game/streamhost.hh
-        game/capture.hh game/framehost.hh game/scorehost.hh game/settingshost.hh game/texturedecode.hh)
+        testing/encodinghost.hh testing/logplatform.hh testing/codec.hh testing/application.hh testing/streamhost.hh
+        testing/capture.hh testing/framehost.hh testing/scorehost.hh testing/settingshost.hh testing/texturedecode.hh)
     # List generated headers so Ninja follows ABI changes in existing trees.
     set(bridge_headers)
     foreach(bridge textures cli/exception encoding playback devices input catalog shader display
@@ -228,7 +228,6 @@ if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
     add_dependencies(performous_fixtures performous_fixture_cargo)
     target_include_directories(performous_fixtures SYSTEM INTERFACE "${rust_dir}/cxxbridge")
     target_include_directories(performous_fixtures INTERFACE "${CMAKE_SOURCE_DIR}/testing")
-    target_compile_definitions(performous_fixtures INTERFACE PERFORMOUS_SCRIPTED_FRAMES)
     target_link_libraries(performous_fixtures INTERFACE "${fixture_lib}" performous_core)
 endif()
 

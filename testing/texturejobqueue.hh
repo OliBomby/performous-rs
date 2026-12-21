@@ -1,6 +1,6 @@
 #pragma once
 
-#include "game/assets.hh"
+#include "assets.hh"
 #include "performous-core/src/textures.rs.h"
 
 #include <cstdint>

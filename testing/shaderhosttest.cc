@@ -1,4 +1,4 @@
-#include "game/assets.hh"
+#include "assets.hh"
 #include "performous-core/src/shader.rs.h"
 #include <gtest/gtest.h>
 #include <memory>

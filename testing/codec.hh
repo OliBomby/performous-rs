@@ -5,9 +5,7 @@
 #include <memory>
 #include <stdexcept>
 
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 namespace logging { enum class Level: std::uint8_t; }
-#endif
 struct SwsContext;
 struct SwrContext;
 struct AVFrame;
@@ -52,10 +50,8 @@ namespace playback {
 		virtual std::int32_t init_audio(Resampler&) = 0;
 		virtual std::unique_ptr<VideoScaler> video_scaler() const = 0;
 		virtual std::int32_t convert_video(VideoScaler& scaler, rust::Slice<std::uint8_t> pixels, std::uint32_t stride) = 0;
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 		// Scripted decoders collect failures on their own worker thread.
 		virtual bool capture_diagnostic(logging::Level, rust::Slice<std::uint8_t const>) const { return false; }
-#endif
 	};
 #ifdef PERFORMOUS_CORE_ONLY
 	// Only the desktop test executable supplies scripted readers.

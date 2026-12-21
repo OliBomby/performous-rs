@@ -1,7 +1,7 @@
 #include "common.hh"
 #include "performous-core/src/logging.rs.h"
 #include "codec.hh"
-#include "game/assets.hh"
+#include "assets.hh"
 
 #include "performous-core/src/devices.rs.h"
 #include "performous-core/src/playback.rs.h"

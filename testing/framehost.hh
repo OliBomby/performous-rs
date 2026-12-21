@@ -14,7 +14,6 @@ namespace desktop {
 	struct InputBatch;
 	struct Feedback;
 
-#ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct FrameHost {
 		virtual ~FrameHost() = default;
 		virtual Feedback feedback() noexcept = 0;
@@ -31,5 +30,4 @@ namespace desktop {
 		virtual void swap() noexcept = 0;
 		virtual void resize() = 0;
 	};
-#endif
 }
