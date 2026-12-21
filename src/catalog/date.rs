@@ -48,7 +48,7 @@ impl Calendar {
     // clock. Older dates and out-of-range values keep the platform's
     // behavior, including the Windows CRT errors for negative time_t.
     fn utc(timestamp: i64) -> Option<Self> {
-        let max = if cfg!(target_pointer_width = "32") {
+        let max = if crate::calendar::NARROW_TIME {
             i64::from(i32::MAX)
         } else {
             i64::MAX / 1_000_000_000
@@ -343,13 +343,28 @@ mod tests {
             (4_107_542_400, "2100-03-01 00:00:00"),
             (9_223_372_036, "2262-04-11 23:47:16"),
         ] {
-            if cfg!(target_pointer_width = "32") && timestamp > i32::MAX as i64 {
+            if crate::calendar::NARROW_TIME && timestamp > i32::MAX as i64 {
                 continue;
             }
             column
                 .write_with(timestamp, true, |_, _| panic!("unnecessary native lookup"))
                 .unwrap();
             assert_eq!(column.text, expected);
+        }
+    }
+
+    #[test]
+    fn score_dates_after_2038_follow_the_crt_time_width() {
+        let timestamp = 4_107_542_400;
+        let fields = Calendar::at(timestamp, true, false);
+        if crate::calendar::NARROW_TIME {
+            assert!(Calendar::utc(timestamp).is_none());
+            let wrapped = Calendar::at(timestamp as i32 as i64, true, false);
+            assert_eq!(fields.valid, wrapped.valid);
+            assert_eq!(fields.year, wrapped.year);
+        } else {
+            assert!(fields.valid);
+            assert_eq!((fields.year, fields.month, fields.day), (2100, 3, 1));
         }
     }
 

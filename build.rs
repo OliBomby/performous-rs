@@ -42,24 +42,25 @@ fn configure_icu() {
     println!("cargo:rustc-env=PERFORMOUS_ICU_CAPACITY={capacity}");
 }
 
-fn mingw_time() -> bool {
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
-        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu")
-    {
-        return false;
-    }
-    println!("cargo:rerun-if-changed=cmake/mingw_time.c");
+fn configure_mingw_time() {
+    let mingw = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu");
     let mut compiler = cc::Build::new();
-    compiler.file("cmake/mingw_time.c");
-    if !String::from_utf8_lossy(&compiler.expand()).contains("performous_get_timezone") {
-        return false;
+    let bytes = if mingw {
+        println!("cargo:rerun-if-changed=cmake/mingw_time.c");
+        compiler.file("cmake/mingw_time.c").expand()
+    } else {
+        Vec::new()
+    };
+    let headers = String::from_utf8_lossy(&bytes);
+    configure("time32", headers.contains("performous_time32"));
+    if configure("mingw_time", headers.contains("performous_get_timezone")) {
+        compiler.compile("performous-mingw-time");
     }
-    compiler.compile("performous-mingw-time");
-    true
 }
 
 fn main() {
-    configure("mingw_time", mingw_time());
+    configure_mingw_time();
     let desktop = std::env::var_os("PERFORMOUS_DESKTOP").is_some();
     println!("cargo:rerun-if-env-changed=PERFORMOUS_AVUTIL_INCLUDE");
     println!("cargo:rerun-if-changed=cmake/av_version.c");

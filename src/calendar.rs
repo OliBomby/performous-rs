@@ -1,6 +1,16 @@
 //! The score list and the logger share the desktop CRT's timezone rules.
 //! Keep the broken-down time private, including its borrowed zone pointer.
-use libc::{c_char, time_t, tm};
+use libc::{c_char, tm};
+
+// The i686 MinGW CRT can use either width independently of Rust's libc
+// alias. Keep the seconds type and the two CRT entry points in sync.
+#[cfg(unix)]
+type Seconds = libc::time_t;
+#[cfg(all(windows, performous_time32))]
+type Seconds = i32;
+#[cfg(all(windows, not(performous_time32)))]
+type Seconds = i64;
+pub(crate) const NARROW_TIME: bool = size_of::<Seconds>() == 4;
 
 #[repr(transparent)]
 struct Fields(tm);
@@ -42,13 +52,17 @@ const _: () = {
 #[allow(unsafe_code)]
 unsafe extern "C" {
     #[cfg(unix)]
-    safe fn localtime_r<'a>(seconds: &time_t, fields: &'a mut tm) -> Option<&'a ZonedTime<'a>>;
+    safe fn localtime_r<'a>(seconds: &Seconds, fields: &'a mut tm) -> Option<&'a ZonedTime<'a>>;
     #[cfg(unix)]
-    safe fn gmtime_r<'a>(seconds: &time_t, fields: &'a mut tm) -> Option<&'a ZonedTime<'a>>;
+    safe fn gmtime_r<'a>(seconds: &Seconds, fields: &'a mut tm) -> Option<&'a ZonedTime<'a>>;
     #[cfg(windows)]
-    safe fn _localtime64_s(fields: &mut tm, seconds: &i64) -> libc::c_int;
+    #[cfg_attr(performous_time32, link_name = "_localtime32_s")]
+    #[cfg_attr(not(performous_time32), link_name = "_localtime64_s")]
+    safe fn localtime_s(fields: &mut tm, seconds: &Seconds) -> libc::c_int;
     #[cfg(windows)]
-    safe fn _gmtime64_s(fields: &mut tm, seconds: &i64) -> libc::c_int;
+    #[cfg_attr(performous_time32, link_name = "_gmtime32_s")]
+    #[cfg_attr(not(performous_time32), link_name = "_gmtime64_s")]
+    safe fn gmtime_s(fields: &mut tm, seconds: &Seconds) -> libc::c_int;
     #[cfg(windows)]
     #[cfg_attr(performous_mingw_time, link_name = "performous_get_timezone")]
     safe fn _get_timezone(west: &mut libc::c_long) -> libc::c_int;
@@ -80,7 +94,7 @@ impl Fields {
             #[cfg(unix)]
             tm_zone: std::ptr::null_mut(),
         };
-        let time = seconds as time_t;
+        let time = seconds as Seconds;
         #[cfg(unix)]
         {
             let time = if utc {
@@ -96,9 +110,9 @@ impl Fields {
         #[cfg(windows)]
         {
             let status = if utc {
-                _gmtime64_s(&mut fields, &(time as i64))
+                gmtime_s(&mut fields, &time)
             } else {
-                _localtime64_s(&mut fields, &(time as i64))
+                localtime_s(&mut fields, &time)
             };
             if status != 0 {
                 return None;

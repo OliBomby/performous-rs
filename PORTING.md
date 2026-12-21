@@ -7683,3 +7683,20 @@ GNU comparison library. Twelve CMake ABI cases passed. The i686 MSVC
 desktop passed cargo check using MinGW for header preprocessing and a
 simulated compiler version. This check did not use the Visual Studio
 linker or execute an MSVC build.
+
+### Calendar width on Windows
+
+The MinGW probe now detects the actual time_t width used for the score
+list and log timestamps. On i686 the UCRT headers selected eight bytes
+while Rust libc selected four. The old conversion would truncate dates
+past January 2038 on that combination. The UTC date range and both CRT
+entry points now follow the same width.
+
+The i686 MinGW test program linked with the 32-bit calendar functions
+by default and the 64-bit functions with _TIME_BITS=64. The desktop
+modules passed cargo check with UCRT headers selected. Five score date
+cases passed both on i686 Linux under qemu-i386 and on Windows x64 under
+Wine. Six date and calendar cases passed on x86_64 Linux. Both macOS
+Rust desktop targets passed cargo check with CXX disabled. This used
+Linux headers to preprocess media and ICU constants, so Apple SDK
+linking, packaging and execution still require a Mac.

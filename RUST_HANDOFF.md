@@ -63,7 +63,8 @@ rule sets ran in Windows core tests under Wine.
 
 Rust reads macOS bundle resources and the first AppleLanguages entry
 through Core Foundation. The process environment writes remain native.
-Both Apple architectures compiled the new module. The complete app
+Both Apple architectures passed a desktop Rust type check with CXX
+disabled, using Linux media headers for preprocessing. The complete app
 still needs an Apple SDK and a real macOS run.
 
 The C++ SDL window adapter is removed. src/display/gl.rs owns GL
