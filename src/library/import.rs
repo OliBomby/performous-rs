@@ -2,12 +2,12 @@
 //! locale-specific labels and file discovery between the two passes.
 use super::{
     Adjustment,
-    ffi::{Chart, LoadStatus},
+    types::{Chart, LoadStatus},
 };
 use crate::charts::{
     self,
-    ffi::{Lyrics, Metadata, Voice},
     parts::{BOTH, LEAD, SECOND},
+    types::{Lyrics, Metadata, Voice},
 };
 
 impl Chart {

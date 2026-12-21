@@ -136,8 +136,7 @@ impl InstalledStderr {
         if _dup2(pipe.source(), Destination(destination.0)) != 0 {
             return None;
         }
-        #[cfg(feature = "native-tests")]
-        crate::logging::native::attach_test_console(saved.0);
+
         Some(Self { saved, destination })
     }
 
@@ -151,8 +150,6 @@ impl InstalledStderr {
 
 impl Drop for InstalledStderr {
     fn drop(&mut self) {
-        #[cfg(feature = "native-tests")]
-        crate::logging::native::detach_test_console();
         _dup2(self.saved.source(), Destination(self.destination.0));
     }
 }

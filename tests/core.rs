@@ -1,5 +1,5 @@
-use performous_core::{audio, charts, dance, midi, vocals};
-use vocals::ffi::{Note, Reading, Updates};
+use performous::{audio, charts, dance, midi, vocals};
+use vocals::types::{Note, Reading, Updates};
 
 fn midi_bytes(track: &[u8]) -> Vec<u8> {
     let mut file = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk".to_vec();
@@ -66,7 +66,7 @@ fn ini_supports_rich_text_and_stops_at_the_next_section() {
 
 #[test]
 fn stepmania_cross_measure_holds_stops_and_orphans() {
-    let tempo = charts::ffi::Tempo {
+    let tempo = charts::types::Tempo {
         begin: 0.25,
         step: 0.125,
         tick: 0.0,
@@ -129,13 +129,13 @@ fn ultrastar_duets_and_invalid_rows() {
 fn dance_search_finds_long_hold_after_future_tap() {
     let mut game = dance::new_dance(Vec::new());
     game.set_steps(vec![
-        dance::ffi::Step {
+        dance::types::Step {
             begin: 3.0,
             end: 3.0,
             panel: 0,
             ..Default::default()
         },
-        dance::ffi::Step {
+        dance::types::Step {
             begin: 1.0,
             end: 4.0,
             panel: 1,

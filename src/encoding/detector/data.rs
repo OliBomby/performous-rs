@@ -1,6 +1,6 @@
 // Copyright 2016 Google Inc. Licensed under Apache-2.0.
 // Rust adaptation of the CompactEncDet 2.2 probability tables. See
-// docs/license/Apache-2.0-CompactEncDet.txt and PORTING.md for provenance.
+// docs/license/Apache-2.0-CompactEncDet.txt.
 
 pub(super) const INITIAL: [i32; 67] = [
     531, 510, 468, 447, 450, 426, 420, 372, 330, 381, 372, 354, 381, 354, 327, 312, 294, 279, 288,

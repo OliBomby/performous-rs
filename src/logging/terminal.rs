@@ -1,4 +1,4 @@
-use super::ffi::Level;
+use super::types::Level;
 
 #[cfg(windows)]
 pub(super) struct Terminal;

@@ -1,4 +1,4 @@
-use performous_core::textures::{ffi::Raster, new_jobs, resize_pixels};
+use performous::textures::{new_jobs, resize_pixels, types::Raster};
 
 #[test]
 fn cancellation_covers_pending_decoding_and_completed_uploads() {
@@ -85,7 +85,7 @@ fn allocation_failure_does_not_destroy_existing_pixels() {
 
 #[test]
 fn camera_replaces_pending_frames_preserves_bgr_and_aligns_rows_for_upload() {
-    use performous_core::textures::{camera, ffi::Format};
+    use performous::textures::{camera, types::Format};
     let c = camera();
     c.pause(false);
     assert!(c.submit(1, 2, usize::MAX, &[0; 7]).is_err());
@@ -111,7 +111,7 @@ fn camera_replaces_pending_frames_preserves_bgr_and_aligns_rows_for_upload() {
 
 #[test]
 fn texture_strips_match_the_glm_reference_for_all_layout_modes() {
-    use performous_core::textures::ffi::{Anchor, Layout, Sizing, Uv, Wrap};
+    use performous::textures::types::{Anchor, Layout, Sizing, Uv, Wrap};
     let mut state = 42u32;
     let mut sample = || {
         state = state.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -173,13 +173,13 @@ fn texture_strips_match_the_glm_reference_for_all_layout_modes() {
             assert_eq!(vertex.normal, [0.; 3]);
         }
     }
-    // d7ed6e21 Dimensions and GLM matrix * vec3 with the same input sequence.
+    // Reference dimensions and transformed coordinates with the same input sequence.
     assert_eq!(hash, 0x26fb8f92b2c1f4e6);
 }
 
 #[test]
 fn progress_and_level_meters_keep_anchored_and_sliding_end_caps() {
-    use performous_core::textures::ffi::{Direction, Gauge};
+    use performous::textures::types::{Direction, Gauge};
     let mut bar = Gauge {
         direction: Direction::Horizontal,
         begin: 0.125,
@@ -209,7 +209,7 @@ fn progress_and_level_meters_keep_anchored_and_sliding_end_caps() {
 
 #[test]
 fn fills_and_song_icons_keep_distinct_strip_orders() {
-    use performous_core::textures::{solid, song_icon};
+    use performous::textures::{solid, song_icon};
     let loading = solid(2., 1., 4., -1.).vertices;
     assert_eq!(loading[1].position, [4., 1., 0.]);
     assert_eq!(loading[2].position, [2., -1., 0.]);
@@ -229,7 +229,7 @@ fn fills_and_song_icons_keep_distinct_strip_orders() {
 
 #[test]
 fn full_width_video_only_builds_mipmaps_that_can_be_sampled() {
-    use performous_core::textures::video_levels;
+    use performous::textures::video_levels;
     for (width, expected) in [
         (320, 0),
         (640, 0),
@@ -253,7 +253,7 @@ fn full_width_video_only_builds_mipmaps_that_can_be_sampled() {
 
 #[test]
 fn streamed_storage_reuses_only_compatible_base_images_and_grows_on_resize() {
-    use performous_core::textures::ffi::{Format, Storage};
+    use performous::textures::types::{Format, Storage};
     let mut image = Storage::default();
     let first = image.upload(1920, 1080, Format::Rgb, false, 0).unwrap();
     assert!(!first.reuse);
@@ -278,13 +278,13 @@ fn streamed_storage_reuses_only_compatible_base_images_and_grows_on_resize() {
     assert_eq!(alpha.internal_format, 0x1908);
     assert!(!alpha.set_max_level);
     assert_eq!(alpha.element, 0x8035);
-    assert!(image.upload(0, 0, Format { repr: 99 }, false, 0).is_err());
+    assert!(image.upload(u32::MAX, 1, Format::Rgb, false, 0).is_err());
     assert_eq!(image.width, 1280);
 }
 
 #[test]
 fn texture_worker_returns_failed_tickets_and_joins_cleanly() {
-    use performous_core::textures::worker;
+    use performous::textures::worker;
     use std::{
         thread,
         time::{Duration, Instant},
@@ -309,7 +309,7 @@ fn texture_worker_returns_failed_tickets_and_joins_cleanly() {
 
 #[test]
 fn the_camera_worker_leaves_disabled_desktops_idle_and_joins_failed_startup() {
-    use performous_core::textures::open_camera;
+    use performous::textures::open_camera;
     let inactive = open_camera(4, false).unwrap();
     inactive.frames().pause(false);
     assert!(!inactive.frames().running());
@@ -323,7 +323,7 @@ fn the_camera_worker_leaves_disabled_desktops_idle_and_joins_failed_startup() {
 
 #[test]
 fn repeated_movie_uploads_keep_filter_state_until_a_resize_or_mode_change() {
-    use performous_core::textures::ffi::{Format, Storage};
+    use performous::textures::types::{Format, Storage};
     let mut image = Storage::default();
     let first = image.upload(1920, 1080, Format::Rgb, false, 1).unwrap();
     assert!(first.configure);
@@ -363,7 +363,7 @@ fn repeated_movie_uploads_keep_filter_state_until_a_resize_or_mode_change() {
 
 #[test]
 fn moving_a_texture_keeps_its_screen_anchor_until_explicitly_reset() {
-    use performous_core::textures::layout;
+    use performous::textures::layout;
     let mut image = layout(2.0);
     image.fixed_width(0.5).left_at(-0.25).screen_top(0.125);
     assert_eq!((image.left(), image.top(0.75)), (-0.25, -0.25));

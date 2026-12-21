@@ -1,7 +1,6 @@
-use performous_core::cli::{
-    argument, button,
-    ffi::{JoystickTest, Options},
-    hat, keycode, parse,
+use performous::cli::{
+    argument, button, hat, keycode, parse,
+    types::{JoystickTest, Options},
 };
 
 fn args(args: &[&str]) -> Options {
@@ -117,9 +116,9 @@ fn joystick_output_filters_only_consecutive_identical_motion() {
 
 #[test]
 fn shared_joystick_samples_retain_raw_values_and_suppress_release_messages() {
-    use performous_core::input::{
-        ffi::{JoyEvent, JoyKind as J},
+    use performous::input::{
         joystick_button, joystick_hat, joystick_motion,
+        types::{JoyEvent, JoyKind as J},
     };
     let mut tester = JoystickTest::default();
     let mut sample = JoyEvent {

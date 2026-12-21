@@ -1,98 +1,54 @@
-#!/bin/bash -ex
-## Pull in /etc/os-release so we can see what we're running on
-. /etc/os-release
+#!/bin/bash
+set -euo pipefail
 
-test -f ./platform_flags.sh && . ./platform_flags.sh
-
-## Default Vars
-GIT_REPOSITORY='https://github.com/performous/performous.git'
-
-## Function to print the help message
-usage() {
-	set +x
-	echo ""
-	echo "Usage: ${0}"
-	echo ""
-	echo "Optional Arguments:"
-	echo "	-b <Git Branch>: Build the specified git branch, tag, or sha"
-	echo "	-D </path/to/build/directory>: Disable cloning the repo from git and build in the specified directory"
-	echo "	-E <'Extra Cmake Args'>: A quoted list of extra arguments to pass directly to cmake"
-	echo "	-g : Generate Packages"
-	echo "	-p <Pull Request #>: Build the specified Github Pull Request number"
-	echo "	-r <Repository URL>: Git repository to pull from"
-	echo "	-R : Perform a 'Release' Cmake Build (Default is 'RelWithDebInfo')"
-	echo "	-h : Show this help message"
-	exit 1
-}
-
-## Set up getopts
-while getopts "b:D:E:gp:r:R:h" OPTION; do
-	case ${OPTION} in
-	"b")
-		GIT_BRANCH=${OPTARG};;
-	"D")
-		BUILD_DIRECTORY=${OPTARG};;
-	"E")
-		EXTRA_CMAKE_ARGS="${EXTRA_CMAKE_ARGS} ${OPTARG}";;
-	"g")
-		GENERATE_PACKAGES=true;;
-	"p")
-		PULL_REQUEST=${OPTARG};;
-	"r")
-		GIT_REPOSITORY=${OPTARG};;
-	"R")
-		PERFORMOUS_BUILD_TYPE=${OPTARG};;
-	"h")
-		HELP=true;;
-	esac
-done
-
-if [[ "${HELP}" == "true" ]]; then
-	usage
-fi
-
-# Pull in any platform-specific flags that may have been set under each docker container.
-if [[ "$(command -v import_platform_flags > /dev/null ; echo $?)" == "0" ]]; then
-	import_platform_flags
-fi
-
-## All the git stuff
-if [[ "${BUILD_DIRECTORY}" == "" ]]; then
-	git clone ${GIT_REPOSITORY}
-	cd performous
-	if [[ "${PULL_REQUEST}" != "" ]]; then
-		git fetch origin pull/${PULL_REQUEST}/head:pr
-		git checkout pr
-	elif [[ "${GIT_BRANCH}" != "" ]]; then
-		git checkout ${GIT_BRANCH}
-	fi
-	git submodule update --init --recursive
+version=${PERFORMOUS_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
+export PERFORMOUS_VERSION="$version"
+stage=$(mktemp -d)
+cargo dist linux "$stage/usr"
+mkdir -p "$stage/usr/share/man/man6"
+help2man --no-info --section=6 --include=docs/man/performous.h2m \
+    --output="$stage/usr/share/man/man6/performous.6" "$stage/usr/bin/performous"
+mkdir -p target/packages
+if command -v dpkg-deb >/dev/null; then
+    arch=$(dpkg --print-architecture)
+    mkdir -p "$stage/DEBIAN" "$stage/debian"
+    touch "$stage/debian/control"
+    depends=$(cd "$stage" && dpkg-shlibdeps -O usr/bin/performous)
+    unlink "$stage/debian/control"
+    rmdir "$stage/debian"
+    cat > "$stage/DEBIAN/control" <<CONTROL
+Package: performous
+Version: $version
+Architecture: $arch
+Maintainer: The Performous Team <performous-devel@lists.sourceforge.net>
+Section: games
+Priority: optional
+Depends: ${depends#shlibs:Depends=}
+Description: Karaoke, band and dance game
+CONTROL
+    dpkg-deb --build --root-owner-group "$stage" target/packages/performous.deb
 else
-	mkdir -p "${BUILD_DIRECTORY}"
-	cd "${BUILD_DIRECTORY}"
+    cat > "$stage/performous.spec" <<SPEC
+Name: performous
+Version: ${version//-/.}
+Release: 1
+Summary: Karaoke, band and dance game
+License: GPL-2.0-or-later
+URL: https://performous.org
+
+%description
+Sing, play instruments and dance to your favorite songs.
+
+%install
+cp -a "$stage/usr" "%{buildroot}/"
+
+%files
+/usr/bin/performous
+/usr/share/applications/performous.desktop
+/usr/share/icons/hicolor/scalable/apps/performous.svg
+/usr/share/locale/*/LC_MESSAGES/Performous.mo
+/usr/share/games/performous
+/usr/share/man/man6/performous.6*
+SPEC
+    rpmbuild -bb --define "_rpmdir $PWD/target/packages" --define "debug_package %{nil}" "$stage/performous.spec"
 fi
-
-
-## If PACKAGE_TYPE is unset, use tgz.
-if [[ "${PACKAGE_TYPE}" == "" ]]; then
-		PACKAGE_TYPE="TGZ"
-fi
-
-
-## Build with cmake
-mkdir build
-cd build
-cmake ${EXTRA_CMAKE_ARGS} \
-	${PLATFORM_CMAKE_FLAGS} \
-		-DENABLE_WEBSERVER=ON \
-		-DCMAKE_VERBOSE_MAKEFILE=ON \
-		-DENABLE_WEBCAM=ON \
-		-DCMAKE_BUILD_TYPE=${PERFORMOUS_BUILD_TYPE} \
-		-DBUILD_TESTS=ON \
-		..
-CPU_CORES=$(nproc --all)
-make -j${CPU_CORES}
-if [[ "${GENERATE_PACKAGES}" == "true" ]]; then
-	cpack -G ${PACKAGE_TYPE}
-fi
-cd ..

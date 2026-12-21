@@ -3,7 +3,7 @@
 use super::*;
 use crate::playback::{
     DecoderStop,
-    ffi::{
+    types::{
         AudioOption, AudioStatus, CameraMode, DecodedFrame, EncodedPacket, ErrorDetails, GainTags,
         LibraryVersions, StreamInfo, Track,
     },

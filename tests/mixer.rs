@@ -1,4 +1,4 @@
-use performous_core::playback::{effect, ffi::Preparation, mixer, stream, transport};
+use performous::playback::{effect, mixer, stream, transport, types::Preparation};
 
 #[test]
 fn live_tracks_share_decoder_writes_and_apply_gain_before_the_fade() {
@@ -95,7 +95,7 @@ fn effects_start_silent_and_stop_at_eof() {
 
 #[test]
 fn a_mid_song_format_change_can_extend_an_underestimated_track() {
-    use performous_core::playback::{mixer, stream, transport};
+    use performous::playback::{mixer, stream, transport};
 
     for changed in [false, true] {
         let mut clock = transport(4, false, false);

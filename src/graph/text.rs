@@ -1,6 +1,6 @@
 //! Text measurements use Pango's pixel extents before the texture is scaled
 //! back down to screen units. Tab positions are integer pixel coordinates.
-use super::ffi::{Cell, Font, Ink, Raster, TabStops, TextSize, TextTheme};
+use super::types::{Cell, Font, Ink, Raster, TabStops, TextSize, TextTheme};
 
 pub fn font(
     anchor: &str,
@@ -123,12 +123,7 @@ pub fn tab_stops(cells: &[Cell], scale: f32, spacer: f32) -> TabStops {
     columns.stops(spacer)
 }
 
-#[cfg(feature = "pangocairo")]
 pub(super) use super::raster::TextLayout;
-
-// Standalone builds have no desktop painter.
-#[cfg(not(feature = "pangocairo"))]
-pub(super) enum TextLayout {}
 
 impl TextTheme {
     fn ink(&self, font: Font) -> Ink {
@@ -180,12 +175,6 @@ impl LabelStyle {
     }
 
     pub(super) fn phrase(&self, layout: Option<TextLayout>) -> super::AssetResult<Phrase<'_>> {
-        #[cfg(not(feature = "pangocairo"))]
-        return match layout {
-            None => Err("Missing desktop text renderer".into()),
-            Some(layout) => match layout {},
-        };
-        #[cfg(feature = "pangocairo")]
         Ok(Phrase {
             style: self,
             layout: layout.unwrap_or_else(|| TextLayout::new(&self.font, &self.family)),
@@ -209,12 +198,6 @@ impl Phrase<'_> {
         self.layout
     }
 
-    #[cfg(not(feature = "pangocairo"))]
-    pub(super) fn rasterize(&mut self, _: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
-        match self.layout {}
-    }
-
-    #[cfg(feature = "pangocairo")]
     pub(super) fn rasterize(&mut self, bytes: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
         let layout = &self.layout;
         let style = self.style;

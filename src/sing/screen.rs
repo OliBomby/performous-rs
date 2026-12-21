@@ -1,7 +1,7 @@
 //! Singing screen resources are owned by the stage until the song ends.
 //! Setup and cleanup borrow the live audio session, chart and scorebook.
-use super::{Stage, enter, ffi::*};
-use crate::{charts::ffi::VocalParts, playback::Singers, scores, settings::ffi::Item};
+use super::{Stage, enter, types::*};
+use crate::{charts::types::VocalParts, playback::Singers, scores, settings::types::Item};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

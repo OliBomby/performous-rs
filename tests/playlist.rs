@@ -1,8 +1,8 @@
-use performous_core::playlist::{Action, Schedule, Viewer, covers};
+use performous::playlist::{Action, Schedule, Viewer, covers};
 
 #[test]
 fn navigation_cancels_the_countdown_and_button_takes_precedence() {
-    use performous_core::input::ffi::{NavButton, NavMenu};
+    use performous::input::types::{NavButton, NavMenu};
     for (button, dir, overlay, expected) in [
         (NavButton::CANCEL, NavMenu::B_NEXT, true, Action::Close),
         (NavButton::CANCEL, NavMenu::A_PREV, false, Action::Options),
@@ -58,8 +58,8 @@ fn cover_positions_stay_fixed_as_queue_grows() {
 
 #[test]
 fn playlist_popup_choices_and_move_targets_follow_the_displayed_row() {
-    use performous_core::{
-        input::ffi::{NavButton as B, NavMenu as M},
+    use performous::{
+        input::types::{NavButton as B, NavMenu as M},
         playlist::{Choice as C, Effect as E, list},
     };
     for (row, choices) in [
@@ -119,8 +119,8 @@ fn playlist_popup_choices_and_move_targets_follow_the_displayed_row() {
 
 #[test]
 fn playlist_rebuild_resets_underlying_selection_only() {
-    use performous_core::{
-        input::ffi::{NavButton as B, NavMenu as M},
+    use performous::{
+        input::types::{NavButton as B, NavMenu as M},
         playlist::{Choice as C, Effect as E, list},
     };
     let mut view = list();
@@ -148,8 +148,8 @@ fn playlist_rebuild_resets_underlying_selection_only() {
 
 #[test]
 fn stale_play_requests_keep_the_popup_until_the_player_backs_out() {
-    use performous_core::{
-        input::ffi::{NavButton as B, NavMenu as M},
+    use performous::{
+        input::types::{NavButton as B, NavMenu as M},
         playlist::{Update, list, new_queue},
     };
     let mut list = list();
@@ -172,9 +172,9 @@ fn stale_play_requests_keep_the_popup_until_the_player_backs_out() {
 }
 
 mod queue {
-    use performous_core::library::Song;
-    use performous_core::{
-        input::ffi::{NavButton as B, NavMenu as M},
+    use performous::library::Song;
+    use performous::{
+        input::types::{NavButton as B, NavMenu as M},
         library::empty_chart,
         playlist::{Queue, Update, list, new_queue},
     };
@@ -243,7 +243,7 @@ mod queue {
     fn popup_moves_removes_and_plays_from_the_live_queue() {
         let queue = filled(2);
         let mut viewer = list();
-        let rebuild = |viewer: &mut performous_core::playlist::List| {
+        let rebuild = |viewer: &mut performous::playlist::List| {
             let frame = queue.snapshot();
             let mut rows: Vec<_> = frame
                 .items()

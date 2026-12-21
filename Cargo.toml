@@ -1,33 +1,25 @@
 [package]
-name = "performous-core"
+name = "performous"
 version = "1.3.1"
 edition = "2024"
 rust-version = "1.88"
+license = "GPL-2.0-or-later"
+description = "A karaoke, band and dance game"
 publish = false
 
-[lib]
-crate-type = ["rlib", "staticlib"]
-
 [features]
-native-tests = ["native-compat"]
-native-compat = ["dep:cxx", "dep:cxx-build"]
-default = ["webserver"]
-desktop-sdl = ["dep:sdl2"]
-portaudio = ["desktop-sdl", "dep:safer-ffi"]
+default = ["webserver", "midi", "webcam"]
+midi = []
+webcam = []
 webserver = ["dep:axum", "dep:hostname", "dep:tokio"]
-pangocairo = ["dep:pangocairo"]
-librsvg-rebind = ["dep:librsvg-rebind", "pangocairo"]
-libwebp = ["dep:libwebp"]
 
 [dependencies]
-performous-shared-types = { path = "crates/shared-types" }
-safer-ffi = { version = "0.1.13", default-features = false, optional = true }
-aubio = { version = "0.2.1", features = ["check-size", "pkg-config"], optional = true }
-sdl2 = { version = "0.38.1", default-features = false, optional = true }
+safer-ffi = { version = "0.1.13", default-features = false }
+aubio = { version = "0.2.1", features = ["check-size", "pkg-config"] }
+sdl2 = { version = "0.38.1", default-features = false }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 hostname = { version = "0.4", optional = true }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"], optional = true }
-cxx = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf"] }
@@ -36,19 +28,24 @@ smallvec = "1"
 png = "0.18"
 dunce = "1"
 zmij = "1"
-pangocairo = { version = "0.21", optional = true }
-librsvg-rebind = { version = "0.2", optional = true }
-libwebp = { version = "0.1.2", optional = true }
+pangocairo = "0.21"
+librsvg-rebind = "0.2"
+libwebp = "0.1.2"
 libjpeg-turbo-rs = "0.10.2"
 libc = "0.2"
 abistr = "0.2.0-rc3"
 
 [build-dependencies]
 cc = "1"
-cxx-build = { version = "1", optional = true }
+pkg-config = "0.3"
 
 [target."cfg(unix)".dependencies]
 rustix = { version = "1.1.4", features = ["stdio"] }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_System_Console", "Win32_UI_Shell"] }
+
+[workspace]
+members = ["tools/dist"]
+default-members = ["."]
+resolver = "3"

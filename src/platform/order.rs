@@ -4,12 +4,7 @@
 
 /// Move owned values into the requested order without allocating a second
 /// set of handles. Each index must occur exactly once.
-#[cfg(any(
-    test,
-    performous_portmidi,
-    performous_native_sort,
-    performous_native_shuffle
-))]
+#[cfg(any(test, performous_portmidi))]
 pub(crate) fn apply<T>(values: &mut [T], mut order: Vec<usize>) {
     assert_eq!(values.len(), order.len());
     // order[destination] gives its source. Follow each cycle while
@@ -33,7 +28,6 @@ pub(crate) enum Sort {
     Msvc,
 }
 
-#[cfg(not(performous_native_sort))]
 pub(crate) fn host() -> Sort {
     if cfg!(performous_msvc) {
         Sort::Msvc

@@ -2,7 +2,7 @@
 //! The selector iterates the original descending track-name order.
 use super::{
     base_pitch,
-    ffi::{Band, Lane, Part},
+    types::{Band, Lane, Part},
 };
 
 pub fn cached_band(keyboard: bool, drums: bool, guitars: bool) -> Band {

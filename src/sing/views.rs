@@ -1,13 +1,13 @@
 //! Vocal views keep their own lyric cursors in track selection order.
 use super::{
-    ffi::{DrawState, VocalFrame, VocalScene, Voices},
     singer_position, skip_to,
+    types::{DrawState, VocalFrame, VocalScene, Voices},
 };
 use crate::{
-    charts::ffi::{SungNote, VocalParts},
+    charts::types::{SungNote, VocalParts},
     graph::{
         self, Lyrics, VocalArt,
-        ffi::{Line, Painter, SingTheme, SingerPosition},
+        types::{Line, Painter, SingTheme, SingerPosition},
     },
     playback::Singers,
 };
@@ -168,7 +168,7 @@ impl PlayerScore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::charts::ffi::SungNote;
+    use crate::charts::types::SungNote;
     #[test]
     fn paused_singers_keep_the_next_phrase_for_skip_and_resume() {
         let mut scene = VocalScene {

@@ -1,6 +1,6 @@
 //! Window OpenGL operations. Only the display thread has a current
 //! context. The surface owns no GL names and cannot cross threads.
-use super::ffi::{Rect, StereoParams};
+use super::types::{Rect, StereoParams};
 use crate::gl::{self, One, Uniform};
 use abistr::CStrPtr;
 use sdl2::video::GLContext;
@@ -36,7 +36,6 @@ unsafe extern "C" {
 }
 
 impl Surface {
-    #[cfg(performous_desktop)]
     pub(crate) fn current() -> &'static Self {
         &Self(PhantomData)
     }
@@ -117,7 +116,6 @@ impl Surface {
         performous_glGetString()(Field(field, PhantomData)).to_units()
     }
 
-    #[cfg(performous_desktop)]
     pub(crate) fn read_rgb(&self, frame: &mut crate::image::Screenshot) {
         #[repr(transparent)]
         struct Pixels<'a>(*mut u8, PhantomData<&'a mut [u8]>);

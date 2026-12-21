@@ -1,4 +1,4 @@
-use performous_core::charts::{ini_header, stepmania, txt_header};
+use performous::charts::{ini_header, stepmania, txt_header};
 
 #[test]
 fn ultrastar_consumes_headers_up_to_the_first_note() {
@@ -75,7 +75,7 @@ fn stepmania_continuations_repeated_tempos_stops_and_beats() {
 
 #[test]
 fn singstar_namespace_comment_priority_entities_and_singer_names() {
-    use performous_core::charts::{ffi::Tempo, xml_encoding, xml_header, xml_notes};
+    use performous::charts::{types::Tempo, xml_encoding, xml_header, xml_notes};
     let text = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE MELODY [<!ENTITY lyric "Ah!">]>
 <!--Artist: Outside--><!--Title: Outside-->
@@ -109,7 +109,7 @@ fn singstar_namespace_comment_priority_entities_and_singer_names() {
 
 #[test]
 fn singstar_missing_attributes_and_invalid_durations_report_an_error() {
-    use performous_core::charts::{ffi::Tempo, xml_header, xml_notes};
+    use performous::charts::{types::Tempo, xml_header, xml_notes};
     assert!(
         xml_header(
             "<MELODY><!--Artist: Test--><!--Title: Hello--></MELODY>",

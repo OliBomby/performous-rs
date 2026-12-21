@@ -28,6 +28,10 @@
 	<string>__PERFORMOUS_MIN_OS_VERSION__</string>
 	<key>LSUIElement</key>
 	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Performous uses microphones to score singing.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Performous can show the camera behind lyrics and record performances.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

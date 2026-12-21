@@ -1,8 +1,8 @@
 //! A singer's staff follows the visible pitch range at four semitones per
 //! second. The chart stays on the song. Only draw data survives between frames.
-use super::ffi::{Award, PaintedBar, Range, SingerPosition, Staff, StaffFrame, Style};
+use super::types::{Award, PaintedBar, Range, SingerPosition, Staff, StaffFrame, Style};
 use super::{fixed, placement, project, scale};
-use crate::{animation::Animation, charts::ffi::VocalPart, vocals};
+use crate::{animation::Animation, charts::types::VocalPart, vocals};
 
 pub struct Graph {
     fixed: Option<Range>,
@@ -45,7 +45,7 @@ impl Graph {
     pub fn prepare(
         &mut self,
         vocal: &VocalPart,
-        highlights: &[vocals::ffi::Highlight],
+        highlights: &[vocals::types::Highlight],
         time: f64,
         position: SingerPosition,
         difficulty: u32,
@@ -135,8 +135,8 @@ mod tests {
     use super::*;
     use crate::{
         animation::WALL,
-        charts::{ffi::SungNote, vocal_part},
-        vocals::ffi::StarColor,
+        charts::{types::SungNote, vocal_part},
+        vocals::types::StarColor,
     };
 
     #[test]
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn fixed_staff_uses_sung_extrema_for_both_time_windows() {
-        use crate::charts::ffi::Syllable;
+        use crate::charts::types::Syllable;
         for (low, high, pitches, kinds, min, max) in [
             (0., 0., &[0.][..], &b":"[..], 0., 0.),
             (0., 0., &[0., 1., 3.], b":::", 0., 3.),
@@ -204,7 +204,7 @@ mod tests {
             });
         }
         let mut graph = graph(&vocal, 2);
-        let mut feedback = vocals::ffi::Highlights::default();
+        let mut feedback = vocals::types::Highlights::default();
         feedback.reset_stars(vocal.line.notes.len());
         let light = &mut feedback.notes[3];
         light.power = 0.75;

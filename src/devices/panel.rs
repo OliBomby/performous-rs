@@ -2,16 +2,18 @@
 //! the requested routes with the streams that actually opened.
 use super::{
     Assignment,
-    ffi::{Action, Field, NavButton},
+    types::{Action, Field, NavButton},
 };
 use crate::menu::{
-    ffi::{Shortcut, Style},
     settings_key,
+    types::{Shortcut, Style},
 };
-use crate::settings::ffi::Control;
+use crate::settings::types::Control;
 
-use super::ffi::Route;
-use crate::{game::ffi::ScreenInput, graph::AssetResult, menu::ffi::PanelHost, settings::Binding};
+use super::types::Route;
+use crate::{
+    game::types::ScreenInput, graph::AssetResult, menu::types::PanelHost, settings::Binding,
+};
 
 // The stream restart replaces the session's routes. Borrow them only
 // after music has resumed and release them before posting a notice.
@@ -167,8 +169,8 @@ fn replacing_audio_routes_preserves_the_reset_targets() {
 mod tests {
     use super::*;
     use crate::{
-        devices::{assignment, ffi::Device},
-        input::ffi::NavButton,
+        devices::{assignment, types::Device},
+        input::types::NavButton,
         settings::blank_item,
     };
 

@@ -3,16 +3,14 @@
 use super::decode_bytes;
 use crate::expression::Expression;
 use crate::{
-    catalog::{Prefixes, ffi::Alphabet, prefixes},
-    settings::{Registry, ffi::Field},
+    catalog::{Prefixes, prefixes, types::Alphabet},
+    settings::{Registry, types::Field},
 };
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Rules {
-    #[cfg(feature = "native-tests")]
-    locale: cxx::UniquePtr<super::ffi::SortLocale>,
     custom: Option<Expression>,
     words: Vec<Field>,
     articles: Box<Prefixes>,
@@ -20,16 +18,6 @@ struct Rules {
 
 impl Rules {
     fn load(words: &[Field]) -> Result<Self> {
-        // Fixture hosts can install an arbitrary ctype facet. The game
-        // uses the classic byte alphabet in every interface language.
-        #[cfg(feature = "native-tests")]
-        let (locale, alphabet) = {
-            let locale = super::ffi::sort_locale()?;
-            let mut alphabet = Alphabet::classic();
-            locale.alphabet(&mut alphabet.lower, &mut alphabet.space)?;
-            (locale, alphabet)
-        };
-        #[cfg(not(feature = "native-tests"))]
         let alphabet = Alphabet::classic();
         let terms = words
             .iter()
@@ -40,8 +28,6 @@ impl Rules {
             .then(|| Expression::new(articles.pattern(), true))
             .transpose()?;
         Ok(Self {
-            #[cfg(feature = "native-tests")]
-            locale,
             custom,
             words: words.to_vec(),
             articles,
@@ -49,10 +35,6 @@ impl Rules {
     }
 
     fn matches(&self, words: &[Field]) -> bool {
-        #[cfg(feature = "native-tests")]
-        if !self.locale.current() {
-            return false;
-        }
         self.words == words
     }
 

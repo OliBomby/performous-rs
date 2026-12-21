@@ -1,15 +1,15 @@
 //! The render thread drains completed scoring ticks in microphone order.
 //! Players refer to the chosen part by index. Several can sing the same part.
 use crate::animation::Animation;
-use crate::charts::ffi::VocalParts;
+use crate::charts::types::VocalParts;
 use crate::graph::{
-    ffi::{Pitch, ScoreLayout, SingerPosition},
     score_layout,
+    types::{Pitch, ScoreLayout, SingerPosition},
 };
-use crate::scores::{active, ffi::Category};
+use crate::scores::{active, types::Category};
 use crate::vocals::{
     Session,
-    ffi::{Feedback, Highlight, Highlights, StarColor, Updates},
+    types::{Feedback, Highlight, Highlights, StarColor, Updates},
 };
 
 pub(crate) const MAX_ANALYZERS: usize = 11;
@@ -49,8 +49,8 @@ impl Live {
     fn stop(&mut self) {
         if !self.worker.stop() {
             use crate::logging::{
-                ffi::{Level, System},
                 record,
+                types::{Level, System},
             };
             record(
                 System::SINGING,
@@ -116,7 +116,7 @@ impl Singers {
         &mut self,
         stage: &mut crate::sing::Stage,
         vocals: &VocalParts,
-    ) -> crate::sing::ffi::Voices {
+    ) -> crate::sing::types::Voices {
         self.clear();
         let mut voices = stage.start_parts(vocals);
         for &index in &voices.visible {
@@ -347,8 +347,8 @@ impl Singers {
 mod tests {
     use super::*;
     use crate::{
-        charts::{ffi::SungNote, vocal_part, vocal_parts},
-        vocals::{ffi::Reading, new_session},
+        charts::{types::SungNote, vocal_part, vocal_parts},
+        vocals::{new_session, types::Reading},
     };
 
     #[test]
@@ -469,7 +469,7 @@ mod tests {
 
     #[test]
     fn assignment_must_match_mics_and_restart_replaces_the_session() {
-        use crate::devices::ffi::{Mic, Routing};
+        use crate::devices::types::{Mic, Routing};
         use crate::playback::{capture, inputs, output};
         let mut inputs = inputs();
         inputs

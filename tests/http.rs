@@ -1,6 +1,6 @@
 #![cfg(feature = "webserver")]
 
-use performous_core::http::{Listener, ffi::Kind, listener};
+use performous::http::{Listener, listener, types::Kind};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};

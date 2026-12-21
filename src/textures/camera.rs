@@ -1,6 +1,6 @@
 //! The latest camera frame wins. The capture thread and renderer exchange
 //! owned buffers so that neither retains a view into the other's pixels.
-use super::{Format, Raster, ffi::Captured, resize_pixels};
+use super::{Format, Raster, resize_pixels, types::Captured};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 

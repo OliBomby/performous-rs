@@ -1,7 +1,7 @@
 //! Schema metadata and live controls stay together after importing the layers.
 //! Only the UI translates units, toggles and counts. Text values may contain
 //! native filenames that are not UTF-8.
-use super::{control, ffi::*, format_number, scalar};
+use super::{control, format_number, scalar, types::*};
 
 pub fn blank_item(kind: &str) -> Item {
     item(Entry {

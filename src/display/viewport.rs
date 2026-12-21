@@ -1,8 +1,7 @@
 //! Drawable bounds and stereo options shared across nested draws.
-use super::ffi::{Extent, Item, Matrix, Registry};
+use super::types::{Extent, Item, Matrix, Registry};
 use std::cell::Cell;
 
-#[cfg(any(feature = "desktop-sdl", test))]
 pub(crate) fn shader_stereo(flag: &mut Item, supported: bool) -> Result<bool, String> {
     if !flag.flag()? {
         return Ok(false);
@@ -11,8 +10,8 @@ pub(crate) fn shader_stereo(flag: &mut Item, supported: bool) -> Result<bool, St
         return Ok(true);
     }
     crate::logging::record(
-        crate::logging::ffi::System::OPENGL,
-        crate::logging::ffi::Level::Warning,
+        crate::logging::types::System::OPENGL,
+        crate::logging::types::Level::Warning,
         b"Stereo3D was enabled but the 'GL_ARB_viewport_array' extension is unsupported; will now disable Stereo3D.",
     );
     flag.set_flag(false)?;
@@ -65,19 +64,16 @@ pub(crate) fn canvas() -> Extent {
     CANVAS.get()
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
 pub(super) fn set_canvas(extent: Extent) {
     CANVAS.set(extent);
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
 pub(crate) fn select_viewports(width: i32, height: i32, split: bool) -> super::Viewports {
     let views = super::viewports(width, height, canvas(), split);
     set_canvas(views.canvas);
     views
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
 pub(crate) enum Pass {
     Initialize,
     Direct,
@@ -85,14 +81,13 @@ pub(crate) enum Pass {
     Buffer(Extent),
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
-pub(crate) fn draw_view(width: i32, height: i32, pass: Pass) -> super::ffi::DrawView {
+pub(crate) fn draw_view(width: i32, height: i32, pass: Pass) -> super::types::DrawView {
     // The full-window viewport truncates half-pixel margins. Stereo uses
     // floating coordinates and must keep the HDMI gap or fractional split.
     let split = matches!(pass, Pass::Split);
     let views = select_viewports(width, height, split);
-    let mut draw = super::ffi::DrawView {
-        screen: super::ffi::Rect {
+    let mut draw = super::types::DrawView {
+        screen: super::types::Rect {
             x: views.x as i32,
             y: views.y as i32,
             width: views.eye.width as i32,
@@ -113,13 +108,12 @@ pub(crate) fn draw_view(width: i32, height: i32, pass: Pass) -> super::ffi::Draw
     draw
 }
 
-#[cfg(feature = "desktop-sdl")]
-impl super::ffi::DrawView {
+impl super::types::DrawView {
     pub(crate) fn apply(
         &self,
-        surface: &super::ffi::Surface,
-        painter: &crate::graph::ffi::Painter,
-    ) -> super::ffi::ViewErrors {
+        surface: &super::types::Surface,
+        painter: &crate::graph::types::Painter,
+    ) -> super::types::ViewErrors {
         // The entry checkpoint includes texture selection, but excludes
         // the defaults installed only on initialization or shader reload.
         if self.initialize {
@@ -148,7 +142,7 @@ impl super::ffi::DrawView {
         if self.set_eyes {
             surface.eye_viewports(&self.eyes);
         }
-        super::ffi::ViewErrors {
+        super::types::ViewErrors {
             entry,
             setup,
             bind,

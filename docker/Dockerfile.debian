@@ -1,49 +1,12 @@
-# syntax=docker/dockerfile:1
 ARG OS_VERSION
-## Use the official Debian <OS_VERSION> Image from Dockerhub
-FROM docker.io/library/debian:${OS_VERSION}
-
-## Copy OS_VERSION into ENV so we can use it in scripts too
-ARG OS_VERSION
-ENV OS_VERSION=${OS_VERSION}
-ENV PACKAGE_TYPE="DEB"
-
-## Set up environment variables so the tzdata install doesn't
-## hang on asking for user input for configuration
-ARG DEBIAN_FRONTEND="noninteractive"
-ARG TZ="America/New_York"
-
-COPY platform_flags.sh ./platform_flags.sh
-
-## Install the deps and create the build directory
-
-## Keeping these lines around just for future reference in case we need to use this hack in the future.
-## 	touch /etc/SHOULD_USE_BACKPORTS
-##	echo 'export USE_BACKPORTS="-t bullseye-backports"' | tee /etc/SHOULD_USE_BACKPORTS
-##	. /etc/SHOULD_USE_BACKPORTS
-
-RUN <<EOR
-#!/bin/bash -x
-	apt-get -y update
-	apt-get install -y --no-install-recommends ${USE_BACKPORTS} git cmake cmake-data build-essential \
-		gcc g++ gettext help2man libopenblas-dev libfftw3-dev libicu-dev libepoxy-dev \
-		libsdl2-dev libfreetype6-dev libpango1.0-dev librsvg2-dev \
-		libavcodec-dev libavformat-dev libswscale-dev \
-		portaudio19-dev \
-		libssl-dev \
-		libportmidi-dev libavdevice-dev libaubio-dev \
-		ca-certificates file libgmock-dev libgtest-dev libwebp-dev
-	apt-get -y clean
-	mkdir -p /root/performous
-EOR
+FROM debian:${OS_VERSION}
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates dpkg-dev git gcc help2man libc6-dev pkg-config gettext libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libicu-dev libfontconfig1-dev portaudio19-dev libaubio-dev libavdevice-dev libportmidi-dev libwebp-dev \
+    && apt-get clean
 
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 ENV PATH="/usr/local/cargo/bin:${PATH}"
 COPY --from=rust:1.88.0-slim-bookworm /usr/local/rustup /usr/local/rustup
 COPY --from=rust:1.88.0-slim-bookworm /usr/local/cargo /usr/local/cargo
-
-## Copy in the build script to make things easy
-COPY build_performous.sh /root/performous/build_performous.sh
-COPY run_tests.sh /root/performous/run_tests.sh
-
-WORKDIR /root/performous
+COPY build_performous.sh /usr/local/bin/package-performous
+WORKDIR /src
+CMD ["bash", "/usr/local/bin/package-performous"]

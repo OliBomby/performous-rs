@@ -1,7 +1,8 @@
 // Copyright 2016 Google Inc. Licensed under Apache-2.0.
 // Rust adaptation for Performous of CompactEncDet 2.2, with no external
-// hints, WEB_CORPUS and seven-bit mail encodings ignored. See PORTING.md
-// and docs/license/Apache-2.0-CompactEncDet.txt.
+// hints, WEB_CORPUS and seven-bit mail encodings ignored.
+// Source revision 28f46c18c60b851773b0ff61f3ce416fb09adcf3.
+// See docs/license/Apache-2.0-CompactEncDet.txt.
 mod data;
 mod rescan;
 mod scoring;

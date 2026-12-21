@@ -1,5 +1,5 @@
 //! Read through a bounded stream even if a chart grows while being scanned.
-use super::{ffi::Format, is_ini};
+use super::{is_ini, types::Format};
 use crate::library::path;
 use std::fs::File;
 use std::io::Read;

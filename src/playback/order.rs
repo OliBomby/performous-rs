@@ -2,8 +2,7 @@
 //! growth and removal of effects on GNU, libc++ and MSVC desktops.
 #[cfg(target_pointer_width = "64")]
 mod libcxx;
-use crate::library::ffi::Music as Files;
-use std::borrow::Cow;
+use crate::library::types::Music as Files;
 
 use crate::platform::buckets::{Table, host, msvc_hash};
 
@@ -16,7 +15,7 @@ fn hash(table: Table, name: &str) -> u64 {
         #[cfg(target_pointer_width = "32")]
         Table::Gnu => column32(bytes, GNU_SEED),
         #[cfg(target_pointer_width = "64")]
-        Table::Libcxx => libcxx::column(bytes, cfg!(performous_wide_hash)),
+        Table::Libcxx => libcxx::column(bytes),
         #[cfg(target_pointer_width = "64")]
         Table::Gnu => gnu64_column(bytes),
     }
@@ -65,19 +64,19 @@ fn gnu64_column(name: &[u8]) -> u64 {
     hash ^ (hash >> 47)
 }
 
-pub(super) fn stems(files: &Files) -> Result<Vec<usize>, crate::HostError> {
+pub(super) fn stems(files: &Files) -> Vec<usize> {
     let table = host();
     let stems = &files.stems;
-    Ok(table.arrange(
+    table.arrange(
         (0..stems.len()).filter(|&i| !stems[i].file.is_empty()),
         |&i| hash(table, &stems[i].name),
         |&a, &b| stems[a].name == stems[b].name,
-    ))
+    )
 }
 
-pub(crate) fn microphone_columns(keys: Vec<String>) -> Result<Vec<String>, crate::HostError> {
+pub(crate) fn microphone_columns(keys: Vec<String>) -> Vec<String> {
     let table = host();
-    Ok(table.arrange(keys.into_iter(), |s| hash(table, s), String::eq))
+    table.arrange(keys.into_iter(), |s| hash(table, s), String::eq)
 }
 
 pub(crate) struct Effects {
@@ -98,17 +97,15 @@ impl Default for Effects {
 }
 
 impl Effects {
-    pub(super) fn insert(&mut self, name: &str) -> Result<Cow<'_, [String]>, crate::HostError> {
+    pub(super) fn insert(&mut self, name: &str) -> Option<&[String]> {
         let table = self.table;
         let hash_to = |n: usize| move |key: &str| hash(table, key) % n as u64;
-        let Some(mut pos) = table.position(
+        let mut pos = table.position(
             self.names.iter().map(String::as_str),
             name,
             hash_to(self.capacity),
             str::eq,
-        ) else {
-            return Ok(Cow::Borrowed(&[]));
-        };
+        )?;
         if self.names.len() == self.capacity {
             self.capacity = table.next(self.capacity).expect("addressable table size");
             table.rehash(&mut self.names, self.capacity, |s| hash(table, s));
@@ -121,12 +118,7 @@ impl Effects {
                 .unwrap_or_else(|| table.new_bucket(self.names.len()));
         }
         self.names.insert(pos, name.to_owned());
-        Ok(Cow::Borrowed(&self.names))
-    }
-
-    pub(super) fn erase(&mut self, name: &str) -> Result<(), crate::HostError> {
-        self.names.retain(|n| n != name);
-        Ok(())
+        Some(&self.names)
     }
 }
 
@@ -194,183 +186,9 @@ fn msvc_stem_and_effect_order_keep_new_buckets_at_the_end() {
         names: Vec::new(),
         capacity: table.initial(),
     };
-    for name in tracks {
-        effects.insert(name).unwrap();
+    for (i, name) in tracks.iter().enumerate() {
+        let first = !tracks[..i].contains(name);
+        assert_eq!(effects.insert(name).is_some(), first);
     }
     assert_eq!(effects.names, expected);
-    effects.erase("drums").unwrap();
-    effects.insert("drums").unwrap();
-    assert_eq!(effects.names.len(), expected.len());
-    assert!(effects.insert("drums").unwrap().is_empty());
-}
-
-#[cfg(all(test, performous_bridge))]
-mod tests {
-    use super::*;
-    use crate::library::ffi::Stem;
-    use crate::platform::tables::{ffi, stems as native_stems};
-    #[test]
-    fn track_names_match_the_linked_desktop_library() {
-        let table = host();
-        let mut name = String::new();
-        for i in 0..=512 {
-            assert_eq!(
-                hash(table, &name),
-                ffi::name_hash(&name),
-                "length {}",
-                name.len()
-            );
-            name.push(match i % 13 {
-                0 => '音',
-                1 => 'é',
-                2 => '\0',
-                _ => char::from(b'a' + (i % 26) as u8),
-            });
-        }
-    }
-
-    #[test]
-    fn song_stems_and_microphone_columns_match_native_traversal() {
-        let mut keys = Vec::new();
-        let mut count = 0;
-        for len in 0..=13 {
-            keys.resize_with(len, String::new);
-            for shift in 0..17 {
-                for (i, name) in keys.iter_mut().enumerate() {
-                    *name = format!("{}{}", "声".repeat(i % 4), (i * 37 + shift) % 19);
-                }
-                let mut files = Files::default();
-                for (i, name) in keys.iter().enumerate() {
-                    files.stems.push(Stem {
-                        name: name.clone(),
-                        file: if (i + shift) % 5 == 0 {
-                            Vec::new()
-                        } else {
-                            vec![42]
-                        },
-                    });
-                }
-                assert_eq!(stems(&files).unwrap(), native_stems(&files).unwrap());
-                assert_eq!(
-                    microphone_columns(keys.clone()).unwrap(),
-                    ffi::SampleOrder::columns(&keys).unwrap()
-                );
-                count += 1;
-            }
-        }
-        // Exercise both sides of successive native rehash points. Empty
-        // tracks and duplicate names must not count towards growth.
-        for len in [
-            14, 23, 24, 29, 30, 48, 60, 98, 128, 258, 542, 1110, 2358, 5088, 10273, 10274, 12853,
-            12854, 30000, 64000,
-        ] {
-            let keys: Vec<_> = (0..len)
-                .map(|i| format!("音声-{}", if i % 23 == 0 { 0 } else { i }))
-                .collect();
-            let files = Files {
-                stems: keys
-                    .iter()
-                    .enumerate()
-                    .map(|(i, name)| Stem {
-                        name: name.clone(),
-                        file: if i % 11 == 0 { vec![] } else { vec![1] },
-                    })
-                    .collect(),
-            };
-            assert!(stems(&files).unwrap() == native_stems(&files).unwrap());
-            assert!(
-                microphone_columns(keys.clone()).unwrap()
-                    == ffi::SampleOrder::columns(&keys).unwrap()
-            );
-        }
-        let keys = crate::playback::mic_names();
-        assert_eq!(
-            microphone_columns(keys.clone()).unwrap(),
-            ffi::SampleOrder::columns(&keys).unwrap()
-        );
-        assert_eq!(count, 238);
-    }
-
-    #[test]
-    fn built_in_effects_mix_bit_for_bit_like_the_desktop_bank() {
-        use crate::playback::{Effect, MIX_RATE, stream};
-        let samples = crate::game::samples();
-        let mut order = Effects::default();
-        let mut native = ffi::sample_order().unwrap();
-        let mut expected = Vec::new();
-        let mut actual = Vec::new();
-        for sample in &samples {
-            expected = native.pin_mut().insert(&sample.name).unwrap();
-            actual = order.insert(&sample.name).unwrap().into_owned();
-        }
-        assert_eq!(order.names, expected);
-        let mix = |keys: &[String]| {
-            let mut pcm = [0.; 256];
-            for key in keys {
-                let id = samples
-                    .iter()
-                    .position(|sample| &sample.name == key)
-                    .unwrap() as i32;
-                let wave: [i16; 256] =
-                    std::array::from_fn(|i| ((i as i32 + 3) * (id * 719 + 991)) as i16);
-                let source = stream(1024, MIX_RATE);
-                source.write(&wave, 0);
-                let mut effect = Effect::default();
-                effect.trigger();
-                effect.render_effect(&source, &mut pcm, 73);
-            }
-            pcm.map(f32::to_bits)
-        };
-        let reference = mix(&expected);
-        assert_eq!(reference, mix(&actual));
-        actual.reverse();
-        assert_ne!(reference, mix(&actual));
-    }
-
-    #[test]
-    fn effect_bank_retains_live_groups_across_removal_and_growth() {
-        let full = match host() {
-            Table::Msvc => 64,
-            Table::Gnu => 127,
-            Table::Libcxx => 97,
-        };
-        let mut effects = Effects::default();
-        let mut native = ffi::sample_order().unwrap();
-        for n in 0..=full {
-            let name = format!("sound-{n}");
-            if n == 11 {
-                effects.erase("sound-4").unwrap();
-                native.pin_mut().erase("sound-4").unwrap();
-            }
-            effects.insert(&name).unwrap();
-            native.pin_mut().insert(&name).unwrap();
-        }
-        assert_eq!(effects.names.len(), full);
-        assert_eq!(
-            native.pin_mut().insert("next").unwrap(),
-            effects.insert("next").unwrap().as_ref()
-        );
-    }
-
-    #[test]
-    fn effect_sums_keep_the_native_order_through_reload_and_growth() {
-        let mut effects = Effects::default();
-        let mut native = ffi::sample_order().unwrap();
-        let mut names: Vec<_> = crate::game::samples().into_iter().map(|s| s.name).collect();
-        names.extend((0..50).map(|i| format!("FX-{i}")));
-        for (i, name) in names.iter().enumerate() {
-            let mut check = |effects: &mut Effects| {
-                let expected = native.pin_mut().insert(name).unwrap();
-                let actual = effects.insert(name).unwrap();
-                assert_eq!(actual.as_ref(), expected);
-            };
-            check(&mut effects);
-            check(&mut effects);
-            if i % 5 == 1 {
-                effects.erase(&names[i - 1]).unwrap();
-                native.pin_mut().erase(&names[i - 1]).unwrap();
-            }
-        }
-        assert!(!effects.names.is_empty());
-    }
 }

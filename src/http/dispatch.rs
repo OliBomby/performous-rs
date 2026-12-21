@@ -1,14 +1,14 @@
 //! Serialize remote commands in arrival order. Only the desktop adapter
 //! touches live song objects. JSON encoding happens outside its locks.
-use super::{Event, Kind, Listener, Reply, desktop::Host, ffi::Added};
+use super::{Event, Kind, Listener, Reply, desktop::Host, types::Added};
 use crate::{
     browser, image,
     logging::{
         self,
-        ffi::{Level, System},
+        types::{Level, System},
     },
     settings, web,
-    web::ffi::{Get, List, Operation},
+    web::types::{Get, List, Operation},
 };
 
 fn log(level: Level, message: &str) {
@@ -112,7 +112,7 @@ impl Event {
 }
 
 impl Reply {
-    fn added(&mut self, song: &crate::web::ffi::Song, result: Added) -> bool {
+    fn added(&mut self, song: &crate::web::types::Song, result: Added) -> bool {
         if result == Added::Queued {
             return true;
         }
@@ -143,7 +143,7 @@ impl Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{http::Content, web::ffi::Song};
+    use crate::{http::Content, web::types::Song};
     use tokio::sync::oneshot;
 
     #[test]

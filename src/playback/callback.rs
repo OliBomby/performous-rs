@@ -3,7 +3,7 @@
 use super::Output;
 use crate::{
     audio::{Microphone, Monitor, microphone, new_monitor},
-    devices::ffi::{Route, Routing},
+    devices::types::{Route, Routing},
     settings,
 };
 use std::sync::{Mutex, OnceLock};

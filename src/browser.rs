@@ -15,20 +15,17 @@ mod prompts;
 mod view;
 use crate::{animation::Animation, library::Loader};
 use cycle::Cycle;
-use ffi::{Chart, Key, Order};
 pub use layout::{covers, icons, jukebox_cover, jukebox_title, pulse, queued_cover};
 pub use preview::{Artwork, artwork, background, cover_art, poll_library};
 pub use prompts::{Screen, screen};
 use std::cmp::Reverse;
 use std::sync::Arc;
+use types::{Chart, Key, Order};
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "browser")]
-mod native {
+pub mod types {
     #[repr(u16)]
-    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-    enum Order {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Order {
         Random,
         Title,
         Artist,
@@ -41,57 +38,21 @@ mod native {
         FileTime,
         Creator,
     }
-    struct WebOrder {
-        valid: bool,
-        order: Order,
-        descending: bool,
+
+    pub struct WebOrder {
+        pub valid: bool,
+        pub order: Order,
+        pub descending: bool,
     }
-    struct Key<'a> {
-        index: usize,
-        selected: bool,
-        number: i64,
-        text: &'a [u8],
+
+    pub struct Key<'a> {
+        pub index: usize,
+        pub selected: bool,
+        pub number: i64,
+        pub text: &'a [u8],
     }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type ChartText = crate::library::ffi::ChartText;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        include!("performous-core/src/playback.rs.h");
-        #[namespace = "playback"]
-        type Output = crate::playback::Output;
-        #[namespace = "catalog"]
-        type Text = crate::catalog::ffi::Text;
-        include!("performous-core/src/game.rs.h");
-        #[namespace = "desktop"]
-        type ScreenInput<'a> = crate::game::ffi::ScreenInput<'a>;
-        include!("performous-core/src/scores.rs.h");
-        #[namespace = "library"]
-        type Music = crate::library::ffi::Music;
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        #[namespace = "library"]
-        type Song = crate::library::Song;
-        #[namespace = "library"]
-        type Live = crate::library::Live;
-        #[namespace = "library"]
-        type Store = crate::library::Store;
-        #[namespace = "catalog"]
-        type SongIndex = crate::catalog::SongIndex;
-        #[namespace = "highscores"]
-        type Book = crate::scores::Book;
-    }
-    #[cfg(feature = "native-tests")]
-    struct SongAccess<'a> {
-        store: &'a Store,
-        book: &'a Book,
-        charts: &'a ChartText,
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Shortcut {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Shortcut {
         Ignore,
         Backspace,
         Search,
@@ -102,20 +63,14 @@ mod native {
         FullBand,
         Dance,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Preview {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Preview {
         Keep,
         Advance,
         Restart,
     }
-    #[cfg(feature = "native-tests")]
-    struct PreviewChange {
-        replace: bool,
-        notes: bool,
-        song: Box<Song>,
-    }
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-    enum Action {
+    pub enum Action {
         Idle,
         Pause,
         PlayQueue,
@@ -134,114 +89,34 @@ mod native {
         Intro,
     }
     #[derive(Debug)]
-    struct Command {
-        action: Action,
-        amount: i32,
+    pub struct Command {
+        pub action: Action,
+        pub amount: i32,
     }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        type Browser;
-        fn order(self: &Browser) -> Order;
-        fn kind(self: &Browser) -> u16;
-        fn rows(self: &Browser) -> &[Live];
-        #[cxx_name = "selected"]
-        fn selected_copy(self: &Browser) -> Box<Song>;
-        fn visible(self: &Browser) -> &[usize];
-        fn target(self: &Browser) -> usize;
-        type BrowserArt;
-        fn browser_art() -> Box<BrowserArt>;
-        #[cxx_name = "replace_preview"]
-        fn replace_copy(self: &mut BrowserArt, song: Box<Song>);
-        fn close(self: &mut BrowserArt, picker: &mut Screen);
-        type Screen;
-        fn screen() -> Box<Screen>;
-        fn select_preview(self: &mut Screen, action: Preview, files: &Music) -> bool;
-        fn playing(self: &Screen) -> &Music;
-        fn stop_preview(self: &mut Screen);
-        fn collect_beats(self: &Screen, chart: &mut Chart);
-        fn play_preview(
-            self: &mut Screen,
-            chart: &mut Chart,
-            output: &Output,
-            suppress: bool,
-        ) -> Result<()>;
 
-        type Library;
-        fn open_library(text: &Text, directory: &[u8]) -> Result<Box<Library>>;
-        #[cxx_name = "collection"]
-        fn check_collection(settings: &Registry, index: &SongIndex, directory: &[u8])
-        -> Result<()>;
-        fn new_browser(order: u16) -> Box<Browser>;
-        fn search(self: &mut Browser, access: &SongAccess<'_>, query: &str) -> Result<()>;
-        fn filter_kind(self: &mut Browser, access: &SongAccess<'_>, direction: i32) -> Result<()>;
-        fn update_player(
-            self: &mut Browser,
-            picker: &mut Screen,
-            access: &SongAccess<'_>,
-            output: &Output,
-            art: &mut BrowserArt,
-        ) -> Result<bool>;
-        fn press_generic(
-            self: &mut Browser,
-            picker: &mut Screen,
-            access: &SongAccess<'_>,
-            button: &str,
-            playlist_empty: bool,
-        ) -> Result<Command>;
-        fn key_action(self: &mut Screen, event: &ScreenInput) -> Shortcut;
-        fn key_input(
-            self: &mut Browser,
-            picker: &mut Screen,
-            access: &SongAccess<'_>,
-            shortcut: Shortcut,
-        ) -> Result<bool>;
-        fn sort_specific(
-            self: &mut Browser,
-            access: &SongAccess<'_>,
-            order: u16,
-            descending: bool,
-        ) -> Result<()>;
-        fn update(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
-        #[cxx_name = "preview"]
-        fn preview_copy(
-            self: &mut Browser,
-            picker: &mut Screen,
-            access: &SongAccess<'_>,
-            output: &Output,
-        ) -> Result<PreviewChange>;
-        fn refresh(self: &mut Browser, access: &SongAccess<'_>) -> Result<()>;
-        fn sort_view(self: &mut Browser, access: &SongAccess<'_>, descending: bool) -> Result<()>;
-        fn navigate(self: &mut Browser, amount: i32, relative: bool);
-    }
-}
+    pub use super::presentation::*;
+    pub use crate::input::types::{NavButton, NavMenu};
 
-pub mod ffi {
-    pub use super::{native::*, presentation::*};
-    pub use crate::input::ffi::{NavButton, NavMenu};
-    #[cfg(not(feature = "native-tests"))]
-    pub use crate::library::ffi::{Chart, ChartText, Music};
-    #[cfg(not(feature = "native-tests"))]
+    pub use crate::library::types::{Chart, ChartText, Music};
+
     pub use crate::{
-        catalog::{SongIndex, ffi::Text},
-        game::ffi::ScreenInput,
+        catalog::{SongIndex, types::Text},
+        game::types::ScreenInput,
         library::{Live, Song, Store},
         playback::Output,
         scores::Book,
         settings::Registry,
     };
-    // An operation borrows the live library and score book. Only test
-    // fixtures construct this view outside Rust.
-    #[cfg(not(feature = "native-tests"))]
     pub struct SongAccess<'a> {
         pub store: &'a Store,
         pub book: &'a Book,
         pub charts: &'a ChartText,
     }
-    pub(crate) use crate::menu::ffi::PanelHost;
+    pub(crate) use crate::menu::types::PanelHost;
     pub use crate::{
-        display::ffi::Matrix,
-        graph::ffi::{DrawState, Painter},
-        textures::ffi::Layout,
+        display::types::Matrix,
+        graph::types::{DrawState, Painter},
+        textures::types::Layout,
     };
 }
 
@@ -249,7 +124,7 @@ pub(crate) struct CatalogView<'a> {
     pub songs: &'a mut Browser,
     pub loader: &'a Loader,
     history: &'a crate::scores::Store,
-    charts: &'a ffi::ChartText,
+    charts: &'a types::ChartText,
 }
 
 pub(crate) struct PickerFrame<'a> {
@@ -258,7 +133,7 @@ pub(crate) struct PickerFrame<'a> {
     pub performance: &'a crate::menu::Performance,
 }
 
-impl ffi::PanelHost<'_> {
+impl types::PanelHost<'_> {
     pub(crate) fn browse(&mut self) -> PickerFrame<'_> {
         PickerFrame {
             list: CatalogView {
@@ -294,7 +169,7 @@ pub struct Browser {
     filter: String,
     order: Cycle<u16>,
     kind: Cycle<u16>,
-    rows: Arc<Vec<ffi::Live>>,
+    rows: Arc<Vec<types::Live>>,
     visible: Vec<usize>,
     target: usize,
 }
@@ -302,8 +177,8 @@ pub struct Browser {
 impl<'a> CatalogView<'a> {
     // The returned references borrow only shared resources. The view
     // remains independently mutable while filtering or updating a preview.
-    pub(crate) fn access(&self) -> ffi::SongAccess<'a> {
-        ffi::SongAccess {
+    pub(crate) fn access(&self) -> types::SongAccess<'a> {
+        types::SongAccess {
             store: self.loader.progress().songs(),
             book: self.history.history(),
             charts: self.charts,
@@ -315,8 +190,8 @@ impl<'a> CatalogView<'a> {
     }
 }
 
-impl ffi::SongAccess<'_> {
-    fn text(&self) -> &ffi::Text {
+impl types::SongAccess<'_> {
+    fn text(&self) -> &types::Text {
         self.charts.locale()
     }
 }
@@ -340,7 +215,7 @@ pub(crate) struct Catalog {
 }
 
 pub(crate) fn open_library(
-    text: &ffi::Text,
+    text: &types::Text,
     directory: &[u8],
 ) -> Result<Box<Library>, Box<dyn std::error::Error>> {
     let artwork = crate::textures::display_loader()?;
@@ -360,26 +235,17 @@ pub(crate) fn open_library(
     }))
 }
 
-#[cfg(feature = "native-tests")]
-fn check_collection(
-    settings: &ffi::Registry,
-    index: &ffi::SongIndex,
-    directory: &[u8],
-) -> Result<(), Box<dyn std::error::Error>> {
-    collection(settings, index, directory).map(drop)
-}
-
 struct Collection {
     view: Box<Browser>,
     loader: Loader,
 }
 
 fn collection(
-    settings: &ffi::Registry,
-    index: &ffi::SongIndex,
+    settings: &types::Registry,
+    index: &types::SongIndex,
     directory: &[u8],
 ) -> Result<Collection, Box<dyn std::error::Error>> {
-    let order = settings.read("songs/sort-order", crate::settings::ffi::Item::count)?;
+    let order = settings.read("songs/sort-order", crate::settings::types::Item::count)?;
     let view = new_browser(order);
     let loader = crate::library::loader(index, directory);
     loader.reload_configured(settings)?;
@@ -592,8 +458,8 @@ fn path_key(text: &[u8], output: &mut Vec<u8>) {
     }
 }
 
-pub fn web_order(query: &str) -> ffi::WebOrder {
-    let invalid = ffi::WebOrder {
+pub fn web_order(query: &str) -> types::WebOrder {
+    let invalid = types::WebOrder {
         valid: false,
         order: Order::Random,
         descending: false,
@@ -609,7 +475,7 @@ pub fn web_order(query: &str) -> ffi::WebOrder {
         "sort=creator" => Order::Creator,
         _ => return invalid,
     };
-    ffi::WebOrder {
+    types::WebOrder {
         valid: matches!(direction, "ascending" | "descending"),
         order,
         descending: direction == "descending",

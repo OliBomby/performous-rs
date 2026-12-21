@@ -1,7 +1,6 @@
-use performous_core::dance::{
-    beats,
-    ffi::{Step, Stop},
-    layout, new_dance,
+use performous::dance::{
+    beats, layout, new_dance,
+    types::{Step, Stop},
 };
 
 #[test]
@@ -103,10 +102,10 @@ fn long_hold_crosses_offscreen_taps_and_releases_at_the_right_time() {
 
 #[test]
 fn parsed_modes_keep_first_duplicate_and_drop_arrows_without_losing_headers() {
-    use performous_core::{
+    use performous::{
         charts::{
             dance_tracks,
-            ffi::{Arrow, Steps, Stop as Pause},
+            types::{Arrow, Steps, Stop as Pause},
         },
         dance::{playable, player},
     };
@@ -174,9 +173,9 @@ fn parsed_modes_keep_first_duplicate_and_drop_arrows_without_losing_headers() {
 
 #[test]
 fn live_session_applies_stops_before_input_and_resets_the_join_counter() {
-    use performous_core::{
-        charts::ffi::{DanceTracks, Stop},
-        dance::{ffi::Step, session},
+    use performous::{
+        charts::types::{DanceTracks, Stop},
+        dance::{session, types::Step},
         instrument::participate,
     };
     let mut pad = session(&DanceTracks {

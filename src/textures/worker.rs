@@ -1,10 +1,7 @@
 //! The decoder owns one native raster at a time. Delivery and OpenGL
 //! callbacks remain on the desktop thread.
 use super::{Jobs, Prefetch, Texture, artwork};
-#[cfg(feature = "native-tests")]
-use super::{ffi::ImageTarget, upload_image};
-#[cfg(feature = "native-tests")]
-use cxx::{SharedPtr, WeakPtr};
+
 use std::collections::BTreeMap;
 use std::io;
 use std::rc::Weak;
@@ -75,32 +72,19 @@ type Targets = BTreeMap<u64, Target>;
 
 pub(super) enum Target {
     Display(Weak<Texture>),
-    #[cfg(feature = "native-tests")]
-    Fixture(WeakPtr<ImageTarget>),
 }
 
 impl Target {
-    fn upload(self, frame: &super::ffi::Raster) -> Result<(), Box<dyn std::error::Error>> {
+    fn upload(self, frame: &super::types::Raster) -> Result<(), Box<dyn std::error::Error>> {
         match self {
             Self::Display(target) => {
                 if let Some(image) = target.upgrade() {
                     image.upload(frame, false, 4)?;
                 }
             }
-            #[cfg(feature = "native-tests")]
-            Self::Fixture(target) => {
-                if let Some(image) = target.upgrade().as_ref() {
-                    upload_image(image, frame, false, 4)?;
-                }
-            }
         }
         Ok(())
     }
-}
-
-#[cfg(feature = "native-tests")]
-pub fn loader() -> io::Result<Box<Loader>> {
-    Ok(Box::new(Loader::new()?))
 }
 
 impl Loader {
@@ -117,14 +101,6 @@ impl Loader {
 
     pub fn prefetch(&self, path: &[u8]) -> Result<Box<Prefetch>, &'static str> {
         self.worker.prefetch(path)
-    }
-
-    #[cfg(feature = "native-tests")]
-    pub fn push(&self, path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<u64, &'static str> {
-        if image.is_null() {
-            return Err("Missing texture upload");
-        }
-        self.enqueue(path, Target::Fixture(image.downgrade()))
     }
 
     pub(super) fn enqueue(&self, path: &[u8], image: Target) -> Result<u64, &'static str> {

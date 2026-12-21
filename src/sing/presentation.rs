@@ -1,7 +1,7 @@
 //! Singing setup, player-to-track assignment and stage presentation.
-use super::{Loading, Stage, ffi::*};
+use super::{Loading, Stage, types::*};
 use crate::animation::Animation;
-use crate::graph::ffi::SingerPosition;
+use crate::graph::types::SingerPosition;
 
 pub fn setup_delay(controllers: bool) -> f64 {
     if controllers { -5.0 } else { -1.0 }

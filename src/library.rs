@@ -1,14 +1,12 @@
 //! Discovery and header caching for the song library.
-#[cfg(performous_bridge)]
-use crate::guitar::ffi::Part;
+
 mod cache;
 mod file_clock;
 pub(crate) use file_clock::sort_time;
 mod chart;
 mod song;
 pub use song::{ChartRead, Live, Song};
-#[cfg(feature = "native-tests")]
-use song::{WeakSong, share_chart};
+
 mod import;
 mod loader;
 mod worker;
@@ -30,215 +28,137 @@ pub use scan::{Entry, Event, Scan, folders, scan};
 pub(crate) use scan::{native_path, path};
 pub use store::{Cached, Progress, Refresh, Reload, Store, progress, refresh, store};
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data({super::ChartCache, crate::guitar::ffi::Part, crate::assets::ffi::Name, crate::charts::ffi::{Format,SongInfo,Timeline,VocalParts,DanceTracks}}))]
-#[cxx::bridge(namespace = "library")]
-mod native {
-    extern "C++" {
-        include!("performous-core/src/assets.rs.h");
-        #[namespace = "assets"]
-        type Name = crate::assets::ffi::Name;
-        include!("performous-core/src/charts.rs.h");
-        #[namespace = "charts"]
-        type Format = crate::charts::ffi::Format;
-        #[namespace = "charts"]
-        type SongInfo = crate::charts::ffi::SongInfo;
-        #[namespace = "charts"]
-        type Timeline = crate::charts::ffi::Timeline;
-        #[namespace = "charts"]
-        type VocalParts = crate::charts::ffi::VocalParts;
-        #[namespace = "charts"]
-        type DanceTracks = crate::charts::ffi::DanceTracks;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("songloader.hh");
-        type ChartText = crate::catalog::ffi::ChartText;
-    }
-
+pub mod types {
+    pub use super::ChartCache;
+    pub use crate::{
+        assets::types::Name,
+        charts::types::{DanceTracks, Format, SongInfo, Timeline, VocalParts},
+        guitar::types::Part,
+    };
     #[repr(u8)]
-    enum LoadPass {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum LoadPass {
         Header,
         Parse,
         Notes,
         Reload,
     }
-    #[repr(i32)]
-    #[derive(Debug, PartialEq, Eq)]
-    enum LoadStatus {
-        ParserError = -1,
-        Unloaded = 0,
-        Header = 1,
-        Full = 2,
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum LoadStatus {
+        ParserError,
+        Unloaded,
+        Header,
+        Full,
+        /// Preserve unfamiliar status codes when rewriting an existing song cache.
+        Unknown(i32),
     }
-    // The chart owns one vector. Frets and note spans stay opaque to C++.
+
+    impl From<i32> for LoadStatus {
+        fn from(code: i32) -> Self {
+            match code {
+                -1 => Self::ParserError,
+                0 => Self::Unloaded,
+                1 => Self::Header,
+                2 => Self::Full,
+                other => Self::Unknown(other),
+            }
+        }
+    }
+
+    impl From<LoadStatus> for i32 {
+        fn from(status: LoadStatus) -> Self {
+            match status {
+                LoadStatus::ParserError => -1,
+                LoadStatus::Unloaded => 0,
+                LoadStatus::Header => 1,
+                LoadStatus::Full => 2,
+                LoadStatus::Unknown(code) => code,
+            }
+        }
+    }
+
     #[derive(Clone, Default)]
-    struct Band {
-        parts: Vec<Part>,
+    pub struct Band {
+        pub parts: Vec<Part>,
     }
 
-    struct Chart {
-        folder: Vec<u8>,
-        filename: Vec<u8>,
-        cache: Box<ChartCache>,
-        status: LoadStatus,
-        format: Format,
-        random_index: i32,
-        mtime: i64,
-        has_bre: bool,
-        warnings: String,
-        info: SongInfo,
-        music: Music,
-        cover: Name,
-        background: Name,
-        video: Name,
-        midi: Name,
-        timeline: Timeline,
-        vocals: VocalParts,
-        band: Band,
-        dance: DanceTracks,
+    pub struct Chart {
+        pub folder: Vec<u8>,
+        pub filename: Vec<u8>,
+        pub cache: Box<ChartCache>,
+        pub status: LoadStatus,
+        pub format: Format,
+        pub random_index: i32,
+        pub mtime: i64,
+        pub has_bre: bool,
+        pub warnings: String,
+        pub info: SongInfo,
+        pub music: Music,
+        pub cover: Name,
+        pub background: Name,
+        pub video: Name,
+        pub midi: Name,
+        pub timeline: Timeline,
+        pub vocals: VocalParts,
+        pub band: Band,
+        pub dance: DanceTracks,
     }
-
     #[derive(Default, Debug, Clone)]
-    struct Header {
-        info: SongInfo,
-        folder: String,
-        filename: String,
-        cover: String,
-        background: String,
-        midi: String,
-        video: String,
-        preview_start: f64,
-        duration: f64,
-        music: [String; 14],
-        has_bpm: bool,
-        bpm: f64,
-        vocals: usize,
-        keyboard: bool,
-        drums: bool,
-        dance: bool,
-        guitars: bool,
-        status: i32,
-        by_title: String,
-        title_only: String,
-        by_artist: String,
-        artist_only: String,
-        mtime: i64,
+    pub struct Header {
+        pub info: SongInfo,
+        pub folder: String,
+        pub filename: String,
+        pub cover: String,
+        pub background: String,
+        pub midi: String,
+        pub video: String,
+        pub preview_start: f64,
+        pub duration: f64,
+        pub music: [String; 14],
+        pub has_bpm: bool,
+        pub bpm: f64,
+        pub vocals: usize,
+        pub keyboard: bool,
+        pub drums: bool,
+        pub dance: bool,
+        pub guitars: bool,
+        pub status: i32,
+        pub by_title: String,
+        pub title_only: String,
+        pub by_artist: String,
+        pub artist_only: String,
+        pub mtime: i64,
     }
-
     #[derive(Debug, Clone)]
-    struct Stem {
-        name: String,
-        file: Vec<u8>,
+    pub struct Stem {
+        pub name: String,
+        pub file: Vec<u8>,
     }
     #[derive(Default, Debug, Clone)]
-    struct Music {
-        stems: Vec<Stem>,
+    pub struct Music {
+        pub stems: Vec<Stem>,
     }
-    struct Source {
-        format: Format,
-        bytes: Vec<u8>,
+
+    pub struct Source {
+        pub format: Format,
+        pub bytes: Vec<u8>,
     }
     #[derive(Default)]
-    struct ParseReport {
-        platform_error: bool,
-        line: u32,
-        warn: bool,
+    pub struct ParseReport {
+        pub platform_error: bool,
+        pub line: u32,
+        pub warn: bool,
     }
 
-    #[cfg(feature = "native-tests")]
-    impl Box<Song> {}
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Song;
-        #[derive(ExternType)]
-        type Live;
-        fn song(self: &Live) -> &Song;
-        fn is_null(self: &Song) -> bool;
-        fn same(self: &Song, other: &Song) -> bool;
-        fn share_chart(chart: Chart) -> Box<Song>;
-        fn draft(self: &mut Song) -> &mut Chart;
-        fn is_broken(self: &Song) -> bool;
-        fn title(self: &Song) -> String;
-        type WeakSong;
-        fn weak(self: &Song) -> Box<WeakSong>;
-        fn expired(self: &WeakSong) -> bool;
-        fn matches(self: &WeakSong, song: &Song) -> bool;
-    }
-    extern "Rust" {
-        type ChartCache;
-        type Part;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn is_broken(self: &Chart) -> bool;
-        fn set_source(self: &mut Chart, folder: &[u8], filename: &[u8]);
-        fn read_source(self: &mut Chart, report: &mut ParseReport) -> Result<Source>;
-        fn load_song(
-            self: &mut Chart,
-            host: &ChartText,
-            pass: LoadPass,
-            ignore: bool,
-        ) -> Result<()>;
-        fn parse_song(
-            self: &mut Chart,
-            host: &ChartText,
-            format: Format,
-            bytes: &[u8],
-            report: &mut ParseReport,
-        ) -> Result<()>;
-        fn cached_duration(self: &Chart) -> f64;
-        fn set_cached_duration(self: &Chart, seconds: f64);
-        fn duration_seconds(self: &Chart) -> f64;
-        fn has_controllers(self: &Chart) -> bool;
-        fn preview_background(self: &Chart) -> &[u8];
-        fn backing_audio(self: &Music) -> &[u8];
-        fn set_track(self: &mut Music, name: &str, file: &[u8]);
-        fn empty_chart(random_index: i32) -> Chart;
-        fn restore_chart(self: &Header, random_index: i32, locale: &ChartText) -> Result<Chart>;
-        fn collate(self: &mut Chart, artist: &[u8], title: &[u8], filename: &[u8]);
-        fn cache_header(self: &Chart) -> Result<Header>;
-        fn drop_notes(self: &mut Chart);
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Progress;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Store;
-        fn progress() -> Box<Progress>;
-        fn done(self: &Progress) -> bool;
-        fn songs(self: &Progress) -> &Store;
-        fn store() -> Box<Store>;
-        fn clear(self: &Store);
-        #[cxx_name = "publish"]
-        fn publish_copy(self: &Store, song: &Song);
-        fn count(self: &Store) -> usize;
-        fn changed(self: &Store) -> bool;
-        #[rust_name = "copy_snapshot"]
-        fn snapshot(self: &Store) -> Vec<Live>;
-        #[rust_name = "copy_changes"]
-        fn read_changes(self: &Store) -> Vec<Live>;
-    }
-}
-
-// Keep the library API available to callers without exporting scanner
-// state and filesystem data through CXX.
-pub mod ffi {
     pub use super::{
         cache::Cache,
         directory::Action as FolderAction,
         export::{CoverError, ExportSong},
         media::{Asset, Discovery, MediaPath},
-        native::*,
         scan::Folder,
     };
-    #[cfg(not(feature = "native-tests"))]
-    pub use crate::catalog::ffi::ChartText;
-    pub use crate::catalog::ffi::Text;
-    pub(crate) use crate::catalog::ffi::chart_locale;
+
+    pub use crate::catalog::types::ChartText;
+    pub use crate::catalog::types::Text;
+    pub(crate) use crate::catalog::types::chart_locale;
 }

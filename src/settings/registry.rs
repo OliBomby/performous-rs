@@ -1,9 +1,9 @@
 //! Live schema controls. The desktop edits values in place. The scanner
 //! also looks up the sorting rules while a menu may be resolving bindings.
-use super::{ffi::*, item, load_settings, pending_save};
+use super::{item, load_settings, pending_save, types::*};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -43,7 +43,6 @@ pub struct Registry {
 // the fully installed schema. Runtime edits go through the item bindings.
 static DESKTOP: OnceLock<Registry> = OnceLock::new();
 
-#[cfg(performous_desktop)]
 pub(crate) fn load_desktop() -> Result<(), Box<dyn std::error::Error>> {
     let mut registry = Registry::default();
     registry.load()?;
@@ -170,7 +169,7 @@ impl Registry {
         )
     }
 
-    pub(crate) fn band_settings(&self) -> Result<crate::guitar::ffi::Settings, String> {
+    pub(crate) fn band_settings(&self) -> Result<crate::guitar::types::Settings, String> {
         self.read_group(
             &self.band,
             [
@@ -182,7 +181,7 @@ impl Registry {
                 "audio/miss_volume_expert",
             ],
             |[penalty, kids, easy, medium, hard, expert]| {
-                Ok(crate::guitar::ffi::Settings {
+                Ok(crate::guitar::types::Settings {
                     miss_penalty: penalty.flag()?,
                     miss_volume_percent: [
                         kids.count()?.into(),
@@ -197,7 +196,7 @@ impl Registry {
     }
 
     /// Sample all four instrument switches when the keyboard is idle.
-    pub(crate) fn keyboard_modes(&self) -> Result<crate::input::ffi::Modes, String> {
+    pub(crate) fn keyboard_modes(&self) -> Result<crate::input::types::Modes, String> {
         self.read_group(
             &self.keyboard,
             [
@@ -207,7 +206,7 @@ impl Registry {
                 "game/keyboard_dancepad",
             ],
             |[guitar, keytar, drumkit, dancepad]| {
-                Ok(crate::input::ffi::Modes {
+                Ok(crate::input::types::Modes {
                     enabled: true,
                     guitar: guitar.flag()?,
                     keytar: keytar.flag()?,
@@ -239,7 +238,7 @@ impl Registry {
         })
     }
 
-    /// Initialize standalone native fixtures before handing out bindings.
+    /// Set up an item before handing out shared bindings.
     pub fn setup_item(&mut self, name: String) -> &mut Item {
         self.clear_bindings();
         let existing = self
@@ -284,7 +283,7 @@ impl Registry {
         &self,
         system: bool,
         audio: &mut crate::devices::Session,
-        discovery: &crate::devices::ffi::Discovery,
+        discovery: &crate::devices::types::Discovery,
         labels: &Labels,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut pending = pending_save(system);

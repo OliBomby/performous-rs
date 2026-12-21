@@ -2,8 +2,8 @@
 use crate::encoding::transcode;
 use crate::library::path;
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use std::fs;
 use std::io::{self, Write};
@@ -191,7 +191,7 @@ mod tests {
 #[cfg(test)]
 mod layers {
     use super::*;
-    use crate::logging::ffi::System;
+    use crate::logging::types::System;
     use std::path::Path;
 
     fn read(path: &Path, system: System) -> Result<Option<String>, String> {

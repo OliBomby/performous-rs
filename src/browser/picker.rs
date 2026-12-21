@@ -2,9 +2,9 @@
 //! expired preview before collecting the cover, progress and score data.
 use super::{
     BrowserArt, Screen,
-    ffi::{DrawState, Frame, Painter, PanelHost, ScreenInput, Shortcut},
+    types::{DrawState, Frame, Painter, PanelHost, ScreenInput, Shortcut},
 };
-use crate::{graph::AssetResult, input::ffi::Action};
+use crate::{graph::AssetResult, input::types::Action};
 
 pub(crate) struct Picker {
     screen: Screen,
@@ -65,9 +65,9 @@ impl Picker {
             frame.queue.empty(),
         )?;
         let selected = match command.action {
-            super::ffi::Action::Play
-            | super::ffi::Action::Queue
-            | super::ffi::Action::PlayQueue => frame.list.songs.selected(),
+            super::types::Action::Play
+            | super::types::Action::Queue
+            | super::types::Action::PlayQueue => frame.list.songs.selected(),
             _ => crate::library::Song::default(),
         };
         // Release the browser before a settings save or screen callback.

@@ -1,4 +1,4 @@
-use performous_core::profiles::new_profiles;
+use performous::profiles::new_profiles;
 
 #[test]
 fn filter_keeps_the_first_matching_name_or_returns_to_the_start() {
@@ -55,7 +55,7 @@ fn selection_uses_first_id_for_a_duplicate_name_and_wraps_avatar_positions() {
 
 #[test]
 fn zero_id_allocator_and_picture_names_survive_saves() {
-    use performous_core::database::{decode, ffi::Records};
+    use performous::database::{decode, types::Records};
     let mut players = new_profiles();
     for name in ["First", "Second"] {
         players.add(name.into(), String::new(), false, 0);
@@ -84,9 +84,9 @@ fn zero_id_allocator_and_picture_names_survive_saves() {
 
 #[test]
 fn player_portrait_and_reflection_keep_the_image_aspect_ratio() {
-    use performous_core::{
+    use performous::{
         profiles::avatars,
-        textures::{ffi::Anchor, layout},
+        textures::{layout, types::Anchor},
     };
     let mut image = layout(2.);
     let list = avatars(0., 4);
@@ -106,7 +106,7 @@ fn player_portrait_and_reflection_keep_the_image_aspect_ratio() {
 
 #[test]
 fn empty_picture_and_zero_player_id_survive_database_loading() {
-    use performous_core::{database::decode, settings::Registry};
+    use performous::{database::decode, settings::Registry};
     let mut players = new_profiles();
     let rows = decode(r#"<performous><players><player name="Singer" id="0"><picture/></player></players></performous>"#).unwrap();
     players.load(rows.players, &Registry::default()).unwrap();

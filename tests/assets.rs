@@ -1,4 +1,4 @@
-use performous_core::assets::{backgrounds, ffi::Name, read_file, roots};
+use performous::assets::{backgrounds, read_file, roots, types::Name};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -184,7 +184,7 @@ fn unix_resource_names_retain_non_utf8_bytes() {
 
 #[test]
 fn profiler_rotates_five_generations_and_truncates_the_live_file() {
-    use performous_core::logging::open_log;
+    use performous::logging::open_log;
     let temp = Temp::new();
     let live = temp.0.join("profiler.txt");
     for id in 0..7 {
@@ -206,7 +206,7 @@ fn file_time_labels_keep_the_install_folder_and_respect_component_boundaries() {
     let child = tmp.put("game/music/first/song.txt");
     let next = tmp.put("game/music/second/song.txt");
     let outside = tmp.put("game-extra/music/song.txt");
-    let mut names = performous_core::assets::log_paths(bytes(&base)).unwrap();
+    let mut names = performous::assets::log_paths(bytes(&base)).unwrap();
     assert_eq!(names.folder(bytes(&base)), Name::from(base.clone()));
     for (file, name) in [(child, "first"), (next, "second")] {
         assert_eq!(
@@ -234,7 +234,7 @@ fn file_time_labels_recheck_links_on_each_sort_and_keep_native_bytes() {
     for parent in ["one", "two"] {
         fs::create_dir_all(base.join(parent).join(leaf)).unwrap();
         symlink(parent, &link).unwrap();
-        let mut names = performous_core::assets::log_paths(bytes(&base)).unwrap();
+        let mut names = performous::assets::log_paths(bytes(&base)).unwrap();
         let relative = Path::new(base.file_name().unwrap()).join(parent).join(leaf);
         assert_eq!(names.folder(bytes(&link.join(leaf))), Name::from(relative));
         assert_eq!(names.folder(bytes(&link)), Name::default());
@@ -266,7 +266,7 @@ fn song_folders_keep_system_priority_and_repeated_roots() {
 
 #[test]
 fn rotating_desktop_log_keeps_five_backups_and_preserves_binary_messages() {
-    use performous_core::logging::open_log;
+    use performous::logging::open_log;
     let temp = Temp::new();
     let live = temp.0.join("é/infolog.txt");
     for id in 0..7 {
@@ -287,7 +287,7 @@ fn rotating_desktop_log_keeps_five_backups_and_preserves_binary_messages() {
 
 #[test]
 fn blocked_log_rotation_leaves_the_live_file_intact() {
-    use performous_core::logging::open_log;
+    use performous::logging::open_log;
     let temp = Temp::new();
     let live = temp.put("infolog.txt");
     fs::create_dir(live.with_extension("1.txt")).unwrap();
@@ -297,7 +297,7 @@ fn blocked_log_rotation_leaves_the_live_file_intact() {
 
 #[test]
 fn size_rollover_happens_after_three_mib_only_for_the_main_log() {
-    use performous_core::logging::open_log;
+    use performous::logging::open_log;
     let temp = Temp::new();
     for rolling in [true, false] {
         let live = temp.0.join(if rolling {
@@ -321,7 +321,7 @@ fn size_rollover_happens_after_three_mib_only_for_the_main_log() {
 #[cfg(windows)]
 #[test]
 fn windows_reader_without_delete_sharing_keeps_its_log() {
-    use performous_core::logging::open_log;
+    use performous::logging::open_log;
     use std::os::windows::fs::OpenOptionsExt;
     let temp = Temp::new();
     let live = temp.put("infolog.txt");
@@ -342,7 +342,7 @@ fn windows_reader_without_delete_sharing_keeps_its_log() {
 
 #[test]
 fn search_roots_resolve_existing_prefixes_and_keep_the_first_occurrence() {
-    use performous_core::assets::resolve_roots;
+    use performous::assets::resolve_roots;
     let temp = Temp::new();
     let dir = dunce::canonicalize(&temp.0).unwrap();
     let name = |s: &str| Name::from(temp.0.join(s));
@@ -367,7 +367,7 @@ fn search_roots_resolve_existing_prefixes_and_keep_the_first_occurrence() {
 #[cfg(unix)]
 #[test]
 fn search_roots_follow_links_before_normalizing_the_missing_tail() {
-    use performous_core::assets::resolve_roots;
+    use performous::assets::resolve_roots;
     let temp = Temp::new();
     let target = temp.0.join("real/a");
     fs::create_dir_all(&target).unwrap();
@@ -386,7 +386,7 @@ fn search_roots_follow_links_before_normalizing_the_missing_tail() {
 
 #[test]
 fn displayed_paths_keep_basenames_and_shorten_installed_files() {
-    use performous_core::assets::display_path;
+    use performous::assets::display_path;
     let temp = Temp::new();
     let base = dunce::canonicalize(&temp.0).unwrap();
     let base_bytes = base.as_os_str().as_encoded_bytes();

@@ -1,10 +1,10 @@
 //! SDL and its window belong to the display thread. Drop the OpenGL context
 //! before the native window, then release the subsystem references.
 pub(crate) mod events;
-use crate::display::{DisplaySettings, Pass, StereoBuffer, ffi::DrawView};
+use crate::display::{DisplaySettings, Pass, StereoBuffer, types::DrawView};
 use crate::logging::{
-    ffi::{Level, System as Log},
     record,
+    types::{Level, System as Log},
 };
 use sdl2::{
     JoystickSubsystem, VideoSubsystem,
@@ -16,8 +16,8 @@ use std::cell::{Cell, RefCell};
 pub struct System {
     // Field order releases the stereo textures, vertex buffers, shader
     // programs and driver while their original GL context is still current.
-    pub(crate) painter: &'static crate::graph::ffi::Painter,
-    pub(crate) surface: &'static crate::display::ffi::Surface,
+    pub(crate) painter: &'static crate::graph::types::Painter,
+    pub(crate) surface: &'static crate::display::types::Surface,
     // A screen can draw a nested loading frame. Release each short
     // drawing or framebuffer borrow before entering a screen callback.
     pub(crate) drawing: RefCell<crate::graph::DrawState>,
@@ -47,15 +47,9 @@ impl System {
     }
 }
 
-#[cfg(not(performous_desktop))]
 pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
-    Err("Opening an SDL window requires the Performous desktop build".into())
-}
-
-#[cfg(performous_desktop)]
-pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
-    let painter = crate::graph::ffi::Painter::current();
-    let surface = crate::display::ffi::Surface::current();
+    let painter = crate::graph::types::Painter::current();
+    let surface = crate::display::types::Surface::current();
     let open = || -> Result<_, String> {
         let sdl = sdl2::init()?;
         let video = sdl.video()?;
@@ -152,12 +146,6 @@ impl System {
         crate::display::draw_view(width, height, pass)
     }
 
-    #[cfg(not(performous_desktop))]
-    pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
-        Err("Invalid screenshot buffer".into())
-    }
-
-    #[cfg(performous_desktop)]
     pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
         let (width, height) = self.native_size();
         let mut frame = crate::image::Screenshot::new(width, height)?;
@@ -217,7 +205,6 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
 
 /// SDL also supports a windowless error box during early initialization.
 /// Keep raw library diagnostics in the file, converting only for display.
-#[cfg(performous_desktop)]
 pub(crate) fn report_fatal(exception: &[u8]) {
     use sdl2::messagebox::{MessageBoxFlag, show_simple_message_box};
     use std::io::Write;

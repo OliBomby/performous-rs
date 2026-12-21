@@ -1,8 +1,8 @@
 //! Controller priority and transitions for the song picker and jukebox.
-use super::ffi::{Action, Command, Context, Shortcut};
-use super::ffi::{ScreenInput, SongAccess};
+use super::types::{Action, Command, Context, Shortcut};
+use super::types::{ScreenInput, SongAccess};
 use super::{Browser, Screen};
-use crate::input::ffi::{NavButton, NavMenu};
+use crate::input::types::{NavButton, NavMenu};
 
 fn command(action: Action, amount: i32) -> Command {
     Command { action, amount }
@@ -183,18 +183,6 @@ impl Browser {
     ) -> Result<(), String> {
         self.set_order(order);
         self.reorder(access, descending)
-    }
-
-    #[cfg(feature = "native-tests")]
-    pub(super) fn press_generic(
-        &mut self,
-        picker: &mut Screen,
-        access: &SongAccess<'_>,
-        button: &str,
-        playlist_empty: bool,
-    ) -> Result<Command, String> {
-        let (nav, axis) = crate::input::generic_press(button).ok_or("Unknown generic button")?;
-        self.control(picker, access, nav, axis, playlist_empty)
     }
 
     /// Apply list operations against the same snapshot used for the menu

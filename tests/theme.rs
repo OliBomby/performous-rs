@@ -1,4 +1,4 @@
-use performous_core::graph::{color, text_theme};
+use performous::graph::{color, text_theme};
 
 #[test]
 fn shipped_score_template_preserves_coordinates_and_font() {
@@ -41,7 +41,7 @@ fn svg_namespace_and_property_order_control_text_style() {
 
 #[test]
 fn lyric_zoom_keeps_centers_and_clips_to_the_original_screen_edge() {
-    use performous_core::graph::{ffi::TextPart, text_layout};
+    use performous::graph::{text_layout, types::TextPart};
     let syllable = TextPart {
         width: 200.0,
         height: 50.0,
@@ -69,7 +69,7 @@ fn lyric_zoom_keeps_centers_and_clips_to_the_original_screen_edge() {
 
 #[test]
 fn tab_stops_measure_only_nonempty_fields_within_the_original_limits() {
-    use performous_core::graph::{cells, font, tab_stops};
+    use performous::graph::{cells, font, tab_stops};
     let text = "heading\n\n夏\t\t42\n\tb\tc\t\n";
     let mut cols = cells(text.as_bytes());
     assert_eq!(
@@ -90,8 +90,8 @@ fn tab_stops_measure_only_nonempty_fields_within_the_original_limits() {
     assert_eq!((font.absolute_size, font.border), (92160.0, 2.25));
 }
 
-fn sung(words: &[&str]) -> performous_core::charts::ffi::VocalLine {
-    use performous_core::charts::ffi::{Syllable, VocalLine};
+fn sung(words: &[&str]) -> performous::charts::types::VocalLine {
+    use performous::charts::types::{Syllable, VocalLine};
     let mut track = VocalLine::default();
     for word in words {
         track.append(Syllable {
@@ -104,7 +104,7 @@ fn sung(words: &[&str]) -> performous_core::charts::ffi::VocalLine {
 
 #[test]
 fn lyric_cache_reuses_measured_syllables_and_updates_zoom_on_every_frame() {
-    use performous_core::graph::ffi::{Line, TextRun};
+    use performous::graph::types::{Line, TextRun};
     let mut run = TextRun::default();
     let track = sung(&["ignored", "dé", "", "jà", "vu"]);
     let mut line = Line {
@@ -139,7 +139,7 @@ fn lyric_cache_reuses_measured_syllables_and_updates_zoom_on_every_frame() {
 
 #[test]
 fn cache_identity_includes_part_count_and_concatenated_bytes() {
-    use performous_core::graph::ffi::{Line, TextRun};
+    use performous::graph::types::{Line, TextRun};
     let mut run = TextRun::default();
     let line = Line {
         zoom: vec![1., 1.],
@@ -160,7 +160,7 @@ fn cache_identity_includes_part_count_and_concatenated_bytes() {
 
 #[test]
 fn svg_origin_and_stroke_options_preserve_desktop_alignment_and_cairo_codes() {
-    use performous_core::graph::ffi::{Align, TextTheme};
+    use performous::graph::types::{Align, TextTheme};
     let mut style = TextTheme {
         width: 800.,
         height: 600.,

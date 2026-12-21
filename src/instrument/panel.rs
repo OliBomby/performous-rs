@@ -1,11 +1,11 @@
 //! Instrument join and pause menus. Navigation and a fret change can both
 //! occur on one input, with the navigation taking effect first.
-use super::{Artwork, Overlay, Tracks, art::DrawResult, ffi::*};
+use super::{Artwork, Overlay, Tracks, art::DrawResult, types::*};
 use crate::{
-    display::{self, ffi::Layer},
-    textures::ffi::Layout,
+    display::{self, types::Layer},
+    textures::types::Layout,
 };
-use crate::{input::ffi::DevType, menu, settings::step_option, textures::layout};
+use crate::{input::types::DevType, menu, settings::step_option, textures::layout};
 
 pub fn panel() -> Panel {
     Panel {
@@ -209,11 +209,7 @@ impl Panel {
         self.nav.reset();
     }
 
-    fn lefty_comment(
-        &self,
-        painter: &Painter,
-        tracks: &Tracks,
-    ) -> Result<String, crate::HostError> {
+    fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> std::io::Result<String> {
         if tracks.device() == DevType::DANCEPAD {
             return Ok(String::new());
         }
@@ -227,7 +223,7 @@ impl Panel {
         painter: &Painter,
         tracks: &Tracks,
         level: i32,
-    ) -> Result<bool, crate::HostError> {
+    ) -> std::io::Result<bool> {
         let labels = JoinLabels {
             ready: painter.caption("Ready!", "Start performing!")?,
             track: painter.caption(tracks.current(), "Select track")?,
@@ -249,7 +245,7 @@ impl Panel {
         painter: &Painter,
         tracks: &Tracks,
         level: i32,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         self.refresh(
             painter.translate(tracks.current())?,
             painter.translate(super::level_name(tracks.device(), level))?,
@@ -258,7 +254,7 @@ impl Panel {
         Ok(())
     }
 
-    pub fn setup_pause(&mut self, painter: &Painter, report: bool) -> Result<(), crate::HostError> {
+    pub fn setup_pause(&mut self, painter: &Painter, report: bool) -> std::io::Result<()> {
         self.pause(
             report,
             PauseLabels {
@@ -387,7 +383,7 @@ impl EventBatch {
     pub(super) fn deliver(&self, mut run: impl FnMut(Command) -> DrawResult) -> DrawResult {
         use crate::logging::{
             self,
-            ffi::{Level, System},
+            types::{Level, System},
         };
         let debug = |line: String| logging::record(System::LOGGER, Level::Debug, line.as_bytes());
         for response in &self.responses {
@@ -431,7 +427,7 @@ impl Mark {
 
 #[test]
 fn keyboard_hints_are_edge_aligned_while_arrow_textures_are_centered() {
-    use crate::textures::ffi::Anchor;
+    use crate::textures::types::Anchor;
     let mut mark = Mark {
         kind: MarkKind::LeftKey,
         x: -0.5,

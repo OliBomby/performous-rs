@@ -1,7 +1,7 @@
 #[path = "library/midi.rs"]
 mod midi_files;
 
-use performous_core::library::{Cached, Event, ffi::Header, read_cache, save_cache, scan};
+use performous::library::{Cached, Event, read_cache, save_cache, scan, types::Header};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -57,7 +57,7 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     let h = Header {
         folder: "Café".into(),
         filename: "Café/song.ini".into(),
-        info: performous_core::charts::ffi::SongInfo {
+        info: performous::charts::types::SongInfo {
             title: "唱歌".into(),
             year: 1975,
             video_gap: -0.00333333333333333,
@@ -220,7 +220,7 @@ fn folder_picker_follows_native_name_order_and_hidden_setting() {
     fs::write(dir.0.join("file.txt"), "").unwrap();
     let root = dir.0.as_os_str().as_encoded_bytes();
     let names = |hidden| {
-        performous_core::library::folders(root, hidden)
+        performous::library::folders(root, hidden)
             .unwrap()
             .into_iter()
             .map(|folder| String::from_utf8(folder.name).unwrap())
@@ -229,9 +229,7 @@ fn folder_picker_follows_native_name_order_and_hidden_setting() {
     assert_eq!(names(false), ["A", "Cø", "z", "z2", "日本語"]);
     assert_eq!(names(true), [".hidden", "A", "Cø", "z", "z2", "日本語"]);
     let missing = dir.0.join("missing");
-    assert!(
-        performous_core::library::folders(missing.as_os_str().as_encoded_bytes(), true).is_err()
-    );
+    assert!(performous::library::folders(missing.as_os_str().as_encoded_bytes(), true).is_err());
 }
 
 #[cfg(unix)]
@@ -243,7 +241,7 @@ fn folder_picker_preserves_unix_bytes_and_skips_broken_links() {
     fs::create_dir(dir.0.join(name)).unwrap();
     symlink("missing", dir.0.join("broken")).unwrap();
     symlink(&dir.0, dir.0.join("loop")).unwrap();
-    let names = performous_core::library::folders(dir.0.as_os_str().as_bytes(), false).unwrap();
+    let names = performous::library::folders(dir.0.as_os_str().as_bytes(), false).unwrap();
     assert_eq!(names.len(), 2);
     assert_eq!(names[0].name, b"loop");
     assert_eq!(names[1].name, b"\xfe");
@@ -251,7 +249,7 @@ fn folder_picker_preserves_unix_bytes_and_skips_broken_links() {
 
 #[test]
 fn media_priority_explicit_paths_and_fallbacks() {
-    use performous_core::library::{discover, ffi::MediaPath};
+    use performous::library::{discover, types::MediaPath};
     let dir = Temp::new();
     for file in [
         "album.png",
@@ -308,7 +306,7 @@ fn media_priority_explicit_paths_and_fallbacks() {
 
 #[test]
 fn media_candidates_use_the_last_extension_and_keep_original_names() {
-    use performous_core::library::{discover, ffi::MediaPath};
+    use performous::library::{discover, types::MediaPath};
     let dir = Temp::new();
     for file in [
         "Song Name [co].WeBp",
@@ -345,7 +343,7 @@ fn media_candidates_use_the_last_extension_and_keep_original_names() {
 
 #[test]
 fn chart_read_size_and_format_precedence() {
-    use performous_core::charts::{ffi::Format, format, read_chart};
+    use performous::charts::{format, read_chart, types::Format};
     let dir = Temp::new();
     let file = dir.0.join("song.txt");
     let path = file.as_os_str().as_encoded_bytes();
@@ -362,7 +360,7 @@ fn chart_read_size_and_format_precedence() {
 
 #[test]
 fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
-    use performous_core::library::{export_songs, ffi::ExportSong};
+    use performous::library::{export_songs, types::ExportSong};
     let root = Temp::new();
     let folder = root.0.to_str().unwrap().as_bytes();
     let song = ExportSong {
@@ -400,7 +398,7 @@ fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
 
 #[test]
 fn refresh_keeps_last_duplicate_and_does_not_replace_cache_on_shutdown() {
-    use performous_core::library::{progress, refresh};
+    use performous::library::{progress, refresh};
     let temp = Temp::new();
     let path = temp.0.join("songs.json");
     let file = path.to_str().unwrap();
@@ -448,7 +446,7 @@ fn refresh_keeps_last_duplicate_and_does_not_replace_cache_on_shutdown() {
 
 #[test]
 fn overlapping_reloads_and_consuming_completion_from_two_readers() {
-    let state = performous_core::library::progress();
+    let state = performous::library::progress();
     assert!(!state.done());
     for _ in 0..3 {
         assert!(state.start());
@@ -467,7 +465,7 @@ fn overlapping_reloads_and_consuming_completion_from_two_readers() {
 
 #[test]
 fn library_clear_invalidates_view_even_when_the_new_scan_is_empty() {
-    let store = performous_core::library::store();
+    let store = performous::library::store();
     store.clear();
     assert!(store.changed());
     assert!(store.snapshot().is_empty());
@@ -478,7 +476,7 @@ fn library_clear_invalidates_view_even_when_the_new_scan_is_empty() {
 
 #[test]
 fn folder_menu_keeps_parent_and_settings_when_the_directory_disappears() {
-    use performous_core::library::{directory, ffi::FolderAction as A};
+    use performous::library::{directory, types::FolderAction as A};
     let temp = Temp::new();
     let base = temp.0.as_os_str().as_encoded_bytes();
     let path = temp.0.join("Sub");
@@ -515,8 +513,8 @@ fn folder_menu_keeps_parent_and_settings_when_the_directory_disappears() {
 
 #[test]
 fn live_header_moves_chart_strings_and_preserves_cache_and_web_identity() {
-    use performous_core::{
-        charts::{ffi::SongInfo, ini_header},
+    use performous::{
+        charts::{ini_header, types::SongInfo},
         web::snapshot,
     };
 
@@ -583,9 +581,9 @@ fn dropping_live_notes_keeps_the_header_and_tempo_for_the_next_take() {
 
 #[test]
 fn chart_state_survives_detection_errors_and_repeated_play() {
-    use performous_core::{
-        charts::ffi::Format,
-        library::{empty_chart, ffi::LoadStatus},
+    use performous::{
+        charts::types::Format,
+        library::{empty_chart, types::LoadStatus},
     };
     let mut chart = empty_chart(23);
     assert_eq!(chart.status, LoadStatus::Unloaded);
@@ -619,7 +617,7 @@ fn chart_state_survives_detection_errors_and_repeated_play() {
 
 #[test]
 fn sort_keys_keep_delimiters_and_native_filename_bytes() {
-    let mut chart = performous_core::library::empty_chart(0);
+    let mut chart = performous::library::empty_chart(0);
     chart.info.artist = "The A__B".into();
     chart.info.title = "Été".into();
     chart.collate(b"A__B,The", "Été".as_bytes(), "曲/song.ini".as_bytes());
@@ -687,7 +685,7 @@ fn music_cache_preserves_slots_and_sorted_empty_tracks() {
 
 #[test]
 fn scanned_music_keeps_explicit_stems_and_retires_preview() {
-    use performous_core::library::ffi::{MediaPath, Music};
+    use performous::library::types::{MediaPath, Music};
     let dir = Temp::new();
     for file in [
         "song.ogg",
@@ -724,7 +722,7 @@ fn scanned_music_keeps_explicit_stems_and_retires_preview() {
 #[cfg(unix)]
 #[test]
 fn music_opens_native_names_and_checks_utf8_at_cache_write() {
-    let mut chart = performous_core::library::empty_chart(0);
+    let mut chart = performous::library::empty_chart(0);
     chart.music.set_track("background", b"song\xff.ogg");
     assert_eq!(chart.music.track("background"), b"song\xff.ogg");
     assert!(chart.cache_header().is_err());
@@ -732,7 +730,7 @@ fn music_opens_native_names_and_checks_utf8_at_cache_write() {
 
 #[test]
 fn explicit_and_discovered_media_survive_cache_and_export() {
-    use performous_core::{charts::ffi::Metadata, library::empty_chart};
+    use performous::{charts::types::Metadata, library::empty_chart};
     let dir = Temp::new();
     let root = dir.0.as_os_str().as_encoded_bytes();
     for file in [
@@ -784,7 +782,7 @@ fn missing_explicit_movie_is_reported_without_picking_a_different_movie() {
     let dir = Temp::new();
     fs::write(dir.0.join("other.avi"), "").unwrap();
     let missing = dir.0.join("specified.avi");
-    let mut chart = performous_core::library::empty_chart(0);
+    let mut chart = performous::library::empty_chart(0);
     chart.video.bytes = missing.as_os_str().as_encoded_bytes().to_vec();
     let result = chart
         .discover_media(dir.0.as_os_str().as_encoded_bytes())
@@ -797,7 +795,7 @@ fn missing_explicit_movie_is_reported_without_picking_a_different_movie() {
 #[cfg(windows)]
 #[test]
 fn windows_media_resolves_drive_relative_root_relative_and_absolute_names() {
-    use performous_core::{charts::ffi::Metadata, library::empty_chart};
+    use performous::{charts::types::Metadata, library::empty_chart};
     let mut chart = empty_chart(0);
     let mut meta = Metadata {
         cover: r"\images\pic.jpg".into(),
@@ -813,7 +811,7 @@ fn windows_media_resolves_drive_relative_root_relative_and_absolute_names() {
 
 #[test]
 fn midi_browser_and_gameplay_use_the_same_chart_and_reopen_the_file() {
-    use performous_core::{library::empty_chart, midi};
+    use performous::{library::empty_chart, midi};
     let dir = Temp::new();
     let file = dir.0.join("notes.mid");
     let mut chart = empty_chart(17);
@@ -849,7 +847,7 @@ fn midi_browser_and_gameplay_use_the_same_chart_and_reopen_the_file() {
 
 #[test]
 fn live_stepmania_discards_header_steps_and_installs_notes_on_demand() {
-    use performous_core::library::{empty_chart, ffi::LoadStatus};
+    use performous::library::{empty_chart, types::LoadStatus};
     let text = "#TITLE:T;\n#ARTIST:A;\n#BPMS:0=120;\n#NOTES:\ndance-single:\nname:\nEasy:\n1:\n0:\n1000\n0100\n;\n";
     let mut chart = empty_chart(0);
     chart.read_sm(text, b".", &mut 0).unwrap();
@@ -866,7 +864,7 @@ fn live_stepmania_discards_header_steps_and_installs_notes_on_demand() {
 
 #[test]
 fn live_xml_combines_both_unmodified_voices_before_normalization() {
-    use performous_core::library::{empty_chart, ffi::LoadStatus};
+    use performous::library::{empty_chart, types::LoadStatus};
     let text = r#"<MELODY Resolution="Demisemiquaver" Tempo="75">
 <!--Artist: A--><!--Title: B-->
 <TRACK Name="P1" Artist="A"><SENTENCE Singer="Solo 1"><NOTE MidiNote="55" Duration="6" Lyric="a"/></SENTENCE></TRACK>
@@ -893,7 +891,7 @@ fn live_xml_combines_both_unmodified_voices_before_normalization() {
 
 #[test]
 fn live_txt_preserves_duet_ids_and_discards_empty_singer_slots() {
-    use performous_core::library::{empty_chart, ffi::LoadStatus};
+    use performous::library::{empty_chart, types::LoadStatus};
     let mut chart = empty_chart(0);
     for (body, expected) in [
         ("P1\n: 0 2 9 a\nP 2\nR 4 3 10 b\nP3\nG 9 2 4 c\nE", 3),
@@ -917,7 +915,7 @@ fn live_txt_preserves_duet_ids_and_discards_empty_singer_slots() {
 
 #[test]
 fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
-    use performous_core::library::{ffi::Cache, progress};
+    use performous::library::{progress, types::Cache};
     let temp = Temp::new();
     let root = temp.0.as_os_str().as_encoded_bytes();
     let filename = temp.0.join("notes.xml");
@@ -990,8 +988,8 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
 
 #[test]
 fn folder_picker_updates_live_paths_without_duplicating_or_removing_stale_rows() {
-    use performous_core::library::directory;
-    use performous_core::settings::ffi::Control;
+    use performous::library::directory;
+    use performous::settings::types::Control;
     let mut list = Control::default();
     let mut hidden = false;
     let path = b"native-\xff";
@@ -1018,7 +1016,7 @@ fn folder_picker_updates_live_paths_without_duplicating_or_removing_stale_rows()
 
 #[test]
 fn songlist_follows_the_collator_and_preserves_the_file_on_invalid_order() {
-    use performous_core::library::{export_ordered, ffi::ExportSong};
+    use performous::library::{export_ordered, types::ExportSong};
     let root = Temp::new();
     let folder = root.0.to_str().unwrap().as_bytes();
     let songs = [

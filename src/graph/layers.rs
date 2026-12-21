@@ -1,7 +1,7 @@
 //! Keep nested color and model transforms balanced across drawing errors.
-use super::ffi::{DrawState, Painter, Texture};
-use crate::display::ffi::{Layer, Matrix, Transforms};
-use crate::textures::ffi::{Layout, Uv};
+use super::types::{DrawState, Painter, Texture};
+use crate::display::types::{Layer, Matrix, Transforms};
+use crate::textures::types::{Layout, Uv};
 
 // A model and its tint share the same uniform block. No draw can observe
 // an intermediate value between pushes or during restoration.
@@ -89,12 +89,12 @@ impl Painter {
         window: &mut DrawState,
         image: &Texture,
         area: &Layout,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         image.place(*area);
         self.image_at(window, image, area)
     }
 
-    pub(crate) fn blend(&self, window: &mut DrawState, mode: crate::textures::ffi::Blend) {
+    pub(crate) fn blend(&self, window: &mut DrawState, mode: crate::textures::types::Blend) {
         let state = &mut window.binding.blend;
         if state.blend(mode) {
             self.blend_func(state);
@@ -103,7 +103,7 @@ impl Painter {
 
     pub(super) fn blend_image(&self, window: &mut DrawState, image: &Texture) -> bool {
         let mode = image.storage().blend;
-        if mode == crate::textures::ffi::Blend::Empty {
+        if mode == crate::textures::types::Blend::Empty {
             return false;
         }
         self.blend(window, mode);
@@ -115,7 +115,7 @@ impl Painter {
         window: &mut DrawState,
         image: &Texture,
         area: &Layout,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         if !self.blend_image(window, image) {
             return Ok(());
         }
@@ -177,7 +177,7 @@ impl Painter {
     pub(crate) fn tinted<R>(
         &self,
         window: &mut DrawState,
-        color: crate::vocals::ffi::StarColor,
+        color: crate::vocals::types::StarColor,
         draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
         let a = color.a;

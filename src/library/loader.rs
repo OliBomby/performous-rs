@@ -1,15 +1,14 @@
 //! Only the loading thread owns the cache index. The UI can retain live songs
 //! from an earlier scan until it is ready to switch to the new snapshot.
 use super::{
-    Cached, Entry, Event, Progress,
-    ffi::{Chart, ChartText, Header, LoadPass, ParseReport},
-    native_path,
+    Cached, Entry, Event, Progress, native_path,
+    types::{Chart, ChartText, Header, LoadPass, ParseReport},
 };
 use crate::{
-    assets::ffi::Name,
+    assets::types::Name,
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
     profiler::Profile,
 };
@@ -314,7 +313,7 @@ pub(super) fn run_scan(
 impl super::Reload {
     fn scan(&mut self, index: &crate::catalog::SongIndex, export: &[u8]) -> io::Result<()> {
         let state = &self.state;
-        let text = super::ffi::chart_locale().map_err(io::Error::other)?;
+        let text = super::types::chart_locale().map_err(io::Error::other)?;
         state.songs().clear();
         // Windows configuration strings use the native narrow encoding.
         // Convert them only on the worker, before expanding DATADIR and ~.
@@ -641,11 +640,11 @@ mod tests {
         let state = progress();
         assert!(state.start());
         let mut draws = 0;
-        let mut cache = super::super::ffi::Cache::default();
+        let mut cache = super::super::types::Cache::default();
         for mtime in [42, 0] {
             cache.songs.push(Header {
                 filename: "old.txt".into(),
-                info: crate::charts::ffi::SongInfo {
+                info: crate::charts::types::SongInfo {
                     title: "Not reusable".into(),
                     ..Default::default()
                 },

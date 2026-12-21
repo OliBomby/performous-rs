@@ -1,5 +1,5 @@
 //! HTTP routes, playlist commands and the JSON format consumed by the web UI.
-use crate::charts::ffi::SongInfo;
+use crate::charts::types::SongInfo;
 use serde_json::Value;
 use std::fmt::Write;
 
@@ -48,7 +48,7 @@ pub(crate) const LABELS: &[&str] = &[
     "Has error",
 ];
 
-pub mod ffi {
+pub mod types {
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     #[repr(u8)]
     pub enum Get {
@@ -103,7 +103,7 @@ pub mod ffi {
     }
 }
 
-use ffi::{Get, List, Operation, Post, Song, Translation};
+use types::{Get, List, Operation, Post, Song, Translation};
 
 pub fn get(path: &str) -> Get {
     match path {
@@ -155,7 +155,7 @@ pub(crate) fn song_snapshot(
     };
     Ok(snapshot(
         &chart.info,
-        chart.status == crate::library::ffi::LoadStatus::ParserError,
+        chart.status == crate::library::types::LoadStatus::ParserError,
         seconds,
     ))
 }

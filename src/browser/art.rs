@@ -2,13 +2,13 @@
 //! its own cache and reloads the four fallback images with the theme.
 use super::{
     Artwork, cover_art,
-    ffi::{Chart, CoverArt, DrawState, Layout, Matrix, Painter},
+    types::{Chart, CoverArt, DrawState, Layout, Matrix, Painter},
 };
 use crate::graph::Image;
 use crate::library::Song;
 use crate::{
-    display::{self, ffi::Layer},
-    graph::{self, ffi::SongsTheme},
+    display::{self, types::Layer},
+    graph::{self, types::SongsTheme},
     menu::Popup,
 };
 
@@ -42,15 +42,6 @@ impl BrowserArt {
         Ok(())
     }
 
-    #[cfg(feature = "native-tests")]
-    #[allow(
-        clippy::boxed_local,
-        reason = "the fixture transfers a Song through CXX"
-    )]
-    pub(super) fn replace_copy(&mut self, song: Box<Song>) {
-        self.replace_preview(*song)
-    }
-
     pub fn replace_preview(&mut self, song: Song) {
         self.media.clear();
         self.preview = song;
@@ -67,7 +58,7 @@ impl BrowserArt {
         if !chart.video.bytes.is_empty()
             && painter
                 .settings()
-                .read("graphic/video", crate::settings::ffi::Item::flag)?
+                .read("graphic/video", crate::settings::types::Item::flag)?
         {
             self.media.open_movie(painter, &chart)?;
         }

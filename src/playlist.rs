@@ -9,9 +9,9 @@ mod screen;
 mod view;
 pub use view::{List, list};
 
-use crate::input::ffi::{NavButton, NavMenu};
+use crate::input::types::{NavButton, NavMenu};
 use crate::library::Song;
-use crate::menu::ffi::{Caption, Layout};
+use crate::menu::types::{Caption, Layout};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Action {

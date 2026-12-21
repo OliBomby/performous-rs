@@ -3,10 +3,10 @@
 use super::{Action, Choice, Command, Effect, Viewer};
 use crate::{
     animation::Animation,
-    input::ffi::{NavButton, NavMenu},
+    input::types::{NavButton, NavMenu},
     menu::{
         self,
-        ffi::{Layout, State, Style},
+        types::{Layout, State, Style},
     },
 };
 
@@ -16,7 +16,7 @@ pub struct List {
     titles: Vec<String>,
     list: State,
     choices: Vec<Choice>,
-    pub(super) captions: Vec<crate::menu::ffi::Caption>,
+    pub(super) captions: Vec<crate::menu::types::Caption>,
     popup: State,
     song: u32,
 }

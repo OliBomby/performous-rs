@@ -14,7 +14,7 @@ pub(crate) use skins::{
     load_label, playlist_screen_theme, popup_text, result_text, sing_theme, songs_theme,
 };
 pub(crate) type AssetResult<T> = Result<T, Box<dyn std::error::Error>>;
-#[cfg(all(feature = "desktop-sdl", feature = "pangocairo"))]
+
 mod fontconfig;
 mod glyphs;
 mod lyrics;
@@ -25,7 +25,7 @@ mod staff;
 mod voice;
 pub use staff::{Graph, graph};
 pub(crate) use voice::VocalArt;
-#[cfg(feature = "pangocairo")]
+
 mod raster;
 mod text;
 pub use text::{cells, font, tab_stops};
@@ -34,7 +34,7 @@ use crate::animation::remainder;
 use crate::vocals::{frequency_to_note, pitch_difference};
 pub use lyrics::{Lyrics, layout, lyrics, score_layout};
 use std::f64::consts::TAU;
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use theme::load_fonts;
 pub use theme::{text_layout, text_theme};
 
@@ -58,27 +58,27 @@ impl Default for DrawState {
 
 mod model;
 mod painter;
-pub mod ffi {
+pub mod types {
     pub use super::{
         DrawState,
         model::*,
         painter::{Painter, SpriteDraw},
     };
     pub use crate::assets::Backgrounds;
-    pub use crate::charts::ffi::{SungNote, VocalLine, VocalPart};
-    pub use crate::display::ffi::{DanceNote, LyricColors, Matrices, Matrix};
-    pub use crate::library::ffi::Chart;
-    pub use crate::textures::ffi::Raster;
-    pub use crate::textures::ffi::{BlendState, Vertex};
+    pub use crate::charts::types::{SungNote, VocalLine, VocalPart};
+    pub use crate::display::types::{DanceNote, LyricColors, Matrices, Matrix};
+    pub use crate::library::types::Chart;
+    pub use crate::textures::types::Raster;
+    pub use crate::textures::types::{BlendState, Vertex};
     pub use crate::textures::{
         Texture,
-        ffi::{Gauge, Layout, Quad},
+        types::{Gauge, Layout, Quad},
     };
 }
 
-use crate::charts::ffi::SungNote;
-use crate::textures::ffi::Vertex;
-use ffi::{Bar, Pitch, Range, Star, View, WaveMesh};
+use crate::charts::types::SungNote;
+use crate::textures::types::Vertex;
+use types::{Bar, Pitch, Range, Star, View, WaveMesh};
 
 const PIXELS: f32 = 0.2;
 const STEP: f64 = 0.01;
@@ -129,7 +129,7 @@ pub fn project(time: f64, top: f64, bottom: f64, height: f32, x: f32, y: f32) ->
     }
 }
 
-impl ffi::Staff {
+impl types::Staff {
     pub fn scroll(&mut self, notes: &[SungNote], time: f64) {
         // Compute the cutoffs in the original single precision before
         // applying them to the double precision song clock.
@@ -162,8 +162,8 @@ impl ffi::Staff {
     }
 }
 
-pub fn placement(position: ffi::SingerPosition) -> ffi::Placement {
-    use ffi::SingerPosition as P;
+pub fn placement(position: types::SingerPosition) -> types::Placement {
+    use types::SingerPosition as P;
     let (x, y, width, height, small_stars) = match position {
         P::Top => (0.0, -0.16, 1.0, 0.32, true),
         P::Bottom => (0.0, 0.16, 1.0, 0.32, true),
@@ -171,7 +171,7 @@ pub fn placement(position: ffi::SingerPosition) -> ffi::Placement {
         P::Left | P::Right => (-0.25, 0.0, 0.5, 0.5, false),
         _ => (0.0, 0.0, 1.0, 0.5, false),
     };
-    ffi::Placement {
+    types::Placement {
         x,
         y,
         width,
@@ -205,8 +205,8 @@ impl WaveCursor {
 }
 
 impl View {
-    pub fn freestyle(&self, n: &SungNote, aspect: f32) -> ffi::Freestyle {
-        ffi::Freestyle {
+    pub fn freestyle(&self, n: &SungNote, aspect: f32) -> types::Freestyle {
+        types::Freestyle {
             x: (f64::from(self.base_x) + 0.5 * (n.begin + n.end) * f64::from(PIXELS)) as f32,
             y: self.base_y + n.pitch * self.unit,
             width: (n.end - n.begin) as f32 * PIXELS,
@@ -266,7 +266,7 @@ impl View {
         pitch: &[Pitch],
         tuning: f64,
         width: f32,
-        color: crate::vocals::ffi::StarColor,
+        color: crate::vocals::types::StarColor,
         mesh: &mut WaveMesh,
     ) {
         mesh.vertices.clear();
@@ -287,7 +287,7 @@ impl View {
         pitch: &[Pitch],
         tuning: f64,
         width: f32,
-        color: crate::vocals::ffi::StarColor,
+        color: crate::vocals::types::StarColor,
         mesh: &mut WaveMesh,
     ) {
         let mut strip = mesh.vertices.len();
@@ -370,7 +370,7 @@ impl WaveMesh {
     fn finish_strip(&mut self, first: usize) {
         let count = self.vertices.len() - first;
         if count > 3 {
-            self.strips.push(ffi::Strip { first, count });
+            self.strips.push(types::Strip { first, count });
         }
     }
 }

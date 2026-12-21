@@ -13,11 +13,11 @@ use preferences::paths_key;
 
 mod model;
 
-pub mod ffi {
+pub mod types {
     pub use super::model::*;
-    pub(crate) use crate::{game::Banners, graph::ffi::Painter, settings::ffi::Labels};
+    pub(crate) use crate::{game::Banners, graph::types::Painter, settings::types::Labels};
     pub(crate) use crate::{
-        library::ffi::{Chart, ChartText},
+        library::types::{Chart, ChartText},
         playlist::NowPlaying,
         scores::Store,
     };
@@ -39,29 +39,29 @@ pub mod ffi {
         pub(crate) labels: &'a Labels,
         pub(crate) desktop: &'a crate::game::Desktop,
         pub(crate) version: &'a str,
-        pub(crate) discovery: &'a crate::devices::ffi::Discovery,
-        #[cfg(feature = "desktop-sdl")]
+        pub(crate) discovery: &'a crate::devices::types::Discovery,
+
         pub(crate) system: &'a crate::sdl::System,
-        #[cfg(feature = "desktop-sdl")]
+
         pub(crate) art: &'a crate::game::BannerArt,
         pub(crate) backgrounds: &'a mut crate::assets::Backgrounds,
     }
 
     pub use crate::devices::Session;
-    pub use crate::game::ffi::ScreenInput;
+    pub use crate::game::types::ScreenInput;
     pub(crate) use crate::graph::DrawState;
-    pub use crate::input::ffi::{Action as Navigation, NavButton};
-    pub use crate::settings::ffi::{Item, Menu};
+    pub use crate::input::types::{Action as Navigation, NavButton};
+    pub use crate::settings::types::{Item, Menu};
 }
 
-use crate::{animation::Animation, input::ffi::NavButton};
-use ffi::{Action, Layout, Row, ScreenInput, SettingsKey, Shortcut, State, Style};
+use crate::{animation::Animation, input::types::NavButton};
+use types::{Action, Layout, Row, ScreenInput, SettingsKey, Shortcut, State, Style};
 
 pub struct Intro {
     theme: Option<Box<crate::graph::IntroTheme>>,
     images: Option<[crate::graph::Image; 4]>,
     nav: State,
-    pages: Vec<Vec<ffi::IntroItem>>,
+    pages: Vec<Vec<types::IntroItem>>,
     bindings: Vec<(String, crate::settings::Binding)>,
     first: bool,
     selection: Animation,
@@ -284,10 +284,10 @@ impl State {
 
 // The backdrop is drawn before the text is measured. A new widest label
 // affects horizontal centering on the following frame.
-pub fn overlay(width: f32, text_height: f32, count: usize) -> ffi::Overlay {
+pub fn overlay(width: f32, text_height: f32, count: usize) -> types::Overlay {
     let step = text_height * 0.85;
     let height = count as f32 * step + step;
-    ffi::Overlay {
+    types::Overlay {
         x: -width * 0.5 + step,
         y: -height * 0.5 + step,
         step,
@@ -296,7 +296,7 @@ pub fn overlay(width: f32, text_height: f32, count: usize) -> ffi::Overlay {
     }
 }
 
-impl ffi::Overlay {
+impl types::Overlay {
     pub fn measure(&mut self, width: f32) {
         self.next_width = self.next_width.max(width + 2.0 * self.step);
         self.y += self.step;
@@ -385,7 +385,7 @@ mod tests {
 
 // Keep the selected chart and input devices alive until the last screen
 // exits, then release them before shutting down the audio streams.
-#[cfg_attr(any(feature = "native-tests", test), derive(Default))]
+#[cfg_attr(test, derive(Default))]
 pub struct Performance {
     pub(crate) playing: crate::playlist::NowPlaying,
     pub(crate) controllers: crate::input::ControllerState,
@@ -403,31 +403,28 @@ impl Performance {
 }
 
 pub(crate) struct SongEdit<'a> {
-    pub painter: &'a ffi::Painter,
-    pub chart: std::sync::RwLockWriteGuard<'a, ffi::Chart>,
-    pub audio: &'a ffi::Session,
-    pub store: &'a mut ffi::Store,
-    pub banners: &'a ffi::Banners,
-    pub locale: &'a ffi::ChartText,
+    pub painter: &'a types::Painter,
+    pub chart: std::sync::RwLockWriteGuard<'a, types::Chart>,
+    pub audio: &'a types::Session,
+    pub store: &'a mut types::Store,
+    pub banners: &'a types::Banners,
+    pub locale: &'a types::ChartText,
 }
 
-impl<'host> ffi::PanelHost<'host> {
+impl<'host> types::PanelHost<'host> {
     // All draw passes finish before another callback can render. Borrow the
     // display independently of the song, playlist and background chooser.
     pub(crate) fn window(&self) -> crate::graph::AssetResult<crate::graph::DrawGuard<'host>> {
-        #[cfg(feature = "desktop-sdl")]
         return Ok(self.system.drawing.try_borrow_mut()?);
-        #[cfg(not(feature = "desktop-sdl"))]
-        Err("Drawing requires an SDL display".into())
     }
 
-    pub(crate) fn painter(&self) -> &ffi::Painter {
+    pub(crate) fn painter(&self) -> &types::Painter {
         self.painter
     }
-    pub(crate) fn labels(&self) -> &ffi::Labels {
+    pub(crate) fn labels(&self) -> &types::Labels {
         self.labels
     }
-    pub(crate) fn banners(&self) -> &ffi::Banners {
+    pub(crate) fn banners(&self) -> &types::Banners {
         self.banners
     }
     pub(crate) fn views(&self) -> &crate::game::Desktop {
@@ -444,13 +441,10 @@ impl<'host> ffi::PanelHost<'host> {
     }
 
     fn ticks(&self) -> u32 {
-        #[cfg(feature = "desktop-sdl")]
-        return self.system.ticks();
-        #[cfg(not(feature = "desktop-sdl"))]
-        0
+        self.system.ticks()
     }
     #[cfg(feature = "webserver")]
-    fn status_text(&mut self) -> Result<Vec<u8>, crate::HostError> {
+    fn status_text(&mut self) -> std::io::Result<Vec<u8>> {
         let mut text = self
             .labels
             .translate(b"Webserver active!\n connect to this computer\nusing: ")?;
@@ -458,15 +452,15 @@ impl<'host> ffi::PanelHost<'host> {
         Ok(text)
     }
 
-    pub(crate) fn audio(&self) -> &ffi::Session {
+    pub(crate) fn audio(&self) -> &types::Session {
         self.performance().audio()
     }
 
-    pub(crate) fn audio_mut(&mut self) -> &mut ffi::Session {
+    pub(crate) fn audio_mut(&mut self) -> &mut types::Session {
         &mut self.performance_mut().audio
     }
 
-    pub(crate) fn playing(&mut self) -> &mut ffi::NowPlaying {
+    pub(crate) fn playing(&mut self) -> &mut types::NowPlaying {
         self.performance_mut().playing()
     }
 
@@ -485,8 +479,8 @@ impl<'host> ffi::PanelHost<'host> {
         self.performance().playing.stage_chart()
     }
 
-    pub(crate) fn song_scores(&mut self) -> crate::profiles::ffi::SongScores<'_> {
-        crate::profiles::ffi::SongScores {
+    pub(crate) fn song_scores(&mut self) -> crate::profiles::types::SongScores<'_> {
+        crate::profiles::types::SongScores {
             store: self.store,
             playing: &self.performance.playing,
             text: self.locale.locale(),
@@ -504,9 +498,7 @@ impl<'host> ffi::PanelHost<'host> {
 
     pub(crate) fn progress(&mut self, message: &str, value: f32) -> crate::graph::AssetResult<()> {
         self.banners().load_message(message, value);
-        #[cfg(feature = "desktop-sdl")]
-        return self.render(crate::game::ffi::Layer::Loading);
-        #[cfg(not(feature = "desktop-sdl"))]
-        Err("Loading screens require an SDL display".into())
+
+        self.render(crate::game::types::Layer::Loading)
     }
 }

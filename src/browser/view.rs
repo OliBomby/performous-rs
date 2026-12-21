@@ -2,9 +2,9 @@
 //! snapshot must use the previous on-screen order to break ties.
 use super::{
     Browser, Chart, Key, Order,
-    ffi::{Live, SongAccess},
+    types::{Live, SongAccess},
 };
-use crate::settings::ffi::Item;
+use crate::settings::types::Item;
 use std::sync::Arc;
 
 impl Order {
@@ -45,11 +45,6 @@ impl Browser {
         self.song_at(draw() as usize % count).cloned()
     }
 
-    #[cfg(feature = "native-tests")]
-    pub(super) fn selected_copy(&self) -> Box<crate::library::Song> {
-        Box::new(self.selected())
-    }
-
     pub fn selected(&self) -> crate::library::Song {
         self.selection()
             .cloned()
@@ -74,7 +69,7 @@ impl Browser {
         } else {
             // A failed search must include any new publications without
             // acknowledging their change flag.
-            self.filter_rows(&rows, access)
+            self.filter_rows(&rows)
                 .map(Arc::new)
                 .unwrap_or_else(|_| access.store.snapshot())
         };
@@ -91,25 +86,21 @@ impl Browser {
         self.sort_rows(&rows, &selected, access, false, descending)
     }
 
-    fn filter_rows(
-        &self,
-        rows: &[Live],
-        access: &SongAccess<'_>,
-    ) -> Result<Vec<Live>, Box<dyn std::error::Error>> {
-        let mut search = crate::encoding::Matcher::new(access.text(), &self.filter)?;
-        let mut paths = if self.filter.is_empty() {
+    fn filter_rows(&self, rows: &[Live]) -> Result<Vec<Live>, Box<dyn std::error::Error>> {
+        let mut filter = if self.filter.is_empty() {
             None
         } else {
-            Some(crate::assets::log_paths(
-                &crate::assets::locations().base.bytes,
-            )?)
+            Some((
+                crate::encoding::Matcher::new(&self.filter)?,
+                crate::assets::log_paths(&crate::assets::locations().base.bytes)?,
+            ))
         };
         let mut text = Vec::new();
         let mut matches = |song: &Chart| -> Result<bool, Box<dyn std::error::Error>> {
             if self.kind() != 0 && !self.accepts(song) {
                 return Ok(false);
             }
-            let Some(paths) = paths.as_mut() else {
+            let Some((search, paths)) = filter.as_mut() else {
                 return Ok(true);
             };
             song.info
@@ -165,13 +156,8 @@ impl Browser {
                 .text()
                 .settings()
                 .read("game/case-sorting", Item::flag)?;
-            #[cfg(not(feature = "native-tests"))]
+
             crate::collation::set_strength(sensitive);
-            #[cfg(feature = "native-tests")]
-            access
-                .charts
-                .set_strength(sensitive)
-                .map_err(|e| e.to_string())?;
         }
         // Text keys borrow the chart until sorting finishes. Numeric sorts
         // take short reads only when they actually need chart fields.
@@ -259,8 +245,8 @@ fn log_times(rows: &[Live], keys: &[Key<'_>]) -> Result<(), Box<dyn std::error::
     use crate::{
         assets,
         logging::{
-            ffi::{Level, System},
             record,
+            types::{Level, System},
         },
     };
     use std::io::Write;

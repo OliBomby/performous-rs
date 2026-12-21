@@ -18,8 +18,7 @@ msgstr ""
 "X-Poedit-Basepath: .\n"
 "X-Generator: Poedit 3.0\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n>=2 && n<=4 ? 1 : 2);\n"
-"X-Poedit-SearchPath-0: ../game\n"
-"X-Poedit-SearchPath-1: ../data\n"
+"X-Poedit-SearchPath-0: ../data\n"
 
 #. Game
 #. Gameplay related options.
@@ -141,7 +140,7 @@ msgstr "Nezobrazovať vizualizáciu hlasu, noty a skóre."
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:53 ../game/requesthandler.cc:324
+#: ../data/config/schema.xml:53
 msgid "Normal"
 msgstr "Normálna"
 
@@ -150,8 +149,7 @@ msgstr "Normálna"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:54 ../game/dancegraph.cc:18
-#: ../game/guitargraph.cc:14
+#: ../data/config/schema.xml:54
 msgid "Hard"
 msgstr "Ťažká"
 
@@ -160,7 +158,7 @@ msgstr "Ťažká"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:55 ../game/layout_singer.cc:74
+#: ../data/config/schema.xml:55
 msgid "Perfect"
 msgstr "Perfektná"
 
@@ -330,7 +328,7 @@ msgstr ""
 #. name: game/language
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:103 ../game/requesthandler.cc:320
+#: ../data/config/schema.xml:103
 msgid "Language"
 msgstr "Jazyk"
 
@@ -366,7 +364,7 @@ msgstr "Nastavte formát, v akom bude zobrazený dátum a čas"
 #. name: game/webserver_access
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:116 ../game/configitem.cc:176
+#: ../data/config/schema.xml:116
 msgid "Disabled"
 msgstr "Vypnuté"
 
@@ -643,7 +641,7 @@ msgstr "Použiť klávesnicu miesto keytary."
 #. name: audio/backend
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:336 ../game/i18n.cc:146
+#: ../data/config/schema.xml:336
 msgid "Auto"
 msgstr "Automaticky"
 
@@ -1457,7 +1455,7 @@ msgstr ""
 #. name: paths/showhiddenfolders
 #. type: bool
 #. value: false
-#: ../data/config/schema.xml:411 ../game/screen_paths.cc:76
+#: ../data/config/schema.xml:411
 msgid "Show hidden folders"
 msgstr "Zobrazovať skryté priečinky"
 
@@ -1504,7 +1502,7 @@ msgstr ""
 #. type: uint
 #. value: 0
 #. hidden: true
-#: ../data/config/schema.xml:439 ../game/requesthandler.cc:323
+#: ../data/config/schema.xml:439
 msgid "Sort order"
 msgstr "Poradie triedenia"
 
@@ -1530,140 +1528,102 @@ msgstr "Karaoke hra"
 msgid "game;song;music;dance;karaoke;microphone;sound;singing;"
 msgstr "skladba;pieseň;hudba;tanec;karaoke;mikrofón;zvuk;spievanie;spev;"
 
-#: ../game/configitem.cc:176
 msgid "Enabled"
 msgstr "Zapnuté"
 
-#: ../game/configitem.cc:181
 msgid "{:d} items"
 msgstr "{:d} položiek"
 
-#: ../game/dancegraph.cc:18
 msgid "Beginner"
 msgstr "Začiatočník"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Easy"
 msgstr "Ľahké"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Medium"
 msgstr "Stredne ťažké"
 
-#: ../game/dancegraph.cc:18
 msgid "Challenge"
 msgstr "Výzva"
 
-#: ../game/dancegraph.cc:53 ../game/dancegraph.cc:61
 msgid "Perfect!"
 msgstr "Perfektné!"
 
-#: ../game/dancegraph.cc:54
 msgid "Excellent!-"
 msgstr "Vynikajúce!-"
 
-#: ../game/dancegraph.cc:55
 msgid "Great!-"
 msgstr "Skvelé!-"
 
-#: ../game/dancegraph.cc:56
 msgid " Good!- "
 msgstr " Dobre!- "
 
-#: ../game/dancegraph.cc:57
 msgid "  OK!-  "
 msgstr "  OK!-  "
 
-#: ../game/dancegraph.cc:58
 msgid "Late!-"
 msgstr "Neskoro!-"
 
-#: ../game/dancegraph.cc:59 ../game/dancegraph.cc:67
 msgid "Way off!"
 msgstr "Úplne mimo!"
 
-#: ../game/dancegraph.cc:62
 msgid "-Excellent!"
 msgstr "-Vynikajúce!"
 
-#: ../game/dancegraph.cc:63
 msgid "-Great!"
 msgstr "-Skvelé!"
 
-#: ../game/dancegraph.cc:64
 msgid " -Good! "
 msgstr " -Dobre! "
 
-#: ../game/dancegraph.cc:65
 msgid "  -OK!  "
 msgstr "  -OK!  "
 
-#: ../game/dancegraph.cc:66
 msgid "-Early!"
 msgstr "-Priskoro!"
 
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
 msgid "Ready!"
 msgstr "Pripravený!"
 
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
-#: ../game/screen_intro.cc:176
 msgid "Start performing!"
 msgstr "Predveďte sa!"
 
-#: ../game/dancegraph.cc:119 ../game/guitargraph.cc:195
 msgid "Select track"
 msgstr "Vyberte stopu"
 
-#: ../game/dancegraph.cc:135 ../game/guitargraph.cc:175
 msgid "Select difficulty"
 msgstr "Vyber náročnosť"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_intro.cc:197
-#: ../game/screen_sing.cc:108 ../game/screen_sing.cc:156
 msgid "Quit"
 msgstr "Ukončiť"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_sing.cc:108
-#: ../game/screen_sing.cc:156
 msgid "Exit to song browser"
 msgstr "Vrátiť sa na výber skladby"
 
-#: ../game/dancegraph.cc:249
 msgid "STOP!"
 msgstr "ZASTAV!"
 
-#: ../game/dancegraph.cc:323 ../game/guitargraph.cc:466
 msgid "Streak!"
 msgstr "Šnúra!"
 
-#: ../game/guitargraph.cc:14
 msgid "Kids"
 msgstr "Deti"
 
-#: ../game/guitargraph.cc:14
 msgid "Expert"
 msgstr "Expert"
 
-#: ../game/guitargraph.cc:181 ../game/guitargraph.cc:198
 msgid "Lefty-mode"
 msgstr "Režim pre ľavákov"
 
-#: ../game/guitargraph.cc:219
 msgid "ON"
 msgstr "ZAPNUTÉ"
 
-#: ../game/guitargraph.cc:219
 msgid "OFF"
 msgstr "VYPNUTÉ"
 
-#: ../game/guitargraph.cc:220
 msgid "Toggle lefty-mode"
 msgstr "Prepnúť režim pre ľavákov"
 
-#: ../game/guitargraph.cc:478
 msgid ""
 "God Mode\n"
 "Activated!"
@@ -1671,111 +1631,84 @@ msgstr ""
 "Režim pre bohov\n"
 "Aktivovaný!"
 
-#: ../game/guitargraph.cc:479
 msgid "Mistakes ignored!"
 msgstr "Chyby ignorované!"
 
-#: ../game/guitargraph.cc:1142
 msgid "God Mode Ready!"
 msgstr "Režim pre bohov pripravený!"
 
-#: ../game/guitargraph.cc:1144
 msgid "Drum Fill!"
 msgstr "Dávka bicích!"
 
-#: ../game/guitargraph.cc:1147
 msgid "Solo!"
 msgstr "Sólo!"
 
-#: ../game/i18n.cc:147
 msgid "Asturian"
 msgstr "Astúrčina"
 
-#: ../game/i18n.cc:148
 msgid "Danish"
 msgstr "Dánčina"
 
-#: ../game/i18n.cc:149
 msgid "German"
 msgstr "Nemčina"
 
-#: ../game/i18n.cc:150
 msgid "English"
 msgstr "Angličtina"
 
-#: ../game/i18n.cc:151
 msgid "Spanish"
 msgstr "Španielčina"
 
-#: ../game/i18n.cc:152
 msgid "Persian"
 msgstr "Perzština"
 
-#: ../game/i18n.cc:153
 msgid "Finnish"
 msgstr "Fínčina"
 
-#: ../game/i18n.cc:154
 msgid "French"
 msgstr "Francúzština"
 
-#: ../game/i18n.cc:155
 msgid "Hungarian"
 msgstr "Maďarčina"
 
-#: ../game/i18n.cc:156
 msgid "Italian"
 msgstr "Taliančina"
 
-#: ../game/i18n.cc:157
 msgid "Japanese"
 msgstr "Japončina"
 
-#: ../game/i18n.cc:158
 msgid "Dutch"
 msgstr "Holandčina"
 
-#: ../game/i18n.cc:159
 msgid "Polish"
 msgstr "Poľština"
 
-#: ../game/i18n.cc:160
 msgid "Portuguese"
 msgstr "Portugalčina"
 
-#: ../game/i18n.cc:161
 msgid "Slovak"
 msgstr "Slovenčina"
 
-#: ../game/i18n.cc:162
 msgid "Swedish"
 msgstr "Švédčina"
 
-#: ../game/i18n.cc:163
 msgid "Chinese"
 msgstr "Čínština"
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Resume"
 msgstr "Pokračovať"
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Back to performing!"
 msgstr "Naspäť k vystúpeniu!"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Rejoin"
 msgstr "Znova sa pripojiť"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Change selections"
 msgstr "Zmena výberu"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid "Restart"
 msgstr "Reštart"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid ""
 "Start the song\n"
 "from the beginning"
@@ -1783,39 +1716,30 @@ msgstr ""
 "Spustiť skladbu\n"
 "od začiatku"
 
-#: ../game/layout_singer.cc:75
 msgid "Excellent"
 msgstr "Vynikajúce"
 
-#: ../game/layout_singer.cc:76
 msgid "Great"
 msgstr "Skvelé"
 
-#: ../game/layout_singer.cc:77
 msgid "Good"
 msgstr "Dobre"
 
-#: ../game/layout_singer.cc:78
 msgid "OK"
 msgstr "OK"
 
-#: ../game/main.cc:116
 msgid "Loading audio samples..."
 msgstr "Nahrávam zvukové vzorky..."
 
-#: ../game/main.cc:131
 msgid "Creating screens..."
 msgstr "Vytváram obrazovky..."
 
-#: ../game/main.cc:141
 msgid "Entering main menu..."
 msgstr "Vstupujem do hlavnej ponuky..."
 
-#: ../game/main.cc:143
 msgid "Loading complete!"
 msgstr "Nahrávanie dokončené!"
 
-#: ../game/main.cc:152
 msgid ""
 "Done Loading!\n"
 " Loaded {0} songs."
@@ -1823,71 +1747,54 @@ msgstr ""
 "Koniec načítavania!\n"
 " Načítaných {0} piesní."
 
-#: ../game/main.cc:158
 msgid "Screenshot taken!"
 msgstr "Snímka obrazovky vytvorená!"
 
-#: ../game/main.cc:161
 msgid "Screenshot failed!"
 msgstr "Chyba pri vytváraní snímky obrazovky!"
 
-#: ../game/requesthandler.cc:313
 msgid "Performous web frontend"
 msgstr "Webové rozhranie Performous"
 
-#: ../game/requesthandler.cc:314
 msgid "View database"
 msgstr "Prehliadať databázu"
 
-#: ../game/requesthandler.cc:315 ../game/screen_songs.cc:610
 msgid "View playlist"
 msgstr "Otvoriť playlist"
 
-#: ../game/requesthandler.cc:316
 msgid "Search and add"
 msgstr "Hľadať a pridať"
 
-#: ../game/requesthandler.cc:317
 msgid "Sort by"
 msgstr "Zoradiť podľa"
 
-#: ../game/requesthandler.cc:318
 msgid "Artist"
 msgstr "Interpret"
 
-#: ../game/requesthandler.cc:319
 msgid "Title"
 msgstr "Názov"
 
-#: ../game/requesthandler.cc:321
 msgid "Edition"
 msgstr "Vydanie"
 
-#: ../game/requesthandler.cc:322
 msgid "Creator"
 msgstr "Vytvoril"
 
-#: ../game/requesthandler.cc:325
 msgid "Inverted"
 msgstr "Prevrátený"
 
-#: ../game/requesthandler.cc:326
 msgid "Update every 10 sec"
 msgstr "Obnoviť každých 10 sekúnd"
 
-#: ../game/requesthandler.cc:327
 msgid "Refresh database"
 msgstr "Obnoviť databázu"
 
-#: ../game/requesthandler.cc:328
 msgid "Upcoming songs"
 msgstr "Ďalšie skladby"
 
-#: ../game/requesthandler.cc:329
 msgid "Refresh playlist"
 msgstr "Obnoviť playlist"
 
-#: ../game/requesthandler.cc:330
 msgid ""
 "Web interface by Niek Nooijens and Arjan Speiard, for full credits regarding "
 "Performous see /docs/Authors.txt"
@@ -1895,141 +1802,105 @@ msgstr ""
 "Autorom webového rozhrania je Niek Nooijens a Arjan Speiard, všetky zásluhy "
 "týkajuce sa Performous nájdete v /docs/Authors.txt"
 
-#: ../game/requesthandler.cc:331
 msgid "Search"
 msgstr "Hľadať"
 
-#: ../game/requesthandler.cc:332
 msgid "Available songs"
 msgstr "Dostupné skladby"
 
-#: ../game/requesthandler.cc:333
 msgid "Search for songs"
 msgstr "Vyhľadávať skladby"
 
-#: ../game/requesthandler.cc:334
 msgid "Yes"
 msgstr "Áno"
 
-#: ../game/requesthandler.cc:335
 msgid "No"
 msgstr "Nie"
 
-#: ../game/requesthandler.cc:336 ../game/screen_playlist.cc:374
 msgid "Move up"
 msgstr "Presunúť vyššie"
 
-#: ../game/requesthandler.cc:337 ../game/screen_playlist.cc:383
 msgid "Move down"
 msgstr "Presunúť nadol"
 
-#: ../game/requesthandler.cc:338
 msgid "Set position"
 msgstr "Nastaviť pozíciu"
 
-#: ../game/requesthandler.cc:339
 msgid "Remove song"
 msgstr "Odstrániť skladbu"
 
-#: ../game/requesthandler.cc:340
 msgid "Desired position of song"
 msgstr "Požadovaná pozícia skladby"
 
-#: ../game/requesthandler.cc:341
 msgid "Cancel"
 msgstr "Zrušiť"
 
-#: ../game/requesthandler.cc:342
 msgid "Successfully removed song from playlist."
 msgstr "Skladba úspešne odstránená z playlistu."
 
-#: ../game/requesthandler.cc:343
 msgid "Failed removing song from playlist!"
 msgstr "Nepodarilo sa odstrániť skladbu z playlistu!"
 
-#: ../game/requesthandler.cc:344
 msgid "Successfully changed position of song."
 msgstr "Úspešne zmenená pozícia skladby."
 
-#: ../game/requesthandler.cc:345
 msgid "Failed changing position of song!"
 msgstr "Nepodarilo sa zmeniť umiestnenie skladby!"
 
-#: ../game/requesthandler.cc:346
 msgid "Successfully moved song up."
 msgstr "Skladba úspešne presunutá vyššie."
 
-#: ../game/requesthandler.cc:347
 msgid "Failed moving song up!"
 msgstr "Skladbu sa nepodarilo presunúť vyššie!"
 
-#: ../game/requesthandler.cc:348
 msgid "Successfully moved song down."
 msgstr "Skladba úspešne presunutá nižšie."
 
-#: ../game/requesthandler.cc:349
 msgid "Failed moving song down!"
 msgstr "Skladbu sa nepodarilo presunúť nižšie!"
 
-#: ../game/requesthandler.cc:350
 msgid "Successfully added song to the playlist."
 msgstr "Skladba úspešne pridaná do playlistu."
 
-#: ../game/requesthandler.cc:351
 msgid "Failed adding song to the playlist!"
 msgstr "Nepodarilo sa pridať skladbu do playlistu!"
 
-#: ../game/requesthandler.cc:352
 msgid "No songs found with current filter."
 msgstr "Neboli nájdené žiadne skladby s použitím aktuálneho filtra."
 
-#: ../game/scorewindow.cc:43
 msgid "No player!"
 msgstr "Žiaden hráč!"
 
-#: ../game/scorewindow.cc:51
 msgid "Hit singer"
 msgstr "Víťaz hitparád"
 
-#: ../game/scorewindow.cc:52
 msgid "Lead singer"
 msgstr "Popredný spevák"
 
-#: ../game/scorewindow.cc:53 ../game/scorewindow.cc:59
-#: ../game/scorewindow.cc:65
 msgid "Rising star"
 msgstr "Vychádzajúca hviezda"
 
-#: ../game/scorewindow.cc:54 ../game/scorewindow.cc:60
-#: ../game/scorewindow.cc:66
 msgid "Amateur"
 msgstr "Amatér"
 
-#: ../game/scorewindow.cc:55 ../game/scorewindow.cc:67
 msgid "Tone deaf"
 msgstr "Bez hudobného sluchu"
 
-#: ../game/scorewindow.cc:57
 msgid "Maniac"
 msgstr "Maniak"
 
-#: ../game/scorewindow.cc:58
 msgid "Hoofer"
 msgstr "Profík"
 
-#: ../game/scorewindow.cc:61
 msgid "Loser"
 msgstr "Trapák"
 
-#: ../game/scorewindow.cc:63
 msgid "Virtuoso"
 msgstr "Virtuóz"
 
-#: ../game/scorewindow.cc:64
 msgid "Rocker"
 msgstr "Rocker"
 
-#: ../game/screen_audiodevices.cc:68
 msgid ""
 "It seems you have some manual configurations\n"
 "incompatible with this user interface.\n"
@@ -2043,11 +1914,9 @@ msgstr ""
 "všetky existujúce nastavenia audio zariadení.\n"
 "Zvyšné nastavenia sa uložia takisto."
 
-#: ../game/screen_audiodevices.cc:135
 msgid "- Unassigned -"
 msgstr "- Nepriradené -"
 
-#: ../game/screen_audiodevices.cc:156
 msgid ""
 "Use arrow keys to configure. Hit Enter/Start to save and test or Esc/Select "
 "to cancel. Ctrl + R to reset defaults"
@@ -2056,7 +1925,6 @@ msgstr ""
 "test konfigurácie a Esc/Select pre jej zrušenie. Ctrl - R pre reštart "
 "nastavení na východzie hodnoty"
 
-#: ../game/screen_audiodevices.cc:161
 msgid ""
 "For advanced device configuration, use command line parameter --audio (use --"
 "audiohelp for details)."
@@ -2064,15 +1932,12 @@ msgstr ""
 "Pre pokročilú konfiguráciu zariadení použite prepínač --audio v príkazovom "
 "riadku (--audiohelp zobrazí podrobnosti)."
 
-#: ../game/screen_audiodevices.cc:205
 msgid "Some devices failed to open!"
 msgstr "Chyba pri prístupe k niektorým zariadeniam!"
 
-#: ../game/screen_intro.cc:28
 msgid "No playback devices could be used.\n"
 msgstr "Nebolo možné použiť žiadne zariadenia na prehrávanie zvuku.\n"
 
-#: ../game/screen_intro.cc:29
 msgid ""
 "\n"
 "Please configure some before playing."
@@ -2080,43 +1945,33 @@ msgstr ""
 "\n"
 "Prosím nastavte nejaké pred tým, ako začnete hrať."
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved as system defaults."
 msgstr "Nastavenia boli uložené ako predvolené pre systém."
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved."
 msgstr "Nastavenia uložené."
 
-#: ../game/screen_intro.cc:156
 msgid "Ctrl + S to save, Ctrl + R to reset defaults"
 msgstr "Ctrl + S pre uloženie, Ctrl + R pre reštart na východzie hodnoty"
 
-#: ../game/screen_intro.cc:176
 msgid "Perform"
 msgstr "Ukážte sa"
 
-#: ../game/screen_intro.cc:177
 msgid "Practice"
 msgstr "Cvičte"
 
-#: ../game/screen_intro.cc:177
 msgid "Check your skills or test the microphones."
 msgstr "Vyskúšajte svoje schopnosti alebo otestujte mikrofóny."
 
-#: ../game/screen_intro.cc:196
 msgid "Configure"
 msgstr "Nastavenia"
 
-#: ../game/screen_intro.cc:196
 msgid "Configure audio and game options."
 msgstr "Nastavenia zvuku a hry."
 
-#: ../game/screen_intro.cc:197
 msgid "Leave the game."
 msgstr "Opustiť hru."
 
-#: ../game/screen_intro.cc:211
 msgid ""
 "Webserver active!\n"
 " connect to this computer\n"
@@ -2126,424 +1981,318 @@ msgstr ""
 " pripojte sa k tomuto počítaču\n"
 "použitím: "
 
-#: ../game/screen_paths.cc:71
 msgid "Hide hidden folders"
 msgstr "Nezobrazovať skryté priečinky"
 
-#: ../game/screen_paths.cc:83
 msgid "Remove this folder"
 msgstr "Odstrániť tento priečinok"
 
-#: ../game/screen_paths.cc:83
 msgid "Remove current folder from song folders"
 msgstr "Odstrániť aktuálny priečinok zo zoznamu sledovaných priečinkov"
 
-#: ../game/screen_paths.cc:89
 msgid "Add this folder"
 msgstr "Pridať tento priečinok"
 
-#: ../game/screen_paths.cc:89
 msgid "Add current folder to song folders"
 msgstr "Pridať aktuálny priečinok ku sledovaným"
 
-#: ../game/screen_paths.cc:97
 msgid ".."
 msgstr ".."
 
-#: ../game/screen_paths.cc:97
 msgid "Go to parent folder"
 msgstr "Prejsť do nadradeného priečinku"
 
-#: ../game/screen_paths.cc:124
 msgid "Open folder"
 msgstr "Otvoriť priečinok"
 
-#: ../game/screen_players.cc:133
 msgid "No players found!"
 msgstr "Nenašiel som žiadnych hráčov!"
 
-#: ../game/screen_players.cc:134
 msgid "Enter a name to create a new player."
 msgstr "Zadajte meno pre vytvorenie nového hráča."
 
-#: ../game/screen_players.cc:136
 msgid "Press enter to create player!"
 msgstr "Stlačte Enter pre vytvorenie hráča!"
 
-#: ../game/screen_players.cc:140
 msgid "No players worth mentioning!"
 msgstr "Žiadni hráči, ktorí by stáli za zmienku!"
 
-#: ../game/screen_players.cc:144
 msgid "You reached {0} points!"
 msgstr "Dosiahli ste {0} bodov!"
 
-#: ../game/screen_players.cc:145
 msgid "Change player with arrow keys."
 msgstr "Hráčov prepínate pomocou kurzorových šípok."
 
-#: ../game/screen_players.cc:146
 msgid "Name:"
 msgstr "Meno:"
 
-#: ../game/screen_players.cc:149
 msgid "Type text to filter or create a new player."
 msgstr "Zadajte text pre filtrovanie alebo vytvorenie nového hráča."
 
-#: ../game/screen_players.cc:149
 msgid "Search Text:"
 msgstr "Text pre hľadanie:"
 
-#: ../game/screen_playlist.cc:18 ../game/screen_sing.cc:46
 msgid "Initializing webcam..."
 msgstr "Nastavujem webovú kameru..."
 
-#: ../game/screen_playlist.cc:39
 msgid "Loading song timestamps..."
 msgstr "Nahrávam časové značky piesne..."
 
-#: ../game/screen_playlist.cc:181 ../game/screen_playlist.cc:349
 msgid "Continue"
 msgstr "Pokračovať"
 
-#: ../game/screen_playlist.cc:181
 msgid "Continue playing"
 msgstr "Pokračovať v hre"
 
-#: ../game/screen_playlist.cc:194
 msgid "Add songs"
 msgstr "Pridať skladby"
 
-#: ../game/screen_playlist.cc:194
 msgid "Open the song browser to add more songs"
 msgstr "Otvoriť prehliadač skladieb a umožniť ich pridanie"
 
-#: ../game/screen_playlist.cc:195 ../game/screen_songs.cc:605
 msgid "Shuffle"
 msgstr "Zamiešať"
 
-#: ../game/screen_playlist.cc:195
 msgid "Randomize the order of the playlist"
 msgstr "Náhodne zamiešať poradie skladieb v playliste"
 
-#: ../game/screen_playlist.cc:200
 msgid "Clear and exit"
 msgstr "Vyčistiť a ukončiť"
 
-#: ../game/screen_playlist.cc:200
 msgid "Remove all the songs from the list"
 msgstr "Odstrániť všetky skladby zo zoznamu"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:389
-#: ../game/screen_songs.cc:616
 msgid "Back"
 msgstr "Naspäť"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:389
 msgid "Back to playlist viewer"
 msgstr "Naspäť do režimu zobrazenia playlistu"
 
-#: ../game/screen_playlist.cc:332
 msgid "Press enter to view song options"
 msgstr "Stlačte Enter pre zobrazenie možností skladby"
 
-#: ../game/screen_playlist.cc:341
 msgid "View more options"
 msgstr "Zobraziť ďalšie možnosti"
 
-#: ../game/screen_playlist.cc:341
 msgid "View general playlist settings"
 msgstr "Zobraziť všeobecné nastavenia playlistu"
 
-#: ../game/screen_playlist.cc:349
 msgid "Play first"
 msgstr "Hrať ako prvú"
 
-#: ../game/screen_playlist.cc:351
 msgid "Ignore the playlist's order and play this song first"
 msgstr "Ignorovať poradie v playliste a túto skladbu hrať ako prvú"
 
-#: ../game/screen_playlist.cc:352
 msgid "Start the song already!"
 msgstr "Spusti už tú skladbu!"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove"
 msgstr "Odstrániť"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove this song from the list"
 msgstr "Odstrániť skladbu zo zoznamu"
 
-#: ../game/screen_playlist.cc:374
 msgid "Move this song up the list"
 msgstr "Presunúť skladbu v zozname o pozíciu vyššie"
 
-#: ../game/screen_playlist.cc:383
 msgid "Move this song down the list"
 msgstr "Presunúť skladbu v zozname o pozíciu nižšie"
 
-#: ../game/screen_sing.cc:53
 msgid "Loading video..."
 msgstr "Nahrávam video..."
 
-#: ../game/screen_sing.cc:59
 msgid "Loading song..."
 msgstr "Nahrávam skladbu..."
 
-#: ../game/screen_sing.cc:66
 msgid "Song contains broken tracks!"
 msgstr "Skladba obsahuje rozbité stopy!"
 
-#: ../game/screen_sing.cc:71
 msgid "Loading menu..."
 msgstr "Nahrávam ponuku..."
 
-#: ../game/screen_sing.cc:81
 msgid "Loading complete"
 msgstr "Nahrávanie dokončené"
 
-#: ../game/screen_sing.cc:87
 msgid "Start"
 msgstr "Štart"
 
-#: ../game/screen_sing.cc:87
 msgid "Start performing"
 msgstr "Spusti hru"
 
-#: ../game/screen_sing.cc:90
 msgid "Duet mode"
 msgstr "Režim duetu"
 
-#: ../game/screen_sing.cc:91
 msgid "Normal mode"
 msgstr "Normálny režim"
 
-#: ../game/screen_sing.cc:92
 msgid "Switch between duet and regular singing mode"
 msgstr "Prepnúť medzi duetom a klasickým spevom"
 
-#: ../game/screen_sing.cc:102
 msgid "Change vocal track"
 msgstr "Zmeniť stopu so spevom"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip"
 msgstr "Preskočiť"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip current song"
 msgstr "Preskočiť aktuálnu skladbu"
 
-#: ../game/screen_sing.cc:309
 msgid "Press UP to join dance!"
 msgstr "Stlačte HORE a pridajte sa k tancu!"
 
-#: ../game/screen_sing.cc:309
 msgid "Step UP to join!"
 msgstr "Stlačte HORE  a pridajte sa!"
 
-#: ../game/screen_sing.cc:314
 msgid "Press 1 to join guitar!"
 msgstr "Stlačte 1 a pridajte sa k hre na gitaru!"
 
-#: ../game/screen_sing.cc:314
 msgid "Press GREEN to join!"
 msgstr "Stlačte ZELENÚ a pridajte sa!"
 
-#: ../game/screen_sing.cc:319
 msgid "Press SPACE to join drums!"
 msgstr "Stlačte MEDZERU a pridajte sa s bicími!"
 
-#: ../game/screen_sing.cc:319
 msgid "KICK to join!"
 msgstr "KOPNITE a pridajte sa!"
 
-#: ../game/screen_sing.cc:581
 msgid "   ENTER to skip instrumental break"
 msgstr " Inštrumentálnu časť preskočíte ENTEROM"
 
-#: ../game/screen_sing.cc:586 ../game/screen_sing.cc:607
 msgid "   Autoplay enabled"
 msgstr " Automatické prehrávanie zapnuté"
 
-#: ../game/screen_sing.cc:589 ../game/screen_sing.cc:601
 msgid "   Remember to wait for grading!"
 msgstr " Počkajte ešte na hodnotenie!"
 
-#: ../game/screen_sing.cc:591
 msgid "   Prepare for the next song!"
 msgstr "   Pripravte sa na ďalšiu skladbu!"
 
-#: ../game/screen_sing.cc:603
 msgid "   Choose your next song!"
 msgstr "   Vyberte si ďalšiu skladbu!"
 
-#: ../game/screen_songs.cc:300
 msgid "Sorry, no songs match the search!"
 msgstr "Ľutujem, žiadna skladba nezodpovedá hľadanému reťazcu!"
 
-#: ../game/screen_songs.cc:303
 msgid "Sorry, no songs match the filter!"
 msgstr "Ľutujem, žiadne skladby nezodpovedajú filtru!"
 
-#: ../game/screen_songs.cc:306
 msgid "No songs found!"
 msgstr "Neboli nájdené žiadne skladby!"
 
-#: ../game/screen_songs.cc:307
 msgid "Visit performous.org for free songs"
 msgstr "Pre viac skladieb zdarma navštívte performous.org"
 
-#: ../game/screen_songs.cc:324
 msgid "<type in to search>"
 msgstr "<začnite písať pre vyhľadávanie>"
 
-#: ../game/screen_songs.cc:324
 msgid "songs"
 msgstr "skladby"
 
-#: ../game/screen_songs.cc:324
 msgid "options"
 msgstr "voľby"
 
-#: ../game/screen_songs.cc:326
 msgid "sort order: "
 msgstr "poradie: "
 
-#: ../game/screen_songs.cc:327
 msgid "type filter: "
 msgstr "filter podľa typu: "
 
-#: ../game/screen_songs.cc:328
 msgid "hiscores"
 msgstr "rekordy"
 
-#: ../game/screen_songs.cc:328
 msgid "jukebox mode"
 msgstr "režim jukeboxu"
 
-#: ../game/screen_songs.cc:331
 msgid "start a playlist with this song!"
 msgstr "playlist začať touto skladbou!"
 
-#: ../game/screen_songs.cc:331
 msgid "open the playlist menu"
 msgstr "otvoriť ponuku playlistu"
 
-#: ../game/screen_songs.cc:599
 msgid "Play"
 msgstr "Hrať"
 
-#: ../game/screen_songs.cc:611
 msgid "Clear playlist"
 msgstr "Vymazať playlist"
 
-#: ../game/song.hh:31
 msgid "Guitar"
 msgstr "Gitara"
 
-#: ../game/song.hh:31
 msgid "Coop guitar"
 msgstr "Gitara (režim spolupráce)"
 
-#: ../game/song.hh:31
 msgid "Rhythm guitar"
 msgstr "Rytmická gitara"
 
-#: ../game/song.hh:31
 msgid "Bass"
 msgstr "Basová"
 
-#: ../game/song.hh:31
 msgid "Drums"
 msgstr "Bicie"
 
-#: ../game/song.hh:31
 msgid "Vocals"
 msgstr "Spev"
 
-#: ../game/song.hh:31
 msgid "Harmonic 1"
 msgstr "Harmonika 1"
 
-#: ../game/song.hh:31
 msgid "Harmonic 2"
 msgstr "Harmonika 2"
 
-#: ../game/song.hh:31
 msgid "Harmonic 3"
 msgstr "Harmonika 3"
 
-#: ../game/songorder/artist_song_order.cc:7
 msgid "sorted by artist"
 msgstr "zoradené podľa autora"
 
-#: ../game/songorder/edition_song_order.cc:7
 msgid "sorted by edition"
 msgstr "zoradené podľa edície"
 
-#: ../game/songorder/file_time_song_order.cc:17
 msgid "sort by file time"
 msgstr "zoradiť podľa času súboru"
 
-#: ../game/songorder/genre_song_order.cc:7
 msgid "sorted by genre"
 msgstr "zoradené podľa žánru"
 
-#: ../game/songorder/language_song_order.cc:7
 msgid "sorted by language"
 msgstr "zoradené podľa jazyku"
 
-#: ../game/songorder/most_sung_song_order.cc:6
 msgid "sort by most sung"
 msgstr "zoradiť podľa najspievanejších"
 
-#: ../game/songorder/name_song_order.cc:7
 msgid "sorted by song"
 msgstr "zoradené podľa názvu skladby"
 
-#: ../game/songorder/path_song_order.cc:4
 msgid "sorted by path"
 msgstr "zoradené podľa cesty"
 
-#: ../game/songorder/random_song_order.cc:4
 msgid "random order"
 msgstr "náhodné poradie"
 
-#: ../game/songorder/score_song_order.cc:6
 msgid "sorted by score"
 msgstr "zoradené podľa hodnotenia"
 
-#: ../game/songparser-xml.cc:117
 msgid "Together"
 msgstr "Spolu"
 
-#: ../game/songs.cc:450
 msgid "show all songs"
 msgstr "zobraziť všetky skladby"
 
-#: ../game/songs.cc:451
 msgid "has dance"
 msgstr "má tanec"
 
-#: ../game/songs.cc:452
 msgid "has vocals"
 msgstr "má spev"
 
-#: ../game/songs.cc:453
 msgid "has duet"
 msgstr "má duet"
 
-#: ../game/songs.cc:454
 msgid "has guitar"
 msgstr "má gitaru"
 
-#: ../game/songs.cc:455
 msgid "drums or keytar"
 msgstr "bicie alebo keytara"
 
-#: ../game/songs.cc:456
 msgid "full band"
 msgstr "celá skupina"
 

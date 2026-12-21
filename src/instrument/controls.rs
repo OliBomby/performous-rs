@@ -1,9 +1,9 @@
 //! Map a device event before passing it on to the menu or scoring engine.
-use super::ffi::{Action, BatchEnd, Control, Dispatch, EventBatch, Panel, Participation, Route};
+use super::types::{Action, BatchEnd, Control, Dispatch, EventBatch, Panel, Participation, Route};
 use crate::input::{
     GENERIC_CANCEL, GENERIC_START, GUITAR_GODMODE, GUITAR_GREEN, GUITAR_PICK_DOWN, GUITAR_PICK_UP,
     GUITAR_RED, GUITAR_WHAMMY,
-    ffi::{Claim, DevType, NavButton, SourceType},
+    types::{Claim, DevType, NavButton, SourceType},
 };
 
 const PANELS: u32 = 10;
@@ -157,7 +157,7 @@ impl Participation {
 
 #[test]
 fn rejoining_clears_the_player_and_queues_a_wake_after_pending_input() {
-    use crate::input::{self, ffi::Source};
+    use crate::input::{self, types::Source};
     let mut device = Claim {
         device: DevType::GUITAR,
         source: Source {

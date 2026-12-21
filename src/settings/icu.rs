@@ -8,7 +8,7 @@ fn text(mut bytes: Vec<u8>, size: i32) -> Result<String, String> {
         return Err(TOO_LONG.into());
     }
     bytes.truncate(len);
-    String::from_utf8(bytes).map_err(|_| "data for rust::String is not utf-8".into())
+    String::from_utf8(bytes).map_err(|_| "Invalid UTF-8 string".into())
 }
 
 pub(super) fn select_locale(key: &str) -> Result<String, String> {

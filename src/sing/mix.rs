@@ -1,7 +1,7 @@
 //! Compute instrument gains in chart order. The stage keeps the command
 //! storage. The audio thread may still hold an earlier frame's track names.
 use super::Stage;
-use crate::library::ffi::{Chart, Music};
+use crate::library::types::{Chart, Music};
 use std::sync::Arc;
 
 #[derive(Debug, Copy, Clone)]

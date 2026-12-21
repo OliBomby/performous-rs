@@ -1,5 +1,7 @@
 //! Dance pad lights, arrow strips and the transient judgement above each hit.
-use super::ffi::{Arrow, Feedback, Icon, Layout, RenderedArrow, Scene, Sprite, Step, Tail, Vertex};
+use super::types::{
+    Arrow, Feedback, Icon, Layout, RenderedArrow, Scene, Sprite, Step, Tail, Vertex,
+};
 use super::{ARROW_SIZE, Dance, PANELS, points};
 use crate::animation::Animation;
 use crate::display::dance_note;
@@ -260,8 +262,8 @@ mod tests {
     #[test]
     fn frame_orders_cursor_icons_mines_and_holds_on_the_stopped_clock() {
         use crate::dance::{
-            ffi::{Scene, Stop},
             layout, new_dance,
+            types::{Scene, Stop},
         };
         WALL.set(0);
         let mut game = new_dance(vec![Stop {

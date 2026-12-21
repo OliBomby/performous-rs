@@ -3,13 +3,13 @@
 use super::{
     BrowserArt, Screen,
     art::Result,
-    ffi::{Carousel, Chart, Cover, DrawState, Frame, Matrix, Output, Painter},
     jukebox_title, queued_cover,
+    types::{Carousel, Chart, Cover, DrawState, Frame, Matrix, Output, Painter},
 };
 use crate::{
-    display::{self, ffi::Layer},
+    display::{self, types::Layer},
     settings::Binding,
-    textures::ffi::Uv,
+    textures::types::Uv,
 };
 
 fn preview_time(time: f64, length: f64) -> f64 {
@@ -212,7 +212,7 @@ impl Screen {
                 self.order_text(
                     selected.is_none(),
                     frame.songs.kind(),
-                    frame.songs.order().repr,
+                    frame.songs.order() as u16,
                     queue_empty,
                 ),
             )?;

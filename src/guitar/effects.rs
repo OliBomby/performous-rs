@@ -1,9 +1,8 @@
 //! Instrument renderer state. Reads advance animations in draw order, including
 //! the second read when a kick or a timing marker reaches its target.
 use super::{
-    Animation, Guitar, TailRow, WINDOW,
-    ffi::{DrumFill, RenderedFret, Tint, Vertex},
-    fret_alpha, fret_y, head,
+    Animation, Guitar, TailRow, WINDOW, fret_alpha, fret_y, head,
+    types::{DrumFill, RenderedFret, Tint, Vertex},
 };
 
 pub struct Effects {
@@ -471,7 +470,7 @@ mod tests {
 
     #[test]
     fn hit_kick_disappears_and_the_other_pad_shrinks_until_track_change() {
-        use super::super::ffi::{Chord, Settings};
+        use super::super::types::{Chord, Settings};
         WALL.set(0);
         let mut engine = new_guitar(true, false, false);
         engine.chart.chords.push(Chord {
@@ -508,7 +507,7 @@ mod tests {
 
     #[test]
     fn drum_fill_ends_with_the_bonus_pad_except_at_a_big_rock_ending() {
-        use super::super::ffi::Span;
+        use super::super::types::Span;
         WALL.set(0);
         let mut engine = new_guitar(true, false, false);
         engine.chart.fills.push(Span { begin: 3., end: 5. });
@@ -599,7 +598,7 @@ mod tests {
         for drums in [true, false] {
             let mut engine = new_guitar(drums, false, false);
             engine.power.step(0.25);
-            engine.chart.solos.push(crate::guitar::ffi::Span {
+            engine.chart.solos.push(crate::guitar::types::Span {
                 begin: 987.,
                 end: 990.,
             });

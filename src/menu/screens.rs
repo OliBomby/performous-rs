@@ -1,9 +1,9 @@
 //! Each panel keeps its state between visits. Reloading graphics must
 //! preserve practice playback, the current intro menu and its notice timer.
 use super::{
-    ffi::{Navigation, Painter, PanelHost, ScreenInput},
     folders::{FolderPicker, folder_picker},
     paths_key,
+    types::{Navigation, Painter, PanelHost, ScreenInput},
 };
 use crate::{
     audio::{PracticePanel, practice_panel},
@@ -92,7 +92,7 @@ impl PanelScreen {
                 intro.reload(painter)?;
                 intro.notice_access = painter
                     .settings()
-                    .read("game/webserver_access", super::ffi::Item::count)?
+                    .read("game/webserver_access", super::types::Item::count)?
                     .into();
                 host.audio().output().trigger("notice.ogg".into());
                 Ok(())

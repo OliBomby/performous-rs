@@ -1,9 +1,8 @@
 //! Main menu and configuration. Width follows the visible titles from the
 //! previous frame. A selected value does not contribute to the width.
 use super::{
-    Intro,
-    ffi::{Item, ItemKind, Layout, Row},
-    rotation,
+    Intro, rotation,
+    types::{Item, ItemKind, Layout, Row},
 };
 use crate::graph::Image;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -34,7 +33,7 @@ impl Intro {
     fn visit(&self, view: &mut impl View) -> Result<f32> {
         let items = self.items();
         let current = items.get(self.selected()).ok_or("Missing intro item")?;
-        let setting = |row: &super::ffi::IntroItem| {
+        let setting = |row: &super::types::IntroItem| {
             (row.kind == ItemKind::Setting)
                 .then(|| {
                     self.bindings
@@ -80,10 +79,10 @@ impl Intro {
     }
 }
 
-use super::ffi::{DrawState, Labels, Painter};
+use super::types::{DrawState, Labels, Painter};
 use crate::graph::IntroTheme;
 use crate::{
-    display::{self, ffi::Layer},
+    display::{self, types::Layer},
     textures::layout,
 };
 
@@ -93,7 +92,7 @@ struct MenuView<'a> {
     labels: &'a Labels,
     images: &'a [Image; 4],
     theme: &'a mut IntroTheme,
-    highlight: crate::textures::ffi::Layout,
+    highlight: crate::textures::types::Layout,
 }
 
 impl Intro {
@@ -270,7 +269,7 @@ impl View for MenuView<'_> {
 
 #[test]
 fn previous_title_widths_and_disabled_settings() {
-    use super::ffi::{Menu, NavButton as B};
+    use super::types::{Menu, NavButton as B};
     use crate::settings::Binding;
 
     #[derive(Default)]

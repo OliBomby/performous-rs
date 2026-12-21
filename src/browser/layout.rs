@@ -2,7 +2,7 @@
 //! after the animated position are in the renderer's single precision.
 use super::{
     Chart, Screen,
-    ffi::{Carousel, Cover, Covers, Icon, Icons},
+    types::{Carousel, Cover, Covers, Icon, Icons},
 };
 use std::f64::consts::PI;
 
@@ -35,7 +35,7 @@ pub fn pulse(idle: f64, seconds: f64, beats: &[f64], controllers: bool, quarter:
     (1.0 + (PI * phase).cos().abs().powf(10.0)) as f32
 }
 
-pub fn jukebox_cover(cover: &mut super::ffi::Layout, label: &super::ffi::Layout, height: f32) {
+pub fn jukebox_cover(cover: &mut super::types::Layout, label: &super::types::Layout, height: f32) {
     cover
         .left_at(label.left())
         .top_at(label.bottom_edge(height) + 0.05)
@@ -65,7 +65,7 @@ impl Screen {
         }
     }
 
-    pub fn icon_vertices(&self) -> &[crate::textures::ffi::Vertex] {
+    pub fn icon_vertices(&self) -> &[crate::textures::types::Vertex] {
         &self.sprites
     }
 

@@ -2,9 +2,9 @@
 //! separate screen. A section whose items are all hidden stays disabled.
 use super::{
     Intro,
-    ffi::{Action, Caption, IntroAction, IntroCommand, IntroItem, ItemKind, Layout, Style},
+    types::{Action, Caption, IntroAction, IntroCommand, IntroItem, ItemKind, Layout, Style},
 };
-use crate::{input::ffi::NavButton, settings::ffi::Menu};
+use crate::{input::types::NavButton, settings::types::Menu};
 
 pub(super) fn root_captions() -> [Caption; 4] {
     [

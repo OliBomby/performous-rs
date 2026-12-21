@@ -1,9 +1,9 @@
 //! Vocal setup and the pause menu share a cursor. Changing the mode rebuilds
 //! the track selectors at their defaults while leaving the mode selected.
-use super::{Stage, ffi::*, voice_menu, voices};
+use super::{Stage, types::*, voice_menu, voices};
 use crate::charts::{
-    ffi::VocalParts,
     parts::{BOTH, LEAD, SECOND},
+    types::VocalParts,
 };
 use crate::{menu, settings::step_integer};
 
@@ -101,7 +101,7 @@ fn row(caption: MenuCaption, action: MenuAction) -> StageRow {
 }
 
 pub(super) struct StageMenu {
-    nav: menu::ffi::State,
+    nav: menu::types::State,
     rows: Vec<StageRow>,
     parts: Option<Parts>,
 }
@@ -230,7 +230,7 @@ impl Stage {
     pub fn activate_menu(&mut self, decrease: bool) -> Transition {
         use crate::logging::{
             self,
-            ffi::{Level, System},
+            types::{Level, System},
         };
         let debug = |line: String| logging::record(System::LOGGER, Level::Debug, line.as_bytes());
         // Capture the original caption before changing a track rebuilds the menu.
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn song_phase_follows_the_combined_part_only_for_separate_visible_tracks() {
-        use crate::charts::ffi::SungNote;
+        use crate::charts::types::SungNote;
         let mut stage = stage();
         let mut tracks = vocal_parts(0);
         for (id, end) in [(BOTH, 10.), (LEAD, 2.), (SECOND, 6.)] {

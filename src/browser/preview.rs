@@ -1,12 +1,12 @@
 //! Automatic browsing and the shared browser/playlist cover policy.
 use super::{
     Browser, Screen,
-    ffi::{Background, Carousel, CoverArt, Preview, SongAccess},
+    types::{Background, Carousel, CoverArt, Preview, SongAccess},
 };
 use crate::{
     animation::Animation,
-    charts::ffi::Format,
-    library::ffi::{Chart, Music},
+    charts::types::Format,
+    library::types::{Chart, Music},
 };
 
 #[derive(Default)]
@@ -50,21 +50,6 @@ impl PreviewChange {
 }
 
 impl Browser {
-    #[cfg(feature = "native-tests")]
-    pub(super) fn preview_copy(
-        &mut self,
-        picker: &mut Screen,
-        access: &SongAccess<'_>,
-        output: &crate::playback::Output,
-    ) -> Result<super::ffi::PreviewChange, String> {
-        let change = self.preview(picker, access, output)?;
-        Ok(super::ffi::PreviewChange {
-            replace: change.replace,
-            notes: change.notes,
-            song: Box::new(change.song),
-        })
-    }
-
     /// Wait for navigation to settle before refreshing the list. An exhausted
     /// decoder must restart even when wrapping to the same song. A timeout
     /// can keep the current decoder if the next entry shares all its stems.
@@ -272,10 +257,10 @@ mod tests {
     use crate::{
         animation::WALL,
         browser::{
-            ffi::{Carousel, Preview},
             screen,
+            types::{Carousel, Preview},
         },
-        input::ffi::{NavButton, NavMenu},
+        input::types::{NavButton, NavMenu},
     };
 
     #[test]
@@ -364,10 +349,10 @@ impl Artwork {
 mod selection_tests {
     use crate::{
         browser::{
-            ffi::{Carousel, Preview},
             screen,
+            types::{Carousel, Preview},
         },
-        charts::ffi::Format,
+        charts::types::Format,
         library::empty_chart,
     };
 

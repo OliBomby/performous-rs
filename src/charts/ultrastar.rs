@@ -1,5 +1,5 @@
 //! UltraStar note rows, relative timing and two-player chart assembly.
-use super::ffi::{Lyrics, Syllable, Voice};
+use super::types::{Lyrics, Syllable, Voice};
 use super::{seconds, tempo};
 
 const LAST_TICK: u32 = 262_144;

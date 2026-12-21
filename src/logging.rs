@@ -80,13 +80,10 @@ log_systems!(
     WEBSERVER,
 );
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "logging")]
-mod native {
+pub mod types {
     #[repr(u8)]
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Level {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Level {
         Trace,
         Debug,
         Info,
@@ -96,27 +93,8 @@ mod native {
         Off,
     }
 
-    // SAFETY: the capture guard detaches the fixture before closing its descriptor.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        include!("logplatform.hh");
-        // Scripted C++ diagnostics borrow the original console until detach.
-        fn attach_test_console(saved: i32);
-        fn detach_test_console();
-    }
-
-    extern "Rust" {
-        #[cfg(feature = "native-tests")]
-        type DesktopLog;
-        #[cfg(feature = "native-tests")]
-        fn start_test_log(package: &str, version: &str, level: Level) -> Result<Box<DesktopLog>>;
-    }
-}
-
-pub mod ffi {
     pub use super::System;
     pub use super::local_clock;
-    pub use super::native::Level;
 }
 
 /// Write the cached desktop timestamp and its trailing NUL. The file and
@@ -152,7 +130,7 @@ pub(crate) struct DesktopLog(());
 pub(crate) fn start_desktop(
     package: &str,
     version: &str,
-    level: ffi::Level,
+    level: types::Level,
 ) -> std::io::Result<DesktopLog> {
     let mut capture = CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     if capture.is_some() {
@@ -162,7 +140,7 @@ pub(crate) fn start_desktop(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let mut clock = [0; 20];
-    ffi::local_clock(now.as_secs() as i64, &mut clock);
+    types::local_clock(now.as_secs() as i64, &mut clock);
     let cache = crate::library::path(&crate::assets::locations().cache.bytes)?;
     start(
         cache.join("infolog.txt").as_os_str().as_encoded_bytes(),
@@ -175,15 +153,6 @@ pub(crate) fn start_desktop(
     *capture = Some(DesktopCapture::new());
     observe_exit();
     Ok(DesktopLog(()))
-}
-
-#[cfg(feature = "native-tests")]
-fn start_test_log(
-    package: &str,
-    version: &str,
-    level: ffi::Level,
-) -> std::io::Result<Box<DesktopLog>> {
-    start_desktop(package, version, level).map(Box::new)
 }
 
 impl Drop for DesktopLog {
@@ -219,8 +188,8 @@ fn end_desktop(unexpected: bool) -> bool {
     drop(stderr);
     if unexpected {
         record(
-            ffi::System::STDERR,
-            ffi::Level::Error,
+            types::System::STDERR,
+            types::Level::Error,
             b"A library ended Performous, see the messages above.",
         );
     }
@@ -229,7 +198,7 @@ fn end_desktop(unexpected: bool) -> bool {
 }
 
 pub(crate) fn toggle_profile(enabled: bool) -> std::io::Result<()> {
-    use ffi::{Level, System};
+    use types::{Level, System};
     match profile(enabled) {
         ProfileAction::Start => {
             let paths = crate::assets::locations();
@@ -249,9 +218,9 @@ mod desktop_tests {
     #[test]
     fn desktop_clock_preserves_the_terminator_and_skips_short_buffers() {
         let mut stamp = [0xff; 21];
-        super::ffi::local_clock(1_710_054_000, &mut stamp[..19]);
+        super::types::local_clock(1_710_054_000, &mut stamp[..19]);
         assert_eq!(stamp, [0xff; 21]);
-        super::ffi::local_clock(1_710_054_000, &mut stamp);
+        super::types::local_clock(1_710_054_000, &mut stamp);
         assert_eq!(&stamp[..5], b"2024-");
         assert_eq!(stamp[7], b'-');
         assert_eq!(stamp[10], b' ');

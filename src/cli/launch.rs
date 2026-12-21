@@ -1,11 +1,11 @@
 use super::{
-    audio_usage,
-    ffi::{Argument, AudioProbe, Features, Options},
-    parse, usage,
+    audio_usage, parse,
+    types::{Argument, AudioProbe, Features, Options},
+    usage,
 };
 use crate::logging::{
     self,
-    ffi::{Level, System},
+    types::{Level, System},
 };
 
 use crate::{game::Running, graph::AssetResult, settings::Registry};
@@ -70,8 +70,6 @@ impl<D: Driver> Drop for AudioLibrary<D> {
     }
 }
 
-// A live launch and a scripted launch share the same ordering and early
-// exits. The concrete host selects its own platform and device bindings.
 pub(super) trait Host {
     type Audio: Driver;
 
@@ -114,7 +112,7 @@ fn initialize(
     version: &str,
 ) -> AssetResult<bool> {
     let app = &mut startup.host;
-    let upper = crate::encoding::map_case(level, crate::encoding::ffi::Mapping::Upper)?;
+    let upper = crate::encoding::map_case(level, crate::encoding::types::Mapping::Upper)?;
     let console = logging::level(&upper);
     match AudioLibrary::open(app.audio_driver()) {
         Ok(audio) => startup.audio = Some(audio),
@@ -184,7 +182,7 @@ pub(super) fn run(
             fields.clear();
             fields.extend(
                 list.into_iter()
-                    .map(|arg| crate::settings::ffi::Field { bytes: arg.bytes }),
+                    .map(|arg| crate::settings::types::Field { bytes: arg.bytes }),
             );
         }
     }

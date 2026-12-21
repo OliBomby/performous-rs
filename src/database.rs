@@ -7,48 +7,39 @@ pub use crate::xml::read_xml;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::io::{self, Write};
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "saved")]
-pub mod ffi {
+pub mod types {
     #[derive(Debug, Default, PartialEq, Eq)]
-    struct Player {
-        id: u32,
-        has_id: bool,
-        name: String,
-        picture: String,
+    pub struct Player {
+        pub id: u32,
+        pub has_id: bool,
+        pub name: String,
+        pub picture: String,
     }
     #[derive(Debug, Default, PartialEq, Eq)]
-    struct Song {
-        id: u32,
-        artist: String,
-        title: String,
-        broken: bool,
+    pub struct Song {
+        pub id: u32,
+        pub artist: String,
+        pub title: String,
+        pub broken: bool,
     }
     #[derive(Debug, Default, PartialEq, Eq, Clone)]
-    struct Score {
-        player: u32,
-        song: u32,
-        track: String,
-        level: u16,
-        timestamp: i64,
-        score: u32,
+    pub struct Score {
+        pub player: u32,
+        pub song: u32,
+        pub track: String,
+        pub level: u16,
+        pub timestamp: i64,
+        pub score: u32,
     }
     #[derive(Debug, Default, PartialEq, Eq)]
-    struct Records {
-        players: Vec<Player>,
-        songs: Vec<Song>,
-        scores: Vec<Score>,
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn decode(text: &str) -> Result<Records>;
-        fn xml(self: &Records) -> Result<String>;
-        fn save(self: &Records, filename: &[u8]) -> Result<()>;
+    pub struct Records {
+        pub players: Vec<Player>,
+        pub songs: Vec<Song>,
+        pub scores: Vec<Score>,
     }
 }
 
-use ffi::*;
+use types::*;
 
 fn required<'a>(element: Node<'a, '_>, name: &str) -> Result<&'a str, String> {
     element

@@ -1,5 +1,5 @@
 use super::{Effect, List, NavButton, NavMenu, Selection, Update};
-use crate::library::{ChartRead, Live as Entry, Song, ffi::Chart};
+use crate::library::{ChartRead, Live as Entry, Song, types::Chart};
 use std::sync::{
     Arc, Mutex, MutexGuard,
     atomic::{AtomicBool, Ordering},
@@ -18,11 +18,6 @@ pub fn now_playing() -> Box<NowPlaying> {
 }
 
 impl NowPlaying {
-    #[cfg(feature = "native-tests")]
-    pub(crate) fn select_copy(&mut self, song: &Song) {
-        self.select_song(song.clone());
-    }
-
     pub fn select_song(&mut self, song: Song) {
         self.stage = song;
     }

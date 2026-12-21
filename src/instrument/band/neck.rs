@@ -4,20 +4,20 @@
 use super::BandSession;
 use crate::graph::Image;
 use crate::guitar::{
-    TailRow, append_tail_strip, bar,
-    ffi::{RenderedFret, Tint},
-    fill_strip, fret_color, fret_x, fret_y, shake, tail, tail_strip,
+    TailRow, append_tail_strip, bar, fill_strip, fret_color, fret_x, fret_y, shake, tail,
+    tail_strip,
+    types::{RenderedFret, Tint},
 };
 use crate::{
     display::{
         self, Marker,
-        ffi::{Layer, Matrix},
+        types::{Layer, Matrix},
     },
-    graph::ffi::Counters,
+    graph::types::Counters,
     instrument::{
         Artwork, Overlay, Tracks,
         art::DrawResult,
-        ffi::{Band, BandInfo, DrawState, NeckScene, Painter, Texture, Vertex},
+        types::{Band, BandInfo, DrawState, NeckScene, Painter, Texture, Vertex},
     },
 };
 
@@ -214,7 +214,7 @@ impl Pass<'_> {
         y: f32,
         color: Tint,
         level: f32,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         let mut area = self.painter.area(button);
         area.center(y).middle(x);
         self.painter

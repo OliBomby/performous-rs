@@ -2,16 +2,15 @@
 use super::{BandSession, Feedback, band_session};
 use crate::{
     animation::WALL,
-    guitar::ffi::{Part, Settings, Span},
+    guitar::types::{Part, Settings, Span},
     input::{
         self, DRUMS_GREEN, DRUMS_KICK, DRUMS_RED, DRUMS_YELLOW, GUITAR_GREEN, GUITAR_PICK_DOWN,
         GUITAR_RED, GUITAR_YELLOW,
-        ffi::{Claim, DevType, Source, SourceType},
+        types::{Claim, DevType, Source, SourceType},
     },
     instrument::{
-        Overlay, Tracks,
-        ffi::{BatchEnd, Panel, Participation},
-        overlay, panel, participate, tracks,
+        Overlay, Tracks, overlay, panel, participate, tracks,
+        types::{BatchEnd, Panel, Participation},
     },
 };
 use std::cell::{Cell, RefCell};
@@ -48,7 +47,7 @@ impl Feedback for Sounds {
     fn sample(&self, name: &str) {
         self.misses.borrow_mut().push(name.into());
     }
-    fn message(&self, key: &str) -> Result<String, crate::HostError> {
+    fn message(&self, key: &str) -> std::io::Result<String> {
         Ok(key.into())
     }
 }

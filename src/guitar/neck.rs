@@ -1,7 +1,7 @@
 //! Fretboard geometry, in the same precision as the shader inputs.
 use super::{
     FUTURE, Guitar, PAST, WINDOW,
-    ffi::{Head, NeckBeat, Span},
+    types::{Head, NeckBeat, Span},
 };
 
 const SCALE: f32 = 25.0;

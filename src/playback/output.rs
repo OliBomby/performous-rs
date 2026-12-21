@@ -1,7 +1,7 @@
 //! Shared transport controls and the single output device's mix order.
 //! Only the callback touches the working mixers. The thread loading the
 //! next song drops retired buffers and reclaims their decoder handles.
-use super::{AudioReader, Effect, Guide, Mixer, Stream, Transport, ffi::Preparation, synth};
+use super::{AudioReader, Effect, Guide, Mixer, Stream, Transport, synth, types::Preparation};
 use crate::settings::{effect_volume, music_volume};
 use std::sync::{
     Arc, Mutex, MutexGuard,
@@ -236,7 +236,7 @@ impl Output {
     pub fn mix_stage(
         &self,
         stage: &mut crate::sing::Stage,
-        chart: &mut crate::library::ffi::Chart,
+        chart: &mut crate::library::types::Chart,
         mute: bool,
     ) {
         let streams = stage.plan_mix(chart, mute).commit(&mut chart.music);
@@ -293,6 +293,7 @@ impl Output {
         // Preserve the host's summation order, including a possible rehash.
         samples.sort_by_key(|s| order.iter().position(|name| name == &s.name));
     }
+
     pub fn remove_sample(&self, name: &str) {
         let removed = {
             let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
@@ -312,17 +313,17 @@ impl Output {
     /// Return whether the singer layouts must discard their forward cursors.
     pub fn playback_shortcut(
         &self,
-        chart: &crate::library::ffi::Chart,
-        key: crate::sing::ffi::Shortcut,
+        chart: &crate::library::types::Chart,
+        key: crate::sing::types::Shortcut,
         rate: f64,
     ) -> bool {
         use crate::{
             charts::{Seek, parts::LEAD},
             logging::{
                 self,
-                ffi::{Level, System},
+                types::{Level, System},
             },
-            sing::ffi::Shortcut,
+            sing::types::Shortcut,
         };
         match key {
             Shortcut::Synth => self.toggle_voice(&chart.vocals.named(LEAD).line.notes, rate),
@@ -348,7 +349,7 @@ impl Output {
         matches!(key, Shortcut::Home | Shortcut::Backward)
     }
 
-    fn toggle_voice(&self, syllables: &[crate::charts::ffi::SungNote], rate: f64) {
+    fn toggle_voice(&self, syllables: &[crate::charts::types::SungNote], rate: f64) {
         self.toggle_guide(rate, || {
             syllables
                 .iter()
@@ -508,12 +509,12 @@ mod tests {
     use super::*;
     use crate::{
         charts::{
-            ffi::SungNote,
             parts::{BOTH, LEAD},
+            types::SungNote,
             vocal_part,
         },
         library::empty_chart,
-        sing::ffi::Shortcut,
+        sing::types::Shortcut,
     };
 
     #[test]

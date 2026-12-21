@@ -1,7 +1,7 @@
 //! Geometry, captions and the song snapshot used to paint one browser frame.
 use super::{
     Browser,
-    ffi::{Book, Output, Text},
+    types::{Book, Output, Text},
 };
 use crate::playlist::Queue;
 

@@ -1,6 +1,6 @@
 //! Layout in virtual screen units and the four vertices uploaded for each
 //! textured triangle strip. Preserve the order of the original f32 operations.
-use super::ffi::{Vertex, Wrap};
+use super::types::{Vertex, Wrap};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Anchor {

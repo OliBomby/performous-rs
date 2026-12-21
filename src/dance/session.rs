@@ -1,15 +1,17 @@
 //! One live dancer. Reports use unadjusted song time, while input, stepping
 //! and the countdown share the chart time resolved at the start of the frame.
-use super::ffi::{DanceTracks, DrawState, Feedback, Frame, Layout, Painter, Scene, Step, Viewport};
+use super::types::{
+    DanceTracks, DrawState, Feedback, Frame, Layout, Painter, Scene, Step, Viewport,
+};
 use super::{Dance, View, new_view, player};
-use crate::input::ffi::Claim;
+use crate::input::types::Claim;
 use crate::instrument::{
     Tracks, displayed_score,
-    ffi::{BatchEnd, Counter, Dispatch, EventBatch, Panel, Participation},
+    types::{BatchEnd, Counter, Dispatch, EventBatch, Panel, Participation},
 };
 use crate::recording::{Recorder, recorder};
 use crate::{
-    display::{self, ffi::Layer},
+    display::{self, types::Layer},
     instrument::Artwork,
 };
 
@@ -179,8 +181,8 @@ fn the_pad_viewport_preserves_the_original_edge_rounding() {
 #[test]
 fn closing_the_dance_menu_yields_to_selection_before_the_next_release() {
     use crate::{
-        input::{ffi::*, queue},
-        instrument::{ffi::BatchEnd, panel, participate, tracks},
+        input::{queue, types::*},
+        instrument::{panel, participate, tracks, types::BatchEnd},
     };
     let mut pad = session(&crate::library::empty_chart(0).dance);
     let mut player = participate(0.);

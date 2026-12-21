@@ -1,20 +1,19 @@
 //! Window creation and resize sequencing on the SDL thread.
-use super::ffi::*;
-#[cfg(feature = "desktop-sdl")]
+use super::types::*;
+
 use super::render::Images;
-#[cfg(feature = "desktop-sdl")]
+
 use super::{context, drawable, window_placement};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
-#[cfg(feature = "desktop-sdl")]
+
 use sdl2::{
     hint::{self, Hint},
     video::{FullscreenType, WindowBuildError},
 };
 
-#[cfg(feature = "desktop-sdl")]
 impl Registry {
     fn window_settings(&self) -> Result<Rect, String> {
         let width = self.read("graphic/window_width", Item::integer)?;
@@ -65,7 +64,6 @@ fn with_attributes<T>(
     result
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
 fn logical_pixels(hint: &str) -> Result<bool, String> {
     // Window sizing, viewports and screenshots all use std::stoi(hint) == 1.
     crate::number::integer(hint.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']))
@@ -85,7 +83,6 @@ fn dimensions((w, h): (i32, i32), (nw, nh): (i32, i32), canvas: Extent) -> Strin
     )
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl crate::sdl::System {
     fn create(&mut self, surface: &Surface, setup: &Context, title: &str) -> Result<(), String> {
         let requested = crate::settings::desktop_settings().window_settings()?;

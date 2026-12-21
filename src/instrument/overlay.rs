@@ -3,13 +3,13 @@
 use super::{
     Artwork,
     art::DrawResult,
-    ffi::{DrawState, Painter, Participation, Popup},
     popup,
+    types::{DrawState, Painter, Participation, Popup},
 };
 use crate::{
     animation::Animation,
-    display::{self, ffi::Layer},
-    vocals::ffi::StarColor,
+    display::{self, types::Layer},
+    vocals::types::StarColor,
 };
 
 struct Notice {
@@ -147,7 +147,7 @@ impl Overlay {
         &[]
     }
 }
-impl super::ffi::Counter {
+impl super::types::Counter {
     pub(crate) fn set(
         &mut self,
         text: std::fmt::Arguments<'_>,

@@ -1,10 +1,12 @@
 //! Installation paths are fixed before logging starts. Resource directories
 //! can change after configuration is read. Hold a snapshot only for one
 //! operation, without locking out path changes during directory walks.
-use super::{Backgrounds, Lookup, Name, Roots, backgrounds, ffi::SystemPaths, roots, system_paths};
+use super::{
+    Backgrounds, Lookup, Name, Roots, backgrounds, roots, system_paths, types::SystemPaths,
+};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use std::io;
 use std::sync::{Arc, OnceLock, RwLock};

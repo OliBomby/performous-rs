@@ -8,7 +8,7 @@ pub use session::{Session, session};
 mod view;
 pub use view::{View, beat_strip, icon, new_view, tail};
 
-pub mod ffi {
+pub mod types {
     #[derive(Clone, Copy, Default)]
     pub struct Step {
         pub begin: f64,
@@ -23,16 +23,16 @@ pub mod ffi {
     }
 
     pub use crate::{
-        charts::ffi::{DanceTracks, Steps},
-        display::ffi::{DanceNote, Matrix},
-        graph::ffi::{DrawState, Painter, Texture},
-        input::ffi::Claim,
+        charts::types::{DanceTracks, Steps},
+        display::types::{DanceNote, Matrix},
+        graph::types::{DrawState, Painter, Texture},
+        input::types::Claim,
         instrument::{
             Artwork, Overlay, Tracks,
-            ffi::{EventBatch, Panel, Participation},
+            types::{EventBatch, Panel, Participation},
         },
         recording::Recorder,
-        textures::ffi::Vertex,
+        textures::types::Vertex,
     };
     #[derive(Clone, Copy, Default)]
     pub struct Stop {
@@ -128,7 +128,7 @@ pub mod ffi {
     }
 }
 
-use ffi::{Arrow, Beat, Frame, Layout, Score, Step, Stop};
+use types::{Arrow, Beat, Frame, Layout, Score, Step, Stop};
 
 const WINDOW: f64 = 0.15;
 const PANELS: usize = 10;
@@ -166,7 +166,7 @@ pub struct Dance {
     score: Score,
 }
 
-pub fn player(tracks: &crate::charts::ffi::DanceTracks) -> Box<Dance> {
+pub fn player(tracks: &crate::charts::types::DanceTracks) -> Box<Dance> {
     new_dance(
         tracks
             .stops
@@ -179,7 +179,7 @@ pub fn player(tracks: &crate::charts::ffi::DanceTracks) -> Box<Dance> {
     )
 }
 
-pub fn playable(chart: &crate::charts::ffi::Steps) -> Vec<Step> {
+pub fn playable(chart: &crate::charts::types::Steps) -> Vec<Step> {
     chart
         .arrows
         .iter()

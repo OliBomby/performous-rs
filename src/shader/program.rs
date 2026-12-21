@@ -3,18 +3,18 @@
 use super::{
     diagnostic,
     driver::Driver,
-    ffi::{Handles, Source, Stage, Uniforms},
     source_plan,
+    types::{Handles, Source, Stage, Uniforms},
 };
 use crate::{
     assets::Installation,
     display::{
         self,
-        ffi::{DanceNote, Diagnostic, LyricColors, Matrices, StereoParams},
+        types::{DanceNote, Diagnostic, LyricColors, Matrices, StereoParams},
     },
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
 };
 use std::{borrow::Cow, collections::BTreeMap};
@@ -70,14 +70,6 @@ struct Program {
     id: u32,
     stages: Vec<u32>,
     uniforms: BTreeMap<String, i32>,
-}
-
-#[cfg(feature = "native-tests")]
-pub fn programs(driver: cxx::UniquePtr<super::ffi::Driver>) -> Result<Box<Programs>, &'static str> {
-    if driver.is_null() {
-        return Err("Missing OpenGL driver.");
-    }
-    Ok(Box::new(Programs::new(Driver::scripted(driver))))
 }
 
 fn error(message: String) {
@@ -220,7 +212,6 @@ impl Program {
 }
 
 impl Programs {
-    #[cfg(performous_desktop)]
     pub(crate) fn live() -> Self {
         Self::new(Driver::live())
     }

@@ -1,9 +1,9 @@
 //! The drawing operations used by menus, text and gameplay share a
 //! current program, attribute array and uniform buffer.
 use crate::{
-    display::ffi::{DanceNote, LyricColors, Matrices, Matrix},
+    display::types::{DanceNote, LyricColors, Matrices, Matrix},
     gl::{self, TRIANGLE_STRIP, Uniform},
-    textures::ffi::{BlendState, TextureDriver, Vertex},
+    textures::types::{BlendState, TextureDriver, Vertex},
 };
 use std::marker::PhantomData;
 
@@ -15,7 +15,6 @@ pub struct SpriteDraw {
 
 pub struct Painter(PhantomData<*mut ()>);
 impl Painter {
-    #[cfg(performous_desktop)]
     pub(crate) fn current() -> &'static Self {
         &Self(PhantomData)
     }

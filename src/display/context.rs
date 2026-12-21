@@ -1,9 +1,8 @@
 //! SDL2 context requests, window creation and full-resolution anaglyph passes.
 //! Attribute and flag values are checked against the SDL2 bindings.
-use super::{Eye, channels, ffi::*, place};
-use crate::textures::ffi::{Anchor, Layout, Uv};
+use super::{Eye, channels, place, types::*};
+use crate::textures::types::{Anchor, Layout, Uv};
 
-#[cfg(feature = "desktop-sdl")]
 const _: () = {
     use sdl2::sys::{
         SDL_GLattr::*, SDL_GLcontextReleaseFlag::*, SDL_GLprofile::*, SDL_WINDOWPOS_UNDEFINED_MASK,

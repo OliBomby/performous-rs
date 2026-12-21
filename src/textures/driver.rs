@@ -1,6 +1,6 @@
 //! Operations on the current GL texture. A transfer plan and its
 //! validated raster stay together through the last GL read.
-use super::ffi::{Raster, Storage, Transfer, Wrap, WrapErrors};
+use super::types::{Raster, Storage, Transfer, Wrap, WrapErrors};
 use crate::gl::{self, One};
 use std::marker::PhantomData;
 
@@ -94,7 +94,7 @@ impl TextureDriver {
         const UNPACK_SWAP_BYTES: u32 = 0x0cf0;
         performous_glPixelStorei()(UNPACK_SWAP_BYTES, swap.into());
     }
-    #[cfg(feature = "desktop-sdl")]
+
     pub(super) fn define_empty(&self, width: i32, height: i32, format: u32, element: u32) {
         performous_glTexImage2D()(
             TEXTURE,
@@ -152,8 +152,8 @@ impl TextureDriver {
         let bound = gl::error();
         let mut wrap = 0;
         if changed {
-            performous_glTexParameteri()(TEXTURE, WRAP_S, mode.repr);
-            performous_glTexParameteri()(TEXTURE, WRAP_T, mode.repr);
+            performous_glTexParameteri()(TEXTURE, WRAP_S, mode as i32);
+            performous_glTexParameteri()(TEXTURE, WRAP_T, mode as i32);
             wrap = gl::error();
         }
         WrapErrors { bound, wrap }

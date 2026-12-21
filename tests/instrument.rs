@@ -1,5 +1,5 @@
-use performous_core::{
-    input::ffi::DevType,
+use performous::{
+    input::types::DevType,
     instrument::{displayed_score, menu, participate, popup},
 };
 
@@ -75,13 +75,13 @@ fn menu_key_hints_and_arrow_placement_follow_the_instrument() {
     assert_eq!(right.scale, 0.5);
 }
 
-use performous_core::{
+use performous::{
     input::{
         GENERIC_CANCEL, GENERIC_START, GUITAR_GODMODE, GUITAR_GREEN, GUITAR_PICK_UP, GUITAR_RED,
         GUITAR_WHAMMY,
-        ffi::{NavButton, SourceType},
+        types::{NavButton, SourceType},
     },
-    instrument::ffi::{Action, Control, Dispatch},
+    instrument::types::{Action, Control, Dispatch},
 };
 
 fn press(device: DevType, button: u32) -> Control {
@@ -192,13 +192,13 @@ fn guitar_animations_and_menu_actions_precede_gameplay() {
     assert_eq!(player.route(event, 0.).button, GENERIC_CANCEL);
 }
 
-use performous_core::instrument::{
-    ffi::{Choice, Search},
+use performous::instrument::{
     level_name, miss_sample, tracks,
+    types::{Choice, Search},
 };
 
-fn song_band(names: &[&str], pitches: &[u32]) -> performous_core::guitar::ffi::Band {
-    let mut band = performous_core::guitar::ffi::Band::default();
+fn song_band(names: &[&str], pitches: &[u32]) -> performous::guitar::types::Band {
+    let mut band = performous::guitar::types::Band::default();
     for name in names {
         band.add_header(name);
     }
@@ -274,7 +274,7 @@ fn backwards_band_search_wraps_at_zero_and_skips_missing_levels() {
 #[test]
 fn dance_levels_do_not_wrap_and_track_changes_precede_level_changes() {
     let mut dance = tracks(DevType::DANCEPAD);
-    use performous_core::charts::{dance_tracks, ffi::Steps};
+    use performous::charts::{dance_tracks, types::Steps};
     let charts = dance_tracks(
         [
             (true, 4),
@@ -319,9 +319,9 @@ fn dance_levels_do_not_wrap_and_track_changes_precede_level_changes() {
 
 #[test]
 fn join_panel_applies_frets_after_navigation_and_keeps_lefty_between_menus() {
-    use performous_core::instrument::{
-        ffi::{Item, JoinLabels, PanelEffect, PauseLabels},
+    use performous::instrument::{
         panel,
+        types::{Item, JoinLabels, PanelEffect, PauseLabels},
     };
     let mut list = tracks(DevType::GUITAR);
     let mut options = panel();
@@ -370,9 +370,9 @@ fn join_panel_applies_frets_after_navigation_and_keeps_lefty_between_menus() {
 
 #[test]
 fn join_panel_hides_unavailable_options_and_dims_fixed_choices() {
-    use performous_core::instrument::{
-        ffi::{Item, JoinLabels},
+    use performous::instrument::{
         panel,
+        types::{Item, JoinLabels},
     };
     let mut options = panel();
     for device in [DevType::DRUMS, DevType::GUITAR] {
@@ -398,11 +398,11 @@ fn join_panel_hides_unavailable_options_and_dims_fixed_choices() {
 
 #[test]
 fn band_session_keeps_press_order_noise_and_track_changes_in_the_report() {
-    use performous_core::{
-        guitar::ffi::{Part, Settings, Span},
+    use performous::{
+        guitar::types::{Part, Settings, Span},
         instrument::{
             band_session,
-            ffi::{Action, Dispatch, Route},
+            types::{Action, Dispatch, Route},
         },
     };
     let mut band = band_session(false, false, false);
@@ -449,8 +449,8 @@ fn band_session_keeps_press_order_noise_and_track_changes_in_the_report() {
 
 #[test]
 fn drum_releases_do_not_repeat_the_last_strike() {
-    use performous_core::{
-        guitar::ffi::{Part, Settings, Span},
+    use performous::{
+        guitar::types::{Part, Settings, Span},
         instrument::band_session,
     };
     let mut drum = band_session(true, false, false);
@@ -471,9 +471,9 @@ fn drum_releases_do_not_repeat_the_last_strike() {
 
 #[test]
 fn instrument_menu_positions_only_visible_arrows_and_keyboard_hints() {
-    use performous_core::instrument::{
-        ffi::{MarkKind as K, PauseLabels},
+    use performous::instrument::{
         panel,
+        types::{MarkKind as K, PauseLabels},
     };
     let mut panel = panel();
     panel.pause(true, PauseLabels::default());

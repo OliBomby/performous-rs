@@ -1,14 +1,14 @@
 //! Text entry survives leaving the song screen. The library's active filter
 //! can change independently when the playlist or a remote client uses it.
-use super::{ffi::Labels, preview::Timers};
+use super::{preview::Timers, types::Labels};
 
 #[derive(Default)]
 pub struct Screen {
-    pub(super) sprites: Vec<crate::textures::ffi::Vertex>,
+    pub(super) sprites: Vec<crate::textures::types::Vertex>,
     pub(super) cue: super::preview::Cue,
-    pub(super) playing: crate::library::ffi::Music,
+    pub(super) playing: crate::library::types::Music,
     pub(super) timers: Timers,
-    pub(super) popup: Option<crate::menu::ffi::State>,
+    pub(super) popup: Option<crate::menu::types::State>,
     pub menu: u32,
     pub info: i32,
     pub jukebox: bool,
@@ -35,7 +35,7 @@ impl Screen {
     pub fn open(
         &mut self,
         audio: &crate::devices::Session,
-        painter: &super::ffi::Painter,
+        painter: &super::types::Painter,
         art: &mut super::BrowserArt,
     ) -> super::art::Result<()> {
         audio.fade_music(painter.settings())?;

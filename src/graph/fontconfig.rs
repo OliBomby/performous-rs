@@ -26,9 +26,8 @@ impl<'a> From<&'a CStr> for Filename<'a> {
 // A null result maps to None. Each non-null reference is consumed once
 // by FcConfigDestroy. The borrows end at the call and the add operation
 // reads a terminated string. SetCurrent takes its own reference. FcBool
-// is a C int. CMake supplies the desktop's selected Fontconfig library.
+// is a C int.
 #[allow(unsafe_code)]
-#[cfg_attr(not(performous_desktop), link(name = "fontconfig"))]
 unsafe extern "C" {
     safe fn FcInitLoadConfig() -> Option<Owned>;
     safe fn FcConfigDestroy(config: Owned);

@@ -4,9 +4,9 @@
 use super::dispatch::report;
 #[cfg(performous_portmidi)]
 use super::ports::{MidiInput, PortMidi};
-use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, ffi::*, joystick_axis};
+use super::{AXIS, GENERIC_UNASSIGNED, HAT, button_debug, joystick_axis, types::*};
 #[cfg(any(test, performous_portmidi))]
-use crate::logging::ffi::Level;
+use crate::logging::types::Level;
 use crate::number::Decimal;
 use crate::settings::Registry;
 use std::fmt::Write;
@@ -44,7 +44,7 @@ impl Source {
             SourceType::JOYSTICK => write!(text, "(Joystick {device})").unwrap(),
             SourceType::MIDI => write!(text, "(MIDI device {device}, channel {channel})").unwrap(),
             SourceType::N => {
-                return Err("Unknown SOURCETYPE in controllers.cc SourceId operator<<");
+                return Err("Unknown input source type");
             }
         }
         Ok(())
@@ -142,12 +142,7 @@ pub(super) enum MidiSession {}
 #[cfg(not(performous_portmidi))]
 impl MidiSession {
     pub(super) fn open(_: &Registry) -> Result<Option<Self>, String> {
-        if cfg!(performous_desktop) {
-            // With MIDI disabled, even a malformed port filter is ignored.
-            Ok(None)
-        } else {
-            Err("recorded events must not open live controller ports".into())
-        }
+        Ok(None)
     }
 
     pub(super) fn label(&self, _: i32) -> Result<Vec<u8>, String> {
@@ -223,28 +218,17 @@ impl PortInfo {
     }
 }
 
-#[cfg(any(
-    all(test, performous_bridge),
-    all(performous_portmidi, performous_native_tables)
-))]
-fn native_order<S>(streams: &[MidiStream<S>]) -> Result<Vec<usize>, crate::HostError> {
-    let ids: Vec<_> = streams.iter().map(|stream| stream.device).collect();
-    crate::platform::tables::ffi::midi_order(&ids)
-}
-
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
 #[cfg(any(test, performous_portmidi))]
-fn order_ports<S>(streams: &mut [MidiStream<S>]) -> Result<(), crate::HostError> {
+fn order_ports<S>(streams: &mut [MidiStream<S>]) -> std::io::Result<()> {
     use crate::platform::order;
     if streams.len() < 2 {
         return Ok(());
     }
-    #[cfg(performous_native_tables)]
-    let indices = native_order(streams)?;
-    #[cfg(not(performous_native_tables))]
+
     let table = crate::platform::buckets::host();
-    #[cfg(not(performous_native_tables))]
+
     let indices = table.arrange(
         0..streams.len(),
         |&i| table.port(streams[i].device),
@@ -373,7 +357,7 @@ impl InputEvent {
         if button != GENERIC_UNASSIGNED {
             let label = button_debug(device, button);
             if label.is_empty() {
-                return Err("Invalid Button value in controllers.cc buttonDebug");
+                return Err("Invalid controller button");
             }
             // Mapped events historically print the hardware ID as the value.
             write!(text, " {label} value={hw}").unwrap();
@@ -481,28 +465,6 @@ mod midi_poll {
 mod midi_selection {
     use super::*;
 
-    #[test]
-    #[cfg(performous_bridge)]
-    fn port_priority_matches_native_polling_for_gaps_and_collisions() {
-        for step in [1, 2, 7, 13, 26, 31] {
-            for len in (2..=16).chain([
-                23, 24, 29, 30, 47, 48, 59, 60, 97, 98, 127, 128, 258, 542, 1110, 2358, 5088,
-                10273, 10274, 12853, 12854, 25718, 51438,
-            ]) {
-                let mut ports: Vec<_> = (0..len)
-                    .map(|i| MidiStream {
-                        device: i * step + i / 3,
-                        stream: (),
-                    })
-                    .collect();
-                let order = native_order(&ports).unwrap();
-                let expected: Vec<_> = order.iter().map(|&i| ports[i].device).collect();
-                order_ports(&mut ports).unwrap();
-                assert!(ports.iter().map(|p| p.device).eq(expected));
-            }
-        }
-    }
-
     #[derive(Default)]
     struct Ports(Vec<i32>);
 
@@ -607,11 +569,4 @@ impl Claim {
         };
         self.events.push(source.raw(0, 0., 0));
     }
-}
-
-#[cfg(all(test, not(performous_desktop)))]
-#[test]
-fn recorded_input_does_not_initialize_live_midi() {
-    let error = MidiSession::open(&Registry::default()).err().unwrap();
-    assert_eq!(error, "recorded events must not open live controller ports");
 }

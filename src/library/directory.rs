@@ -72,7 +72,7 @@ impl Directory {
         &self,
         index: usize,
         path: &[u8],
-        folders: &mut crate::settings::ffi::Control,
+        folders: &mut crate::settings::types::Control,
         hidden: &mut bool,
     ) {
         let found = folders.text.iter().position(|field| field.bytes == path);
@@ -103,7 +103,7 @@ impl Directory {
 
 #[test]
 fn folder_selection_uses_native_spelling_and_rechecks_after_reset() {
-    let mut folders = crate::settings::ffi::Control::default();
+    let mut folders = crate::settings::types::Control::default();
     let mut hidden = false;
     let native = b"music-\xff";
     let mut menu = Directory::default();

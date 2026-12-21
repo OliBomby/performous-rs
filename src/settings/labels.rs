@@ -1,10 +1,9 @@
 //! Translate units and toggles for both notifications and the configuration
 //! menu. Native directory names can contain arbitrary bytes.
-#[cfg(feature = "native-tests")]
-use super::ffi::Labels;
+
 use super::{
     choices::BackendChoice,
-    ffi::{DisplayMode, Item},
+    types::{DisplayMode, Item},
 };
 use crate::fields::substitute_count;
 use std::sync::{LazyLock, Mutex};
@@ -13,30 +12,18 @@ use std::sync::{LazyLock, Mutex};
 // Retain that conversion state for subsequent menu and audio restarts.
 static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
-// The live catalog is Rust-owned. Only scripted frames replace the
-// translator and supply a different device catalog.
-#[cfg(not(feature = "native-tests"))]
 pub struct Labels;
 
-#[cfg(not(feature = "native-tests"))]
-pub fn config_labels() -> Result<&'static Labels, crate::HostError> {
+pub fn config_labels() -> std::io::Result<&'static Labels> {
     Ok(&Labels)
 }
 
 impl Labels {
-    #[cfg(not(feature = "native-tests"))]
-    pub(crate) fn audio_apis(&self) -> std::io::Result<&'static crate::devices::ffi::Discovery> {
-        #[cfg(feature = "portaudio")]
-        return Ok(&crate::devices::ffi::Discovery);
-        #[cfg(not(feature = "portaudio"))]
-        Err(std::io::Error::other("Missing desktop labels"))
+    pub(crate) fn audio_apis(&self) -> std::io::Result<&'static crate::devices::types::Discovery> {
+        Ok(&crate::devices::types::Discovery)
     }
 
-    pub(crate) fn translate(&self, key: &[u8]) -> Result<Vec<u8>, crate::HostError> {
-        #[cfg(feature = "native-tests")]
-        if self.scripted_labels() {
-            return self.scripted_translation(key);
-        }
+    pub(crate) fn translate(&self, key: &[u8]) -> std::io::Result<Vec<u8>> {
         Ok(super::messages::bytes(key))
     }
 
@@ -67,7 +54,6 @@ impl Item {
                 Ok(bytes)
             }
             DisplayMode::Literal => Ok(value.bytes),
-            _ => Err("Invalid config display mode".into()),
         }
     }
 

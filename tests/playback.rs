@@ -1,6 +1,6 @@
-use performous_core::playback::{
+use performous::playback::{
     self,
-    ffi::{Action, Guide},
+    types::{Action, Guide},
 };
 
 #[test]
@@ -194,7 +194,7 @@ fn video_seeks_replace_queued_frames_and_cancel_pending_writes() {
 
 #[test]
 fn preview_beats_are_delivered_once_to_the_originating_song() {
-    use performous_core::playback::preview_beats;
+    use performous::playback::preview_beats;
     let first = preview_beats(5.0, false);
     let next = preview_beats(30.0, true);
     std::thread::scope(|scope| {
@@ -210,7 +210,7 @@ fn preview_beats_are_delivered_once_to_the_originating_song() {
 
 #[test]
 fn preview_rejects_bad_detector_values_and_unbounded_extrapolation() {
-    use performous_core::playback::preview_beats;
+    use performous::playback::preview_beats;
     let p = preview_beats(f64::NAN, false);
     p.publish(&[f64::NAN, f64::INFINITY], 0.0);
     assert!(p.take_beats().is_empty());

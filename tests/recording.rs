@@ -1,10 +1,10 @@
-use performous_core::{
+use performous::{
     charts::{
         dance_tracks,
-        ffi::{Arrow, Steps, Stop},
+        types::{Arrow, Steps, Stop},
     },
-    guitar::ffi::{Band, Settings},
-    input::ffi::SourceType,
+    guitar::types::{Band, Settings},
+    input::types::SourceType,
     recording::{Instrument, Options, Recorder, recorder},
 };
 use serde_json::{Value, json};
@@ -117,7 +117,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
 
 #[test]
 fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
-    use performous_core::guitar::{cached_band, ffi::Span};
+    use performous::guitar::{cached_band, types::Span};
     let mut band = cached_band(true, true, true);
     band.add_header("Bass");
     band.add_header("Guitar");
@@ -269,7 +269,7 @@ fn returning_to_a_chart_reuses_its_first_index() {
 
 #[test]
 fn expert_chart_keeps_solos_and_excludes_hard_notes() {
-    use performous_core::guitar::{cached_band, ffi::Span};
+    use performous::guitar::{cached_band, types::Span};
     let mut rec = recorder();
     rec.chart("Guitar", 4);
     let mut band = cached_band(false, false, true);

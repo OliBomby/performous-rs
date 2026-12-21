@@ -37,7 +37,7 @@ pub struct Tone {
     pub age: usize,
 }
 
-use crate::vocals::{ffi::Reading, frequency_to_note};
+use crate::vocals::{frequency_to_note, types::Reading};
 
 const MIN_AGE: usize = 2;
 const NOTE_NAMES: [&str; 12] = [
@@ -717,7 +717,7 @@ mod practice_tests {
 
     #[test]
     fn drum_button_number_wraps_and_releases_are_silent() {
-        use crate::{game::practice_sample, input::ffi::DevType};
+        use crate::{game::practice_sample, input::types::DevType};
         assert_eq!(practice_sample(DevType::DRUMS, 0x103, 1.0), "drum tom1");
         assert_eq!(practice_sample(DevType::DRUMS, 0x105, -0.1), "drum bass");
         assert_eq!(practice_sample(DevType::DRUMS, 2, 0.0), "");

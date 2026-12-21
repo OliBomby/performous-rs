@@ -1,7 +1,7 @@
 //! Panel state survives a visit to another screen. Each callback gets the
 //! frame host’s current resources and can still queue another transition.
-use super::{Action, Desktop, ffi::*};
-use crate::menu::ffi::PanelHost;
+use super::{Action, Desktop, types::*};
+use crate::menu::types::PanelHost;
 use crate::{graph::AssetResult, menu::PanelScreen, sing};
 
 pub(super) enum View {

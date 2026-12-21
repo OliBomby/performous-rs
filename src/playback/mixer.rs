@@ -51,8 +51,8 @@ impl Transport {
         self.suppress.fetch_xor(true, Ordering::Relaxed);
     }
 
-    pub fn prepare_track(&self, stream: &Stream, name: &str) -> super::ffi::Preparation {
-        use super::ffi::Preparation;
+    pub fn prepare_track(&self, stream: &Stream, name: &str) -> super::types::Preparation {
+        use super::types::Preparation;
         let pos = self.cursor.load(Ordering::Acquire);
         if !stream.prepare(pos) {
             Preparation::Waiting

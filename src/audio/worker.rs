@@ -144,7 +144,7 @@ impl Drop for Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vocals::ffi::Updates;
+    use crate::vocals::types::Updates;
     use std::sync::mpsc;
 
     #[test]

@@ -1,6 +1,6 @@
 //! SDL may send several notifications for one resize. Consume them together
 //! after the event queue drains, preserving the last measured windowed origin.
-use super::ffi::Rect;
+use super::types::Rect;
 
 #[derive(Debug)]
 pub struct WindowState {

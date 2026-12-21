@@ -3,204 +3,78 @@
 mod art;
 mod backends;
 mod panel;
-#[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
+
 mod portaudio;
-#[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
-mod offline {
-    use super::ffi::{Api, DeviceInfo};
-
-    // A core built without an audio driver has no device catalog.
-    pub enum Discovery {}
-
-    impl Discovery {
-        pub(super) fn api_count(&self) -> i32 {
-            match *self {}
-        }
-        pub(super) fn api_index(&self, _: i32) -> i32 {
-            match *self {}
-        }
-        pub(super) fn describe(&self, _: i32) -> Result<Api<'_>, crate::HostError> {
-            match *self {}
-        }
-        pub(super) fn device(&self, _: i32, _: i32) -> Result<DeviceInfo<'_>, crate::HostError> {
-            match *self {}
-        }
-    }
-}
 
 pub use art::{DeviceScreen, device_screen};
 pub(crate) use backends::{backend_name, discover_report};
 use backends::{detect, discover_names};
-#[cfg(feature = "native-tests")]
-use backends::{preferred_backend, resolve_api};
+
 mod startup;
-#[cfg(all(feature = "portaudio", any(test, not(feature = "native-tests"))))]
+
 mod stream;
-use crate::input::ffi::NavButton;
-#[cfg(feature = "native-tests")]
-use crate::playback::Inputs;
-use ffi::{Action, Channel, Device, Grid, Route};
+use crate::input::types::NavButton;
+
 pub(crate) use startup::open_audio;
 pub use startup::{Callback, Session};
-#[cfg(feature = "native-tests")]
-use startup::{idle_session, test_audio, test_streams};
-
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "devices")]
-mod native {
-    // SAFETY: the factory borrows requests synchronously. Each returned
-    // name points into PortAudio descriptors for the lifetime of discovery.
-    // Streams stay pinned in the session. PortAudio receives
-    // only shared access to its callback until the stream is closed.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        type Discovery;
-        fn api_count(self: &Discovery) -> i32;
-        fn api_index(self: &Discovery, api: i32) -> i32;
-        fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;
-        fn device(self: &Discovery, api: i32, local: i32) -> Result<DeviceInfo<'_>>;
-        fn open_stream(self: &Discovery, spec: &StreamSpec) -> Result<UniquePtr<NativeStream>>;
-    }
-
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        include!("streamhost.hh");
-        type NativeStream;
-        fn start_stream(self: Pin<&mut NativeStream>, callback: Box<Callback>) -> Result<()>;
-        fn stop_stream(self: Pin<&mut NativeStream>) -> Result<()>;
-        fn close_stream(self: Pin<&mut NativeStream>) -> StreamClose<'_>;
-    }
-
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/playback.rs.h");
-        #[namespace = "playback"]
-        type Output = crate::playback::Output;
-        include!("performous-core/src/settings.rs.h");
-        #[namespace = "settings"]
-        type Field = crate::settings::ffi::Field;
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        #[namespace = "settings"]
-        type Labels = crate::settings::ffi::Labels;
-    }
-
-    #[derive(Default, Debug)]
-    struct Device {
-        id: i32,
-        index: i32,
-        name: String,
-        flex: String,
-        inputs: i32,
-        outputs: i32,
-    }
-    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
-    #[derive(Default, Debug)]
-    struct DeviceInfo<'a> {
-        index: i32,
-        name: &'a [u8],
-        inputs: i32,
-        outputs: i32,
-    }
-    #[cfg(any(not(feature = "portaudio"), feature = "native-tests"))]
-    #[derive(Default, Debug)]
-    struct Api<'a> {
-        kind: i32,
-        name: &'a [u8],
-        count: i32,
-        available: bool,
-    }
-    struct Lookup {
-        index: i32,
-        missing: bool,
-    }
-    #[derive(Debug)]
-    struct Route {
-        index: i32,
-        name: String,
-    }
-    struct StreamSpec {
-        index: i32,
-        inputs: i32,
-        outputs: i32,
-        rate: u32,
-        latency: f32,
-        flags: u32,
-    }
-    struct StreamClose<'a> {
-        id: usize,
-        code: i32,
-        message: &'a [u8],
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        type Callback;
-        fn receive(self: &Callback, input: &[f32]);
-        fn render(self: &Callback, output: &mut [f32]) -> bool;
-    }
-
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn preferred_backend() -> i32;
-        fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup>;
-        fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>>;
-        fn discover_names(host: &Discovery) -> Result<Vec<String>>;
-        fn discover_report(host: &Discovery) -> Result<String>;
-        #[derive(ExternType)]
-        type Session;
-        fn idle_session() -> Box<Session>;
-        #[cxx_name = "open_audio"]
-        fn test_audio(
-            host: &Discovery,
-            labels: &Labels,
-            settings: &Registry,
-        ) -> Result<Box<Session>>;
-        fn restart_audio(
-            self: &mut Session,
-            host: &Discovery,
-            labels: &Labels,
-            settings: &Registry,
-        ) -> Result<()>;
-        #[cxx_name = "start_streams"]
-        fn test_streams(
-            host: &Discovery,
-            selected: &str,
-            rules: &[Field],
-            limit: usize,
-            settings: &Registry,
-        ) -> Result<Box<Session>>;
-        fn restart_streams(
-            self: &mut Session,
-            host: &Discovery,
-            selected: &str,
-            rules: &[Field],
-            limit: usize,
-            settings: &Registry,
-        ) -> Result<()>;
-        type Inputs;
-        fn count(self: &Inputs) -> usize;
-        fn routes(self: &Inputs) -> &[Route];
-        fn inputs(self: &Session) -> &Inputs;
-        fn output(self: &Session) -> &Output;
-        fn toggle_pause(self: &Session);
-        fn is_open(self: &Session) -> bool;
-        fn load_effect(self: &mut Session, name: &str, path: &[u8]) -> Result<()>;
-        fn unload_effect(self: &mut Session, name: &str) -> Result<()>;
-    }
-}
+use types::{Action, Channel, Device, Grid, Route};
 
 // Only the discovery results and opened streams cross the hardware
 // boundary. The routing plan and settings screen stay with the game.
-pub mod ffi {
-    pub use super::native::*;
-    #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
-    pub use super::offline::Discovery;
-    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
+pub mod types {
+    #[derive(Default, Debug)]
+    pub struct Device {
+        pub id: i32,
+        pub index: i32,
+        pub name: String,
+        pub flex: String,
+        pub inputs: i32,
+        pub outputs: i32,
+    }
+    #[derive(Default, Debug)]
+    pub struct DeviceInfo<'a> {
+        pub index: i32,
+        pub name: &'a [u8],
+        pub inputs: i32,
+        pub outputs: i32,
+    }
+    #[derive(Default, Debug)]
+    pub struct Api<'a> {
+        pub kind: i32,
+        pub name: &'a [u8],
+        pub count: i32,
+        pub available: bool,
+    }
+
+    pub struct Lookup {
+        pub index: i32,
+        pub missing: bool,
+    }
+    #[derive(Debug)]
+    pub struct Route {
+        pub index: i32,
+        pub name: String,
+    }
+
+    pub struct StreamSpec {
+        pub index: i32,
+        pub inputs: i32,
+        pub outputs: i32,
+        pub rate: u32,
+        pub latency: f32,
+        pub flags: u32,
+    }
+
+    pub struct StreamClose<'a> {
+        pub id: usize,
+        pub code: i32,
+        pub message: &'a [u8],
+    }
+
     pub use super::portaudio::Discovery;
-    #[cfg(not(feature = "native-tests"))]
-    pub use crate::settings::ffi::{Field, Labels};
-    pub use crate::{input::ffi::NavButton, textures::ffi::Layout};
+
+    pub use crate::settings::types::{Field, Labels};
+    pub use crate::{input::types::NavButton, textures::types::Layout};
 
     #[derive(Debug, PartialEq, Eq)]
     pub enum Action {
@@ -252,16 +126,16 @@ pub mod ffi {
 }
 
 impl Grid {
-    pub fn size_icons(&self, mic: &mut ffi::Layout, output: &mut ffi::Layout) {
+    pub fn size_icons(&self, mic: &mut types::Layout, output: &mut types::Layout) {
         mic.fixed_width(self.width);
         output.fixed_width(self.width);
     }
 
     pub fn size_rows(
         &self,
-        mic: &ffi::Layout,
-        background: &mut ffi::Layout,
-        selector: &mut ffi::Layout,
+        mic: &types::Layout,
+        background: &mut types::Layout,
+        selector: &mut types::Layout,
     ) -> bool {
         if self.rows.is_empty() {
             return false;
@@ -273,7 +147,12 @@ impl Grid {
 }
 
 impl Channel {
-    pub fn place(&self, icon: &mut ffi::Layout, selector: &mut ffi::Layout, screen_height: f32) {
+    pub fn place(
+        &self,
+        icon: &mut types::Layout,
+        selector: &mut types::Layout,
+        screen_height: f32,
+    ) {
         icon.centered(self.x, self.y);
         if self.selected {
             // Derive the center from the actual edges after sizing, preserving
@@ -304,7 +183,7 @@ pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Assignment {
         channels: Vec::with_capacity(count),
     };
     for (i, device) in devices.iter().enumerate() {
-        grid.rows.push(ffi::Row {
+        grid.rows.push(types::Row {
             label: device.description(),
             y: -Y + i as f32 * height,
             alpha: 1.0,
@@ -564,8 +443,8 @@ fn pairs(line: &str) -> Result<std::collections::BTreeMap<String, String>, Strin
     Ok(fields)
 }
 
-pub fn parse(line: &str) -> Result<ffi::Request, String> {
-    let mut request = ffi::Request {
+pub fn parse(line: &str) -> Result<types::Request, String> {
+    let mut request = types::Request {
         name: String::new(),
         inputs: 0,
         outputs: 0,
@@ -609,7 +488,7 @@ pub fn parse(line: &str) -> Result<ffi::Request, String> {
     Ok(request)
 }
 
-impl ffi::Request {
+impl types::Request {
     pub fn select(&self, devices: &[Device]) -> usize {
         let output = self.inputs == 0;
         lookup(
@@ -635,7 +514,7 @@ pub fn streams() -> Streams {
 impl Streams {
     /// Called only after PortAudio has opened this stream. Failed opens
     /// leave the microphone colors and stereo output free for fallback lines.
-    pub fn route(&mut self, request: &ffi::Request, limit: usize) -> ffi::Routing {
+    pub fn route(&mut self, request: &types::Request, limit: usize) -> types::Routing {
         let playback = !self.playback && request.outputs == 2;
         self.playback |= playback;
         let mut mics = Vec::new();
@@ -644,12 +523,12 @@ impl Streams {
                 break;
             }
             if !name.is_empty() && self.assigned.insert(name.clone()) {
-                mics.push(ffi::Mic {
+                mics.push(types::Mic {
                     channel,
                     name: name.clone(),
                 });
             }
         }
-        ffi::Routing { playback, mics }
+        types::Routing { playback, mics }
     }
 }

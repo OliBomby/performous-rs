@@ -1,21 +1,21 @@
 //! The optional list reader shares the desktop catalog and queue. Screen
 //! objects and their OpenGL resources stay on the display thread.
-use super::ffi::Added;
+use super::types::Added;
 use crate::{
     browser::{
         Catalog,
-        ffi::{SongAccess, WebOrder},
+        types::{SongAccess, WebOrder},
     },
     graph::AssetResult,
-    library::{Progress, ffi::LoadStatus},
+    library::{Progress, types::LoadStatus},
     logging::{
         self,
-        ffi::{Level, System},
+        types::{Level, System},
     },
     playlist::Queue,
     web::{
         self,
-        ffi::{Song, Translation},
+        types::{Song, Translation},
     },
 };
 use std::sync::{Arc, Mutex};
@@ -47,13 +47,13 @@ impl Host {
 
     pub fn language(&self) -> AssetResult<Vec<Translation>> {
         let _frame = self.progress.lock_browser();
-        let labels = crate::settings::ffi::config_labels()?;
+        let labels = crate::settings::types::config_labels()?;
         web::LABELS
             .iter()
             .map(|message| {
                 let bytes = message.as_bytes();
                 Ok(Translation {
-                    key: crate::encoding::map_case(bytes, crate::encoding::ffi::Mapping::Lower)?,
+                    key: crate::encoding::map_case(bytes, crate::encoding::types::Mapping::Lower)?,
                     text: String::from_utf8(labels.translate(bytes)?)?,
                 })
             })
@@ -69,7 +69,7 @@ impl Host {
             let access = SongAccess {
                 store: self.progress.songs(),
                 book: catalog.history.history(),
-                charts: crate::library::ffi::chart_locale()?,
+                charts: crate::library::types::chart_locale()?,
             };
             catalog.view.search(&access, query)?;
             action(&mut catalog.view, &access)
@@ -80,7 +80,7 @@ impl Host {
         self.search(query, |view, access| {
             if refresh {
                 if order.valid {
-                    view.sort_specific(access, order.order.repr, order.descending)?;
+                    view.sort_specific(access, order.order as u16, order.descending)?;
                 }
                 view.update(access)?;
             }
@@ -132,13 +132,11 @@ impl Host {
     }
 }
 
-#[cfg(feature = "desktop-sdl")]
 pub(crate) struct Service {
     listener: Arc<super::Listener>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl Service {
     pub(crate) fn start(
         progress: Progress,
@@ -164,7 +162,7 @@ impl Service {
     }
 
     fn open(host: Host) -> AssetResult<Option<Self>> {
-        use crate::settings::{desktop_settings, ffi::Item};
+        use crate::settings::{desktop_settings, types::Item};
         let count = |key| desktop_settings().read(key, Item::count);
         let access = count("game/webserver_access")?;
         if access == 0 {
@@ -186,7 +184,6 @@ impl Service {
     }
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl Drop for Service {
     fn drop(&mut self) {
         // The frame loop releases the browser lock before stopping.

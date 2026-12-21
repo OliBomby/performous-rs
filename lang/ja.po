@@ -144,7 +144,7 @@ msgstr ""
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:53 ../game/requesthandler.cc:327
+#: ../data/config/schema.xml:53
 msgid "Normal"
 msgstr "普通"
 
@@ -153,8 +153,7 @@ msgstr "普通"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:54 ../game/dancegraph.cc:18
-#: ../game/guitargraph.cc:14
+#: ../data/config/schema.xml:54
 msgid "Hard"
 msgstr "難しい"
 
@@ -163,7 +162,7 @@ msgstr "難しい"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:55 ../game/layout_singer.cc:74
+#: ../data/config/schema.xml:55
 msgid "Perfect"
 msgstr ""
 
@@ -338,7 +337,7 @@ msgstr ""
 #. name: game/language
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:103 ../game/requesthandler.cc:323
+#: ../data/config/schema.xml:103
 msgid "Language"
 msgstr "言語"
 
@@ -374,7 +373,7 @@ msgstr ""
 #. name: game/webserver_access
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:116 ../game/configitem.cc:176
+#: ../data/config/schema.xml:116
 msgid "Disabled"
 msgstr "使用禁止"
 
@@ -645,7 +644,7 @@ msgstr ""
 #. name: audio/backend
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:336 ../game/i18n.cc:146
+#: ../data/config/schema.xml:336
 msgid "Auto"
 msgstr ""
 
@@ -1406,7 +1405,7 @@ msgstr ""
 #. name: paths/showhiddenfolders
 #. type: bool
 #. value: false
-#: ../data/config/schema.xml:411 ../game/screen_paths.cc:76
+#: ../data/config/schema.xml:411
 msgid "Show hidden folders"
 msgstr ""
 
@@ -1451,7 +1450,7 @@ msgstr ""
 #. type: uint
 #. value: 0
 #. hidden: true
-#: ../data/config/schema.xml:439 ../game/requesthandler.cc:326
+#: ../data/config/schema.xml:439
 msgid "Sort order"
 msgstr "ソート順"
 
@@ -1477,148 +1476,110 @@ msgstr ""
 msgid "game;song;music;dance;karaoke;microphone;sound;singing;"
 msgstr ""
 
-#: ../game/configitem.cc:176
 msgid "Enabled"
 msgstr "使用可能"
 
-#: ../game/configitem.cc:181
 #, fuzzy
 #| msgid "%d items"
 msgid "{:d} items"
 msgstr "%d 細目"
 
-#: ../game/dancegraph.cc:18
 msgid "Beginner"
 msgstr "初心者"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Easy"
 msgstr "易しい"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 #, fuzzy
 msgid "Medium"
 msgstr "中間"
 
-#: ../game/dancegraph.cc:18
 msgid "Challenge"
 msgstr "挑戦"
 
-#: ../game/dancegraph.cc:53 ../game/dancegraph.cc:61
 msgid "Perfect!"
 msgstr ""
 
-#: ../game/dancegraph.cc:54
 msgid "Excellent!-"
 msgstr ""
 
-#: ../game/dancegraph.cc:55
 msgid "Great!-"
 msgstr ""
 
-#: ../game/dancegraph.cc:56
 msgid " Good!- "
 msgstr ""
 
-#: ../game/dancegraph.cc:57
 msgid "  OK!-  "
 msgstr ""
 
-#: ../game/dancegraph.cc:58
 msgid "Late!-"
 msgstr ""
 
-#: ../game/dancegraph.cc:59 ../game/dancegraph.cc:67
 msgid "Way off!"
 msgstr ""
 
-#: ../game/dancegraph.cc:62
 msgid "-Excellent!"
 msgstr ""
 
-#: ../game/dancegraph.cc:63
 msgid "-Great!"
 msgstr ""
 
-#: ../game/dancegraph.cc:64
 msgid " -Good! "
 msgstr ""
 
-#: ../game/dancegraph.cc:65
 msgid "  -OK!  "
 msgstr ""
 
-#: ../game/dancegraph.cc:66
 msgid "-Early!"
 msgstr ""
 
 # There's probably a better word
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
 msgid "Ready!"
 msgstr "レディー！"
 
 # See comment about Perform
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
-#: ../game/screen_intro.cc:176
 msgid "Start performing!"
 msgstr "演奏しはじめて"
 
 # or would トラックにして下さい work?
-#: ../game/dancegraph.cc:119 ../game/guitargraph.cc:195
 msgid "Select track"
 msgstr "トラックを決めて下さい"
 
 # or would 難しさにして下さい work?
-#: ../game/dancegraph.cc:135 ../game/guitargraph.cc:175
 msgid "Select difficulty"
 msgstr "難しさを決めて下さい"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_intro.cc:197
-#: ../game/screen_sing.cc:108 ../game/screen_sing.cc:156
 msgid "Quit"
 msgstr "終了"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_sing.cc:108
-#: ../game/screen_sing.cc:156
 msgid "Exit to song browser"
 msgstr "音楽ブラウザに終了する"
 
 # 止まって or 止めて, not sure which english stop that's indented.
-#: ../game/dancegraph.cc:249
 msgid "STOP!"
 msgstr "止まって！"
 
-#: ../game/dancegraph.cc:323 ../game/guitargraph.cc:466
 msgid "Streak!"
 msgstr "ストリーク!"
 
-#: ../game/guitargraph.cc:14
 msgid "Kids"
 msgstr "子供"
 
-#: ../game/guitargraph.cc:14
 msgid "Expert"
 msgstr "専門家"
 
-#: ../game/guitargraph.cc:181 ../game/guitargraph.cc:198
 msgid "Lefty-mode"
 msgstr "左手モード"
 
-#: ../game/guitargraph.cc:219
 msgid "ON"
 msgstr "オン"
 
-#: ../game/guitargraph.cc:219
 msgid "OFF"
 msgstr "オフ"
 
-#: ../game/guitargraph.cc:220
 msgid "Toggle lefty-mode"
 msgstr "左手モードをトグル"
 
-#: ../game/guitargraph.cc:478
 msgid ""
 "God Mode\n"
 "Activated!"
@@ -1626,228 +1587,175 @@ msgstr ""
 "神モード\n"
 "活性化！"
 
-#: ../game/guitargraph.cc:479
 msgid "Mistakes ignored!"
 msgstr "間違い無視"
 
-#: ../game/guitargraph.cc:1142
 msgid "God Mode Ready!"
 msgstr "神モードできた"
 
-#: ../game/guitargraph.cc:1144
 msgid "Drum Fill!"
 msgstr "ドラム・フィル"
 
-#: ../game/guitargraph.cc:1147
 msgid "Solo!"
 msgstr "ソロー"
 
-#: ../game/i18n.cc:147
 msgid "Asturian"
 msgstr ""
 
-#: ../game/i18n.cc:148
 msgid "Danish"
 msgstr ""
 
-#: ../game/i18n.cc:149
 msgid "German"
 msgstr ""
 
-#: ../game/i18n.cc:150
 msgid "English"
 msgstr ""
 
-#: ../game/i18n.cc:151
 msgid "Spanish"
 msgstr ""
 
-#: ../game/i18n.cc:152
 msgid "Persian"
 msgstr ""
 
-#: ../game/i18n.cc:153
 msgid "Finnish"
 msgstr ""
 
-#: ../game/i18n.cc:154
 msgid "French"
 msgstr ""
 
-#: ../game/i18n.cc:155
 msgid "Hungarian"
 msgstr ""
 
-#: ../game/i18n.cc:156
 msgid "Italian"
 msgstr ""
 
-#: ../game/i18n.cc:157
 msgid "Japanese"
 msgstr ""
 
-#: ../game/i18n.cc:158
 msgid "Dutch"
 msgstr ""
 
-#: ../game/i18n.cc:159
 msgid "Polish"
 msgstr ""
 
-#: ../game/i18n.cc:160
 msgid "Portuguese"
 msgstr ""
 
-#: ../game/i18n.cc:161
 msgid "Slovak"
 msgstr ""
 
-#: ../game/i18n.cc:162
 msgid "Swedish"
 msgstr ""
 
-#: ../game/i18n.cc:163
 msgid "Chinese"
 msgstr ""
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Resume"
 msgstr "再会"
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Back to performing!"
 msgstr "演奏に再会する"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Rejoin"
 msgstr "再加入"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Change selections"
 msgstr "曲目を変更"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid "Restart"
 msgstr "再起動"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid ""
 "Start the song\n"
 "from the beginning"
 msgstr "初めから曲を開始する"
 
-#: ../game/layout_singer.cc:75
 msgid "Excellent"
 msgstr ""
 
-#: ../game/layout_singer.cc:76
 #, fuzzy
 #| msgid "Creator"
 msgid "Great"
 msgstr "創作者"
 
-#: ../game/layout_singer.cc:77
 msgid "Good"
 msgstr ""
 
-#: ../game/layout_singer.cc:78
 msgid "OK"
 msgstr ""
 
 # note: says "music" instead of "audio samples"
-#: ../game/main.cc:116
 msgid "Loading audio samples..."
 msgstr "音楽を読み替えていまうす…"
 
-#: ../game/main.cc:131
 msgid "Creating screens..."
 msgstr "画面を作り中"
 
-#: ../game/main.cc:141
 #, fuzzy
 #| msgid "Entering main menu"
 msgid "Entering main menu..."
 msgstr "メインメニューに入り中"
 
-#: ../game/main.cc:143
 #, fuzzy
 #| msgid "Loading complete"
 msgid "Loading complete!"
 msgstr "良い込みできた"
 
-#: ../game/main.cc:152
 msgid ""
 "Done Loading!\n"
 " Loaded {0} songs."
 msgstr ""
 
-#: ../game/main.cc:158
 msgid "Screenshot taken!"
 msgstr "スクリーンショットを取りました"
 
-#: ../game/main.cc:161
 msgid "Screenshot failed!"
 msgstr "スクリーンショットを失敗しました"
 
-#: ../game/requesthandler.cc:316
 msgid "Performous web frontend"
 msgstr "ペルフォームース・ウエブ・フロントエンド"
 
-#: ../game/requesthandler.cc:317
 msgid "View database"
 msgstr "ダタベースを見る"
 
-#: ../game/requesthandler.cc:318 ../game/screen_songs.cc:610
 msgid "View playlist"
 msgstr ""
 
-#: ../game/requesthandler.cc:319
 #, fuzzy
 #| msgid "Search and Add"
 msgid "Search and add"
 msgstr "探索と加える"
 
-#: ../game/requesthandler.cc:320
 msgid "Sort by"
 msgstr "並べ替える"
 
-#: ../game/requesthandler.cc:321
 msgid "Artist"
 msgstr "歌手"
 
-#: ../game/requesthandler.cc:322
 msgid "Title"
 msgstr "曲名"
 
-#: ../game/requesthandler.cc:324
 msgid "Edition"
 msgstr "版"
 
-#: ../game/requesthandler.cc:325
 msgid "Creator"
 msgstr "創作者"
 
-#: ../game/requesthandler.cc:328
 msgid "Inverted"
 msgstr "反転"
 
-#: ../game/requesthandler.cc:329
 msgid "Update every 10 sec"
 msgstr "毎十秒更新"
 
-#: ../game/requesthandler.cc:330
 msgid "Refresh database"
 msgstr "ダタベース更新"
 
-#: ../game/requesthandler.cc:331
 msgid "Upcoming songs"
 msgstr "今後の曲"
 
-#: ../game/requesthandler.cc:332
 msgid "Refresh playlist"
 msgstr "プレイリスト更新"
 
-#: ../game/requesthandler.cc:333
 msgid ""
 "Web interface by Niek Nooijens and Arjan Speiard, for full credits regarding "
 "Performous see /docs/Authors.txt"
@@ -1855,146 +1763,110 @@ msgstr ""
 "ウェブ・インターフェースはニク・ノーイエンスとアルジャン・スペイアルドによっ "
 "て作られました。創作者は/docs/Authors.txt に書かれています。"
 
-#: ../game/requesthandler.cc:334
 msgid "Search"
 msgstr "探索"
 
-#: ../game/requesthandler.cc:335
 msgid "Available songs"
 msgstr "利用可能曲"
 
-#: ../game/requesthandler.cc:336
 msgid "Search for songs"
 msgstr "曲に探索する"
 
-#: ../game/requesthandler.cc:337
 msgid "Yes"
 msgstr "はい"
 
-#: ../game/requesthandler.cc:338
 msgid "No"
 msgstr "いいえ"
 
-#: ../game/requesthandler.cc:339 ../game/screen_playlist.cc:374
 msgid "Move up"
 msgstr ""
 
-#: ../game/requesthandler.cc:340 ../game/screen_playlist.cc:382
 msgid "Move down"
 msgstr ""
 
-#: ../game/requesthandler.cc:341
 msgid "Set position"
 msgstr ""
 
-#: ../game/requesthandler.cc:342
 msgid "Remove song"
 msgstr ""
 
-#: ../game/requesthandler.cc:343
 msgid "Desired position of song"
 msgstr ""
 
-#: ../game/requesthandler.cc:344
 msgid "Cancel"
 msgstr ""
 
-#: ../game/requesthandler.cc:345
 msgid "Successfully removed song from playlist."
 msgstr ""
 
-#: ../game/requesthandler.cc:346
 #, fuzzy
 #| msgid "Remove this song from the list"
 msgid "Failed removing song from playlist!"
 msgstr "この曲はリストから消す。"
 
-#: ../game/requesthandler.cc:347
 msgid "Successfully changed position of song."
 msgstr ""
 
-#: ../game/requesthandler.cc:348
 msgid "Failed changing position of song!"
 msgstr ""
 
-#: ../game/requesthandler.cc:349
 msgid "Successfully moved song up."
 msgstr ""
 
-#: ../game/requesthandler.cc:350
 msgid "Failed moving song up!"
 msgstr ""
 
-#: ../game/requesthandler.cc:351
 msgid "Successfully moved song down."
 msgstr ""
 
-#: ../game/requesthandler.cc:352
 msgid "Failed moving song down!"
 msgstr ""
 
-#: ../game/requesthandler.cc:353
 msgid "Successfully added song to the playlist."
 msgstr ""
 
-#: ../game/requesthandler.cc:354
 #, fuzzy
 msgid "Failed adding song to the playlist!"
 msgstr "この曲はリストから消す。"
 
-#: ../game/requesthandler.cc:355
 msgid "No songs found with current filter."
 msgstr ""
 
-#: ../game/scorewindow.cc:43
 msgid "No player!"
 msgstr "選手がいません！"
 
-#: ../game/scorewindow.cc:51
 msgid "Hit singer"
 msgstr "ヒット歌手"
 
-#: ../game/scorewindow.cc:52
 msgid "Lead singer"
 msgstr "歌手一番"
 
-#: ../game/scorewindow.cc:53 ../game/scorewindow.cc:59
-#: ../game/scorewindow.cc:65
 msgid "Rising star"
 msgstr "上がる星"
 
-#: ../game/scorewindow.cc:54 ../game/scorewindow.cc:60
-#: ../game/scorewindow.cc:66
 msgid "Amateur"
 msgstr "素人"
 
 # from dictionary: 音痴 おんち (n,adj-no) (1) tone-deafness; amusia; having no ear for music; (adj-na) (2) tone-deaf; off-key; (suf) (3) having no sense (of something); being hopeless (when it comes to something)
-#: ../game/scorewindow.cc:55 ../game/scorewindow.cc:67
 msgid "Tone deaf"
 msgstr "音痴"
 
-#: ../game/scorewindow.cc:57
 msgid "Maniac"
 msgstr "マニアック"
 
-#: ../game/scorewindow.cc:58
 msgid "Hoofer"
 msgstr "ホーファー"
 
 # 敗者 はいしゃ (n) the defeated; vanquished; loser; could be here as well
-#: ../game/scorewindow.cc:61
 msgid "Loser"
 msgstr "負け犬"
 
-#: ../game/scorewindow.cc:63
 msgid "Virtuoso"
 msgstr "妙手"
 
-#: ../game/scorewindow.cc:64
 msgid "Rocker"
 msgstr "ロッカー"
 
-#: ../game/screen_audiodevices.cc:68
 msgid ""
 "It seems you have some manual configurations\n"
 "incompatible with this user interface.\n"
@@ -2006,11 +1878,9 @@ msgstr ""
 "この設定をセーブするのは他の機会コンフィグレーションを上書きます。\n"
 "別の設定変更もセーブしますよ。"
 
-#: ../game/screen_audiodevices.cc:135
 msgid "- Unassigned -"
 msgstr "ー　当たらない　ー"
 
-#: ../game/screen_audiodevices.cc:156
 msgid ""
 "Use arrow keys to configure. Hit Enter/Start to save and test or Esc/Select "
 "to cancel. Ctrl + R to reset defaults"
@@ -2019,21 +1889,17 @@ msgstr ""
 "使ってエスケープとセレクトはキャンセルのにつかいます。ctrl+R は設定を戻るのに"
 "使います"
 
-#: ../game/screen_audiodevices.cc:161
 msgid ""
 "For advanced device configuration, use command line parameter --audio (use --"
 "audiohelp for details)."
 msgstr ""
 
-#: ../game/screen_audiodevices.cc:205
 msgid "Some devices failed to open!"
 msgstr "機械をあけません。"
 
-#: ../game/screen_intro.cc:28
 msgid "No playback devices could be used.\n"
 msgstr "再生装置が見つかりませんでした\n"
 
-#: ../game/screen_intro.cc:29
 msgid ""
 "\n"
 "Please configure some before playing."
@@ -2041,15 +1907,12 @@ msgstr ""
 "\n"
 " 遊ぶ前に再生装置を設定して下さい。"
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved as system defaults."
 msgstr "設定はシステム・デファウルトにセーブされました。"
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved."
 msgstr "設定をセーブしました。"
 
-#: ../game/screen_intro.cc:156
 msgid "Ctrl + S to save, Ctrl + R to reset defaults"
 msgstr "セーブするはCtrl + S で、設定元に戻るはCtrl + Rです。"
 
@@ -2058,79 +1921,63 @@ msgstr "セーブするはCtrl + S で、設定元に戻るはCtrl + Rです。"
 # I get the feeling that 演じろ is more theatrical.
 # パフォーマンスする feels to english imo
 # Perhaps suru should be dropped?
-#: ../game/screen_intro.cc:176
 msgid "Perform"
 msgstr "演奏する"
 
 # not sure this is the best word
-#: ../game/screen_intro.cc:177
 msgid "Practice"
 msgstr "トレーニング"
 
-#: ../game/screen_intro.cc:177
 #, fuzzy
 #| msgid "Check your skills or test the microphones"
 msgid "Check your skills or test the microphones."
 msgstr "自分の能力とマイクをテストできます。"
 
-#: ../game/screen_intro.cc:196
 msgid "Configure"
 msgstr "設定"
 
-#: ../game/screen_intro.cc:196
 #, fuzzy
 #| msgid "Configure audio and game options"
 msgid "Configure audio and game options."
 msgstr "オーディオとゲームのオプションを設定する"
 
-#: ../game/screen_intro.cc:197
 #, fuzzy
 #| msgid "Leave the game"
 msgid "Leave the game."
 msgstr "ゲームを終了する"
 
-#: ../game/screen_intro.cc:211
 msgid ""
 "Webserver active!\n"
 " connect to this computer\n"
 "using: "
 msgstr ""
 
-#: ../game/screen_paths.cc:71
 msgid "Hide hidden folders"
 msgstr ""
 
-#: ../game/screen_paths.cc:83
 msgid "Remove this folder"
 msgstr ""
 
-#: ../game/screen_paths.cc:83
 msgid "Remove current folder from song folders"
 msgstr ""
 
-#: ../game/screen_paths.cc:89
 msgid "Add this folder"
 msgstr ""
 
-#: ../game/screen_paths.cc:89
 msgid "Add current folder to song folders"
 msgstr ""
 
-#: ../game/screen_paths.cc:97
 msgid ".."
 msgstr ""
 
-#: ../game/screen_paths.cc:97
 msgid "Go to parent folder"
 msgstr ""
 
-#: ../game/screen_paths.cc:124
 msgid "Open folder"
 msgstr ""
 
 # or perhaps a less polite for would do?
 # 見つからなかった, but that's only 2 kana less.
-#: ../game/screen_players.cc:133
 msgid "No players found!"
 msgstr "千住が見つかりませんでした"
 
@@ -2142,215 +1989,165 @@ msgstr "千住が見つかりませんでした"
 # however, to "insert" text like a name is 入力する and a goal can be described either as ように
 # or as ために, ように is used with verbs that don't contain volition but ために is used with verbs that do.
 # finally, from the dictionary I got: 選手 せんしゅ (n) player (in game); team member; 千住 isn't anything according to my
-#: ../game/screen_players.cc:134
 msgid "Enter a name to create a new player."
 msgstr "選手を作るように名前を入力して下さい"
 
-#: ../game/screen_players.cc:136
 msgid "Press enter to create player!"
 msgstr "エンターキーを押せば選手を作って"
 
 # or perhaps a less polite for would do?
 # 見つからなかった, but that's only 2 kana less.
-#: ../game/screen_players.cc:140
 #, fuzzy
 msgid "No players worth mentioning!"
 msgstr "千住が見つかりませんでした"
 
-#: ../game/screen_players.cc:144
 #, fuzzy
 #| msgid "You reached %1% points!"
 msgid "You reached {0} points!"
 msgstr "%1%点をとりました"
 
-#: ../game/screen_players.cc:145
 msgid "Change player with arrow keys."
 msgstr "矢印キーで千住を変えます。"
 
-#: ../game/screen_players.cc:146
 msgid "Name:"
 msgstr "名前："
 
-#: ../game/screen_players.cc:149
 msgid "Type text to filter or create a new player."
 msgstr "新しい選手を作るように字を入力して下さい"
 
 # will search criteria do? 検索テクスト feels wrong to me (僕がでもが外人だ… ;)
-#: ../game/screen_players.cc:149
 msgid "Search Text:"
 msgstr "検索条件："
 
-#: ../game/screen_playlist.cc:18 ../game/screen_sing.cc:46
 msgid "Initializing webcam..."
 msgstr "カメラを組み立ています"
 
-#: ../game/screen_playlist.cc:39
 msgid "Loading song timestamps..."
 msgstr ""
 
-#: ../game/screen_playlist.cc:181 ../game/screen_playlist.cc:349
 msgid "Continue"
 msgstr "続く"
 
-#: ../game/screen_playlist.cc:181
 msgid "Continue playing"
 msgstr "遊び続く"
 
-#: ../game/screen_playlist.cc:194
 msgid "Add songs"
 msgstr "曲を加え"
 
-#: ../game/screen_playlist.cc:194
 msgid "Open the song browser to add more songs"
 msgstr "もっと曲を加えるのに曲選択画面へ戻る"
 
-#: ../game/screen_playlist.cc:195 ../game/screen_songs.cc:605
 msgid "Shuffle"
 msgstr "シャッフル"
 
-#: ../game/screen_playlist.cc:195
 msgid "Randomize the order of the playlist"
 msgstr "リストの曲を更迭する。"
 
-#: ../game/screen_playlist.cc:200
 msgid "Clear and exit"
 msgstr "消すと止める。"
 
-#: ../game/screen_playlist.cc:200
 msgid "Remove all the songs from the list"
 msgstr "全曲をリストから消すと止める。"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:388
-#: ../game/screen_songs.cc:616
 msgid "Back"
 msgstr "戻る"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:388
 msgid "Back to playlist viewer"
 msgstr "リスト画面へ戻る"
 
-#: ../game/screen_playlist.cc:332
 msgid "Press enter to view song options"
 msgstr "曲設定を見る為にエンターを押して下さい"
 
-#: ../game/screen_playlist.cc:341
 msgid "View more options"
 msgstr "もっとの設定をみる"
 
-#: ../game/screen_playlist.cc:341
 #, fuzzy
 msgid "View general playlist settings"
 msgstr "全般オーディオのオプションを設定する"
 
-#: ../game/screen_playlist.cc:349
 msgid "Play first"
 msgstr "今すぐプレイする"
 
-#: ../game/screen_playlist.cc:351
 msgid "Ignore the playlist's order and play this song first"
 msgstr "この曲を今すぐプレイされます"
 
-#: ../game/screen_playlist.cc:352
 msgid "Start the song already!"
 msgstr "曲を始めよう"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove"
 msgstr "消す"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove this song from the list"
 msgstr "この曲はリストから消す。"
 
-#: ../game/screen_playlist.cc:374
 #, fuzzy
 msgid "Move this song up the list"
 msgstr "この曲はリストから消す。"
 
-#: ../game/screen_playlist.cc:382
 #, fuzzy
 msgid "Move this song down the list"
 msgstr "この曲はリストから消す。"
 
 # ます-form (suspended form) + 中 means that something is in progress and is more often used in signs,
 # て+います is more conversational
-#: ../game/screen_sing.cc:53
 msgid "Loading video..."
 msgstr "ビデオを読み込み中…"
 
-#: ../game/screen_sing.cc:59
 msgid "Loading song..."
 msgstr "音楽を読み替えていまうす…"
 
-#: ../game/screen_sing.cc:66
 msgid "Song contains broken tracks!"
 msgstr "音楽には壊れてトラックが含まれます"
 
-#: ../game/screen_sing.cc:71
 msgid "Loading menu..."
 msgstr "メニューを読み込み中…"
 
-#: ../game/screen_sing.cc:81
 msgid "Loading complete"
 msgstr "良い込みできた"
 
-#: ../game/screen_sing.cc:87
 #, fuzzy
 msgid "Start"
 msgstr "再起動"
 
 # See comment about Perform
-#: ../game/screen_sing.cc:87
 #, fuzzy
 msgid "Start performing"
 msgstr "演奏しはじめて"
 
-#: ../game/screen_sing.cc:90
 msgid "Duet mode"
 msgstr "二部合唱モード"
 
 # could 開式 be used for this?
-#: ../game/screen_sing.cc:91
 msgid "Normal mode"
 msgstr "普通モード"
 
-#: ../game/screen_sing.cc:92
 msgid "Switch between duet and regular singing mode"
 msgstr ""
 
-#: ../game/screen_sing.cc:102
 msgid "Change vocal track"
 msgstr "歌手トラックを変更する"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip"
 msgstr ""
 
-#: ../game/screen_sing.cc:154
 msgid "Skip current song"
 msgstr ""
 
-#: ../game/screen_sing.cc:309
 msgid "Press UP to join dance!"
 msgstr ""
 
-#: ../game/screen_sing.cc:309
 msgid "Step UP to join!"
 msgstr ""
 
-#: ../game/screen_sing.cc:314
 msgid "Press 1 to join guitar!"
 msgstr ""
 
-#: ../game/screen_sing.cc:314
 msgid "Press GREEN to join!"
 msgstr ""
 
-#: ../game/screen_sing.cc:319
 msgid "Press SPACE to join drums!"
 msgstr ""
 
-#: ../game/screen_sing.cc:319
 msgid "KICK to join!"
 msgstr ""
 
@@ -2360,203 +2157,156 @@ msgstr ""
 # or should a のに construction be used?
 # 場合 if a hepothetical situation, とき could be better because it has a wider range of usage
 # 押して下さい is however more polite than 押す
-#: ../game/screen_sing.cc:581
 msgid "   ENTER to skip instrumental break"
 msgstr "   楽器の休憩をスキップ欲しい場合は、エンターキーを押して下さい"
 
-#: ../game/screen_sing.cc:586 ../game/screen_sing.cc:607
 msgid "   Autoplay enabled"
 msgstr ""
 
-#: ../game/screen_sing.cc:589 ../game/screen_sing.cc:601
 msgid "   Remember to wait for grading!"
 msgstr "   採点を待って忘れないで下さい"
 
-#: ../game/screen_sing.cc:591
 msgid "   Prepare for the next song!"
 msgstr ""
 
-#: ../game/screen_sing.cc:603
 msgid "   Choose your next song!"
 msgstr ""
 
-#: ../game/screen_songs.cc:300
 msgid "Sorry, no songs match the search!"
 msgstr ""
 
-#: ../game/screen_songs.cc:303
 msgid "Sorry, no songs match the filter!"
 msgstr ""
 
-#: ../game/screen_songs.cc:306
 msgid "No songs found!"
 msgstr "曲が全然見つけませんでした。"
 
-#: ../game/screen_songs.cc:307
 msgid "Visit performous.org for free songs"
 msgstr "無料曲をダウンロードに「performous.org」行って下さい"
 
-#: ../game/screen_songs.cc:324
 msgid "<type in to search>"
 msgstr ""
 
-#: ../game/screen_songs.cc:324
 msgid "songs"
 msgstr ""
 
-#: ../game/screen_songs.cc:324
 msgid "options"
 msgstr ""
 
-#: ../game/screen_songs.cc:326
 msgid "sort order: "
 msgstr ""
 
-#: ../game/screen_songs.cc:327
 msgid "type filter: "
 msgstr ""
 
 # ハイスコア or 高得点?
-#: ../game/screen_songs.cc:328
 #, fuzzy
 msgid "hiscores"
 msgstr "%1%の高得点\n"
 
-#: ../game/screen_songs.cc:328
 #, fuzzy
 msgid "jukebox mode"
 msgstr "左手モード"
 
-#: ../game/screen_songs.cc:331
 msgid "start a playlist with this song!"
 msgstr ""
 
-#: ../game/screen_songs.cc:331
 msgid "open the playlist menu"
 msgstr ""
 
-#: ../game/screen_songs.cc:599
 msgid "Play"
 msgstr ""
 
-#: ../game/screen_songs.cc:611
 msgid "Clear playlist"
 msgstr ""
 
-#: ../game/song.hh:31
 msgid "Guitar"
 msgstr "ギタ−"
 
-#: ../game/song.hh:31
 msgid "Coop guitar"
 msgstr "コーオップ・ギター"
 
-#: ../game/song.hh:31
 msgid "Rhythm guitar"
 msgstr "リズムギター"
 
-#: ../game/song.hh:31
 msgid "Bass"
 msgstr "ベースギター"
 
-#: ../game/song.hh:31
 msgid "Drums"
 msgstr "ドラム"
 
-#: ../game/song.hh:31
 msgid "Vocals"
 msgstr "ボーカル"
 
-#: ../game/song.hh:31
 msgid "Harmonic 1"
 msgstr "ハルモニク 1"
 
-#: ../game/song.hh:31
 msgid "Harmonic 2"
 msgstr "ハルモニク 2"
 
-#: ../game/song.hh:31
 msgid "Harmonic 3"
 msgstr "ハルモニク 3"
 
-#: ../game/songorder/artist_song_order.cc:7
 msgid "sorted by artist"
 msgstr "アーティスト順に並べ替えた"
 
-#: ../game/songorder/edition_song_order.cc:7
 msgid "sorted by edition"
 msgstr "版順に並べ替えた"
 
-#: ../game/songorder/file_time_song_order.cc:17
 #, fuzzy
 #| msgid "sorted by edition"
 msgid "sort by file time"
 msgstr "版順に並べ替えた"
 
-#: ../game/songorder/genre_song_order.cc:7
 msgid "sorted by genre"
 msgstr "ジャンル順に並べ替えた"
 
-#: ../game/songorder/language_song_order.cc:7
 msgid "sorted by language"
 msgstr "言語に並べ替え"
 
-#: ../game/songorder/most_sung_song_order.cc:6
 #, fuzzy
 #| msgid "sorted by song"
 msgid "sort by most sung"
 msgstr "歌順に並べ替えた"
 
-#: ../game/songorder/name_song_order.cc:7
 msgid "sorted by song"
 msgstr "歌順に並べ替えた"
 
-#: ../game/songorder/path_song_order.cc:4
 msgid "sorted by path"
 msgstr "パス順に並べ替えた"
 
-#: ../game/songorder/random_song_order.cc:4
 msgid "random order"
 msgstr "無作為並べ替え"
 
-#: ../game/songorder/score_song_order.cc:6
 #, fuzzy
 #| msgid "sorted by song"
 msgid "sorted by score"
 msgstr "歌順に並べ替えた"
 
-#: ../game/songparser-xml.cc:117
 msgid "Together"
 msgstr ""
 
-#: ../game/songs.cc:450
 msgid "show all songs"
 msgstr "全部の曲を見せて"
 
-#: ../game/songs.cc:451
 msgid "has dance"
 msgstr "「踊」がある。"
 
-#: ../game/songs.cc:452
 #, fuzzy
 msgid "has vocals"
 msgstr "ボーカル"
 
-#: ../game/songs.cc:453
 msgid "has duet"
 msgstr "二部合唱がある"
 
-#: ../game/songs.cc:454
 #, fuzzy
 msgid "has guitar"
 msgstr "リズムギター"
 
-#: ../game/songs.cc:455
 #, fuzzy
 msgid "drums or keytar"
 msgstr "どラムズかキーターか。"
 
-#: ../game/songs.cc:456
 msgid "full band"
 msgstr "全楽団"
 

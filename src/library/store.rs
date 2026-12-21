@@ -4,10 +4,10 @@
 use super::{
     Entry, Event, Live,
     cache::save_while,
-    ffi::{Cache, Header},
+    types::{Cache, Header},
 };
 use crate::library::Song;
-use crate::{assets::ffi::Name, settings::ffi::Field};
+use crate::{assets::types::Name, settings::types::Field};
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -241,11 +241,6 @@ impl Store {
         drop(retired);
     }
 
-    #[cfg(feature = "native-tests")]
-    pub(super) fn publish_copy(&self, song: &Song) {
-        self.publish(song.clone());
-    }
-
     pub fn publish(&self, song: Song) {
         if song.is_null() {
             return;
@@ -296,16 +291,6 @@ impl Store {
         let rows = self.songs.read().unwrap_or_else(|e| e.into_inner());
         self.changed.store(false, Ordering::Release);
         Arc::clone(&rows)
-    }
-
-    #[cfg(feature = "native-tests")]
-    pub(super) fn copy_snapshot(&self) -> Vec<Live> {
-        self.snapshot().to_vec()
-    }
-
-    #[cfg(feature = "native-tests")]
-    pub(super) fn copy_changes(&self) -> Vec<Live> {
-        self.read_changes().to_vec()
     }
 }
 

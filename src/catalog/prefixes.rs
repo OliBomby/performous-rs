@@ -1,6 +1,6 @@
 //! Move an initial article after the rest of a song title or artist name.
-//! The original matcher operates on bytes with the current C++ locale.
-use super::ffi::Alphabet;
+//! The original matcher operates on bytes with the active locale.
+use super::types::Alphabet;
 
 pub struct Prefixes {
     alphabet: Alphabet,
@@ -466,107 +466,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "native-tests")]
-    #[test]
-    fn captured_articles_keep_the_original_replacement_groups() {
-        let terms = [r"The", r"D(J|jazz)", r"(MC)", "A+"];
-        let rules = matcher(&terms);
-        let mut host = crate::encoding::ffi::sort_locale().unwrap();
-        host.pin_mut()
-            .compile(&format!(r"^(({})\s(.+))$", terms.join("|")))
-            .unwrap();
-        for (input, expected) in [
-            ("The Band", ",The"),
-            ("Dj Band", "j,Dj"),
-            ("DJAZZ Band", "JAZZ,DJAZZ"),
-            ("mc Band", ",mc"),
-        ] {
-            assert_eq!(
-                host.replace(input.as_bytes(), "$3,$2").unwrap(),
-                expected.as_bytes()
-            );
-            assert_eq!(rules.reorder(input.as_bytes()), expected.as_bytes());
-        }
-        assert!(rules.pattern().is_empty());
-        for terms in [
-            &terms[..],
-            &[r"(A+)", "The"],
-            &[r"(?:(Th)e|An)?D", "MC"],
-            &[r"D(.*?)(?:X|Y)", "The"],
-            &[r"((?:Th|A).?)", "MC"],
-        ] {
-            let rules = matcher(terms);
-            assert!(rules.pattern().is_empty());
-            host.pin_mut()
-                .compile(&format!(r"^(({})\s(.+))$", terms.join("|")))
-                .unwrap();
-            for stem in [
-                "The", "D", "Dj", "DJAZZ", "MC", "TheD", "AnD", "AAA", "D Mix", "A",
-            ] {
-                for byte in 0..=u8::MAX {
-                    let mut input = stem.as_bytes().to_vec();
-                    input.push(byte);
-                    if stem == "D Mix" {
-                        input.extend_from_slice(b"X");
-                    }
-                    input.extend_from_slice(b" Song");
-                    let expected = host.replace(&input, "$3,$2").unwrap();
-                    let actual = rules.reorder(&input);
-                    assert_eq!(if actual.is_empty() { &input } else { &actual }, &expected);
-                }
-            }
-        }
-    }
-
-    #[cfg(feature = "native-tests")]
-    #[test]
-    fn variable_articles_match_the_host_for_every_byte() {
-        let terms = [
-            r"Dr\.?|The",
-            r"DJ\s+Mix",
-            r"A\|B",
-            "C+",
-            "M.*?",
-            "N.*",
-            "R[ae]*",
-            r"B[^z]+\S",
-            r"(?:X|Y).{1,2}?",
-            r"(?:Z.){1}",
-            r"V(?:[ab]|\s){1,}",
-            "Q[A-Z]",
-            "K[^a-h0-7]",
-            "P[0-9A-Cm-o]+",
-        ];
-        let mut host = crate::encoding::ffi::sort_locale().unwrap();
-        let alphabet = Alphabet::classic();
-        let articles = prefixes(terms.iter().map(|s| s.to_string()).collect(), alphabet);
-        assert!(articles.pattern().is_empty());
-        host.pin_mut()
-            .compile(&format!(r"^(({})\s(.+))$", terms.join("|")))
-            .unwrap();
-        let mut count = 0;
-        for byte in 0..=u8::MAX {
-            for prefix in [
-                "Dr", "DJ", "A", "Cc", "M", "N", "Ra", "B", "X", "Y", "Z", "Va", "Q", "K", "P",
-            ] {
-                let mut value = prefix.as_bytes().to_vec();
-                value.push(byte);
-                value.extend_from_slice(match prefix {
-                    "DJ" => b" Mix Tune",
-                    "A" => b"B Title",
-                    "B" => b"Q Track",
-                    _ => b" Big Band",
-                });
-                let expected = host.replace(&value, "$3,$2").unwrap();
-                let changed = articles.reorder(&value);
-                let actual = if changed.is_empty() { &value } else { &changed };
-                assert_eq!(actual, &expected, "{prefix}, byte={byte}");
-                count += 1;
-            }
-        }
-        assert_eq!(count, 3840);
-    }
-
     #[test]
     fn article_ranges_require_a_consistent_alphabet() {
         let p = matcher(&["D[A-Z0-9]", "X[^a-c]"]);
@@ -584,36 +483,6 @@ mod tests {
                 .pattern()
                 .is_empty()
         );
-    }
-
-    #[cfg(feature = "native-tests")]
-    #[test]
-    fn custom_article_replacements_match_platform_capture_order() {
-        for term in [
-            r"(?=The)T..",
-            r"([a-z])\3",
-            r"(?:(T)|(D))+",
-            r"[[:alpha:]]+",
-            r"[A-z]",
-            r"(?:(D)|(a))+?",
-            r"(?:a(b)?)+",
-            r"(?!The).+",
-        ] {
-            let pattern = format!(r"^(({term})\s(.+))$");
-            let mut host = crate::encoding::ffi::sort_locale().unwrap();
-            host.pin_mut().compile(&pattern).unwrap();
-            let rust = crate::expression::Expression::new(&pattern, true).unwrap();
-            for byte in 0..=u8::MAX {
-                for stem in ["", "T", "DT", "Th", "aba", "aD"] {
-                    let text = [stem.as_bytes(), &[byte], b" Track"].concat();
-                    assert_eq!(
-                        rust.reorder(&text),
-                        host.replace(&text, "$3,$2").unwrap(),
-                        "{term} {text:?}"
-                    );
-                }
-            }
-        }
     }
 
     #[test]

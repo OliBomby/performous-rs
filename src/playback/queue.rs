@@ -1,11 +1,11 @@
 //! The device callback polls the pending song without ever joining a decoder.
 //! Loading another song on the UI thread reclaims retired and replaced readers.
-use super::ffi::{Poll, Preparation};
+use super::types::{Poll, Preparation};
 use super::{AudioReader, Mixer, Output, Ticket, Transport, mixer, transport};
 use super::{Preview, Stream, tempo::Detector};
 use crate::logging::{
     self,
-    ffi::{Level, System},
+    types::{Level, System},
 };
 
 pub struct Music {
@@ -160,20 +160,6 @@ impl Queue {
     fn preview_stream<'a>(songs: &'a [Decoders], pending: Option<&Preload>) -> Option<&'a Stream> {
         let index = pending?.next.checked_sub(1)?;
         Some(songs.last()?.tracks.get(index)?.reader.samples())
-    }
-
-    #[cfg(feature = "native-tests")]
-    pub fn preview_pcm(&self) -> Vec<f32> {
-        let Some(stream) = Self::preview_stream(&self.songs, self.pending.as_ref()) else {
-            return Vec::new();
-        };
-        let size = stream.lock().data.len() / 2;
-        let mut mono = vec![0.0; size];
-        stream.preview(
-            &mut mono,
-            crate::settings::music_volume(true) as f32 / 100.0,
-        );
-        mono
     }
 }
 

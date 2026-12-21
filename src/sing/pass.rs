@@ -2,7 +2,7 @@
 //! an instrument, menu or screen callback can use the same window.
 use super::{
     StageResult,
-    ffi::{Hud, PanelHost, VocalFrame},
+    types::{Hud, PanelHost, VocalFrame},
 };
 use std::ops::DerefMut;
 

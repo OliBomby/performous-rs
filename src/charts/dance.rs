@@ -1,5 +1,5 @@
 //! StepMania modes keep the first chart for each mode and difficulty.
-use super::ffi::{DanceTracks, Steps, Stop};
+use super::types::{DanceTracks, Steps, Stop};
 
 pub fn dance_tracks(mut tracks: Vec<Steps>, stops: Vec<Stop>) -> DanceTracks {
     tracks.sort_by(|a, b| a.mode.cmp(&b.mode).then(a.difficulty.cmp(&b.difficulty)));

@@ -1,7 +1,7 @@
 //! SingStar supports both shared sentences and per-track sentences. Only
 //! elements in the root MELODY namespace participate in either variant.
-use super::ffi::{Melody, Sentence, Singer, Tempo, XmlHeader, XmlNote};
 use super::singstar;
+use super::types::{Melody, Sentence, Singer, Tempo, XmlHeader, XmlNote};
 use crate::number::{integer, number};
 use roxmltree::{Document, Node, ParsingOptions};
 

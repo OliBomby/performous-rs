@@ -1,8 +1,8 @@
 //! Uniform blocks use the shader's column-major order and std140 sizes.
 //! The driver may require additional alignment *between* blocks.
-use super::ffi::ViewErrors;
-use super::ffi::{DanceNote, LyricColors, Matrices, StereoParams, Uniforms};
-use crate::textures::ffi::Vertex;
+use super::types::ViewErrors;
+use super::types::{DanceNote, LyricColors, Matrices, StereoParams, Uniforms};
+use crate::textures::types::Vertex;
 use std::cell::RefCell;
 use std::mem::{offset_of, size_of};
 
@@ -73,7 +73,6 @@ pub fn no_highlight() -> LyricColors {
     }
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
 impl StereoParams {
     pub(super) fn bits(&self) -> [u32; 4] {
         let [a, b] = self.padding;
@@ -152,14 +151,13 @@ impl Trace {
 impl ViewErrors {
     // A view has no callbacks into scene drawing. Only replay its nested
     // diagnostic scopes when the driver actually reported an error.
-    #[cfg(feature = "desktop-sdl")]
+
     pub(crate) fn report(self) {
         if self != Self::default() {
             TRACE.with_borrow_mut(|trace| self.dispatch(trace, log_error));
         }
     }
 
-    #[cfg(any(feature = "desktop-sdl", test))]
     fn dispatch(self, trace: &mut Trace, mut log: impl FnMut(String)) {
         use Diagnostic as D;
         for (stage, label, error) in [
@@ -285,8 +283,8 @@ pub(crate) fn report_operation(
 
 fn log_error(message: String) {
     use crate::logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     };
     if !message.is_empty() {
         record(System::OPENGL, Level::Error, message.as_bytes());

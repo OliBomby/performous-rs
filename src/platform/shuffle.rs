@@ -9,16 +9,9 @@ enum Scheme {
     Libcxx,
     Msvc,
     Msvc1451,
-    #[cfg(any(all(test, performous_bridge), performous_native_shuffle))]
-    Native,
 }
 
 fn host() -> Scheme {
-    #[cfg(performous_native_shuffle)]
-    {
-        Scheme::Native
-    }
-    #[cfg(not(performous_native_shuffle))]
     if cfg!(performous_msvc_1451) {
         Scheme::Msvc1451
     } else if cfg!(performous_msvc) {
@@ -61,16 +54,9 @@ pub(crate) fn shuffle<T>(values: &mut [T]) -> io::Result<()> {
     seeded(values, seed()?, host()).map_err(io::Error::other)
 }
 
-fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> Result<(), crate::HostError> {
+fn seeded<T>(values: &mut [T], seed: u32, scheme: Scheme) -> std::io::Result<()> {
     let len = values.len();
     if len < 2 {
-        return Ok(());
-    }
-    #[cfg(any(all(test, performous_bridge), performous_native_shuffle))]
-    if matches!(scheme, Scheme::Native) {
-        let mut order: Vec<_> = (0..len).collect();
-        crate::platform::reference::ffi::native_shuffle(&mut order, seed)?;
-        super::order::apply(values, order);
         return Ok(());
     }
 
@@ -320,44 +306,6 @@ mod tests {
             let mut actual = (0..expected.len()).collect::<Vec<_>>();
             seeded(&mut actual, seed, Scheme::Libcxx).unwrap();
             assert_eq!(actual, expected);
-        }
-    }
-
-    #[cfg(not(performous_native_shuffle))]
-    #[test]
-    #[cfg(performous_bridge)]
-    fn large_uniform_ranges_match_the_desktop_distribution() {
-        for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
-            for bits in 1..=62 {
-                for count in [(1u64 << bits) + 1, 1u64 << bits, (1u64 << bits) * 2 - 1] {
-                    let expected = crate::platform::reference::ffi::native_choice(seed, count);
-                    let mut engine = Mt19937::new(seed);
-                    let actual = if cfg!(performous_msvc) {
-                        engine.multiply(count)
-                    } else if cfg!(performous_libcxx) {
-                        engine.suffix(count)
-                    } else {
-                        engine.prefix(count, host())
-                    };
-                    assert_eq!(actual, expected, "seed {seed}, count {count}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    #[cfg(performous_bridge)]
-    fn seeded_queue_and_background_order_matches_the_host() {
-        for seed in [0, 1, 42, 5489, 0x87654321, u32::MAX] {
-            for n in (0..=32).chain([127, 624, 1251, 16385, 65534, 65535, 65536, 65537]) {
-                let mut expected = (0..n).collect::<Vec<usize>>();
-                crate::platform::reference::ffi::native_shuffle(&mut expected, seed).unwrap();
-                for scheme in [Scheme::Native, host()] {
-                    let mut actual = (0..n).collect::<Vec<_>>();
-                    seeded(&mut actual, seed, scheme).unwrap();
-                    assert!(actual == expected, "seed {seed}, size {n}, {scheme:?}");
-                }
-            }
         }
     }
 }

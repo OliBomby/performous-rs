@@ -1,8 +1,8 @@
 //! Draw with the current window's shader handles. Texture binding persists,
 //! while program changes are scoped to a draw or an instrument pass.
-use super::ffi::{DrawState, Painter, Quad, SpriteDraw, Texture, Vertex};
+use super::types::{DrawState, Painter, Quad, SpriteDraw, Texture, Vertex};
 use crate::{
-    display::{Marker, ffi::Diagnostic, report_marker, report_operation, report_step},
+    display::{Marker, report_marker, report_operation, report_step, types::Diagnostic},
     shader::{Change, Program},
 };
 
@@ -189,7 +189,7 @@ impl Painter {
         window: &mut DrawState,
         image: &Texture,
         quad: &Quad,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         let _check = self.check(Marker::Quad);
         self.draw_with(window, Program::Texture, Some(image), |_| {
             image.wrap(quad.wrap);

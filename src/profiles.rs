@@ -1,16 +1,16 @@
 //! Saved player profiles and the circular selection shown after a song.
 //! Visible indices remain valid across insertions until the next UI update.
-use crate::{animation::Animation, input::ffi::NavButton};
-use ffi::{Action, Profile, Prompt};
+use crate::{animation::Animation, input::types::NavButton};
+use types::{Action, Profile, Prompt};
 mod screen;
 use screen::EntryView;
 pub(crate) use screen::PlayerScreen;
 pub use screen::{Avatar, Avatars, PlayerArt, player_art};
 use std::collections::BTreeMap;
 
-pub mod ffi {
+pub mod types {
     pub use crate::{
-        catalog::ffi::Text, database::ffi::Player, playlist::NowPlaying, scores::Store,
+        catalog::types::Text, database::types::Player, playlist::NowPlaying, scores::Store,
         settings::Registry,
     };
 
@@ -21,8 +21,8 @@ pub mod ffi {
         pub text: &'a Text,
     }
 
-    pub use crate::graph::ffi::{DrawState, Painter};
-    pub use crate::textures::ffi::{Layout, Uv};
+    pub use crate::graph::types::{DrawState, Painter};
+    pub use crate::textures::types::{Layout, Uv};
 
     pub struct Profile {
         pub id: u32,
@@ -81,8 +81,8 @@ impl Profile {
         use crate::{
             assets,
             logging::{
-                ffi::{Level, System},
                 record,
+                types::{Level, System},
             },
         };
         let name =
@@ -111,8 +111,8 @@ impl Profile {
 impl Profiles {
     pub fn load(
         &mut self,
-        players: Vec<ffi::Player>,
-        settings: &ffi::Registry,
+        players: Vec<types::Player>,
+        settings: &types::Registry,
     ) -> std::io::Result<()> {
         let start = self.entries.len();
         self.restore(players);
@@ -129,7 +129,7 @@ impl Profiles {
     }
 
     /// Only newly admitted profiles need picture resolution.
-    pub fn restore(&mut self, players: Vec<ffi::Player>) -> &[Profile] {
+    pub fn restore(&mut self, players: Vec<types::Player>) -> &[Profile] {
         let start = self.entries.len();
         self.entries.reserve(players.len());
         for player in players {
@@ -138,12 +138,12 @@ impl Profiles {
         &self.entries[start..]
     }
 
-    pub fn saved_players(&self) -> Vec<ffi::Player> {
+    pub fn saved_players(&self) -> Vec<types::Player> {
         self.by_id
             .values()
             .map(|&i| {
                 let profile = &self.entries[i];
-                ffi::Player {
+                types::Player {
                     id: profile.id,
                     has_id: true,
                     name: profile.name.clone(),
@@ -221,11 +221,11 @@ impl Profiles {
         });
     }
 
-    fn filter(&mut self, text: &str, locale: &ffi::Text) {
+    fn filter(&mut self, text: &str) {
         if text.is_empty() {
             return self.show_all();
         }
-        let Ok(mut search) = crate::encoding::Matcher::new(locale, text) else {
+        let Ok(mut search) = crate::encoding::Matcher::new(text) else {
             return self.show_all();
         };
         self.filter_by(|name| search.matches(name.as_bytes()));
@@ -317,7 +317,7 @@ impl Profiles {
 /// Entering a score starts one countdown. Any event, even one that does
 /// not edit the text, cancels automatic dismissal for the rest of the screen.
 pub struct ScoreEntry {
-    labels: ffi::Labels,
+    labels: types::Labels,
     view: EntryView,
     dirty: bool,
     search: String,
@@ -327,7 +327,7 @@ pub struct ScoreEntry {
 
 pub fn score_entry() -> ScoreEntry {
     ScoreEntry {
-        labels: ffi::Labels::default(),
+        labels: types::Labels::default(),
         view: EntryView::default(),
         dirty: true,
         search: String::new(),
@@ -337,7 +337,7 @@ pub fn score_entry() -> ScoreEntry {
 }
 
 impl ScoreEntry {
-    pub fn localize(&mut self, labels: ffi::Labels) {
+    pub fn localize(&mut self, labels: types::Labels) {
         self.labels = labels;
         self.dirty = true;
     }
@@ -347,7 +347,7 @@ impl ScoreEntry {
     fn view<E>(
         &mut self,
         players: &Profiles,
-        row: Option<&crate::scores::ffi::Placement>,
+        row: Option<&crate::scores::types::Placement>,
         points: impl FnOnce(u32) -> Result<String, E>,
     ) -> Result<&EntryView, E> {
         if !self.dirty {
@@ -412,28 +412,16 @@ impl ScoreEntry {
         &self.search
     }
 
-    pub fn type_name(
-        &mut self,
-        players: &mut Profiles,
-        locale: &ffi::Text,
-        text: &[u8],
-        backspace: bool,
-    ) {
+    pub fn type_name(&mut self, players: &mut Profiles, text: &[u8], backspace: bool) {
         if self.edit(text, backspace) {
-            players.filter(&self.search, locale);
+            players.filter(&self.search);
         }
     }
 
-    pub fn control(
-        &mut self,
-        button: NavButton,
-        players: &mut Profiles,
-        locale: &ffi::Text,
-        score: bool,
-    ) -> Action {
+    pub fn control(&mut self, button: NavButton, players: &mut Profiles, score: bool) -> Action {
         let action = self.navigate(button, players, score);
         if action == Action::Create {
-            players.filter(&self.search, locale);
+            players.filter(&self.search);
         }
         action
     }
@@ -500,16 +488,16 @@ impl ScoreEntry {
 }
 
 impl Avatar {
-    pub fn place(&self, image: &mut ffi::Layout) {
+    pub fn place(&self, image: &mut types::Layout) {
         image
             .middle(self.x)
             .bottom_at(self.bottom)
             .fit_inside(self.size, self.size);
     }
 
-    pub fn reflect(&self, image: &mut ffi::Layout) -> ffi::Uv {
+    pub fn reflect(&self, image: &mut types::Layout) -> types::Uv {
         image.top_at(self.top);
-        ffi::Uv {
+        types::Uv {
             left: 0.,
             top: 1.,
             right: 1.,
@@ -554,7 +542,7 @@ mod tests {
     fn player_view_preserves_spacing_and_updates_after_search_and_score_changes() {
         let mut entry = score_entry();
         let mut players = new_profiles();
-        entry.localize(ffi::Labels {
+        entry.localize(types::Labels {
             empty: "Empty".into(),
             hint: "Enter name".into(),
             create: "Create".into(),
@@ -567,7 +555,7 @@ mod tests {
         let mut board = crate::scores::board();
         board.instrument(
             4500,
-            crate::input::ffi::DevType::GUITAR,
+            crate::input::types::DevType::GUITAR,
             "Bass Hard".into(),
             "Bass",
         );
@@ -694,7 +682,7 @@ mod matching {
 
     #[test]
     fn profile_picture_search_prefers_the_selected_theme_and_keeps_saved_names() {
-        use crate::assets::{ffi::SystemPaths, open_installation};
+        use crate::assets::{open_installation, types::SystemPaths};
         let root = std::env::temp_dir().join(format!("performous-pictures-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let image = |theme: &str| {

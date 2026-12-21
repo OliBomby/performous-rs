@@ -1,7 +1,7 @@
 //! Vocal score integration. Time intervals may straddle more than one syllable.
 use crate::animation::remainder;
 
-pub mod ffi {
+pub mod types {
     #[derive(Copy, Clone)]
     pub struct Note {
         pub begin: f64,
@@ -68,14 +68,14 @@ pub mod ffi {
     }
 }
 
-use ffi::{Feedback, Frame, Light, Note, Reading, Updates};
 use std::sync::{Arc, Mutex};
+use types::{Feedback, Frame, Light, Note, Reading, Updates};
 
 // Multiple microphones can sing the same track. Their feedback is applied
 // in scoring order, separately from the immutable, normalized chart.
-impl ffi::Highlights {
+impl types::Highlights {
     fn resize(&mut self, count: usize) {
-        self.notes.resize_with(count, || ffi::Highlight {
+        self.notes.resize_with(count, || types::Highlight {
             power: f32::NAN,
             stars: Vec::new(),
         });
@@ -95,7 +95,7 @@ impl ffi::Highlights {
         }
     }
 
-    pub fn apply(&mut self, lights: &[Light], color: ffi::StarColor) {
+    pub fn apply(&mut self, lights: &[Light], color: types::StarColor) {
         for light in lights {
             let Some(note) = self.notes.get_mut(light.index) else {
                 continue;
@@ -320,7 +320,7 @@ pub fn new_session() -> Box<Session> {
 
 const TIMESTEP: f64 = 0.01;
 
-fn scoring_notes(syllables: &[crate::charts::ffi::SungNote]) -> Arc<[Note]> {
+fn scoring_notes(syllables: &[crate::charts::types::SungNote]) -> Arc<[Note]> {
     syllables
         .iter()
         .map(|n| Note {
@@ -344,7 +344,7 @@ fn tick_limit(end: f64) -> usize {
 impl Session {
     /// Build the complete microphone assignment before the worker starts.
     /// Only the score input is shared, and only within this performance.
-    pub fn for_parts(parts: &crate::charts::ffi::VocalParts, selected: &[u16]) -> Box<Self> {
+    pub fn for_parts(parts: &crate::charts::types::VocalParts, selected: &[u16]) -> Box<Self> {
         let mut voices: Vec<(Singer, usize)> = Vec::with_capacity(selected.len());
         for (i, &part) in selected.iter().enumerate() {
             let track = parts.track(usize::from(part));
@@ -360,7 +360,12 @@ impl Session {
         }))))
     }
 
-    pub fn add_voice(&mut self, syllables: &[crate::charts::ffi::SungNote], factor: f64, end: f64) {
+    pub fn add_voice(
+        &mut self,
+        syllables: &[crate::charts::types::SungNote],
+        factor: f64,
+        end: f64,
+    ) {
         self.push(scoring_notes(syllables), factor, end);
     }
 
@@ -421,7 +426,7 @@ impl Session {
 
 #[test]
 fn same_part_shares_notes_but_keeps_independent_scores() {
-    use crate::charts::{ffi::SungNote, vocal_part, vocal_parts};
+    use crate::charts::{types::SungNote, vocal_part, vocal_parts};
     let mut parts = vocal_parts(0);
     for (name, pitch) in [("A", 60.), ("B", 64.)] {
         let mut track = vocal_part(name, name);

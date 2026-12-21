@@ -1,16 +1,16 @@
 //! Folder menu navigation. Paths in the directory are suitable for file
 //! access, while saved preferences use the platform's narrow spelling.
-use super::ffi::{Action, Caption, NavButton, PanelHost, State, Style};
+use super::types::{Action, Caption, NavButton, PanelHost, State, Style};
 use crate::graph::{
     self,
-    ffi::{AudioDevicesTheme, DrawState, Painter},
+    types::{AudioDevicesTheme, DrawState, Painter},
 };
-use crate::library::{Directory, directory, ffi::FolderAction};
+use crate::library::{Directory, directory, types::FolderAction};
 use crate::{
     assets,
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
 };
 use std::io;
@@ -32,7 +32,7 @@ struct Location {
 }
 
 fn native(path: &[u8]) -> io::Result<Vec<u8>> {
-    assets::narrow(assets::ffi::Name {
+    assets::narrow(assets::types::Name {
         bytes: path.to_vec(),
     })
 }
@@ -59,12 +59,8 @@ impl Location {
 }
 
 fn display_name(path: &[u8]) -> io::Result<String> {
-    String::from_utf8(native(path)?).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "data for rust::String is not utf-8",
-        )
-    })
+    String::from_utf8(native(path)?)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid UTF-8 string"))
 }
 
 pub struct FolderPicker {
@@ -93,16 +89,16 @@ impl PanelHost<'_> {
     }
 
     fn hidden(&self) -> graph::AssetResult<bool> {
-        Ok(self
-            .painter()
-            .settings()
-            .read("paths/showhiddenfolders", crate::settings::ffi::Item::flag)?)
+        Ok(self.painter().settings().read(
+            "paths/showhiddenfolders",
+            crate::settings::types::Item::flag,
+        )?)
     }
 }
 
 impl FolderPicker {
     pub fn open(&mut self, painter: &Painter, host: &mut PanelHost<'_>) -> graph::AssetResult<()> {
-        let caption = |name, comment| -> Result<Caption, crate::HostError> {
+        let caption = |name, comment| -> std::io::Result<Caption> {
             Ok(Caption {
                 name: painter.translate(name)?,
                 comment: painter.translate(comment)?,

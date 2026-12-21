@@ -1,7 +1,7 @@
 //! The song timer slides its texture into view. The score and microphone
 //! meters reveal a fixed texture from the bottom up.
-use super::ffi::{DrawState, Painter, ProgressBar};
-use crate::textures::ffi::{Direction, Gauge, Layout, Quad, Uv};
+use super::types::{DrawState, Painter, ProgressBar};
+use crate::textures::types::{Direction, Gauge, Layout, Quad, Uv};
 
 const TIMER: Gauge = Gauge {
     direction: Direction::Horizontal,

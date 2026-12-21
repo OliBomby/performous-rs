@@ -1,4 +1,4 @@
-use performous_core::shader::{diagnostic, ffi::Stage, sources};
+use performous::shader::{diagnostic, sources, types::Stage};
 use std::fs;
 
 #[test]

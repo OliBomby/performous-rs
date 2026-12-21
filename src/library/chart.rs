@@ -1,5 +1,5 @@
 //! Live chart data and the compact metadata retained between plays.
-use super::ffi::{Chart, ExportSong, Format, Header, LoadStatus};
+use super::types::{Chart, ExportSong, Format, Header, LoadStatus};
 use crate::{charts, guitar};
 use std::str::{self, Utf8Error};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -71,7 +71,7 @@ impl Header {
     pub fn restore_chart(
         &self,
         random_index: i32,
-        locale: &super::ffi::ChartText,
+        locale: &super::types::ChartText,
     ) -> Result<Chart, String> {
         let mut chart = self.restore(random_index);
         // Cached keys can belong to a different language or ignore list.
@@ -92,24 +92,24 @@ impl Header {
                 duration: AtomicU64::new(self.duration.to_bits()),
                 ..Default::default()
             }),
-            status: LoadStatus { repr: self.status },
+            status: self.status.into(),
             format: Format::Unknown,
             random_index,
             mtime: self.mtime,
             has_bre: false,
             warnings: String::new(),
             info: self.info.clone(),
-            music: super::ffi::Music::restore(&self.music),
-            cover: super::ffi::Name {
+            music: super::types::Music::restore(&self.music),
+            cover: super::types::Name {
                 bytes: self.cover.as_bytes().into(),
             },
-            background: super::ffi::Name {
+            background: super::types::Name {
                 bytes: self.background.as_bytes().into(),
             },
-            video: super::ffi::Name {
+            video: super::types::Name {
                 bytes: self.video.as_bytes().into(),
             },
-            midi: super::ffi::Name {
+            midi: super::types::Name {
                 bytes: self.midi.as_bytes().into(),
             },
             timeline,
@@ -156,7 +156,7 @@ impl Chart {
         self.warnings.push_str(message);
     }
 
-    pub(super) fn refresh_keys(&mut self, host: &super::ffi::ChartText) -> Result<(), String> {
+    pub(super) fn refresh_keys(&mut self, host: &super::types::ChartText) -> Result<(), String> {
         let keys = host.locale().keys(&self.info.artist, &self.info.title)?;
         let filename = crate::assets::narrow_bytes(&self.filename).map_err(|e| e.to_string())?;
         self.cache.rebuild(&keys.artist, &keys.title, &filename);
@@ -242,7 +242,7 @@ impl Chart {
         let drums = self.band.has("Drums");
         let guitars = self.band.has_guitars();
         let dance = !self.dance.tracks.is_empty();
-        let status = self.status.repr;
+        let status = self.status.into();
         let mtime = self.mtime;
         Ok(move |header| Header {
             by_artist,

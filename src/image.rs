@@ -1,40 +1,21 @@
 //! Image recognition and pixel operations for textures, SVG caches and covers.
 use crate::library::path;
-use ffi::{Area, Kind, Size};
 use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
+use types::{Area, Kind, Size};
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "images")]
-mod native {
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Kind {
-        #[cxx_name = "UNKNOWN"]
+pub mod types {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Kind {
         Unknown,
-        #[cxx_name = "BMP"]
         Bmp,
-        #[cxx_name = "GIF"]
         Gif,
-        #[cxx_name = "ICON"]
         Icon,
-        #[cxx_name = "PNG"]
         Png,
-        #[cxx_name = "JPEG"]
         Jpeg,
-        #[cxx_name = "SVG"]
         Svg,
-        #[cxx_name = "WEBP"]
         Webp,
     }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn identify(filename: &[u8]) -> Kind;
-    }
-}
-
-pub mod ffi {
-    pub use super::native::Kind;
 
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     pub struct Size {

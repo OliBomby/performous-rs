@@ -1,8 +1,8 @@
-use performous_core::scores::{
+use performous::scores::{
     self,
-    ffi::{Award, Category, Entry, Filter},
+    types::{Award, Category, Entry, Filter},
 };
-use performous_core::{input::ffi::DevType, vocals::ffi::StarColor};
+use performous::{input::types::DevType, vocals::types::StarColor};
 
 fn entry(score: u32, player: u32) -> Entry {
     Entry {
@@ -308,7 +308,7 @@ fn score_history_preserves_join_order_and_the_original_query_limit() {
 
 #[test]
 fn stored_score_fields_survive_xml_round_trip() {
-    use performous_core::database::{decode, ffi::Records};
+    use performous::database::{decode, types::Records};
     let mut scores = scores::history();
     scores
         .insert(
@@ -420,11 +420,11 @@ fn scorebook_keeps_the_first_profile_and_rechecks_after_each_award() {
 
 #[test]
 fn starting_vocals_preserves_results_until_a_microphone_has_a_track() {
-    use performous_core::{
+    use performous::{
         charts::vocal_parts,
-        devices::ffi::{Mic, Routing},
+        devices::types::{Mic, Routing},
         playback::{capture, inputs, output, singers},
-        sing::{ffi::VoiceLabels, stage},
+        sing::{stage, types::VoiceLabels},
     };
     let mut scene = stage();
     let mut singers = singers();
@@ -476,7 +476,7 @@ fn starting_vocals_preserves_results_until_a_microphone_has_a_track() {
 
 #[test]
 fn score_rows_keep_the_bar_and_both_labels_on_the_same_axis() {
-    use performous_core::textures::{ffi::Anchor, layout};
+    use performous::textures::{layout, types::Anchor};
     let row = scores::bar(7000, 1, 3);
     let mut bar = layout(0.5);
     let mut label = layout(2.5);
@@ -496,7 +496,7 @@ fn score_rows_keep_the_bar_and_both_labels_on_the_same_axis() {
 fn submitting_rechecks_the_next_score_after_the_last_slot_is_taken() {
     let mut book = scores::book(&[]);
     let mut board = scores::board();
-    let mut entry = performous_core::profiles::score_entry();
+    let mut entry = performous::profiles::score_entry();
     book.players().add("Mika".into(), String::new(), true, 7);
     book.players().show_all();
     board.singer(5000, BLUE);
@@ -517,7 +517,7 @@ fn submitting_rechecks_the_next_score_after_the_last_slot_is_taken() {
 fn submitting_clears_the_filter_only_for_another_qualifying_result() {
     let mut book = scores::book(&[]);
     let mut board = scores::board();
-    let mut entry = performous_core::profiles::score_entry();
+    let mut entry = performous::profiles::score_entry();
     assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
     for (id, name) in [(7, "Mika"), (9, "Ben")] {
         book.players().add(name.into(), String::new(), true, id);

@@ -1,7 +1,7 @@
 //! Host defaults and platform services.
-#[cfg(all(target_os = "macos", performous_desktop))]
+#[cfg(target_os = "macos")]
 pub(crate) mod apple;
-#[cfg(not(performous_native_tables))]
+
 pub(crate) mod buckets;
 mod libcxx_sort;
 #[cfg(all(windows, not(target_env = "gnu")))]
@@ -9,16 +9,10 @@ pub(crate) mod msvc;
 pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
-#[cfg(any(
-    all(test, performous_bridge),
-    performous_native_sort,
-    performous_native_shuffle
-))]
-pub(crate) mod reference;
+
 mod shuffle;
-#[cfg(any(all(test, performous_bridge), performous_native_tables))]
-pub(crate) mod tables;
-#[cfg(all(windows, performous_desktop))]
+
+#[cfg(windows)]
 pub(crate) mod windows;
 pub(crate) use shuffle::shuffle;
 #[derive(Debug, PartialEq, Eq)]
@@ -28,7 +22,7 @@ pub struct Defaults {
     pub backend: i32,
 }
 
-pub mod ffi {
+pub mod types {
     pub use super::{Bundle, Defaults};
 }
 
@@ -39,7 +33,7 @@ pub struct Bundle {
     pub config: String,
 }
 
-#[cfg(any(test, all(feature = "desktop-sdl", target_os = "macos")))]
+#[cfg(any(test, target_os = "macos"))]
 impl Bundle {
     pub(crate) fn apply(self, mut set: impl FnMut(&'static std::ffi::CStr, String)) {
         set(c"LANG", self.language);
@@ -68,7 +62,7 @@ fn for_system(system: &str) -> Defaults {
     }
 }
 
-#[cfg(any(test, all(feature = "desktop-sdl", target_os = "macos")))]
+#[cfg(any(test, target_os = "macos"))]
 pub(crate) fn desktop_bundle(
     resources: &str,
     preferred: impl FnOnce() -> String,

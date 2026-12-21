@@ -1,21 +1,21 @@
 //! One joined controller owns its queue, chart selection and display resources.
 //! Chart and output references are borrowed only while processing a frame.
 use super::{
-    BandSession, Neck, Overlay, Tracks, band_session, controls, ffi::*, neck, overlay, panel,
-    panel::Command, tracks,
+    BandSession, Neck, Overlay, Tracks, band_session, controls, neck, overlay, panel,
+    panel::Command, tracks, types::*,
 };
 use crate::{
     assets, dance,
-    guitar::ffi::Settings,
-    input::ffi::{DevType, SourceType},
-    library::ffi::Chart,
+    guitar::types::Settings,
+    input::types::{DevType, SourceType},
+    library::types::Chart,
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
     recording::{Instrument, Options},
-    settings::{Binding, ffi::Item as Setting},
-    sing::ffi::BandFrame,
+    settings::{Binding, types::Item as Setting},
+    sing::types::BandFrame,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -408,7 +408,7 @@ impl Player {
                 session,
                 &mut self.ui.art,
                 &mut self.overlay,
-                dance::ffi::LaneFrame { time, beats, menu },
+                dance::types::LaneFrame { time, beats, menu },
             ),
             Performance::Band { session, neck } => neck.draw(
                 window,

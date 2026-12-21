@@ -1,8 +1,8 @@
 //! Companion-file lookup in the same order as the desktop parser.
-use super::ffi::{Music, Stem};
 use super::scan::native_path;
 #[cfg(not(all(windows, target_env = "gnu")))]
 use super::scan::path;
+use super::types::{Music, Stem};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -384,11 +384,11 @@ fn resolve(base: &std::path::Path, hint: &str) -> PathBuf {
     base.join(hint)
 }
 
-impl super::ffi::Chart {
+impl super::types::Chart {
     pub fn import_metadata(
         &mut self,
         root: &[u8],
-        meta: &mut crate::charts::ffi::Metadata,
+        meta: &mut crate::charts::types::Metadata,
     ) -> io::Result<()> {
         self.info.take_metadata(meta);
         self.timeline.preview = meta.preview_start;
@@ -447,7 +447,7 @@ impl super::ffi::Chart {
 #[test]
 fn mingw_song_hints_keep_the_native_directory_spelling() {
     let mut chart = super::empty_chart(0);
-    let mut meta = crate::charts::ffi::Metadata {
+    let mut meta = crate::charts::types::Metadata {
         cover: r"\art\cover.jpg".into(),
         background: r"\\share\wall.jpg".into(),
         video: "E:film.avi".into(),

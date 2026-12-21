@@ -1,6 +1,6 @@
 //! Live singer tracks use the chart identifiers as keys. The displayed
 //! singer names can differ from those keys in both TXT and XML songs.
-use super::ffi::{Metadata, Singer, Summary, Tempo, VocalLine, VocalPart, VocalParts, Voice};
+use super::types::{Metadata, Singer, Summary, Tempo, VocalLine, VocalPart, VocalParts, Voice};
 
 pub(crate) const LEAD: &str = "Vocals";
 pub(crate) const SECOND: &str = "Duet singer";

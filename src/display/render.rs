@@ -1,17 +1,16 @@
 //! Draw the scene exactly once. Anaglyph modes render the two views into
 //! a shared buffer before combining them on the drawable surface.
-#[cfg(any(test, performous_desktop))]
-use super::ffi::Registry;
+
+use super::types::Registry;
 use super::{
-    Eye, canvas, composite_eye,
-    ffi::{Extent, Layer, Matrix, SceneLayer, StereoParams, Transforms},
-    stereo,
+    Eye, canvas, composite_eye, stereo,
+    types::{Extent, Layer, Matrix, SceneLayer, StereoParams, Transforms},
 };
-#[cfg(feature = "desktop-sdl")]
-use super::{Marker, Pass, ffi::Diagnostic};
+
+use super::{Marker, Pass, types::Diagnostic};
 use crate::settings;
 use crate::{graph::AssetResult, shader::Change};
-#[cfg(feature = "desktop-sdl")]
+
 use crate::{shader::Program, textures::GlTexture};
 use std::cell::Cell;
 use std::ops::DerefMut;
@@ -79,28 +78,25 @@ impl<T> Attachments<T> {
 
 // System drops the stereo target before its GL context. No frame or
 // nested loading screen keeps a reference to the names between draws.
-#[cfg(feature = "desktop-sdl")]
+
 struct Framebuffer {
-    surface: &'static super::ffi::Surface,
+    surface: &'static super::types::Surface,
     id: u32,
     images: Attachments<GlTexture>,
 }
 
-#[cfg(feature = "desktop-sdl")]
 #[derive(Default)]
 pub(crate) struct StereoBuffer {
     resource: Option<Framebuffer>,
     pub(super) size: Extent,
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl Drop for Framebuffer {
     fn drop(&mut self) {
         self.surface.delete_buffer(self.id);
     }
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl StereoBuffer {
     fn allocated(&self) -> &Framebuffer {
         self.resource
@@ -109,7 +105,6 @@ impl StereoBuffer {
     }
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl Images for StereoBuffer {
     fn ready(&self) -> bool {
         self.resource.is_some()
@@ -152,7 +147,6 @@ pub(crate) struct DisplaySettings {
 }
 
 impl DisplaySettings {
-    #[cfg(any(test, performous_desktop))]
     pub(crate) fn new(registry: &Registry) -> Self {
         Self {
             fullscreen: registry.setting("graphic/fullscreen"),
@@ -196,10 +190,8 @@ trait Target {
     fn draw_eye(&mut self, eye: &Eye) -> AssetResult<()>;
 }
 
-#[cfg(feature = "desktop-sdl")]
-use crate::menu::ffi::PanelHost;
+use crate::menu::types::PanelHost;
 
-#[cfg(feature = "desktop-sdl")]
 impl PanelHost<'_> {
     pub(crate) fn render(&mut self, layer: SceneLayer) -> AssetResult<()> {
         render(self, layer)
@@ -225,7 +217,6 @@ impl PanelHost<'_> {
     }
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl Target for PanelHost<'_> {
     type Buffer = StereoBuffer;
     fn begin_draw(&mut self) -> DisplayMode {
@@ -285,7 +276,7 @@ impl Target for PanelHost<'_> {
         if changed {
             let mut drawing = system.drawing.borrow_mut();
             self.painter
-                .blend(&mut drawing, crate::textures::ffi::Blend::Alpha);
+                .blend(&mut drawing, crate::textures::types::Blend::Alpha);
             let offset = drawing.binding.handles.blocks.stereo;
             system.surface.setup(offset, params);
         }
@@ -364,7 +355,7 @@ impl Target for PanelHost<'_> {
             system.surface.enable_blend(true);
             self.painter.blend(
                 &mut system.drawing.borrow_mut(),
-                crate::textures::ffi::Blend::Additive,
+                crate::textures::types::Blend::Additive,
             );
         }
         let painter = self.painter;
@@ -471,8 +462,8 @@ fn render_scene(
     WARNED.set(warned);
     if pass.warn {
         crate::logging::record(
-            crate::logging::ffi::System::OPENGL,
-            crate::logging::ffi::Level::Warning,
+            crate::logging::types::System::OPENGL,
+            crate::logging::types::Level::Warning,
             b"Your GPU does not support Stereo3D mode (OpenGL extension ARB_viewport_array is required)",
         );
         target.notice("Your GPU does not support Stereo3D mode");

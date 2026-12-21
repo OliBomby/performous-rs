@@ -1,7 +1,7 @@
 //! Keep the audio and song state from the end of the instrument pass until
 //! the timer has been drawn. The results countdown advances during drawing.
-use super::{Stage, StagePass, StageUpdate, advance, ffi::*, select_menu, timer};
-use crate::{settings::Binding, textures::ffi::Layout};
+use super::{Stage, StagePass, StageUpdate, advance, select_menu, timer, types::*};
+use crate::{settings::Binding, textures::types::Layout};
 
 #[derive(Debug, PartialEq, Eq)]
 enum BackgroundLayer {
@@ -29,7 +29,7 @@ impl Backdrop {
         .flatten()
     }
 
-    fn fill_quad(&self, height: f32) -> crate::textures::ffi::Quad {
+    fn fill_quad(&self, height: f32) -> crate::textures::types::Quad {
         let mut area = crate::textures::layout(self.fill_aspect);
         area.fixed_width(1.);
         crate::textures::solid(
@@ -144,7 +144,7 @@ impl Stage {
         choices: &mut Backgrounds,
         time: f64,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use crate::display::{self, ffi::Layer};
+        use crate::display::{self, types::Layer};
         use BackgroundLayer::*;
         let transform = display::configured_background(painter.settings())?;
         painter.transformed(window, Layer::Model, &transform, |window| {
@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn hud_uses_the_bar_height_and_updates_labels_after_reload() {
-        use crate::textures::{ffi::Anchor, layout};
+        use crate::textures::{layout, types::Anchor};
         let mut stage = Stage::default();
         let mut chart = empty_chart(0);
         chart.info.artist = "Björk".into();

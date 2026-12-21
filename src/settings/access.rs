@@ -1,6 +1,6 @@
 //! Schema checks for the live controls shared with native screen adapters.
 //! Filenames and option values preserve their original byte encoding.
-use super::ffi::{Edit, Item};
+use super::types::{Edit, Item};
 
 impl Item {
     pub(super) fn require(&self, kind: &str) -> Result<(), String> {
@@ -8,7 +8,7 @@ impl Item {
             Ok(())
         } else if self.kind.is_empty() {
             Err(format!(
-                "Config item {}, requested_type={kind} used in C++ but missing from config schema",
+                "Config item {}, requested_type={kind} used by Performous but missing from config schema",
                 self.name
             ))
         } else {

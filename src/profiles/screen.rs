@@ -1,11 +1,11 @@
 //! Score entry uses the same cached portrait for its front and reflection.
 use super::{
     Action, NavButton, ScoreEntry,
-    ffi::{DrawState, Painter, SongScores},
+    types::{DrawState, Painter, SongScores},
 };
-use crate::charts::ffi::VocalParts;
+use crate::charts::types::VocalParts;
 use crate::graph::Image;
-use crate::menu::ffi::PanelHost;
+use crate::menu::types::PanelHost;
 
 #[derive(Copy, Clone, Default, Debug)]
 pub struct Avatar {
@@ -43,7 +43,7 @@ impl PlayerScreen {
     }
 
     pub(crate) fn enter(&mut self, host: &mut PanelHost<'_>, painter: &Painter) -> DrawResult<()> {
-        use crate::settings::ffi::Item;
+        use crate::settings::types::Item;
         let settings = painter.settings();
         let mode = settings.read("game/notegraphscalingmode", Item::count)?;
         let song = host.song_scores().playing.score_chart()?;
@@ -51,7 +51,7 @@ impl PlayerScreen {
         self.art = Some(player_art(painter, parts, mode.into())?);
         drop(song);
         host.audio().fade_music(settings)?;
-        self.entry.localize(super::ffi::Labels {
+        self.entry.localize(super::types::Labels {
             empty: painter.translate("No Players found!")?,
             hint: painter.translate("Enter a name to create a new player.")?,
             create: painter.translate("Press enter to create player!")?,
@@ -78,16 +78,12 @@ impl PlayerScreen {
     pub(crate) fn key(
         &mut self,
         host: &mut PanelHost<'_>,
-        input: &crate::game::ffi::ScreenInput<'_>,
+        input: &crate::game::types::ScreenInput<'_>,
     ) -> DrawResult<()> {
         let frame = host.song_scores();
         drop(frame.playing.score_chart()?);
-        self.entry.type_name(
-            frame.store.players(),
-            frame.text,
-            input.text,
-            input.backspace,
-        );
+        self.entry
+            .type_name(frame.store.players(), input.text, input.backspace);
         Ok(())
     }
 
@@ -101,7 +97,7 @@ impl PlayerScreen {
         let has_scores = !frame.store.scores().rows().is_empty();
         let action = self
             .entry
-            .control(button, frame.store.players(), frame.text, has_scores);
+            .control(button, frame.store.players(), has_scores);
         match action {
             Action::Songs => host.views().activate("Songs")?,
             Action::Pause => host.audio().toggle_pause(),
@@ -118,7 +114,7 @@ impl PlayerScreen {
         host: &mut PanelHost<'_>,
         painter: &Painter,
         window: &mut DrawState,
-        labels: &crate::settings::ffi::Labels,
+        labels: &crate::settings::types::Labels,
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
         if art.draw(painter, window, &mut self.entry, host.song_scores(), labels)? {
@@ -130,7 +126,7 @@ impl PlayerScreen {
 
 use crate::{
     browser::CoverCache,
-    graph::{self, ffi::SongsTheme},
+    graph::{self, types::SongsTheme},
     sing::{self, PlayerScore},
 };
 type DrawResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -162,7 +158,7 @@ impl PlayerArt {
         window: &mut DrawState,
         entry: &mut ScoreEntry,
         frame: SongScores<'_>,
-        labels: &crate::settings::ffi::Labels,
+        labels: &crate::settings::types::Labels,
     ) -> DrawResult<bool> {
         let song = frame.playing.score_chart()?;
         let parts = &song.vocals;

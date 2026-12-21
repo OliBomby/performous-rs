@@ -1,6 +1,6 @@
 //! The low byte selects a button, the next bits select the instrument
 //! plane. Generic actions from 0x10000 upwards work on every device.
-use super::ffi::{DevType, NavButton};
+use super::types::{DevType, NavButton};
 
 // Each row supplies the public ID, XML spelling, menu action and log
 // label. Match the device before generic names so e.g. dance directions

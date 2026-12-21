@@ -1,6 +1,6 @@
 //! Song timing shared by chart parsers, the picker and the stage.
-use super::ffi::{Section, Tempo, Timeline};
 use super::initial_tempo;
+use super::types::{Section, Tempo, Timeline};
 
 pub enum Seek<'a> {
     Section(&'a Section),

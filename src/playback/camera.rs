@@ -1,19 +1,16 @@
 //! A camera has no song clock, transport seeks or presentation queue.
 //! Keep the driver, decoder and scaler on the capture thread.
-use super::{
-    DecoderStop,
-    codec::{Codec, VideoScaler},
-    ffi, startup,
-};
-use crate::textures::{ffi::Captured, resize_pixels};
+use super::{DecoderStop, startup, types};
+use crate::av::{Decoder as Codec, VideoScaler};
+use crate::textures::{resize_pixels, types::Captured};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) struct CameraFeed<'a> {
     codec: Codec<'a>,
     stop: &'a DecoderStop,
-    track: ffi::Track,
-    pub mode: ffi::CameraMode,
+    track: types::Track,
+    pub mode: types::CameraMode,
     format: Option<(i32, i32, i32)>,
     scaler: Option<VideoScaler>,
     pixels: Vec<u8>,
@@ -53,9 +50,11 @@ impl<'a> CameraFeed<'a> {
         size: &str,
     ) -> Result<Self> {
         startup::initialize();
+        #[cfg(performous_avdevice)]
+        crate::av::camera::register();
         let mut codec = Codec::camera(stop, driver, path, size)?;
         let (track, _) = codec.open_video(stop)?;
-        let mut mode = ffi::CameraMode::default();
+        let mut mode = types::CameraMode::default();
         codec.camera_mode(&mut mode)?;
         Ok(Self {
             codec,

@@ -1,9 +1,8 @@
 //! Text templates use the first style, x and y attributes independently.
 //! They can belong to different text nodes in the same SVG.
 use super::{
-    color,
-    ffi::{Align, Font, Origin, TextTheme},
-    font,
+    color, font,
+    types::{Align, Font, Origin, TextTheme},
 };
 use crate::number::{integer, number, numeric_prefix};
 use roxmltree::{Document, ParsingOptions};
@@ -182,7 +181,7 @@ pub fn text_theme(xml: &str) -> Result<TextTheme, String> {
     Ok(theme)
 }
 
-use super::ffi::{TextPart, TextSize};
+use super::types::{TextPart, TextSize};
 
 /// Overwrite measured glyph extents with the quads to draw. Advancing by
 /// the unzoomed width keeps later syllables in place during a highlight.
@@ -236,21 +235,15 @@ pub fn text_layout(
     TextSize { width, height }
 }
 
-#[cfg(all(feature = "desktop-sdl", not(feature = "pangocairo")))]
-pub(crate) fn load_fonts(_: &crate::settings::Registry) -> super::AssetResult<()> {
-    Err("Could not build font database.".into())
-}
-
 /// Register files in theme search order. A rejected file is diagnostic only.
 /// Keep native path bytes all the way through Fontconfig and the startup log.
-#[cfg(all(feature = "desktop-sdl", feature = "pangocairo"))]
 pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
     use super::fontconfig::Config;
     use crate::{
         assets,
         logging::{
-            ffi::{Level, System},
             record,
+            types::{Level, System},
         },
     };
     let mut db = Config::load().ok_or("Could not build font database.")?;

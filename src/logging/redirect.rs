@@ -2,8 +2,8 @@
 //! Preserve the original bytes, including CRs, nulls and non-UTF-8 text.
 
 use super::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use std::io::{self, PipeReader, PipeWriter, Read};
 use std::thread::{self, JoinHandle};
@@ -55,8 +55,7 @@ impl InstalledStderr {
     fn install(pipe: &PipeWriter) -> Option<Self> {
         let saved = rustix::io::dup(io::stderr()).ok()?;
         rustix::stdio::dup2_stderr(pipe).ok()?;
-        #[cfg(feature = "native-tests")]
-        super::native::attach_test_console(std::os::fd::AsRawFd::as_raw_fd(&saved));
+
         Some(Self(saved))
     }
 }
@@ -64,8 +63,6 @@ impl InstalledStderr {
 #[cfg(unix)]
 impl Drop for InstalledStderr {
     fn drop(&mut self) {
-        #[cfg(feature = "native-tests")]
-        super::native::detach_test_console();
         let _ = rustix::stdio::dup2_stderr(&self.0);
     }
 }

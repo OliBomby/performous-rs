@@ -1,5 +1,5 @@
 //! Installation discovery and per-platform storage used before settings load.
-use super::{ffi::SystemPaths, path};
+use super::{path, types::SystemPaths};
 use std::env;
 use std::fs;
 use std::io;

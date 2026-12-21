@@ -6,11 +6,10 @@
 #[allow(unsafe_code)]
 unsafe extern "C" {
     safe fn rand() -> libc::c_int;
-    #[cfg(performous_desktop)]
+
     safe fn srand(seed: libc::c_uint);
 }
 
-#[cfg(performous_desktop)]
 pub(crate) fn seed() {
     use std::time::SystemTime;
     let seconds = match SystemTime::now().duration_since(SystemTime::UNIX_EPOCH) {

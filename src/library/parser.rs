@@ -3,8 +3,8 @@
 use super::{
     Adjustment,
     diagnostics::Diagnostics,
-    ffi::{Chart, ChartText, Format, LoadPass, LoadStatus, ParseReport, Source},
     native_path,
+    types::{Chart, ChartText, Format, LoadPass, LoadStatus, ParseReport, Source},
 };
 use crate::{charts, encoding, midi};
 use std::borrow::Cow;
@@ -15,7 +15,7 @@ fn message(error: impl std::fmt::Display) -> String {
 
 impl ChartText {
     fn section_title(&self, bytes: &[u8]) -> Result<String, String> {
-        let title = encoding::map_case(bytes, encoding::ffi::Mapping::Title).map_err(message)?;
+        let title = encoding::map_case(bytes, encoding::types::Mapping::Title).map_err(message)?;
         Ok(title.replace('_', " "))
     }
 }
@@ -92,7 +92,6 @@ impl Chart {
                 self.refresh_keys(host)
                     .inspect_err(|_| report.platform_error = true)
             }
-            _ => Err("Invalid song load pass".into()),
         }
     }
 
@@ -272,7 +271,7 @@ impl Chart {
         report.reversed = notes.finish_instruments(self);
         for section in notes.file.sections {
             let name = host.section_title(&section.name)?;
-            self.timeline.sections.push(charts::ffi::Section {
+            self.timeline.sections.push(charts::types::Section {
                 begin: section.begin,
                 name,
             });
@@ -309,7 +308,7 @@ mod tests {
 
 #[cfg(test)]
 mod reload_tests {
-    use crate::library::{empty_chart, ffi::LoadStatus};
+    use crate::library::{empty_chart, types::LoadStatus};
 
     #[test]
     fn header_commit_is_the_boundary_for_reload_failures() {

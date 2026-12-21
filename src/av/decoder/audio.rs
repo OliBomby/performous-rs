@@ -188,7 +188,6 @@ impl Decoder<'_> {
             AudioOption::OutputFormat => {
                 av_opt_set_sample_fmt(swr, c"out_sample_fmt".into(), S16, 0)
             }
-            _ => -libc::EINVAL,
         })
     }
     fn audio_frame(&self) -> Result<Handle<'_, Frame>> {

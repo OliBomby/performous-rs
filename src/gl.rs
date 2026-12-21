@@ -1,8 +1,8 @@
 //! Shared GL operations. Buffer data is borrowed only until the
 //! synchronous upload returns, including when a nested screen draws.
 use crate::{
-    display::ffi::{DanceNote, LyricColors, Matrices, Matrix, StereoParams},
-    textures::ffi::Vertex,
+    display::types::{DanceNote, LyricColors, Matrices, Matrix, StereoParams},
+    textures::types::Vertex,
 };
 use std::{ffi::c_void, marker::PhantomData};
 
@@ -24,23 +24,13 @@ impl<'a> Data<'a> {
     }
 }
 
-// Only the desktop linker supplies the libepoxy accessors. Standalone
-// Cargo builds exercise layout and transfer plans without a GL context.
 macro_rules! entry_points {
     ($(fn $name:ident() -> $proc:ty;)*) => {
-        #[cfg(performous_desktop)]
         #[allow(unsafe_code)]
         unsafe extern "C" {
             $(safe fn $name() -> $proc;)*
         }
 
-        $(
-            #[cfg(not(performous_desktop))]
-            #[allow(non_snake_case)]
-            fn $name() -> $proc {
-                unreachable!("GL requires a desktop context")
-            }
-        )*
     };
 }
 pub(crate) use entry_points;

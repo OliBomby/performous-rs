@@ -1,4 +1,4 @@
-use performous_core::settings::{ffi::*, *};
+use performous::settings::{types::*, *};
 
 #[test]
 fn shipped_schema_imports_limits_units_and_menu_order() {
@@ -440,7 +440,7 @@ fn live_controls_reject_cross_type_and_missing_schema_access() {
     missing.name = "game/missing".into();
     assert_eq!(
         missing.flag().unwrap_err(),
-        "Config item game/missing, requested_type=bool used in C++ but missing from config schema"
+        "Config item game/missing, requested_type=bool used by Performous but missing from config schema"
     );
     missing.kind = "uint".into();
     assert_eq!(

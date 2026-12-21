@@ -1,5 +1,5 @@
-use performous_core::charts::ffi::SungNote as Note;
-use performous_core::graph::{self, ffi::Pitch};
+use performous::charts::types::SungNote as Note;
+use performous::graph::{self, types::Pitch};
 
 #[test]
 fn dynamic_zoom_has_two_distinct_horizons() {
@@ -88,8 +88,8 @@ fn held_pitch_after_last_note_uses_last_valid_pitch() {
         db: -20.,
     }; 6];
     pitch[2].frequency = f64::NAN;
-    let mut mesh = graph::ffi::WaveMesh::default();
-    let color = performous_core::vocals::ffi::StarColor {
+    let mut mesh = graph::types::WaveMesh::default();
+    let color = performous::vocals::types::StarColor {
         r: 0.1,
         g: 0.2,
         b: 0.3,
@@ -171,7 +171,7 @@ fn css_alpha_is_linear_and_bad_names_use_the_original_fallback() {
 
 #[test]
 fn shared_track_keeps_microphone_star_order_and_resets_power_independently() {
-    use performous_core::vocals::ffi::{Highlights, Light, StarColor};
+    use performous::vocals::types::{Highlights, Light, StarColor};
     let mut effects = Highlights::default();
     effects.reset_stars(2);
     assert!(effects.notes[0].power.is_nan());
@@ -226,11 +226,11 @@ fn shared_track_keeps_microphone_star_order_and_resets_power_independently() {
 
 #[test]
 fn normalized_syllables_share_text_and_feed_the_display_and_scorer() {
-    use performous_core::{
-        charts::ffi::Syllable,
+    use performous::{
+        charts::types::Syllable,
         vocals::{
-            ffi::{Reading, Updates},
             new_session,
+            types::{Reading, Updates},
         },
     };
     let syllables = vec![
@@ -249,7 +249,7 @@ fn normalized_syllables_share_text_and_feed_the_display_and_scorer() {
             ..Default::default()
         },
     ];
-    let mut voice = performous_core::charts::ffi::Voice {
+    let mut voice = performous::charts::types::Voice {
         notes: syllables,
         ..Default::default()
     };
@@ -309,7 +309,7 @@ fn scrolling_obeys_strict_edges_and_rewinds_without_resetting_opacity() {
             ..Note::default()
         },
     ];
-    let mut staff = graph::ffi::Staff::default();
+    let mut staff = graph::types::Staff::default();
     staff.scroll(&line, 3.5);
     assert_eq!((staff.first, staff.end), (1, 3));
     assert_eq!(staff.alpha, 0.02);
@@ -334,7 +334,7 @@ fn scrolling_obeys_strict_edges_and_rewinds_without_resetting_opacity() {
 
 #[test]
 fn split_singers_share_the_left_staff_and_keep_freestyle_texture_motion() {
-    use graph::ffi::SingerPosition as P;
+    use graph::types::SingerPosition as P;
     for position in [P::Left, P::Right] {
         let placement = graph::placement(position);
         assert!(!placement.small_stars);
@@ -363,7 +363,7 @@ fn split_singers_share_the_left_staff_and_keep_freestyle_texture_motion() {
 
 #[test]
 fn singer_ids_define_order_and_names_only_affect_presentation() {
-    use performous_core::charts::{vocal_part, vocal_parts};
+    use performous::charts::{vocal_part, vocal_parts};
     let mut parts = vocal_parts(0);
     assert_eq!(parts.at_index(parts.resolve("missing")).name, "Vocals");
     assert_eq!(parts.find("missing"), 0);
@@ -387,12 +387,12 @@ fn singer_ids_define_order_and_names_only_affect_presentation() {
 
 #[test]
 fn lyric_and_score_placement_keep_track_specific_anchors() {
-    use performous_core::{
+    use performous::{
         graph::{
-            ffi::{Line, SingerPosition as P},
             score_layout,
+            types::{Line, SingerPosition as P},
         },
-        textures::{ffi::Anchor, layout},
+        textures::{layout, types::Anchor},
     };
     let mut icon = layout(2.0);
     let mut score = layout(3.0);

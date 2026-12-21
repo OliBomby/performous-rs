@@ -1,14 +1,14 @@
 //! One navigation press can both claim an instrument and operate the
 //! singing screen. Resolve the command first, then drain the joining keys
 //! before handing the queue to the new instrument.
-use super::{Stage, ffi::*};
-use crate::input::ffi::{Action, Claim};
-use crate::settings::ffi::Edit;
+use super::{Stage, types::*};
+use crate::input::types::{Action, Claim};
+use crate::settings::types::Edit;
 
 /// Keep the in-song display modes independent of the menu's clamping.
 /// A shortcut wraps even when a loaded value is outside its normal range.
 pub fn shortcut_edit(key: Shortcut) -> Edit {
-    use crate::settings::ffi::Change;
+    use crate::settings::types::Change;
 
     let (name, change) = match key {
         Shortcut::Suppress => ("audio/suppress_center_channel", Change::Toggle),
@@ -44,7 +44,7 @@ struct Hotkey {
 
 impl StageKey {
     fn from_event(
-        event: &crate::game::ffi::ScreenInput<'_>,
+        event: &crate::game::types::ScreenInput<'_>,
         dance: bool,
         results: bool,
         playing_instrument: bool,
@@ -103,7 +103,7 @@ pub(crate) fn stage_input(
     } else if matches!(shortcut, Shortcut::Reload | Shortcut::Restart) {
         let position = host.output().position();
         super::leave_stage(stage, host)?;
-        host.load(crate::library::ffi::LoadPass::Reload)?;
+        host.load(crate::library::types::LoadPass::Reload)?;
         // A failed reload can retain the old flag. Mirror the committed
         // chart in the catalog before re-entering the stage.
         let broken = host.chart()?.is_broken();
@@ -232,7 +232,7 @@ mod tests {
         guitar::cached_band,
         input::{
             self,
-            ffi::{InputEvent, NavMenu, Source, SourceType},
+            types::{InputEvent, NavMenu, Source, SourceType},
         },
         library::empty_chart,
     };
@@ -343,7 +343,7 @@ mod tests {
 
     #[test]
     fn performance_shortcuts_edit_the_same_live_controls_as_the_menus() {
-        use crate::settings::ffi::{Bounds, Control as Setting};
+        use crate::settings::types::{Bounds, Control as Setting};
         let limits = Bounds {
             minimum: -0.5,
             maximum: 0.5,
@@ -456,8 +456,8 @@ mod stage_tests {
 
     #[test]
     fn released_reload_keys_only_cancel_the_default_start() {
-        let mut event = crate::game::ffi::ScreenInput {
-            action: crate::game::ffi::Key::Forward,
+        let mut event = crate::game::types::ScreenInput {
+            action: crate::game::types::Key::Forward,
             pressed: false,
             typed: false,
             code: 21,
@@ -469,7 +469,7 @@ mod stage_tests {
         };
         let mut stage = Stage::default();
         stage.set_menu(false);
-        let mut next = |event: &crate::game::ffi::ScreenInput<'_>| {
+        let mut next = |event: &crate::game::types::ScreenInput<'_>| {
             stage
                 .key(StageKey::from_event(event, false, false, false))
                 .shortcut

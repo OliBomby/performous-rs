@@ -1,9 +1,9 @@
 //! Single decoder, single renderer. A seek or shutdown cancels a blocked
 //! producer, including a decoder that is sleeping at the end of the stream.
-use super::ffi::{Action, Request};
+use super::types::{Action, Request};
 use crate::{
     animation::Animation,
-    textures::ffi::{Format, Raster},
+    textures::types::{Format, Raster},
 };
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex, MutexGuard};

@@ -26,8 +26,8 @@ pub struct Gain {
 
 pub(super) fn track_gain(r128: f64, replay: &[u8]) -> f32 {
     use crate::logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     };
     let gain = gain(r128, replay);
     let log = |message: &str| record(System::FFMPEG, Level::Debug, message.as_bytes());

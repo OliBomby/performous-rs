@@ -1,10 +1,10 @@
 //! Profile precedence and per-source assignment. Device names come from
 //! SDL or PortMidi and are byte strings, including on Windows.
 use super::dispatch::report;
-use super::ffi::Profiles;
 use super::pattern::Filter;
+use super::types::Profiles;
 use super::{Assignment, Batch, Definition, InputEvent, Profile, Router, Source, SourceState};
-use crate::logging::ffi::Level;
+use crate::logging::types::Level;
 use std::collections::BTreeMap;
 
 struct Controller {

@@ -2,8 +2,8 @@
 //! Keep the original breaks when the same phrase is split differently,
 //! and apply new highlight factors without remeasuring the glyphs.
 use super::{
-    ffi::{Glyph, Line, TextPart, TextRun, TextSize, VocalLine},
     text_layout,
+    types::{Glyph, Line, TextPart, TextRun, TextSize, VocalLine},
 };
 
 impl TextRun {

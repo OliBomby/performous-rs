@@ -28,7 +28,7 @@ fn pair(left: Word, right: Word) -> Word {
     fold((mid ^ right) * M) * M
 }
 
-pub(super) fn column(name: &[u8], wide: bool) -> u64 {
+pub(super) fn column(name: &[u8]) -> u64 {
     let n = name.len();
     let len = W(n as u64);
     let head = |at| read(name, at);
@@ -43,11 +43,7 @@ pub(super) fn column(name: &[u8], wide: bool) -> u64 {
         4..=8 => {
             let a = u32::from_le_bytes(*name.first_chunk().unwrap());
             let b = u32::from_le_bytes(*name.last_chunk().unwrap());
-            let shifted = if wide {
-                u64::from(a) << 3
-            } else {
-                u64::from(a << 3)
-            };
+            let shifted = u64::from(a << 3);
             pair(len + W(shifted), W(u64::from(b)))
         }
         9..=16 => {
@@ -140,9 +136,7 @@ mod tests {
             (128, 0x3cdb_22bb_e816_3fd1),
             (129, 0xeeba_c52f_8820_6ad2),
         ] {
-            assert_eq!(column(&bytes[..len], false), value, "{len}");
+            assert_eq!(column(&bytes[..len]), value, "{len}");
         }
-        assert_eq!(column(&bytes[..4], true), 0x9efd_4bb3_3f24_48f4);
-        assert_eq!(column(&bytes[..8], true), 0x66e9_2a69_5837_7ac9);
     }
 }

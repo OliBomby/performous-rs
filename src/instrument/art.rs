@@ -1,15 +1,15 @@
 //! Shared instrument artwork. Sample the join clock after the arrows and
 //! detail label are loaded and before creating the popup and menu.
-use super::{BandSession, Overlay, ffi::*, participate};
+use super::{BandSession, Overlay, participate, types::*};
 use crate::graph::Image;
 use crate::{
-    display::{self, ffi::Layer},
+    display::{self, types::Layer},
     graph::{
         self, Text,
-        ffi::{Counters, InstrumentMenuTheme, Label},
+        types::{Counters, InstrumentMenuTheme, Label},
     },
     playback::Output,
-    vocals::ffi::StarColor,
+    vocals::types::StarColor,
 };
 
 pub(crate) type DrawResult = Result<(), Box<dyn std::error::Error>>;
@@ -36,11 +36,7 @@ impl BandLabel {
         Ok(&self.value)
     }
 
-    pub(super) fn translate(
-        &mut self,
-        painter: &Painter,
-        key: &str,
-    ) -> Result<&str, crate::HostError> {
+    pub(super) fn translate(&mut self, painter: &Painter, key: &str) -> std::io::Result<&str> {
         self.lookup(key, crate::settings::message_revision(), |s| {
             painter.translate(s)
         })

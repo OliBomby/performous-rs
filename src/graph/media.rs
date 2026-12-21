@@ -1,10 +1,10 @@
 //! Video and camera textures live on the display thread. Decode workers own
 //! the queued pixels until the renderer takes a frame for upload.
-use super::ffi::{Backgrounds, Chart, DrawState, Painter, Texture};
+use super::types::{Backgrounds, Chart, DrawState, Painter, Texture};
 use crate::{
-    display::{self, ffi::Layer},
+    display::{self, types::Layer},
     playback::VideoReader,
-    settings::{Binding, ffi::Item},
+    settings::{Binding, types::Item},
     textures::{self, Capture},
 };
 

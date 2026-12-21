@@ -1,6 +1,6 @@
 //! Playable tracks in song order and the list of levels offered by the join menu.
-use super::ffi::{Change, Choice, Panel, Search, Track};
-use crate::input::ffi::DevType;
+use super::types::{Change, Choice, Panel, Search, Track};
+use crate::input::types::DevType;
 
 pub struct Tracks {
     device: DevType,
@@ -26,7 +26,7 @@ pub fn level_name(device: DevType, level: i32) -> &'static str {
 }
 
 impl Tracks {
-    pub fn add_band(&mut self, band: &crate::guitar::ffi::Band) {
+    pub fn add_band(&mut self, band: &crate::guitar::types::Band) {
         for part in &band.parts {
             if !self.accepts(&part.name) {
                 continue;
@@ -48,7 +48,7 @@ impl Tracks {
         name != "Keyboard" && drum == (self.device == DevType::DRUMS)
     }
 
-    pub fn add_dance(&mut self, charts: &crate::charts::ffi::DanceTracks) {
+    pub fn add_dance(&mut self, charts: &crate::charts::types::DanceTracks) {
         for modes in charts.tracks.chunk_by(|a, b| a.mode == b.mode) {
             self.entries.push(Track {
                 name: modes[0].mode.clone(),

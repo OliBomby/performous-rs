@@ -22,131 +22,107 @@ pub use singstar::singstar;
 use std::sync::LazyLock;
 pub use ultrastar::ultrastar;
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "charts")]
-mod native {
-    #[derive(Debug, PartialEq, Eq)]
-    enum Format {
+pub mod types {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Format {
         Unknown,
         Xml,
         Sm,
         Txt,
         Ini,
     }
-
     /// The fields kept by a live song and copied to the library cache.
     #[derive(Debug, Default, Clone)]
-    struct SongInfo {
-        title: String,
-        artist: String,
-        edition: String,
-        tags: String,
-        version: String,
-        year: i32,
-        language: String,
-        creator: String,
-        provider: String,
-        comment: String,
-        genre: String,
-        start: f64,
-        end: f64,
-        video_gap: f64,
+    pub struct SongInfo {
+        pub title: String,
+        pub artist: String,
+        pub edition: String,
+        pub tags: String,
+        pub version: String,
+        pub year: i32,
+        pub language: String,
+        pub creator: String,
+        pub provider: String,
+        pub comment: String,
+        pub genre: String,
+        pub start: f64,
+        pub end: f64,
+        pub video_gap: f64,
     }
-
     #[derive(Clone, Copy)]
-    struct Stop {
-        begin: f64,
-        duration: f64,
+    pub struct Stop {
+        pub begin: f64,
+        pub duration: f64,
     }
-
     #[derive(Copy, Clone)]
-    struct Tempo {
-        tick: f64,
-        begin: f64,
-        step: f64,
+    pub struct Tempo {
+        pub tick: f64,
+        pub begin: f64,
+        pub step: f64,
     }
-
     #[derive(Clone, Copy, Default)]
-    struct Arrow {
-        panel: u32,
-        kind: u8,
-        begin: f64,
-        end: f64,
-        phase: f64,
+    pub struct Arrow {
+        pub panel: u32,
+        pub kind: u8,
+        pub begin: f64,
+        pub end: f64,
+        pub phase: f64,
     }
-
     #[derive(Clone, Default)]
-    struct DanceTracks {
-        tracks: Vec<Steps>,
-        stops: Vec<Stop>,
+    pub struct DanceTracks {
+        pub tracks: Vec<Steps>,
+        pub stops: Vec<Stop>,
     }
-
     #[derive(Clone, Default)]
-    struct Steps {
-        mode: String,
-        description: String,
-        difficulty: u8,
-        arrows: Vec<Arrow>,
+    pub struct Steps {
+        pub mode: String,
+        pub description: String,
+        pub difficulty: u8,
+        pub arrows: Vec<Arrow>,
     }
-
     #[derive(Debug, Copy, Clone, Default)]
-    struct SungNote {
-        begin: f64,
-        end: f64,
-        pitch: f32,
-        previous: f32,
-        kind: u8,
-        text_end: usize,
+    pub struct SungNote {
+        pub begin: f64,
+        pub end: f64,
+        pub pitch: f32,
+        pub previous: f32,
+        pub kind: u8,
+        pub text_end: usize,
     }
-
     #[derive(Default)]
-    struct VocalLine {
-        notes: Vec<SungNote>,
-        text: String,
+    pub struct VocalLine {
+        pub notes: Vec<SungNote>,
+        pub text: String,
     }
 
-    struct VocalPart {
-        id: String,
-        name: String,
-        line: VocalLine,
-        low: f32,
-        high: f32,
-        begin: f64,
-        end: f64,
-        factor: f64,
-        tuning: f64,
+    pub struct VocalPart {
+        pub id: String,
+        pub name: String,
+        pub line: VocalLine,
+        pub low: f32,
+        pub high: f32,
+        pub begin: f64,
+        pub end: f64,
+        pub factor: f64,
+        pub tuning: f64,
     }
 
-    struct VocalParts {
-        tracks: Vec<VocalPart>,
-        fallback: VocalPart,
+    pub struct VocalParts {
+        pub tracks: Vec<VocalPart>,
+        pub fallback: VocalPart,
     }
 
-    struct Section {
-        begin: f64,
-        name: String,
+    pub struct Section {
+        pub begin: f64,
+        pub name: String,
     }
 
-    struct Timeline {
-        tempos: Vec<Tempo>,
-        beats: Vec<f64>,
-        sections: Vec<Section>,
-        preview: f64,
+    pub struct Timeline {
+        pub tempos: Vec<Tempo>,
+        pub beats: Vec<f64>,
+        pub sections: Vec<Section>,
+        pub preview: f64,
     }
-
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn find(self: &VocalParts, id: &str) -> usize;
-        fn resolve(self: &VocalParts, id: &str) -> usize;
-        fn at_index(self: &mut VocalParts, index: usize) -> &mut VocalPart;
-        fn syllable(self: &VocalLine, index: usize) -> &str;
-        fn find_steps(self: &DanceTracks, mode: &str, level: u32) -> usize;
-    }
-}
-
-pub mod ffi {
-    pub use super::native::*;
 
     // Intermediate data belongs to the parser. Only the resulting chart
     // needs to be visible to desktop consumers.
@@ -271,7 +247,7 @@ pub mod ffi {
         pub sections: Vec<Section>,
     }
 }
-use ffi::{Arrow, Field, Steps, Tempo};
+use types::{Arrow, Field, Steps, Tempo};
 
 pub fn is_ini(input: &str) -> bool {
     input.as_bytes()[..input.len().min(1024)]

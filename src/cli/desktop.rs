@@ -1,29 +1,27 @@
 //! Construct the platform host before collecting command-line arguments.
 //! The Windows console must exist when the application redirects stderr.
 use super::{
-    ffi::{AudioProbe, Features},
     launch::{Driver, Host, Startup, run},
     native_argument,
+    types::{AudioProbe, Features},
 };
 use crate::{
     game::Running,
     graph::AssetResult,
-    logging::{self, ffi::Level},
+    logging::{self, types::Level},
     settings::Registry,
 };
 use std::process::ExitCode;
 
 fn desktop_probe() -> AssetResult<AudioProbe<'static>> {
-    let labels = crate::settings::ffi::config_labels()?;
+    let labels = crate::settings::types::config_labels()?;
     Ok(AudioProbe {
         devices: labels.audio_apis()?,
         labels,
-        #[cfg(feature = "native-tests")]
-        config: crate::settings::desktop_settings(),
     })
 }
 
-/// Installation layout and drivers selected for this executable by CMake.
+/// Installation layout and drivers selected for this executable.
 pub struct DesktopBuild {
     pub package: &'static str,
     pub version: &'static str,
@@ -151,7 +149,6 @@ impl Host for Desktop<'_> {
     }
     fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running> {
         crate::game::open_game(directory, title, self.build.version, desktop_probe()?)
-            .map(Running::Live)
     }
 }
 

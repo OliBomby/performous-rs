@@ -13,7 +13,7 @@ use crate::{
     display,
     graph::{
         self,
-        ffi::{DrawState, Painter, PlaylistScreenTheme},
+        types::{DrawState, Painter, PlaylistScreenTheme},
     },
     menu::Popup,
     textures::layout,

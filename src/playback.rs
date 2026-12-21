@@ -1,6 +1,6 @@
 //! Decoded audio and video. Audio positions count interleaved samples.
 mod camera;
-mod codec;
+
 pub(crate) use camera::CameraFeed;
 mod callback;
 pub use callback::{Capture, Inputs, capture, inputs};
@@ -11,15 +11,11 @@ mod reader;
 use reader::AudioReader;
 pub(crate) use reader::DecoderStop;
 pub(crate) use reader::VideoReader;
-#[cfg(feature = "native-tests")]
-mod fixtures;
-#[cfg(feature = "native-tests")]
-use fixtures::{audio_reader, boxed_preview_beats, chart_video, queue, video_reader};
+
 mod mixer;
-#[cfg(not(performous_native_tables))]
+
 mod order;
-#[cfg(performous_native_tables)]
-use crate::platform::tables as order;
+
 mod output;
 pub(crate) use order::{Effects, microphone_columns};
 mod preview;
@@ -46,42 +42,43 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 pub use video::{Video, rgb_frame, video_queue};
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "playback")]
-mod native {
+pub mod types {
     #[derive(Clone, Copy)]
-    struct Track {
-        index: i32,
-        end: i32,
-        again: i32,
-        input_changed: i32,
+    pub struct Track {
+        pub index: i32,
+        pub end: i32,
+        pub again: i32,
+        pub input_changed: i32,
     }
     #[derive(Default)]
-    struct CameraMode {
-        width: i32,
-        height: i32,
-        fps: f64,
-        record: bool,
+    pub struct CameraMode {
+        pub width: i32,
+        pub height: i32,
+        pub fps: f64,
+        pub record: bool,
     }
-    struct ErrorDetails<'a> {
-        path: &'a [u8],
-        message: [u8; 64],
+
+    pub struct ErrorDetails<'a> {
+        pub path: &'a [u8],
+        pub message: [u8; 64],
     }
-    struct StreamInfo<'a> {
-        format: &'a str,
-        h264: bool,
+
+    pub struct StreamInfo<'a> {
+        pub format: &'a str,
+        pub h264: bool,
         // A negative track index carries an FFmpeg probe failure.
-        track: Track,
+        pub track: Track,
     }
-    struct EncodedPacket {
-        dts: i64,
+
+    pub struct EncodedPacket {
+        pub dts: i64,
         // A nonnegative stream index or a negative av_read_frame result.
-        stream: i32,
-        keyframe: bool,
+        pub stream: i32,
+        pub keyframe: bool,
     }
     #[repr(u8)]
-    enum AudioOption {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum AudioOption {
         InputLayout,
         OutputLayout,
         InputRate,
@@ -89,175 +86,44 @@ mod native {
         InputFormat,
         OutputFormat,
     }
-    // A bad audio frame still carries the stream timestamp. Report the
-    // layout failure after the reader has consumed that timestamp.
-    enum AudioStatus {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum AudioStatus {
         Ready,
         Invalid,
         MissingPlane,
     }
-    // Copy only metadata. Pixel and sample buffers stay with the decoder
-    // until the destination queue has accepted this frame.
-    struct DecodedFrame {
-        pts: i64,
-        start: i64,
-        numerator: i32,
-        denominator: i32,
-        width: i32,
-        height: i32,
-        input: i32,
-        result: i32,
-        capacity: i32,
-        audio: AudioStatus,
-        pixel_format: i32,
+
+    pub struct DecodedFrame {
+        pub pts: i64,
+        pub start: i64,
+        pub numerator: i32,
+        pub denominator: i32,
+        pub width: i32,
+        pub height: i32,
+        pub input: i32,
+        pub result: i32,
+        pub capacity: i32,
+        pub audio: AudioStatus,
+        pub pixel_format: i32,
     }
     #[derive(Default)]
-    struct LibraryVersions {
-        built: [u32; 5],
-        running: [u32; 5],
-    }
-    struct GainTags<'a> {
-        r128: &'a [u8],
-        replay: &'a [u8],
+    pub struct LibraryVersions {
+        pub built: [u32; 5],
+        pub running: [u32; 5],
     }
 
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        type DecoderStop;
-        fn stopped(self: &DecoderStop) -> bool;
+    pub struct GainTags<'a> {
+        pub r128: &'a [u8],
+        pub replay: &'a [u8],
     }
-
-    // SAFETY: only the scripted test double uses this interface. The
-    // worker holds its filename and stop token until the script closes.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        include!("codec.hh");
-        #[cfg(feature = "native-tests")]
-        #[namespace = "logging"]
-        type Level = crate::logging::ffi::Level;
-        type Codec<'a>;
-        fn make_codec<'a>(
-            filename: &'a [u8],
-            stop: &'a DecoderStop,
-        ) -> Result<UniquePtr<Codec<'a>>>;
-        fn open_input(self: Pin<&mut Codec>) -> Result<i32>;
-        fn discover_streams(self: Pin<&mut Codec>) -> Result<i32>;
-        fn probe(self: Pin<&mut Codec>, video: bool) -> Result<StreamInfo<'_>>;
-        fn copy_parameters(self: Pin<&mut Codec>) -> Result<i32>;
-        fn gain_tags(self: &Codec) -> Result<GainTags<'_>>;
-        fn activate(self: Pin<&mut Codec>, generate_pts: bool) -> Result<i32>;
-        fn duration_micros(self: &Codec) -> i64;
-        type Resampler;
-        fn resampler(self: Pin<&mut Codec>, rate: i32) -> Result<UniquePtr<Resampler>>;
-        fn set_audio_option(
-            self: Pin<&mut Codec>,
-            audio: Pin<&mut Resampler>,
-            option: AudioOption,
-        ) -> Result<i32>;
-        fn seek_backward(self: Pin<&mut Codec>, timestamp: i64) -> Result<i32>;
-        fn flush(self: Pin<&mut Codec>) -> Result<()>;
-        fn read_packet(self: Pin<&mut Codec>) -> Result<EncodedPacket>;
-        fn error_details(self: &Codec, code: i32) -> ErrorDetails<'_>;
-        fn send_packet(self: Pin<&mut Codec>, drain: bool) -> Result<i32>;
-        fn receive_video(self: Pin<&mut Codec>) -> Result<DecodedFrame>;
-        fn receive_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>)
-        -> Result<DecodedFrame>;
-        fn configure_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
-        fn init_audio(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
-        fn audio_capacity(self: Pin<&mut Codec>, audio: Pin<&mut Resampler>) -> Result<i32>;
-        fn convert_audio(
-            self: Pin<&mut Codec>,
-            audio: Pin<&mut Resampler>,
-            stereo: &mut [i16],
-        ) -> Result<i32>;
-        type VideoScaler;
-        fn video_scaler(self: &Codec) -> Result<UniquePtr<VideoScaler>>;
-        fn convert_video(
-            self: Pin<&mut Codec>,
-            scaler: Pin<&mut VideoScaler>,
-            pixels: &mut [u8],
-            stride: u32,
-        ) -> Result<i32>;
-        #[cfg(feature = "native-tests")]
-        fn capture_diagnostic(self: &Codec, level: Level, message: &[u8]) -> Result<bool>;
-    }
-
-    #[derive(Debug, PartialEq, Eq)]
-    enum Poll {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Poll {
         Idle,
         Preview,
         Started,
     }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        #[cxx_name = "Music"]
-        type SongFiles = crate::library::ffi::Music;
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/textures.rs.h");
-        #[namespace = "textures"]
-        type Raster = crate::textures::ffi::Raster;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Output;
-        type AudioReader;
-        type VideoReader;
-        fn audio_reader(filename: &[u8], capacity: usize, rate: u32) -> Result<Box<AudioReader>>;
-        fn read_music(
-            files: &SongFiles,
-            rate: u32,
-            preview: bool,
-            suppress: bool,
-            fade: f64,
-            start: f64,
-        ) -> Result<Box<Music>>;
-        fn samples(self: &AudioReader) -> &Stream;
-        fn chart_video(chart: &Chart) -> Result<Box<VideoReader>>;
-        fn video_reader(filename: &[u8], gap: f64) -> Result<Box<VideoReader>>;
-        fn frames(self: &VideoReader) -> &Video;
-        fn output() -> Box<Output>;
-        type Music;
-        fn music(rate: u32, preview: bool, suppress: bool, fade: f64, start: f64) -> Box<Music>;
-        fn attach(self: &mut Music, name: String, reader: Box<AudioReader>);
-        fn analyze_preview(self: &mut Music, preview: &Preview, rate: u32);
-        fn play_music(self: &Output, song: Box<Music>);
-        fn fade_to_silence(self: &Output, fade: f64, suppress: bool) -> Result<()>;
-        fn render_block(self: &Output, output: &mut [f32], rate: f64);
-        type Queue;
-        fn queue() -> Box<Queue>;
-        fn enqueue(self: &mut Queue, output: &Output, song: Box<Music>);
-        fn poll(self: &mut Queue, output: &Output, analyze: bool) -> Poll;
-        fn preview_pcm(self: &Queue) -> Vec<f32>;
-        fn duration(self: &Output) -> f64;
-        fn playing(self: &Output) -> bool;
-        fn pause(self: &Output, state: bool);
-        fn paused(self: &Output) -> bool;
-        fn load_sample(self: &Output, name: String, reader: Box<AudioReader>, order: Vec<String>);
-        fn remove_sample(self: &Output, name: &str);
 
-        type Preview;
-        #[rust_name = "boxed_preview_beats"]
-        fn preview_beats(start: f64, has_beats: bool) -> Box<Preview>;
-        fn take_beats(self: &Preview) -> Vec<f64>;
-
-        type Video;
-        fn take(self: &Video, time: f64) -> Raster;
-
-        type Stream;
-        fn preview(self: &Stream, output: &mut [f32], volume: f32);
-    }
-}
-pub mod ffi {
-    pub use super::native::*;
-    #[cfg(not(feature = "native-tests"))]
-    pub use crate::library::ffi::{Chart, Music as SongFiles};
+    pub use crate::library::types::{Chart, Music as SongFiles};
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Action {
@@ -282,7 +148,7 @@ pub mod ffi {
         pub sleep: bool,
     }
 }
-use ffi::{Action, Guide, Request};
+use types::{Action, Guide, Request};
 
 // One flag per 4 KiB of interleaved audio. A seek invalidates all samples,
 // but the callback should never have to clear several seconds of music.

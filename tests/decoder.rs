@@ -1,4 +1,4 @@
-use performous_core::playback::{
+use performous::playback::{
     GainSource, TimestampMode, gain, seek_timestamp, timeline, timestamp_mode,
 };
 

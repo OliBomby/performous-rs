@@ -1,5 +1,5 @@
 //! Shared identity for the same chart in the library, preview, queue and stage.
-use super::ffi::Chart;
+use super::types::Chart;
 use std::{
     ops::Deref,
     sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard},
@@ -78,54 +78,6 @@ impl Song {
 #[derive(Clone)]
 pub struct Live {
     pub song: Song,
-}
-
-#[cfg(feature = "native-tests")]
-impl Live {
-    pub(super) fn song(&self) -> &Song {
-        &self.song
-    }
-}
-
-#[cfg(feature = "native-tests")]
-pub(super) fn share_chart(chart: Chart) -> Box<Song> {
-    Box::new(Song::new(chart))
-}
-
-#[cfg(feature = "native-tests")]
-pub(super) struct WeakSong(std::sync::Weak<RwLock<Chart>>);
-
-#[cfg(feature = "native-tests")]
-impl Song {
-    pub(super) fn draft(&mut self) -> &mut Chart {
-        self.0
-            .as_mut()
-            .and_then(Arc::get_mut)
-            .expect("A fixture must finish setup before publishing its chart")
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-    }
-    pub(super) fn is_broken(&self) -> bool {
-        self.read().is_some_and(|chart| chart.is_broken())
-    }
-    pub(super) fn title(&self) -> String {
-        self.read().expect("Missing song").info.title.clone()
-    }
-    pub(super) fn weak(&self) -> Box<WeakSong> {
-        Box::new(WeakSong(
-            self.0.as_ref().map(Arc::downgrade).unwrap_or_default(),
-        ))
-    }
-}
-
-#[cfg(feature = "native-tests")]
-impl WeakSong {
-    pub(super) fn expired(&self) -> bool {
-        self.0.strong_count() == 0
-    }
-    pub(super) fn matches(&self, song: &Song) -> bool {
-        Song(self.0.upgrade()).same(song)
-    }
 }
 
 #[cfg(test)]

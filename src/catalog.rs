@@ -8,101 +8,19 @@ pub use date::format_date;
 mod prefixes;
 mod score;
 use crate::library::Song;
-use crate::library::ffi::Chart;
-use ffi::Text;
+use crate::library::types::Chart;
 pub use prefixes::{Prefixes, prefixes};
 pub(crate) use score::NUMBERS;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use types::Text;
 
-#[cfg(feature = "native-tests")]
-use crate::collation::{ArtistCollator, set_strength};
-#[cfg(feature = "native-tests")]
-fn copy_collator() -> Result<Box<ArtistCollator>, String> {
-    crate::collation::copy_collator().map(Box::new)
-}
+pub mod types {
 
-#[cfg(feature = "native-tests")]
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "catalog")]
-mod native {
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/database.rs.h");
-        #[namespace = "saved"]
-        #[cxx_name = "Song"]
-        type SavedSong = crate::database::ffi::Song;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Song = crate::library::Song;
-    }
-    // SAFETY: fixture text and chart adapters outlive their registries' reads.
-    unsafe extern "C++" {
-        include!("songloader.hh");
-        include!("encodinghost.hh");
-        type Text;
-        #[cfg(feature = "native-tests")]
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        #[cfg(feature = "native-tests")]
-        fn settings(self: &Text) -> &Registry;
-        #[namespace = "encoding"]
-        type Search = crate::encoding::ffi::Search;
-        fn matcher(self: &Text) -> Result<UniquePtr<Search>>;
-    }
-    // SAFETY: chartLocale returns the process-wide stateless fixture.
-    #[namespace = "library"]
-    unsafe extern "C++" {
-        type ChartText;
-        fn set_strength(self: &ChartText, case_sensitive: bool) -> Result<()>;
-        fn locale(self: &ChartText) -> &Text;
-
-        #[namespace = ""]
-        #[cxx_name = "chartLocale"]
-        fn chart_locale() -> Result<&'static ChartText>;
-    }
-    extern "Rust" {
-        type ArtistCollator;
-        fn set_strength(case_sensitive: bool);
-        fn copy_collator() -> Result<Box<ArtistCollator>>;
-        fn artist_key(self: &ArtistCollator, text: &[u16], bytes: &mut [u8]) -> Result<i32>;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type SongIndex;
-        fn format_date(timestamp: i64, pattern: &str, utc: bool) -> Result<String>;
-        fn song_index() -> Box<SongIndex>;
-        fn count(self: &SongIndex) -> usize;
-        fn saved_songs(self: &SongIndex) -> Vec<SavedSong>;
-        fn set_broken(self: &SongIndex, song: &Song, broken: bool);
-        #[cxx_name = "live"]
-        fn live_copy(self: &SongIndex, id: u32) -> Box<Song>;
-        fn label(self: &SongIndex, id: u32) -> String;
-        fn restore(self: &SongIndex, rows: &[SavedSong], text: &Text) -> Result<()>;
-        fn add(
-            self: &SongIndex,
-            artist: &str,
-            title: &str,
-            broken: bool,
-            has_id: bool,
-            requested: u32,
-            text: &Text,
-        ) -> Result<u32>;
-        #[cxx_name = "link"]
-        fn link_copy(self: &SongIndex, song: &Song, text: &Text) -> Result<()>;
-        fn identify(self: &SongIndex, song: &Song) -> Result<u32>;
-    }
-}
-
-pub mod ffi {
-    #[cfg(not(feature = "native-tests"))]
     pub use super::desktop::*;
-    #[cfg(feature = "native-tests")]
-    pub use super::native::*;
-    #[cfg(not(feature = "native-tests"))]
-    pub use crate::database::ffi::Song as SavedSong;
+
+    pub use crate::database::types::Song as SavedSong;
 
     pub struct Alphabet {
         pub lower: [u8; 256],
@@ -120,7 +38,6 @@ pub mod ffi {
     }
 }
 
-#[cfg(not(feature = "native-tests"))]
 mod desktop {
     pub struct Text;
     pub type ChartText = Text;
@@ -152,7 +69,6 @@ pub fn song_index() -> Box<SongIndex> {
 }
 
 impl Text {
-    #[cfg(not(feature = "native-tests"))]
     pub(crate) fn settings(&self) -> &'static crate::settings::Registry {
         crate::settings::desktop_settings()
     }
@@ -184,11 +100,11 @@ impl SongIndex {
         self.read().records.len()
     }
 
-    pub fn saved_songs(&self) -> Vec<ffi::SavedSong> {
+    pub fn saved_songs(&self) -> Vec<types::SavedSong> {
         self.read().saved_songs()
     }
 
-    pub fn restore(&self, rows: &[ffi::SavedSong], text: &Text) -> Result<(), String> {
+    pub fn restore(&self, rows: &[types::SavedSong], text: &Text) -> Result<(), String> {
         self.write().restore(rows, text)
     }
 
@@ -220,16 +136,6 @@ impl SongIndex {
 
     pub fn set_broken(&self, song: &Song, broken: bool) {
         self.write().set_broken(song, broken);
-    }
-
-    #[cfg(feature = "native-tests")]
-    fn link_copy(&self, song: &Song, text: &Text) -> Result<(), String> {
-        self.link(song.clone(), text)
-    }
-
-    #[cfg(feature = "native-tests")]
-    fn live_copy(&self, id: u32) -> Box<Song> {
-        Box::new(self.live(id))
     }
 
     pub fn live(&self, id: u32) -> Song {
@@ -288,7 +194,7 @@ impl Catalog {
             .map_or(&[], |&index| std::slice::from_ref(&self.records[index]))
     }
 
-    pub fn restore(&mut self, rows: &[ffi::SavedSong], text: &Text) -> Result<(), String> {
+    pub fn restore(&mut self, rows: &[types::SavedSong], text: &Text) -> Result<(), String> {
         self.records.reserve(rows.len());
         for row in rows {
             self.add(&row.artist, &row.title, row.broken, true, row.id, text)?;
@@ -307,7 +213,7 @@ impl Catalog {
     ) -> Result<u32, String> {
         let keys = text.keys(artist, title)?;
         let field = |key: std::borrow::Cow<'_, [u8]>| {
-            String::from_utf8(key.into_owned()).map_err(|_| "data for rust::String is not utf-8")
+            String::from_utf8(key.into_owned()).map_err(|_| "Invalid UTF-8 string")
         };
         self.insert(
             field(keys.artist)?,
@@ -451,12 +357,12 @@ impl Catalog {
         }
     }
 
-    pub fn saved_songs(&self) -> Vec<ffi::SavedSong> {
+    pub fn saved_songs(&self) -> Vec<types::SavedSong> {
         self.by_id
             .values()
             .map(|&i| {
                 let record = &self.records[i];
-                ffi::SavedSong {
+                types::SavedSong {
                     id: record.id,
                     artist: record.artist.clone(),
                     title: record.title.clone(),

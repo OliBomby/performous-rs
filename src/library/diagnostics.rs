@@ -1,11 +1,11 @@
 //! Parser messages use the same path spelling and numeric precision as
 //! the desktop. Keep paths as bytes, including names outside UTF-8.
-use super::ffi::{Chart, Discovery, ParseReport};
+use super::types::{Chart, Discovery, ParseReport};
 use crate::assets;
-use crate::charts::ffi::Summary;
+use crate::charts::types::Summary;
 use crate::logging::{
     self,
-    ffi::{Level, System},
+    types::{Level, System},
 };
 use crate::number::Decimal;
 use std::{cell::OnceCell, io::Write};
@@ -57,11 +57,11 @@ fn basename_bytes(path: &[u8]) -> &[u8] {
         .unwrap_or_default()
 }
 
-fn asset_label(paths: &assets::ffi::SystemPaths, path: &[u8], basename: bool) -> Vec<u8> {
+fn asset_label(paths: &assets::types::SystemPaths, path: &[u8], basename: bool) -> Vec<u8> {
     let label = if basename {
         paths.label_bytes(basename_bytes(path))
     } else {
-        assets::narrow(assets::ffi::Name {
+        assets::narrow(assets::types::Name {
             bytes: path.to_vec(),
         })
     };
@@ -214,13 +214,13 @@ impl Diagnostics {
 mod tests {
     use super::*;
     use crate::{
-        charts::ffi::Correction,
-        library::{empty_chart, ffi::Asset},
+        charts::types::Correction,
+        library::{empty_chart, types::Asset},
     };
 
     #[test]
     fn asset_labels_preserve_lexical_filenames_and_empty_components() {
-        let paths = assets::ffi::SystemPaths {
+        let paths = assets::types::SystemPaths {
             base: std::env::current_dir().unwrap().into(),
             ..Default::default()
         };
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn autodetection_lists_every_match_and_leaves_earlier_files_for_fallbacks() {
-        use crate::library::{discover, ffi::MediaPath};
+        use crate::library::{discover, types::MediaPath};
         let root =
             std::env::temp_dir().join(format!("performous-candidates-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();

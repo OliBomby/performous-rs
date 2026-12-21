@@ -2,14 +2,14 @@
 //! editing the queue. A queue edit may change its size between calls.
 use super::{
     Browser, Screen,
-    ffi::{Action, Command, Output, PanelHost, SongAccess},
+    types::{Action, Command, Output, PanelHost, SongAccess},
 };
 use crate::graph::AssetResult;
 use crate::library::Song;
-use crate::library::ffi::{LoadStatus, Music};
+use crate::library::types::{LoadStatus, Music};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use crate::playlist::Queue;
 
@@ -144,13 +144,13 @@ impl Browser {
                 .song
                 .edit()
                 .ok_or("No active song preview")?
-                .load_song(access.charts, crate::library::ffi::LoadPass::Notes, true)?;
+                .load_song(access.charts, crate::library::types::LoadPass::Notes, true)?;
         }
         let silent = change.song.is_null();
         art.replace_preview(change.song);
         let suppress = access.text().settings().read(
             "audio/suppress_center_channel",
-            crate::settings::ffi::Item::flag,
+            crate::settings::types::Item::flag,
         )?;
         if silent {
             output.play_files(&Music::default(), true, suppress, 1., 0.)?;
@@ -167,7 +167,7 @@ impl Browser {
 
 #[test]
 fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResult<()> {
-    use super::ffi::{Context, Labels, NavButton as B, NavMenu as M};
+    use super::types::{Context, Labels, NavButton as B, NavMenu as M};
 
     struct Harness {
         queued: Box<Queue>,

@@ -1,6 +1,6 @@
-use performous_core::web::{
-    ffi::{Get, List, Operation, Song, Translation},
+use performous::web::{
     get, mime, post, songs, translations,
+    types::{Get, List, Operation, Song, Translation},
 };
 
 fn song() -> Song {

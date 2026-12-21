@@ -35,26 +35,26 @@ mod views;
 mod visuals;
 use crate::input::{
     self,
-    ffi::{DevType, NavButton},
+    types::{DevType, NavButton},
 };
 use presentation::Timers;
 pub use presentation::{backdrop, setup_delay, singer_position, voice_menu, voices};
 use std::collections::HashMap;
 pub use views::{PlayerScore, VocalViews, player_score};
 
-pub mod ffi {
-    pub(crate) use crate::menu::ffi::PanelHost;
+pub mod types {
+    pub(crate) use crate::menu::types::PanelHost;
     pub use crate::{
         assets::Backgrounds,
         devices::Session,
-        game::{Banners, Desktop, ffi::ScreenInput},
-        graph::{DrawGuard, DrawState, ffi::Painter},
+        game::{Banners, Desktop, types::ScreenInput},
+        graph::{DrawGuard, DrawState, types::Painter},
         input::{
             Router,
-            ffi::{Action, Claim, DevType, NavButton},
+            types::{Action, Claim, DevType, NavButton},
         },
-        library::ffi::Chart,
-        menu::ffi::Caption as MenuCaption,
+        library::types::Chart,
+        menu::types::Caption as MenuCaption,
         playback::{Inputs, Output},
         playlist::{NowPlaying, Queue},
         scores::{Board, Store},
@@ -316,7 +316,7 @@ pub mod ffi {
     }
 }
 
-use ffi::*;
+use types::*;
 
 #[derive(Default)]
 pub struct Stage {
@@ -372,7 +372,7 @@ impl Stage {
         // The alternating autoplay message persists between songs.
     }
 
-    fn set_voice(&mut self, syllables: &[crate::charts::ffi::SungNote]) {
+    fn set_voice(&mut self, syllables: &[crate::charts::types::SungNote]) {
         self.set_notes(
             syllables
                 .iter()

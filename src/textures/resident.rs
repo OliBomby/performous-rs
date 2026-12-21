@@ -1,6 +1,6 @@
 use super::{
     driver::Upload,
-    ffi::{Layout, Raster, Storage, TextureDriver, Wrap},
+    types::{Layout, Raster, Storage, TextureDriver, Wrap},
     upload::Sampler,
 };
 use crate::display::report_operation;
@@ -97,7 +97,7 @@ impl GlTexture {
 
     // Stereo targets have no initial pixels and only level zero. Keep the
     // framebuffer's error checkpoints separate from regular image uploads.
-    #[cfg(feature = "desktop-sdl")]
+
     pub(crate) fn allocate_base(&self, width: i32, height: i32, format: u32, element: u32) {
         self.bind();
         self.driver.define_empty(width, height, format, element);
@@ -134,7 +134,6 @@ impl GlTexture {
             .apply(mode, |changed| self.driver.wrap(mode, changed));
     }
 
-    #[cfg(feature = "desktop-sdl")]
     pub(crate) fn name(&self) -> u32 {
         self.id
     }
@@ -226,16 +225,16 @@ fn placement_and_resize_follow_the_same_uploaded_image() {
     alias.extend(3, |_| panic!("duplicate extension"));
     assert_eq!(image.storage.get().area.aspect, 7.);
     assert!(other.storage.get().empty());
-    let saved = frame.format;
-    frame.format = super::ffi::Format { repr: 99 };
+    let saved = frame.width;
+    frame.width = u32::MAX;
     assert!(
         image
-            .upload(&frame, false, 1, |_, _| panic!("invalid format"))
+            .upload(&frame, false, 1, |_, _| panic!("invalid dimensions"))
             .is_err()
     );
     assert_eq!(alias.storage.get().levels, 3);
     assert_eq!(alias.storage.get().area.aspect, 7.);
-    frame.format = saved;
+    frame.width = saved;
     alias
         .upload(&frame, false, 3, |update, _| {
             assert!(update.reuse && !update.configure);
@@ -276,7 +275,7 @@ fn failed_movie_storage_is_reallocated_before_subimage_reuse() {
 
 #[test]
 fn rejects_short_pixel_rows_before_changing_the_resident_texture() {
-    use super::ffi::Format;
+    use super::types::Format;
     let image = Resident::default();
     for (format, needed) in [
         (Format::Rgb, 21),

@@ -1,12 +1,12 @@
-use performous_core::{
+use performous::{
     devices::{
         assignment,
-        ffi::{Action, Device, Route},
+        types::{Action, Device, Route},
     },
-    input::ffi::NavButton as B,
+    input::types::NavButton as B,
     menu::{
-        ffi::{Shortcut, Style},
         settings_key,
+        types::{Shortcut, Style},
     },
 };
 
@@ -115,7 +115,7 @@ fn no_devices_and_reset_shortcuts() {
     assert_eq!(ui.navigate(B::START), Action::Idle);
     assert_eq!(ui.navigate(B::CANCEL), Action::Cancel);
     assert_eq!(ui.navigate(B::PAUSE), Action::Pause);
-    let game = performous_core::game::desktop();
+    let game = performous::game::desktop();
     let key = |code, mods| {
         settings_key(
             Style::Audio,
@@ -131,7 +131,7 @@ fn no_devices_and_reset_shortcuts() {
 
 #[test]
 fn command_line_quotes_channels_and_duplicate_keys() {
-    use performous_core::devices::parse;
+    use performous::devices::parse;
     let req = parse(r#"out=1 dev="Studio A=1" mics="blue,,red," rate= 44100 in=1 out=2"#).unwrap();
     assert_eq!(req.name, "Studio A=1");
     assert_eq!(req.inputs, 4);
@@ -156,7 +156,7 @@ fn command_line_quotes_channels_and_duplicate_keys() {
 
 #[test]
 fn flexible_names_and_channel_capacity_respect_enumeration_order() {
-    use performous_core::devices::{enumerate, parse};
+    use performous::devices::{enumerate, parse};
     let names = [
         "front",
         "USB (hw:3,1)",
@@ -194,7 +194,7 @@ fn flexible_names_and_channel_capacity_respect_enumeration_order() {
 
 #[test]
 fn only_successful_opens_reserve_microphones_and_stereo_playback() {
-    use performous_core::devices::{parse, streams};
+    use performous::devices::{parse, streams};
     let mut opened = streams();
     let a = opened.route(&parse("out=1 mics=blue,,blue,red").unwrap(), 3);
     assert!(!a.playback);
@@ -211,7 +211,7 @@ fn only_successful_opens_reserve_microphones_and_stereo_playback() {
 
 #[test]
 fn device_selector_follows_the_center_of_the_selected_icon() {
-    use performous_core::textures::layout;
+    use performous::textures::layout;
     let ui = assignment(devices(), vec!["blue".into()]);
     let grid = ui.grid();
     let mut mic = layout(2.);

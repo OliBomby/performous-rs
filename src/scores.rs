@@ -12,56 +12,13 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 pub use store::{Store, open_history, open_store};
 
-#[cfg(feature = "native-tests")]
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "highscores")]
-mod native {
-    extern "C++" {
-        include!("performous-core/src/database.rs.h");
-        #[namespace = "saved"]
-        #[cxx_name = "Score"]
-        type Entry = crate::database::ffi::Score;
-        include!("performous-core/src/catalog.rs.h");
-        #[namespace = "catalog"]
-        type SongIndex = crate::catalog::SongIndex;
-        include!("performous-core/src/library.rs.h");
-        #[namespace = "library"]
-        type Chart = crate::library::ffi::Chart;
-        #[namespace = "library"]
-        type Song = crate::library::Song;
-        #[namespace = "catalog"]
-        type Text = crate::catalog::ffi::Text;
-        include!("scorehost.hh");
-    }
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Book;
-        #[derive(ExternType)]
-        type Store;
-        fn open_store(filename: &[u8], text: &Text) -> Box<Store>;
-        fn save(self: &Store);
-        fn index(self: &Store) -> &SongIndex;
-        fn history(self: &Store) -> &Book;
-        fn book(filename: &[u8]) -> Box<Book>;
-        fn live_count(self: &Book, song: &Song, level: u16) -> Result<usize>;
-        fn live_top(self: &Book, song: &Song, level: u16) -> Result<u32>;
-        fn live_panel(
-            self: &Book,
-            song: &Song,
-            text: &Text,
-            level: u16,
-            format: &str,
-        ) -> Result<String>;
-    }
-}
-
 /// Score queries and results are local to the game.
-pub mod ffi {
-    pub use crate::vocals::ffi::StarColor;
+pub mod types {
+    pub use crate::vocals::types::StarColor;
     pub use crate::{
-        catalog::{SongIndex, ffi::Text},
-        database::ffi::Score as Entry,
-        library::{Song, ffi::Chart},
+        catalog::{SongIndex, types::Text},
+        database::types::Score as Entry,
+        library::{Song, types::Chart},
     };
     #[derive(Copy, Clone, Default)]
     pub struct Filter {
@@ -113,7 +70,7 @@ pub mod ffi {
     }
 }
 
-use ffi::{Award, Bar, Category, Entry, Filter};
+use types::{Award, Bar, Category, Entry, Filter};
 
 const MAX_SCORE: u32 = 10_000;
 const TOP: usize = 16;
@@ -130,7 +87,7 @@ struct SongScores {
     order: Vec<usize>,
     // The browser draws this grouping every frame. Keep dates, players
     // and localized numbers out of it so those edits are visible at once.
-    panel: OnceLock<Box<[ffi::PanelRow]>>,
+    panel: OnceLock<Box<[types::PanelRow]>>,
 }
 
 pub fn history() -> Box<History> {
@@ -169,7 +126,7 @@ impl History {
             .map_or(&[], |scores| &scores.order)
     }
 
-    pub fn panel(&self, song: u32, level: u16) -> &[ffi::PanelRow] {
+    pub fn panel(&self, song: u32, level: u16) -> &[types::PanelRow] {
         let Some(scores) = self.by_song.get(&(song, level)) else {
             return &[];
         };
@@ -181,7 +138,7 @@ impl History {
             order.sort_by_key(|&i| track(i));
             let mut rows = Vec::with_capacity(order.len());
             for group in order.chunk_by(|&a, &b| track(a) == track(b)).take(8) {
-                rows.extend(group.iter().enumerate().map(|(i, &index)| ffi::PanelRow {
+                rows.extend(group.iter().enumerate().map(|(i, &index)| types::PanelRow {
                     index,
                     first: i == 0,
                     last: i + 1 == group.len(),
@@ -274,7 +231,7 @@ impl History {
     }
 }
 
-impl ffi::PanelRow {
+impl types::PanelRow {
     // The caller supplies the localized columns for this row.
     pub fn append(
         &self,

@@ -1,7 +1,7 @@
 //! A stage pass borrows only the resources it needs. Each borrow ends
 //! before the next pass, even when a song queues a screen transition.
-use super::{Stage, StagePass, StageResult, StageUpdate, ffi::*};
-use crate::library::ffi::LoadPass;
+use super::{Stage, StagePass, StageResult, StageUpdate, types::*};
+use crate::library::types::LoadPass;
 use crate::playback::Singers;
 
 pub(crate) trait Host {
@@ -30,19 +30,20 @@ pub(crate) trait Host {
     fn flash(&mut self, key: &str) -> StageResult;
 
     fn option(&self, name: &str) -> Result<bool, String> {
-        self.settings().read(name, crate::settings::ffi::Item::flag)
+        self.settings()
+            .read(name, crate::settings::types::Item::flag)
     }
 
     fn karaoke(&self) -> Result<bool, String> {
         Ok(self
             .settings()
-            .read("game/karaoke_mode", crate::settings::ffi::Item::count)?
+            .read("game/karaoke_mode", crate::settings::types::Item::count)?
             != 0)
     }
 
     fn results_timeout(&self) -> Result<u32, String> {
         self.settings()
-            .read("game/results_timeout", crate::settings::ffi::Item::count)
+            .read("game/results_timeout", crate::settings::types::Item::count)
             .map(u32::from)
     }
 }

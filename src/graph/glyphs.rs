@@ -1,12 +1,12 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
-use super::ffi::{
+use super::text::{LabelStyle, TextLayout};
+use super::types::{
     Align, DrawState, Layout, Line, LyricColors, Painter, TextPart, TextRun, TextSize, TextTheme,
     Texture, VocalLine,
 };
-use super::text::{LabelStyle, TextLayout};
 use crate::textures::{
-    ffi::{Uv, Vertex},
     layout, rectangle,
+    types::{Uv, Vertex},
 };
 use std::collections::BTreeMap;
 
@@ -297,11 +297,7 @@ impl Text {
         self.upload(painter, changed, None)
     }
 
-    pub fn draw_simple(
-        &self,
-        painter: &Painter,
-        window: &mut DrawState,
-    ) -> Result<(), crate::HostError> {
+    pub fn draw_simple(&self, painter: &Painter, window: &mut DrawState) -> std::io::Result<()> {
         if let Some(image) = self.images.first() {
             painter.image_at(window, image, &self.area)?;
         }
@@ -368,7 +364,7 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::ffi::Glyph;
+    use crate::graph::types::Glyph;
     fn run() -> TextRun {
         TextRun {
             bytes: "Zoë夏".as_bytes().to_vec(),
@@ -473,7 +469,7 @@ mod tests {
 
     #[test]
     fn alternating_singers_reuse_their_last_phrase_only() {
-        use crate::charts::ffi::Syllable;
+        use crate::charts::types::Syllable;
         let mut track = VocalLine::default();
         for word in ["Zoë", "夏", "hey", "you", "夏", "夏", "Zoë", "go"] {
             track.append(Syllable {

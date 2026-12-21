@@ -29,34 +29,16 @@ jobs:
           chmod +x appimage-builder-x86_64.AppImage
           sudo mv appimage-builder-x86_64.AppImage /usr/local/bin/appimage-builder
           sudo apt update
-          sudo apt-get install -y --no-install-recommends git cmake build-essential gettext help2man libopenblas-dev libfftw3-dev libicu-dev libepoxy-dev libsdl2-dev libfreetype6-dev libpango1.0-dev librsvg2-dev libavcodec-dev libavformat-dev libswscale-dev portaudio19-dev libssl-dev libgtest-dev libgmock-dev google-mock libportmidi-dev libavdevice-dev libaubio-dev libfuse2 libwebp-dev
+          sudo apt-get install -y --no-install-recommends git gcc libc6-dev pkg-config gettext libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libicu-dev libfontconfig1-dev portaudio19-dev libaubio-dev libavdevice-dev libportmidi-dev libwebp-dev libfuse2
 
       - name: Checkout Git
         id: checkout_git
         uses: actions/checkout@v6
 
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
-        with:
-          languages: c-cpp
-          build-mode: manual
-          queries: security-and-quality
-          packs: +githubsecuritylab/codeql-cpp-queries
-
-      - name: Build the Code
-        id: build_appimage
-        run: |
-          export PERFORMOUS_PACKAGE_VERSION=${{ inputs.package_complete_version }}
-          mkdir build
-          cd build
-          cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_WEBSERVER=ON -DENABLE_WEBCAM=ON -DPERFORMOUS_VERSION=$PERFORMOUS_PACKAGE_VERSION ..
-          make -j$(nproc) install DESTDIR=../AppDir
-          cd ..
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4
-        with:
-          category: "/language:c-cpp"
+      - name: Stage Performous
+        env:
+          PERFORMOUS_VERSION: ${{ inputs.package_complete_version }}
+        run: cargo dist linux AppDir/usr
 
       - name: Bundle the AppImage
         run: |

@@ -1,7 +1,7 @@
 //! Exercise the same interleaved capture and stereo output callbacks as the desktop.
-use performous_core::{
+use performous::{
     audio::{microphone, new_monitor},
-    devices::ffi::{Mic, Routing},
+    devices::types::{Mic, Routing},
     playback::{capture, inputs, output},
     settings::publish,
 };
@@ -168,7 +168,7 @@ fn invalid_capture_assignment_leaves_the_device_free() {
 
 #[test]
 fn ring_peeks_do_not_consume_and_overflow_keeps_the_latest_complete_window() {
-    use performous_core::audio::new_samples;
+    use performous::audio::new_samples;
     let input = new_samples(16);
     assert_eq!(input.available(), 0);
     input.insert(&[1., 2.]);

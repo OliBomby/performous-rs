@@ -1,6 +1,6 @@
 //! Live controls keep numeric widths and raw native text. The UI can borrow
 //! the active slot directly, while mixer and loader threads read snapshots.
-use super::{ffi::*, publish, step_float, step_integer, step_option};
+use super::{publish, step_float, step_integer, step_option, types::*};
 
 pub fn scalar(kind: &str, value: f64) -> Scalar {
     let mut slot = Scalar::default();

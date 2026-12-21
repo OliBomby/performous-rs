@@ -1,7 +1,6 @@
-use performous_core::image::{
-    crop,
-    ffi::{Area, Kind, Size},
-    identify, mime, open_png, rgba_from_bgra, svg_size,
+use performous::image::{
+    crop, identify, mime, open_png, rgba_from_bgra, svg_size,
+    types::{Area, Kind, Size},
 };
 use png::{BitDepth, ColorType};
 use std::fs;
@@ -231,7 +230,7 @@ fn check_png(file: &std::path::Path, color: ColorType, expected: &[u8]) {
 
 #[test]
 fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
-    use performous_core::image::{Screenshot, save_screenshot};
+    use performous::image::{Screenshot, save_screenshot};
     let home = Temp::new();
     fs::create_dir(&home.0).unwrap();
     let first = home.0.join("Performous_1.png");
@@ -264,7 +263,7 @@ fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
 
 #[test]
 fn cache_keeps_premultiplied_rgba_and_ignores_stale_or_missing_files() {
-    use performous_core::image::{cache_current, save_svg_cache, svg_cache_path};
+    use performous::image::{cache_current, save_svg_cache, svg_cache_path};
     let root = Temp::new();
     let source = Temp::new();
     let name = svg_cache_path(root.name(), b"theme", "art/星.svg".as_bytes(), 1.2751).unwrap();

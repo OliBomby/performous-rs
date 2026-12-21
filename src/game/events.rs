@@ -2,35 +2,28 @@
 //! A screen callback may change the next action or the active screen.
 use super::{
     Desktop,
-    ffi::{Key, PlatformInput, ScreenInput},
     frames::Frame,
+    types::{Key, PlatformInput, ScreenInput},
 };
 use crate::{
     graph::AssetResult,
-    input::ffi::{Action, KeyPress},
+    input::types::{Action, KeyPress},
 };
 
 pub struct EventSource {
-    #[cfg(feature = "desktop-sdl")]
-    pub(crate) window: crate::display::ffi::WindowState,
+    pub(crate) window: crate::display::types::WindowState,
     pub(crate) source: Source,
 }
 
 pub(crate) enum Source {
-    #[cfg(feature = "desktop-sdl")]
-    #[cfg_attr(
-        not(performous_desktop),
-        allow(dead_code, reason = "only the desktop initializer opens SDL")
-    )]
     Live(sdl2::EventPump),
-    #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(test)]
     Recorded(std::vec::IntoIter<PlatformInput>),
 }
 
-#[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
+#[cfg(test)]
 pub(crate) fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource> {
     Box::new(EventSource {
-        #[cfg(feature = "desktop-sdl")]
         window: crate::display::window_state(),
         source: Source::Recorded(events.into_iter()),
     })
@@ -46,7 +39,6 @@ pub(super) struct Batch<'a> {
 impl Batch<'_> {
     fn poll(&mut self, time: i64, keys_only: bool) -> AssetResult<PlatformInput> {
         match &mut self.events.source {
-            #[cfg(feature = "desktop-sdl")]
             Source::Live(pump) => Ok(crate::sdl::events::poll_input(
                 pump,
                 &mut self.events.window,
@@ -55,7 +47,7 @@ impl Batch<'_> {
                 time,
                 keys_only,
             )?),
-            #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
+            #[cfg(test)]
             Source::Recorded(events) => {
                 let _ = time; // Recorded keys carry their own timestamps.
                 Ok(events
@@ -202,7 +194,7 @@ fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
 mod tests {
     use super::*;
     use crate::{
-        game::{desktop, ffi::Key},
+        game::{desktop, types::Key},
         input::ControllerState,
         settings::Registry,
     };
@@ -210,7 +202,7 @@ mod tests {
     #[test]
     fn shortcuts_precede_screen_text_and_navigation_follows_all_input() {
         use crate::{
-            input::ffi::NavButton,
+            input::types::NavButton,
             settings::{blank_item, registry},
         };
         struct Host {
@@ -364,7 +356,7 @@ fn the_controller_sees_releases_and_the_platform_timestamp_before_screen_filteri
         router.dispatch_key(key, Default::default()).unwrap();
     }
     let nav = router.pop_action().unwrap();
-    assert_eq!(nav.button, crate::input::ffi::NavButton::VOLUME_DOWN);
+    assert_eq!(nav.button, crate::input::types::NavButton::VOLUME_DOWN);
     assert_eq!(nav.time, event.time);
     assert!(router.pop_action().is_none());
     event.kind = 0x303;

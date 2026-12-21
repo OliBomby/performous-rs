@@ -30,7 +30,6 @@ pub struct MidiRead {
     pub message: u32,
 }
 
-#[cfg(feature = "desktop-sdl")]
 pub(crate) fn joystick_name(joystick: &sdl2::joystick::Joystick) -> DeviceName {
     use sdl2::joystick::Joystick;
     use std::{ffi::c_void, marker::PhantomData, ptr::NonNull};

@@ -1,16 +1,16 @@
 //! Stage resources stay on the display thread. The song and instrument
 //! selectors can outlive a graphics reload, including the active lyric run.
-use super::{Stage, ffi::*, place_hud};
+use super::{Stage, place_hud, types::*};
 use crate::graph::Image;
 use crate::{
-    charts::ffi::VocalParts,
+    charts::types::VocalParts,
     graph::{
         self,
-        ffi::{ProgressBar, SingTheme},
+        types::{ProgressBar, SingTheme},
     },
     logging::{
         self,
-        ffi::{Level, System},
+        types::{Level, System},
     },
     menu::Popup,
     playback::Singers,

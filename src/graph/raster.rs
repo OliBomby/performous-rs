@@ -2,7 +2,7 @@
 //! cleared ARGB buffer only until it has finished painting the glyphs.
 use super::{
     AssetResult,
-    ffi::{Font, Ink, Raster, TextSize},
+    types::{Font, Ink, Raster, TextSize},
 };
 use pangocairo::{
     FontMap,
@@ -13,11 +13,10 @@ use pangocairo::{
 };
 use std::borrow::Cow;
 
-#[cfg(feature = "desktop-sdl")]
 pub(super) fn select_font_map() {
     use crate::logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     };
     let map = FontMap::default();
     let info = |text: String| record(System::TEXT, Level::Info, text.as_bytes());

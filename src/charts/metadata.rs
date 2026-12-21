@@ -1,5 +1,5 @@
 //! Header fields, decimal parsing, and StepMania tempo and stop maps.
-use super::ffi::{DanceChart, Metadata, SongInfo, Stop, Tempo};
+use super::types::{DanceChart, Metadata, SongInfo, Stop, Tempo};
 use super::{ini_fields, seconds, steps, tempo};
 
 use crate::number::{integer, number, numeric_prefix};

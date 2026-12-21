@@ -1,23 +1,22 @@
 //! Draw vocal staff layers in order with one wave texture binding for all
 //! microphones on the same part.
 use super::{
-    Graph, WaveCursor,
-    ffi::{
+    Graph, WaveCursor, graph,
+    skins::{SingerLabels, singer_labels},
+    types::{
         DrawState, PaintedBar, Painter, Rank, SingerPosition, StaffFrame, Strip, Style, Texture,
         WaveMesh,
     },
-    graph,
-    skins::{SingerLabels, singer_labels},
 };
 use crate::graph::Image;
 use crate::{
-    charts::ffi::VocalPart,
-    display::{self, ffi::Layer},
+    charts::types::VocalPart,
+    display::{self, types::Layer},
     playback::Singers,
-    sing::ffi::VocalFrame,
+    sing::types::VocalFrame,
     textures::{
-        ffi::{Layout, Uv, Vertex},
         rectangle,
+        types::{Layout, Uv, Vertex},
     },
 };
 
@@ -244,7 +243,7 @@ impl Painter {
         image: &Texture,
         area: Layout,
         uv: Uv,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         self.paint_quad(
             window,
             image,
@@ -324,7 +323,7 @@ impl StaffArt {
         painter: &Painter,
         window: &mut DrawState,
         frame: &StaffFrame,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         for award in &frame.stars {
             let star = &award.star;
             let transform = display::star_transform(star.x, star.y, star.rotation);
@@ -348,12 +347,12 @@ impl StaffArt {
 #[cfg(test)]
 mod tests {
     use crate::{
-        charts::ffi::SungNote,
+        charts::types::SungNote,
         graph::{
-            ffi::{Pitch, WaveMesh},
             project,
+            types::{Pitch, WaveMesh},
         },
-        vocals::ffi::StarColor,
+        vocals::types::StarColor,
     };
 
     use super::{PaintedBar, Strip, StripBatch, Style, same_run};

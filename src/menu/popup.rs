@@ -1,12 +1,12 @@
 //! Popups measure this frame's captions for the next frame's backdrop.
-use super::ffi::Caption;
+use super::types::Caption;
 use crate::{
     graph::{
         self,
-        ffi::{DrawState, InstrumentMenuTheme, Painter, Texture},
+        types::{DrawState, InstrumentMenuTheme, Painter, Texture},
     },
     textures::layout,
-    vocals::ffi::StarColor,
+    vocals::types::StarColor,
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

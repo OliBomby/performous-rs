@@ -2,11 +2,11 @@
 //! delivered before the same event can cancel an automatic join.
 use crate::{
     cli::Diagnostic,
-    display::ffi::{WindowAction, WindowState},
-    game::ffi::PlatformInput,
+    display::types::{WindowAction, WindowState},
+    game::types::PlatformInput,
     input::{
         ControllerState,
-        ffi::{JoyEvent, JoyKind},
+        types::{JoyEvent, JoyKind},
     },
 };
 use sdl2::{
@@ -262,7 +262,7 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn diagnostic_sequence_preserves_axis_filter_across_swaps_and_exits_on_escape() {
-    use crate::cli::ffi::JoystickTest;
+    use crate::cli::types::JoystickTest;
     use sdl2::keyboard::{Mod, Scancode};
     let axis = || Event::JoyAxisMotion {
         timestamp: 0,

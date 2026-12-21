@@ -1,88 +1,21 @@
 use super::{
-    Streams, backend,
-    ffi::{Device, Discovery, Labels, Routing, StreamClose, StreamSpec},
-    parse,
+    Streams, backend, parse,
+    types::{Device, Discovery, Labels, Routing, StreamSpec},
 };
 use crate::playback::{Capture, Inputs, MAX_ANALYZERS, Output, capture};
 use crate::{
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
     settings::{
         Registry,
-        ffi::{Field, Item},
+        types::{Field, Item},
     },
 };
 use std::sync::Arc;
 
-enum Stream {
-    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-    Live(super::stream::Stream),
-    #[cfg(feature = "native-tests")]
-    Scripted(cxx::UniquePtr<super::ffi::NativeStream>),
-}
-
-impl Stream {
-    fn open(host: &Discovery, spec: &StreamSpec) -> Result<Self, String> {
-        #[cfg(feature = "native-tests")]
-        {
-            host.open_stream(spec)
-                .map(Self::Scripted)
-                .map_err(|e| e.to_string())
-        }
-        #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
-        {
-            let _ = spec;
-            match *host {}
-        }
-        #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-        {
-            let _ = host;
-            super::stream::Stream::open(spec).map(Self::Live)
-        }
-    }
-
-    fn is_null(&self) -> bool {
-        match *self {
-            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-            Self::Live(ref stream) => stream.is_null(),
-            #[cfg(feature = "native-tests")]
-            Self::Scripted(ref stream) => stream.is_null(),
-        }
-    }
-    fn start(&mut self, callback: Box<Callback>) -> Result<(), String> {
-        #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
-        let _ = callback;
-        match *self {
-            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-            Self::Live(ref mut stream) => stream.start(callback),
-            #[cfg(feature = "native-tests")]
-            Self::Scripted(ref mut stream) => stream
-                .pin_mut()
-                .start_stream(callback)
-                .map_err(|e| e.to_string()),
-        }
-    }
-    fn abort(&mut self) -> Result<(), String> {
-        match *self {
-            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-            Self::Live(ref mut stream) => stream.stop(),
-            #[cfg(feature = "native-tests")]
-            Self::Scripted(ref mut stream) => {
-                stream.pin_mut().stop_stream().map_err(|e| e.to_string())
-            }
-        }
-    }
-    fn close(&mut self) -> StreamClose<'_> {
-        match *self {
-            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
-            Self::Live(ref mut stream) => stream.close(),
-            #[cfg(feature = "native-tests")]
-            Self::Scripted(ref mut stream) => stream.pin_mut().close_stream(),
-        }
-    }
-}
+use super::stream::Stream;
 
 #[derive(Default)]
 pub struct Session {
@@ -171,10 +104,6 @@ impl Session {
         *self = Self::default();
         configure(self, host, selected, rules, limit, settings)
     }
-
-    pub fn is_open(&self) -> bool {
-        !self.devices.is_empty()
-    }
 }
 
 impl Drop for Session {
@@ -182,7 +111,7 @@ impl Drop for Session {
         // Abort every device before closing any. Even an unsuccessful
         // start leaves a live PortAudio handle until this point.
         for (index, stream) in &mut self.devices {
-            if let Err(e) = stream.abort() {
+            if let Err(e) = stream.stop() {
                 report(
                     Level::Error,
                     format!(
@@ -324,7 +253,7 @@ fn start_one(
         // opening each stream. A restart can change it without a new rule.
         latency: settings.read("audio/latency", Item::decimal)?,
     };
-    let stream = Stream::open(host, &spec).map_err(|e| format!("Pa_OpenStream failed: {e}"))?;
+    let stream = Stream::open(&spec).map_err(|e| format!("Pa_OpenStream failed: {e}"))?;
     if stream.is_null() {
         return Err("Audio stream unavailable".into());
     }
@@ -378,31 +307,6 @@ pub(crate) fn open_audio(
     )?)
 }
 
-#[cfg(feature = "native-tests")]
-pub(super) fn test_audio(
-    host: &Discovery,
-    labels: &Labels,
-    settings: &Registry,
-) -> Result<Box<Session>, Box<dyn std::error::Error>> {
-    open_audio(host, labels, settings).map(Box::new)
-}
-
-#[cfg(feature = "native-tests")]
-pub(super) fn idle_session() -> Box<Session> {
-    Box::default()
-}
-
-#[cfg(feature = "native-tests")]
-pub(super) fn test_streams(
-    host: &Discovery,
-    selected: &str,
-    rules: &[Field],
-    limit: usize,
-    settings: &Registry,
-) -> Result<Box<Session>, String> {
-    start_streams(host, selected, rules, limit, settings).map(Box::new)
-}
-
 fn start_streams(
     host: &Discovery,
     selected: &str,
@@ -449,7 +353,7 @@ fn configure(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::devices::ffi::{Mic, Routing};
+    use crate::devices::types::{Mic, Routing};
 
     #[test]
     fn report_lists_only_channels_assigned_to_the_stream() {

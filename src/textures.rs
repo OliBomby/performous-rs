@@ -2,217 +2,128 @@
 //! deliver its pixels to a later texture, including one with the same filename.
 mod artwork;
 mod camera;
-#[cfg(feature = "pangocairo")]
+
 mod canvas;
 mod capture;
 mod display;
 mod driver;
 pub(crate) use capture::camera_available;
-#[cfg(feature = "native-tests")]
-use capture::camera_sample;
+
 pub use capture::{Capture, open_camera};
 pub(crate) use display::prefetch_skin;
-#[cfg(feature = "native-tests")]
-pub use display::request;
+
 pub use display::{DisplayLoader, Ticket, display_loader, upload_frame};
 mod geometry;
-#[cfg(all(feature = "pangocairo", not(feature = "librsvg-rebind")))]
-mod legacy_svg;
+
 pub(crate) use geometry::append_quad;
 pub use geometry::{layout, rectangle, solid, song_icon};
 mod mesh;
 mod resident;
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use resident::GlTexture;
 pub use resident::Texture;
 mod upload;
-#[cfg(feature = "native-tests")]
-use upload::upload_image;
+
 mod worker;
 pub use camera::{Camera, camera};
-use ffi::{Format, Load, Raster};
 pub use mesh::load_obj;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-#[cfg(feature = "desktop-sdl")]
+use types::{Format, Load, Raster};
+
 pub(crate) use upload::set_anisotropy;
 pub use upload::{placeholder, text_raster, video_levels};
-#[cfg(feature = "native-tests")]
-pub use worker::loader;
+
 pub use worker::{Loader, Worker, worker};
 
-pub mod ffi {
-    pub(crate) use super::driver::TextureDriver;
-    pub use super::{
-        backend::*,
-        geometry::{Anchor, Direction, Fill, Gauge, Layout, Quad, Sizing, Uv},
-        upload::Storage,
-        worker::Load,
-    };
-}
-
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "textures")]
-mod backend {
+pub mod types {
     #[derive(Debug, Copy, Clone, Default)]
-    struct Vertex {
-        position: [f32; 3],
-        uv: [f32; 2],
-        normal: [f32; 3],
-        color: [f32; 4],
+    #[repr(C)]
+    pub struct Vertex {
+        pub position: [f32; 3],
+        pub uv: [f32; 2],
+        pub normal: [f32; 3],
+        pub color: [f32; 4],
     }
     #[derive(Default)]
-    struct WrapErrors {
-        bound: u32,
-        wrap: u32,
+    pub struct WrapErrors {
+        pub bound: u32,
+        pub wrap: u32,
     }
     #[repr(i32)]
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Wrap {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Wrap {
         Clamp = 0x812f,
         Repeat = 0x2901,
     }
-    #[namespace = "pix"]
-    #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-    enum Format {
-        #[cxx_name = "INT_ARGB"]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+    pub enum Format {
         Argb,
-        #[cxx_name = "CHAR_RGBA"]
+        #[default]
         Rgba,
-        #[cxx_name = "RGB"]
         Rgb,
-        #[cxx_name = "BGR"]
         Bgr,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Blend {
+    #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+    pub enum Blend {
+        #[default]
         Empty,
         Alpha,
         Premultiplied,
         Additive,
     }
     #[derive(Debug, Default, Copy, Clone)]
-    struct BlendState {
-        source: u32,
-        destination: u32,
-    }
-    #[cfg(feature = "native-tests")]
-    #[cxx_name = "Storage"]
-    struct Snapshot {
-        width: u32,
-        height: u32,
-        blend: Blend,
-        levels: u8,
-    }
-    struct Transfer {
-        internal_format: i32,
-        set_max_level: bool,
-        channels: u32,
-        element: u32,
-        swap: bool,
-        reuse: bool,
-        configure: bool,
-        anisotropy: u8,
-        min_filter: i32,
-        mag_filter: i32,
+    pub struct BlendState {
+        pub source: u32,
+        pub destination: u32,
     }
 
+    pub struct Transfer {
+        pub internal_format: i32,
+        pub set_max_level: bool,
+        pub channels: u32,
+        pub element: u32,
+        pub swap: bool,
+        pub reuse: bool,
+        pub configure: bool,
+        pub anisotropy: u8,
+        pub min_filter: i32,
+        pub mag_filter: i32,
+    }
     #[derive(Debug, Default)]
-    struct Raster {
-        ticket: u64,
-        pixels: Vec<u8>,
-        width: u32,
-        height: u32,
-        aspect: f32,
-        timestamp: f64,
-        format: Format,
-    }
-    struct Recording {
-        file: Vec<u8>,
-        codec: [u8; 4],
-        fps: f32,
-        rate: [i32; 2],
-        width: i32,
-        height: i32,
-    }
-    struct Captured<'a> {
-        width: u32,
-        height: u32,
-        stride: usize,
-        pixels: &'a [u8],
-    }
-    // SAFETY: the device and borrowed BGR image stay on one worker.
-    // The source holds the contiguous data until its next mutable call.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        include!("capture.hh");
-        type FrameSource;
-        fn scripted_camera() -> bool;
-        fn open_device(id: i32) -> Result<UniquePtr<FrameSource>>;
-        fn width(self: &FrameSource) -> Result<f64>;
-        fn height(self: &FrameSource) -> Result<f64>;
-        fn set_size(self: Pin<&mut FrameSource>, width: i32, height: i32) -> Result<()>;
-        fn recording_rate(self: &FrameSource, fps: &mut f64) -> Result<bool>;
-        fn start_recording(self: Pin<&mut FrameSource>, recording: &Recording) -> Result<bool>;
-        fn capture_image(self: Pin<&mut FrameSource>) -> Result<()>;
-        fn record_image(self: Pin<&mut FrameSource>) -> Result<()>;
-        fn image_pixels(self: Pin<&mut FrameSource>) -> Result<Captured<'_>>;
+    pub struct Raster {
+        pub ticket: u64,
+        pub pixels: Vec<u8>,
+        pub width: u32,
+        pub height: u32,
+        pub aspect: f32,
+        pub timestamp: f64,
+        pub format: Format,
     }
 
-    // SAFETY: scripted jobs own their test targets and submit before returning.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        include!("texturedecode.hh");
-        type ImageTarget;
-        #[cfg(feature = "native-tests")]
-        fn snapshot(self: &ImageTarget) -> Snapshot;
-        #[cfg(feature = "native-tests")]
-        fn submit(
-            self: &ImageTarget,
-            frame: &Raster,
-            storage: &Snapshot,
-            transfer: &Transfer,
-        ) -> Result<()>;
-        #[cfg(feature = "native-tests")]
-        fn decode_other(path: &[u8], frame: &mut Raster) -> Result<bool>;
+    pub struct Recording {
+        pub file: Vec<u8>,
+        pub codec: [u8; 4],
+        pub fps: f32,
+        pub rate: [i32; 2],
+        pub width: i32,
+        pub height: i32,
     }
 
-    #[cfg(feature = "native-tests")]
-    impl WeakPtr<ImageTarget> {}
-
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        type Camera;
-        type Capture;
-        fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>>;
-        fn camera_sample(path: &[u8], ntsc: bool) -> Result<Raster>;
-        fn frames(self: &Capture) -> &Camera;
-        fn pause(self: &Camera, paused: bool);
-        fn running(self: &Camera) -> bool;
-        fn take(self: &Camera) -> Raster;
-        fn recycle(self: &Camera, pixels: Vec<u8>);
-
-        type Loader;
-        #[derive(ExternType)]
-        type DisplayLoader;
-        type Ticket;
-        fn display_loader() -> Result<Box<DisplayLoader>>;
-        fn request(path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<Box<Ticket>>;
-        fn upload_frame() -> Result<()>;
-        fn loader() -> Result<Box<Loader>>;
-        fn push(self: &Loader, path: &[u8], image: &SharedPtr<ImageTarget>) -> Result<u64>;
-        fn remove(self: &Loader, ticket: u64);
-        fn apply(self: &Loader) -> Result<()>;
-        fn resize(self: &mut Raster, width: u32, height: u32) -> Result<()>;
+    pub struct Captured<'a> {
+        pub width: u32,
+        pub height: u32,
+        pub stride: usize,
+        pub pixels: &'a [u8],
     }
-}
 
-impl Default for Format {
-    fn default() -> Self {
-        Self::Rgba
-    }
+    pub(crate) use super::driver::TextureDriver;
+    pub use super::{
+        geometry::{Anchor, Direction, Fill, Gauge, Layout, Quad, Sizing, Uv},
+        upload::Storage,
+        worker::Load,
+    };
 }
 
 // Only one decoder thread can have a ticket in flight.

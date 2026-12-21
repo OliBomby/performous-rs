@@ -146,7 +146,7 @@ mod tests {
                 hash = (hash ^ position.to_bits()).wrapping_mul(1099511628211);
             }
         }
-        // d7ed6e21 AudioClock with Clock::now and rand()/RAND_MAX
+        // Audio clock with Clock::now and rand()/RAND_MAX
         // supplied by the same timestamp and dither sequences.
         assert_eq!(hash, 0xd5f3fd716baa1d59);
     }

@@ -4,8 +4,8 @@ use crate::number::{TOLERANCE, nearly_equal};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 
-pub mod ffi {
-    use crate::guitar::ffi::Part;
+pub mod types {
+    use crate::guitar::types::Part;
 
     pub struct Notes {
         pub file: File,
@@ -68,9 +68,9 @@ pub mod ffi {
     }
 }
 
-use crate::charts::ffi::{Syllable, Voice};
-use crate::library::ffi::Chart;
-use ffi::{File, Lane, Lyric, Note, Section, Tempo, Track};
+use crate::charts::types::{Syllable, Voice};
+use crate::library::types::Chart;
+use types::{File, Lane, Lyric, Note, Section, Tempo, Track};
 
 const MAX_BEATS: u32 = 8 * 1024 * 1024;
 const DEFAULT_TEMPO: u32 = 500_000;
@@ -208,19 +208,19 @@ pub fn read_header(chart: &mut Chart) -> Parsed<f64> {
 
 /// Install beats before importing lyrics, and publish the instrument
 /// tracks only once vocal conversion and normalization have succeeded.
-pub fn read_notes(chart: &mut Chart) -> Parsed<ffi::Notes> {
+pub fn read_notes(chart: &mut Chart) -> Parsed<types::Notes> {
     let mut file = reopen(chart)?;
     let arrangement = file.arrangement(chart.info.start);
     chart.timeline.append_beats(arrangement.beats);
     file.tracks.retain(|t| t.vocal && !t.name.is_empty());
-    Ok(ffi::Notes {
+    Ok(types::Notes {
         file,
         instruments: arrangement.instruments,
         reversed: arrangement.reversed,
     })
 }
 
-impl ffi::Notes {
+impl types::Notes {
     pub fn finish_instruments(&mut self, chart: &mut Chart) -> u32 {
         chart.band.parts = std::mem::take(&mut self.instruments);
         chart.has_bre |= self.file.has_bre;
@@ -301,8 +301,8 @@ impl Track {
 }
 
 impl File {
-    pub fn arrangement(&self, start: f64) -> ffi::Arrangement {
-        let mut result = ffi::Arrangement::default();
+    pub fn arrangement(&self, start: f64) -> types::Arrangement {
+        let mut result = types::Arrangement::default();
         let stride = u32::from(self.division);
         if stride == 0 {
             return result;
@@ -314,7 +314,8 @@ impl File {
         result.beats = (0..=beats)
             .map(|t| self.seconds(t * stride) + start)
             .collect();
-        let mut instruments = BTreeMap::<&str, BTreeMap<u8, Vec<crate::guitar::ffi::Span>>>::new();
+        let mut instruments =
+            BTreeMap::<&str, BTreeMap<u8, Vec<crate::guitar::types::Span>>>::new();
         for track in &self.tracks {
             if track.vocal || track.name.is_empty() {
                 continue;
@@ -337,7 +338,7 @@ impl File {
                         }
                         end = begin;
                     }
-                    notes.push(crate::guitar::ffi::Span { begin, end });
+                    notes.push(crate::guitar::types::Span { begin, end });
                     last = last.max(end);
                 }
             }
@@ -348,11 +349,11 @@ impl File {
         result.instruments = instruments
             .into_iter()
             .rev()
-            .map(|(name, lanes)| crate::guitar::ffi::Part {
+            .map(|(name, lanes)| crate::guitar::types::Part {
                 name: name.into(),
                 frets: lanes
                     .into_iter()
-                    .map(|(pitch, notes)| crate::guitar::ffi::Lane {
+                    .map(|(pitch, notes)| crate::guitar::types::Lane {
                         pitch: u32::from(pitch),
                         notes,
                     })

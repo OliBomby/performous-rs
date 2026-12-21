@@ -1,7 +1,7 @@
 //! Single-stream MPEG-1 camera recording. Closing the recorder drains
 //! delayed packets before writing the trailer, including on early exit.
 use super::*;
-use crate::textures::ffi::{Captured, Recording};
+use crate::textures::types::{Captured, Recording};
 use abistr::CStrPtr;
 use std::ffi::CString;
 

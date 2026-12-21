@@ -1,8 +1,8 @@
 //! Navigation is sampled before device registration. A join can consume
 //! the start button and change whether grading or skipping is available.
 use super::Stage;
-use super::ffi::{Action, Command, Join, Playback, Prompts, Tracks};
-use crate::input::ffi::{DevType, SourceType};
+use super::types::{Action, Command, Join, Playback, Prompts, Tracks};
+use crate::input::types::{DevType, SourceType};
 
 pub(crate) fn stage_action(
     stage: &mut Stage,
@@ -105,8 +105,8 @@ impl Prompts {
 
 #[test]
 fn join_hints_distinguish_keyboard_and_instrument_buttons() {
-    use crate::input::ffi::DevType;
-    let labels = super::ffi::Prompts {
+    use crate::input::types::DevType;
+    let labels = super::types::Prompts {
         dance_join: ["UP".into(), "step".into()],
         guitar_join: ["1".into(), "green".into()],
         drum_join: ["space".into(), "kick".into()],

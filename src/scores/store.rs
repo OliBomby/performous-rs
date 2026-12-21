@@ -1,10 +1,10 @@
 //! Own the scorebook and the results shared across the singing and player screens.
 //! Only the live game saves on drop. Temporary books used for queries never write.
-use super::ffi::{SongIndex, Text};
+use super::types::{SongIndex, Text};
 use super::{Board, Book};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use crate::playback::Singers;
 use crate::profiles::ScoreEntry;
@@ -85,7 +85,7 @@ impl Store {
     }
 }
 
-impl crate::profiles::ffi::SongScores<'_> {
+impl crate::profiles::types::SongScores<'_> {
     pub fn mark_broken(&self, broken: bool) {
         self.store
             .index()

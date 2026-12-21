@@ -13,55 +13,36 @@ pub use resolve::{display_path, resolve_roots};
 pub use search::{Installation, bootstrap, installation, locations, open_installation};
 
 use crate::library::path;
-use ffi::{Lookup, Name};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use types::{Lookup, Name};
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "assets")]
-mod native {
+pub mod types {
     #[derive(Debug, Default, PartialEq, Eq)]
-    struct Name {
-        bytes: Vec<u8>,
+    pub struct Name {
+        pub bytes: Vec<u8>,
     }
     #[derive(Default)]
-    struct SystemPaths {
-        base: Name,
-        share: Name,
-        locale: Name,
-        system: Name,
-        home: Name,
-        config: Name,
-        data: Name,
-        cache: Name,
-        migrated: bool,
+    pub struct SystemPaths {
+        pub base: Name,
+        pub share: Name,
+        pub locale: Name,
+        pub system: Name,
+        pub home: Name,
+        pub config: Name,
+        pub data: Name,
+        pub cache: Name,
+        pub migrated: bool,
     }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Installation;
-        #[cxx_name = "open_installation"]
-        fn boxed_installation(paths: SystemPaths) -> Result<Box<Installation>>;
-    }
-}
-
-pub mod ffi {
-    pub use super::native::*;
 
     #[derive(Default)]
     pub struct Lookup {
         pub found: Name,
         pub tried: Vec<Name>,
     }
-}
-
-#[cfg(feature = "native-tests")]
-fn boxed_installation(paths: ffi::SystemPaths) -> io::Result<Box<Installation>> {
-    open_installation(paths).map(Box::new)
 }
 
 // MinGW's narrow and UTF-8 path constructors validate the same byte

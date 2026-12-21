@@ -1,9 +1,9 @@
-use performous_core::{
+use performous::{
     input::{
         self,
-        ffi::{DevType, NavButton},
+        types::{DevType, NavButton},
     },
-    sing::{ffi::*, *},
+    sing::{types::*, *},
 };
 
 #[test]
@@ -50,7 +50,7 @@ fn menu_and_gameplay_have_distinct_input_priority() {
         playing: true,
         ..Default::default()
     };
-    use performous_core::charts::{vocal_part, vocal_parts};
+    use performous::charts::{vocal_part, vocal_parts};
     let mut tracks = vocal_parts(0);
     tracks.insert(vocal_part("Player1", "Sun"));
     tracks.insert(vocal_part("Player2", "Moon"));
@@ -223,7 +223,7 @@ fn backdrop_fill_precedes_video_and_borders_use_the_rendered_aspect() {
 
 #[test]
 fn stream_commands_use_the_frame_start_tracks_before_inserting_instrumental() {
-    use performous_core::library::ffi::Music;
+    use performous::library::types::Music;
     let mut scene = stage();
     let mut music = Music::default();
     music.set_track("background", b"song.ogg");
@@ -254,7 +254,7 @@ fn stream_commands_use_the_frame_start_tracks_before_inserting_instrumental() {
 
 #[test]
 fn instrument_mix_reuses_names_and_commands_across_steady_frames() {
-    use performous_core::library::ffi::Music;
+    use performous::library::types::Music;
     let mut scene = stage();
     let mut music = Music::default();
     music.set_track("Guitar", b"guitar.ogg");
@@ -272,7 +272,7 @@ fn instrument_mix_reuses_names_and_commands_across_steady_frames() {
 
 #[test]
 fn startup_blocks_input_until_the_menu_and_recovers_after_a_failed_load() {
-    use performous_core::{charts::cached_dance, library::empty_chart};
+    use performous::{charts::cached_dance, library::empty_chart};
     let mut scene = stage();
     let mut chart = empty_chart(0);
     assert!(!scene.ready());

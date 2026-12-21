@@ -10,8 +10,8 @@ pub use effects::{Effects, bar, fret_color, fret_x, new_effects, tail_strip};
 pub(crate) use neck::shake;
 pub use neck::{Fret, TailRow, fill_strip, fret_alpha, fret_y, head, neck_beats, tail};
 
-pub mod ffi {
-    pub use crate::library::ffi::Band;
+pub mod types {
+    pub use crate::library::types::Band;
 
     #[derive(Clone, Copy, Default)]
     pub struct Span {
@@ -35,7 +35,7 @@ pub mod ffi {
         pub miss_volume_percent: [u32; 5],
     }
 
-    pub use crate::textures::ffi::Vertex;
+    pub use crate::textures::types::Vertex;
     #[derive(Default)]
     pub struct Chord {
         pub begin: f64,
@@ -106,7 +106,7 @@ pub mod ffi {
     }
 }
 
-use ffi::{Chord, Lane, Settings, Span, State};
+use types::{Chord, Lane, Settings, Span, State};
 
 /// A pick miss has no associated fret. Select its sample only when
 /// playing the effect, after applying the local animation updates.
@@ -362,7 +362,7 @@ impl Guitar {
     pub(crate) fn feedback(
         &self,
         effects: &mut Effects,
-        player: &mut crate::instrument::ffi::Participation,
+        player: &mut crate::instrument::types::Participation,
     ) -> bool {
         let mut pending = false;
         for &event in &self.effects {

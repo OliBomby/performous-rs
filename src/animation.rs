@@ -25,74 +25,30 @@ pub(crate) fn remainder(delta: f64, period: f64) -> f64 {
     reduced - period * (reduced / period).round_ties_even()
 }
 
-pub fn ease(
-    position: &mut f64,
-    velocity: &mut f64,
-    target: f64,
-    left: f64,
-    songs: u32,
-    right: f64,
-    duration: f64,
-) {
-    if duration.is_nan() || duration <= 0.0 {
-        return;
-    }
-    if duration > 1.0 {
-        *velocity = 0.0;
-        *position = target;
-        return;
-    }
-    let width = left + f64::from(songs);
-    let period = width + right;
-    let rounds = (1.0 + 1000.0 * duration) as u32;
-    let dt = duration / f64::from(rounds);
-    for _ in 0..rounds {
-        let d = remainder(target - *position, period);
-        if velocity.abs() <= 0.1 && d.abs() <= 0.01 {
-            *velocity = 0.0;
-            *position = target;
-            break;
-        }
-        let mut acceleration = if d > 0.0 { 50.0 } else { -50.0 };
-        if d * *velocity > 0.0 && velocity.abs() > 2.0 * 0.95 * 50.0 * d / *velocity {
-            acceleration = -acceleration;
-        }
-        *velocity += dt * acceleration;
-        *position += dt * *velocity;
-    }
-    *position %= period;
-    if *position < 0.0 {
-        *position += period;
-    }
-    if *position > width {
-        *position -= period;
-    }
-}
-
 #[cfg(test)]
 thread_local! {
     pub(crate) static WALL: Cell<i64> = const { Cell::new(0) };
 }
 
-#[cfg(any(test, feature = "native-tests"))]
+#[cfg(test)]
 thread_local! {
     static REPLAY: Cell<Option<i64>> = const { Cell::new(None) };
 }
 
 /// Only animation reads on the replay thread observe scripted time.
 /// Frame pacing and input polling always use the running clock.
-#[cfg(any(test, feature = "native-tests"))]
+#[cfg(test)]
 pub(crate) fn replay_time(nanoseconds: i64) {
     REPLAY.set(Some(nanoseconds));
 }
 
-#[cfg(any(test, feature = "native-tests"))]
+#[cfg(test)]
 pub(crate) fn resume_time() {
     REPLAY.set(None);
 }
 
 pub(crate) fn ticks() -> i64 {
-    #[cfg(any(test, feature = "native-tests"))]
+    #[cfg(test)]
     if let Some(time) = REPLAY.get() {
         return time;
     }

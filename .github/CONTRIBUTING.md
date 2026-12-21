@@ -1,294 +1,96 @@
-# Contributing
+# Contributing to Performous
 
-## Preparations
+## Building
 
-Be sure not to have multiple Performous versions installed at the same time. It may seem to work, but the graphics may display incorrectly due to wrong theme files being used. To prevent that, clean up old files:
+Use Rust 1.88 or later, Cargo, pkg-config, a C compiler and the development
+packages for the desktop libraries. Use a matching set of FFmpeg packages.
+The web interface ships in the default theme.
 
-```bash
-rm -rf /usr/local/bin/performous /usr/local/share/games/performous/
-```
+### Ubuntu and Debian
 
-## Dependencies
-
-Install Rust 1.88 or later with Cargo, CMake and a C compiler.
-Use `-DBUILD_TESTS=OFF` for the desktop game on supported targets.
-The native comparisons need CMake 3.24 or newer, a C++17 compiler,
-GoogleTest and GoogleMock.
-Custom standard library compatibility builds also need C++17.
-See [PORTING.md](../PORTING.md#building-and-testing-this-checkout) for
-the supported targets and comparison commands.
-
-Gettext builds translations and Help2Man generates Unix manual pages.
-Webcam capture uses FFmpeg's libavdevice. MIDI drums use PortMidi.
-You can omit these packages if you disable the corresponding features.
-
-### Debian and Ubuntu
-
-```bash
-sudo apt-get install git-core cmake gcc libc6-dev make pkg-config gettext help2man \
-   libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev \
-   libavcodec-dev libavformat-dev libswscale-dev libswresample-dev \
-   libicu-dev libfontconfig1-dev portaudio19-dev libaubio-dev libopenblas-dev libfftw3-dev \
-   libavdevice-dev libportmidi-dev \
-   libwebp-dev
-```
-
-For the comparison tests, also install `g++ libgtest-dev libgmock-dev`.
-
-Notice: Dependency problems may prevent installation of portaudio19-dev. At least with Ubuntu 13.04 this can be solved by first installing libjack-jackd2-dev, even though that package is not actually needed for Performous.
-
-Alternatively, you can do:
-
-```bash
-sudo apt-get build-dep performous
-```
-
-which installs all the build dependencies for the version in the repositories. It might not be completely accurate for the current git version, but should get you pretty far.
-
-
-### Gentoo
-
-```bash
-sudo emerge git cmake help2man glew libsdl2 ffmpeg portaudio \
-   portmidi
+```sh
+sudo apt install git gcc libc6-dev pkg-config gettext libepoxy-dev libsdl2-dev \
+    libcairo2-dev libpango1.0-dev librsvg2-dev libavcodec-dev libavformat-dev \
+    libavutil-dev libswscale-dev libswresample-dev libicu-dev libfontconfig1-dev \
+    portaudio19-dev libaubio-dev libavdevice-dev libportmidi-dev libwebp-dev
 ```
 
 ### Fedora
 
-You need [http://rpmfusion.org/Configuration RPM Fusion Free] repository for ffmpeg.
-It's best to fetch and install this first, as the package-install below depends on it.
-```bash
-sudo dnf install https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
+```sh
+sudo dnf install git gcc pkgconf-pkg-config gettext cairo-devel librsvg2-devel \
+    SDL2-devel libepoxy-devel ffmpeg-devel portaudio-devel portmidi-devel \
+    libicu-devel fontconfig-devel aubio-devel pango-devel libwebp-devel
 ```
 
-#### Fedora 42 and earlier
-```bash
-sudo dnf install git cmake gcc make gettext cairo-devel librsvg2-devel \
-   SDL2-devel libepoxy-devel ffmpeg-devel \
-   portaudio-devel help2man redhat-lsb portmidi-devel libicu-devel fontconfig-devel aubio-devel \
-   pango-devel openblas-devel fftw-devel libwebp-devel
+### macOS
+
+Install the Xcode command line tools. With Homebrew, use
+
+```sh
+brew install pkg-config gettext cairo dylibbundler ffmpeg fontconfig icu4c \
+    libepoxy librsvg webp pango portaudio portmidi sdl2 aubio
+export PKG_CONFIG_PATH="$(brew --prefix icu4c)/lib/pkgconfig:$PKG_CONFIG_PATH"
 ```
-
-#### Fedora 43 and later
-```bash
-sudo dnf install git cmake gcc make gettext cairo-devel librsvg2-devel \
-SDL2-devel libepoxy-devel ffmpeg-devel \
-portaudio-devel help2man lsb-release portmidi-devel libicu-devel fontconfig-devel aubio-devel \
-pango-devel openblas-devel fftw-devel \
-libwebp-devel
-```
-(You may need to include `--allowerasing` for this to complete successfully)
-
-#### Unit Tests
-If you also plan to run unit tests, further packages are required.
-(This is **not** needed just to play Performous)
-```bash
-sudo dnf install gcc-c++ gtest-devel gmock-devel
-```
-
-### MacOS
-
-These instructions cover both a quick dev build (compile and run from the build tree) and building a distributable, relinked `.app`/`.dmg`. MacPorts is the only package manager tested and supported — it's what CI (`.github/workflows/macports.yml`) uses to build and test every push, on both Apple Silicon and Intel. The [CMake presets](#quick-dev-build-cmake-presets) below default to macOS 15 as a reasonable local baseline.
-
-#### 1. Prerequisites
-
-* Xcode Command Line Tools: `xcode-select --install`
-* Install [MacPorts](https://www.macports.org/install.php)
-
-```bash
-sudo port selfupdate
-echo macosx_deployment_target 15.0 | sudo tee -a /opt/local/etc/macports/macports.conf
-```
-
-#### 2. Dependencies
-
-```bash
-sudo port install cairo cmake dylibbundler ffmpeg8 \
-   fftw-3-single fontconfig freetype help2man icu libepoxy \
-   librsvg libsdl2 openssl pango webp \
-   portaudio portmidi
-```
-
-MacPorts offers versioned FFmpeg ports. CMake detects the most recent
-installed version under the MacPorts prefix.
-
-Some of these (e.g. `ffmpeg8`) have no prebuilt archive for every macOS version and get compiled from source by MacPorts, which can pull in further source builds transitively. If one of those fails with errors like `fatal error: 'memory' file not found`/`'cstdint' file not found` for standard C/C++ headers, your Command Line Tools installation has stale leftover headers (a known MacPorts/CLT interaction — MacPorts prints its own warning about this during `clean`). In this case, just reinstall the CommandLineTools:
-
-```bash
-sudo rm -rf /Library/Developer/CommandLineTools
-xcode-select --install
-```
-
-Then re-run the `port install` command above.
-
-While you may choose to use prebuilt dependencies, Performous CI (and official app builds) compile all dependencies from source to ensure maximum stability and portability.
-
-If you plan to use the [CMake presets](#quick-dev-build-cmake-presets) below for a plain dev build, also install a generator, like ninja: `sudo port install ninja`. For running unit tests, install gtest: `sudo port install gtest`.
-
-#### 3. Clone Performous
-
-Clone the repository as per the standard build instructions (see [Obtain latest source code](#obtain-latest-source-code) below).
-
-#### 4. Quick dev build (CMake presets)
-
-```bash
-# Configure (only needed once, or after CMakeLists.txt/preset changes)
-cmake --preset macos-x64-debug
-
-# Build (re-run this after every code change)
-cmake --build --preset macos-x64-debug && cmake --install build/macos-x64-debug
-```
-
-Swap `debug` for `release` or `debinfo` as needed. This produces a complete `Performous.app` under `build/macos-x64-debug-install/Performous.app`, which you can launch directly:
-
-```bash
-# Remember to launch the in-app executable to ensure you have access to the microphones
-./build/macos-x64-debug-install/Performous.app/Contents/MacOS/Performous
-```
-
-This is sufficient for running and debugging locally, but it is not relinked for distribution. For a distributable bundle, use the bundler script below instead.
-
-#### 5. Building a distributable .app/.dmg (macos-bundler.py)
-
-`osx-utils/macos-bundler.py` is the script CI uses to produce the actual release `.app`/`.dmg`: it configures and builds Performous, relinks all dependent dylibs into the bundle via `dylibbundler`, and packages a `.dmg`.
-
-MacPorts' stock `librsvg` port isn't built with enough Mach-O header padding for `dylibbundler`'s relinking step, which fails with `larger updated load commands do not fit`. CI works around this with a small local Portfile patch; do the same once, before building:
-
-```bash
-sudo mkdir -p /opt/custom_portfiles/graphics/
-sudo cp -R $(dirname $(port file librsvg)) /opt/custom_portfiles/graphics/
-sudo bash -c 'cat <<EOF >> /opt/custom_portfiles/graphics/librsvg/Portfile
-configure.ldflags-append -Wl,-headerpad_max_install_names
-EOF'
-sudo bash -c 'cat <<EOF > /opt/local/etc/macports/sources.conf
-file:///opt/custom_portfiles [nosync]
-rsync://rsync.macports.org/macports/release/tarballs/ports.tar [default]
-EOF'
-sudo portindex /opt/custom_portfiles
-sudo port -f uninstall librsvg
-sudo port install librsvg
-```
-
-Then build:
-
-```bash
-cd osx-utils
-python3 -m venv ./bundler-venv
-source ./bundler-venv/bin/activate
-pip3 install -r ./macos-bundler-requirements.txt
-python3 ./macos-bundler.py
-```
-
-* `--debug` — build a `.app` for local debugging, skipping dylib relinking and `.dmg` creation (fast iteration, not for distribution).
-* `--xcode-project` — generate an Xcode project for debugging in the IDE.
-
-Run `python3 ./macos-bundler.py --help` for the full list of options.
-
-You'll most likely need to visit the audio configuration first in the in-game configure menu. The integrated webserver can also be configured. Also check the wiki for supported paths for songs.
-
-#### Homebrew
-
-MacPorts remains the recommended, CI-verified package manager. Homebrew is community-supported on a best-effort basis for dev builds only.
-
-```bash
-brew install cairo cmake dylibbundler ffmpeg fftw fontconfig freetype \
-   help2man icu4c libepoxy librsvg webp \
-   pango portaudio portmidi sdl2
-```
-
-Install `googletest` as well for native comparisons.
-
-Then, from `osx-utils/`, run the bundler script in debug mode with `--prefer-homebrew --debug`. Building the dmg (not using `--debug`) will fail.
-
-```bash
-cd osx-utils
-python3 -m venv ./bundler-venv
-source ./bundler-venv/bin/activate
-pip3 install -r ./macos-bundler-requirements.txt
-python3 ./macos-bundler.py --prefer-homebrew --debug
-```
-
-#### Known issues
-
-* Arabic and other right-to-left text does not currently render correctly on macOS; this is suspected to be a font/fontconfig configuration issue rather than a rendering-engine bug (see `game/unicode.hh`).
 
 ### Windows
 
-For a Windows 11 x64 portable build from Linux, run
-`mise run windows:build` at the repository root. Keep the executable,
-DLLs and data in `build/windows-x64-linux-install` together. The
-[Windows instructions](../PORTING.md#windows-11-x64-portable-build)
-also cover the optional comparison SDK.
+Use the Rust GNU toolchain and a matching MinGW environment with pkg-config
+and the libraries listed above. For the pinned Windows 11 SDK, follow the
+cross-build instructions below on x86-64 Linux.
 
-For a native build, use the matching Rust MSVC host with Visual Studio,
-or install `x86_64-pc-windows-gnu` for MSYS2. CMake selects the matching
-GNU or libc++ ordering for the MinGW and CLANG64 packages.
+### Running and testing
 
-### Cross compiling for 32-bit Windows with MXE
-
-The experimental [MXE](https://mxe.cc/) build targets shared i686 MinGW
-libraries. Install the MXE prerequisites and Rust, then run these commands
-from the repository root for a fresh build.
+From the checkout, run
 
 ```sh
-rustup target add i686-pc-windows-gnu
-cd win32/mingw64
-./make-mxe.sh
-./make-performous.sh
+cargo run --locked --release
+cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
 
-The first script clones MXE and builds the packages listed in
-[settings.mk](../win32/mingw64/settings.mk). The second builds the game
-without the comparison tests or webcam and installs it under `stage`.
-The full i686 desktop package still needs a Windows run.
+When building outside the project tree, set `PERFORMOUS_ROOT` to the checkout
+directory so the executable finds its themes. The default features are
+`midi`, `webcam` and `webserver`. For example, to omit the server, use
+`cargo build --release --no-default-features --features midi,webcam`.
+Camera and MIDI hardware support also require libavdevice and PortMidi.
+The build reports unavailable optional libraries.
 
-## Building
+## Packaging
 
-### Obtain latest source code
+`cargo dist` runs the release build and stages resources and translations
+under `target/dist/<platform>`. Use an empty destination directory to avoid
+mixing files from different versions. Set `PERFORMOUS_VERSION` to override
+the version derived from Git tags.
 
-#### Recommended way: Git
+- On Linux, run `cargo dist linux target/stage/usr` to stage the executable,
+  shared data, desktop launcher and icon under a package prefix. Keep the
+  directory layout intact. The game uses the system multimedia libraries.
+- On macOS, run `cargo dist macos` to produce `target/dist/macos/Performous.app`.
+  Packaging uses Python 3 and dylibbundler to relink and check the bundle.
+- In MinGW, set `MINGW_PREFIX` to an absolute Windows path for the toolchain
+  prefix, then use `cargo dist windows`.
 
-Use [[Git Help|Git]] to get the latest development version from our public repository:
+### Windows 11 x64 from Linux
 
-```bash
-git clone git://github.com/performous/performous.git
+Install Python 3.14 or later, pkg-config, dpkg-deb and Rust via rustup.
+Provision the cross compiler and libraries once, then use Cargo.
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+python3 win32/mingw64/linux-deps.py
+cargo dist windows Performous-Windows-11-x64
 ```
 
-You'll need a Git client. The command line program is fine, but if you prefer graphical interface, you can install e.g. git-gui on Linux and [TortoiseGit](https://tortoisegit.org) on Windows.
+Copy the entire output directory to Windows and start `Performous.exe`.
+The SDK defaults to `$XDG_CACHE_HOME/performous/windows-x64-deps` or
+`~/.cache/performous/windows-x64-deps`. Set `PERFORMOUS_WINDOWS_DEPS_DIR`
+for both commands to store it elsewhere.
 
-
-#### Alternative way: Tarballs
-
-If you don't want to bother with git, you can just [download the bleeding edge code directly](https://github.com/performous/performous/archive/master.tar.gz).
-
-Tarballs of stable releases are also available for distributors but they are not recommended if you are building it for yourself. You can download the released sources from [here](https://github.com/performous/performous/releases).
-
-
-### Build and install
-
-```bash
-cd performous      # Where you downloaded the sources
-mkdir build        # Make the build in a separate folder that you can easily clean up
-cd build
-cmake ..           # Prepare build and check that all dependencies are in place
-make -j8           # Compile everything (replace 8 with number of CPU cores)
-sudo make install  # Install
-performous         # Start the game
-```
-
-If you get errors (especially if they are from the cmake command), you are probably missing some libraries required by the game. Install the needed libraries (development versions, e.g. libicu-dev) and retry the failing step until all dependencies are sorted out.
-
-Optionally, if you want to change installation path or do other compile-time configuration, you can use ccmake command line tool in build directory, after running cmake:
-
-```bash
-ccmake .
-```
-
-There are also graphical interfaces for CMake, e.g. `cmake-qt-gui` on Ubuntu. Running cmake or ccmake is not required with GUI tools.
-
-Before installing do `make install`, modify `CMAKE_INSTALL_PREFIX` if you don't want it installed in `/usr/local/`.
-
+For an optional NSIS installer, run `cargo dist windows` with its default
+destination and then `python3 win32/make-installer.py` from the checkout.
+The installer appears alongside the staged directory in `target/dist`.
 
 ## How to Write a Good Issue
 

@@ -31,7 +31,6 @@ struct Index<'a>(c_int, PhantomData<&'a Discovery>);
 // nor string reference escapes the query. The launcher shuts down the
 // library only after dropping the audio session.
 #[allow(unsafe_code)]
-#[cfg_attr(not(performous_desktop), link(name = "portaudio"))]
 unsafe extern "C" {
     safe fn Pa_GetHostApiCount() -> c_int;
     safe fn Pa_HostApiTypeIdToHostApiIndex(kind: c_int) -> c_int;
@@ -72,7 +71,7 @@ impl Discovery {
         Pa_HostApiTypeIdToHostApiIndex(kind)
     }
 
-    pub(super) fn describe(&self, index: i32) -> Result<Api, crate::HostError> {
+    pub(super) fn describe(&self, index: i32) -> std::io::Result<Api> {
         let Some(info) = Pa_GetHostApiInfo(self.index(index)) else {
             return Ok(Api::default());
         };
@@ -84,7 +83,7 @@ impl Discovery {
         })
     }
 
-    pub(super) fn device(&self, api: i32, local: i32) -> Result<DeviceInfo, crate::HostError> {
+    pub(super) fn device(&self, api: i32, local: i32) -> std::io::Result<DeviceInfo> {
         let index = Pa_HostApiDeviceIndexToDeviceIndex(api, local);
         let Some(info) = Pa_GetDeviceInfo(self.index(index)) else {
             return Ok(DeviceInfo::default());

@@ -1,6 +1,6 @@
 //! Convert SingStar sentences to timed vocal tracks and sections.
-use super::ffi::{Melody, Section, Sentence, Syllable, Tempo, Voice};
 use super::seconds;
+use super::types::{Melody, Section, Sentence, Syllable, Tempo, Voice};
 
 pub fn singstar(
     sentences: Vec<Sentence>,

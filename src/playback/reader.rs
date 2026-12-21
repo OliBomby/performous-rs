@@ -1,19 +1,18 @@
 //! Own the decoder until it finishes. Queue shutdown must wake blocked
 //! producers before joining them, including readers waiting at EOF.
 use super::{
-    Stream, Timeline, TimestampMode, Video,
-    codec::{Codec, Resampler, VideoScaler},
-    ffi::{Action, AudioStatus, DecodedFrame, EncodedPacket, Request, Track},
-    seek_timestamp, stream, timeline,
+    Stream, Timeline, TimestampMode, Video, seek_timestamp, stream, timeline,
+    types::{Action, AudioStatus, DecodedFrame, EncodedPacket, Request, Track},
     video::Picture,
     video_queue,
 };
-use crate::library::ffi::Chart;
+use crate::av::{Decoder as Codec, Resampler, VideoScaler};
+use crate::library::types::Chart;
 use crate::logging::{
-    ffi::{Level, System},
     record_message,
+    types::{Level, System},
 };
-use crate::textures::ffi::Raster;
+use crate::textures::types::Raster;
 use std::ffi::{CStr, CString};
 use std::io;
 use std::sync::{
@@ -102,10 +101,6 @@ impl Codec<'_> {
 
     #[cold]
     fn diagnostic(&self, level: Level, message: Vec<u8>) -> DecodeResult<()> {
-        #[cfg(feature = "native-tests")]
-        if self.capture_diagnostic(level, &message)? {
-            return Ok(());
-        }
         record_message(System::FFMPEG, level, message);
         Ok(())
     }
@@ -431,8 +426,8 @@ fn duration_with(
         Ok(value) => value,
         Err(error) => {
             use crate::logging::{
-                ffi::{Level, System},
                 record,
+                types::{Level, System},
             };
             record(
                 System::SONGS,
@@ -469,7 +464,7 @@ fn media_path(filename: &[u8]) -> io::Result<CString> {
 }
 
 fn make_codec<'a>(filename: &'a CStr, stop: &'a DecoderStop) -> io::Result<Codec<'a>> {
-    let codec = Codec::file(filename, stop)?;
+    let codec = Codec::file(filename, stop);
     super::startup::initialize();
     Ok(codec)
 }
@@ -760,6 +755,58 @@ fn decode<Q: Sink>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::time::{Duration, Instant};
+
+    fn wait_for<T>(mut read: impl FnMut() -> Option<T>) -> T {
+        let start = Instant::now();
+        loop {
+            if let Some(value) = read() {
+                return value;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "decoder stalled");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn resampling_tracks_channel_and_sample_rate_changes() {
+        let reader =
+            AudioReader::open(b"tests/replays/channel-change.aac", 144_000, 48_000).unwrap();
+        let mut pcm = [0.0; 33_000];
+        wait_for(|| {
+            reader.samples().preview(&mut pcm, 1.0);
+            pcm[31_000..].iter().any(|&v| v != 0.0).then_some(())
+        });
+        // The middle AAC segment switches to mono at half the pitch.
+        for (start, expected) in [(3000, 44), (14000, 22), (26000, 44)] {
+            let crossings = pcm[start..=start + 4800]
+                .windows(2)
+                .filter(|s| s[0] < 0.0 && s[1] >= 0.0)
+                .count();
+            assert!(
+                crossings.abs_diff(expected) <= 2,
+                "{crossings} crossings at {start}"
+            );
+        }
+    }
+
+    #[test]
+    fn untimed_avi_presents_every_delayed_picture_even_after_rewind() {
+        let reader = VideoReader::open(b"tests/replays/reordered.avi", 0.0).unwrap();
+        let frames = reader.frames();
+        for _ in 0..2 {
+            assert!(frames.take(-1.0).pixels.is_empty());
+            for i in 0..25 {
+                let timestamp = f64::from(i) / 25.0;
+                let frame = wait_for(|| {
+                    let picture = frames.take(timestamp + 0.02);
+                    (!picture.pixels.is_empty()).then_some(picture)
+                });
+                assert!((frame.timestamp - timestamp).abs() < 1e-9);
+            }
+        }
+    }
 
     #[test]
     fn pcm_reuses_aligned_storage_but_exposes_only_the_current_stereo_frames() {

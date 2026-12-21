@@ -2,13 +2,13 @@
 //! ID table before saving, releasing its read guard before filesystem I/O.
 use super::{
     Board, History,
-    ffi::{Chart, SongIndex, Text},
+    types::{Chart, SongIndex, Text},
 };
-use crate::database::{decode, ffi::Records};
+use crate::database::{decode, types::Records};
 use crate::library::Song;
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use crate::profiles::Profiles;
 use crate::{profiles::ScoreEntry, settings::Registry};
@@ -60,10 +60,10 @@ impl Book {
             .load(rows.players, text.settings())
             .map_err(|e| e.to_string())?;
         self.songs.restore(&rows.songs, text)?;
-        let minimum = u32::from(
-            text.settings()
-                .read("game/highscore_minimum", crate::settings::ffi::Item::count)?,
-        );
+        let minimum = u32::from(text.settings().read(
+            "game/highscore_minimum",
+            crate::settings::types::Item::count,
+        )?);
         self.history.restore(rows.scores, minimum)?;
         Ok(true)
     }
@@ -210,7 +210,7 @@ impl Book {
 }
 
 fn rules(settings: &Registry) -> Result<(u16, u32), String> {
-    use crate::settings::ffi::Item;
+    use crate::settings::types::Item;
     Ok((
         settings.read("game/difficulty", Item::count)?,
         settings.read("game/highscore_minimum", Item::count)?.into(),
@@ -318,20 +318,5 @@ impl Book {
             )
             .as_bytes(),
         );
-    }
-
-    pub fn live_panel(
-        &self,
-        song: &Song,
-        text: &Text,
-        level: u16,
-        format: &str,
-    ) -> Result<String, String> {
-        let mut label = String::new();
-        if let Some(chart) = song.read() {
-            self.append_panel(&chart, text, level, format, &mut label)
-                .map_err(|error| error.to_string())?;
-        }
-        Ok(label)
     }
 }

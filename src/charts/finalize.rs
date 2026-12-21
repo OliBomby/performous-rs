@@ -1,7 +1,7 @@
 //! Assemble the optional combined vocal line before correcting overlaps.
 //! Keep the input order for equal timestamps, including sentence breaks.
-use super::ffi::{Correction, Melody, Summary, SungNote, Syllable, Tempo, VocalLine, Voice};
-use crate::vocals::ffi::Note;
+use super::types::{Correction, Melody, Summary, SungNote, Syllable, Tempo, VocalLine, Voice};
+use crate::vocals::types::Note;
 
 pub fn together(tracks: &[Melody]) -> Voice {
     let mut voice = Voice::default();

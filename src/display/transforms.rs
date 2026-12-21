@@ -1,6 +1,6 @@
 //! The active uniform block and each stack belong to the rendering window.
 //! Nested views can replace the projection or multiply it in eye space.
-use super::ffi::{Matrices, Matrix};
+use super::types::{Matrices, Matrix};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Layer {

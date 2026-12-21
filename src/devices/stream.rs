@@ -1,6 +1,6 @@
 //! An open stream owns its callback until Pa_CloseStream returns, even
 //! when initial output priming or the later abort fails.
-use super::{Callback, ffi::StreamSpec};
+use super::{Callback, types::StreamSpec};
 
 use safer_ffi::slice;
 use std::{
@@ -74,13 +74,11 @@ impl State {
     }
 }
 
-#[cfg(not(feature = "native-tests"))]
 pub(super) use driver::Stream;
 
-#[cfg(not(feature = "native-tests"))]
 mod driver {
     use super::*;
-    use crate::devices::ffi::StreamClose;
+    use crate::devices::types::StreamClose;
     use std::{marker::PhantomData, ptr::NonNull, sync::Arc};
 
     #[repr(transparent)]
@@ -109,7 +107,6 @@ mod driver {
     // Start and abort borrow a live handle. Only close consumes it. PortAudio
     // owns the static error text independently of the stream and library.
     #[allow(unsafe_code)]
-    #[cfg_attr(not(performous_desktop), link(name = "portaudio"))]
     unsafe extern "C" {
         fn performous_audio_buffers(
             input: *const c_void,

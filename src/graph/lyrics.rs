@@ -1,8 +1,8 @@
 //! Karaoke row selection, scrolling and syllable animation. Text stays in
 //! the packed track until a visible row changes.
-use super::ffi::{Layout, Line, LyricLayout, Rank, ScoreLayout, SingerPosition};
+use super::types::{Layout, Line, LyricLayout, Rank, ScoreLayout, SingerPosition};
 use crate::animation::Animation;
-use crate::charts::ffi::SungNote as Note;
+use crate::charts::types::SungNote as Note;
 use std::collections::VecDeque;
 
 struct Row {

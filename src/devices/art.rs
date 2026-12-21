@@ -2,12 +2,12 @@
 //! text are rebuilt on every visit, before enumerating available devices.
 use super::{
     Assignment,
-    ffi::{Discovery, Labels},
+    types::{Discovery, Labels},
 };
 use crate::graph::Image;
 use crate::graph::{
     self,
-    ffi::{AudioDevicesTheme, DrawState, Painter},
+    types::{AudioDevicesTheme, DrawState, Painter},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -34,13 +34,13 @@ impl DeviceScreen {
     pub fn open(
         &mut self,
         painter: &Painter,
-        panel: &mut crate::menu::ffi::PanelHost<'_>,
+        panel: &mut crate::menu::types::PanelHost<'_>,
         discovery: &Discovery,
         labels: &Labels,
     ) -> Result<()> {
         use crate::logging::{
-            ffi::{Level, System},
             record,
+            types::{Level, System},
         };
         use crate::playback::{mic_names, microphone_columns};
         // The original screen remembers the label from its first visit.
@@ -66,7 +66,7 @@ impl DeviceScreen {
         self.theme = Some(graph::audio_devices_theme(painter)?);
         let devices = super::detect(discovery, backend)?;
         // Native hash iteration order determines the microphone columns.
-        let colors = microphone_columns(mic_names())?;
+        let colors = microphone_columns(mic_names());
         self.assignment = super::assignment(devices, colors);
         self.assignment.enter(panel)?;
         self.size_icons(painter)

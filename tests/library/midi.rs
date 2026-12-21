@@ -1,17 +1,17 @@
 //! Exercise the same file reader the browser uses when opening notes.mid.
 use super::Temp;
-use performous_core::midi;
+use performous::midi;
 
 const TEMPO_120: &[u8] = &[0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20];
 
-fn load(data: &[u8]) -> Result<midi::ffi::File, &'static str> {
+fn load(data: &[u8]) -> Result<midi::types::File, &'static str> {
     let dir = Temp::new();
     let path = dir.0.join("notes.mid");
     std::fs::write(&path, data).unwrap();
     midi::load(path.as_os_str().as_encoded_bytes())
 }
 
-fn track(division: u16, events: &[u8]) -> Result<midi::ffi::File, &'static str> {
+fn track(division: u16, events: &[u8]) -> Result<midi::types::File, &'static str> {
     let mut bytes = b"MThd\0\0\0\x06\0\0\0\x01".to_vec();
     bytes.extend(division.to_be_bytes());
     bytes.extend(b"MTrk");

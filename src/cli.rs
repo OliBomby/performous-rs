@@ -1,9 +1,9 @@
 //! Desktop command line. Preserve Boost.Program_options short groups, unique
 //! long prefixes, composing device and path lists, and diagnostic precedence.
-use ffi::{Argument, Options};
-#[cfg(performous_desktop)]
+use types::{Argument, Options};
+
 mod desktop;
-#[cfg(any(test, performous_desktop))]
+
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> Vec<u8> {
     if let Some(message) = payload.downcast_ref::<String>() {
         message.as_bytes().to_vec()
@@ -13,112 +13,27 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> Vec<u8> {
         b"Unknown exception (not derived from std::exception).".to_vec()
     }
 }
-#[cfg(all(performous_desktop, feature = "native-tests"))]
-mod exception;
-#[cfg(performous_desktop)]
+
 pub use desktop::{DesktopBuild, desktop};
 mod joystick;
 pub(crate) use joystick::Diagnostic;
 mod launch;
-#[cfg(feature = "native-tests")]
-mod scripted;
-#[cfg(feature = "native-tests")]
-use scripted::launch;
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "cli")]
-mod native {
+pub mod types {
     #[derive(Debug, Default, PartialEq, Eq)]
-    struct Argument {
-        bytes: Vec<u8>,
-    }
-    extern "C++" {
-        include!("performous-core/src/devices.rs.h");
-        #[cfg(feature = "native-tests")]
-        #[namespace = "devices"]
-        type Discovery = crate::devices::ffi::Discovery;
-        include!("performous-core/src/logging.rs.h");
-        #[namespace = "logging"]
-        type Level = crate::logging::ffi::Level;
-        include!("performous-core/src/settings/locale.rs.h");
-        #[cfg(feature = "native-tests")]
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        #[cfg(feature = "native-tests")]
-        #[namespace = "settings"]
-        type Labels = crate::settings::ffi::Labels;
-        #[cfg(feature = "native-tests")]
-        #[namespace = "settings"]
-        type LocaleHost = crate::settings::ffi::LocaleHost;
-    }
-    #[cfg(feature = "native-tests")]
-    struct AudioProbe<'a> {
-        devices: &'a Discovery,
-        labels: &'a Labels,
-        #[cfg(feature = "native-tests")]
-        config: &'a Registry,
-    }
-    struct Features {
-        midi: bool,
-        webcam: bool,
-        server: bool,
+    pub struct Argument {
+        pub bytes: Vec<u8>,
     }
 
-    #[cfg(feature = "native-tests")]
-    // SAFETY: the application remains pinned for the synchronous launch.
-    // Platform calls consume the argument views before returning and never
-    // propagate C++ exceptions through Rust. Audio error strings are
-    // static PortAudio messages or literals owned by the test driver.
-    unsafe extern "C++" {
-        include!("application.hh");
-        type Application;
-        type Resource;
-        fn print(self: Pin<&mut Application>, error: bool, bytes: &[u8]);
-        type AudioDriver;
-        fn audio_driver(self: Pin<&mut Application>) -> UniquePtr<AudioDriver>;
-        fn initialize(self: &AudioDriver) -> i32;
-        fn error_text(self: &AudioDriver, code: i32) -> &str;
-        fn terminate(self: &AudioDriver);
-        fn scripted_paths(self: Pin<&mut Application>) -> Result<()>;
-        fn start_logging(self: Pin<&mut Application>, level: Level) -> UniquePtr<Resource>;
-        fn scripted_platform(self: Pin<&mut Application>) -> UniquePtr<Resource>;
-        fn features(self: &Application) -> Features;
-        fn configure_embedded(self: Pin<&mut Application>) -> Result<()>;
-        fn scripted_catalog(self: Pin<&mut Application>) -> Result<UniquePtr<LocaleHost>>;
-        fn audio_probe(self: Pin<&mut Application>) -> AudioProbe<'_>;
-        fn settings(self: &Application) -> &Registry;
-        type TestWindow;
-        fn scripted_start(self: Pin<&mut TestWindow>) -> Result<()>;
-        fn joystick_test(self: Pin<&mut Application>) -> Result<UniquePtr<TestWindow>>;
-        #[namespace = "desktop"]
-        type EventSource = crate::game::EventSource;
-        fn events(self: Pin<&mut TestWindow>) -> &mut EventSource;
-        fn blank(self: Pin<&mut TestWindow>) -> Result<()>;
-        fn swap(self: Pin<&mut TestWindow>) -> Result<()>;
-        #[namespace = "desktop"]
-        type FrameHost = crate::game::ffi::FrameHost;
-        fn scripted_game(self: Pin<&mut Application>, songlist: &[u8]) -> UniquePtr<FrameHost>;
+    pub struct Features {
+        pub midi: bool,
+        pub webcam: bool,
+        pub server: bool,
     }
 
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn launch(
-            app: Pin<&mut Application>,
-            args: Vec<Argument>,
-            package: &str,
-            version: &str,
-        ) -> Result<bool>;
-        fn argument(value: &[u8]) -> Argument;
-    }
-}
-
-pub mod ffi {
-    pub use super::native::*;
-    #[cfg(not(feature = "native-tests"))]
     pub struct AudioProbe<'a> {
-        pub devices: &'a crate::devices::ffi::Discovery,
-        pub labels: &'a crate::settings::ffi::Labels,
+        pub devices: &'a crate::devices::types::Discovery,
+        pub labels: &'a crate::settings::types::Labels,
     }
     #[derive(Debug, Default)]
     pub struct Options {
@@ -142,18 +57,15 @@ pub mod ffi {
     }
 }
 
-impl<'a> ffi::AudioProbe<'a> {
+impl<'a> types::AudioProbe<'a> {
     pub(crate) fn settings(&self) -> &'a crate::settings::Registry {
-        #[cfg(feature = "native-tests")]
-        return self.config;
-        #[cfg(not(feature = "native-tests"))]
         crate::settings::desktop_settings()
     }
 }
 
 // SDL passes UTF-8 paths on Windows. Unix paths can contain arbitrary
 // nonzero bytes, so converting through a String would lose filenames.
-#[cfg(any(performous_desktop, test))]
+
 fn native_argument(value: std::ffi::OsString) -> Argument {
     #[cfg(windows)]
     let bytes = value.to_string_lossy().as_bytes().to_vec();
@@ -425,7 +337,7 @@ pub fn hat(device: i32, hat: u8, value: u8) -> String {
     format!("Joy ID={device}, hat={hat}, value={value}.")
 }
 
-impl ffi::JoystickTest {
+impl types::JoystickTest {
     pub fn motion(&mut self, device: i32, axis: u8, value: i16) -> String {
         if self.previous && (self.device, self.axis, self.value) == (device, axis, value) {
             return String::new();

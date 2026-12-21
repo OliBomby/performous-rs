@@ -1,11 +1,11 @@
 //! A dialog has its own slide clock. Flash text and the loading indicator
 //! share the fade clock and are painted underneath any open dialog.
-use super::{Animation, ffi::*};
+use super::{Animation, types::*};
 use crate::graph::Image;
 use crate::{
-    graph::ffi::{DrawState, Label, Painter},
-    textures::ffi::Vertex,
-    vocals::ffi::StarColor,
+    graph::types::{DrawState, Label, Painter},
+    textures::types::Vertex,
+    vocals::types::StarColor,
 };
 use std::cell::RefCell;
 
@@ -99,7 +99,6 @@ pub fn banners() -> Box<Banners> {
     })
 }
 
-#[cfg(feature = "desktop-sdl")]
 pub(super) fn banner_art(painter: &Painter) -> crate::graph::AssetResult<Box<BannerArt>> {
     let mut message = painter.themed("message_text.svg")?;
     let brand = painter.image("logo.svg")?;
@@ -283,13 +282,6 @@ impl Banners {
 
     pub fn close_dialog(&self) -> bool {
         self.panel.take().is_some()
-    }
-    pub fn dialog_open(&self) -> bool {
-        self.panel.borrow().is_some()
-    }
-
-    pub fn current_text(&mut self) -> &[u8] {
-        &self.overlay.get_mut().text
     }
 
     pub fn draw(

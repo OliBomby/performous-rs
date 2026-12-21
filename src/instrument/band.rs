@@ -7,19 +7,18 @@ pub use neck::{Neck, neck};
 
 use super::{
     Overlay, Tracks, displayed_score,
-    ffi::{BatchEnd, Claim, Counter, Dispatch, EventBatch, Hint, Panel, Participation, Route},
+    types::{BatchEnd, Claim, Counter, Dispatch, EventBatch, Hint, Panel, Participation, Route},
 };
 use crate::guitar::{
-    Effect, Effects, Guitar,
-    ffi::{Part, Settings},
-    new_effects, new_guitar,
+    Effect, Effects, Guitar, new_effects, new_guitar,
+    types::{Part, Settings},
 };
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use crate::recording::{Recorder, recorder};
-use crate::sing::ffi::BandFrame;
+use crate::sing::types::BandFrame;
 
 /// Sample pause, sound and translation state at the event that needs it.
 /// A miss with a specific pad must leave the shared random sequence alone.
@@ -27,7 +26,7 @@ pub(super) trait Feedback {
     fn paused(&self) -> bool;
     fn random_index(&self) -> u32;
     fn sample(&self, name: &str);
-    fn message(&self, key: &str) -> Result<String, crate::HostError>;
+    fn message(&self, key: &str) -> std::io::Result<String>;
 }
 
 impl Feedback for BandFrame<'_> {
@@ -40,7 +39,7 @@ impl Feedback for BandFrame<'_> {
     fn sample(&self, name: &str) {
         self.output.trigger(name.into());
     }
-    fn message(&self, key: &str) -> Result<String, crate::HostError> {
+    fn message(&self, key: &str) -> std::io::Result<String> {
         self.painter.translate(key)
     }
 }
@@ -115,7 +114,7 @@ impl BandSession {
         tracks: &Tracks,
         overlay: &mut Overlay,
         signals: &impl Feedback,
-    ) -> Result<EventBatch, crate::HostError> {
+    ) -> std::io::Result<EventBatch> {
         while let Some((route, value)) = player.next_input(device, menu, self.time) {
             self.buttons(&route, value);
             if let Some(adjust) = menu.process_menu(&route, tracks) {
@@ -193,18 +192,14 @@ impl BandSession {
         player: &mut Participation,
         overlay: &mut Overlay,
         signals: &impl Feedback,
-    ) -> Result<(), crate::HostError> {
+    ) -> std::io::Result<()> {
         if self.end_frame(player) {
             self.notify(overlay, signals)?;
         }
         Ok(())
     }
 
-    fn notify(
-        &self,
-        overlay: &mut Overlay,
-        signals: &impl Feedback,
-    ) -> Result<(), crate::HostError> {
+    fn notify(&self, overlay: &mut Overlay, signals: &impl Feedback) -> std::io::Result<()> {
         for &event in self.game.notifications() {
             match event {
                 Effect::Miss(fret) => {

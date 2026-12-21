@@ -2,7 +2,7 @@
 //! tree retains PortAudio's enumeration order and its unfiltered counts.
 use super::{
     enumerate,
-    ffi::{Device, Discovery, Lookup},
+    types::{Device, Discovery, Lookup},
 };
 use std::fmt::Write;
 
@@ -47,8 +47,6 @@ pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, Stri
     })
 }
 
-// Live queries copy labels from PortAudio. Scripted descriptors borrow
-// bytes from the fixture and use the same two conversions.
 fn menu_label(bytes: impl AsRef<[u8]>) -> Result<String, std::str::Utf8Error> {
     std::str::from_utf8(bytes.as_ref()).map(str::to_owned)
 }
@@ -69,7 +67,7 @@ pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<Str
         .available
         .then(|| menu_label(api.name))
         .transpose()
-        .map_err(|_| "data for rust::String is not utf-8")?;
+        .map_err(|_| "Invalid UTF-8 string")?;
     Ok((index, name))
 }
 

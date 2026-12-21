@@ -10,7 +10,7 @@ pub(crate) use dispatch::{ControllerState, controllers};
 mod hardware;
 mod ports;
 pub use hardware::{joystick_button, joystick_hat, joystick_motion};
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use ports::joystick_name;
 mod keyboard;
 pub use keyboard::{Key, Keyboard, keyboard};
@@ -19,26 +19,9 @@ pub use profiles::parse_profiles;
 
 use std::collections::{BTreeMap, VecDeque};
 
-#[cfg(feature = "native-tests")]
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "the C++ matcher is a Rust unit test oracle")
-)]
-#[allow(unsafe_code)]
-#[cxx::bridge(namespace = "input")]
-mod native {
-    // SAFETY: the reference matcher borrows the name only during a call.
-    unsafe extern "C++" {
-        include!("controllerhost.hh");
-        type NativePattern;
-        fn compile_pattern(expression: &str) -> Result<UniquePtr<NativePattern>>;
-        fn matches(self: &NativePattern, name: &[u8]) -> Result<bool>;
-    }
-}
-
 /// The platform supplies raw device data. Mapping and input batches stay
 /// with the Rust router until a screen consumes the resulting action.
-pub mod ffi {
+pub mod types {
     pub use super::ports::{DeviceName, MidiRead, PortInfo};
     #[repr(i32)]
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
@@ -217,7 +200,7 @@ pub mod ffi {
     }
 }
 
-use ffi::*;
+use types::*;
 mod buttons;
 pub use buttons::*;
 
@@ -247,13 +230,6 @@ pub fn midi_note(message: u32) -> MidiNote {
         velocity,
         value: f64::from(velocity) / 127.0,
     }
-}
-
-#[cfg(feature = "native-tests")]
-pub(crate) fn generic_press(name: &str) -> Option<(NavButton, NavMenu)> {
-    let device = DevType::GENERIC;
-    let (nav, _) = binding(device, button_id(device, name)?);
-    Some((nav, menu(device, nav)))
 }
 
 fn menu(device: DevType, nav: NavButton) -> NavMenu {

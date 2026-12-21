@@ -1,14 +1,14 @@
 //! Final results are shared by the score window and the player entry screen.
 //! Keep the difficulty in the stored track and show its short label on the bar.
-use super::ffi::{Award, Category, Entry, Placement};
+use super::types::{Award, Category, Entry, Placement};
 use super::{History, active, award, bar};
 use crate::animation::Animation;
-use crate::charts::ffi::VocalParts;
-use crate::input::ffi::DevType;
+use crate::charts::types::VocalParts;
+use crate::input::types::DevType;
 use crate::playback::{Inputs, Output, Singers};
-use crate::sing::ffi::Voices;
-use crate::textures::ffi::Layout;
-use crate::vocals::ffi::StarColor;
+use crate::sing::types::Voices;
+use crate::textures::types::Layout;
+use crate::vocals::types::StarColor;
 use std::cmp::Reverse;
 
 #[derive(Default)]
@@ -22,7 +22,7 @@ pub fn board() -> Box<Board> {
     Box::default()
 }
 
-impl super::ffi::Bar {
+impl super::types::Bar {
     pub fn place_bar(&self, target: &mut Layout) {
         target.fixed_width(0.09).middle(self.x).bottom_at(0.20);
     }
@@ -95,7 +95,7 @@ impl Board {
 
     pub fn collect_band(
         &mut self,
-        painter: &crate::graph::ffi::Painter,
+        painter: &crate::graph::types::Painter,
         band: &mut crate::sing::Band,
     ) -> crate::graph::AssetResult<()> {
         band.views
@@ -106,7 +106,7 @@ impl Board {
                 view.device(),
                 crate::encoding::map_case(
                     view.mode_name().as_bytes(),
-                    crate::encoding::ffi::Mapping::Title,
+                    crate::encoding::types::Mapping::Title,
                 )?,
                 &painter.translate(view.track())?,
             );

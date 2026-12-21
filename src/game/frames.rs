@@ -3,43 +3,19 @@
 use super::{
     Desktop, View,
     events::Batch,
-    ffi::{Feedback, Layer},
+    types::{Feedback, Layer},
 };
 use crate::animation::steady_ticks;
 use crate::graph::AssetResult;
 use crate::library::Progress;
-use crate::menu::{PanelKind, ffi::PanelHost, panel_screen};
+use crate::menu::{PanelKind, panel_screen, types::PanelHost};
 use crate::profiler::Profile;
 
-// Select the driver once, before entering the frame loop. Retail builds
-// have only the Rust session. Native launch tests use a scripted window.
-pub(crate) enum Running {
-    #[cfg(feature = "desktop-sdl")]
-    #[cfg_attr(
-        not(performous_desktop),
-        allow(
-            dead_code,
-            reason = "only the CMake entry point launches the live session"
-        )
-    )]
-    Live(Box<super::session::Live>),
-    #[cfg(feature = "native-tests")]
-    Scripted(cxx::UniquePtr<super::ffi::FrameHost>),
-}
+pub(crate) type Running = Box<super::session::Live>;
 
-impl Running {
+impl super::session::Live {
     pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
-        #[cfg(not(any(feature = "desktop-sdl", feature = "native-tests")))]
-        let _ = camera_enabled;
-        match *self {
-            #[cfg(feature = "desktop-sdl")]
-            Self::Live(ref mut game) => run(game.as_mut(), camera_enabled),
-            #[cfg(feature = "native-tests")]
-            Self::Scripted(ref mut driver) => {
-                let mut frame = super::scripted::Scripted::new(driver);
-                run(&mut frame, camera_enabled)
-            }
-        }
+        run(self, camera_enabled)
     }
 }
 
@@ -95,8 +71,8 @@ fn begin_frame(
         let saved = host.screenshot();
         if let Err(error) = &saved {
             use crate::logging::{
-                ffi::{Level, System},
                 record,
+                types::{Level, System},
             };
             record(
                 System::IMAGE,
@@ -251,7 +227,7 @@ impl Timer {
 fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult<()> {
     use crate::logging::{
         self,
-        ffi::{Level, System},
+        types::{Level, System},
     };
     host.runtime().camera_enabled = camera_enabled;
     loading(host, "Loading audio samples...", 0.5)?;
@@ -316,8 +292,8 @@ fn run_frames(
                 matches!(op, FrameOp::Prepare | FrameOp::Events).then(|| progress.lock_browser());
             if let Err(error) = op.perform(host) {
                 use crate::logging::{
-                    ffi::{Level, System},
                     record,
+                    types::{Level, System},
                 };
                 record(
                     System::LOGGER,
@@ -336,8 +312,8 @@ fn run_frames(
         drop(drawing);
         if benchmark {
             use crate::logging::{
-                ffi::{Level, System},
                 record_message,
+                types::{Level, System},
             };
             record_message(System::PROFILER, Level::Debug, profile.report("mainloop"));
         }

@@ -1,5 +1,5 @@
 //! Storage and pixel transfer rules for the OpenGL texture adapter.
-use super::ffi::{Blend, BlendState, Format, Layout, Raster, Transfer, Wrap, WrapErrors};
+use super::types::{Blend, BlendState, Format, Layout, Raster, Transfer, Wrap, WrapErrors};
 use crate::image::MAX_DIMENSION;
 use std::cell::Cell;
 
@@ -18,7 +18,6 @@ thread_local! {
     static ANISOTROPY: Cell<u8> = const { Cell::new(0) };
 }
 
-#[cfg(any(feature = "desktop-sdl", test))]
 pub(crate) fn set_anisotropy(supported: bool) {
     ANISOTROPY.set(if supported { 16 } else { 0 });
 }
@@ -81,7 +80,6 @@ impl Raster {
         let bytes = match self.format {
             Format::Rgb | Format::Bgr => 3,
             Format::Argb | Format::Rgba => 4,
-            _ => return Err("Unknown pixel format"),
         };
         let row = self.width as usize * bytes;
         let pitch = row.next_multiple_of(4);
@@ -91,7 +89,7 @@ impl Raster {
         Ok(())
     }
 
-    pub(crate) fn drawn_area(&self) -> super::ffi::Layout {
+    pub(crate) fn drawn_area(&self) -> super::types::Layout {
         *super::layout(self.aspect).fixed_width(1.)
     }
 
@@ -99,7 +97,7 @@ impl Raster {
     /// as the original scanline destinations. CMYK output used four bytes
     /// per pixel even though its next row also started at the RGB pitch.
     pub(super) fn align_jpeg(&mut self, row: usize) {
-        let pitch = crate::image::ffi::Size {
+        let pitch = crate::image::types::Size {
             width: self.width,
             height: self.height,
         }
@@ -185,12 +183,6 @@ pub fn video_levels(width: u32, screen_width: f32, stereo: bool) -> u8 {
     level
 }
 
-impl Default for Blend {
-    fn default() -> Self {
-        Self::Empty
-    }
-}
-
 impl BlendState {
     // The blend factors survive glDisable(GL_BLEND) between stereo eyes.
     // They belong to the context, independent of the current shader.
@@ -207,33 +199,6 @@ impl BlendState {
         (self.source, self.destination) = factors;
         true
     }
-}
-
-/// Compute the upload against the last committed texture, including the
-/// initial placeholder. No target state changes if preparing the frame fails.
-#[cfg(feature = "native-tests")]
-pub(crate) fn upload_image(
-    image: &super::ffi::ImageTarget,
-    frame: &Raster,
-    premultiplied: bool,
-    levels: u8,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let previous = image.snapshot();
-    let mut storage = Storage {
-        area: Layout::default(),
-        width: previous.width,
-        height: previous.height,
-        blend: previous.blend,
-        levels: previous.levels,
-    };
-    let transfer = storage.transfer(frame, premultiplied, levels)?;
-    let snapshot = super::ffi::Snapshot {
-        width: storage.width,
-        height: storage.height,
-        blend: storage.blend,
-        levels: storage.levels,
-    };
-    Ok(image.submit(frame, &snapshot, &transfer)?)
 }
 
 impl Storage {
@@ -264,12 +229,14 @@ impl Storage {
         premultiplied: bool,
         levels: u8,
     ) -> Result<Transfer, &'static str> {
+        if width > MAX_DIMENSION || height > MAX_DIMENSION {
+            return Err("Invalid texture dimensions");
+        }
         let (channels, element, swap) = match format {
             Format::Rgb => (RGB, UNSIGNED_BYTE, false),
             Format::Bgr => (BGR, UNSIGNED_BYTE, true),
             Format::Rgba => (RGBA, UNSIGNED_BYTE, false),
             Format::Argb => (BGRA, UNSIGNED_INT_8_8_8_8, true),
-            _ => return Err("Unknown pixel format"),
         };
         // Cairo already premultiplies the coverage of each glyph.
         let blend = if width == 0 || height == 0 {
@@ -345,7 +312,7 @@ mod tests {
 
     #[test]
     fn repeated_glyph_keeps_only_the_last_executed_checkpoint() {
-        use crate::display::{diagnostic, ffi::Diagnostic as D};
+        use crate::display::{diagnostic, types::Diagnostic as D};
         let sampler = Sampler::default();
         for (mode, expected_change, stage) in [
             (Wrap::Clamp, true, "repeat mode"),
@@ -386,7 +353,7 @@ mod tests {
 
     #[test]
     fn texture_wrap_retries_after_failed_bind_or_parameter_change() {
-        use crate::display::{diagnostic, ffi::Diagnostic as D};
+        use crate::display::{diagnostic, types::Diagnostic as D};
         for errors in [
             WrapErrors {
                 bound: 0x0502,

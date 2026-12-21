@@ -1,8 +1,7 @@
 //! Players stay in join order, including equal scores and shared stems.
 use super::{
-    Stage,
-    ffi::{BandAction, BandCanvas, Chart, Claim, DrawState, Output, Painter},
-    lane,
+    Stage, lane,
+    types::{BandAction, BandCanvas, Chart, Claim, DrawState, Output, Painter},
 };
 use crate::instrument::Player;
 type DrawResult = Result<(), Box<dyn std::error::Error>>;

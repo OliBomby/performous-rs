@@ -3,94 +3,21 @@ mod driver;
 mod program;
 use crate::assets::read_file;
 pub use program::Programs;
-#[cfg(feature = "native-tests")]
-pub use program::programs;
+
 use std::io;
 
-#[allow(unsafe_code)]
-#[cfg_attr(
-    not(performous_bridge),
-    performous_shared_types::data(crate::display::ffi::Uniforms)
-)]
-#[cxx::bridge(namespace = "shaders")]
-mod backend {
+pub mod types {
+    pub use crate::display::types::Uniforms;
     #[derive(Debug, Default)]
-    struct Handles {
-        color: u32,
-        texture: u32,
-        object: u32,
-        dance: u32,
-        blocks: Uniforms,
+    pub struct Handles {
+        pub color: u32,
+        pub texture: u32,
+        pub object: u32,
+        pub dance: u32,
+        pub blocks: Uniforms,
     }
 
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/assets.rs.h");
-        #[namespace = "assets"]
-        type Installation = crate::assets::Installation;
-    }
-
-    extern "C++" {
-        include!("performous-core/src/display.rs.h");
-        #[namespace = "display"]
-        type Uniforms = crate::display::ffi::Uniforms;
-    }
-    // SAFETY: fixture calls copy their inputs before returning.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        include!("shaderhost.hh");
-        type Driver;
-        fn uniform_alignment(self: &Driver) -> u32;
-        fn new_array(self: &Driver) -> u32;
-        fn bind_array(self: &Driver, array: u32);
-        fn new_buffer(self: &Driver) -> u32;
-        fn reserve_uniforms(self: &Driver, bytes: usize);
-        fn bind_vertices(self: &Driver, buffer: u32);
-        fn attribute(self: &Driver, index: u32, components: i32, stride: i32, offset: usize);
-        fn delete_buffer(self: &Driver, id: u32);
-        fn delete_array(self: &Driver, id: u32);
-        fn error(self: &Driver) -> u32;
-        fn new_stage(self: &Driver, kind: u32) -> u32;
-        fn upload(self: &Driver, id: u32, bytes: &[u8]) -> Result<()>;
-        fn compile(self: &Driver, id: u32);
-        fn compiled(self: &Driver, id: u32) -> bool;
-        fn new_program(self: &Driver) -> u32;
-        fn attach(self: &Driver, program: u32, stage: u32);
-        fn link(self: &Driver, program: u32);
-        fn detach(self: &Driver, program: u32, stage: u32);
-        fn linked(self: &Driver, id: u32) -> bool;
-        fn info_size(self: &Driver, id: u32, stage: bool) -> i32;
-        fn read_info(self: &Driver, id: u32, stage: bool, bytes: &mut [u8]) -> i32;
-        fn activate(self: &Driver, program: u32);
-        fn bind_uniforms(self: &Driver, buffer: u32);
-        fn block_index(self: &Driver, program: u32, name: &[u8]) -> Result<u32>;
-        fn bind_range(self: &Driver, buffer: u32, slot: u32, offset: usize, size: usize);
-        fn bind_block(self: &Driver, program: u32, index: u32, slot: u32);
-        fn location(self: &Driver, program: u32, name: &[u8]) -> Result<i32>;
-        fn delete_stage(self: &Driver, id: u32);
-        fn delete_program(self: &Driver, id: u32);
-    }
-
-    #[cfg(feature = "native-tests")]
-    impl UniquePtr<Driver> {}
-
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        type Programs;
-        fn programs(driver: UniquePtr<Driver>) -> Result<Box<Programs>>;
-        fn build(
-            self: &mut Programs,
-            stereo: bool,
-            assets: &Installation,
-            theme: &str,
-        ) -> Result<Handles>;
-        fn reset(self: &mut Programs);
-        fn uniform(self: &mut Programs, program: &str, name: &str) -> Result<i32>;
-    }
-}
-
-pub mod ffi {
-    pub use super::{Binding, Source, Stage, backend::*};
+    pub use super::{Binding, Source, Stage};
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -111,8 +38,8 @@ pub struct Source {
 // Per window. Replacing the handles invalidates every pending restore.
 #[derive(Debug, Default)]
 pub struct Binding {
-    pub(crate) handles: ffi::Handles,
-    pub(crate) blend: crate::textures::ffi::BlendState,
+    pub(crate) handles: types::Handles,
+    pub(crate) blend: crate::textures::types::BlendState,
     pub(crate) active: u32,
     generation: u32,
 }
@@ -218,7 +145,7 @@ pub(crate) enum Program {
 }
 
 impl Program {
-    pub(crate) fn id(self, handles: &ffi::Handles) -> u32 {
+    pub(crate) fn id(self, handles: &types::Handles) -> u32 {
         match self {
             Self::Color => handles.color,
             Self::Texture => handles.texture,
@@ -230,16 +157,15 @@ impl Program {
 
 impl Binding {
     pub(crate) fn reset(&mut self) {
-        self.handles = ffi::Handles::default();
+        self.handles = types::Handles::default();
         self.blend = Default::default();
         self.initialized(0);
     }
 
-    #[cfg(any(feature = "desktop-sdl", test))]
-    pub(crate) fn prepare(&mut self, view: &mut crate::display::ffi::DrawView, program: Program) {
+    pub(crate) fn prepare(&mut self, view: &mut crate::display::types::DrawView, program: Program) {
         view.program = program.id(&self.handles);
         view.bind = self.select(view.program).changed;
-        view.set_blend = self.blend.blend(crate::textures::ffi::Blend::Alpha);
+        view.set_blend = self.blend.blend(crate::textures::types::Blend::Alpha);
         view.factors = self.blend;
     }
 
@@ -268,7 +194,7 @@ impl Binding {
 mod tests {
     use super::{
         Program,
-        ffi::{Binding, Handles},
+        types::{Binding, Handles},
     };
 
     #[test]
@@ -300,9 +226,9 @@ mod tests {
 
     #[test]
     fn views_restore_alpha_after_glyphs_stereo_and_shader_resets() {
-        use crate::textures::ffi::Blend;
+        use crate::textures::types::Blend;
         let mut gl = Binding::default();
-        let mut view = crate::display::ffi::DrawView::default();
+        let mut view = crate::display::types::DrawView::default();
         for previous in [Blend::Empty, Blend::Premultiplied, Blend::Additive] {
             gl.blend.blend(previous);
             gl.prepare(&mut view, Program::Color);
@@ -334,7 +260,7 @@ mod tests {
 
         gl.handles.color = 4;
         gl.handles.texture = 7;
-        let mut view = crate::display::ffi::DrawView::default();
+        let mut view = crate::display::types::DrawView::default();
         gl.prepare(&mut view, Program::Color);
         assert_eq!(view.program, 4);
         assert!(view.bind);

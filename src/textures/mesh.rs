@@ -1,5 +1,5 @@
 //! Triangle meshes used for the guitar fret and hammer-on cap.
-use super::ffi::Vertex;
+use super::types::Vertex;
 use crate::library::path;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};

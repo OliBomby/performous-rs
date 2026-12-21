@@ -1,4 +1,4 @@
-use performous_core::database::{decode, ffi::*, read_xml};
+use performous::database::{decode, read_xml, types::*};
 use std::fs;
 
 #[test]
@@ -97,8 +97,8 @@ fn failed_write_preserves_existing_database_and_removes_temporary_file() {
 
 #[test]
 fn live_stores_move_legacy_profiles_and_scores_into_the_saved_order() {
-    use performous_core::database::ffi::{Player, Score};
-    use performous_core::{profiles::new_profiles, scores::history};
+    use performous::database::types::{Player, Score};
+    use performous::{profiles::new_profiles, scores::history};
     let mut profiles = new_profiles();
     profiles.add("Existing".into(), "".into(), true, 1);
     let admitted = profiles.restore(vec![

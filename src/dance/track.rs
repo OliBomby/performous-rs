@@ -1,8 +1,8 @@
 //! Dance lane resources, camera and layer order. The shader receives the
 //! cursor batch first, followed by arrows in chart order.
-use super::{Session, ffi::*, layout, playable};
-use crate::display::{self, ffi::Layer};
-use crate::graph::{Image, ffi::SpriteDraw};
+use super::{Session, layout, playable, types::*};
+use crate::display::{self, types::Layer};
+use crate::graph::{Image, types::SpriteDraw};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -33,24 +33,11 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
     Ok(Box::new(lane))
 }
 
-// Other standard libraries can select a different panel first in a
-// chord. Give the compatibility sorter times only, never live scores.
-#[cfg(any(all(test, performous_bridge), performous_native_sort))]
-fn native_order(notes: &mut [Step]) -> Result<()> {
-    let ends: Vec<_> = notes.iter().map(|note| note.end).collect();
-    let order = crate::platform::reference::ffi::native_step_order(&ends)?;
-    crate::platform::order::apply(notes, order);
-    Ok(())
-}
-
 pub fn ordered_steps(chart: &Steps) -> Result<Vec<Step>> {
     let mut notes = playable(chart);
-    #[cfg(not(performous_native_sort))]
+
     crate::platform::order::host().sort(&mut notes, |a, b| a.end < b.end);
-    #[cfg(performous_native_sort)]
-    if notes.len() > 1 {
-        native_order(&mut notes)?;
-    }
+
     Ok(notes)
 }
 
@@ -181,7 +168,7 @@ impl Lane {
 
 #[test]
 fn unavailable_difficulties_keep_the_selected_chart() {
-    use crate::charts::{dance_tracks, ffi::Arrow};
+    use crate::charts::{dance_tracks, types::Arrow};
     let charts = dance_tracks(
         vec![Steps {
             mode: "dance-single".into(),
@@ -263,47 +250,4 @@ fn batches_stop_for_judgements_and_texture_changes() {
     assert_eq!(batch.draws[0].counts, [4, 0]);
     assert_eq!(batch.vertices.len(), 4);
     assert_eq!(batch.draws[0].block.kind, 3);
-}
-
-// Compare the complete permutation, including chord notes with equal ends.
-#[test]
-#[cfg(not(performous_native_sort))]
-#[cfg(performous_bridge)]
-fn same_end_order_matches_the_compiled_standard_library() {
-    let order = crate::platform::order::host();
-    for n in (0..=70).chain([97, 127, 128, 129, 255, 512, 2047, 8192]) {
-        for case in 0..7 {
-            let mut steps: Vec<_> = (0..n)
-                .map(|i| Step {
-                    panel: i as u32,
-                    end: match case {
-                        0 => 3.,
-                        1 => (i / 4) as f64,
-                        2 => ((n - i) / 3) as f64,
-                        3 => (i * 13 % 19) as f64,
-                        4 => i.min(n - i) as f64,
-                        5 => {
-                            if i % 2 == 0 {
-                                -0.
-                            } else {
-                                0.
-                            }
-                        }
-                        _ => (i * 71 % 283) as f64,
-                    },
-                    ..Step::default()
-                })
-                .collect();
-            let mut reference = steps.clone();
-            native_order(&mut reference).unwrap();
-            order.sort(&mut steps, |a, b| a.end < b.end);
-            assert!(
-                steps
-                    .iter()
-                    .zip(&reference)
-                    .all(|(a, b)| a.panel == b.panel),
-                "length {n}, case {case}"
-            );
-        }
-    }
 }

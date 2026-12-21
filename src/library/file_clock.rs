@@ -100,8 +100,8 @@ pub(super) fn folder_time(folder: &[u8]) -> io::Result<i64> {
 
 pub(crate) fn sort_time(folder: &[u8]) -> io::Result<i64> {
     use crate::logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     };
     match modified(folder) {
         Ok(time) => Ok(CLOCK.seconds(time)),

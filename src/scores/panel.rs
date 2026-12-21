@@ -1,14 +1,14 @@
 //! End-of-song results share the ordered board with player selection.
 use super::{
     Board,
-    ffi::{Award, Placement},
+    types::{Award, Placement},
 };
 use crate::graph::Image;
 use crate::{
-    display::{self, ffi::Layer},
+    display::{self, types::Layer},
     graph::{
         self, Text,
-        ffi::{DrawState, Label, Painter, ProgressBar},
+        types::{DrawState, Label, Painter, ProgressBar},
     },
     playback::Singers,
     sing::Band,
@@ -111,7 +111,7 @@ impl Award {
 
 #[test]
 fn category_and_score_pick_the_original_translation_keys() {
-    use super::{award, ffi::Category};
+    use super::{award, types::Category};
     assert_eq!(award(None).caption(), "No player!");
     for (points, expected) in [
         (8001, ["Hit singer", "Maniac", "Virtuoso"]),

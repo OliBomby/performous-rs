@@ -1,4 +1,4 @@
-use super::ffi::Header;
+use super::types::Header;
 use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use serde_json::Value;
@@ -108,7 +108,7 @@ impl Fields {
             *field = self.take(name)?;
         }
         Some(Header {
-            info: crate::charts::ffi::SongInfo {
+            info: crate::charts::types::SongInfo {
                 title: self.take(Key::Title)?,
                 artist: self.take(Key::Artist)?,
                 edition: self.take(Key::Edition)?,

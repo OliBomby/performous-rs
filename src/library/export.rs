@@ -72,13 +72,7 @@ pub(super) fn artist_order(
         bytes.truncate(length);
         keys.push(bytes);
     }
-    #[cfg(performous_native_sort)]
-    {
-        use crate::platform::reference::ffi::{SortKey, native_order};
-        let keys: Vec<_> = keys.into_iter().map(|bytes| SortKey { bytes }).collect();
-        native_order(&keys).map_err(io::Error::other)
-    }
-    #[cfg(not(performous_native_sort))]
+
     {
         let mut indices: Vec<_> = (0..keys.len()).collect();
         crate::platform::order::host().sort(&mut indices, |&a, &b| keys[a] < keys[b]);
@@ -144,42 +138,4 @@ fn write_rows<'a>(
         writeln!(out, "</songlist>")
     })?;
     Ok(errors)
-}
-
-#[test]
-#[cfg(performous_bridge)]
-fn export_preserves_equal_artist_order_and_retries_long_collation_keys() {
-    use crate::platform::reference::ffi::{SortKey, native_order};
-    let names = ["Ana", "B", "a", "ABC", "A", "B", "C", "Ana"];
-    let rows: Vec<_> = names
-        .iter()
-        .cycle()
-        .take(129)
-        .map(|name| ExportSong {
-            artist_key: (*name).into(),
-            ..Default::default()
-        })
-        .collect();
-    let keys: Vec<_> = rows
-        .iter()
-        .map(|row| SortKey {
-            bytes: row.artist_key.to_lowercase().into_bytes(),
-        })
-        .collect();
-    let mut retries = 0;
-    let sorted = artist_order(&rows, |text, bytes| {
-        let needed = 32 + text.len();
-        if bytes.len() < needed {
-            retries += 1;
-        } else {
-            bytes[..32].fill(42);
-            bytes[32..].copy_from_slice(text.to_lowercase().as_bytes());
-        }
-        Ok(needed as i32)
-    })
-    .unwrap();
-    assert_eq!(retries, rows.len());
-    assert_eq!(sorted, native_order(&keys).unwrap());
-    assert!(artist_order(&rows, |_, _| Ok(0)).is_err());
-    assert!(artist_order(&rows, |_, bytes| Ok(bytes.len() as i32 + 1)).is_err());
 }

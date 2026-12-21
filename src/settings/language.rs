@@ -1,15 +1,13 @@
 //! Stable settings IDs follow the original locale-key order. Auto has its
 //! own sentinel in config.xml, independent of the selected system locale.
-#[cfg(feature = "native-tests")]
-use super::ffi::LocaleHost;
-use super::ffi::{Item, Language, LanguageSetting};
+
 use super::messages;
+use super::types::{Item, Language, LanguageSetting};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
-#[cfg(feature = "native-tests")]
-use std::pin::Pin;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
 
@@ -152,25 +150,10 @@ pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std
     )
 }
 
-#[cfg(feature = "native-tests")]
-type Fixture<'a> = Option<Pin<&'a mut LocaleHost>>;
-#[cfg(not(feature = "native-tests"))]
 type Fixture<'a> = std::marker::PhantomData<&'a ()>;
 
 #[derive(Default)]
 struct Catalog<'a>(Fixture<'a>);
-
-#[cfg(feature = "native-tests")]
-pub(crate) fn open_catalog(
-    host: Pin<&mut LocaleHost>,
-    setting: &mut Item,
-    has_root: bool,
-    root: &[u8],
-    locale: &[u8],
-) -> Result<(), Box<dyn std::error::Error>> {
-    let catalog = Catalog(Some(host));
-    load_catalog(catalog, setting, has_root, root, locale)
-}
 
 fn load_catalog(
     mut host: Catalog<'_>,
@@ -186,10 +169,7 @@ fn load_catalog(
             Level::Debug,
             &[b"Add locale path=".as_slice(), path].concat(),
         );
-        #[cfg(feature = "native-tests")]
-        if let Some(h) = host.0.as_mut() {
-            h.as_mut().add_path(path)?;
-        }
+
         // The original lookup concatenates "/<locale>" even for an
         // explicitly empty root.
         paths.push(crate::assets::from_narrow(if path.is_empty() {
@@ -200,17 +180,10 @@ fn load_catalog(
         Ok::<_, Box<dyn std::error::Error>>(())
     })?;
     messages::open(paths);
-    #[cfg(feature = "native-tests")]
-    if let Some(h) = host.0.as_mut() {
-        h.as_mut().start_catalog()?;
-    }
+
     let choices = languages();
     for locale in &choices {
         if locale.key != "None" {
-            #[cfg(feature = "native-tests")]
-            if let Some(h) = host.0.as_mut() {
-                h.as_mut().preload(&locale.key)?;
-            }
             messages::preload(&locale.key)?;
         }
     }
@@ -231,14 +204,7 @@ fn load_catalog(
     Ok(())
 }
 
-fn system_locale(_host: &Catalog<'_>) -> Result<String, crate::HostError> {
-    #[cfg(feature = "native-tests")]
-    if let Some(h) = &_host.0 {
-        let scripted = h.system_locale()?;
-        if !scripted.is_empty() {
-            return Ok(scripted);
-        }
-    }
+fn system_locale(_host: &Catalog<'_>) -> std::io::Result<String> {
     for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Ok(value) = std::env::var(key)
             && !value.is_empty()
@@ -246,17 +212,13 @@ fn system_locale(_host: &Catalog<'_>) -> Result<String, crate::HostError> {
             return Ok(value);
         }
     }
-    #[cfg(all(windows, performous_desktop))]
+    #[cfg(windows)]
     return Ok(crate::platform::windows::user_locale());
-    #[cfg(not(all(windows, performous_desktop)))]
+    #[cfg(not(windows))]
     Ok("C".into())
 }
 
 fn install_messages(_host: &mut Catalog<'_>, key: &str) -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(feature = "native-tests")]
-    if let Some(h) = _host.0.as_mut() {
-        h.as_mut().install_messages(key)?;
-    }
     messages::select(key)?;
     Ok(())
 }
@@ -285,38 +247,11 @@ struct Orders {
 
 impl Catalog<'_> {
     fn select_locale(&mut self, key: &str) -> Result<String, String> {
-        #[cfg(feature = "native-tests")]
-        if let Some(h) = self.0.as_mut()
-            && h.scripted_locale()
-        {
-            return h.as_mut().scripted_select(key).map_err(|e| e.to_string());
-        }
-        #[cfg(performous_desktop)]
-        return super::icu::select_locale(key);
-        #[cfg(not(performous_desktop))]
-        {
-            let _ = key;
-            Err("Opening a locale catalog requires the desktop build".into())
-        }
+        super::icu::select_locale(key)
     }
 
     fn order(&mut self, locale: &str, keyword: &str) -> Result<String, String> {
-        #[cfg(feature = "native-tests")]
-        if let Some(h) = self.0.as_mut()
-            && h.scripted_locale()
-        {
-            return h
-                .as_mut()
-                .scripted_order(locale, keyword)
-                .map_err(|e| e.to_string());
-        }
-        #[cfg(performous_desktop)]
-        return super::icu::order(locale, keyword);
-        #[cfg(not(performous_desktop))]
-        {
-            let _ = (locale, keyword);
-            Err("Opening a locale catalog requires the desktop build".into())
-        }
+        super::icu::order(locale, keyword)
     }
 }
 
@@ -342,15 +277,6 @@ pub(crate) fn set_language(
     from_settings: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     change_language(&mut Catalog::default(), value, from_settings)
-}
-
-#[cfg(feature = "native-tests")]
-pub(super) fn scripted_language(
-    host: Pin<&mut LocaleHost>,
-    value: &str,
-    from_settings: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
-    change_language(&mut Catalog(Some(host)), value, from_settings)
 }
 
 fn change_language(
@@ -387,15 +313,7 @@ fn change_language(
         }
     }
     MESSAGE_REVISION.fetch_add(1, Ordering::Relaxed);
-    // A fallback only changes the catalog. Keep the requested collation
-    // and case mapping for the browser and the chart loader.
-    #[cfg(feature = "native-tests")]
-    if let Some(h) = host.0.as_mut() {
-        h.as_mut().publish_collators(&orders.search, &orders.sort)?;
-    } else {
-        crate::collation::publish(&orders.search, &orders.sort)?;
-    }
-    #[cfg(not(feature = "native-tests"))]
+
     crate::collation::publish(&orders.search, &orders.sort)?;
     *ICU_LOCALE.write().unwrap_or_else(|e| e.into_inner()) = orders.locale;
     Ok(())
@@ -432,10 +350,12 @@ mod tests {
 
     #[test]
     fn language_names_are_available_to_translators() {
-        let keys = include_str!("../../game/translation_keys.h");
+        mod translation {
+            include!("../../data/translation_keys.rs");
+        }
         for (_, name) in LANGUAGES {
             assert!(
-                keys.contains(&format!("translate_noop({name:?})")),
+                translation::KEYS.contains(&name),
                 "missing translation key for {name}"
             );
         }

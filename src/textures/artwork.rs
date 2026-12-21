@@ -1,17 +1,17 @@
 //! Image dispatch and the premultiplied PNG cache for SVG artwork.
-#[cfg(any(test, feature = "native-tests"))]
-use super::ffi;
-use super::ffi::{Format, Raster};
+#[cfg(test)]
+use super::types;
+use super::types::{Format, Raster};
 use crate::{
     assets,
     image::{
         self,
-        ffi::{Kind, Size},
+        types::{Kind, Size},
     },
     library::native_path,
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
     settings,
 };
@@ -90,7 +90,6 @@ fn measure_svg(
         .map_err(|error| error.to_string())
 }
 
-#[cfg(feature = "librsvg-rebind")]
 fn open_document(file: &std::ffi::CStr) -> Option<librsvg_rebind::Handle> {
     use librsvg_rebind::Handle;
     if let Ok(name) = file.to_str() {
@@ -111,7 +110,6 @@ fn open_document(file: &std::ffi::CStr) -> Option<librsvg_rebind::Handle> {
     None
 }
 
-#[cfg(feature = "librsvg-rebind")]
 fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String> {
     use librsvg_rebind::{Rectangle, prelude::*};
     let file = assets::graphics_file(path).map_err(|e| e.to_string())?;
@@ -145,15 +143,6 @@ fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String
             Ok(())
         })
         .map_err(|e| e.to_string())
-}
-
-#[cfg(all(feature = "pangocairo", not(feature = "librsvg-rebind")))]
-use super::legacy_svg::render_svg;
-
-#[cfg(not(feature = "pangocairo"))]
-fn render_svg(path: &[u8], _: f32, _: &mut Raster) -> Result<(), String> {
-    assets::graphics_file(path).map_err(|e| e.to_string())?;
-    Err("Missing SVG renderer".into())
 }
 
 fn svg(
@@ -254,7 +243,6 @@ fn file_error(prefix: &str, path: &[u8]) -> Result<Raster, String> {
     Err(format!("{prefix}{}", String::from_utf8_lossy(&name)))
 }
 
-#[cfg(feature = "libwebp")]
 fn webp(data: &[u8]) -> Result<Raster, String> {
     let (width, height) = libwebp::WebPGetInfo(data)
         .ok()
@@ -266,11 +254,6 @@ fn webp(data: &[u8]) -> Result<Raster, String> {
     libwebp::WebPDecodeRGBAInto(data, &mut frame.pixels, width * 4)
         .map_err(|_| "Failed Decoding WEBP file")?;
     Ok(frame)
-}
-
-#[cfg(not(feature = "libwebp"))]
-fn webp(_: &[u8]) -> Result<Raster, String> {
-    Err("Failed Checking WEBP file".into())
 }
 
 fn decode(path: &[u8]) -> Result<Raster, String> {
@@ -293,13 +276,7 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
             _ => {}
         }
     }
-    #[cfg(feature = "native-tests")]
-    {
-        let mut frame = Raster::default();
-        if ffi::decode_other(path, &mut frame).map_err(|e| e.to_string())? {
-            return Ok(frame);
-        }
-    }
+
     let reason = if source.is_some() {
         "Unknown image file format: "
     } else {
@@ -323,7 +300,6 @@ mod tests {
     use super::*;
     use std::fs;
 
-    #[cfg(feature = "libwebp")]
     #[test]
     fn webp_preserves_alpha_and_reports_header_and_payload_errors_separately() {
         let pixels = [
@@ -421,7 +397,7 @@ mod tests {
 
     #[test]
     fn texture_transfer_keeps_display_aspect_independent_of_row_padding() {
-        let mut image = ffi::Storage::default();
+        let mut image = types::Storage::default();
         let frame = Raster {
             width: 1276,
             height: 720,
@@ -439,7 +415,7 @@ mod tests {
         let next = image.transfer(&frame, false, 1).unwrap();
         assert!(next.reuse && !next.configure);
         let invalid = Raster {
-            format: Format { repr: 99 },
+            width: u32::MAX,
             ..Raster::default()
         };
         assert!(image.transfer(&invalid, true, 0).is_err());
@@ -480,7 +456,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "pangocairo")]
     #[test]
     fn svg_draws_intrinsic_and_viewbox_sizes_with_premultiplied_color() {
         let dir =

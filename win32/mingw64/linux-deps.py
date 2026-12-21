@@ -1,6 +1,5 @@
 """Install the pinned Linux-hosted MinGW compiler and Windows x64 libraries."""
 
-import argparse
 import fcntl
 import hashlib
 import os
@@ -15,7 +14,6 @@ from urllib.request import urlopen
 
 
 LOCK = Path(__file__).with_suffix(".lock")
-TEST_LOCK = LOCK.with_name("linux-tests.lock")
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 DESTINATION = Path(os.environ.get("PERFORMOUS_WINDOWS_DEPS_DIR") or
                    CACHE / "performous" / "windows-x64-deps").resolve()
@@ -40,28 +38,15 @@ def target_library(member, destination):
         parts[1] == "bin" and Path(member.name).suffix.lower() == ".dll"
     ):
         return tarfile.data_filter(member, destination)
-    if parts[1:3] == ("share", "cmake"):
-        return tarfile.data_filter(member, destination)
     return None
 
 
-def catalog(with_tests):
-    packages = LOCK.read_bytes()
-    if with_tests:
-        packages += b"\n" + TEST_LOCK.read_bytes()
-    return packages
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--with-tests", action="store_true",
-                        help="include G++ and GoogleTest for the native comparison suite")
-    args = parser.parse_args()
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         raise SystemExit("The Windows cross-build requires an x86-64 Linux host.")
 
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)
-    selected = catalog(args.with_tests)
+    selected = LOCK.read_bytes()
     fingerprint = hashlib.sha256(selected).hexdigest()
     marker = DESTINATION / ".lock-sha256"
     with DESTINATION.with_suffix(".lock").open("w") as lock:
@@ -69,9 +54,6 @@ def main():
         if marker.is_file():
             installed = marker.read_text()
             if installed == fingerprint:
-                return
-            # A comparison SDK can also build the game. Keep it installed.
-            if not args.with_tests and installed == hashlib.sha256(catalog(True)).hexdigest():
                 return
 
         packages = [

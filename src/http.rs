@@ -9,7 +9,7 @@ use axum::{
     http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use desktop::Service;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::Mutex;
@@ -18,7 +18,7 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
 
-pub mod ffi {
+pub mod types {
     pub use super::Reply;
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     #[repr(u8)]
@@ -46,7 +46,7 @@ pub mod ffi {
     }
 }
 
-use ffi::{Event, Kind};
+use types::{Event, Kind};
 
 enum Content {
     Bytes(u16, String, &'static str),

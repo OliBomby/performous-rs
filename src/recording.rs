@@ -1,7 +1,7 @@
 //! Version-one game reports. Record raw engine calls in their original order.
 //! No names, paths, lyrics or audio are included in the exported data.
 use crate::{charts, guitar, library::path, output::numbered};
-use crate::{guitar::ffi::Settings, input::ffi::SourceType};
+use crate::{guitar::types::Settings, input::types::SourceType};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -195,17 +195,17 @@ struct Chart<'a> {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Notes<'a> {
-    Band(BTreeMap<String, &'a [guitar::ffi::Span]>),
-    Dance(&'a [charts::ffi::Arrow]),
+    Band(BTreeMap<String, &'a [guitar::types::Span]>),
+    Dance(&'a [charts::types::Arrow]),
 }
 
-impl Serialize for guitar::ffi::Span {
+impl Serialize for guitar::types::Span {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         [self.begin, self.end].serialize(serializer)
     }
 }
 
-impl Serialize for charts::ffi::Arrow {
+impl Serialize for charts::types::Arrow {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         (self.begin, self.end, self.panel, char::from(self.kind)).serialize(serializer)
     }
@@ -214,10 +214,10 @@ impl Serialize for charts::ffi::Arrow {
 impl Selection {
     fn export<'a>(
         &'a self,
-        lanes: &'a [guitar::ffi::Lane],
-        steps: Option<&'a [charts::ffi::Arrow]>,
+        lanes: &'a [guitar::types::Lane],
+        steps: Option<&'a [charts::types::Arrow]>,
     ) -> io::Result<Chart<'a>> {
-        use crate::input::ffi::DevType;
+        use crate::input::types::DevType;
         let device = if steps.is_some() {
             DevType::DANCEPAD
         } else {
@@ -253,7 +253,7 @@ impl Recorder {
         notes: &[u8],
         version: &str,
         options: Options,
-        band: &guitar::ffi::Band,
+        band: &guitar::types::Band,
     ) -> io::Result<Vec<u8>> {
         let charts = self
             .charts
@@ -274,7 +274,7 @@ impl Recorder {
         notes: &[u8],
         version: &str,
         options: Options,
-        dance: &charts::ffi::DanceTracks,
+        dance: &charts::types::DanceTracks,
     ) -> io::Result<Vec<u8>> {
         let charts = self
             .charts
@@ -298,7 +298,7 @@ impl Recorder {
         version: &str,
         options: Options,
         charts: Vec<Chart<'_>>,
-        stops: &[charts::ffi::Stop],
+        stops: &[charts::types::Stop],
     ) -> io::Result<Vec<u8>> {
         let notes = path(notes)?;
         let extension = notes

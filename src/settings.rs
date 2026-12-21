@@ -2,21 +2,17 @@
 mod access;
 mod choices;
 mod control;
-#[cfg(performous_desktop)]
+
 mod icu;
 mod item;
 mod labels;
 mod language;
-#[cfg(feature = "native-tests")]
-mod locale;
+
 mod messages;
 use language::current_language;
-#[cfg(performous_desktop)]
+
 pub(crate) use language::icu_locale;
-#[cfg(feature = "native-tests")]
-pub(crate) use language::open_catalog;
-#[cfg(feature = "native-tests")]
-use language::scripted_language;
+
 pub(crate) use language::{message_revision, open_desktop_catalog, set_language, turkic_case};
 pub(crate) use messages::translate;
 mod live;
@@ -35,7 +31,7 @@ pub use live::{
     round_trip, svg_lod,
 };
 pub use pending::{PendingSave, pending_save};
-#[cfg(performous_desktop)]
+
 pub(crate) use registry::load_desktop;
 pub(crate) use registry::{Binding, desktop_settings};
 pub use registry::{Registry, registry};
@@ -43,115 +39,102 @@ use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
-pub mod ffi {
-    pub use super::control::{Change, Edit};
-    #[cfg(not(feature = "native-tests"))]
-    pub use super::labels::{Labels, config_labels};
-    #[cfg(feature = "native-tests")]
-    pub use super::locale::ffi::*;
-    pub use super::native::*;
-}
-
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "settings")]
-mod native {
-    #[derive(Debug, PartialEq, Eq)]
-    enum Layer {
+pub mod types {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Layer {
         Schema,
         System,
         User,
     }
     #[derive(Clone, Debug, Default, PartialEq)]
-    struct Value {
-        numeric: f64,
-        strings: Vec<String>,
+    pub struct Value {
+        pub numeric: f64,
+        pub strings: Vec<String>,
     }
     #[derive(Debug, Default)]
-    struct Entry {
-        name: String,
-        kind: String,
-        short_desc: String,
-        long_desc: String,
-        unit: String,
-        multiplier: f64,
-        minimum: f64,
-        maximum: f64,
-        step: f64,
-        labels: Vec<String>,
-        factory: Value,
-        system: Value,
-        current: Value,
+    pub struct Entry {
+        pub name: String,
+        pub kind: String,
+        pub short_desc: String,
+        pub long_desc: String,
+        pub unit: String,
+        pub multiplier: f64,
+        pub minimum: f64,
+        pub maximum: f64,
+        pub step: f64,
+        pub labels: Vec<String>,
+        pub factory: Value,
+        pub system: Value,
+        pub current: Value,
     }
     #[derive(Debug, Default)]
-    struct Menu {
-        name: String,
-        short_desc: String,
-        long_desc: String,
-        items: Vec<String>,
+    pub struct Menu {
+        pub name: String,
+        pub short_desc: String,
+        pub long_desc: String,
+        pub items: Vec<String>,
     }
     #[derive(Default)]
-    struct DocumentData {
-        items: Vec<Entry>,
-        menus: Vec<Menu>,
+    pub struct DocumentData {
+        pub items: Vec<Entry>,
+        pub menus: Vec<Menu>,
     }
     #[derive(Debug, Default)]
-    struct Output {
-        name: String,
-        kind: String,
-        value: Value,
-        selection: usize,
+    pub struct Output {
+        pub name: String,
+        pub kind: String,
+        pub value: Value,
+        pub selection: usize,
     }
     #[derive(Debug, Copy, Clone, Default, PartialEq)]
-    struct Scalar {
-        flag: bool,
-        integer: i32,
-        count: u16,
-        decimal: f32,
+    pub struct Scalar {
+        pub flag: bool,
+        pub integer: i32,
+        pub count: u16,
+        pub decimal: f32,
     }
     #[derive(Debug, Copy, Clone, Default)]
-    struct Bounds {
-        minimum: f64,
-        maximum: f64,
-        step: f64,
+    pub struct Bounds {
+        pub minimum: f64,
+        pub maximum: f64,
+        pub step: f64,
     }
-    // Native paths and device rules may contain bytes outside UTF-8.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
-    struct Field {
-        bytes: Vec<u8>,
+    pub struct Field {
+        pub bytes: Vec<u8>,
     }
     #[derive(Clone, Debug, Default)]
-    struct Control {
-        text: Vec<Field>,
-        system_text: Vec<Field>,
-        factory_text: Vec<Field>,
-        current: Scalar,
-        system: Scalar,
-        factory: Scalar,
-        labels: Vec<String>,
-        selection: u16,
+    pub struct Control {
+        pub text: Vec<Field>,
+        pub system_text: Vec<Field>,
+        pub factory_text: Vec<Field>,
+        pub current: Scalar,
+        pub system: Scalar,
+        pub factory: Scalar,
+        pub labels: Vec<String>,
+        pub selection: u16,
     }
     #[derive(Clone, Debug, Default)]
-    struct Item {
-        name: String,
-        kind: String,
-        short_desc: String,
-        long_desc: String,
-        unit: String,
-        multiplier: f64,
-        bounds: Bounds,
-        value: Control,
-        previous: String,
+    pub struct Item {
+        pub name: String,
+        pub kind: String,
+        pub short_desc: String,
+        pub long_desc: String,
+        pub unit: String,
+        pub multiplier: f64,
+        pub bounds: Bounds,
+        pub value: Control,
+        pub previous: String,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Effect {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Effect {
         None,
         Restart,
         Shaders,
         Language,
     }
-    #[derive(Debug, PartialEq, Eq)]
-    enum DisplayMode {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum DisplayMode {
         Literal,
         Number,
         Enabled,
@@ -159,89 +142,27 @@ mod native {
         Count,
     }
     #[derive(Debug)]
-    struct DisplayValue {
-        mode: DisplayMode,
-        bytes: Vec<u8>,
+    pub struct DisplayValue {
+        pub mode: DisplayMode,
+        pub bytes: Vec<u8>,
     }
     #[derive(Debug, PartialEq, Eq)]
-    struct Language {
-        key: String,
-        name: String,
+    pub struct Language {
+        pub key: String,
+        pub name: String,
     }
     #[derive(Debug, PartialEq, Eq)]
-    struct LanguageSetting {
-        id: u16,
-        apply: bool,
+    pub struct LanguageSetting {
+        pub id: u16,
+        pub apply: bool,
     }
 
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Registry;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "C++" {
-        include!("performous-core/src/settings/locale.rs.h");
-        #[cxx_name = "LocaleHost"]
-        type FixtureLocale = super::locale::ffi::LocaleHost;
-    }
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn publish(name: &str, value: f64);
-        fn music_volume(preview: bool) -> u32;
-        fn effect_volume() -> u32;
-        fn round_trip() -> f32;
-        fn difficulty() -> u32;
-        fn normalize_songs() -> bool;
-        fn svg_lod() -> f32;
+    pub use super::control::{Change, Edit};
 
-        fn desktop_settings() -> &'static Registry;
-        fn registry() -> Box<Registry>;
-        fn menus(self: &Registry) -> &[Menu];
-        fn setup_item(self: &mut Registry, name: String) -> &mut Item;
-        fn snapshot(self: &Registry, name: &str) -> Item;
-        fn blank_item(kind: &str) -> Item;
-        fn change(self: &mut Item, direction: i32);
-        #[cxx_name = "i"]
-        fn integer(self: &Item) -> Result<i32>;
-        #[cxx_name = "ui"]
-        fn count(self: &Item) -> Result<u16>;
-        #[cxx_name = "f"]
-        fn decimal(self: &Item) -> Result<f32>;
-        #[cxx_name = "b"]
-        fn flag(self: &Item) -> Result<bool>;
-        fn set_integer(self: &mut Item, value: i32) -> Result<()>;
-        fn set_count(self: &mut Item, value: u16) -> Result<()>;
-        fn set_flag(self: &mut Item, value: bool) -> Result<()>;
-        fn check_list(self: &Item) -> Result<()>;
-        fn text(self: &Item) -> Result<&[u8]>;
-        fn selected_option(self: &Item) -> Result<&[u8]>;
-        fn restore(self: &mut Item, factory: bool);
-        fn at_default(self: &Item, factory: bool) -> Result<bool>;
-        fn adjustable(self: &Item) -> bool;
-        fn enum_name(self: &Item) -> &str;
-        fn contains(self: &Control, bytes: &[u8]) -> bool;
-        fn append(self: &mut Control, bytes: &[u8]);
-        #[rust_name = "set_language"]
-        fn desktop_language(key: &str, from_settings: bool) -> Result<()>;
-        fn open_catalog(
-            host: Pin<&mut FixtureLocale>,
-            setting: &mut Item,
-            has_root: bool,
-            root: &[u8],
-            locale: &[u8],
-        ) -> Result<()>;
-        #[cxx_name = "set_language"]
-        fn scripted_language(
-            host: Pin<&mut FixtureLocale>,
-            value: &str,
-            from_settings: bool,
-        ) -> Result<()>;
-        fn current_language() -> String;
-    }
+    pub use super::labels::{Labels, config_labels};
 }
 
-use ffi::*;
+use types::*;
 
 #[derive(Default)]
 pub struct Settings {
@@ -254,7 +175,7 @@ pub fn settings() -> Box<Settings> {
 }
 
 fn config_file(
-    paths: &crate::assets::ffi::SystemPaths,
+    paths: &crate::assets::types::SystemPaths,
     system: bool,
 ) -> io::Result<std::path::PathBuf> {
     let dir = if system { &paths.system } else { &paths.config };
@@ -263,8 +184,8 @@ fn config_file(
 
 fn load_settings() -> Result<Settings, String> {
     use crate::logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     };
     let paths = crate::assets::locations();
     let mut loader = Settings::default();

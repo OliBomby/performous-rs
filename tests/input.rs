@@ -1,4 +1,4 @@
-use performous_core::input::{ffi::*, *};
+use performous::input::{types::*, *};
 
 const MODES: Modes = Modes {
     enabled: true,

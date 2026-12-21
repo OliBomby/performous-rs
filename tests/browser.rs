@@ -1,9 +1,9 @@
-use performous_core::browser::{
-    ffi::{Key, Order},
+use performous::browser::{
     new_browser,
+    types::{Key, Order},
 };
-use performous_core::input::ffi::{NavButton, NavMenu};
-use performous_core::{
+use performous::input::types::{NavButton, NavMenu};
+use performous::{
     charts::{cached_dance, vocal_parts},
     library::empty_chart,
 };
@@ -157,7 +157,7 @@ fn all_track_combinations_and_function_key_cycles() {
 
 #[test]
 fn web_queries_only_change_the_order_for_recognized_pairs() {
-    use performous_core::browser::web_order;
+    use performous::browser::web_order;
     for (field, order) in [
         ("artist", Order::Artist),
         ("title", Order::Title),
@@ -184,9 +184,9 @@ fn web_queries_only_change_the_order_for_recognized_pairs() {
 
 #[test]
 fn cancel_unwinds_jukebox_menu_search_and_filter_before_leaving() {
-    use performous_core::browser::{
-        ffi::{Action, Context},
+    use performous::browser::{
         screen,
+        types::{Action, Context},
     };
     let mut picker = screen();
     picker.edit(b"query");
@@ -227,9 +227,9 @@ fn cancel_unwinds_jukebox_menu_search_and_filter_before_leaving() {
 
 #[test]
 fn playlist_and_controller_input_priority() {
-    use performous_core::browser::{
-        ffi::{Action, Context},
+    use performous::browser::{
         screen,
+        types::{Action, Context},
     };
     let mut picker = screen();
     let mut ctx = Context::default();
@@ -274,7 +274,7 @@ fn playlist_and_controller_input_priority() {
 
 #[test]
 fn covers_and_overlapping_instrument_sprites() {
-    use performous_core::browser::{covers, icons, jukebox_title, pulse};
+    use performous::browser::{covers, icons, jukebox_title, pulse};
     let frame = covers(3.0, 3, 10, 0.6, 1.8);
     assert_eq!(frame.count, 8);
     assert_eq!(frame.entries[2].index, 3);
@@ -290,13 +290,12 @@ fn covers_and_overlapping_instrument_sprites() {
     }
     let full = icons(&chart, 0.4, 0.1);
     assert_eq!(full.count, 8);
-    let mut screen = performous_core::browser::screen();
+    let mut screen = performous::browser::screen();
     screen.prepare_icons(&chart, 0.4, 0.1, -0.5, 0.8);
     let vertices = screen.icon_vertices();
     assert_eq!(vertices.len(), 48);
     for (icon, group) in full.entries.iter().zip(vertices.as_chunks::<6>().0) {
-        let old =
-            performous_core::textures::song_icon(icon.sprite, icon.x, -0.5, icon.x + 0.1, 0.8);
+        let old = performous::textures::song_icon(icon.sprite, icon.x, -0.5, icon.x + 0.1, 0.8);
         for (next, i) in group.iter().zip([0, 1, 2, 2, 1, 3]) {
             assert_eq!(next.position, old.vertices[i].position);
             assert_eq!(next.uv, old.vertices[i].uv);
@@ -321,7 +320,7 @@ fn covers_and_overlapping_instrument_sprites() {
 
 #[test]
 fn jukebox_keeps_backspace_and_blocks_filter_shortcuts() {
-    use performous_core::browser::{ffi::Shortcut, screen};
+    use performous::browser::{screen, types::Shortcut};
     let mut picker = screen();
     assert_eq!(picker.shortcut(21, false), Shortcut::Ignore);
     assert_eq!(picker.shortcut(21, true), Shortcut::Reload);
@@ -336,7 +335,7 @@ fn jukebox_keeps_backspace_and_blocks_filter_shortcuts() {
 
 #[test]
 fn cover_priority_and_background_animation_match_the_texture_thresholds() {
-    use performous_core::browser::{background, cover_art, ffi::CoverArt};
+    use performous::browser::{background, cover_art, types::CoverArt};
     let mut chart = empty_chart(0);
     assert_eq!(cover_art(&chart), CoverArt::Singing);
     chart.band.add_header("Keyboard");
@@ -360,7 +359,7 @@ fn cover_priority_and_background_animation_match_the_texture_thresholds() {
 
 #[test]
 fn search_survives_reentry_and_edits_one_unicode_scalar_at_a_time() {
-    use performous_core::browser::{ffi::Shortcut, screen};
+    use performous::browser::{screen, types::Shortcut};
     let mut picker = screen();
     let mut browser = new_browser(0);
     picker.edit("Å曲👩‍🎤".as_bytes());
@@ -381,7 +380,7 @@ fn search_survives_reentry_and_edits_one_unicode_scalar_at_a_time() {
 
 #[test]
 fn translated_prompts_keep_spacing_and_search_filter_sort_precedence() {
-    use performous_core::browser::{ffi::Labels, screen};
+    use performous::browser::{screen, types::Labels};
     let mut picker = screen();
     let mut labels = Labels {
         no_search: "search".into(),
@@ -447,7 +446,7 @@ fn path_order_compares_roots_components_and_trailing_separators() {
             text,
         })
         .collect();
-    let mut browser = new_browser(Order::Path.repr);
+    let mut browser = new_browser(Order::Path as u16);
     browser.arrange(&mut keys, false);
     let mut expected = [13, 9, 5, 4, 8, 10, 3, 15, 12, 16, 2, 1, 6, 7, 0, 11, 14];
     assert_eq!(browser.visible(), expected);
@@ -488,9 +487,9 @@ fn shared_artist_prefixes_follow_stable_full_key_order_in_both_directions() {
 
 #[test]
 fn playlist_popup_clamps_both_axes_and_keeps_browser_shortcuts() {
-    use performous_core::browser::{
-        ffi::{Action, Context, Labels},
+    use performous::browser::{
         screen,
+        types::{Action, Context, Labels},
     };
     let mut picker = screen();
     let ctx = Context::default();
@@ -532,7 +531,7 @@ fn playlist_popup_clamps_both_axes_and_keeps_browser_shortcuts() {
 
 #[test]
 fn artwork_slots_are_shared_by_native_path_and_reset_per_screen() {
-    let mut art = performous_core::browser::artwork();
+    let mut art = performous::browser::artwork();
     assert_eq!(art.slot(b"songs/album.jpg").unwrap(), 0);
     assert_eq!(art.slot("songs/夜.jpg".as_bytes()).unwrap(), 1);
     assert_eq!(art.slot(b"songs//album.jpg").unwrap(), 0);
@@ -548,13 +547,13 @@ fn artwork_slots_are_shared_by_native_path_and_reset_per_screen() {
 #[test]
 fn cached_drum_subtracks_count_as_guitars_for_search_but_have_no_guitar_sprite() {
     let mut chart = empty_chart(0);
-    chart.band = performous_core::guitar::cached_band(false, true, false);
+    chart.band = performous::guitar::cached_band(false, true, false);
     let mut browser = new_browser(0);
     for _ in 0..4 {
         browser.change_kind(1);
     }
     assert!(browser.accepts(&chart));
-    let icons = performous_core::browser::icons(&chart, 0.4, 0.1);
+    let icons = performous::browser::icons(&chart, 0.4, 0.1);
     assert_eq!(icons.count, 1);
     assert_eq!(icons.entries[0].sprite, 4);
 }

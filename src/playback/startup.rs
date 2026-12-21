@@ -1,14 +1,14 @@
 //! Decoder startup and the one-time FFmpeg library report.
 use super::{
     DecoderStop, TimestampMode,
-    codec::{Codec, Resampler},
     decoder::track_gain,
-    ffi::{self, Track},
     timestamp_mode,
+    types::{self, Track},
 };
+use crate::av::{Decoder as Codec, Resampler};
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use std::fmt::Write;
 use std::io;
@@ -17,10 +17,8 @@ use std::sync::{Mutex, Once};
 pub(super) fn initialize() {
     static INITIALIZE: Once = Once::new();
     INITIALIZE.call_once(|| {
-        #[cfg(performous_desktop)]
         let versions = crate::av::library_versions();
-        #[cfg(not(performous_desktop))]
-        let versions = ffi::LibraryVersions::default();
+
         let message = library_report(versions.built, versions.running);
         record(System::FFMPEG, Level::Info, message.as_bytes());
     });
@@ -129,7 +127,7 @@ impl Codec<'_> {
         let mut resampler = self.resampler(rate)?;
         // A rejected input layout must stop setup before configuring
         // the stereo output, rates or formats.
-        use ffi::AudioOption;
+        use types::AudioOption;
         for option in [
             AudioOption::InputLayout,
             AudioOption::OutputLayout,

@@ -1,7 +1,7 @@
-use performous_core::display::{
-    background, channels, drawable,
-    ffi::{Extent, Rect},
-    place, projection, separation, stereo, viewports,
+use performous::display::{
+    background, channels, drawable, place, projection, separation, stereo,
+    types::{Extent, Rect},
+    viewports,
 };
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
@@ -123,7 +123,7 @@ fn matrices_match_original_glm_across_ten_thousand_projections() {
 
 #[test]
 fn desktop_gl_context_keeps_attribute_order_and_undefined_axes() {
-    use performous_core::display::{context, window_placement};
+    use performous::display::{context, window_placement};
     let setup = context(false);
     assert_eq!(setup.flags, 0x2a);
     assert_eq!(context(true).flags, 0x202a);
@@ -162,7 +162,7 @@ fn desktop_gl_context_keeps_attribute_order_and_undefined_axes() {
 
 #[test]
 fn anaglyph_eyes_sample_the_full_flipped_buffer_with_quarter_height_offsets() {
-    use performous_core::display::composite_eye;
+    use performous::display::composite_eye;
     for (mode, right) in [(0, false), (0, true), (1, false), (1, true)] {
         let eye = composite_eye(
             mode,
@@ -180,6 +180,6 @@ fn anaglyph_eyes_sample_the_full_flipped_buffer_with_quarter_height_offsets() {
         assert_eq!(v[0].position, [-0.5, y, 0.]);
         assert_eq!(v[3].position, [0.5, y + h, 0.]);
         assert_eq!(v.map(|p| p.uv), [[0., 1.], [1., 1.], [0., 0.], [1., 0.]]);
-        assert_eq!(eye.quad.wrap, performous_core::textures::ffi::Wrap::Clamp);
+        assert_eq!(eye.quad.wrap, performous::textures::types::Wrap::Clamp);
     }
 }

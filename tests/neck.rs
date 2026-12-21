@@ -1,6 +1,6 @@
-use performous_core::guitar::{
+use performous::guitar::{
     self,
-    ffi::{Lane, Span},
+    types::{Lane, Span},
 };
 
 #[test]

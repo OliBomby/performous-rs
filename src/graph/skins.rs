@@ -1,6 +1,6 @@
 //! Construct each display theme in native resource order. The empty image
 //! allocates a texture ID without queuing a file, as on the singing screen.
-use super::{AssetResult, Text, ffi::*};
+use super::{AssetResult, Text, types::*};
 use crate::textures::Ticket;
 use std::rc::Rc;
 
@@ -39,7 +39,7 @@ pub(crate) fn load_label(painter: &Painter, file: &str, factor: f32) -> AssetRes
 }
 
 impl Painter {
-    pub(crate) fn translate(&self, key: &str) -> Result<String, crate::HostError> {
+    pub(crate) fn translate(&self, key: &str) -> std::io::Result<String> {
         Ok(crate::settings::translate(key))
     }
 
@@ -76,13 +76,13 @@ impl Painter {
 
     pub(crate) fn text_lod(&self) -> Result<f32, String> {
         self.settings()
-            .read("graphic/text_lod", crate::settings::ffi::Item::decimal)
+            .read("graphic/text_lod", crate::settings::types::Item::decimal)
     }
 
     pub(crate) fn style(&self, name: &str) -> AssetResult<TextTheme> {
         use crate::logging::{
-            ffi::{Level, System},
             record,
+            types::{Level, System},
         };
         let path = self.theme_path(name)?;
         let style = crate::xml::read_document(&path)
@@ -102,8 +102,8 @@ impl Painter {
         &self,
         name: &str,
         comment: &str,
-    ) -> Result<crate::menu::ffi::Caption, crate::HostError> {
-        Ok(crate::menu::ffi::Caption {
+    ) -> std::io::Result<crate::menu::types::Caption> {
+        Ok(crate::menu::types::Caption {
             name: self.translate(name)?,
             comment: self.translate(comment)?,
         })
@@ -302,6 +302,7 @@ pub(crate) struct IntroTheme {
     pub option_selected: Label,
     pub comment: Label,
     pub short_comment: Label,
+    #[cfg(feature = "webserver")]
     pub notice: Label,
     pub comment_bg: Image,
     pub short_comment_bg: Image,
@@ -315,6 +316,7 @@ pub(crate) fn intro_theme(painter: &Painter) -> AssetResult<IntroTheme> {
         option_selected: painter.themed("mainmenu_option_selected.svg")?,
         comment: painter.themed("mainmenu_comment.svg")?,
         short_comment: painter.themed("mainmenu_short_comment.svg")?,
+        #[cfg(feature = "webserver")]
         notice: painter.themed("intro_webserver_notice.svg")?,
         comment_bg: painter.image("mainmenu_comment_bg.svg")?,
         short_comment_bg: painter.image("mainmenu_scomment_bg.svg")?,

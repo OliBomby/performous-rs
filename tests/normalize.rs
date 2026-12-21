@@ -1,6 +1,6 @@
-use performous_core::charts::{
-    ffi::{Melody, Syllable, Voice},
+use performous::charts::{
     initial_tempo, together,
+    types::{Melody, Syllable, Voice},
 };
 
 fn note(text: &str, begin: f64, end: f64) -> Syllable {

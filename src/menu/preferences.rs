@@ -1,17 +1,16 @@
 //! Apply settings on the input thread. A change to the stereo mode
 //! rebuilds the shaders immediately, even before preferences are saved.
 use super::{
-    Intro,
-    ffi::{IntroAction, ItemKind, NavButton, PanelHost, ScreenInput, Shortcut, Style},
-    settings_key,
+    Intro, settings_key,
+    types::{IntroAction, ItemKind, NavButton, PanelHost, ScreenInput, Shortcut, Style},
 };
 use crate::{
     graph::AssetResult,
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
-    settings::{Binding, Registry, ffi::Effect},
+    settings::{Binding, Registry, types::Effect},
 };
 
 pub(super) trait Preferences {
@@ -38,10 +37,7 @@ impl Preferences for PanelHost<'_> {
         Ok(())
     }
     fn rebuild_shaders(&mut self) -> AssetResult<()> {
-        #[cfg(feature = "desktop-sdl")]
-        return self.system.build_shaders();
-        #[cfg(not(feature = "desktop-sdl"))]
-        Err("Shader changes require an SDL display".into())
+        self.system.build_shaders()
     }
     fn save(&mut self, system: bool) -> AssetResult<()> {
         self.save_config(system)
@@ -205,7 +201,7 @@ impl Intro {
 fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetResult<()> {
     use crate::settings::{
         self,
-        ffi::{Field, Menu},
+        types::{Field, Menu},
     };
     struct Host {
         config: Box<Registry>,

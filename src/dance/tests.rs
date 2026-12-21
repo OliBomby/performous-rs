@@ -1,15 +1,14 @@
 //! Drive the live dance session with presses at known song times.
 use super::{Session, ordered_steps, points, session};
 use crate::{
-    charts::ffi::{Arrow, DanceTracks, Steps, Stop},
+    charts::types::{Arrow, DanceTracks, Steps, Stop},
     input::{
         self,
-        ffi::{Claim, DevType, Source, SourceType},
+        types::{Claim, DevType, Source, SourceType},
     },
     instrument::{
-        Tracks,
-        ffi::{BatchEnd, Panel, Participation},
-        panel, participate, tracks,
+        Tracks, panel, participate, tracks,
+        types::{BatchEnd, Panel, Participation},
     },
 };
 

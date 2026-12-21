@@ -1,11 +1,11 @@
 //! Settings whose choices depend on installed resources and audio devices.
-use super::{ffi::*, language_value};
+use super::{language_value, types::*};
 use crate::{
-    assets::ffi::Name,
+    assets::types::Name,
     devices::backend,
     logging::{
-        ffi::{Level, System},
         record,
+        types::{Level, System},
     },
 };
 

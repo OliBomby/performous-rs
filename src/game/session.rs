@@ -5,11 +5,11 @@
 use super::{
     BannerArt, Banners, Desktop, banners, desktop,
     events::Batch,
-    ffi::{Feedback, Layer},
     frames::Frame,
+    types::{Feedback, Layer},
 };
 use crate::graph::AssetResult;
-use crate::menu::{Performance, ffi::PanelHost};
+use crate::menu::{Performance, types::PanelHost};
 use crate::{browser, devices, input, playlist};
 
 // Drop screens before the mixer, then close the library and artwork
@@ -24,10 +24,10 @@ pub(crate) struct Live {
     queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
     system: Box<crate::sdl::System>,
-    labels: &'static crate::settings::ffi::Labels,
+    labels: &'static crate::settings::types::Labels,
     version: &'static str,
-    locale: &'static crate::library::ffi::ChartText,
-    discovery: &'static crate::devices::ffi::Discovery,
+    locale: &'static crate::library::types::ChartText,
+    discovery: &'static crate::devices::types::Discovery,
 }
 
 impl Frame for Live {
@@ -40,8 +40,7 @@ impl Frame for Live {
     fn feedback(&mut self) -> Feedback<'_> {
         Feedback {
             banners: &self.banners,
-            #[cfg(feature = "native-tests")]
-            settings: crate::settings::desktop_settings(),
+
             labels: self.labels,
         }
     }
@@ -123,23 +122,16 @@ impl Frame for Live {
     }
 }
 
-#[cfg_attr(
-    not(performous_desktop),
-    allow(
-        dead_code,
-        reason = "standalone SDL builds check the session without the CMake entry point"
-    )
-)]
 pub(crate) fn open_game(
     directory: &[u8],
     title: &str,
     version: &'static str,
-    probe: crate::cli::ffi::AudioProbe<'static>,
+    probe: crate::cli::types::AudioProbe<'static>,
 ) -> AssetResult<Box<Live>> {
     let mut system = crate::sdl::initialize()?;
     let discovery = probe.devices;
     let labels = probe.labels;
-    let locale = crate::library::ffi::chart_locale()?;
+    let locale = crate::library::types::chart_locale()?;
     let text = locale.locale();
     let library = browser::open_library(text, directory)?;
     let config = probe.settings();
@@ -153,8 +145,8 @@ pub(crate) fn open_game(
     let art = super::banners::banner_art(system.painter)?;
     let banners = banners();
     crate::logging::record(
-        crate::logging::ffi::System::AUDIO,
-        crate::logging::ffi::Level::Notice,
+        crate::logging::types::System::AUDIO,
+        crate::logging::types::Level::Notice,
         b"Starting the audio subsystem (errors printed on console may be ignored).",
     );
     Ok(Box::new(Live {

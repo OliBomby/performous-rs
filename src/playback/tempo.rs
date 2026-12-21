@@ -1,10 +1,10 @@
 //! A preview owns one snapshot of its background stem. Build the detector on
 //! the analysis thread. The mixer hands off samples without waiting for it.
 use super::{PAGE_SAMPLES, Page, Preview, Stream};
-#[cfg(feature = "aubio")]
+
 use crate::logging::{
     self,
-    ffi::{Level, System},
+    types::{Level, System},
 };
 use std::{
     io,
@@ -63,7 +63,6 @@ pub(super) fn downmix(stereo: &[i16], out: &mut [f32], volume: f32) {
     }
 }
 
-#[cfg(feature = "aubio")]
 fn report(error: impl std::fmt::Display) {
     logging::record(
         System::AUDIO,
@@ -73,7 +72,6 @@ fn report(error: impl std::fmt::Display) {
 }
 
 impl Preview {
-    #[cfg(feature = "aubio")]
     fn analyze(&self, rate: u32, pcm: Snapshot, cancel: &AtomicBool) -> Result<(), &'static str> {
         if rate == 0 {
             return Err("Invalid preview tempo settings");
@@ -114,12 +112,6 @@ pub(super) struct Detector {
 }
 
 impl Detector {
-    #[cfg(not(feature = "aubio"))]
-    pub(super) fn for_preview(_: &Preview, _: u32, _: usize) -> Option<Self> {
-        None
-    }
-
-    #[cfg(feature = "aubio")]
     pub(super) fn for_preview(preview: &Preview, rate: u32, size: usize) -> Option<Self> {
         let timeline = preview.clone();
         Self::start(size, move |pcm, stop| {
@@ -174,7 +166,7 @@ impl Drop for Detector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::playback::{ffi::Action, stream};
+    use crate::playback::{stream, types::Action};
     use std::{sync::mpsc, thread, time::Duration};
 
     #[test]

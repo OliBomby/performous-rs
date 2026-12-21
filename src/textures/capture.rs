@@ -1,9 +1,9 @@
 //! Open, use and close the capture device on the same thread. Initialization
 //! is synchronous for the caller so the screen can handle device failures.
-use super::{Camera, ffi};
+use super::{Camera, types};
 use crate::logging::{
     self,
-    ffi::{Level, System},
+    types::{Level, System},
 };
 use crate::playback::{CameraFeed, DecoderStop};
 use std::{
@@ -107,79 +107,48 @@ type ResultOf<T> = Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
 struct Writer {
-    #[cfg(performous_desktop)]
     recorder: Option<crate::av::Recorder>,
     pts: i64,
 }
 
 impl Writer {
-    fn open(&mut self, options: &ffi::Recording) -> bool {
+    fn open(&mut self, options: &types::Recording) -> bool {
         self.pts = 0;
-        #[cfg(performous_desktop)]
+
         {
             self.recorder = crate::av::Recorder::open(options);
             self.recorder.is_some()
         }
-        #[cfg(not(performous_desktop))]
-        {
-            let _ = options;
-            false
-        }
     }
 
-    fn write(&mut self, frame: &ffi::Captured) -> ResultOf<()> {
-        #[cfg(performous_desktop)]
+    fn write(&mut self, frame: &types::Captured) -> ResultOf<()> {
         if let Some(recorder) = &mut self.recorder {
             recorder.write_image(frame, self.pts)?;
             self.pts += 1;
         }
-        #[cfg(not(performous_desktop))]
-        let _ = frame;
+
         Ok(())
     }
 }
 
-enum Device<'a> {
-    Live(CameraFeed<'a>, Writer),
-    #[cfg(feature = "native-tests")]
-    Script(cxx::UniquePtr<ffi::FrameSource>, bool),
+struct Device<'a> {
+    feed: CameraFeed<'a>,
+    writer: Writer,
 }
 
 impl<'a> Device<'a> {
-    fn open(id: i32, stop: &'a DecoderStop) -> ResultOf<Option<Self>> {
-        #[cfg(feature = "native-tests")]
-        if ffi::scripted_camera() {
-            let device = ffi::open_device(id)?;
-            return Ok((!device.is_null()).then_some(Self::Script(device, false)));
-        }
-        Ok(CameraFeed::open(stop, id)
-            .ok()
-            .map(|feed| Self::Live(feed, Writer::default())))
+    fn open(id: i32, stop: &'a DecoderStop) -> Option<Self> {
+        CameraFeed::open(stop, id).ok().map(|feed| Self {
+            feed,
+            writer: Writer::default(),
+        })
     }
 
     fn configure(&mut self) -> ResultOf<()> {
-        let (width, height, rate) = match self {
-            Self::Live(feed, _) => {
-                let mode = &feed.mode;
-                (
-                    f64::from(mode.width),
-                    f64::from(mode.height),
-                    mode.record.then_some(mode.fps),
-                )
-            }
-            #[cfg(feature = "native-tests")]
-            Self::Script(device, _) => {
-                if device.width()? < 640. || device.height()? < 480. {
-                    device.pin_mut().set_size(640, 480)?;
-                }
-                let mut fps = 0.;
-                (
-                    device.width()?,
-                    device.height()?,
-                    device.recording_rate(&mut fps)?.then_some(fps),
-                )
-            }
-        };
+        let mode = &self.feed.mode;
+        let width = f64::from(mode.width);
+        let height = f64::from(mode.height);
+        let rate = mode.record.then_some(mode.fps);
         logging::record_message(
             System::WEBCAM,
             Level::Info,
@@ -187,86 +156,31 @@ impl<'a> Device<'a> {
         );
         let Some(fps) = rate else { return Ok(()) };
         let options = recording(&crate::assets::locations().home.bytes, fps, width, height)?;
-        let opened = match self {
-            Self::Live(_, writer) => writer.open(&options),
-            #[cfg(feature = "native-tests")]
-            Self::Script(device, record) => {
-                *record = device.pin_mut().start_recording(&options)?;
-                *record
-            }
-        };
-        if !opened {
+        if !self.writer.open(&options) {
             warn("Could not initialize saving of webcam video.");
         }
         Ok(())
     }
 
     // A failed recording skips just this picture and leaves capture active.
-    fn next(&mut self) -> ResultOf<ffi::Captured<'_>> {
-        match self {
-            Self::Live(feed, writer) => {
-                let frame = feed.next()?;
-                writer.write(&frame)?;
-                Ok(frame)
-            }
-            #[cfg(feature = "native-tests")]
-            Self::Script(source, record) => {
-                source.pin_mut().capture_image()?;
-                if *record {
-                    source.pin_mut().record_image()?;
-                }
-                Ok(source.pin_mut().image_pixels()?)
-            }
-        }
+    fn next(&mut self) -> ResultOf<types::Captured<'_>> {
+        let frame = self.feed.next()?;
+        self.writer.write(&frame)?;
+        Ok(frame)
     }
 }
 
 fn connect(id: i32, stop: &DecoderStop) -> Result<Device<'_>, String> {
-    let open = |id| Device::open(id, stop).map_err(|e| e.to_string());
-    let mut device = open(id)?;
+    let mut device = Device::open(id, stop);
     if device.is_none() && id != 0 {
         warn(format!(
             "Failed opening webcam id={id}. Trying autoddection..."
         ));
-        device = open(0)?;
+        device = Device::open(0, stop);
     }
     let mut device = device.ok_or("Could not initialize webcam capturing!")?;
     device.configure().map_err(|e| e.to_string())?;
     Ok(device)
-}
-
-#[cfg(feature = "native-tests")]
-pub(super) fn camera_sample(path: &[u8], ntsc: bool) -> ResultOf<ffi::Raster> {
-    let stop = DecoderStop::default();
-    let mut feed = CameraFeed::start(
-        &stop,
-        "lavfi",
-        if ntsc {
-            "color=c=red:size=64x48:rate=30000/1001,format=bgr24"
-        } else {
-            "color=c=red:size=64x48:rate=25,format=bgr24"
-        },
-        "",
-    )?;
-    let mut options = recording(
-        b".",
-        feed.mode.fps,
-        f64::from(feed.mode.width),
-        f64::from(feed.mode.height),
-    )?;
-    options.file = path.to_vec();
-    let mut writer = Writer::default();
-    if !writer.open(&options) {
-        return Err("Missing test recorder".into());
-    }
-    let camera = Camera::default();
-    camera.pause(false);
-    for _ in 0..12 {
-        let frame = feed.next()?;
-        writer.write(&frame)?;
-        camera.submit_frame(None, frame)?;
-    }
-    Ok(camera.take())
 }
 
 // MPEG-1 stores a frame-rate code. Recover the exact NTSC rational
@@ -293,12 +207,12 @@ fn mpeg_rate(fps: f32) -> [i32; 2] {
         .unwrap()
 }
 
-fn recording(home: &[u8], rate: f64, width: f64, height: f64) -> std::io::Result<ffi::Recording> {
+fn recording(home: &[u8], rate: f64, width: f64, height: f64) -> std::io::Result<types::Recording> {
     let path = crate::library::native_path(home)?.join("performous-webcam_out.mpg");
     // The original writer narrowed the driver rate before testing it.
     let fps = rate as f32;
     let fps = if fps > 0. { fps } else { 30. };
-    Ok(ffi::Recording {
+    Ok(types::Recording {
         file: path.into_os_string().into_encoded_bytes(),
         codec: *b"PIM1",
         fps,

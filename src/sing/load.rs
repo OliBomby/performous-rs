@@ -1,14 +1,13 @@
 //! Loading is synchronous, but the desktop can draw or deliver events during
 //! a progress update. Only the final progress update admits play input.
 use super::{
-    Stage, StageUpdate,
-    ffi::{Chart, LoadText},
-    setup_delay,
+    Stage, StageUpdate, setup_delay,
+    types::{Chart, LoadText},
 };
 
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -109,7 +108,7 @@ pub(crate) fn enter(
             }
             Loading::Notes => {
                 host.progress(stage, &text.notes, load.progress)?;
-                if let Err(error) = host.load(crate::library::ffi::LoadPass::Notes) {
+                if let Err(error) = host.load(crate::library::types::LoadPass::Notes) {
                     stage.abort_load();
                     record(
                         System::SINGING,

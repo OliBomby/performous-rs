@@ -1,2 +1,0 @@
-# A unified diff prefixes unchanged lines, including blank lines and tabs, with a space.
-autoplay.patch whitespace=-blank-at-eol,-space-before-tab

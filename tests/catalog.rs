@@ -1,5 +1,5 @@
-use performous_core::catalog::new_catalog;
-use performous_core::library::Song;
+use performous::catalog::new_catalog;
+use performous::library::Song;
 
 #[test]
 fn matching_keeps_byte_lengths_and_ascending_ids() {

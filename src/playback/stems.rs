@@ -2,10 +2,10 @@
 //! platform's native hash iteration order, which can differ from file order.
 use super::{AudioReader, Music, music};
 use crate::{
-    library::{ffi::Music as Files, native_path},
+    library::{native_path, types::Music as Files},
     logging::{
         self,
-        ffi::{Level, System},
+        types::{Level, System},
     },
 };
 use std::io;
@@ -72,7 +72,7 @@ pub(crate) fn read_music(
     fade: f64,
     start: f64,
 ) -> io::Result<Box<Music>> {
-    let order = super::order::stems(files).map_err(io::Error::other)?;
+    let order = super::order::stems(files);
     let mut song = music(rate, preview, suppress, fade, start);
     for (name, reader) in open_stems(files, &order, |file| open_audio(file, rate))? {
         song.attach_file(name.to_owned(), reader);
@@ -126,16 +126,10 @@ impl crate::devices::Session {
         // Open first even for duplicates. In particular a bad replacement
         // still reports the decoder error without changing the existing bank.
         let reader = open_audio(path, super::MIX_RATE)?;
-        let order = self.sample_order.insert(name).map_err(io::Error::other)?;
-        if !order.is_empty() {
-            self.output.insert_effect(name.into(), reader, &order);
+        if let Some(order) = self.sample_order.insert(name) {
+            self.output.insert_effect(name.into(), reader, order);
         }
         Ok(())
-    }
-
-    pub fn unload_effect(&mut self, name: &str) -> Result<(), crate::HostError> {
-        self.output.remove_sample(name);
-        self.sample_order.erase(name)
     }
 }
 
@@ -192,7 +186,7 @@ mod tests {
         for name in ["drums", "guitar", "vocals", "bass", "keyboard"] {
             files.set_track(name, name.as_bytes());
         }
-        let before = super::super::order::stems(&files).unwrap();
+        let before = super::super::order::stems(&files);
         let names = |files: &Files, indices: &[usize]| {
             indices
                 .iter()
@@ -203,22 +197,12 @@ mod tests {
         assert_eq!(original.len(), 5);
         files.stems.insert(
             1,
-            crate::library::ffi::Stem {
+            crate::library::types::Stem {
                 name: "blank".into(),
                 file: Vec::new(),
             },
         );
-        let after = super::super::order::stems(&files).unwrap();
+        let after = super::super::order::stems(&files);
         assert_eq!(names(&files, &after), original);
-    }
-
-    #[test]
-    fn sample_order_ignores_duplicate_loads_and_allows_reload_after_unload() {
-        let mut bank = crate::playback::Effects::default();
-        assert_eq!(bank.insert("kick").unwrap().as_ref(), ["kick"]);
-        assert!(bank.insert("kick").unwrap().is_empty());
-        assert_eq!(bank.insert("hat").unwrap().len(), 2);
-        bank.erase("kick").unwrap();
-        assert_eq!(bank.insert("kick").unwrap().len(), 2);
     }
 }

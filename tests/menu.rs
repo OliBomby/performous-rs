@@ -1,4 +1,4 @@
-use performous_core::menu::{ffi::Style, state};
+use performous::menu::{state, types::Style};
 
 #[test]
 fn submenu_selection_and_visibility_survive_back_and_clear() {
@@ -98,7 +98,7 @@ fn selection_is_always_visible_even_at_the_edges() {
 
 #[test]
 fn overlay_uses_last_frames_width_and_advances_by_one_text_step() {
-    let mut panel = performous_core::menu::overlay(2.0, 0.5, 3);
+    let mut panel = performous::menu::overlay(2.0, 0.5, 3);
     assert_eq!(panel.height, 1.7);
     assert_eq!(panel.x, -0.575);
     assert_eq!(panel.y, -0.425);

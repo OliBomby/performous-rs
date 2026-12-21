@@ -1,11 +1,11 @@
 //! Settings are visited in key order. Apply each side effect before reading
 //! the next item, since reopening audio can change the live device settings.
-use super::{config_file, ffi::*, language_setting, save};
-use crate::assets::{ffi::SystemPaths, locations};
+use super::{config_file, language_setting, save, types::*};
+use crate::assets::{locations, types::SystemPaths};
 use crate::devices::backend;
 use crate::logging::{
-    ffi::{Level, System},
     record,
+    types::{Level, System},
 };
 use std::io;
 

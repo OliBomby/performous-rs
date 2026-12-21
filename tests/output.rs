@@ -1,8 +1,7 @@
-use performous_core::{
+use performous::{
     playback::{
-        Output, Ticket,
-        ffi::{Guide, Preparation},
-        mixer, output, stream, transport,
+        Output, Ticket, mixer, output, stream, transport,
+        types::{Guide, Preparation},
     },
     settings::publish,
 };
@@ -113,7 +112,7 @@ fn samples_restart_after_pause_and_synth_follows_the_effects() {
     // A restart first requests a decoder seek, silencing this block.
     assert_eq!(frame, [0., 0.]);
     let request = hit.request(false);
-    assert_eq!(request.action, performous_core::playback::ffi::Action::Seek);
+    assert_eq!(request.action, performous::playback::types::Action::Seek);
     assert_eq!(request.seconds, 0.25);
     hit.write(&[32767, -32767], 2);
     bus.music(&mut frame);
@@ -161,7 +160,7 @@ fn rendering_and_seeking_during_repeated_preloads_do_not_share_mutable_buffers()
 
 #[test]
 fn mixed_instrument_commands_reach_the_active_song() {
-    use performous_core::{guitar::cached_band, library::empty_chart, sing::stage};
+    use performous::{guitar::cached_band, library::empty_chart, sing::stage};
     let bus = output();
     let _song = queue(&bus, [32767, 0], 0.);
     assert!(bus.update(true));
@@ -185,7 +184,7 @@ fn mixed_instrument_commands_reach_the_active_song() {
 
 #[test]
 fn only_home_and_backwards_seeks_rewind_the_lyric_layout() {
-    use performous_core::{library::empty_chart, sing::ffi::Shortcut};
+    use performous::{library::empty_chart, sing::types::Shortcut};
     let bus = output();
     let song = empty_chart(0);
     for (key, reset, paused) in [

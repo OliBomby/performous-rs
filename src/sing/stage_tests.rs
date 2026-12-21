@@ -3,7 +3,7 @@
 use super::{host::Host, *};
 use crate::{
     charts, input,
-    library::{empty_chart, ffi::LoadPass},
+    library::{empty_chart, types::LoadPass},
     playback::{self, Singers},
     playlist, settings,
 };
@@ -175,7 +175,7 @@ impl Host for Driver {
             self.song.warnings = "Could not open song file".into();
             return Err(self.song.warnings.clone());
         }
-        self.song.status = crate::library::ffi::LoadStatus::Full;
+        self.song.status = crate::library::types::LoadStatus::Full;
         self.song.warnings.clear();
         self.song.dance = charts::cached_dance();
         if self.song.music.stems.is_empty() {
@@ -341,7 +341,7 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
 }
 
 fn start() -> Action {
-    use input::ffi::{NavMenu, Source, SourceType};
+    use input::types::{NavMenu, Source, SourceType};
     Action {
         source: Source {
             kind: SourceType::NONE,

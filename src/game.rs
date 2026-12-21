@@ -3,147 +3,63 @@ use crate::{
     animation::Animation,
     input::{
         Router,
-        ffi::{Action, NavButton},
+        types::{Action, NavButton},
     },
 };
 use std::cell::{Cell, RefCell};
-#[cfg(feature = "desktop-sdl")]
+
 mod session;
-#[cfg(performous_desktop)]
+
 pub(crate) use session::open_game;
 mod views;
 use views::View;
 mod events;
 pub(crate) use events::EventSource;
 pub(crate) use events::Source;
-#[cfg(feature = "native-tests")]
-pub(crate) use events::queued_input;
+
 mod frames;
 pub(crate) use frames::Running;
-#[cfg(feature = "native-tests")]
-mod scripted;
 
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "desktop")]
-mod native {
-    extern "C++" {
-        include!("performous-core/src/settings/locale.rs.h");
-        include!("framehost.hh");
-        #[cfg(feature = "native-tests")]
-        #[namespace = "settings"]
-        type Registry = crate::settings::Registry;
-        #[cfg(feature = "native-tests")]
-        #[namespace = "settings"]
-        type Labels = crate::settings::ffi::Labels;
-    }
-    #[derive(Debug, PartialEq, Eq)]
-    enum Key {
+pub mod types {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Key {
         Forward,
         Fullscreen,
         Handled,
     }
-    #[cfg(feature = "native-tests")]
-    struct Feedback<'a> {
-        banners: &'a Banners,
-        #[cfg(feature = "native-tests")]
-        settings: &'a Registry,
-        labels: &'a Labels,
-    }
-    #[cfg(feature = "native-tests")]
-    struct InputBatch<'a> {
-        events: &'a mut EventSource,
-        settings: &'a Registry,
-        desktop: &'a Desktop,
-    }
     #[derive(Debug, Default)]
-    struct PlatformInput {
-        present: bool,
-        kind: u32,
-        code: u32,
-        modifiers: u16,
-        shortcut: u16,
-        text: [u8; 32],
-        time: i64,
+    pub struct PlatformInput {
+        pub present: bool,
+        pub kind: u32,
+        pub code: u32,
+        pub modifiers: u16,
+        pub shortcut: u16,
+        pub text: [u8; 32],
+        pub time: i64,
     }
     /// The text borrows the current input buffer only during screen dispatch.
     #[derive(Debug)]
-    struct ScreenInput<'a> {
-        action: Key,
-        pressed: bool,
-        typed: bool,
-        code: u32,
-        modified: bool,
-        alt: bool,
-        shift: bool,
-        backspace: bool,
-        text: &'a [u8],
+    pub struct ScreenInput<'a> {
+        pub action: Key,
+        pub pressed: bool,
+        pub typed: bool,
+        pub code: u32,
+        pub modified: bool,
+        pub alt: bool,
+        pub shift: bool,
+        pub backspace: bool,
+        pub text: &'a [u8],
     }
-    // SAFETY: the scripted application owns this test driver through
-    // shutdown. Each callback releases its input and runtime borrows
-    // before entering another callback.
-    #[cfg(feature = "native-tests")]
-    unsafe extern "C++" {
-        #[namespace = "library"]
-        type Progress = crate::library::Progress;
-        type FrameHost;
-        fn library_progress(self: &FrameHost) -> &Progress;
-        fn feedback(self: Pin<&mut FrameHost>) -> Feedback<'_>;
-        fn scripted_draw(self: Pin<&mut FrameHost>, layer: Layer) -> Result<bool>;
-        fn views(self: &FrameHost) -> &Desktop;
-        fn screenshot(self: Pin<&mut FrameHost>) -> Result<()>;
-        fn ready(self: Pin<&mut FrameHost>);
-        fn stop(self: Pin<&mut FrameHost>);
-        fn begin_frame(self: Pin<&mut FrameHost>);
-        fn sync_gpu(self: Pin<&mut FrameHost>);
-        fn swap(self: Pin<&mut FrameHost>);
-        fn runtime(self: Pin<&mut FrameHost>) -> &mut Desktop;
-        fn input_batch(self: Pin<&mut FrameHost>) -> InputBatch<'_>;
-        fn resize(self: Pin<&mut FrameHost>) -> Result<()>;
-    }
-
-    #[cfg(feature = "native-tests")]
-    impl UniquePtr<FrameHost> {}
-
     #[repr(u8)]
-    #[derive(PartialEq, Eq)]
-    enum Layer {
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Layer {
         Screen,
         Loading,
         Notifications,
     }
 
-    extern "Rust" {
-        #[derive(ExternType)]
-        type Banners;
-    }
+    pub use crate::settings::types::Labels;
 
-    #[cfg(feature = "native-tests")]
-    extern "Rust" {
-        fn banners() -> Box<Banners>;
-        #[cfg(feature = "native-tests")]
-        fn current_text(self: &mut Banners) -> &[u8];
-
-        #[derive(ExternType)]
-        type Desktop;
-        #[derive(ExternType)]
-        type EventSource;
-        fn queued_input(events: Vec<PlatformInput>) -> Box<EventSource>;
-        fn desktop() -> Box<Desktop>;
-        fn find(self: &Desktop, name: &str) -> Result<usize>;
-        fn activate(self: &Desktop, name: &str) -> Result<()>;
-        fn finish(self: &Desktop);
-        fn has_stage(self: &Desktop) -> Result<bool>;
-    }
-}
-
-// Only the scripted frame driver needs the generated C++ interface.
-// Banner layout and fade state never cross the display adapter.
-pub mod ffi {
-    pub use super::native::*;
-    #[cfg(not(feature = "native-tests"))]
-    pub use crate::settings::ffi::Labels;
-    #[cfg(not(feature = "native-tests"))]
     pub struct Feedback<'a> {
         pub banners: &'a super::Banners,
         pub labels: &'a Labels,
@@ -170,13 +86,10 @@ pub mod ffi {
         pub text_top: f32,
     }
 }
-use ffi::*;
+use types::*;
 
 impl<'a> Feedback<'a> {
     fn settings(&self) -> &'a crate::settings::Registry {
-        #[cfg(feature = "native-tests")]
-        return self.settings;
-        #[cfg(not(feature = "native-tests"))]
         crate::settings::desktop_settings()
     }
 }
@@ -252,7 +165,7 @@ impl Desktop {
         output: &crate::playback::Output,
         event: &Action,
     ) -> Result<(), String> {
-        use crate::menu::{ffi::Action as MenuAction, practice_action};
+        use crate::menu::{practice_action, types::Action as MenuAction};
         match practice_action(event.button) {
             MenuAction::ReturnHome => self.activate("Intro")?,
             MenuAction::Pause => output.pause(!output.paused()),
@@ -294,8 +207,7 @@ impl Desktop {
         Ok(())
     }
 
-    // Scripted desktops register names without attaching live views.
-    #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
+    #[cfg(test)]
     fn update_screen(&self) -> crate::graph::AssetResult<()> {
         self.transition(|_, _| Ok(()))
     }
@@ -408,7 +320,7 @@ pub fn miss_sample(drums: bool, fret: u32) -> &'static str {
     names[fret as usize % names.len()]
 }
 
-pub fn next_practice_sample(claim: &mut crate::input::ffi::Claim) -> &'static str {
+pub fn next_practice_sample(claim: &mut crate::input::types::Claim) -> &'static str {
     while let Some(event) = claim.events.next_event() {
         let sample = practice_sample(claim.device, event.button, event.value);
         if !sample.is_empty() {
@@ -419,11 +331,11 @@ pub fn next_practice_sample(claim: &mut crate::input::ffi::Claim) -> &'static st
 }
 
 pub fn practice_sample(
-    device: crate::input::ffi::DevType,
+    device: crate::input::types::DevType,
     button: u32,
     value: f64,
 ) -> &'static str {
-    if device == crate::input::ffi::DevType::DRUMS && value != 0.0 {
+    if device == crate::input::types::DevType::DRUMS && value != 0.0 {
         miss_sample(true, button & 0xff)
     } else {
         ""
@@ -459,7 +371,7 @@ mod tests {
     fn practice_claims_hits_while_pausing_and_leaving_the_screen() {
         use crate::input::{
             self,
-            ffi::{DevType, NavMenu},
+            types::{DevType, NavMenu},
         };
         let mut game = desktop();
         game.register_screen("Intro".into(), None);
@@ -492,9 +404,9 @@ mod tests {
 
     #[test]
     fn practice_keeps_drum_hit_order_and_consumes_releases() {
-        use crate::input::{self, ffi::DevType};
+        use crate::input::{self, types::DevType};
         let mut event = input::joystick_button(7, 0, true, 0);
-        let mut claim = input::ffi::Claim {
+        let mut claim = input::types::Claim {
             source: event.source,
             device: DevType::DRUMS,
             events: input::queue(),

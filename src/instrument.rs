@@ -10,9 +10,9 @@ pub use overlay::{Overlay, overlay};
 pub use panel::panel;
 mod tracks;
 pub use crate::game::miss_sample;
-use crate::input::ffi::DevType;
-use ffi::{Menu, Participation, Popup};
+use crate::input::types::DevType;
 pub use tracks::{Tracks, level_name, tracks};
+use types::{Menu, Participation, Popup};
 
 mod player;
 pub(crate) use player::Player;
@@ -34,15 +34,15 @@ pub(crate) fn beat_texture(first: usize, step: f32) -> f32 {
 }
 
 /// Player state and drawing parameters shared across the instrument views.
-pub mod ffi {
+pub mod types {
     pub use super::Artwork;
     pub use crate::{
-        graph::ffi::{DrawState, Painter, Texture},
-        guitar::ffi::{Band, Tint},
-        input::ffi::{Claim, DevType, NavButton, SourceType},
-        menu::ffi::{Caption, State},
+        graph::types::{DrawState, Painter, Texture},
+        guitar::types::{Band, Tint},
+        input::types::{Claim, DevType, NavButton, SourceType},
+        menu::types::{Caption, State},
         playback::Output,
-        textures::ffi::Vertex,
+        textures::types::Vertex,
     };
     pub struct Controls {
         pub player: Participation,

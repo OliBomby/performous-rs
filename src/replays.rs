@@ -1,4 +1,4 @@
-//! Exact traces from d7ed6e21, using the Linux replay clock. Every entry
+//! Recorded gameplay using the Linux replay clock. Every entry
 //! hashes all frames, including frames whose state did not change.
 use crate::{animation::WALL, dance, guitar};
 use serde_json::Value;
@@ -125,13 +125,13 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|s| dance::ffi::Stop {
+            .map(|s| dance::types::Stop {
                 time: number(&s[0]),
                 duration: number(&s[1]),
             })
             .collect(),
     );
-    let mut settings = guitar::ffi::Settings {
+    let mut settings = guitar::types::Settings {
         miss_penalty: penalty,
         ..Default::default()
     };
@@ -185,7 +185,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                             .as_array()
                             .unwrap()
                             .iter()
-                            .map(|n| dance::ffi::Step {
+                            .map(|n| dance::types::Step {
                                 begin: number(&n[0]),
                                 end: number(&n[1]),
                                 panel: index(&n[2]) as u32,
@@ -203,13 +203,13 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                         .as_object()
                         .unwrap()
                         .iter()
-                        .map(|(pitch, notes)| guitar::ffi::Lane {
+                        .map(|(pitch, notes)| guitar::types::Lane {
                             pitch: pitch.parse().unwrap(),
                             notes: notes
                                 .as_array()
                                 .unwrap()
                                 .iter()
-                                .map(|n| guitar::ffi::Span {
+                                .map(|n| guitar::types::Span {
                                     begin: number(&n[0]),
                                     end: number(&n[1]),
                                 })
@@ -269,7 +269,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
 #[test]
 fn matches_every_cpp_frame() {
     for &(name, frames, hash) in RECORDINGS {
-        let bytes = fs::read(format!("testing/replays/{name}")).unwrap();
+        let bytes = fs::read(format!("tests/replays/{name}")).unwrap();
         let report = serde_json::from_slice(&bytes).unwrap();
         let trace = check_player(&report, &report["players"][0]);
         assert_eq!((trace.frames, trace.hash), (frames, hash), "{name}");
@@ -282,7 +282,7 @@ fn report_file(path: impl AsRef<std::path::Path>) -> Value {
 
 #[test]
 fn recorded_states_match_after_every_update() {
-    let mut paths: Vec<_> = fs::read_dir("testing/replays")
+    let mut paths: Vec<_> = fs::read_dir("tests/replays")
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
@@ -307,7 +307,7 @@ fn a_changed_note_score_is_detected_in_both_engines() {
         ("A-bass-medium-sloppy.json", 50.),
         ("D-dance-single-hard-fast.json", 1.),
     ] {
-        let mut report = report_file(format!("testing/replays/{name}"));
+        let mut report = report_file(format!("tests/replays/{name}"));
         let events = report["players"][0]["events"].as_array_mut().unwrap();
         let event = events
             .iter_mut()
@@ -320,7 +320,7 @@ fn a_changed_note_score_is_detected_in_both_engines() {
 
 #[test]
 fn frames_before_the_audio_clock_starts_round_trip_through_json() {
-    let mut report = report_file("testing/replays/D-dance-single-hard-fast.json");
+    let mut report = report_file("tests/replays/D-dance-single-hard-fast.json");
     let events = report["players"][0]["events"].as_array_mut().unwrap();
     let first = events.iter().position(|e| e[0] == "f").unwrap();
     events.insert(first, serde_json::json!(["f", null, 0.0]));

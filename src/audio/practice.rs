@@ -3,7 +3,7 @@
 use super::Practice;
 use crate::graph::Image;
 use crate::{
-    graph::ffi::{DrawState, Label, Painter, ProgressBar},
+    graph::types::{DrawState, Label, Painter, ProgressBar},
     input::Router,
     playback::Inputs,
 };
@@ -134,7 +134,7 @@ fn sharp_is_painted_above_its_note_before_the_next_pitch() {
     );
 }
 
-fn position(layout: &mut crate::textures::ffi::Layout, sharp: bool, x: f32, y: f32) {
+fn position(layout: &mut crate::textures::types::Layout, sharp: bool, x: f32, y: f32) {
     if sharp {
         layout.right_at(x);
     } else {

@@ -94,7 +94,7 @@ impl Drop for Loader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::ffi::Field;
+    use crate::settings::types::Field;
     use std::sync::mpsc::channel;
 
     #[test]

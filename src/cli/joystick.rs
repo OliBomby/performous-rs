@@ -1,11 +1,10 @@
 //! Keep the device tester on the SDL main thread. Drain the queue before
 //! swapping, and remember the last raw axis sample across frame boundaries.
 use super::launch::Host;
-use super::{button, ffi::*, hat, keycode};
+use super::{button, hat, keycode, types::*};
 use crate::game::{EventSource, Source};
-use crate::input::ffi::{JoyEvent, JoyKind};
-#[cfg(feature = "native-tests")]
-use std::pin::Pin;
+use crate::input::types::{JoyEvent, JoyKind};
+
 use std::time::Duration;
 
 pub(super) trait DiagnosticWindow {
@@ -13,7 +12,6 @@ pub(super) trait DiagnosticWindow {
     fn present(&mut self) -> crate::graph::AssetResult<()>;
 }
 
-#[cfg(feature = "desktop-sdl")]
 impl DiagnosticWindow for crate::sdl::System {
     fn input(&mut self) -> &mut EventSource {
         &mut self.events
@@ -22,19 +20,6 @@ impl DiagnosticWindow for crate::sdl::System {
     fn present(&mut self) -> crate::graph::AssetResult<()> {
         self.blank();
         self.swap();
-        Ok(())
-    }
-}
-
-#[cfg(feature = "native-tests")]
-impl DiagnosticWindow for Pin<&mut TestWindow> {
-    fn input(&mut self) -> &mut EventSource {
-        self.as_mut().events()
-    }
-
-    fn present(&mut self) -> crate::graph::AssetResult<()> {
-        self.as_mut().blank()?;
-        self.as_mut().swap()?;
         Ok(())
     }
 }
@@ -72,7 +57,6 @@ pub(super) fn run(app: &mut impl Host, title: &str) -> Result<(), Box<dyn std::e
     app.joystick(title)
 }
 
-#[cfg(feature = "desktop-sdl")]
 pub(super) fn live(app: &mut impl Host, title: &str) -> crate::graph::AssetResult<()> {
     let mut window = crate::sdl::initialize()?;
     window.start(title)?;
@@ -87,9 +71,8 @@ pub(super) fn poll(
     // before tearing down the window on Escape, close or a polling error.
     let mut events = window.input();
     let mut controls = match &events.source {
-        #[cfg(feature = "desktop-sdl")]
         Source::Live(_) => crate::input::controllers(app.settings())?,
-        #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
+        #[cfg(test)]
         Source::Recorded(_) => crate::input::ControllerState::default(),
     };
     controls.router().enable_devices(true);
@@ -149,9 +132,8 @@ impl Diagnostic {
 impl EventSource {
     fn diagnostic(&mut self) -> Diagnostic {
         match &mut self.source {
-            #[cfg(feature = "desktop-sdl")]
             Source::Live(pump) => crate::sdl::events::diagnostic(pump.poll_event()),
-            #[cfg(any(test, feature = "native-tests", not(feature = "desktop-sdl")))]
+            #[cfg(test)]
             Source::Recorded(events) => match events.next() {
                 None => Diagnostic::Close,
                 Some(event) if !event.present => Diagnostic::Idle,

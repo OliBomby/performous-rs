@@ -1,11 +1,11 @@
 //! Keep button delivery and the diagnostic for that delivery together.
 //! The platform only looks up the device name on first contact.
-use super::ffi::{JoyEvent, SourceType};
 use super::hardware::MidiSession;
+use super::types::{JoyEvent, SourceType};
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
 use crate::logging::{
-    ffi::{Level, System},
     record_message,
+    types::{Level, System},
 };
 
 pub(super) fn report(level: Level, message: impl Into<Vec<u8>>) {
@@ -26,7 +26,7 @@ pub struct ControllerState {
     midi: Option<MidiSession>,
     router: Router,
     bindings: Bindings,
-    #[cfg(feature = "desktop-sdl")]
+
     joysticks: Option<Vec<sdl2::joystick::Joystick>>,
 }
 
@@ -46,7 +46,7 @@ pub(crate) fn controllers(settings: &crate::settings::Registry) -> Result<Contro
             state.bindings.install(profiles)?;
         }
     }
-    #[cfg(feature = "desktop-sdl")]
+
     {
         state.joysticks = Some(crate::sdl::open_joysticks()?);
     }
@@ -60,7 +60,6 @@ impl ControllerState {
     }
 
     fn joystick_label(&self, id: i32) -> Result<Vec<u8>, String> {
-        #[cfg(feature = "desktop-sdl")]
         if let Some(joysticks) = &self.joysticks {
             return Ok(joysticks
                 .iter()
@@ -69,8 +68,7 @@ impl ControllerState {
                 .unwrap_or_default()
                 .label());
         }
-        #[cfg(not(feature = "desktop-sdl"))]
-        let _ = id;
+
         Err("recorded events must not open live controller ports".into())
     }
 
@@ -176,9 +174,8 @@ impl Router {
 #[cfg(test)]
 mod tests {
     use crate::input::{
-        bindings,
-        ffi::{KeyPress, Modes},
-        joystick_button, router,
+        bindings, joystick_button, router,
+        types::{KeyPress, Modes},
     };
 
     #[test]

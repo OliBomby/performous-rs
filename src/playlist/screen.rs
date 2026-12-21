@@ -3,10 +3,10 @@
 use super::{Choice, List, MenuFrame, Schedule, Snapshot, Update, art::ArtUpdate, covers};
 use crate::library::Song;
 use crate::{
-    graph::ffi::{DrawState, Painter},
-    input::ffi::{NavButton, NavMenu},
-    menu::ffi::{Caption, PanelHost},
-    settings::ffi::Item,
+    graph::types::{DrawState, Painter},
+    input::types::{NavButton, NavMenu},
+    menu::types::{Caption, PanelHost},
+    settings::types::Item,
 };
 
 type ScreenResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -19,7 +19,7 @@ pub(crate) trait Host {
     fn camera_enabled(&self) -> bool;
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult;
     fn pause(&mut self);
-    fn translate(&self, key: &str) -> Result<String, crate::HostError>;
+    fn translate(&self, key: &str) -> std::io::Result<String>;
     fn has_stage(&self) -> Result<bool, String>;
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>>;
     fn select(&mut self, song: Song);
@@ -60,7 +60,7 @@ impl Host for PanelHost<'_> {
     fn pause(&mut self) {
         self.audio().toggle_pause();
     }
-    fn translate(&self, key: &str) -> Result<String, crate::HostError> {
+    fn translate(&self, key: &str) -> std::io::Result<String> {
         self.painter().translate(key)
     }
     fn has_stage(&self) -> Result<bool, String> {
@@ -230,7 +230,7 @@ impl List {
 fn titles(
     queue: &super::Queue,
     timeout: u32,
-    translate: impl Fn(&str) -> Result<String, crate::HostError>,
+    translate: impl Fn(&str) -> std::io::Result<String>,
 ) -> ScreenResult<Vec<String>> {
     let songs = queue.snapshot();
     let mut schedule = Schedule::default();
@@ -474,7 +474,7 @@ mod lifecycle {
         fn pause(&mut self) {
             self.log.push("pause".into());
         }
-        fn translate(&self, key: &str) -> Result<String, crate::HostError> {
+        fn translate(&self, key: &str) -> std::io::Result<String> {
             Ok(key.to_owned())
         }
         fn has_stage(&self) -> Result<bool, String> {

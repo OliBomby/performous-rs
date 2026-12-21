@@ -1,21 +1,21 @@
 //! Window placement, drawable bounds, stereo eye selection and projection.
 //! Matrix elements follow GLM's column-major order and single-precision arithmetic.
 mod context;
-#[cfg(feature = "desktop-sdl")]
+
 mod gl;
-#[cfg(any(feature = "desktop-sdl", test))]
+
 mod render;
 mod viewport;
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use render::DisplaySettings;
 pub(crate) use viewport::canvas;
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use viewport::{Pass, draw_view};
-#[cfg(any(feature = "desktop-sdl", test))]
+
 mod surface;
 pub use context::{composite_eye, context, window_placement};
 pub use viewport::configured_background;
-#[cfg(feature = "desktop-sdl")]
+
 pub(crate) use viewport::shader_stereo;
 mod window;
 pub use window::window_state;
@@ -30,7 +30,7 @@ pub use uniforms::{
     dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
 
-use ffi::{Extent, Matrix, Placement, Rect};
+use types::{Extent, Matrix, Placement, Rect};
 
 #[derive(Debug, Default)]
 pub struct Viewports {
@@ -49,80 +49,78 @@ pub struct Stereo {
 
 pub struct Eye {
     pub matrix: Matrix,
-    pub quad: crate::textures::ffi::Quad,
+    pub quad: crate::textures::types::Quad,
     pub additive: bool,
 }
 
-#[cfg(feature = "desktop-sdl")]
 pub(crate) use render::StereoBuffer;
-
-#[allow(unsafe_code)]
-#[cfg_attr(not(performous_bridge), performous_shared_types::data)]
-#[cxx::bridge(namespace = "display")]
-mod backend {
-    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
-    struct Rect {
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-    }
-    #[derive(Debug, Default, PartialEq, Clone, Copy)]
-    struct Extent {
-        width: f32,
-        height: f32,
-    }
-    #[derive(Clone, Copy, Debug, Default)]
-    struct Matrix {
-        values: [f32; 16],
-    }
-    #[derive(Debug, Default, Clone, Copy)]
-    struct Uniforms {
-        color: usize,
-        stereo: usize,
-        lyrics: usize,
-        dance: usize,
-        size: usize,
-    }
-    #[derive(Default)]
-    struct Matrices {
-        projection: Matrix,
-        model_view: Matrix,
-        normal: Matrix,
-        color: Matrix,
-    }
-    struct StereoParams {
-        separation: f32,
-        depth: f32,
-        padding: [f32; 2],
-    }
-    struct LyricColors {
-        fill: [f32; 4],
-        stroke: [f32; 4],
-        new_fill: [f32; 4],
-        new_stroke: [f32; 4],
-    }
-    #[derive(Clone, Copy)]
-    struct DanceNote {
-        kind: i32,
-        glow: f32,
-        clock: f32,
-        scale: f32,
-        position: [f32; 2],
-        padding: [f32; 2],
-    }
-}
 
 // Uniform layouts are shared with the theme shaders.
 const _: () = {
-    use backend::{DanceNote, LyricColors, Matrices, StereoParams};
+    use types::{DanceNote, LyricColors, Matrices, StereoParams};
     assert!(size_of::<Matrices>() == 256 && std::mem::offset_of!(Matrices, color) == 192);
     assert!(size_of::<StereoParams>() == 16 && size_of::<LyricColors>() == 64);
     assert!(size_of::<DanceNote>() == 32 && std::mem::offset_of!(DanceNote, position) == 16);
 };
 
-pub mod ffi {
-    #[cfg(feature = "desktop-sdl")]
+pub mod types {
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    pub struct Rect {
+        pub x: i32,
+        pub y: i32,
+        pub width: i32,
+        pub height: i32,
+    }
+    #[derive(Debug, Default, PartialEq, Clone, Copy)]
+    pub struct Extent {
+        pub width: f32,
+        pub height: f32,
+    }
+    #[derive(Clone, Copy, Debug, Default)]
+    #[repr(C)]
+    pub struct Matrix {
+        pub values: [f32; 16],
+    }
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct Uniforms {
+        pub color: usize,
+        pub stereo: usize,
+        pub lyrics: usize,
+        pub dance: usize,
+        pub size: usize,
+    }
+    #[derive(Default)]
+    #[repr(C)]
+    pub struct Matrices {
+        pub projection: Matrix,
+        pub model_view: Matrix,
+        pub normal: Matrix,
+        pub color: Matrix,
+    }
+    #[repr(C)]
+    pub struct StereoParams {
+        pub separation: f32,
+        pub depth: f32,
+        pub padding: [f32; 2],
+    }
+    #[repr(C)]
+    pub struct LyricColors {
+        pub fill: [f32; 4],
+        pub stroke: [f32; 4],
+        pub new_fill: [f32; 4],
+        pub new_stroke: [f32; 4],
+    }
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    pub struct DanceNote {
+        pub kind: i32,
+        pub glow: f32,
+        pub clock: f32,
+        pub scale: f32,
+        pub position: [f32; 2],
+        pub padding: [f32; 2],
+    }
+
     pub(crate) use super::gl::Surface;
     #[derive(Default, PartialEq, Eq)]
     pub struct ViewErrors {
@@ -138,7 +136,7 @@ pub mod ffi {
         pub program: u32,
         pub bind: bool,
         pub set_blend: bool,
-        pub factors: crate::textures::ffi::BlendState,
+        pub factors: crate::textures::types::BlendState,
         pub initialize: bool,
         pub screen: Rect,
         // Two contiguous XYWH rectangles for the viewport array.
@@ -148,14 +146,13 @@ pub mod ffi {
     }
     pub use super::{
         Stereo, Viewports,
-        backend::*,
         context::{Context, GlAttribute},
         transforms::{Layer, Transforms},
         uniforms::{Attribute, Diagnostic, VertexLayout},
         window::{Placement, Resize, WindowAction, WindowState},
     };
-    pub use crate::game::ffi::Layer as SceneLayer;
-    pub use crate::settings::{Registry, ffi::Item};
+    pub use crate::game::types::Layer as SceneLayer;
+    pub use crate::settings::{Registry, types::Item};
 }
 
 pub use transforms::{Layer, Transforms};

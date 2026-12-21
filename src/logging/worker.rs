@@ -1,9 +1,8 @@
 //! A single bounded queue preserves order across the console and both files.
 use super::{
-    LogFile, ProfileAction,
-    ffi::{self, Level, System},
-    open_log,
+    LogFile, ProfileAction, open_log,
     terminal::Terminal,
+    types::{self, Level, System},
 };
 use std::io::Write;
 use std::{
@@ -328,7 +327,7 @@ impl Output {
     ) {
         let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
         if self.second != Some(since.as_secs()) {
-            ffi::local_clock(since.as_secs() as i64, &mut self.clock);
+            types::local_clock(since.as_secs() as i64, &mut self.clock);
             self.second = Some(since.as_secs());
         }
         let line = &mut self.buffer;
@@ -355,7 +354,7 @@ impl Output {
         if target != Destination::Profiler
             && let Some((begin, end)) = label
         {
-            if level.repr >= self.level.repr {
+            if level as u8 >= self.level as u8 {
                 self.terminal.print(false, level, line, begin, end);
             }
             if level == Level::Error {
