@@ -158,9 +158,12 @@ impl Stage {
                     Fill => {
                         painter.fill_background(window, &bg.fill_quad(painter.screen_height()))?
                     }
+                    Picture if video && !self.media.has_camera() => {
+                        // The adjacent movie pass draws the visible part of this picture.
+                    }
                     Picture => self.media.draw_picture(painter, window)?,
                     Camera => self.media.webcam(painter, window)?,
-                    Movie => aspect = self.media.draw_movie(painter, window, time)?,
+                    Movie => aspect = self.media.draw_movie(painter, window, time, None)?,
                 }
             }
             self.borders(painter, window, bg.border(aspect))

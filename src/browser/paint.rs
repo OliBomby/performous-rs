@@ -79,8 +79,13 @@ impl Screen {
             painter.transformed(window, Layer::Model, &far, |window| -> Result<()> {
                 let length = frame.output.duration();
                 let time = preview_time(art.delayed(frame.output, painter)?, length);
+                if art.media.has_movie() {
+                    art.media
+                        .draw_movie(painter, window, time, Some(&art.default))?;
+                    return Ok(());
+                }
                 painter.image_at(window, &art.default, &painter.area(&art.default))?;
-                if art.media.has_picture() && !art.media.has_movie() {
+                if art.media.has_picture() {
                     let image = &art.media.picture;
                     let storage = image.storage();
                     let area = storage.area;
@@ -100,9 +105,6 @@ impl Screen {
                         };
                         painter.paint_quad(window, image, &area.quad(height, uv, false, &[]))?;
                     }
-                }
-                if art.media.has_movie() {
-                    art.media.draw_movie(painter, window, time)?;
                 }
                 Ok(())
             })?;
