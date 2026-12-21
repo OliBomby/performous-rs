@@ -22,7 +22,8 @@ game port and avoid cybersecurity work per the user's explicit direction.
 
 Rust owns desktop startup, the session, rendering, audio, video and
 shutdown. Standard 64-bit Linux, Windows and macOS games no longer build
-CXX. CMake saves separate game and scripted comparison archives under
+CXX. Little-endian 32-bit GNU Linux now has native Rust ordering too.
+CMake saves separate game and scripted comparison archives under
 cargo/game and cargo/testing, even with BUILD_TESTS=ON. Only tests and
 optional compatibility builds need C++. Cross-platform verification
 and the remaining standard library fallbacks still need attention.

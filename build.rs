@@ -91,23 +91,28 @@ fn main() {
     configure_rust();
 }
 
-// Match the reference packages on the supported 64-bit targets. Custom
+fn rust_tables(gnu: bool) -> bool {
+    let width = std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap();
+    let little = std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() == Ok("little");
+    little && (width == "64" || (width == "32" && gnu))
+}
+
+// Match the reference packages on the supported targets. Custom
 // standard libraries can be detected with the native-compat feature.
 #[cfg(not(feature = "native-compat"))]
 fn configure_rust() {
     let target = |key| std::env::var(key).unwrap();
     let os = target("CARGO_CFG_TARGET_OS");
-    assert!(
-        target("CARGO_CFG_TARGET_POINTER_WIDTH") == "64"
-            && target("CARGO_CFG_TARGET_ENDIAN") == "little",
-        "enable native-compat for this target"
-    );
     println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX");
     let libcxx = configure(
         "libcxx",
         os == "macos"
             || std::env::var_os("PERFORMOUS_LIBCXX").is_some()
             || (os == "windows" && target("CARGO_CFG_TARGET_ABI") == "llvm"),
+    );
+    assert!(
+        rust_tables(os == "linux" && !libcxx),
+        "enable native-compat for this target"
     );
     println!("cargo:rerun-if-env-changed=PERFORMOUS_LIBCXX_LEGACY");
     configure(
@@ -187,11 +192,10 @@ fn configure_native(desktop: bool) {
     configure("wide_hash", identifies("performous_wide_hash"));
     let native_sort = configure("native_sort", !identifies("performous_sort"));
     let native_shuffle = configure("native_shuffle", !identifies("performous_shuffle"));
+    let gnu = identifies("performous_gnu");
     let native_tables = configure(
         "native_tables",
-        (!libcxx && !msvc && !identifies("performous_gnu"))
-            || std::env::var("CARGO_CFG_TARGET_POINTER_WIDTH").as_deref() != Ok("64")
-            || std::env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() != Ok("little"),
+        !(libcxx || msvc || gnu) || !rust_tables(gnu),
     );
     let bridges = bridges
         .chain((!desktop || native_tables).then_some("src/platform/tables.rs"))

@@ -30,7 +30,8 @@ establish exact equivalence or certify the rest of the application.
 Install the native build dependencies linked in the README and a Rust toolchain
 with Cargo (Rust 1.88 or newer). Use a Rust host matching the target architecture.
 For a release game without a C++ compiler, use `-DBUILD_TESTS=OFF` on
-64-bit Linux, Windows or macOS with the standard package settings.
+little-endian Linux with GNU ordering (32-bit or 64-bit), Windows x64
+or 64-bit macOS with the standard package settings.
 Use `-DPERFORMOUS_NATIVE_STDLIB=ON` for custom C++ standard libraries.
 The comparison tests require a C++ compiler.
 For 64-bit MinGW install the GNU target with
@@ -7611,3 +7612,18 @@ compiler or GoogleTest and generated the test target with both installed.
 With the smaller SDK, the C compiler built Aubio and all three adapters,
 then linked the existing Windows Rust archive and entry object with
 both GPU preference exports. No new portable package was produced.
+
+### GNU 32-bit song mixing
+
+The Rust mixer now selects the 32-bit GNU string bucket rules for
+little-endian 32-bit Linux. This determines the order of microphone
+columns, stems and effect additions. The 64-bit table growth limits
+remain available without overflowing a 32-bit usize. The reference
+implements [GNU string buckets](https://github.com/gcc-mirror/gcc/blob/releases/gcc-15.2.0/libstdc%2B%2B-v3/libsupc%2B%2B/hash_bytes.cc).
+
+Under qemu-i386 a regression case passed without CXX and the resulting
+Rust test executable had no C++ dependency. Eight checks against the
+32-bit GNU comparison library passed, including effect sums, stem order,
+MIDI priority, dance steps and playlist shuffling. Seven focused 64-bit
+checks and eight CMake target selection cases passed. The i686 exercise
+covered the core only. It did not link a 32-bit SDL desktop.

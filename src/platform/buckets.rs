@@ -64,7 +64,7 @@ impl Table {
 // addressable Vec<Vec<T>>. GNU uses its prime rehash policy and libc++
 // rounds doubled capacity to the next prime.
 impl Table {
-    fn sizes(self) -> &'static [usize] {
+    fn sizes(self) -> &'static [u64] {
         match self {
             Self::Msvc => &[8, 64, 512],
             Self::Gnu => &[
@@ -183,14 +183,18 @@ impl Table {
     }
 
     pub(crate) fn initial(self) -> usize {
-        self.sizes()[0]
+        self.sizes()[0] as usize
     }
 
     pub(crate) fn next(self, size: usize) -> Option<usize> {
         if self == Self::Msvc && size >= 512 {
             return size.checked_mul(2);
         }
-        self.sizes().iter().copied().find(|&n| n > size)
+        self.sizes()
+            .iter()
+            .copied()
+            .find(|&n| n > size as u64)
+            .and_then(|n| usize::try_from(n).ok())
     }
 }
 

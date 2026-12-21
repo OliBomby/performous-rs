@@ -13,10 +13,37 @@ fn hash(table: Table, name: &str) -> u64 {
     if table == Table::Libcxx {
         return libcxx::column(name.as_bytes(), cfg!(performous_wide_hash));
     }
-    // std::hash<string> in the 64-bit GNU builds, including MinGW.
+    #[cfg(target_pointer_width = "32")]
+    return gnu32_column(name.as_bytes());
+    #[cfg(target_pointer_width = "64")]
+    gnu64_column(name.as_bytes())
+}
+
+// GNU's 32-bit string buckets determine the traversal order of song
+// stems, microphone names and effects. All three use a byte count.
+#[cfg(any(test, target_pointer_width = "32"))]
+fn gnu32_column(name: &[u8]) -> u64 {
+    const M: u32 = 0x5bd1_e995;
+    let mut column = 0xc70f_6907 ^ name.len() as u32;
+    let (words, tail) = name.as_chunks::<4>();
+    for word in words {
+        let v = u32::from_le_bytes(*word).wrapping_mul(M);
+        column = column.wrapping_mul(M) ^ (v ^ (v >> 24)).wrapping_mul(M);
+    }
+    if !tail.is_empty() {
+        let mut last = [0; 4];
+        last[..tail.len()].copy_from_slice(tail);
+        column = (column ^ u32::from_le_bytes(last)).wrapping_mul(M);
+    }
+    column = (column ^ (column >> 13)).wrapping_mul(M);
+    u64::from(column ^ (column >> 15))
+}
+
+#[cfg(target_pointer_width = "64")]
+fn gnu64_column(name: &[u8]) -> u64 {
     const M: u64 = 0xc6a4_a793_5bd1_e995;
     let mut hash = 0xc70f_6907 ^ (name.len() as u64).wrapping_mul(M);
-    let (words, tail) = name.as_bytes().as_chunks::<8>();
+    let (words, tail) = name.as_chunks::<8>();
     for word in words {
         let v = u64::from_le_bytes(*word).wrapping_mul(M);
         hash ^= (v ^ (v >> 47)).wrapping_mul(M);
@@ -95,6 +122,25 @@ impl Effects {
         self.names.retain(|n| n != name);
         Ok(())
     }
+}
+
+#[test]
+fn gnu32_track_names_keep_the_reference_mixing_order() {
+    // Includes each trailing byte count, a UTF-8 track and a bucket collision.
+    let names = [
+        "", "a", "ab", "abc", "abcd", "guitar", "drums", "vocals", "音声", "bass", "keys",
+    ];
+    let actual = Table::Gnu.arrange(
+        names.into_iter(),
+        |s| gnu32_column(s.as_bytes()),
+        PartialEq::eq,
+    );
+    assert_eq!(
+        actual,
+        [
+            "bass", "音声", "vocals", "keys", "guitar", "abc", "ab", "drums", "abcd", "a", ""
+        ]
+    );
 }
 
 #[test]
