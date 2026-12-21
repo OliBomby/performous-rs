@@ -27,7 +27,7 @@ pub mod types {
     /// action or input batch.
     pub struct PanelHost<'a> {
         #[cfg(feature = "webserver")]
-        pub(crate) notice: &'a str,
+        pub(crate) notice: &'a std::sync::Mutex<String>,
         pub(crate) painter: &'a Painter,
         pub(crate) performance: &'a mut super::Performance,
         pub(crate) locale: &'a ChartText,
@@ -448,7 +448,8 @@ impl<'host> types::PanelHost<'host> {
         let mut text = self
             .labels
             .translate(b"Webserver active!\n connect to this computer\nusing: ")?;
-        text.extend_from_slice(self.notice.as_bytes());
+        let notice = self.notice.lock().unwrap_or_else(|e| e.into_inner());
+        text.extend_from_slice(notice.as_bytes());
         Ok(text)
     }
 

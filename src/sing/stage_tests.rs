@@ -116,6 +116,7 @@ impl Host for Driver {
         self.event(request.operation());
         match request {
             StageUpdate::Camera => return Err("camera unavailable".into()),
+            StageUpdate::Movie => return Err("video unavailable".into()),
             StageUpdate::Leave => stage.reset(),
             StageUpdate::ChooseVoices => {
                 assert!(self.sound.paused());
@@ -248,7 +249,7 @@ impl Host for Driver {
 }
 
 #[test]
-fn aborts_with_warning_then_loads_instruments_after_camera_failure() -> StageResult {
+fn aborts_with_warning_then_loads_instruments_after_camera_and_video_failures() -> StageResult {
     let mut host = Driver {
         broken: true,
         ..Default::default()
@@ -504,5 +505,66 @@ fn instrument_help_precedes_mixing_only_on_controller_charts() -> StageResult {
     play_stage(&mut stage, &mut host, -1.)?;
     play_stage(&mut stage, &mut host, -0.5)?;
     host.check(&["mix", "help", "mix", "mix"]);
+    Ok(())
+}
+
+#[test]
+fn failed_music_open_returns_to_songs_and_allows_the_next_song() -> StageResult {
+    let mut host = Driver::default();
+    let mut stage = stage();
+    host.song.music.set_track("MAIN", b"missing\0audio.ogg");
+    load_stage(&mut stage, &mut host, false)?;
+    assert!(!stage.ready());
+    assert!(!host.output().paused());
+    let events = host.events.take();
+    assert!(events.iter().any(|e| e == "Songs"));
+    assert!(!events.iter().any(|e| e == "voices"));
+    assert_eq!(events.last().unwrap(), "Song contains broken tracks!");
+    leave_stage(&mut stage, &mut host)?;
+    host.song.music.stems.clear();
+    load_stage(&mut stage, &mut host, false)?;
+    assert!(stage.ready());
+    Ok(())
+}
+
+#[test]
+fn failure_after_leaving_for_reload_cannot_strand_the_stage() -> StageResult {
+    for broken_chart in [true, false] {
+        let mut host = Driver::default();
+        let mut stage = stage();
+        host.enter(&mut stage)?;
+        stage.set_menu(false);
+        host.events.take();
+        host.broken = broken_chart;
+        host.song.music.set_track("MAIN", b"missing\0audio.ogg");
+        let desktop = crate::game::desktop();
+        let reload = desktop.screen_input(0x300, 21, 0x40, 0xc0, &[]);
+        stage_input(&mut stage, &mut host, &reload)?;
+        assert!(!stage.ready());
+        assert!(!host.output().paused());
+        assert!(host.events.take().iter().any(|e| e == "Songs"));
+    }
+    Ok(())
+}
+
+#[test]
+fn gameplay_panic_discards_the_stage_and_allows_another_song() -> StageResult {
+    let mut host = Driver::default();
+    let mut stage = stage();
+    host.enter(&mut stage)?;
+    assert!(stage.ready());
+    host.events.take();
+    run_stage(&mut stage, &mut host, |stage, host| {
+        stage.clock = "partial".into();
+        host.output().pause(true);
+        panic!("gameplay failure");
+    })?;
+    assert!(!stage.ready());
+    assert!(stage.clock.is_empty());
+    assert!(!host.output().paused());
+    assert!(host.events.take().iter().any(|e| e == "Songs"));
+    leave_stage(&mut stage, &mut host)?;
+    host.enter(&mut stage)?;
+    assert!(stage.ready());
     Ok(())
 }

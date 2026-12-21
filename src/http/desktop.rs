@@ -1,11 +1,8 @@
-//! The optional list reader shares the desktop catalog and queue. Screen
-//! objects and their OpenGL resources stay on the display thread.
+//! Web requests share song handles and the queue. The desktop browser and
+//! scorebook never leave the display thread.
 use super::types::Added;
 use crate::{
-    browser::{
-        Catalog,
-        types::{SongAccess, WebOrder},
-    },
+    browser::{WebView, types::WebOrder},
     graph::AssetResult,
     library::{Progress, types::LoadStatus},
     logging::{
@@ -22,21 +19,14 @@ use std::sync::{Arc, Mutex};
 
 pub(super) struct Host {
     progress: Progress,
-    catalog: Arc<Mutex<Catalog>>,
+    notice: Arc<Mutex<String>>,
     pub queue: Arc<Queue>,
+    pub(super) view: WebView,
 }
 
 impl Host {
-    // Acquire the frame lock before the catalog, just as on the desktop.
-    // A queued snapshot releases its queue lock before accessing the frame.
-    fn with_catalog<T>(&self, action: impl FnOnce(&mut Catalog) -> T) -> T {
-        let _frame = self.progress.lock_browser();
-        let mut catalog = self.catalog.lock().unwrap_or_else(|e| e.into_inner());
-        action(&mut catalog)
-    }
-
     pub fn notify(&self, message: &str) {
-        self.with_catalog(|catalog| message.clone_into(&mut catalog.notice));
+        message.clone_into(&mut self.notice.lock().unwrap_or_else(|e| e.into_inner()));
     }
 
     pub fn asset(&self, path: &str) -> AssetResult<Vec<u8>> {
@@ -60,35 +50,16 @@ impl Host {
             .collect()
     }
 
-    fn search<T>(
-        &self,
-        query: &str,
-        action: impl FnOnce(&mut crate::browser::Browser, &SongAccess<'_>) -> AssetResult<T>,
-    ) -> AssetResult<T> {
-        self.with_catalog(|catalog| {
-            let access = SongAccess {
-                store: self.progress.songs(),
-                book: catalog.history.history(),
-                charts: crate::library::types::chart_locale()?,
-            };
-            catalog.view.search(&access, query)?;
-            action(&mut catalog.view, &access)
-        })
-    }
-
-    pub fn browse(&self, query: &str, refresh: bool, order: &WebOrder) -> AssetResult<Vec<Song>> {
-        self.search(query, |view, access| {
-            if refresh {
-                if order.valid {
-                    view.sort_specific(access, order.order as u16, order.descending)?;
-                }
-                view.update(access)?;
-            }
-            view.visible()
-                .iter()
-                .map(|&i| Ok(web::song_snapshot(&view.rows()[i].song, false)?))
-                .collect()
-        })
+    pub fn browse(&mut self, query: &str, order: &WebOrder) -> AssetResult<Vec<Song>> {
+        let rows = self.progress.web_songs();
+        if self.progress.take_metadata_change() {
+            self.view.invalidate();
+        }
+        self.view
+            .indices(&rows, query, order)?
+            .iter()
+            .map(|&i| Ok(web::song_snapshot(&rows[i].song, false)?))
+            .collect()
     }
 
     pub fn playlist(&self) -> AssetResult<Vec<Song>> {
@@ -96,39 +67,35 @@ impl Host {
             .snapshot()
             .items()
             .iter()
-            .map(|row| {
-                let _frame = self.progress.lock_browser();
-                Ok(web::song_snapshot(&row.song, true)?)
-            })
+            .map(|row| Ok(web::song_snapshot(&row.song, true)?))
             .collect()
     }
 
     pub fn add(&self, wanted: &Song) -> AssetResult<Added> {
-        self.search("", |view, _| {
-            for &i in view.visible() {
-                let song = &view.rows()[i].song;
-                let chart = song.read().ok_or("Missing song")?;
-                if !wanted.matches(&chart.info) {
-                    continue;
-                }
-                if chart.status == LoadStatus::ParserError {
-                    return Ok(Added::Broken);
-                }
-                drop(chart);
-                logging::record(
-                    System::WEBSERVER,
-                    Level::Debug,
-                    format!(
-                        "Adding {} - {} to the playlist.",
-                        wanted.artist, wanted.title
-                    )
-                    .as_bytes(),
-                );
-                self.queue.push(song.clone());
-                return Ok(Added::Queued);
+        let rows = self.progress.web_songs();
+        for row in rows.iter() {
+            let song = &row.song;
+            let chart = song.read().ok_or("Missing song")?;
+            if !wanted.matches(&chart.info) {
+                continue;
             }
-            Ok(Added::Missing)
-        })
+            if chart.status == LoadStatus::ParserError {
+                return Ok(Added::Broken);
+            }
+            drop(chart);
+            logging::record(
+                System::WEBSERVER,
+                Level::Debug,
+                format!(
+                    "Adding {} - {} to the playlist.",
+                    wanted.artist, wanted.title
+                )
+                .as_bytes(),
+            );
+            self.queue.push(song.clone());
+            return Ok(Added::Queued);
+        }
+        Ok(Added::Missing)
     }
 }
 
@@ -140,12 +107,13 @@ pub(crate) struct Service {
 impl Service {
     pub(crate) fn start(
         progress: Progress,
-        catalog: Arc<Mutex<Catalog>>,
+        notice: Arc<Mutex<String>>,
         queue: Arc<Queue>,
     ) -> Option<Self> {
         let host = Host {
             progress,
-            catalog,
+            notice,
+            view: WebView::default(),
             queue,
         };
         match Self::open(host) {
@@ -161,7 +129,7 @@ impl Service {
         }
     }
 
-    fn open(host: Host) -> AssetResult<Option<Self>> {
+    fn open(mut host: Host) -> AssetResult<Option<Self>> {
         use crate::settings::{desktop_settings, types::Item};
         let count = |key| desktop_settings().read(key, Item::count);
         let access = count("game/webserver_access")?;
@@ -176,7 +144,7 @@ impl Service {
         )?
         .into();
         let reader = listener.clone();
-        let worker = std::thread::Builder::new().spawn(move || reader.dispatch(&host))?;
+        let worker = std::thread::Builder::new().spawn(move || reader.dispatch(&mut host))?;
         Ok(Some(Self {
             listener,
             worker: Some(worker),
@@ -191,5 +159,98 @@ impl Drop for Service {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{browser::web_order, library};
+    use std::{sync::mpsc, time::Duration};
+
+    fn host() -> Host {
+        Host {
+            progress: Progress::default(),
+            queue: Arc::default(),
+            notice: Arc::default(),
+            view: WebView::default(),
+        }
+    }
+
+    fn song(artist: &str, title: &str) -> library::Song {
+        let mut chart = library::empty_chart(0);
+        chart.info.artist = artist.into();
+        chart.info.title = title.into();
+        chart.collate(artist.as_bytes(), title.as_bytes(), b"track.txt");
+        chart.set_cached_duration(60.);
+        library::Song::new(chart)
+    }
+
+    #[test]
+    fn web_requests_run_while_the_desktop_owns_the_frame() {
+        let mut host = host();
+        let progress = host.progress.clone();
+        let first = song("Zed", "Alpha");
+        progress.songs().publish(first.clone());
+        progress.songs().publish(song("Anne", "West"));
+        let frame = progress.lock_browser();
+        let (tx, rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            crate::collation::publish("en", "en").unwrap();
+            let order = web_order("sort=artist&order=ascending");
+            let all = host.browse("", &order).unwrap();
+            assert_eq!(all[0].title, "West");
+            let found = host.browse("Alpha", &web_order("")).unwrap();
+            assert_eq!(found.len(), 1);
+            assert_eq!(host.add(&found[0]).unwrap(), Added::Queued);
+            assert_eq!(host.playlist().unwrap()[0].title, "Alpha");
+            assert!(host.queue.take(0).same(&first));
+            tx.send(()).unwrap();
+        });
+        let result = rx.recv_timeout(Duration::from_secs(3));
+        drop(frame);
+        worker.join().unwrap();
+        result.expect("web requests waited for the frame lock");
+        assert!(
+            progress.songs().changed(),
+            "only the desktop acknowledges new rows"
+        );
+    }
+
+    #[test]
+    fn individual_reload_invalidates_cached_order() {
+        let mut host = host();
+        let mut first = song("One", "A");
+        host.progress.songs().publish(first.clone());
+        host.progress.songs().publish(song("Two", "B"));
+        let order = web_order("sort=title&order=descending");
+        assert_eq!(host.browse("", &order).unwrap()[0].title, "B");
+        {
+            let mut chart = first.edit().unwrap();
+            chart.info.title = "Z".into();
+            chart.collate(b"One", b"Z", b"track.txt");
+        }
+        host.progress.metadata_changed();
+        assert_eq!(host.browse("", &web_order("")).unwrap()[0].title, "Z");
+    }
+
+    #[test]
+    fn reload_keeps_the_previous_list_until_publication_then_invalidates_the_view() {
+        let mut host = host();
+        let order = web_order("sort=title&order=descending");
+        host.progress.songs().publish(song("One", "Old"));
+        let scan = host.progress.begin(&[], &[]).unwrap();
+        host.progress.songs().clear();
+        assert_eq!(host.browse("", &order).unwrap()[0].title, "Old");
+        host.progress.songs().publish(song("Two", "New"));
+        assert_eq!(host.browse("", &order).unwrap()[0].title, "Old");
+        drop(scan);
+        let rows = host.browse("", &order).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title, "New");
+        host.progress.songs().publish(song("Three", "Younger"));
+        let rows = host.browse("", &order).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "Younger");
     }
 }

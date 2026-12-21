@@ -148,16 +148,28 @@ pub(crate) fn song_snapshot(
     duration: bool,
 ) -> Result<Song, &'static str> {
     let chart = song.read().ok_or("Missing song")?;
-    let seconds = if duration {
-        chart.duration_seconds()
-    } else {
-        0.0
-    };
-    Ok(snapshot(
+    let mut row = snapshot(
         &chart.info,
         chart.status == crate::library::types::LoadStatus::ParserError,
-        seconds,
-    ))
+        if duration {
+            chart.cached_duration()
+        } else {
+            0.
+        },
+    );
+    if duration && row.duration < 1. {
+        // Never block a stage edit on an uncached playlist file probe.
+        let path = chart.music.backing_audio().to_vec();
+        drop(chart);
+        row.duration = crate::library::types::Chart::probe_duration(&path).unwrap_or_default();
+        if row.duration >= 1.
+            && let Some(chart) = song.read()
+            && chart.music.backing_audio() == path
+        {
+            chart.set_cached_duration(row.duration);
+        }
+    }
+    Ok(row)
 }
 
 impl Song {

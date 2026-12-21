@@ -102,13 +102,7 @@ pub(crate) fn stage_input(
         }
     } else if matches!(shortcut, Shortcut::Reload | Shortcut::Restart) {
         let position = host.output().position();
-        super::leave_stage(stage, host)?;
-        host.load(crate::library::types::LoadPass::Reload)?;
-        // A failed reload can retain the old flag. Mirror the committed
-        // chart in the catalog before re-entering the stage.
-        let broken = host.chart()?.is_broken();
-        host.mark_broken(broken);
-        super::load_stage(stage, host)?;
+        super::load_stage(stage, host, true)?;
         if stage.ready() && shortcut == Shortcut::Reload {
             host.output().pause(true);
             std::thread::sleep(std::time::Duration::from_millis(500));

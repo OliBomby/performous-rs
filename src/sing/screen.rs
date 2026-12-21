@@ -1,11 +1,67 @@
 //! Singing screen resources are owned by the stage until the song ends.
 //! Setup and cleanup borrow the live audio session, chart and scorebook.
 use super::{Stage, enter, types::*};
+use crate::logging::{
+    record,
+    types::{Level, System},
+};
 use crate::{charts::types::VocalParts, playback::Singers, scores, settings::types::Item};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub(crate) fn load_stage(stage: &mut Stage, host: &mut impl super::Host) -> Result<()> {
+pub(crate) fn run_stage<H: super::Host>(
+    stage: &mut Stage,
+    host: &mut H,
+    action: impl FnOnce(&mut Stage, &mut H) -> Result<()>,
+) -> Result<()> {
+    match crate::cli::catch_task(std::panic::AssertUnwindSafe(|| action(stage, host))) {
+        Ok(result) => result,
+        Err(error) => {
+            // Discard the whole performance. Its normal leave callback still
+            // clears the shared scoring, controller and playback state.
+            *stage = Stage::default();
+            return_to_browser(host, &format!("Performance stopped: {error}"))
+        }
+    }
+}
+
+pub(crate) fn load_stage(
+    stage: &mut Stage,
+    host: &mut impl super::Host,
+    reload: bool,
+) -> Result<()> {
+    if let Err(error) = try_load_stage(stage, host, reload) {
+        stage.abort_load();
+        return_to_browser(host, &format!("Could not load song: {error}"))?;
+    }
+    Ok(())
+}
+
+fn return_to_browser(host: &mut impl super::Host, reason: &str) -> Result<()> {
+    // An incomplete stage ignores input. Queue its exit before trying to
+    // display the warning, even if the warning artwork is unavailable.
+    record(System::SINGING, Level::Warning, reason.as_bytes());
+    host.output().pause(false);
+    host.activate("Songs")?;
+    let key = "Song contains broken tracks!";
+    let message = host.label(key).unwrap_or_else(|_| key.into());
+    if let Err(warning) = host.warning(&message) {
+        record(
+            System::SINGING,
+            Level::Warning,
+            warning.to_string().as_bytes(),
+        );
+    }
+    Ok(())
+}
+
+fn try_load_stage(stage: &mut Stage, host: &mut impl super::Host, reload: bool) -> Result<()> {
+    if reload {
+        leave_stage(stage, host)?;
+        host.load(crate::library::types::LoadPass::Reload)?;
+        let broken = host.chart()?.is_broken();
+        host.mark_broken(broken);
+    }
     let labels = LoadText {
         camera: host.label("Initializing webcam...")?,
         video: host.label("Loading video...")?,

@@ -56,20 +56,14 @@ impl Frame for Live {
         &mut self,
         action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<T>,
     ) -> AssetResult<Option<T>> {
-        let mut catalog = self
-            .library
-            .catalog
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let catalog = &mut *catalog;
         action(&mut PanelHost {
             #[cfg(feature = "webserver")]
-            notice: &catalog.notice,
+            notice: &self.library.notice,
             painter: self.system.painter,
             performance: &mut self.performance,
             locale: self.locale,
-            store: &mut catalog.history,
-            songs: &mut catalog.view,
+            store: &mut self.library.history,
+            songs: &mut self.library.view,
             loader: &self.library.loader,
             queue: &self.queue,
             banners: &self.banners,
@@ -110,7 +104,7 @@ impl Frame for Live {
         {
             self.service = crate::http::Service::start(
                 progress.clone(),
-                self.library.catalog.clone(),
+                self.library.notice.clone(),
                 self.queue.clone(),
             );
         }

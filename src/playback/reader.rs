@@ -448,12 +448,14 @@ impl Chart {
     }
 
     pub(crate) fn resolve_duration(&self, opened: Option<f64>) -> f64 {
-        duration_with(self, opened, |filename| {
-            let filename = media_path(filename)?;
-            let stop = DecoderStop::default();
-            let mut codec = make_codec(&filename, &stop)?;
-            codec.probe_duration()
-        })
+        duration_with(self, opened, Self::probe_duration)
+    }
+
+    pub(crate) fn probe_duration(filename: &[u8]) -> io::Result<f64> {
+        let filename = media_path(filename)?;
+        let stop = DecoderStop::default();
+        let mut codec = make_codec(&filename, &stop)?;
+        codec.probe_duration()
     }
 }
 
@@ -494,15 +496,30 @@ impl<Q: Sink> Reader<Q> {
                 let (queue, buffer) = prepare(&mut codec)?;
                 Ok((codec, buffer, Arc::new(queue)))
             };
-            match open() {
+            // The worker alone owns the codec. Discard it on unwind and
+            // notify either the waiting opener or the already attached mixer.
+            use std::panic::AssertUnwindSafe;
+            match crate::cli::catch_task(AssertUnwindSafe(open))
+                .unwrap_or_else(|e| Err(io::Error::other(e)))
+            {
                 Ok((mut codec, buffer, queue)) => {
-                    if ready.send(Ok(Arc::clone(&queue))).is_ok() {
+                    if ready.send(Ok(Arc::clone(&queue))).is_err() {
+                        return;
+                    }
+                    if let Err(error) = crate::cli::catch_task(AssertUnwindSafe(|| {
                         run(
                             &mut codec,
                             buffer,
                             queue.as_ref(),
                             &cancel,
                             filename.to_bytes(),
+                        );
+                    })) {
+                        queue.stop();
+                        record_message(
+                            System::FFMPEG,
+                            Level::Error,
+                            format!("{name} decoder stopped: {error}"),
                         );
                     }
                 }
@@ -767,6 +784,14 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(5), "decoder stalled");
             thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn decoder_startup_panic_is_reported_to_the_caller() {
+        let Err(error) = Reader::<Stream>::start(b"test.ogg", |_| panic!("bad decoder")) else {
+            panic!("expected decoder startup failure");
+        };
+        assert!(error.to_string().contains("bad decoder"), "{error}");
     }
 
     #[test]

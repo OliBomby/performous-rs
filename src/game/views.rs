@@ -33,7 +33,7 @@ impl Request<'_> {
 
     fn stage(self, stage: &mut sing::Stage, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
-            Self::Enter => sing::load_stage(stage, host),
+            Self::Enter => sing::load_stage(stage, host, false),
             Self::Reload => sing::Host::update(host, stage, &sing::StageUpdate::Graphics),
             Self::Leave => sing::leave_stage(stage, host),
             Self::Prepare => sing::prepare_stage(stage, host),
@@ -63,7 +63,10 @@ impl PanelHost<'_> {
             return Ok(());
         };
         match &mut *view.try_borrow_mut()? {
-            View::Stage(stage) => request.stage(stage, self),
+            View::Stage(stage) if matches!(request, Request::Leave) => request.stage(stage, self),
+            View::Stage(stage) => {
+                sing::run_stage(stage, self, |stage, host| request.stage(stage, host))
+            }
             View::Panel(screen) => request.panel(screen, self),
         }
     }

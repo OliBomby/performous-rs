@@ -23,7 +23,7 @@ pub(crate) use controls::stage_input;
 pub use controls::{join_attempt, shortcut_edit};
 use load::enter;
 pub use load::{Load, Loading};
-pub(crate) use screen::{leave_stage, load_stage};
+pub(crate) use screen::{leave_stage, load_stage, run_stage};
 mod menu;
 mod navigation;
 use navigation::{advance, select_menu, stage_action};

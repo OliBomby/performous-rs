@@ -141,8 +141,23 @@ impl Chart {
         // The parsers mutate the chart while resolving media under this
         // directory. Put the bytes back before emitting even failed diagnostics.
         let root = std::mem::take(&mut self.folder);
-        let result = self.parse_pass(host, &root, format, bytes, &mut details);
+        let result = crate::cli::catch_task(std::panic::AssertUnwindSafe(|| {
+            self.parse_pass(host, &root, format, bytes, &mut details)
+        }));
         self.folder = root;
+        let result = result.map_err(|error| {
+            // Never play the partially parsed chart. Keep its browser identity
+            // and source so a corrected file can be reloaded.
+            let mut failed = super::empty_chart(self.random_index);
+            failed.filename = std::mem::take(&mut self.filename);
+            failed.folder = std::mem::take(&mut self.folder);
+            failed.info = std::mem::take(&mut self.info);
+            failed.cache = std::mem::take(&mut self.cache);
+            failed.status = LoadStatus::ParserError;
+            *self = failed;
+            report.warn = true;
+            format!("Song parser failed: {error}")
+        })?;
         details.log(self);
         *report = details.status;
         result.map_err(|why| {

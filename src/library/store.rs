@@ -25,6 +25,10 @@ struct ScanState {
     status: AtomicU8,
     songs: Store,
     browser: Mutex<()>,
+    #[cfg(feature = "webserver")]
+    previous: Mutex<Option<Arc<Vec<Live>>>>,
+    #[cfg(feature = "webserver")]
+    metadata_changed: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -36,6 +40,10 @@ impl Default for Progress {
             status: AtomicU8::new(IDLE),
             songs: Store::default(),
             browser: Mutex::default(),
+            #[cfg(feature = "webserver")]
+            previous: Mutex::default(),
+            #[cfg(feature = "webserver")]
+            metadata_changed: AtomicBool::default(),
         }))
     }
 }
@@ -51,6 +59,30 @@ impl Progress {
 
     pub fn songs(&self) -> &Store {
         &self.0.songs
+    }
+
+    // A rescan publishes incrementally to the desktop. Web requests keep
+    // seeing the previous list until the loader drops its reload guard.
+    #[cfg(feature = "webserver")]
+    pub(crate) fn web_songs(&self) -> Arc<Vec<Live>> {
+        self.0
+            .previous
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .unwrap_or_else(|| self.songs().snapshot())
+    }
+
+    // Reloading a single chart in place preserves the list identity. The
+    // HTTP worker is the sole consumer of this separate invalidation flag.
+    #[cfg(feature = "webserver")]
+    pub(crate) fn metadata_changed(&self) {
+        self.0.metadata_changed.store(true, Ordering::Release);
+    }
+
+    #[cfg(feature = "webserver")]
+    pub(crate) fn take_metadata_change(&self) -> bool {
+        self.0.metadata_changed.swap(false, Ordering::AcqRel)
     }
 
     pub fn start(&self) -> bool {
@@ -108,6 +140,13 @@ impl Progress {
         if !self.start() {
             return None;
         }
+        #[cfg(feature = "webserver")]
+        {
+            let previous = self.songs().snapshot();
+            if !previous.is_empty() {
+                *self.0.previous.lock().unwrap_or_else(|e| e.into_inner()) = Some(previous);
+            }
+        }
         let mut request = Reload {
             state: self.clone(),
             folders: Vec::new(),
@@ -125,6 +164,14 @@ impl Progress {
 
 impl Drop for Reload {
     fn drop(&mut self) {
+        #[cfg(feature = "webserver")]
+        let _retired = self
+            .state
+            .0
+            .previous
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         self.state.finish();
     }
 }

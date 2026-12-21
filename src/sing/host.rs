@@ -82,9 +82,15 @@ impl Host for PanelHost<'_> {
         self.views().camera_enabled
     }
     fn load(&mut self, pass: LoadPass) -> Result<(), String> {
-        let mut load = self.song_edit().map_err(|error| error.to_string())?;
-        load.chart
-            .load_song(load.locale, pass, pass == LoadPass::Reload)
+        let result = {
+            let mut load = self.song_edit().map_err(|error| error.to_string())?;
+            load.chart.load_song(load.locale, pass, false)
+        };
+        #[cfg(feature = "webserver")]
+        if pass == LoadPass::Reload {
+            self.loader.progress().metadata_changed();
+        }
+        result
     }
     fn activate(&mut self, name: &str) -> StageResult {
         Ok(self.views().activate(name)?)

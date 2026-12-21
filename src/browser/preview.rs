@@ -11,6 +11,7 @@ use crate::{
 
 #[derive(Default)]
 pub(super) struct Cue {
+    failed: bool,
     seconds: f64,
     beats: Option<crate::playback::Preview>,
 }
@@ -167,6 +168,7 @@ impl Screen {
             chart.cached_duration()
         };
         self.begin_preview(chart, duration);
+        self.cue.failed = song.is_err();
         let mut song = song?;
         song.cue(self.cue.seconds);
         if let Some(beats) = &self.cue.beats {
@@ -209,7 +211,7 @@ impl Screen {
 
     pub fn step_preview(&self, ended: bool) -> Preview {
         let idle = &self.timers.idle;
-        let action = if ended {
+        let action = if ended && !self.cue.failed {
             Preview::Restart
         } else if !self.jukebox && idle.get() > 35.0 {
             Preview::Advance
@@ -293,6 +295,19 @@ mod tests {
         assert_eq!(picker.step_preview(false), Preview::Keep);
         assert_eq!(picker.step_preview(true), Preview::Restart);
         assert!(!picker.ready());
+    }
+
+    #[test]
+    fn failed_preview_does_not_restart_the_decoder_every_second() {
+        let mut picker = screen();
+        let mut chart = crate::library::empty_chart(0);
+        chart.music.set_track("MAIN", b"bad\0path.ogg");
+        assert!(picker.select_preview(Preview::Keep, &chart.music));
+        let output = crate::playback::output();
+        assert!(picker.play_preview(&mut chart, &output, false).is_err());
+        assert_ne!(picker.step_preview(true), Preview::Restart);
+        picker.stop_preview();
+        assert_eq!(picker.step_preview(true), Preview::Restart);
     }
 
     #[test]

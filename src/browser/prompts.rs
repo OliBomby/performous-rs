@@ -1,5 +1,5 @@
 //! Text entry survives leaving the song screen. The library's active filter
-//! can change independently when the playlist or a remote client uses it.
+//! can change independently when the playlist uses it.
 use super::{preview::Timers, types::Labels};
 
 #[derive(Default)]

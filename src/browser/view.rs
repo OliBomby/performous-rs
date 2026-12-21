@@ -69,9 +69,14 @@ impl Browser {
         } else {
             // A failed search must include any new publications without
             // acknowledging their change flag.
-            self.filter_rows(&rows)
-                .map(Arc::new)
-                .unwrap_or_else(|_| access.store.snapshot())
+            matching_rows(
+                &rows,
+                &self.filter,
+                |song| self.accepts(song),
+                |i, _| rows[i].clone(),
+            )
+            .map(Arc::new)
+            .unwrap_or_else(|_| access.store.snapshot())
         };
         // Keep the previous rows alive until the new order is committed.
         // Selection follows the same live song even across duplicate roots.
@@ -84,38 +89,6 @@ impl Browser {
         let selected = self.selected();
         let rows = Arc::clone(&self.rows);
         self.sort_rows(&rows, &selected, access, false, descending)
-    }
-
-    fn filter_rows(&self, rows: &[Live]) -> Result<Vec<Live>, Box<dyn std::error::Error>> {
-        let mut filter = if self.filter.is_empty() {
-            None
-        } else {
-            Some((
-                crate::encoding::Matcher::new(&self.filter)?,
-                crate::assets::log_paths(&crate::assets::locations().base.bytes)?,
-            ))
-        };
-        let mut text = Vec::new();
-        let mut matches = |song: &Chart| -> Result<bool, Box<dyn std::error::Error>> {
-            if self.kind() != 0 && !self.accepts(song) {
-                return Ok(false);
-            }
-            let Some((search, paths)) = filter.as_mut() else {
-                return Ok(true);
-            };
-            song.info
-                .search_text_into(&paths.label(&song.folder)?, &mut text);
-            Ok(search.matches(&text)?)
-        };
-        let mut selected = Vec::new();
-        for row in rows {
-            if let Some(song) = row.song.read()
-                && matches(&song)?
-            {
-                selected.push(row.clone());
-            }
-        }
-        Ok(selected)
     }
 
     fn keys<'a>(
@@ -238,6 +211,103 @@ impl Browser {
         }
         self.arrange(&mut keys, descending);
         Ok(())
+    }
+}
+
+fn matching_rows<T>(
+    rows: &[Live],
+    query: &str,
+    accepts: impl Fn(&Chart) -> bool,
+    project: impl Fn(usize, &Chart) -> T,
+) -> crate::graph::AssetResult<Vec<T>> {
+    let mut filter = if query.is_empty() {
+        None
+    } else {
+        Some((
+            crate::encoding::Matcher::new(query)?,
+            crate::assets::log_paths(&crate::assets::locations().base.bytes)?,
+        ))
+    };
+    let mut text = Vec::new();
+    let mut matches = |song: &Chart| -> Result<bool, Box<dyn std::error::Error>> {
+        if !accepts(song) {
+            return Ok(false);
+        }
+        let Some((search, paths)) = filter.as_mut() else {
+            return Ok(true);
+        };
+        song.info
+            .search_text_into(&paths.label(&song.folder)?, &mut text);
+        Ok(search.matches(&text)?)
+    };
+    let mut selected = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if let Some(song) = row.song.read()
+            && matches(&song)?
+        {
+            selected.push(project(i, &song));
+        }
+    }
+    Ok(selected)
+}
+
+// Only the HTTP worker owns this order. A weak reference identifies the
+// publication without pinning a retired library between requests.
+#[cfg(feature = "webserver")]
+#[derive(Default)]
+pub(crate) struct WebView {
+    source: std::sync::Weak<Vec<Live>>,
+    filter: String,
+    order: Option<Order>,
+    descending: bool,
+    visible: Vec<usize>,
+}
+
+#[cfg(feature = "webserver")]
+impl WebView {
+    pub(crate) fn invalidate(&mut self) {
+        self.source = std::sync::Weak::new();
+    }
+
+    pub(crate) fn indices(
+        &mut self,
+        rows: &Arc<Vec<Live>>,
+        query: &str,
+        requested: &super::types::WebOrder,
+    ) -> crate::graph::AssetResult<&[usize]> {
+        let (order, descending) = if requested.valid {
+            (requested.order, requested.descending)
+        } else {
+            (self.order.unwrap_or(Order::Title), self.descending)
+        };
+        let source = Arc::downgrade(rows);
+        if self.source.ptr_eq(&source)
+            && self.filter == query
+            && self.order == Some(order)
+            && self.descending == descending
+        {
+            return Ok(&self.visible);
+        }
+
+        // Copy just the matching sort keys. Never keep chart read guards
+        // through a sort, since gameplay can load or unload their notes.
+        let mut keys = matching_rows(
+            rows,
+            query,
+            |_| true,
+            |i, song| (i, order.tag(song).to_vec()),
+        )?;
+        keys.sort_by(|a, b| a.1.cmp(&b.1));
+        if descending {
+            keys.reverse();
+        }
+        self.visible.clear();
+        self.visible.extend(keys.into_iter().map(|(i, _)| i));
+        self.source = source;
+        query.clone_into(&mut self.filter);
+        self.order = Some(order);
+        self.descending = descending;
+        Ok(&self.visible)
     }
 }
 

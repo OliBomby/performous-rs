@@ -101,8 +101,16 @@ pub(crate) fn enter(
             }
             Loading::Video => {
                 host.progress(stage, &text.video, load.progress)?;
-                if !host.chart()?.video.bytes.is_empty() && host.option("graphic/video")? {
-                    host.update(stage, &StageUpdate::Movie)?;
+                let video = !host.chart()?.video.bytes.is_empty();
+                if video
+                    && host.option("graphic/video")?
+                    && let Err(error) = host.update(stage, &StageUpdate::Movie)
+                {
+                    record(
+                        System::SINGING,
+                        Level::Warning,
+                        format!("Skipping video: {error}").as_bytes(),
+                    );
                 }
                 host.update(stage, &StageUpdate::Graphics)?;
             }

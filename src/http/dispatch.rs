@@ -16,13 +16,21 @@ fn log(level: Level, message: &str) {
 }
 
 impl Listener {
-    pub(super) fn dispatch(&self, host: &Host) {
+    pub(super) fn dispatch(&self, host: &mut Host) {
         loop {
             let mut event = self.receive();
             if event.kind == Kind::Closed {
                 return;
             }
-            if let Err(error) = event.handle(host) {
+            // A request owns its reply. Discard any partial sort on panic
+            // and never retry a playlist edit that may already have applied.
+            let result =
+                crate::cli::catch_task(std::panic::AssertUnwindSafe(|| event.handle(host)))
+                    .unwrap_or_else(|error| {
+                        host.view = browser::WebView::default();
+                        Err(error.into())
+                    });
+            if let Err(error) = result {
                 log(Level::Error, &format!("Request failed: {error}"));
                 event
                     .reply
@@ -33,7 +41,7 @@ impl Listener {
 }
 
 impl Event {
-    fn handle(&mut self, host: &Host) -> crate::graph::AssetResult<()> {
+    fn handle(&mut self, host: &mut Host) -> crate::graph::AssetResult<()> {
         match self.kind {
             Kind::Starting => log(Level::Notice, &self.path),
             Kind::Ready | Kind::Error => {
@@ -49,7 +57,7 @@ impl Event {
         Ok(())
     }
 
-    fn get(&mut self, host: &Host) -> crate::graph::AssetResult<()> {
+    fn get(&mut self, host: &mut Host) -> crate::graph::AssetResult<()> {
         let path = self.path.as_str();
         let sep = if self.query.is_empty() { "" } else { "?" };
         log(
@@ -58,7 +66,7 @@ impl Event {
         );
         match web::get(path) {
             Get::Library => {
-                let rows = host.browse("", true, &browser::web_order(&self.query))?;
+                let rows = host.browse("", &browser::web_order(&self.query))?;
                 self.reply.json(web::songs(List::Library, rows));
             }
             Get::Playlist => self
@@ -74,7 +82,7 @@ impl Event {
         Ok(())
     }
 
-    fn post(&mut self, host: &Host) -> crate::graph::AssetResult<()> {
+    fn post(&mut self, host: &mut Host) -> crate::graph::AssetResult<()> {
         log(
             Level::Debug,
             &format!("RequestHandler POST request, path={}", self.path),
@@ -82,7 +90,7 @@ impl Event {
         let cmd = web::post(&self.path, &self.body, host.queue.size());
         match cmd.operation {
             Operation::Search => {
-                let rows = host.browse(&cmd.query, false, &browser::web_order(""))?;
+                let rows = host.browse(&cmd.query, &browser::web_order(""))?;
                 self.reply.json(web::songs(List::Search, rows));
                 return Ok(());
             }
@@ -120,7 +128,7 @@ impl Reply {
         false
     }
 
-    fn asset(&mut self, host: &Host, path: &str) {
+    fn asset(&mut self, host: &mut Host, path: &str) {
         match host.asset(path) {
             Ok(file) => {
                 let mime = match web::mime(path) {

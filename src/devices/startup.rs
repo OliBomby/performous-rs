@@ -48,9 +48,18 @@ impl Session {
         file: &str,
         preview: bool,
     ) -> crate::graph::AssetResult<()> {
-        let path = settings.theme_path(file)?;
         let suppress = settings.read("audio/suppress_center_channel", Item::flag)?;
-        self.output.play_file(&path, preview, suppress, 0.5, 0.0)?;
+        if let Err(error) = settings
+            .theme_path(file)
+            .and_then(|path| self.output.play_file(&path, preview, suppress, 0.5, 0.0))
+        {
+            record(
+                System::AUDIO,
+                Level::Warning,
+                format!("Skipping {file}: {error}").as_bytes(),
+            );
+            self.output.fade_to_silence(0.5, suppress)?;
+        }
         Ok(())
     }
 
@@ -60,12 +69,19 @@ impl Session {
         Ok(())
     }
 
-    pub fn load_theme_effects(&mut self, settings: &Registry) -> std::io::Result<()> {
+    pub fn load_theme_effects(&mut self, settings: &Registry) {
         for sample in crate::game::samples() {
-            let path = settings.theme_path(&sample.filename)?;
-            self.load_effect(&sample.name, &path)?;
+            if let Err(error) = settings
+                .theme_path(&sample.filename)
+                .and_then(|path| self.load_effect(&sample.name, &path))
+            {
+                record(
+                    System::AUDIO,
+                    Level::Warning,
+                    format!("Skipping {}: {error}", sample.filename).as_bytes(),
+                );
+            }
         }
-        Ok(())
     }
 
     pub fn restart_audio(

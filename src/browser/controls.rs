@@ -160,7 +160,19 @@ impl Browser {
         // Loading notes may discover different paths. Read them only after
         // the pinned chart has been updated and playback has started.
         let mut chart = art.preview.edit().ok_or("No active song preview")?;
-        picker.play_preview(&mut chart, output, suppress)?;
+        if let Err(error) = picker.play_preview(&mut chart, output, suppress) {
+            use crate::logging::{
+                record,
+                types::{Level, System},
+            };
+            drop(chart);
+            record(
+                System::AUDIO,
+                Level::Warning,
+                format!("Skipping song preview: {error}").as_bytes(),
+            );
+            output.fade_to_silence(0., suppress)?;
+        }
         Ok(true)
     }
 }

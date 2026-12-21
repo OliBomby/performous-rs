@@ -171,7 +171,12 @@ impl Drop for Console {
 
 pub fn desktop(build: DesktopBuild) -> ExitCode {
     std::panic::set_hook(Box::new(|info| {
-        abort_with(|| super::panic_message(info.payload()))
+        if !super::IN_TASK
+            .try_with(|active| active.get())
+            .unwrap_or(false)
+        {
+            abort_with(|| super::panic_message(info.payload()))
+        }
     }));
     SDL_SetMainReady();
     #[cfg(windows)]

@@ -51,7 +51,7 @@ fn begin_frame(
     fps: &crate::settings::Binding,
 ) -> crate::graph::AssetResult<bool> {
     host.begin_frame();
-    let benchmark = fps.get().flag().expect("graphic/fps");
+    let benchmark = fps.get().flag()?;
     if progress.take_notice() {
         host.panel(|panel| {
             let text = panel.labels().count_message(
@@ -185,6 +185,7 @@ impl Timer {
         if benchmark {
             profile.checkpoint("misc", ticks());
         }
+        let mut complete = true;
         for (op, label) in [
             (FrameOp::Draw, "draw"),
             (FrameOp::Swap, "swap"),
@@ -192,19 +193,19 @@ impl Timer {
         ] {
             // Upload without the browser lock, but charge both steps
             // to the original textures checkpoint.
-            if op == FrameOp::Prepare && !perform(FrameOp::Upload) {
-                return;
-            }
-            if !perform(op) {
-                return;
+            if (op == FrameOp::Prepare && !perform(FrameOp::Upload))
+                || !perform(op)
+                || (benchmark && !perform(FrameOp::Sync))
+            {
+                complete = false;
+                break;
             }
             if benchmark {
-                if !perform(FrameOp::Sync) {
-                    return;
-                }
                 profile.checkpoint(label, ticks());
             }
         }
+        // A persistent rendering error must not prevent input or quit events.
+        let benchmark = benchmark && complete;
         if benchmark {
             let fps = self.fps(ticks());
             if fps != 0 && !perform(FrameOp::ShowFps(fps)) {
@@ -233,7 +234,7 @@ fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult
     loading(host, "Loading audio samples...", 0.5)?;
     host.with_panel(|panel| {
         let settings = panel.painter().settings();
-        panel.audio_mut().load_theme_effects(settings)?;
+        panel.audio_mut().load_theme_effects(settings);
         Ok(())
     })?;
     loading(host, "Creating screens...", 0.7)?;
@@ -272,6 +273,21 @@ fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult
     host.with_panel(|panel| panel.close_screen())
 }
 
+fn report_error(host: &mut impl Frame, error: &dyn std::error::Error) {
+    use crate::logging::{
+        record,
+        types::{Level, System},
+    };
+    record(
+        System::LOGGER,
+        Level::Error,
+        format!("Caught error, exception={error}").as_bytes(),
+    );
+    host.feedback()
+        .banners
+        .notice_text(&format!("ERROR: {error}"));
+}
+
 fn run_frames(
     host: &mut impl Frame,
     start: i64,
@@ -283,26 +299,27 @@ fn run_frames(
     while !host.views().finished() {
         profile.begin_frame(steady_ticks());
         let mut drawing = Some(progress.lock_browser());
-        let benchmark = begin_frame(host, progress, &fps)?;
+        let benchmark = match begin_frame(host, progress, &fps) {
+            Ok(benchmark) => benchmark,
+            Err(error) => {
+                report_error(host, &*error);
+                // Failed exits leave the old screen active. A failed entry
+                // needs a usable destination before the next draw.
+                if host.views().active.get().is_none() {
+                    host.views().activate("Intro")?;
+                    host.update_screen()?;
+                }
+                false
+            }
+        };
         timer.draw(benchmark, &mut profile, steady_ticks, |op| {
-            if op == FrameOp::Swap {
+            if matches!(op, FrameOp::Swap | FrameOp::WaitUntil(_) | FrameOp::Events) {
                 drawing.take();
             }
             let _access =
                 matches!(op, FrameOp::Prepare | FrameOp::Events).then(|| progress.lock_browser());
             if let Err(error) = op.perform(host) {
-                use crate::logging::{
-                    record,
-                    types::{Level, System},
-                };
-                record(
-                    System::LOGGER,
-                    Level::Error,
-                    format!("Caught error, exception={error}").as_bytes(),
-                );
-                host.feedback()
-                    .banners
-                    .notice_text(&format!("ERROR: {error}"));
+                report_error(host, &*error);
                 return false;
             }
             true
@@ -374,14 +391,14 @@ mod tests {
     }
 
     #[test]
-    fn upload_or_prepare_failure_skips_wait_and_input_without_advancing_the_deadline() {
+    fn a_failed_frame_still_waits_and_pumps_input() {
         let ops = [
             FrameOp::Draw,
             FrameOp::Swap,
             FrameOp::Upload,
             FrameOp::Prepare,
         ];
-        for failure in [FrameOp::Upload, FrameOp::Prepare] {
+        for failure in ops {
             let mut timer = Timer::new(72);
             let mut calls = Vec::new();
             timer.draw(
@@ -393,11 +410,10 @@ mod tests {
                     op != failure
                 },
             );
-            assert_eq!(
-                calls,
-                &ops[..=ops.iter().position(|op| *op == failure).unwrap()]
-            );
-            assert_eq!(timer.start, 72);
+            let mut expected = ops[..=ops.iter().position(|op| *op == failure).unwrap()].to_vec();
+            expected.extend([FrameOp::WaitUntil(10_000_072), FrameOp::Events]);
+            assert_eq!(calls, expected);
+            assert_eq!(timer.start, 900);
         }
     }
 
@@ -426,6 +442,8 @@ mod tests {
                 FrameOp::Draw,
                 FrameOp::Sync,
                 FrameOp::Swap,
+                FrameOp::WaitUntil(10_000_000),
+                FrameOp::Events,
                 FrameOp::Draw,
                 FrameOp::Sync,
                 FrameOp::Swap,
@@ -433,7 +451,6 @@ mod tests {
                 FrameOp::Upload,
                 FrameOp::Prepare,
                 FrameOp::Sync,
-                FrameOp::ShowFps(1),
                 FrameOp::Events,
             ]
         );

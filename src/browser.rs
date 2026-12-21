@@ -21,6 +21,8 @@ pub use prompts::{Screen, screen};
 use std::cmp::Reverse;
 use std::sync::Arc;
 use types::{Chart, Key, Order};
+#[cfg(feature = "webserver")]
+pub(crate) use view::WebView;
 
 pub mod types {
     #[repr(u16)]
@@ -200,18 +202,12 @@ impl types::SongAccess<'_> {
 // before joining the display worker, with the GL context still alive.
 pub(crate) struct Library {
     pub loader: Loader,
-    pub catalog: Arc<std::sync::Mutex<Catalog>>,
-    pub backgrounds: crate::assets::Backgrounds,
-    _artwork: Box<crate::textures::DisplayLoader>,
-}
-
-// Only the browser and scores are shared with other list readers. They
-// never receive the image loader, backgrounds or a reference to a screen.
-pub(crate) struct Catalog {
     pub view: Box<Browser>,
     pub history: Box<crate::scores::Store>,
     #[cfg(feature = "webserver")]
-    pub notice: String,
+    pub notice: Arc<std::sync::Mutex<String>>,
+    pub backgrounds: crate::assets::Backgrounds,
+    _artwork: Box<crate::textures::DisplayLoader>,
 }
 
 pub(crate) fn open_library(
@@ -224,12 +220,12 @@ pub(crate) fn open_library(
     let Collection { view, loader } = collection(text.settings(), history.index(), directory)?;
     Ok(Box::new(Library {
         loader,
-        catalog: Arc::new(std::sync::Mutex::new(Catalog {
-            view,
-            history,
-            #[cfg(feature = "webserver")]
-            notice: "Trying to connect to webserver".into(),
-        })),
+        view,
+        history,
+        #[cfg(feature = "webserver")]
+        notice: Arc::new(std::sync::Mutex::new(
+            "Trying to connect to webserver".into(),
+        )),
         backgrounds,
         _artwork: artwork,
     }))

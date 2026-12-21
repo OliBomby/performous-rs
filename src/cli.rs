@@ -4,6 +4,33 @@ use types::{Argument, Options};
 
 mod desktop;
 
+// The desktop hook runs before catch_unwind. Suppress its fatal dialog only
+// on the thread running a disposable task, never for the whole application.
+thread_local! {
+    static IN_TASK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn catch_task<T>(
+    task: impl FnOnce() -> T + std::panic::UnwindSafe,
+) -> Result<T, String> {
+    let previous = IN_TASK.replace(true);
+    let result = std::panic::catch_unwind(task);
+    IN_TASK.set(previous);
+    result.map_err(|payload| String::from_utf8_lossy(&panic_message(&*payload)).into_owned())
+}
+
+#[test]
+fn task_panic_handling_is_nested_and_thread_local() {
+    catch_task(|| {
+        assert!(IN_TASK.get());
+        assert!(!std::thread::spawn(|| IN_TASK.get()).join().unwrap());
+        assert_eq!(catch_task(|| panic!("bad input")).unwrap_err(), "bad input");
+        assert!(IN_TASK.get());
+    })
+    .unwrap();
+    assert!(!IN_TASK.get());
+}
+
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> Vec<u8> {
     if let Some(message) = payload.downcast_ref::<String>() {
         message.as_bytes().to_vec()
