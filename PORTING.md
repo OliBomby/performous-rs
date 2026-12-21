@@ -7164,3 +7164,11 @@ the C++ locale key and the full UTF-16 path. Five focused Rust tests
 passed. The development executable reporting 7bad59ff3 printed the
 version, opened the menu, rotated the existing log intact and exited
 normally. The portable ZIP still reports a6eb86ede.
+
+The Unix calendar now copies tm_zone directly through a borrowed
+abistr string. Compile-time checks verify the size, alignment and
+field offsets against libc::tm. This removes the temporary 4096-byte
+limit above. A glibc child-process regression reproduced the missing
+zone before the change. Seven focused tests passed. The Linux probe
+matched all 14,126 previous cases and 2,018 more timestamps with a
+4,100-byte abbreviation. The 22 Windows calendar records still matched.
