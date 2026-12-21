@@ -7434,3 +7434,16 @@ build found no work to do. All 22 selected native launch, device and
 decoder cases and five all-feature Cargo cases passed. Automatic test
 detection configured Linux without a C++ compiler. The MinGW release
 configuration also selected the C linker with CXX unavailable.
+
+### MSVC song folders
+
+The folder picker and stable folder ordering now use Rust on MSVC.
+The original spelling of a UNC server or device prefix participates
+in the comparison. The parent of a single filename below the root keeps
+the full root separator run. MinGW retains its separate drive rules.
+
+Six focused Rust path cases passed. A temporary Linux harness used
+16-bit characters for the [Microsoft STL filesystem algorithms](https://github.com/microsoft/STL/blob/main/stl/inc/filesystem).
+All parents and the full stable ordering matched for 21,109 generated
+paths with drive-relative names, UNC servers, device prefixes, repeated
+separators and Unicode. This comparison did not run the MSVC executable.

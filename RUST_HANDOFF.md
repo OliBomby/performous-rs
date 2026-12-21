@@ -52,7 +52,7 @@ and comparisons. Rust publishes both collation orders together and
 owns search iterators and export keys in src/collation. The desktop
 does not need C++ chart, locale or codec hosts. The remaining scripted
 chart and search interfaces are in testing. The MSVC folder comparator
-is in game/platform.cc.
+and parent-folder logic are in src/platform/paths.rs.
 
 Rust reads macOS bundle resources and the first AppleLanguages entry
 through Core Foundation. The process environment writes remain native.

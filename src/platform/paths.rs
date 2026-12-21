@@ -4,13 +4,14 @@
 pub(crate) fn folder_parent(path: &[u8]) -> std::io::Result<Vec<u8>> {
     #[cfg(unix)]
     return Ok(parent(path, 0, |b| b == b'/').to_vec());
-    #[cfg(all(windows, target_env = "gnu"))]
+    #[cfg(windows)]
     {
         let path = std::str::from_utf8(path).map_err(std::io::Error::other)?;
-        Ok(mingw_parent(path).to_vec())
+        #[cfg(target_env = "gnu")]
+        return Ok(mingw_parent(path).to_vec());
+        #[cfg(not(target_env = "gnu"))]
+        Ok(msvc_parent(path).to_vec())
     }
-    #[cfg(all(windows, not(target_env = "gnu")))]
-    crate::logging::ffi::parent_path(path).map_err(std::io::Error::other)
 }
 
 #[cfg(any(test, unix, all(windows, target_env = "gnu")))]
@@ -52,11 +53,54 @@ fn mingw_parent(path: &str) -> &[u8] {
     })
 }
 
-// Build one flat buffer for the sort. Each comparison inspects just two
-// slices and does not have to decode a filename or allocate a path.
-#[cfg(any(test, all(windows, target_env = "gnu")))]
+// MSVC treats only A: through Z: (in either case) as drive names.
+// A UNC server or device prefix is a root name in its original spelling.
+// Keep offsets in UTF-8 bytes for slicing, including non-ASCII servers.
+#[cfg(any(test, all(windows, not(target_env = "gnu"))))]
+fn msvc_root(path: &str) -> usize {
+    let bytes = path.as_bytes();
+    if matches!(bytes, [b'a'..=b'z' | b'A'..=b'Z', b':', ..]) {
+        return 2;
+    }
+    let slash = |i| matches!(bytes.get(i), Some(b'/' | b'\\'));
+    if bytes.len() < 3 || !slash(0) {
+        return 0;
+    }
+    let device = (slash(1) && matches!(bytes[2], b'?' | b'.')) || &bytes[1..3] == b"??";
+    if device && slash(3) && !slash(4) {
+        return 3;
+    }
+    if slash(1) && !slash(2) {
+        return 2 + path[2..].find(['/', '\\']).unwrap_or(path.len() - 2);
+    }
+    0
+}
+
+#[cfg(any(test, all(windows, not(target_env = "gnu"))))]
+fn msvc_parent(path: &str) -> &[u8] {
+    let sep = ['/', '\\'];
+    let relative = path[msvc_root(path)..].trim_start_matches(sep);
+    let root_end = path.len() - relative.len();
+    let directory = relative.rsplit_once(sep).map_or("", |(dir, _)| dir);
+    &path.as_bytes()[..root_end + directory.trim_end_matches(sep).len()]
+}
+
+#[cfg(windows)]
 pub(crate) fn order<'a>(
     folders: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+) -> Result<Vec<usize>, String> {
+    #[cfg(target_env = "gnu")]
+    return order_by(folders, drive_len);
+    #[cfg(not(target_env = "gnu"))]
+    order_by(folders, msvc_root)
+}
+
+// Build one flat buffer for the sort. Each comparison inspects just two
+// slices and does not have to decode a filename or allocate a path.
+#[cfg(any(test, windows))]
+fn order_by<'a>(
+    folders: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    root: fn(&str) -> usize,
 ) -> Result<Vec<usize>, String> {
     let mut paths = Vec::new();
     let mut ranks = Vec::with_capacity(folders.len());
@@ -66,6 +110,7 @@ pub(crate) fn order<'a>(
             append(
                 std::str::from_utf8(bytes).map_err(|e| e.to_string())?,
                 &mut paths,
+                root,
             );
         }
         ranks.push((start..paths.len(), i));
@@ -74,11 +119,11 @@ pub(crate) fn order<'a>(
     Ok(ranks.into_iter().map(|(_, i)| i).collect())
 }
 
-#[cfg(any(test, all(windows, target_env = "gnu")))]
-fn append(path: &str, output: &mut Vec<u16>) {
+#[cfg(any(test, windows))]
+fn append(path: &str, output: &mut Vec<u16>, root: fn(&str) -> usize) {
     // Compare the drive first, then the root flag and each component.
     // A final separator adds an empty component.
-    let (drive, relative) = path.split_at(drive_len(path));
+    let (drive, relative) = path.split_at(root(path));
     output.extend(drive.encode_utf16());
     let mut units = relative.encode_utf16().peekable();
     output.push(0);
@@ -192,7 +237,7 @@ fn mingw_paths_keep_native_drive_separator_and_surrogate_order() {
         "a/\u{e000}",
         "a/€",
     ];
-    let order = order(names.iter().map(|name| Some(name.as_bytes()))).unwrap();
+    let order = order_by(names.iter().map(|name| Some(name.as_bytes())), drive_len).unwrap();
     assert_eq!(
         order,
         [
@@ -253,7 +298,7 @@ fn mingw_folder_steps_and_sorting_use_the_same_drive_boundary() {
         );
     }
     let names = ["C:a", "C:/a", "/:/a", "/a", "//share", "Å:a", "🎶:a"];
-    let indices = order(names.iter().map(|name| Some(name.as_bytes()))).unwrap();
+    let indices = order_by(names.iter().map(|name| Some(name.as_bytes())), drive_len).unwrap();
     assert_eq!(indices, [6, 2, 3, 4, 0, 1, 5]);
 }
 
@@ -270,4 +315,51 @@ fn mingw_media_preserves_the_lexical_base_and_relative_hint() {
     ] {
         assert_eq!(media_path(base, hint).to_str(), Some(expected));
     }
+}
+
+#[test]
+fn msvc_folder_steps_preserve_the_entire_root() {
+    for (path, expected) in [
+        ("", ""),
+        ("1:file", ""),
+        ("Z:relative", "Z:"),
+        ("c:/\\song", "c:/\\"),
+        ("///song", "///"),
+        ("//server", "//server"),
+        ("//server/share", "//server/"),
+        ("//server//share/.", "//server//share"),
+        ("//楽曲/歌//", "//楽曲/歌"),
+        (r"\\?\C:\Music", r"\\?\C:"),
+        (r"\\.\COM1", r"\\.\"),
+        (r"\??\path", r"\??\"),
+        (r"\??\\path", r"\??"),
+        ("//a//", "//a//"),
+    ] {
+        assert_eq!(msvc_parent(path), expected.as_bytes(), "{path:?}");
+    }
+}
+
+#[test]
+fn msvc_compares_root_names_before_components() {
+    let names = [
+        Some("//server/share"),
+        Some("C:/music"),
+        Some("C:music"),
+        Some("C:\\music"),
+        Some("1:music"),
+        Some(r"\\server\share"),
+        Some("/local"),
+        Some("//server"),
+        Some("//server/share/"),
+        Some("⛄:music"),
+        None,
+        Some("z"),
+        Some("C:music/"),
+    ];
+    let indices = order_by(
+        names.into_iter().map(|name| name.map(str::as_bytes)),
+        msvc_root,
+    )
+    .unwrap();
+    assert_eq!(indices, [10, 4, 11, 9, 6, 7, 0, 8, 2, 12, 1, 3, 5]);
 }

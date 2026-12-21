@@ -103,8 +103,6 @@ mod native {
         #[cfg(all(windows, not(target_env = "gnu")))]
         fn native_path(name: &[u8]) -> Result<Vec<u8>>;
         #[cfg(all(windows, not(target_env = "gnu")))]
-        fn parent_path(path: &[u8]) -> Result<Vec<u8>>;
-        #[cfg(all(windows, not(target_env = "gnu")))]
         fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
     }
 
@@ -129,7 +127,7 @@ pub mod ffi {
     pub use super::local_clock;
     pub use super::native::Level;
     #[cfg(all(windows, not(target_env = "gnu")))]
-    pub use super::native::{narrow_path, native_path, parent_path};
+    pub use super::native::{narrow_path, native_path};
 }
 
 /// Write the cached desktop timestamp and its trailing NUL. The file and

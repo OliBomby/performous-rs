@@ -176,7 +176,7 @@ file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" 
 set(rust_inputs Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml
     crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c ${rust_sources})
 set(compat_inputs cmake/stdlib.cpp game/mixorder.hh game/order.hh
-    game/platform.cc game/platform.hh game/logplatform.hh game/songview.hh)
+    game/logplatform.hh)
 if(PERFORMOUS_NATIVE_STDLIB)
     list(APPEND rust_inputs ${compat_inputs})
 endif()

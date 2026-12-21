@@ -90,13 +90,6 @@ mod native {
         book: &'a Book,
         charts: &'a ChartText,
     }
-    // SAFETY: only the Windows native comparator borrows the keys. It
-    // reorders the slice without modifying or retaining any text.
-    #[cfg(all(windows, not(target_env = "gnu")))]
-    unsafe extern "C++" {
-        include!("songview.hh");
-        fn sort_paths(keys: &mut [Key<'_>]) -> Result<()>;
-    }
     #[derive(Debug, PartialEq, Eq)]
     enum Shortcut {
         Ignore,

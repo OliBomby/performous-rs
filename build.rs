@@ -136,6 +136,7 @@ fn configure_native(desktop: bool) {
             "src/library.rs",
             "src/scores.rs",
             "src/fixtures.rs",
+            "src/browser.rs",
         ]);
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     let native_paths = windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu");
@@ -143,9 +144,6 @@ fn configure_native(desktop: bool) {
         .chain((native_paths || cfg!(feature = "native-tests")).then_some("src/encoding.rs"));
     let bridges =
         bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/logging.rs"));
-    // The MinGW and Unix pickers sort folders directly in Rust.
-    let bridges =
-        bridges.chain((native_paths || cfg!(feature = "native-tests")).then_some("src/browser.rs"));
     println!("cargo:rerun-if-changed=cmake/stdlib.cpp");
     let headers = cc::Build::new()
         .cpp(true)
@@ -180,11 +178,6 @@ fn configure_native(desktop: bool) {
     let mut build = cxx_build::bridges(bridges.clone());
     #[cfg(feature = "native-tests")]
     build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
-    if desktop && native_paths {
-        build.file("game/platform.cc");
-        println!("cargo:rerun-if-changed=game/platform.cc");
-        println!("cargo:rerun-if-changed=game/platform.hh");
-    }
     if !desktop {
         build.define("PERFORMOUS_CORE_ONLY", None);
     }
@@ -213,7 +206,6 @@ fn configure_native(desktop: bool) {
     println!("cargo:rerun-if-changed=game/logplatform.hh");
     println!("cargo:rerun-if-changed=game/scorehost.hh");
     println!("cargo:rerun-if-changed=game/settingshost.hh");
-    println!("cargo:rerun-if-changed=game/songview.hh");
     for path in bridges {
         println!("cargo:rerun-if-changed={path}");
     }

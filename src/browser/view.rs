@@ -240,7 +240,7 @@ impl Browser {
                 // Capture all timestamps before waking the asynchronous logger.
                 log_times(rows, &keys).map_err(|e| e.to_string())?;
             }
-            #[cfg(all(windows, target_env = "gnu"))]
+            #[cfg(windows)]
             Order::Path => {
                 let ranks = crate::platform::paths::order(
                     keys.iter().map(|key| (key.number != 0).then_some(key.text)),
@@ -248,8 +248,6 @@ impl Browser {
                 self.store(ranks.into_iter().map(|i| &keys[i]), descending);
                 return Ok(());
             }
-            #[cfg(all(windows, not(target_env = "gnu")))]
-            Order::Path => super::ffi::sort_paths(&mut keys).map_err(|e| e.to_string())?,
             _ => {}
         }
         self.arrange(&mut keys, descending);
