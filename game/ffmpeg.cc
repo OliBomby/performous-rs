@@ -44,6 +44,10 @@ FFmpeg::FFmpeg(rust::Slice<std::uint8_t const> filename, playback::DecoderStop c
 		throw std::invalid_argument("Expected a terminated media path");
 }
 
+std::unique_ptr<playback::Codec> playback::camera_codec(DecoderStop const& stop, rust::Str driver, rust::Str path, rust::Str size) {
+	return std::make_unique<FFmpeg>(stop, driver, path, size);
+}
+
 FFmpeg::FFmpeg(playback::DecoderStop const& stop, rust::Str driver, rust::Str path, rust::Str size):
 	m_driver(driver), m_device(path), m_size(size),
 	m_filename(reinterpret_cast<std::uint8_t const*>(m_device.c_str()), m_device.size() + 1), m_stop(stop) {}

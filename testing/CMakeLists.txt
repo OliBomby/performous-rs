@@ -24,7 +24,6 @@ set(SOURCE_FILES
 )
 set(GAME_SOURCES
 	"../game/ffmpeg.cc"
-	"../game/webcam.cc"
 	"../game/log.cc"
 )
 
@@ -49,7 +48,6 @@ if(GTest_FOUND)
 	target_link_libraries(performous_test PRIVATE performous_core)
 	if(AVDevice_LIBRARY AND (ENABLE_WEBCAM OR ENABLE_WEBCAM STREQUAL "AUTO"))
 		target_compile_definitions(performous_test PRIVATE USE_AVDEVICE SAVE_WEBCAM_VIDEO)
-		target_link_libraries(performous_test PRIVATE "${AVDevice_LIBRARY}")
 	endif()
 	target_compile_definitions(performous_test PRIVATE PERFORMOUS_TEST_HOST REPLAY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/replays")
 

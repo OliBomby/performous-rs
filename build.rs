@@ -53,11 +53,18 @@ fn main() {
         "portmidi",
         desktop && std::env::var_os("PERFORMOUS_PORTMIDI").is_some(),
     );
+    println!("cargo:rerun-if-env-changed=PERFORMOUS_AVDEVICE");
+    configure(
+        "avdevice",
+        desktop && std::env::var_os("PERFORMOUS_AVDEVICE").is_some(),
+    );
     // Only CMake links the desktop entry, console and GL drivers. MinGW
     // also resolves unused hooks in a linked bridge translation unit.
     let bridges = include_str!("src/bridges.txt")
         .lines()
         .filter(|file| desktop || !matches!(*file, "src/cli/desktop.rs" | "src/cli/exception.rs"));
+    #[cfg(any(feature = "native-tests", not(feature = "librsvg-rebind")))]
+    let bridges = bridges.chain(["src/textures.rs"]);
     #[cfg(any(feature = "native-tests", not(feature = "portaudio")))]
     let bridges = bridges.chain(["src/settings/locale.rs", "src/devices.rs"]);
     #[cfg(any(feature = "native-tests", not(feature = "desktop-sdl")))]

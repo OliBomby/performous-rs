@@ -4,6 +4,8 @@
 pub mod animation;
 pub mod assets;
 pub mod audio;
+#[cfg(performous_desktop)]
+mod av;
 pub mod browser;
 mod calendar;
 pub mod catalog;

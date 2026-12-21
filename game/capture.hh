@@ -7,15 +7,6 @@
 namespace textures {
 	struct Captured;
 	struct Recording;
-	struct Recorder {
-		virtual ~Recorder() = default;
-		virtual void write_image(Captured const&, std::int64_t pts) = 0;
-	};
-#ifdef PERFORMOUS_CORE_ONLY
-	inline std::unique_ptr<Recorder> recorder(Recording const&) { return {}; }
-#else
-	std::unique_ptr<Recorder> recorder(Recording const&);
-#endif
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct FrameSource {
 		virtual ~FrameSource() = default;

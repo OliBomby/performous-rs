@@ -105,26 +105,36 @@ fn warn(message: impl Into<Vec<u8>>) {
 
 type ResultOf<T> = Result<T, Box<dyn std::error::Error>>;
 
+#[derive(Default)]
 struct Writer {
-    recorder: cxx::UniquePtr<ffi::Recorder>,
+    #[cfg(performous_desktop)]
+    recorder: Option<crate::av::Recorder>,
     pts: i64,
 }
 
-impl Default for Writer {
-    fn default() -> Self {
-        Self {
-            recorder: cxx::UniquePtr::null(),
-            pts: 0,
+impl Writer {
+    fn open(&mut self, options: &ffi::Recording) -> bool {
+        self.pts = 0;
+        #[cfg(performous_desktop)]
+        {
+            self.recorder = crate::av::Recorder::open(options);
+            self.recorder.is_some()
+        }
+        #[cfg(not(performous_desktop))]
+        {
+            let _ = options;
+            false
         }
     }
-}
 
-impl Writer {
     fn write(&mut self, frame: &ffi::Captured) -> ResultOf<()> {
-        if let Some(recorder) = self.recorder.as_mut() {
+        #[cfg(performous_desktop)]
+        if let Some(recorder) = &mut self.recorder {
             recorder.write_image(frame, self.pts)?;
             self.pts += 1;
         }
+        #[cfg(not(performous_desktop))]
+        let _ = frame;
         Ok(())
     }
 }
@@ -178,10 +188,7 @@ impl<'a> Device<'a> {
         let Some(fps) = rate else { return Ok(()) };
         let options = recording(&crate::assets::locations().home.bytes, fps, width, height)?;
         let opened = match self {
-            Self::Live(_, writer) => {
-                writer.recorder = ffi::recorder(&options)?;
-                !writer.recorder.is_null()
-            }
+            Self::Live(_, writer) => writer.open(&options),
             #[cfg(feature = "native-tests")]
             Self::Script(device, record) => {
                 *record = device.pin_mut().start_recording(&options)?;
@@ -248,11 +255,8 @@ pub(super) fn camera_sample(path: &[u8], ntsc: bool) -> ResultOf<ffi::Raster> {
         f64::from(feed.mode.height),
     )?;
     options.file = path.to_vec();
-    let mut writer = Writer {
-        recorder: ffi::recorder(&options)?,
-        pts: 0,
-    };
-    if writer.recorder.is_null() {
+    let mut writer = Writer::default();
+    if !writer.open(&options) {
         return Err("Missing test recorder".into());
     }
     let camera = Camera::default();

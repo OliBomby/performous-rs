@@ -142,7 +142,6 @@ mod native {
             filename: &'a [u8],
             stop: &'a DecoderStop,
         ) -> Result<UniquePtr<Codec<'a>>>;
-        fn camera_name(id: i32) -> Result<String>;
         fn camera_codec<'a>(
             stop: &'a DecoderStop,
             driver: &str,
@@ -208,6 +207,7 @@ mod native {
         #[namespace = "library"]
         type Chart = crate::library::ffi::Chart;
     }
+    #[cfg(feature = "native-tests")]
     extern "C++" {
         include!("performous-core/src/textures.rs.h");
         #[namespace = "textures"]

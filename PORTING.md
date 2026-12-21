@@ -7330,3 +7330,19 @@ output, overlapping buffers and overflow. Linux and MinGW compiled the
 adapter. Both Linux games opened the same PulseAudio input and output and
 exited normally. After aligning the two monitor captures, 325,120 consecutive
 stereo frames of vocal gameplay matched bit for bit at 48 kHz.
+
+### Webcam device selection and MPEG recording
+
+Rust registers libavdevice once, selects the requested DirectShow video
+source and owns the MPEG-1 recorder. The recorder opens the output, sets
+the encoder time base and GOP length, converts BGR to YUV420P, rescales
+timestamps and drains delayed packets before closing. cmake/av.c accesses
+fields whose offsets depend on the target FFmpeg headers. The camera
+uses the same decoder as other video sources.
+
+Two Rust capture checks and five native camera tests passed. The old
+and new writers produced byte-identical MPEG files from the same 12
+frames at both 25 and 30000/1001 fps. Linux linked the game and test
+host. MinGW compiled the FFmpeg field accessors and the Windows Rust
+target compiled the camera and recorder modules in isolation. No
+hardware camera was available.

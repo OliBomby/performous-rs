@@ -65,6 +65,10 @@ Rust now submits all draws and texture transfers in src/graph/painter.rs
 and src/textures/driver.rs. No C++ GL renderer remains.
 The Windows package predates these display changes.
 
+Rust owns camera registration and selection as well as MPEG-1 recording
+in src/av. The recorder shares FFmpeg field accessors in cmake/av.c.
+The C++ webcam adapter is gone.
+
 Since the cache changes below, Rust owns stereo attachment storage
 (20a765202), recording decisions (095527f7a), overlapping track commands
 (6a050f8cc), more controller filters (12ffa5224), concurrent save names

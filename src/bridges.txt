@@ -2,4 +2,3 @@ src/cli/desktop.rs
 src/cli/exception.rs
 src/encoding.rs
 src/playback.rs
-src/textures.rs

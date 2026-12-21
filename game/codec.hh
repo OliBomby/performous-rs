@@ -76,14 +76,12 @@ namespace playback {
 #ifdef PERFORMOUS_CORE_ONLY
 	// Standalone Cargo tests link the queue and timeline without FFmpeg.
 	// MinGW also resolves unused CXX entry points in this translation unit.
-	inline rust::String camera_name(std::int32_t) { return {}; }
 	inline std::unique_ptr<Codec> camera_codec(DecoderStop const&, rust::Str, rust::Str, rust::Str) { return {}; }
 	inline void library_versions(LibraryVersions&) noexcept {}
 	inline std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const>, DecoderStop const&) {
 		throw std::runtime_error("Opening media requires the Performous desktop build");
 	}
 #else
-	rust::String camera_name(std::int32_t id);
 	std::unique_ptr<Codec> camera_codec(DecoderStop const&, rust::Str, rust::Str, rust::Str);
 	void library_versions(LibraryVersions& versions) noexcept;
 	std::unique_ptr<Codec> make_codec(rust::Slice<std::uint8_t const> filename, DecoderStop const& stop);

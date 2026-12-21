@@ -140,19 +140,11 @@ mod backend {
         stride: usize,
         pixels: &'a [u8],
     }
-    // SAFETY: the writer owns its codec and file and borrows only a
-    // validated BGR frame during the synchronous conversion.
-    unsafe extern "C++" {
-        include!("capture.hh");
-        type Recorder;
-        fn recorder(options: &Recording) -> Result<UniquePtr<Recorder>>;
-        fn write_image(self: Pin<&mut Recorder>, frame: &Captured, pts: i64) -> Result<()>;
-    }
-
     // SAFETY: the device and borrowed BGR image stay on one worker.
     // The source holds the contiguous data until its next mutable call.
     #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
+        include!("capture.hh");
         type FrameSource;
         fn scripted_camera() -> bool;
         fn open_device(id: i32) -> Result<UniquePtr<FrameSource>>;

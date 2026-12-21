@@ -19,7 +19,10 @@ pub(crate) struct CameraFeed<'a> {
 impl<'a> CameraFeed<'a> {
     pub fn open(stop: &'a DecoderStop, id: i32) -> Result<Self> {
         let (driver, path) = if cfg!(target_os = "windows") {
-            let name = ffi::camera_name(id)?;
+            #[cfg(all(windows, performous_avdevice))]
+            let name = crate::av::camera::name(id).unwrap_or_default();
+            #[cfg(not(all(windows, performous_avdevice)))]
+            let name = String::new();
             if name.is_empty() {
                 return Err("No such camera".into());
             }
@@ -47,6 +50,11 @@ impl<'a> CameraFeed<'a> {
         size: &str,
     ) -> Result<Self> {
         startup::initialize();
+        #[cfg(performous_avdevice)]
+        crate::av::camera::register();
+        if !cfg!(performous_avdevice) {
+            return Err("Camera input unavailable".into());
+        }
         let mut codec = ffi::camera_codec(stop, driver, path, size)?;
         let mut input = codec.as_mut().ok_or("Camera input unavailable")?;
         let (track, _) = input.as_mut().open_video(stop)?;
