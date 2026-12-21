@@ -16,7 +16,11 @@ if(NOT EXISTS "${_host_bin}/x86_64-w64-mingw32-gcc-posix")
 endif()
 
 set(CMAKE_C_COMPILER "${_host_bin}/x86_64-w64-mingw32-gcc-posix")
-set(CMAKE_CXX_COMPILER "${_host_bin}/x86_64-w64-mingw32-g++-posix")
+if(EXISTS "${_host_bin}/x86_64-w64-mingw32-g++-posix")
+  set(CMAKE_CXX_COMPILER "${_host_bin}/x86_64-w64-mingw32-g++-posix")
+elseif(BUILD_TESTS STREQUAL "ON" OR PERFORMOUS_NATIVE_STDLIB)
+  message(FATAL_ERROR "Run 'python win32/mingw64/linux-deps.py --with-tests' for the comparison compiler.")
+endif()
 set(CMAKE_RC_COMPILER "${_host_bin}/x86_64-w64-mingw32-windres")
 set(CMAKE_RC_FLAGS_INIT
   "--preprocessor='${CMAKE_C_COMPILER}' --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED")
@@ -36,8 +40,5 @@ set(ENV{PKG_CONFIG_SYSROOT_DIR} "${_deps}")
 set(PKG_CONFIG_ARGN "--dont-define-prefix" CACHE STRING "Keep the target prefix for pkg-config sysroot relocation")
 set(PKG_CONFIG_USE_CMAKE_PREFIX_PATH OFF)
 
-foreach(dependency IN ITEMS JSON AUBIO)
-  string(TOLOWER "${dependency}" source_dir)
-  set(FETCHCONTENT_SOURCE_DIR_${dependency}-SRC "${_deps}/source/${source_dir}" CACHE PATH
-    "Mise-provisioned ${dependency} sources")
-endforeach()
+set(FETCHCONTENT_SOURCE_DIR_AUBIO-SRC "${_deps}/source/aubio" CACHE PATH
+  "Mise-provisioned Aubio sources")

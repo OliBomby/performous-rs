@@ -789,6 +789,10 @@ with the `windows-x64-linux` preset, build directory `/tmp/w11build` and
 install prefix `/tmp/w11stage` when available. The dependency cache in
 this environment needed the pinned PortMidi package added
 to a temporary copy. On a fresh checkout use `mise run windows:build`.
+That preset builds the game with the C compiler. For cross-compiled
+comparison tests add the optional G++ and GoogleTest packages with
+`python win32/mingw64/linux-deps.py --with-tests` and configure with
+`-DBUILD_TESTS=ON`.
 
 Earlier scene changes passed 274 Rust tests on stable, release and 1.88.
 Clippy passed with warnings denied. All 301 desktop tests passed on Linux,

@@ -3,14 +3,12 @@
 6fb2dd68379bf9578af5ead58203ab322e3b1cf3a6f9562a1e4d12c18e923bfc https://archive.ubuntu.com/ubuntu/pool/main/g/gettext/gettext_0.23.2-1_amd64.deb
 5a1a4cd407a868e766626f551646b00880fc1534db5e6d47208310a17252f306 https://archive.ubuntu.com/ubuntu/pool/main/g/gettext/gettext-base_0.23.2-1_amd64.deb
 f0c87cee9a1fb871e66698dc05fe38e0a3e7232eb961b690a8e7dc26f9753813 https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2-16_2.15.2+dfsg-0.1_amd64.deb
-4a8265a62a356698a37b5b1aa4fce3a0146e317bc70ef954ca0d179276cb9cdb https://codeload.github.com/performous/json/tar.gz/4f8fba14066156b73f1189a2b8bd568bde5284c5 json
 29da8e0e4fa9c926c9e6ed17ee2926d91329834fa1cf36271b79eb58338b8fd8 https://codeload.github.com/performous/aubio/tar.gz/44a7228f3862001ff6382360080464d85ecdee9d aubio
 46d240cdc2d3ce92503e0ff647ac7f7edc385d8affb833903ade15c882a6b6b8 https://deb.debian.org/debian/pool/main/b/binutils-mingw-w64/binutils-mingw-w64-base_2.47-6+13.3+b1_amd64.deb
 7ee8b4c8cce93221606d6eb1ceed01c821eef4f178cceb6f7bccde5757fd6399 https://deb.debian.org/debian/pool/main/b/binutils-mingw-w64/binutils-mingw-w64-x86-64_2.47-6+13.3+b1_amd64.deb
 f09078ea8108135c0b2d501b735d8c1f15f752f1f414dd51a7ebfffb303fca51 https://deb.debian.org/debian/pool/main/g/gcc-mingw-w64/gcc-mingw-w64-base_16.2.0-1+29_amd64.deb
 376b94d6b61247dd169ac7291741c6f6a4849586570530a96d63f017fe192ca2 https://deb.debian.org/debian/pool/main/g/gcc-mingw-w64/gcc-mingw-w64-x86-64-posix_16.2.0-1+29_amd64.deb
 b82fd4f8d39ca5d648d9305835c864ac041c4a4d9020fb326400dba80ad59760 https://deb.debian.org/debian/pool/main/g/gcc-mingw-w64/gcc-mingw-w64-x86-64-posix-runtime_16.2.0-1+29_amd64.deb
-d54655a52d293f00fe118fc4cc29d43ee986d181dfd54bdb626ffe1f1c1ad9a8 https://deb.debian.org/debian/pool/main/g/gcc-mingw-w64/g++-mingw-w64-x86-64-posix_16.2.0-1+29_amd64.deb
 65a8c1261144617234f9b490d354e0a04f21649fe10c451a02fb0dc4d5db7b4d https://deb.debian.org/debian/pool/main/m/mingw-w64/mingw-w64-common_14.0.0-1_all.deb
 2802e3b2cc08c4732c1aae490457df5e8f2468ccb66d7974c8b4a76ea59ae449 https://deb.debian.org/debian/pool/main/m/mingw-w64/mingw-w64-x86-64-dev_14.0.0-1_all.deb
 58707d672f7ee2dfe259b4cc1e1fc4d1d00f7fbda659e01e76fb404ccc65b4c9 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-aom-3.15.3-1-any.pkg.tar.zst
@@ -39,7 +37,6 @@ a8430cc5deac5c7b96610bd542d2bd276966bf9c3da9cb4b1fa8bf4c0e94984f https://repo.ms
 211f6cd25563324fe603e3dc803950c19b962765a13a268fbff212c2761ba247 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gsm-1.0.24-1-any.pkg.tar.zst
 a3bd5097321f23696aa718b22b5d50a995e93185eda0f442d06dab5ee0db7f00 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gst-plugins-base-1.28.9-1-any.pkg.tar.zst
 2396b8831d63bae308b7ec8cced52de58254d09f5d4f886a482d7dca2794ca03 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gstreamer-1.28.9-1-any.pkg.tar.zst
-c8c9c6e2c675ba26e92e49d78a0090870de47124a95c7852592d9ed1455dd4d1 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gtest-1.18.0-1-any.pkg.tar.zst
 16690e14ac19d048cc2c13b9b44b13c4343f2625c9a522c5ddbf7482f848fac6 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-harfbuzz-15.2.0-1-any.pkg.tar.zst
 f75b4c243dacfed39dc9ce4c841f97cc09508fc09a94bd2fb8742552885a0c58 https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-highway-1.4.0-3-any.pkg.tar.zst
 8486a018aca2e56d1fcd2eed2069011f2e1da02e03af72b38916ee06cbe7203f https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-icu-78.3-4-any.pkg.tar.zst

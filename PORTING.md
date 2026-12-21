@@ -1392,18 +1392,27 @@ passed on stable, release and 1.88. Both Linux and MinGW under Wine passed
 ### Windows 11 x64 portable build
 
 Run `mise run windows:build` on x86-64 Linux. The cross preset enables
-OpenCV webcam capture, PortMidi hardware input and the web server. The
+FFmpeg webcam capture, PortMidi hardware input and the web server. The
 staged directory is `build/windows-x64-linux-install`. Copy the directory
 as a unit and run `Performous.exe` from it. The installer provides both
 lowercase and original-case DLL names to CMake during discovery on Linux.
-Only the runtime files are installed.
+Only the runtime files are installed. The default cross preset uses the
+C compiler and skips the native comparison executable. To build the
+comparison executable separately from the same checkout, install the
+extra tools and configure a test tree with the same target.
+
+```sh
+python win32/mingw64/linux-deps.py --with-tests
+cmake --preset windows-x64-linux -B build/windows-x64-tests -DBUILD_TESTS=ON
+cmake --build build/windows-x64-tests --target performous_test
+```
 
 The releases from `6ede8e57` and `f208c53e` ran under Wine with the version set
 to 11, no development DLL search path and no data root override. With
 both existing log files held open by other processes, the game preserved
 their contents, loaded a song, entered singing and exited normally. A
 subsequent unlocked launch rotated the logs and entered singing again.
-The portable package still uses the C++ host. Physical Windows audio,
+Those releases used the C++ host. Physical Windows audio,
 MIDI, camera, controller and GPU checks remain open.
 
 Linux passed 281 Rust tests on stable, release and 1.88, 68 core tests
@@ -7588,3 +7597,17 @@ Wine ran 12 focused Windows Rust tests with each set of rules, using
 the MinGW cross compiler with CXX disabled. Both macOS core targets
 passed cargo check and Linux linked the game through the C compiler.
 A native CLANG64 desktop run remains outstanding.
+
+### Windows cross-build dependencies
+
+The game lock contains 129 packages. G++ and GoogleTest moved to the
+optional comparison lock. The old JSON source is unused in both builds.
+The installer reuses a complete comparison SDK for subsequent game builds.
+The runtime libstdc++ DLL remains available to third-party DLLs.
+
+The package selections matched the original pins after those exclusions.
+Three cache reuse checks passed. CMake generated the game without a C++
+compiler or GoogleTest and generated the test target with both installed.
+With the smaller SDK, the C compiler built Aubio and all three adapters,
+then linked the existing Windows Rust archive and entry object with
+both GPU preference exports. No new portable package was produced.

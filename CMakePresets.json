@@ -14,6 +14,7 @@
       },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTS": "OFF",
         "CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/${presetName}-install",
         "PERFORMOUS_WERROR": "OFF",
