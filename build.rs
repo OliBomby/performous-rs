@@ -136,9 +136,6 @@ fn main() {
         println!("cargo:rerun-if-changed=testing/controllerfilter.cc");
         println!("cargo:rerun-if-changed=testing/controllerhost.hh");
     }
-    if windows {
-        build.file("game/logplatform.cc");
-    }
     build
         .include("game")
         .std("c++17")
@@ -150,7 +147,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/surfacehost.hh");
     println!("cargo:rerun-if-changed=game/shaderhost.hh");
     println!("cargo:rerun-if-changed=game/texthost.hh");
-    println!("cargo:rerun-if-changed=game/encodinghost.hh");
     println!("cargo:rerun-if-changed=game/codec.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");
     #[cfg(not(feature = "librsvg-rebind"))]
@@ -158,8 +154,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/texturedecode.hh");
     println!("cargo:rerun-if-changed=game/framehost.hh");
     println!("cargo:rerun-if-changed=game/logplatform.hh");
-    println!("cargo:rerun-if-changed=game/logplatform.cc");
-    println!("cargo:rerun-if-changed=game/songloader.hh");
     println!("cargo:rerun-if-changed=game/scorehost.hh");
     println!("cargo:rerun-if-changed=game/settingshost.hh");
     println!("cargo:rerun-if-changed=game/songview.hh");

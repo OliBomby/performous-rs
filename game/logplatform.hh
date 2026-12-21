@@ -48,9 +48,5 @@ namespace logging {
 		return encoding::owned_bytes(text);
 	}
 #endif
-#ifdef _WIN32
-	void write_console(bool error, std::uint16_t color, rust::Slice<std::uint8_t const> line,
-	                   rust::Slice<std::uint8_t const> prefix, rust::Slice<std::uint8_t const> label,
-	                   rust::Slice<std::uint8_t const> body) noexcept;
-#endif
+
 }

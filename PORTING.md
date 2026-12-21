@@ -7224,3 +7224,12 @@ failure on an empty row, artist keys at both strengths in eight locales,
 scripted locale fallback and browser selection. Seventeen focused Rust
 checks and seven checks with native test bindings passed. The Linux
 retail game linked, opened the menu and exited normally under Xvfb.
+
+### Windows console log output
+
+Rust writes log records through the Win32 console or file APIs. A
+MinGW comparison under Wine matched the old adapter on stdout and
+stderr for all six colors, prefix and body attributes, restored console
+state and binary redirected lines. Null and invalid standard handles
+were skipped. The separate CRT stderr redirection still needs its own
+lifetime guard.

@@ -18,7 +18,7 @@ impl Terminal {
             Level::Warning => 14,
             _ => 79,
         };
-        super::ffi::windows_console(error, color, line, begin, end);
+        super::windows::write_console(error, color, line, begin, end);
     }
 }
 

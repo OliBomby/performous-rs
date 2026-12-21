@@ -2,6 +2,8 @@
 mod file;
 mod redirect;
 mod terminal;
+#[cfg(windows)]
+mod windows;
 mod worker;
 pub use file::{LogFile, open_log};
 use redirect::DesktopCapture;
@@ -88,15 +90,6 @@ mod native {
         fn parent_path(path: &[u8]) -> Result<Vec<u8>>;
         #[cfg(all(windows, not(target_env = "gnu")))]
         fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
-        #[cfg(windows)]
-        fn write_console(
-            error: bool,
-            color: u16,
-            line: &[u8],
-            prefix: &[u8],
-            label: &[u8],
-            body: &[u8],
-        );
     }
 
     // SAFETY: only the process-wide capture owner can call these
@@ -134,13 +127,6 @@ pub mod ffi {
     pub use super::native::Level;
     #[cfg(all(windows, not(target_env = "gnu")))]
     pub use super::native::{narrow_path, native_path, parent_path};
-
-    #[cfg(windows)]
-    pub fn windows_console(error: bool, color: u16, line: &[u8], begin: usize, end: usize) {
-        if let Some(label) = line.get(begin..end) {
-            super::native::write_console(error, color, line, &line[..begin], label, &line[end..]);
-        }
-    }
 }
 
 /// Write the cached desktop timestamp and its trailing NUL. The file and
