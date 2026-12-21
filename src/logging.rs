@@ -8,11 +8,26 @@ mod worker;
 pub use file::{LogFile, open_log};
 use redirect::DesktopCapture;
 #[cfg(windows)]
-use redirect::StderrPipe;
+pub(crate) use windows::crt::connect_console;
+
 pub use redirect::{Redirect, redirect};
 use std::sync::Mutex;
 pub(crate) use worker::record_message;
 pub use worker::{active, fatal, finish, level, profile, record, start, stop, writing_file};
+
+#[cfg(windows)]
+pub(crate) fn console_write(error: bool, bytes: &[u8]) {
+    if error
+        && CAPTURE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|capture| capture.diagnostic(bytes))
+    {
+        return;
+    }
+    windows::crt::print(error, bytes);
+}
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum ProfileAction {
@@ -92,28 +107,15 @@ mod native {
         fn narrow_path(path: &[u8]) -> Result<Vec<u8>>;
     }
 
-    // SAFETY: only the process-wide capture owner can call these
-    // functions. Installation duplicates the pipe before it returns.
-    // Restoration closes that duplicate before Rust joins its reader.
+    // SAFETY: the capture guard detaches the fixture before closing its descriptor.
+    #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
-        #[cfg(windows)]
-        fn has_stderr() -> bool;
-        #[cfg(windows)]
-        fn install_stderr(pipe: &StderrPipe) -> bool;
-        #[cfg(windows)]
-        fn restore_stderr();
         // Scripted C++ diagnostics borrow the original console until detach.
-        #[cfg(all(unix, feature = "native-tests"))]
         fn attach_test_console(saved: i32);
-        #[cfg(all(unix, feature = "native-tests"))]
         fn detach_test_console();
     }
 
     extern "Rust" {
-        #[cfg(windows)]
-        type StderrPipe;
-        #[cfg(windows)]
-        fn endpoint(self: &StderrPipe) -> usize;
         #[cfg(feature = "native-tests")]
         type DesktopLog;
         #[cfg(feature = "native-tests")]

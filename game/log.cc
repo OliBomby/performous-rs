@@ -1,12 +1,12 @@
 #include "platform.hh"
-#if defined(_WIN32) || defined(PERFORMOUS_SCRIPTED_FRAMES)
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include "performous-core/src/logging.rs.h"
 #endif
 #include "performous-core/src/cli/exception.rs.h"
 #include "performous-core/src/encoding.rs.h"
 #include <exception>
 
-#if defined(_WIN32) || defined(PERFORMOUS_SCRIPTED_FRAMES)
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #include <cerrno>
 #include <cstdint>
 #include <iostream>
@@ -27,27 +27,8 @@
 #endif
 
 namespace {
-#if defined(_WIN32)
-	bool connectStderr(std::uintptr_t endpoint) {
-		// Rust lends its writer. The CRT takes ownership of a different
-		// handle and closes it after duplicating it into the stderr slot.
-		auto process = GetCurrentProcess();
-		HANDLE copy = nullptr;
-		if (!DuplicateHandle(process, reinterpret_cast<HANDLE>(endpoint), process, &copy, 0, FALSE, DUPLICATE_SAME_ACCESS))
-			return false;
-		int fd = _open_osfhandle(reinterpret_cast<std::intptr_t>(copy), _O_BINARY | _O_WRONLY);
-		if (fd < 0) {
-			CloseHandle(copy);
-			return false;
-		}
-		bool installed = _dup2(fd, Platform::stderr_fd) == 0;
-		_close(fd);
-		return installed;
-	}
-#endif
-
-	// Keep C++ diagnostics on the original console while native libraries
-	// write into the pipe. Only the CRT may replace its stderr descriptor.
+	// Native test diagnostics borrow the original console while Rust
+	// redirects library writes into its capture pipe.
 	class Console final: private std::streambuf {
 		int saved = -1;
 		std::streambuf* previous = nullptr;
@@ -76,24 +57,8 @@ namespace {
 		}
 
 	public:
-#ifdef _WIN32
-		bool install(logging::StderrPipe const& pipe) noexcept {
-			saved = dup(Platform::stderr_fd);
-			if (saved < 0 || !connectStderr(pipe.endpoint())) return false;
-			previous = std::cerr.rdbuf(this);
-			return true;
-		}
-		~Console() override {
-			if (previous) {
-				std::cerr.rdbuf(previous);
-				dup2(saved, Platform::stderr_fd);
-			}
-			if (saved >= 0) close(saved);
-		}
-#else
 		explicit Console(int fd): saved(fd), previous(std::cerr.rdbuf(this)) {}
 		~Console() override { std::cerr.rdbuf(previous); }
-#endif
 	};
 
 	// Only the process-wide CRT stream buffer stays here. Rust serializes
@@ -101,20 +66,8 @@ namespace {
 	std::optional<Console> console;
 }
 
-#ifdef _WIN32
-bool logging::has_stderr() noexcept { return Platform::stderr_fd >= 0; }
-
-bool logging::install_stderr(StderrPipe const& pipe) noexcept {
-	if (console.emplace().install(pipe)) return true;
-	console.reset();
-	return false;
-}
-
-void logging::restore_stderr() noexcept { console.reset(); }
-#else
 void logging::attach_test_console(int saved) noexcept { console.emplace(saved); }
 void logging::detach_test_console() noexcept { console.reset(); }
-#endif
 #endif
 
 void cli::install_terminate() noexcept { std::set_terminate(terminate_native); }

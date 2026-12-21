@@ -8,22 +8,11 @@
 #endif
 
 namespace logging {
-	struct StderrPipe;
+#ifdef PERFORMOUS_SCRIPTED_FRAMES
 #ifdef PERFORMOUS_CORE_ONLY
-#ifdef _WIN32
-	inline bool has_stderr() noexcept { return false; }
-	inline bool install_stderr(StderrPipe const&) noexcept { return false; }
-	inline void restore_stderr() noexcept {}
-#elif defined(PERFORMOUS_SCRIPTED_FRAMES)
 	inline void attach_test_console(int) noexcept {}
 	inline void detach_test_console() noexcept {}
-#endif
 #else
-#ifdef _WIN32
-	bool has_stderr() noexcept;
-	bool install_stderr(StderrPipe const&) noexcept;
-	void restore_stderr() noexcept;
-#elif defined(PERFORMOUS_SCRIPTED_FRAMES)
 	void attach_test_console(int saved) noexcept;
 	void detach_test_console() noexcept;
 #endif

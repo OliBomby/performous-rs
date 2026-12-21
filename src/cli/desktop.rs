@@ -36,17 +36,12 @@ pub struct DesktopBuild {
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
-    // SAFETY: Called on the SDL main thread. Console output is consumed
-    // synchronously and the bundle queries return owned strings.
+    // SAFETY: Called on the SDL main thread. The bundle queries return owned strings.
     unsafe extern "C++" {
         include!("application.hh");
         fn install_terminate();
         #[cfg(windows)]
         fn initialize_crt();
-        #[cfg(windows)]
-        fn connect_console(attached: bool);
-        #[cfg(windows)]
-        fn console_write(error: bool, bytes: &[u8]);
         #[cfg(target_os = "macos")]
         fn bundle_resources() -> String;
         #[cfg(target_os = "macos")]
@@ -117,7 +112,7 @@ impl Host for Desktop<'_> {
         // On Windows the GUI process may only have the CRT streams
         // attached by the console guard. Preserve their text translation.
         #[cfg(windows)]
-        ffi::console_write(error, bytes);
+        logging::console_write(error, bytes);
         #[cfg(not(windows))]
         {
             use std::io::{self, Write};
@@ -195,7 +190,7 @@ pub fn desktop(build: DesktopBuild) -> ExitCode {
     #[cfg(windows)]
     let _console = {
         ffi::initialize_crt();
-        ffi::connect_console(crate::platform::windows::attach_parent());
+        logging::connect_console(crate::platform::windows::attach_parent());
         Console
     };
     crate::platform::random::seed();

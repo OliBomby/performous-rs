@@ -101,3 +101,29 @@ pub(super) fn write_console(error: bool, color: u16, line: &[u8], begin: usize, 
     SetConsoleTextAttribute(out, info.wAttributes);
     print(&line[end..]);
 }
+
+pub(super) mod crt;
+
+// The command-line diagnostic stream bypasses capture and retries
+// partial writes. Regular log records above keep their single write.
+fn write_all(out: Output, mut bytes: &[u8]) {
+    while !bytes.is_empty() {
+        let mut written = 0;
+        with_bytes(bytes, |data, len| {
+            if WriteFile(
+                out,
+                data,
+                len,
+                &mut written,
+                Synchronous(std::ptr::null_mut()),
+            ) == 0
+            {
+                written = 0;
+            }
+        });
+        if written == 0 {
+            break;
+        }
+        bytes = &bytes[written as usize..];
+    }
+}

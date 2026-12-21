@@ -8,23 +8,15 @@ use super::{
 use std::io::{self, PipeReader, PipeWriter, Read};
 use std::thread::{self, JoinHandle};
 
-pub struct StderrPipe(PipeWriter);
-
 #[cfg(windows)]
-impl StderrPipe {
-    /// Borrowed for the duration of installation. The CRT gets its own copy.
-    pub fn endpoint(&self) -> usize {
-        use std::os::windows::io::AsRawHandle;
-        self.0.as_raw_handle() as usize
-    }
-}
+use super::windows::crt::InstalledStderr;
 
 struct Capture<H> {
     installed: Option<H>,
     worker: Option<JoinHandle<u32>>,
 }
 
-fn capture<H>(install: impl FnOnce(&StderrPipe) -> Option<H>) -> io::Result<Capture<H>> {
+fn capture<H>(install: impl FnOnce(&PipeWriter) -> Option<H>) -> io::Result<Capture<H>> {
     let (reader, writer) = io::pipe()?;
     let worker = thread::Builder::new()
         .name("stderr".into())
@@ -33,7 +25,7 @@ fn capture<H>(install: impl FnOnce(&StderrPipe) -> Option<H>) -> io::Result<Capt
         installed: None,
         worker: Some(worker),
     };
-    capture.installed = install(&StderrPipe(writer));
+    capture.installed = install(&writer);
     Ok(capture)
 }
 
@@ -60,9 +52,9 @@ struct InstalledStderr(std::os::fd::OwnedFd);
 
 #[cfg(unix)]
 impl InstalledStderr {
-    fn install(pipe: &StderrPipe) -> Option<Self> {
+    fn install(pipe: &PipeWriter) -> Option<Self> {
         let saved = rustix::io::dup(io::stderr()).ok()?;
-        rustix::stdio::dup2_stderr(&pipe.0).ok()?;
+        rustix::stdio::dup2_stderr(pipe).ok()?;
         #[cfg(feature = "native-tests")]
         super::native::attach_test_console(std::os::fd::AsRawFd::as_raw_fd(&saved));
         Some(Self(saved))
@@ -78,33 +70,28 @@ impl Drop for InstalledStderr {
     }
 }
 
-#[cfg(windows)]
-struct InstalledStderr;
-
-#[cfg(windows)]
-impl InstalledStderr {
-    fn install(pipe: &StderrPipe) -> Option<Self> {
-        super::native::install_stderr(pipe).then_some(Self)
-    }
-}
-
-#[cfg(windows)]
-
-impl Drop for InstalledStderr {
-    fn drop(&mut self) {
-        super::native::restore_stderr();
-    }
-}
-
 pub(super) struct DesktopCapture {
     _stderr: Option<Capture<InstalledStderr>>,
 }
 
 impl DesktopCapture {
+    #[cfg(windows)]
+    pub(super) fn diagnostic(&self, bytes: &[u8]) -> bool {
+        let Some(installed) = self
+            ._stderr
+            .as_ref()
+            .and_then(|capture| capture.installed.as_ref())
+        else {
+            return false;
+        };
+        installed.diagnostic(bytes);
+        true
+    }
+
     pub(super) fn new() -> Self {
         let mut log = Self { _stderr: None };
         #[cfg(windows)]
-        if !super::native::has_stderr() {
+        if !InstalledStderr::available() {
             return log;
         }
         match capture(InstalledStderr::install) {
@@ -216,18 +203,29 @@ impl Redirect {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn native_stderr_is_redirected_until_the_reader_is_drained() {
-        use std::{io::Write, process::Command};
+        use std::process::Command;
+
+        #[cfg(unix)]
+        fn diagnostic(line: &[u8]) {
+            use std::io::Write;
+            io::stderr().write_all(line).unwrap();
+        }
+        #[cfg(windows)]
+        fn diagnostic(line: &[u8]) {
+            crate::logging::windows::crt::print(true, line);
+        }
 
         // Descriptor 2 is process-wide. Only replace it in the child.
         const CHILD: &str = "PERFORMOUS_STDERR_TEST_CHILD";
         if std::env::var_os(CHILD).is_some() {
             let mut reader = capture(InstalledStderr::install).unwrap();
-            io::stderr().write_all(b"native diagnostic\n").unwrap();
+            #[cfg(windows)]
+            reader.installed.as_ref().unwrap().diagnostic(b"original\n");
+            diagnostic(b"native diagnostic\n");
             let lines = reader.join();
-            io::stderr().write_all(b"console restored\n").unwrap();
+            diagnostic(b"console restored\n");
             assert_eq!(lines, 1);
             return;
         }
@@ -240,7 +238,10 @@ mod tests {
             .env(CHILD, "1")
             .output()
             .unwrap();
+        #[cfg(unix)]
         assert_eq!(child.stderr, b"console restored\n");
+        #[cfg(windows)]
+        assert_eq!(child.stderr, b"original\nconsole restored\r\n");
         assert!(
             child.status.success(),
             "{}",
@@ -319,7 +320,7 @@ mod capture_tests {
 
     #[test]
     fn pipe_handles_more_than_a_buffer_and_joins_after_the_last_writer_closes() {
-        let mut capture = capture(|pipe| Some(pipe.0.try_clone().unwrap())).unwrap();
+        let mut capture = capture(|pipe| Some(pipe.try_clone().unwrap())).unwrap();
         let copy = capture.installed.as_mut().unwrap();
         copy.write_all(&vec![b'a'; 128 * 1024]).unwrap();
         copy.write_all(b"\nerror\n   detail\npartial").unwrap();
@@ -334,7 +335,7 @@ mod capture_tests {
                 self.0.write_all(b"closing\n").unwrap();
             }
         }
-        let mut capture = capture(|pipe| Some(FlushOnDrop(pipe.0.try_clone().unwrap()))).unwrap();
+        let mut capture = capture(|pipe| Some(FlushOnDrop(pipe.try_clone().unwrap()))).unwrap();
         assert_eq!(capture.join(), 1);
     }
 

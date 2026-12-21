@@ -7,7 +7,6 @@
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
-#include <iostream>
 #include <string>
 
 #if defined(_WIN32)
@@ -69,31 +68,6 @@ void cli::set_bundle_value(rust::Slice<std::uint8_t const> key, rust::String val
 void cli::initialize_crt() noexcept {
 	_putenv_s("FONTCONFIG_PATH",".\\");
 	setlocale(LC_ALL, ".UTF8");
-}
-
-void cli::console_write(bool error, rust::Slice<std::uint8_t const> bytes) noexcept {
-	auto& out = error ? std::cerr : std::cout;
-	out.write(reinterpret_cast<char const*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-	out.flush();
-}
-
-int Platform::stderr_fd = 2;
-
-void cli::connect_console(bool attached) noexcept {
-	// Preserve inherited pipes and redirected files. A GUI launch can have
-	// no standard handles, and its parent may not have a console either.
-	auto ensureOutput = [attached](FILE* file) {
-		if (fileno(file) >= 0) return;
-		FILE* opened = nullptr;
-		if (!attached || freopen_s(&opened, "CONOUT$", "w", file) != 0)
-			freopen_s(&opened, "NUL", "w", file);
-	};
-	ensureOutput(stdout);
-	ensureOutput(stderr);
-	Platform::stderr_fd = fileno(stderr);
-	std::cout.clear();
-	std::wcout.clear();
-	std::cerr.clear();
 }
 
 extern "C" {

@@ -7233,3 +7233,18 @@ stderr for all six colors, prefix and body attributes, restored console
 state and binary redirected lines. Null and invalid standard handles
 were skipped. The separate CRT stderr redirection still needs its own
 lifetime guard.
+
+Rust now preserves the CRT streams inherited by a GUI launch and
+reopens missing streams on CONOUT$ or NUL. The capture guard duplicates
+the pipe handle for the CRT, closes the temporary descriptor and
+restores the original stderr before joining the reader. Argument
+diagnostics still bypass capture. Only native fixtures intercept
+std::cerr. The Windows CRT locale and Fontconfig setup remains native.
+
+Six Linux capture checks and the native exception fixture passed.
+A MinGW probe under Wine captured binary lines through 15 consecutive
+install and restore cycles. The Windows child-process test also checked
+the original LF diagnostic and restored CRT CRLF. Help and invalid-option
+output matched the previous desktop after accounting for the version
+string and the Xvfb shutdown messages. The Windows game reached the
+menu, rotated the old log unchanged and exited normally.

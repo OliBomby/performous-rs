@@ -35,11 +35,11 @@ the installed library from Rust. SVG artwork uses Rust on librsvg 2.52+
 and keeps an older compatibility adapter under game/legacy.
 The Windows ZIP includes these changes and the Rust label provider.
 
-Since that package, Rust owns Unix stderr capture, the exit hook, CRT
+Since the a6eb86ede package, Rust owns Unix stderr capture, the exit hook, CRT
 calendar access, live SDL joystick labels, PortMidi streams and retail
 PortAudio discovery. Windows now uses Rust for console attachment,
-roaming directory lookup and ISO locale fallback. The Windows CRT
-still sets up file streams. Scripted builds still have a reference
+roaming directory lookup and ISO locale fallback. Rust also owns Windows console output, CRT file stream setup
+and the guard for native stderr redirection. Scripted builds still have a reference
 audio discovery host. The audio callback currently crosses CXX.
 The later development executable reporting 7bad59ff3 reached the
 menu and exited normally under Wine. It was not repackaged.

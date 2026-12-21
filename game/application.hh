@@ -21,8 +21,6 @@ namespace cli {
 	void install_terminate() noexcept;
 #ifdef _WIN32
 	void initialize_crt() noexcept;
-	void connect_console(bool attached) noexcept;
-	void console_write(bool, rust::Slice<std::uint8_t const>) noexcept;
 #endif
 
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
