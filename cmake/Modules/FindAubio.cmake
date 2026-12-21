@@ -54,3 +54,19 @@ else()
 endif()
 
 message(STATUS "Found Aubio ${Aubio_VERSION}")
+
+# The Rust detector passes f32 blocks to aubio. Reject a system library
+# configured with --enable-double before it can read past a block.
+if(TARGET PkgConfig::AUBIO)
+    include(CMakePushCheckState)
+    include(CheckCSourceCompiles)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES PkgConfig::AUBIO)
+    check_c_source_compiles("#include <aubio/aubio.h>
+        typedef char single_precision[sizeof(smpl_t) == sizeof(float) ? 1 : -1];
+        int main(void) { return 0; }" AUBIO_SINGLE_PRECISION)
+    cmake_pop_check_state()
+    if(NOT AUBIO_SINGLE_PRECISION)
+        message(FATAL_ERROR "Performous requires a single-precision aubio build")
+    endif()
+endif()

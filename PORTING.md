@@ -6964,3 +6964,16 @@ byte. Preview and vocal play opened the drive-relative Unicode audio
 path, the stage displayed all seven bars of the generated H.264 AVI
 with reordered frames, and the game exited normally. Hardware checks
 on Windows remain open.
+
+### Preview tempo without a C++ adapter
+
+The Rust preview worker now owns aubio::Tempo. The binding uses
+SpecFlux explicitly because aubio 0.4.9 maps the tempo method "default"
+to specflux. The generic onset default differs. CMake keeps the same
+single-precision library for the reference and the game, including
+cross-builds. The snapshot still feeds 768 mono frames per hop into a
+1536-frame window. Standalone Cargo tests can omit aubio.
+
+The Linux release passed the DecoderReader comparison of every click
+track beat and the one-shot handoff with the original aubio loop.
+Three Rust tests passed for the snapshot, sparse pages and cancellation.

@@ -10,7 +10,7 @@ set(rust_merge)
 set(rust_env "CARGO_TARGET_DIR=${rust_dir}" "PERFORMOUS_DESKTOP=1")
 set(ENABLE_WEBSERVER AUTO CACHE STRING "Use webserver")
 set_property(CACHE ENABLE_WEBSERVER PROPERTY STRINGS AUTO ON OFF)
-set(rust_args --features desktop-sdl)
+set(rust_args --features desktop-sdl,aubio)
 if(NOT ENABLE_WEBSERVER)
     list(APPEND rust_args --no-default-features)
 endif()
@@ -69,6 +69,26 @@ elseif(APPLE)
     endif()
 endif()
 
+# Link the same single-precision aubio for Rust and the native reference.
+# Override aubio-sys's links script so Cargo never silently builds a second
+# copy (with a different FFT) when cross compiling or using SELF_BUILT_AUBIO.
+set(aubio_targets ${rust_targets})
+if(NOT aubio_targets)
+    execute_process(COMMAND "${RUSTC_EXECUTABLE}" -vV OUTPUT_VARIABLE rust_version)
+    string(REGEX MATCH "host: ([^ \r\n]+)" host_line "${rust_version}")
+    set(aubio_targets "${CMAKE_MATCH_1}")
+endif()
+# The generated bindings use C scalar types and differ only in pointer
+# width. The 64-bit macOS and Linux bindings are byte-identical.
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(aubio_bindings x86_64-linux-gnu_single.rs)
+else()
+    set(aubio_bindings x86-linux-gnu_single.rs)
+endif()
+foreach(triple IN LISTS aubio_targets)
+    list(APPEND rust_args --config "target.${triple}.aubio.rustc-env.AUBIO_BINDINGS='${aubio_bindings}'")
+endforeach()
+
 set(rust_lib "${rust_output}/${rust_name}")
 set(rust_main "${rust_output}/performous-main.o")
 set(main_script "${CMAKE_CURRENT_LIST_DIR}/PerformousMain.cmake")
@@ -104,7 +124,7 @@ add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/tempo.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" "${bridge_list}" Cargo.toml Cargo.lock build.rs game/controllerhost.hh ${expression_references} game/application.hh game/streamhost.hh game/mixorder.hh game/surfacehost.hh game/shaderhost.hh game/texthost.hh game/encodinghost.hh game/random.hh game/capture.hh game/codec.hh game/framehost.hh game/logplatform.hh game/logplatform.cc game/songloader.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
     COMMENT "Building Performous Rust desktop entry, core and bindings"
     VERBATIM)
 add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")

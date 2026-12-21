@@ -25,7 +25,6 @@ set(SOURCE_FILES
 set_source_files_properties("../game/controllers.cc" PROPERTIES COMPILE_DEFINITIONS PERFORMOUS_CORE_ONLY)
 set(GAME_SOURCES
 	"../game/controllers.cc"
-	"../game/tempo.cc"
 	"../game/ffmpeg.cc"
 	"../game/webcam.cc"
 	"../game/fonts.cc"

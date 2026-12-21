@@ -1,6 +1,7 @@
 //! A preview owns one snapshot of its background stem. Build the detector on
 //! the analysis thread. The mixer hands off samples without waiting for it.
-use super::{PAGE_SAMPLES, Page, Preview, Stream, ffi};
+use super::{PAGE_SAMPLES, Page, Preview, Stream};
+#[cfg(feature = "aubio")]
 use crate::logging::{
     self,
     ffi::{Level, System},
@@ -15,9 +16,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-// The bridge block is a single fixed-size mono array. The initializer
-// below also checks that the derived length fits exactly.
-pub(super) const HOP: usize = size_of::<ffi::TempoBlock>() / size_of::<f32>();
+pub(super) const HOP: usize = 768;
 
 struct Snapshot {
     stereo: Vec<i16>,
@@ -64,6 +63,7 @@ pub(super) fn downmix(stereo: &[i16], out: &mut [f32], volume: f32) {
     }
 }
 
+#[cfg(feature = "aubio")]
 fn report(error: impl std::fmt::Display) {
     logging::record(
         System::AUDIO,
@@ -73,23 +73,31 @@ fn report(error: impl std::fmt::Display) {
 }
 
 impl Preview {
-    fn analyze(&self, rate: u32, pcm: Snapshot, cancel: &AtomicBool) -> Result<(), cxx::Exception> {
-        let mut tempo = ffi::make_tempo(rate, (2 * HOP) as u32)?;
-        let Some(mut tempo) = tempo.as_mut() else {
-            return Ok(());
-        };
+    #[cfg(feature = "aubio")]
+    fn analyze(&self, rate: u32, pcm: Snapshot, cancel: &AtomicBool) -> Result<(), &'static str> {
+        if rate == 0 {
+            return Err("Invalid preview tempo settings");
+        }
+        // aubio_tempo's "default" is specflux. The generic OnsetMode
+        // default selects a different algorithm.
+        let mut tempo = aubio::Tempo::new(aubio::OnsetMode::SpecFlux, 2 * HOP, HOP, rate)
+            .map_err(|_| "Cannot initialize preview tempo detection")?;
         let mut detected = Vec::new();
         let mut first_period = 0.;
-        let mut block = ffi::TempoBlock { samples: [0.; HOP] };
+        let mut block = [0.; HOP];
         for stereo in pcm.stereo.as_chunks::<{ 2 * HOP }>().0 {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            downmix(stereo, &mut block.samples, pcm.volume);
-            if tempo.as_mut().detect(&mut block) != 0. {
-                let time = tempo.last_beat();
+            downmix(stereo, &mut block, pcm.volume);
+            if tempo
+                .do_result(&block[..])
+                .map_err(|_| "Invalid preview tempo block")?
+                != 0.
+            {
+                let time = tempo.get_last_s();
                 if detected.is_empty() {
-                    first_period = f64::from(tempo.beat_period());
+                    first_period = f64::from(tempo.get_period_s());
                 }
                 detected.push(f64::from(time));
             }
@@ -106,6 +114,12 @@ pub(super) struct Detector {
 }
 
 impl Detector {
+    #[cfg(not(feature = "aubio"))]
+    pub(super) fn for_preview(_: &Preview, _: u32, _: usize) -> Option<Self> {
+        None
+    }
+
+    #[cfg(feature = "aubio")]
     pub(super) fn for_preview(preview: &Preview, rate: u32, size: usize) -> Option<Self> {
         let timeline = preview.clone();
         Self::start(size, move |pcm, stop| {

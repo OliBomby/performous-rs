@@ -102,7 +102,6 @@ fn main() {
     println!("cargo:rerun-if-changed=game/texthost.hh");
     println!("cargo:rerun-if-changed=game/encodinghost.hh");
     println!("cargo:rerun-if-changed=game/codec.hh");
-    println!("cargo:rerun-if-changed=game/tempo.hh");
     println!("cargo:rerun-if-changed=game/capture.hh");
     println!("cargo:rerun-if-changed=game/texturedecode.hh");
     println!("cargo:rerun-if-changed=game/framehost.hh");

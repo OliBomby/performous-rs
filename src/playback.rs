@@ -118,20 +118,6 @@ mod native {
         r128: &'a [u8],
         replay: &'a [u8],
     }
-    struct TempoBlock {
-        samples: [f32; 768],
-    }
-
-    // SAFETY: The worker creates and drops its own tempo detector. detect
-    // borrows exactly one hop and never retains the sample slice.
-    unsafe extern "C++" {
-        include!("tempo.hh");
-        type Tempo;
-        fn make_tempo(rate: u32, window: u32) -> Result<UniquePtr<Tempo>>;
-        fn detect(self: Pin<&mut Tempo>, block: &mut TempoBlock) -> f32;
-        fn last_beat(self: &Tempo) -> f32;
-        fn beat_period(self: &Tempo) -> f32;
-    }
 
     extern "Rust" {
         type DecoderStop;
