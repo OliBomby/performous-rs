@@ -17,7 +17,7 @@ use crate::{
 use std::sync::Arc;
 
 enum Stream {
-    #[cfg(feature = "portaudio")]
+    #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
     Live(super::stream::Stream),
     #[cfg(feature = "native-tests")]
     Scripted(cxx::UniquePtr<super::ffi::NativeStream>),
@@ -27,10 +27,6 @@ impl Stream {
     fn open(host: &Discovery, spec: &StreamSpec) -> Result<Self, String> {
         #[cfg(feature = "native-tests")]
         {
-            #[cfg(feature = "portaudio")]
-            if host.live_streams() {
-                return super::stream::Stream::open(spec).map(Self::Live);
-            }
             host.open_stream(spec)
                 .map(Self::Scripted)
                 .map_err(|e| e.to_string())
@@ -49,7 +45,7 @@ impl Stream {
 
     fn is_null(&self) -> bool {
         match *self {
-            #[cfg(feature = "portaudio")]
+            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
             Self::Live(ref stream) => stream.is_null(),
             #[cfg(feature = "native-tests")]
             Self::Scripted(ref stream) => stream.is_null(),
@@ -59,7 +55,7 @@ impl Stream {
         #[cfg(not(any(feature = "portaudio", feature = "native-tests")))]
         let _ = callback;
         match *self {
-            #[cfg(feature = "portaudio")]
+            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
             Self::Live(ref mut stream) => stream.start(callback),
             #[cfg(feature = "native-tests")]
             Self::Scripted(ref mut stream) => stream
@@ -70,7 +66,7 @@ impl Stream {
     }
     fn abort(&mut self) -> Result<(), String> {
         match *self {
-            #[cfg(feature = "portaudio")]
+            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
             Self::Live(ref mut stream) => stream.stop(),
             #[cfg(feature = "native-tests")]
             Self::Scripted(ref mut stream) => {
@@ -80,7 +76,7 @@ impl Stream {
     }
     fn close(&mut self) -> StreamClose<'_> {
         match *self {
-            #[cfg(feature = "portaudio")]
+            #[cfg(all(feature = "portaudio", not(feature = "native-tests")))]
             Self::Live(ref mut stream) => stream.close(),
             #[cfg(feature = "native-tests")]
             Self::Scripted(ref mut stream) => stream.pin_mut().close_stream(),

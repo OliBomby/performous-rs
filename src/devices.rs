@@ -34,7 +34,7 @@ use backends::{detect, discover_names};
 #[cfg(feature = "native-tests")]
 use backends::{preferred_backend, resolve_api};
 mod startup;
-#[cfg(feature = "portaudio")]
+#[cfg(all(feature = "portaudio", any(test, not(feature = "native-tests"))))]
 mod stream;
 use crate::input::ffi::NavButton;
 #[cfg(feature = "native-tests")]
@@ -56,8 +56,6 @@ mod native {
     #[cfg(feature = "native-tests")]
     unsafe extern "C++" {
         type Discovery;
-        #[cfg(feature = "portaudio")]
-        fn live_streams(self: &Discovery) -> bool;
         fn api_count(self: &Discovery) -> i32;
         fn api_index(self: &Discovery, api: i32) -> i32;
         fn describe(self: &Discovery, index: i32) -> Result<Api<'_>>;

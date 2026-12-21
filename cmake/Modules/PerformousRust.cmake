@@ -170,43 +170,70 @@ set(main_script "${CMAKE_CURRENT_LIST_DIR}/PerformousMain.cmake")
 set(main_source "${CMAKE_SOURCE_DIR}/game/main.rs")
 set(rust_settings "${CMAKE_BINARY_DIR}/game/desktop.rs")
 file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.rs" "${CMAKE_SOURCE_DIR}/src/encoding/detector/model.bin")
-# Ninja must know which headers Cargo may replace before checking the
-# C++ dependency files. Otherwise it can link objects built for an older ABI.
-set(bridges)
-add_library(performous_core INTERFACE)
-if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
-    list(APPEND rust_args --features native-tests)
-    set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc testing/articleexpression.hh testing/songloader.hh testing/shaderhost.hh testing/encodinghost.hh)
-    target_include_directories(performous_core INTERFACE "${CMAKE_SOURCE_DIR}/testing")
-    target_compile_definitions(performous_core INTERFACE PERFORMOUS_SCRIPTED_FRAMES)
-    list(APPEND bridges src/textures.rs src/cli/exception.rs src/encoding.rs src/playback.rs src/devices.rs src/input.rs src/catalog.rs src/shader.rs src/display.rs src/settings/locale.rs src/image.rs src/cli.rs src/game.rs src/settings.rs src/assets.rs src/database.rs src/charts.rs src/library.rs src/browser.rs src/scores.rs src/fixtures.rs)
-elseif(WIN32 AND NOT MINGW)
-    list(APPEND bridges src/encoding.rs src/browser.rs)
+# Both targets share Cargo's dependency cache. Save the selected archive
+# before Cargo replaces it with the other feature set. Only the test target
+# asks for the native fixtures, even in a test-enabled build tree.
+set(rust_inputs Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml
+    crates/shared-types/src/lib.rs cmake/icu.c cmake/av_version.c ${rust_sources})
+set(compat_inputs cmake/stdlib.cpp game/mixorder.hh game/order.hh
+    game/platform.cc game/platform.hh game/logplatform.hh game/songview.hh)
+if(PERFORMOUS_NATIVE_STDLIB)
+    list(APPEND rust_inputs ${compat_inputs})
 endif()
-if((WIN32 AND NOT MINGW) OR BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
-    list(APPEND bridges src/logging.rs)
-endif()
-set(bridge_headers)
-foreach(bridge IN LISTS bridges)
-    list(APPEND bridge_headers "${rust_dir}/cxxbridge/performous-core/${bridge}.h")
-endforeach()
-add_custom_command(OUTPUT "${rust_lib}" "${rust_main}"
-    BYPRODUCTS ${bridge_headers} ${rust_archives}
-    COMMAND "${CMAKE_COMMAND}" -E env ${rust_env} "${CARGO_EXECUTABLE}"
-        build --lib --locked --release --target-dir "${rust_dir}" ${rust_args}
+set(rust_build "${CMAKE_COMMAND}" -E env ${rust_env} "${CARGO_EXECUTABLE}"
+    build --lib --locked --release --target-dir "${rust_dir}" ${rust_args})
+set(rust_game "${rust_dir}/game/${rust_name}")
+add_custom_command(OUTPUT "${rust_game}" "${rust_main}"
+    COMMAND ${rust_build}
     ${rust_merge}
     COMMAND "${CMAKE_COMMAND}" -E env ${rust_env} "PERFORMOUS_BUILD=${rust_settings}" "${CMAKE_COMMAND}"
         "-Dcompiler=${RUSTC_EXECUTABLE}" "-Dsource=${main_source}" "-Dmain=${rust_main}"
         "-Dtargets=${rust_targets}" "-Dcargo_dir=${rust_dir}" "-Dlipo=${CMAKE_LIPO}"
         -P "${main_script}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${rust_dir}/game"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${rust_lib}" "${rust_game}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" Cargo.toml Cargo.lock build.rs crates/shared-types/Cargo.toml crates/shared-types/src/lib.rs ${fixture_sources} game/application.hh game/streamhost.hh game/mixorder.hh game/capture.hh testing/codec.hh game/framehost.hh game/logplatform.hh game/scorehost.hh game/order.hh cmake/stdlib.cpp cmake/icu.c cmake/av_version.c game/settingshost.hh game/songview.hh game/texturedecode.hh ${rust_sources}
-    COMMENT "Building Performous Rust desktop entry, core and bindings"
+    DEPENDS "${main_script}" "${main_source}" "${rust_settings}" ${rust_inputs}
+    COMMENT "Building Performous Rust desktop game"
     VERBATIM)
-add_custom_target(performous_cargo DEPENDS "${rust_lib}" "${rust_main}")
-add_dependencies(performous_core performous_cargo)
-target_include_directories(performous_core SYSTEM INTERFACE "${rust_dir}/cxxbridge")
-target_link_libraries(performous_core INTERFACE "${rust_lib}" PkgConfig::rust_text ICU::uc ICU::data ICU::i18n ${Fontconfig_LIBRARIES} ${CMAKE_DL_LIBS})
+add_custom_target(performous_cargo DEPENDS "${rust_game}" "${rust_main}")
+add_library(performous_core INTERFACE)
+add_library(performous_game INTERFACE)
+add_dependencies(performous_game performous_cargo)
+target_link_libraries(performous_game INTERFACE "${rust_game}" performous_core)
+
+if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
+    set(fixture_lib "${rust_dir}/testing/${rust_name}")
+    set(fixture_sources testing/controllerhost.hh testing/controllerfilter.cc
+        testing/articleexpression.hh testing/songloader.hh testing/shaderhost.hh
+        testing/encodinghost.hh testing/codec.hh game/application.hh game/streamhost.hh
+        game/capture.hh game/framehost.hh game/scorehost.hh game/settingshost.hh game/texturedecode.hh)
+    # List generated headers so Ninja follows ABI changes in existing trees.
+    set(bridge_headers)
+    foreach(bridge textures cli/exception encoding playback devices input catalog shader display
+            settings/locale image cli game settings assets database charts library browser scores fixtures logging)
+        list(APPEND bridge_headers "${rust_dir}/cxxbridge/performous-core/src/${bridge}.rs.h")
+    endforeach()
+    add_custom_command(OUTPUT "${fixture_lib}"
+        BYPRODUCTS ${bridge_headers}
+        COMMAND ${rust_build} --features native-tests
+        ${rust_merge}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${rust_dir}/testing"
+        COMMAND "${CMAKE_COMMAND}" -E copy "${rust_lib}" "${fixture_lib}"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        DEPENDS performous_cargo "${rust_game}" ${rust_inputs} ${compat_inputs} ${fixture_sources}
+        COMMENT "Building Rust core with native comparison fixtures"
+        VERBATIM)
+    add_custom_target(performous_fixture_cargo DEPENDS "${fixture_lib}")
+    add_library(performous_fixtures INTERFACE)
+    add_dependencies(performous_fixtures performous_fixture_cargo)
+    target_include_directories(performous_fixtures SYSTEM INTERFACE "${rust_dir}/cxxbridge")
+    target_include_directories(performous_fixtures INTERFACE "${CMAKE_SOURCE_DIR}/testing")
+    target_compile_definitions(performous_fixtures INTERFACE PERFORMOUS_SCRIPTED_FRAMES)
+    target_link_libraries(performous_fixtures INTERFACE "${fixture_lib}" performous_core)
+endif()
+
+target_link_libraries(performous_core INTERFACE PkgConfig::rust_text ICU::uc ICU::data ICU::i18n ${Fontconfig_LIBRARIES} ${CMAKE_DL_LIBS})
 if(PortMidi_FOUND)
     target_link_libraries(performous_core INTERFACE ${PortMidi_LIBRARIES})
 endif()

@@ -1,19 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
 
-file(GLOB SOURCE_FILES CONFIGURE_DEPENDS
-	"*.cc"
-	"utils/*.cc"
-)
-# Panel translation keys are input for gettext only.
-list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/screen_panels.cc")
-if(NOT MSVC)
-    list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform.cc")
-endif()
-file(GLOB HEADER_FILES
-	"*.hh"
-	"utils/*.hh"
-)
-
 if(WIN32)
 	# We want to support all these version numbers:
 	# 1.0 1.0.1 1.0+ 1.0.1+ 1.0-2-g123abcd 1.0.1-5-g123abcd
@@ -93,14 +79,12 @@ else()
 	set(RESOURCE_FILES) #nothing
 endif()
 
-set(SOURCES ${SOURCE_FILES} ${HEADER_FILES} ${RESOURCE_FILES})
-
 # Build main executable
 set_source_files_properties("${rust_main}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
-add_executable(performous ${SUBSYSTEM_WIN32} ${SOURCES} "${rust_main}")
-target_link_libraries(performous PRIVATE performous_core)
-if(BUILD_TESTS STREQUAL "AUTO" OR BUILD_TESTS STREQUAL "ON")
-    target_sources(performous PRIVATE ../testing/log.cc ../testing/chartlocale.cc ../testing/audiohost.cc ../testing/desktopfixtures.cc)
+add_executable(performous ${SUBSYSTEM_WIN32} ${RESOURCE_FILES} "${rust_main}")
+target_link_libraries(performous PRIVATE performous_game)
+if(PERFORMOUS_NATIVE_STDLIB)
+    set_property(TARGET performous PROPERTY LINKER_LANGUAGE CXX)
 endif()
 if(WIN32)
     set(graphics_exports "${CMAKE_CURRENT_SOURCE_DIR}/graphics.def")

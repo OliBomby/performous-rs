@@ -47,7 +47,7 @@ fn configure_bundle() -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
+fn abort_with(message: impl FnOnce() -> Vec<u8>) -> ! {
     use std::{cell::Cell, sync::Mutex};
 
     // Never wait on our own dialog if describing the exception fails.
@@ -173,8 +173,6 @@ impl Drop for Console {
 }
 
 pub fn desktop(build: DesktopBuild) -> ExitCode {
-    #[cfg(feature = "native-tests")]
-    super::exception::install();
     std::panic::set_hook(Box::new(|info| {
         abort_with(|| super::panic_message(info.payload()))
     }));

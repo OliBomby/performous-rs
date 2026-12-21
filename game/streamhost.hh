@@ -22,7 +22,6 @@ namespace devices {
 #if defined(PERFORMOUS_SCRIPTED_FRAMES) || defined(PERFORMOUS_CORE_ONLY)
 	struct Discovery {
 		virtual ~Discovery() = default;
-		virtual bool live_streams() const noexcept { return false; }
 		virtual std::int32_t api_count() const noexcept = 0;
 		virtual std::int32_t api_index(std::int32_t type) const noexcept = 0;
 		virtual Api describe(std::int32_t index) const = 0;
@@ -42,13 +41,3 @@ namespace devices {
 	};
 
 }
-
-#if defined(PERFORMOUS_SCRIPTED_FRAMES) || defined(PERFORMOUS_CORE_ONLY)
-namespace portaudio {
-#ifdef PERFORMOUS_CORE_ONLY
-	inline devices::Discovery const& apis() { throw std::runtime_error("Missing desktop labels"); }
-#else
-	devices::Discovery const& apis() noexcept;
-#endif
-}
-#endif

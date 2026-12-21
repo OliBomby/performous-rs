@@ -1,7 +1,4 @@
-//! Keep native exception inspection separate from the desktop entry.
-//! Only the native executable installs the termination callback.
-use super::desktop::abort_with;
-
+//! Check native host exception messages in the scripted launch tests.
 #[allow(unsafe_code)]
 #[cxx::bridge(namespace = "cli")]
 mod ffi {
@@ -17,8 +14,6 @@ mod ffi {
     }
 
     extern "Rust" {
-        fn terminate_native();
-        #[cfg(feature = "native-tests")]
         fn exception_message() -> Vec<u8>;
     }
 
@@ -26,13 +21,8 @@ mod ffi {
     // calling thread. No pointers to the exception cross the bridge.
     unsafe extern "C++" {
         include!("application.hh");
-        fn install_terminate();
         fn active_exception() -> NativeException;
     }
-}
-
-pub(super) fn install() {
-    ffi::install_terminate();
 }
 
 fn exception_message() -> Vec<u8> {
@@ -44,8 +34,4 @@ fn exception_message() -> Vec<u8> {
         ffi::ExceptionKind::Standard => exception.message,
         _ => b"Unknown exception (not derived from std::exception).".to_vec(),
     }
-}
-
-fn terminate_native() {
-    abort_with(exception_message);
 }

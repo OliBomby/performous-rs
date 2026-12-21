@@ -13,7 +13,6 @@ namespace desktop { struct EventSource; }
 namespace cli {
 	struct NativeException;
 	NativeException active_exception() noexcept;
-	void install_terminate() noexcept;
 #ifdef PERFORMOUS_SCRIPTED_FRAMES
 	struct AudioProbe;
 	struct Features;

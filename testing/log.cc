@@ -70,8 +70,6 @@ void logging::attach_test_console(int saved) noexcept { console.emplace(saved); 
 void logging::detach_test_console() noexcept { console.reset(); }
 #endif
 
-void cli::install_terminate() noexcept { std::set_terminate(terminate_native); }
-
 // Rethrow only the local copy. The original throw site and its frames
 // stay intact while Rust reports the failure on this thread.
 cli::NativeException cli::active_exception() noexcept {

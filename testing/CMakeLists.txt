@@ -26,10 +26,6 @@ set(GAME_SOURCES
 	"log.cc"
 )
 
-if(MSVC)
-    list(APPEND GAME_SOURCES "../game/platform.cc")
-endif()
-
 set(GTEST_REQUIRED "")
 
 if(BUILD_TESTS STREQUAL "ON")
@@ -44,7 +40,7 @@ if(GTest_FOUND)
 	set(SOURCES ${SOURCE_FILES} ${HEADER_FILES} ${GAME_SOURCES})
 
 	add_executable(performous_test ${SOURCES})
-	target_link_libraries(performous_test PRIVATE performous_core)
+	target_link_libraries(performous_test PRIVATE performous_fixtures)
 	if(AVDevice_LIBRARY AND (ENABLE_WEBCAM OR ENABLE_WEBCAM STREQUAL "AUTO"))
 		target_compile_definitions(performous_test PRIVATE USE_AVDEVICE SAVE_WEBCAM_VIDEO)
 	endif()

@@ -7419,3 +7419,18 @@ reported its version, and four focused Rust cases passed. The full game
 Cargo dependency tree had no cxx, cxx-build or link-cplusplus. Six native
 ordering and encoding comparisons, four all-feature Cargo cases, eleven
 launch fixtures and nine device setup fixtures passed.
+
+### Isolating the native test host
+
+Building performous in a tree with GoogleTest now uses the same Rust
+game features as the release build. CMake saves each archive before
+Cargo switches features. Only performous_test uses the scripted
+interfaces. The duplicate desktop codec, camera and audio hosts and
+C++ termination hook are gone. The exception inspection fixture remains.
+
+The Linux test-enabled game linked with the C linker and reported its
+version without CXX symbols or a direct libstdc++ dependency. A second
+build found no work to do. All 22 selected native launch, device and
+decoder cases and five all-feature Cargo cases passed. Automatic test
+detection configured Linux without a C++ compiler. The MinGW release
+configuration also selected the C linker with CXX unavailable.

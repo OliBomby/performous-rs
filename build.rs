@@ -180,6 +180,11 @@ fn configure_native(desktop: bool) {
     let mut build = cxx_build::bridges(bridges.clone());
     #[cfg(feature = "native-tests")]
     build.define("PERFORMOUS_SCRIPTED_FRAMES", None);
+    if desktop && native_paths {
+        build.file("game/platform.cc");
+        println!("cargo:rerun-if-changed=game/platform.cc");
+        println!("cargo:rerun-if-changed=game/platform.hh");
+    }
     if !desktop {
         build.define("PERFORMOUS_CORE_ONLY", None);
     }

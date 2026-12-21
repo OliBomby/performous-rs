@@ -20,9 +20,12 @@ game port and avoid cybersecurity work per the user's explicit direction.
 
 ## Where to resume
 
-Rust owns desktop startup, the session and shutdown. CMake links the
-Rust core and entry object with native library adapters through CXX.
-Cross-platform verification and further adapter work remain.
+Rust owns desktop startup, the session, rendering, audio, video and
+shutdown. Standard 64-bit Linux, MinGW and macOS games no longer build
+CXX. CMake saves separate game and scripted comparison archives under
+cargo/game and cargo/testing, even with BUILD_TESTS=ON. Only tests and
+optional compatibility builds need C++. Cross-platform verification
+and the remaining standard library fallbacks still need attention.
 Prioritize removing C++ dependencies and preserving correctness. Defer
 discretionary performance work until the migration is complete. Focus
 checks on changed behavior and build Windows packages less frequently.
@@ -39,8 +42,7 @@ Since the a6eb86ede package, Rust owns Unix stderr capture, the exit hook, CRT
 calendar access, live SDL joystick labels, PortMidi streams and retail
 PortAudio discovery. Windows now uses Rust for console attachment,
 roaming directory lookup and ISO locale fallback. Rust also owns Windows console output, CRT file stream setup
-and the guard for native stderr redirection. Scripted builds still have a reference
-audio discovery host. Rust now owns the PortAudio streams and callbacks.
+and the guard for native stderr redirection. Scripted tests supply their own audio catalogs. Rust now owns the PortAudio streams and callbacks.
 cmake/portaudio.c lends the buffers as safer-ffi slices. The Windows ZIP
 includes the stream migration.
 The Windows package includes discovery and the ICU port below.
