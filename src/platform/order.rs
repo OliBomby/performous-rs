@@ -4,7 +4,7 @@
 
 /// Move owned values into the requested order without allocating a second
 /// set of handles. Each index must occur exactly once.
-#[cfg(any(test, performous_portmidi))]
+#[cfg(performous_portmidi)]
 pub(crate) fn apply<T>(values: &mut [T], mut order: Vec<usize>) {
     assert_eq!(values.len(), order.len());
     // order[destination] gives its source. Follow each cycle while

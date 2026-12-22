@@ -220,7 +220,7 @@ impl PortInfo {
 
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
-#[cfg(any(test, performous_portmidi))]
+#[cfg(performous_portmidi)]
 fn order_ports<S>(streams: &mut [MidiStream<S>]) -> std::io::Result<()> {
     use crate::platform::order;
     if streams.len() < 2 {
