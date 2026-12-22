@@ -7,6 +7,15 @@ longest streak and star meter. Frames without a state change must retain
 the previous result. The original 14 recordings also have exact hashes
 of the state at every frame.
 
+The sandbox installs Python through `mise.toml` for the two fixture generators.
+To regenerate the synthetic charts and player inputs in a scratch directory,
+run these commands from the repository root.
+
+```sh
+mise exec -- python3 tests/replays/generate/gen.py target/replays
+mise exec -- python3 tests/replays/generate/gen_dance.py target/replays
+```
+
 When a song starts before the audio clock is ready, the recorder writes a
 JSON `null` for the unavailable song time. The replay restores that value
 to NaN and still processes every input during the frame.

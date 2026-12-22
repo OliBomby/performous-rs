@@ -9,3 +9,4 @@ rustc-env = { AUBIO_BINDINGS = "x86_64-windows-gnu_single.rs" }
 
 [alias]
 dist = "run --locked --quiet -p performous-dist --"
+xml-gettext = "run --locked --quiet -p xml-gettext --"

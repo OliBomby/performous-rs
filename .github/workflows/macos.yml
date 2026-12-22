@@ -30,18 +30,22 @@ jobs:
           brew install pkg-config gettext cairo dylibbundler ffmpeg fontconfig icu4c libepoxy librsvg webp pango portaudio portmidi sdl2 aubio
           echo "PKG_CONFIG_PATH=$(brew --prefix icu4c)/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
           echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
-          python3 -m venv .venv
-          .venv/bin/pip install -r osx-utils/macos-bundler-requirements.txt
       - run: cargo test --locked
-      - run: cargo dist macos
-      - name: Create the disk image
+      - run: cargo dist macos --dmg
+      - name: Verify the disk image
         run: |
           name="Performous-${PERFORMOUS_VERSION}-macos-$(uname -m).dmg"
-          .venv/bin/dmgbuild -s osx-utils/performous-dmg-settings.py \
-            -D app="$PWD/target/dist/macos/Performous.app" \
-            -D background="$PWD/osx-utils/resources/dmg-bg.png" Performous "$name"
+          image="$PWD/target/dist/$name"
+          volume=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$image"
+          trap 'hdiutil detach "$volume"' EXIT
+          test "$(readlink "$volume/Applications")" = /Applications
+          test -s "$volume/.DS_Store"
+          test -s "$volume/.background/background.tiff"
+          test -s "$volume/.VolumeIcon.icns"
+          "$volume/Performous.app/Contents/MacOS/Performous" --version
           echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
-          echo "ARTIFACT_PATH=$PWD/$name" >> "$GITHUB_ENV"
+          echo "ARTIFACT_PATH=$image" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARTIFACT_NAME }}

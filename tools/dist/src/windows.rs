@@ -1,3 +1,4 @@
+mod installer;
 mod sdk;
 
 use super::{Result, build, copy, install_data, run};
@@ -125,7 +126,23 @@ fn runtime(prefix: &Path, objdump: &Path, dir: &Path) -> Result {
     Ok(())
 }
 
-pub(super) fn package(cargo: &mut Command, dir: &Path) -> Result {
+pub(super) fn package(cargo: &mut Command, dir: &Path, installer: bool) -> Result {
+    if !installer {
+        stage(cargo, dir)?;
+        return Ok(());
+    }
+    // Only include files from this build, even if the destination contains
+    // old DLLs or user-added songs.
+    let parent = dir.parent().ok_or("Expected a staging directory")?;
+    fs::create_dir_all(parent)?;
+    let temp = tempfile::tempdir_in(parent)?;
+    let payload = temp.path().join("payload");
+    let game = stage(cargo, &payload)?;
+    installer::create(temp.path(), game.release_version()?)?;
+    copy(payload, dir)
+}
+
+fn stage(cargo: &mut Command, dir: &Path) -> Result<super::Build> {
     let prefix = setup()?;
     let sdk = prefix.parent().ok_or("Invalid MinGW prefix")?;
     let bin = if cfg!(windows) {
@@ -144,7 +161,8 @@ pub(super) fn package(cargo: &mut Command, dir: &Path) -> Result {
         cargo.env("PKG_CONFIG_SYSROOT_DIR", sdk);
         bin.join("x86_64-w64-mingw32-objdump")
     };
-    copy(build(cargo)?, &dir.join("Performous.exe"))?;
+    let game = build(cargo)?;
+    copy(&game.executable, &dir.join("Performous.exe"))?;
     install_data(dir, &dir.join("locale"), || {
         if cfg!(windows) {
             Command::new(bin.join("msgfmt.exe"))
@@ -154,5 +172,6 @@ pub(super) fn package(cargo: &mut Command, dir: &Path) -> Result {
             command
         }
     })?;
-    runtime(&prefix, &objdump, dir)
+    runtime(&prefix, &objdump, dir)?;
+    Ok(game)
 }

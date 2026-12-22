@@ -12,4 +12,14 @@ to preview the game keys without updating any translations.
 
     xgettext --language=C --from-code=UTF-8 -ktranslate_noop -o - data/translation_keys.rs
 
-The XML extractor in lang/xml_gettext.py handles the configuration labels.
+Extract configuration labels, choices and units from the repository root.
+
+    cargo xml-gettext target/config.pot data/config/schema.xml
+
+For Poedit, run `cargo build --locked -p xml-gettext` and configure the
+XML extractor to invoke the absolute path to `target/debug/xml-gettext`
+(`xml-gettext.exe` on Windows). Pass the output .po or .pot path first,
+followed by one or more .xml input paths. For example, with Poedit's
+output and input placeholders, use
+
+    "/path/to/xml-gettext" %o %F

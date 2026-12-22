@@ -24,6 +24,7 @@ cargo dist windows
 The first build downloads and caches the compiler and libraries. On Linux,
 you also need curl, dpkg-deb and pkg-config. Start `Performous.exe` from
 `target/dist/windows`. Keep the whole directory together.
+With NSIS installed, `cargo dist windows --installer` also builds an installer.
 See the [Windows build guide](.github/CONTRIBUTING.md#windows) for details.
 
 ### Linux and macOS
@@ -38,6 +39,7 @@ cargo dist
 ```
 
 `cargo dist` stages the game, themes, fonts and translations in `target/dist/<platform>`.
+On macOS, use `cargo dist macos --dmg` to also create a disk image.
 See the [packaging guide](.github/CONTRIBUTING.md#packaging) for macOS bundles
 and Linux installation.
 

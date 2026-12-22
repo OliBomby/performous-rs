@@ -7,6 +7,7 @@ use std::{
     process::Command,
 };
 
+mod macos;
 #[cfg(any(windows, target_os = "linux"))]
 mod windows;
 
@@ -66,7 +67,27 @@ fn install_data(data: &Path, locales: &Path, msgfmt: impl Fn() -> Command) -> Re
     Ok(())
 }
 
-fn build(cargo: &mut Command) -> Result<PathBuf> {
+struct Build {
+    executable: PathBuf,
+    version: String,
+}
+
+impl Build {
+    fn release_version(&self) -> Result<&str> {
+        // This is also substituted into an NSIS script.
+        if self.version.is_empty()
+            || !self
+                .version
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-_+".contains(c))
+        {
+            return Err(format!("Invalid release filename version {:?}", self.version).into());
+        }
+        Ok(&self.version)
+    }
+}
+
+fn build(cargo: &mut Command) -> Result<Build> {
     use serde_json::Value;
     let output = cargo
         .arg("--message-format=json-render-diagnostics")
@@ -76,6 +97,9 @@ fn build(cargo: &mut Command) -> Result<PathBuf> {
         return Err("Cargo release build failed".into());
     }
     // Cargo resolves custom target directories and cross-compilation paths.
+    // Use the same version as the executable, including Git and release overrides.
+    let mut version = None;
+    let mut executable = None;
     for line in output
         .stdout
         .split(|&b| b == b'\n')
@@ -85,37 +109,56 @@ fn build(cargo: &mut Command) -> Result<PathBuf> {
         if item["target"]["name"] == "performous"
             && let Some(path) = item["executable"].as_str()
         {
-            return Ok(path.into());
+            executable = Some(path.into());
+        }
+        if item["reason"] == "build-script-executed"
+            && let Some(vars) = item["env"].as_array()
+            && let Some(pair) = vars.iter().find(|pair| pair[0] == "PERFORMOUS_VERSION")
+        {
+            version = pair[1].as_str().map(str::to_owned);
         }
     }
-    Err("Missing Performous binary in Cargo build output".into())
+    Ok(Build {
+        executable: executable.ok_or("Missing Performous binary in Cargo build output")?,
+        version: version.ok_or("Missing Performous version in Cargo build output")?,
+    })
 }
 
 fn main() -> Result {
     let mut args = env::args_os().skip(1);
     let system = args.next().unwrap_or_else(|| env::consts::OS.into());
-    let dir = args
-        .next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new("target/dist").join(&system));
     let system = system.to_str().ok_or("Expected a platform name")?;
-    if args.next().is_some()
-        || !matches!(system, "windows" | "macos" | "linux")
+    let mut dir = None;
+    let mut extra = None;
+    for arg in args {
+        if arg.to_string_lossy().starts_with("--") {
+            if extra.replace(arg).is_some() {
+                return Err("Expected one packaging option".into());
+            }
+        } else if dir.replace(PathBuf::from(arg)).is_some() {
+            return Err("Expected one destination directory".into());
+        }
+    }
+    let option = extra.as_deref().map(|s| s.to_str().unwrap_or_default());
+    if !matches!(
+        (system, option),
+        ("windows", None | Some("--installer" | "--setup"))
+            | ("macos", None | Some("--dmg"))
+            | ("linux", None)
+    ) || (option == Some("--setup") && dir.is_some())
         || (system != env::consts::OS && !(cfg!(target_os = "linux") && system == "windows"))
     {
-        return Err(
-            "Usage: cargo dist [linux|windows|macos] [destination] or cargo dist windows --setup"
-                .into(),
-        );
+        return Err("Usage: cargo dist [linux|windows|macos] [destination] [--installer (Windows) | --dmg (macOS)] or cargo dist windows --setup".into());
     }
     #[cfg(any(windows, target_os = "linux"))]
-    if system == "windows" && dir == Path::new("--setup") {
+    if option == Some("--setup") {
         println!(
             "Windows build tools ready in {}",
             windows::setup()?.display()
         );
         return Ok(());
     }
+    let dir = dir.unwrap_or_else(|| Path::new("target/dist").join(system));
     let dir = std::path::absolute(dir)?;
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let mut cargo = Command::new(env!("CARGO"));
@@ -123,44 +166,10 @@ fn main() -> Result {
     let msgfmt = || Command::new("msgfmt");
     match system {
         #[cfg(any(windows, target_os = "linux"))]
-        "windows" => windows::package(&mut cargo, &dir)?,
-        "macos" => {
-            let app = dir.join("Performous.app/Contents");
-            let resources = app.join("Resources");
-            copy(build(&mut cargo)?, &app.join("MacOS/Performous"))?;
-            install_data(&resources, &resources.join("Locale"), msgfmt)?;
-            copy(
-                "osx-utils/resources/performous.icns",
-                &resources.join("performous.icns"),
-            )?;
-            let metadata: serde_json::Value = serde_json::from_slice(
-                &Command::new(env!("CARGO"))
-                    .args(["metadata", "--no-deps", "--format-version=1"])
-                    .output()?
-                    .stdout,
-            )?;
-            let version = metadata["packages"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|item| item["name"] == "performous")
-                .and_then(|item| item["version"].as_str())
-                .ok_or("Missing package version")?;
-            let plist = include_str!("../../../osx-utils/resources/Info.plist.in")
-                .replace("@MACOSX_BUNDLE_SHORT_VERSION_STRING@", version)
-                .replace("@MACOSX_BUNDLE_BUNDLE_VERSION@", version)
-                .replace(
-                    "__PERFORMOUS_MIN_OS_VERSION__",
-                    &env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".into()),
-                )
-                .replace("@MACOSX_BUNDLE_COPYRIGHT@", "The Performous Team");
-            fs::write(app.join("Info.plist"), plist)?;
-            run(Command::new("python3")
-                .arg("osx-utils/macos-bundler.py")
-                .arg(&dir))?;
-        }
+        "windows" => windows::package(&mut cargo, &dir, option == Some("--installer"))?,
+        "macos" => macos::package(&mut cargo, &dir, option == Some("--dmg"))?,
         _ => {
-            copy(build(&mut cargo)?, &dir.join("bin/performous"))?;
+            copy(build(&mut cargo)?.executable, &dir.join("bin/performous"))?;
             install_data(
                 &dir.join("share/games/performous"),
                 &dir.join("share/locale"),
@@ -178,4 +187,22 @@ fn main() -> Result {
     }
     println!("Installed Performous in {}", dir.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_versions_allow_build_metadata_but_no_path_or_script_syntax() {
+        let mut game = Build {
+            executable: PathBuf::from("performous"),
+            version: "1.3.1+git-a1b2-PR42-alpha".into(),
+        };
+        assert_eq!(game.release_version().unwrap(), game.version);
+        for bad in ["", "../other", "x\\y", "x\"\n!include", "$INSTDIR"] {
+            game.version = bad.into();
+            assert!(game.release_version().is_err(), "{bad:?}");
+        }
+    }
 }

@@ -13,4 +13,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
+      - name: Check configuration translations
+        run: |
+          cargo xml-gettext "$RUNNER_TEMP/config.pot" data/config/schema.xml
+          msgfmt -o /dev/null "$RUNNER_TEMP/config.pot"
       - run: cargo check --locked --no-default-features

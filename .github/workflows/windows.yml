@@ -32,13 +32,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - run: cargo dist windows target/Performous
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: cargo dist windows --installer target/Performous
       - name: Check the cross-compiled package
         run: |
+          test -s "target/Performous-${PERFORMOUS_VERSION}.exe"
           cd target/Performous
           test ! -f libopenblas.dll
           test -f libportmidi.dll
           test -f avdevice-*.dll
+      - name: Save the Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64-installer
+          path: target/Performous-${{ env.PERFORMOUS_VERSION }}.exe
+          if-no-files-found: error
       - name: Package the portable game
         run: |
           cd target

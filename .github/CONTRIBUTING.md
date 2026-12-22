@@ -95,12 +95,16 @@ the version derived from Git tags.
   shared data, desktop launcher and icon under a package prefix. Keep the
   directory layout intact. The game uses the system multimedia libraries.
 - On macOS, run `cargo dist macos` to produce `target/dist/macos/Performous.app`.
-  Packaging uses Python 3 and dylibbundler to relink and check the bundle.
+  Packaging uses dylibbundler and Apple's command line tools to relink, sign
+  and launch the app. Use `cargo dist macos --dmg` to also create and verify
+  `target/dist/Performous-<version>-macos-<arch>.dmg`.
 - For a [portable Windows build](#windows), run `cargo dist windows`.
+  For an installer, install NSIS 3 and run `cargo dist windows --installer`
+  on Windows or Linux. Set `MAKENSIS` to the compiler path if `makensis`
+  is outside your PATH. The installer is `target/dist/Performous-<version>.exe`.
 
-For an optional NSIS installer, run `cargo dist windows` with its default
-destination and then `python3 win32/make-installer.py` from the checkout.
-The installer appears alongside the staged directory in `target/dist`.
+With a custom staging directory, the installer or disk image goes beside it.
+Python is only needed to [regenerate replay fixtures](../tests/replays/README.md).
 
 ## How to Write a Good Issue
 
