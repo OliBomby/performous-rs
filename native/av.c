@@ -61,6 +61,7 @@ _Static_assert(AV_ERROR_MAX_STRING_SIZE == 64 && AV_LOG_ERROR == 16 && AV_TIME_B
 _Static_assert(AVFMT_FLAG_GENPTS == 1 && FF_BUG_AUTODETECT == 1 && AVSEEK_FLAG_BACKWARD == 1 && AV_PKT_FLAG_KEY == 1, "decoder flags");
 _Static_assert(AV_PIX_FMT_RGB24 == 2 && SWS_POINT == 0x10 && AV_SAMPLE_FMT_S16 == 1, "conversion formats");
 _Static_assert(offsetof(AVReplayGain, track_gain) == 0 && sizeof(((AVReplayGain*)0)->track_gain) == 4, "track gain");
+_Static_assert(offsetof(AVReplayGain, track_peak) == 4 && sizeof(((AVReplayGain*)0)->track_peak) == 4, "track peak");
 
 void performous_av_built(unsigned *versions) {
     versions[0] = LIBAVUTIL_VERSION_INT;
@@ -91,6 +92,7 @@ int performous_av_record_camera(void) {
     return 0;
 #endif
 }
+const AVDictionary *performous_av_file_metadata(const AVFormatContext *f) { return f->metadata; }
 const AVDictionary *performous_av_metadata(const AVStream *s) { return s->metadata; }
 const char *performous_av_value(const AVDictionaryEntry *e) { return e->value; }
 struct Bytes { const uint8_t *ptr; size_t len; };

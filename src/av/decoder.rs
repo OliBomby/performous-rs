@@ -71,6 +71,8 @@ unsafe extern "C" {
     safe fn performous_av_format_flags(input: Handle<'_, Input>, mask: i32);
     safe fn performous_av_workaround(ctx: Handle<'_, CodecContext>, flags: i32);
     safe fn performous_av_duration(input: Handle<'_, Input>) -> i64;
+    safe fn performous_av_file_metadata(input: Handle<'_, Input>)
+    -> Option<Handle<'_, Dictionary>>;
     safe fn performous_av_metadata(stream: Handle<'_, Stream>) -> Option<Handle<'_, Dictionary>>;
     safe fn av_dict_get<'a>(
         dict: Handle<'a, Dictionary>,
@@ -269,13 +271,23 @@ impl<'a> Decoder<'a> {
     }
     pub(crate) fn gain_tags(&self) -> Result<GainTags<'_>> {
         let stream = self.stream()?;
-        let r128 = performous_av_metadata(stream)
-            .and_then(|dict| av_dict_get(dict, c"R128_TRACK_GAIN".into(), NONE, 0))
-            .map(|entry| performous_av_value(entry).to_units())
-            .unwrap_or_default();
+        let dictionaries = [
+            performous_av_metadata(stream),
+            performous_av_file_metadata(self.input()?),
+        ];
+        let value = |key: &'static CStr| {
+            dictionaries
+                .into_iter()
+                .flatten()
+                .find_map(|dict| av_dict_get(dict, key.into(), NONE, 0))
+                .map(|entry| performous_av_value(entry).to_units())
+                .unwrap_or_default()
+        };
         Ok(GainTags {
-            r128,
+            r128: value(c"R128_TRACK_GAIN"),
             replay: performous_av_replay(stream).as_slice(),
+            track_gain: value(c"REPLAYGAIN_TRACK_GAIN"),
+            track_peak: value(c"REPLAYGAIN_TRACK_PEAK"),
         })
     }
     pub(crate) fn error_details(&self, code: i32) -> ErrorDetails<'_> {

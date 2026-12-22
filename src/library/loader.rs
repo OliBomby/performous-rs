@@ -315,6 +315,7 @@ impl super::Reload {
         let state = &self.state;
         let text = super::types::chart_locale().map_err(io::Error::other)?;
         state.songs().clear();
+        state.song_roots().clear();
         // Windows configuration strings use the native narrow encoding.
         // Convert them only on the worker, before expanding DATADIR and ~.
         #[cfg(windows)]
@@ -324,6 +325,10 @@ impl super::Reload {
             }
         }
         let folders = crate::assets::installation()?.song_folders(&self.folders, &[])?;
+        *state.song_roots() = folders
+            .iter()
+            .filter_map(|root| dunce::canonicalize(native_path(&root.bytes).ok()?).ok())
+            .collect();
         let cache = native_path(&crate::assets::locations().cache.bytes)?.join("songs.json");
         let mut visitor = DesktopScan {
             progress: state,

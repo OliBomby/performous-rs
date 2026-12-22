@@ -16,6 +16,7 @@ pub(crate) struct Live {
     performance: Performance,
     #[cfg(feature = "webserver")]
     service: Option<crate::http::Service>,
+    tagger: Option<crate::playback::Tagger>,
     queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
     pub(super) system: Box<crate::sdl::System>,
@@ -52,7 +53,19 @@ impl Live {
         }
     }
 
+    pub(super) fn update_tagging(&mut self, reloaded: bool) {
+        if let Some(tagger) = &mut self.tagger {
+            let selected = if self.runtime.active.get() == Some(super::ScreenId::Songs) {
+                self.library.view.selected()
+            } else {
+                crate::library::Song::default()
+            };
+            tagger.update(self.library.loader.progress(), selected, reloaded);
+        }
+    }
+
     pub(super) fn ready(&mut self) -> crate::library::Progress {
+        self.tagger = crate::playback::Tagger::start(self.queue.clone());
         let progress = self.library.loader.progress().clone();
         #[cfg(feature = "webserver")]
         {
@@ -108,6 +121,7 @@ pub(crate) fn open_game(
         },
         #[cfg(feature = "webserver")]
         service: None,
+        tagger: None,
         queue,
         library,
         system,

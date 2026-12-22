@@ -24,6 +24,7 @@ const CANCELLED: u8 = 4;
 struct ScanState {
     status: AtomicU8,
     songs: Store,
+    roots: Mutex<Vec<std::path::PathBuf>>,
     browser: Mutex<()>,
     #[cfg(feature = "webserver")]
     previous: Mutex<Option<Arc<Vec<Live>>>>,
@@ -39,6 +40,7 @@ impl Default for Progress {
         Self(Arc::new(ScanState {
             status: AtomicU8::new(IDLE),
             songs: Store::default(),
+            roots: Mutex::default(),
             browser: Mutex::default(),
             #[cfg(feature = "webserver")]
             previous: Mutex::default(),
@@ -55,6 +57,10 @@ pub fn progress() -> Box<Progress> {
 impl Progress {
     pub fn lock_browser(&self) -> MutexGuard<'_, ()> {
         self.0.browser.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn song_roots(&self) -> MutexGuard<'_, Vec<std::path::PathBuf>> {
+        self.0.roots.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn songs(&self) -> &Store {

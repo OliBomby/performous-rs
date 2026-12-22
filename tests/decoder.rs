@@ -17,6 +17,11 @@ fn r128_precedes_replaygain_except_for_zero_and_non_normal_tags() {
     }
     assert_eq!(gain(0., &bytes[..3]).source, GainSource::NoneFound);
     assert_eq!(gain(0., &[]).factor, 1.);
+    assert_eq!(
+        gain(0., &i32::MIN.to_ne_bytes()).source,
+        GainSource::NoneFound
+    );
+    assert_eq!(gain(0., &0i32.to_ne_bytes()).source, GainSource::Replay);
     assert_eq!(gain(-1280., &[]).db, 0.);
     assert_eq!(gain(f64::MAX, &[]).factor, 1.);
     assert_eq!(gain(0., &i32::MAX.to_ne_bytes()).factor, 1.);
@@ -99,4 +104,18 @@ fn avi_packet_slots_only_apply_to_h264_video() {
         timestamp_mode("mpegts", true, false),
         TimestampMode::Transport
     );
+}
+
+#[test]
+fn track_peak_limits_boosts_without_changing_quieter_playback() {
+    let replay = |db: i32, peak: u32| [(db * 100_000).to_ne_bytes(), peak.to_ne_bytes()].concat();
+    let hot = replay(8, 80_000);
+    for tag in [0., 256.] {
+        let limited = gain(tag, &hot);
+        assert!((limited.factor - 1.25).abs() < 1e-6);
+        assert!((limited.db - 1.9382).abs() < 1e-4);
+    }
+    assert_eq!(gain(0., &replay(-3, 80_000)).db, -3.);
+    assert_eq!(gain(0., &replay(8, 0)).db, 8.);
+    assert_eq!(gain(0., &replay(0, 125_000)).factor, 0.8);
 }

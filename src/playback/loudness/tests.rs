@@ -1,0 +1,163 @@
+use super::*;
+use crate::{
+    library::empty_chart,
+    playback::{AudioReader, MIX_RATE},
+};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+fn song(path: &Path) -> Song {
+    let mut chart = empty_chart(0);
+    chart
+        .music
+        .set_track("background", path.as_os_str().as_encoded_bytes());
+    Song::new(chart)
+}
+
+#[test]
+fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let paths = ["first", "next", "selected", "new", "ordinary", "loose"]
+        .map(|name| root.join(format!("{name}.wav")));
+    for file in &paths {
+        fs::write(file, []).unwrap();
+    }
+    let outside = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
+    let songs = paths.iter().map(|p| song(p)).collect::<Vec<_>>();
+    let queue = Queue::default();
+    queue.push(songs[0].clone());
+    let selected = Mutex::new(songs[2].clone());
+    let pass = Pass {
+        roots: vec![root],
+        songs: Arc::new(vec![
+            Live {
+                song: song(outside.path()),
+            },
+            Live {
+                song: songs[4].clone(),
+            },
+            Live {
+                song: songs[0].clone(),
+            },
+        ]),
+        stop: Arc::default(),
+    };
+    let mut seen = Vec::new();
+    pass.for_each(&queue, &selected, |group| {
+        seen.extend_from_slice(group);
+        if seen.len() == 1 {
+            queue.push(songs[1].clone());
+        }
+        if seen.len() == 3 {
+            *selected.lock().unwrap() = songs[3].clone();
+        }
+    });
+    assert_eq!(seen, paths);
+}
+
+fn open(path: &Path) -> AudioReader {
+    AudioReader::open(path.as_os_str().as_encoded_bytes(), 192_000, MIX_RATE).unwrap()
+}
+
+fn peak(reader: &AudioReader) -> f32 {
+    let mut pcm = [0.; 960];
+    let start = Instant::now();
+    while !reader.samples().prepare(0) {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(reader.samples().read(&mut pcm, 0, 1.));
+    pcm.into_iter().map(f32::abs).fold(0., f32::max)
+}
+
+#[test]
+fn tagging_preserves_the_open_reader_and_normalizes_the_next_play() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("song.wav");
+    tone(&file, 0.05, 1);
+    let original = fs::read(&file).unwrap();
+    let playing = open(&file);
+    assert_eq!(fs::read(&file).unwrap(), original);
+    let stop = DecoderStop::default();
+    tags::process(std::slice::from_ref(&file), &stop);
+    let tagged = fs::read(&file).unwrap();
+    assert_ne!(tagged.len(), original.len());
+    assert_eq!(&tagged[44..original.len()], &original[44..]);
+    assert!((peak(&playing) - 0.05).abs() < 0.001);
+    assert!((peak(&open(&file)) - 0.126).abs() < 0.003);
+    tags::process(std::slice::from_ref(&file), &stop);
+    assert_eq!(fs::read(&file).unwrap(), tagged);
+}
+
+#[test]
+fn measured_peak_prevents_clipping_and_stems_share_one_gain() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("transient.wav");
+    tone(&file, 0.05, 1);
+    let mut bytes = fs::read(&file).unwrap();
+    let at = bytes.len() - 48;
+    bytes[at..at + 2].copy_from_slice(&16384i16.to_le_bytes());
+    fs::write(&file, bytes).unwrap();
+    let stop = DecoderStop::default();
+    tags::process(std::slice::from_ref(&file), &stop);
+    assert!((peak(&open(&file)) - 0.1).abs() < 0.001);
+
+    let stems = ["vocals.wav", "music.wav"].map(|name| dir.path().join(name));
+    tone(&stems[0], 0.1, 1);
+    tone(&stems[1], 0.4, 1);
+    tags::process(&stems, &stop);
+    let [vocals, music] = stems.map(|p| peak(&open(&p)));
+    assert!((music / vocals - 4.).abs() < 0.01);
+    assert!((vocals + music - 0.126).abs() < 0.003);
+}
+
+#[test]
+fn background_worker_tags_unindexed_files_and_leaves_broken_files_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let file = root.join("song.wav");
+    let broken = root.join("broken.ogg");
+    fs::write(&broken, b"not an audio stream").unwrap();
+    tone(&file, 0.8, 1);
+    let progress = Progress::default();
+    progress.song_roots().push(root);
+    assert!(progress.start());
+    let mut tagger = Tagger::start(Arc::default()).unwrap();
+    tagger.update(&progress, Song::default(), false);
+    assert!(tagger.stop.is_none());
+    progress.finish();
+    tagger.update(&progress, Song::default(), true);
+    let start = Instant::now();
+    while fs::metadata(&file).unwrap().len() == 44 + 48_000 * 4 {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "worker did not tag WAV"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    drop(tagger);
+    assert!((peak(&open(&file)) - 0.126).abs() < 0.003);
+    assert_eq!(fs::read(&broken).unwrap(), b"not an audio stream");
+}
+// Stereo 1 kHz at 48 kHz. A full-scale sine on both channels is about 0 LUFS.
+fn tone(path: &Path, amplitude: f32, seconds: u32) {
+    let len = 48_000 * seconds * 4;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend((36 + len).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    wav.extend(48_000u32.to_le_bytes());
+    wav.extend(192_000u32.to_le_bytes());
+    wav.extend(b"\x04\0\x10\0data");
+    wav.extend(len.to_le_bytes());
+    for i in 0..len / 4 {
+        let phase = (i % 48) as f32 * std::f32::consts::TAU / 48.;
+        let value = (amplitude * 32767. * phase.sin()) as i16;
+        wav.extend(value.to_le_bytes());
+        wav.extend(value.to_le_bytes());
+    }
+    fs::write(path, wav).unwrap();
+}

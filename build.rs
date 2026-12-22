@@ -168,6 +168,11 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=PERFORMOUS_AUBIO_SOURCE");
     native
-        .files(["native/epoxy.c", "native/av.c", "native/portaudio.c"])
+        .files([
+            "native/background.c",
+            "native/epoxy.c",
+            "native/av.c",
+            "native/portaudio.c",
+        ])
         .compile("performous-drivers");
 }

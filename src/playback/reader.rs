@@ -22,6 +22,9 @@ use std::sync::{
 };
 use std::thread::{self, JoinHandle};
 
+mod analysis;
+pub(super) use analysis::measure;
+
 type DecodeResult<T = Status> = Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -153,17 +156,10 @@ struct AudioFrame {
     time_base: f64,
 }
 
-trait Sink: Send + Sync + 'static {
-    // Owned by the decoder thread. Only the queue crosses threads.
+trait FrameSink {
     type Buffer;
-    fn start(
-        codec: &mut Codec,
-        buffer: &Self::Buffer,
-        quit: &DecoderStop,
-    ) -> io::Result<(Track, TimestampMode)>;
-    fn receive(codec: &mut Codec, buffer: &mut Self::Buffer) -> io::Result<DecodedFrame>;
     const VIDEO: bool;
-    fn request(&self, eof: bool) -> Request;
+    fn receive(codec: &mut Codec, buffer: &mut Self::Buffer) -> io::Result<DecodedFrame>;
     fn convert(
         &self,
         codec: &mut Codec,
@@ -172,8 +168,17 @@ trait Sink: Send + Sync + 'static {
         time_base: f64,
         buffer: &mut Self::Buffer,
     ) -> DecodeResult<()>;
-    fn stop(&self);
     fn end(&self) {}
+}
+
+trait Sink: FrameSink + Send + Sync + 'static {
+    fn start(
+        codec: &mut Codec,
+        buffer: &Self::Buffer,
+        quit: &DecoderStop,
+    ) -> io::Result<(Track, TimestampMode)>;
+    fn request(&self, eof: bool) -> Request;
+    fn stop(&self);
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -182,7 +187,21 @@ enum AudioIssue {
     Gap { expected: i64, received: i64 },
 }
 
-impl Stream {
+trait AudioTarget {
+    fn format_changed(&self) {}
+    fn publish_pcm(
+        &self,
+        time: &mut Timeline,
+        frame: &AudioFrame,
+        samples: &[i16],
+    ) -> Result<Option<AudioIssue>, &'static str>;
+}
+
+impl AudioTarget for Stream {
+    fn format_changed(&self) {
+        self.format_changed();
+    }
+
     fn publish_pcm(
         &self,
         time: &mut Timeline,
@@ -216,8 +235,17 @@ struct AudioConversion {
     pcm: Pcm,
 }
 
+impl From<super::startup::AudioInfo> for AudioConversion {
+    fn from(info: super::startup::AudioInfo) -> Self {
+        Self {
+            track: info.track,
+            resampler: info.resampler,
+            pcm: Pcm::default(),
+        }
+    }
+}
+
 impl Sink for Stream {
-    type Buffer = AudioConversion;
     fn start(
         _: &mut Codec,
         buffer: &Self::Buffer,
@@ -226,14 +254,21 @@ impl Sink for Stream {
         // Audio has to be ready before publishing its length and gain.
         Ok((buffer.track, TimestampMode::Normal))
     }
+    fn request(&self, eof: bool) -> Request {
+        self.request(eof)
+    }
+    fn stop(&self) {
+        self.stop();
+    }
+}
+
+impl<T: AudioTarget> FrameSink for T {
+    type Buffer = AudioConversion;
     fn receive(codec: &mut Codec, buffer: &mut Self::Buffer) -> io::Result<DecodedFrame> {
         codec.receive_audio(&mut buffer.resampler)
     }
     const VIDEO: bool = false;
 
-    fn request(&self, eof: bool) -> Request {
-        self.request(eof)
-    }
     fn convert(
         &self,
         codec: &mut Codec,
@@ -304,9 +339,6 @@ impl Sink for Stream {
         }
         Ok(())
     }
-    fn stop(&self) {
-        self.stop();
-    }
 }
 
 // Every decoder keeps its own conversion context across packets and
@@ -317,7 +349,6 @@ struct VideoConversion {
 }
 
 impl Sink for Video {
-    type Buffer = Option<VideoConversion>;
     fn start(
         codec: &mut Codec,
         _: &Self::Buffer,
@@ -326,14 +357,21 @@ impl Sink for Video {
         // Publish the picture queue before opening a potentially slow file.
         codec.open_video(quit)
     }
+    fn request(&self, eof: bool) -> Request {
+        self.request(eof)
+    }
+    fn stop(&self) {
+        self.stop();
+    }
+}
+
+impl FrameSink for Video {
+    type Buffer = Option<VideoConversion>;
     fn receive(codec: &mut Codec, _: &mut Self::Buffer) -> io::Result<DecodedFrame> {
         codec.receive_video()
     }
     const VIDEO: bool = true;
 
-    fn request(&self, eof: bool) -> Request {
-        self.request(eof)
-    }
     fn convert(
         &self,
         codec: &mut Codec,
@@ -371,9 +409,6 @@ impl Sink for Video {
             self.push(rgb);
         }
         Ok(())
-    }
-    fn stop(&self) {
-        self.stop();
     }
     fn end(&self) {
         self.push(Default::default());
@@ -551,6 +586,14 @@ pub struct VideoReader {
     picture: Picture,
 }
 
+pub(super) fn has_gain(filename: &[u8], stop: &DecoderStop) -> io::Result<bool> {
+    let path = media_path(filename)?;
+    let mut codec = make_codec(&path, stop)?;
+    codec.probe_duration()?;
+    let tags = codec.gain_tags()?;
+    Ok(!tags.r128.is_empty() || tags.gain().source != super::GainSource::NoneFound)
+}
+
 impl AudioReader {
     pub(super) fn cancel(&mut self) {
         self.0.cancel();
@@ -563,15 +606,14 @@ impl AudioReader {
         let reader = Reader::start(filename, move |codec| {
             let info = codec.open_audio(rate as i32)?;
             let mut samples = stream(capacity, rate);
-            samples.configure(info.duration, info.gain);
-            Ok((
-                samples,
-                AudioConversion {
-                    track: info.track,
-                    resampler: info.resampler,
-                    pcm: Pcm::default(),
-                },
-            ))
+            let gain = if crate::settings::normalize_songs() {
+                let tags = codec.gain_tags()?;
+                super::decoder::track_gain(tags.gain())
+            } else {
+                Some(1.)
+            };
+            samples.configure(info.duration, gain.unwrap_or(1.));
+            Ok((samples, AudioConversion::from(info)))
         })?;
         Ok(Self(reader))
     }
@@ -701,7 +743,7 @@ fn run<Q: Sink>(
     }
 }
 
-fn decode<Q: Sink>(
+fn decode<Q: FrameSink>(
     codec: &mut Codec,
     track: Track,
     out: &Q,

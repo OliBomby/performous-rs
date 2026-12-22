@@ -24,12 +24,11 @@ pub struct Gain {
     pub factor: f64,
 }
 
-pub(super) fn track_gain(r128: f64, replay: &[u8]) -> f32 {
+pub(super) fn track_gain(gain: Gain) -> Option<f32> {
     use crate::logging::{
         record,
         types::{Level, System},
     };
-    let gain = gain(r128, replay);
     let log = |message: &str| record(System::FFMPEG, Level::Debug, message.as_bytes());
     if gain.source != GainSource::R128 {
         log("No R128 Audio Gain in file");
@@ -39,14 +38,14 @@ pub(super) fn track_gain(r128: f64, replay: &[u8]) -> f32 {
         GainSource::Replay => "REPLAY",
         GainSource::NoneFound => {
             log("No REPLAY Audio Gain in file");
-            return 1.;
+            return None;
         }
     };
     log(&format!(
         "{source} Audio Gain is [{:.2}] dB, Linear Gain is [{:.2}]",
         gain.db, gain.factor
     ));
-    gain.factor as f32
+    Some(gain.factor as f32)
 }
 
 // Only the video stream needs a container-specific packet clock. Audio
@@ -72,16 +71,61 @@ pub fn gain(r128: f64, replay: &[u8]) -> Gain {
     let (source, db) = if r128.is_normal() {
         (GainSource::R128, r128 / 256.0 + 5.0)
     } else if let Some(bytes) = replay.first_chunk() {
-        (
-            GainSource::Replay,
-            f64::from(i32::from_ne_bytes(*bytes)) / 100000.0,
-        )
+        // FFmpeg uses INT32_MIN when only album gain is available.
+        let track = i32::from_ne_bytes(*bytes);
+        if track == i32::MIN {
+            return Gain::default();
+        }
+        (GainSource::Replay, f64::from(track) / 100000.0)
     } else {
         return Gain::default();
     };
+    // AVReplayGain stores the unsigned track peak after track gain.
+    // 100000 is full scale. A missing or zero peak means unknown.
+    let peak = replay
+        .get(4..)
+        .and_then(|tail| tail.first_chunk())
+        .map_or(0., |bytes| f64::from(u32::from_ne_bytes(*bytes)) / 100_000.);
+    limited_gain(source, db, peak)
+}
+
+impl super::types::GainTags<'_> {
+    pub(super) fn gain(&self) -> Gain {
+        let native = gain(super::gain_tag::r128(self.r128), self.replay);
+        // FFmpeg exposes ReplayGain as text only for some containers (e.g. Opus).
+        let number = |bytes| {
+            std::str::from_utf8(bytes)
+                .ok()?
+                .split_whitespace()
+                .next()?
+                .parse::<f64>()
+                .ok()
+        };
+        let peak = number(self.track_peak).unwrap_or_default();
+        if native.source == GainSource::NoneFound {
+            return number(self.track_gain).map_or_else(Gain::default, |db| {
+                limited_gain(GainSource::Replay, db, peak)
+            });
+        }
+        if peak.is_finite() && native.factor * peak > 1. {
+            return limited_gain(native.source, native.db, peak);
+        }
+        native
+    }
+}
+
+fn limited_gain(source: GainSource, db: f64, peak: f64) -> Gain {
     let factor = 10.0_f64.powf(db / 20.);
-    if !(factor as f32).is_finite() {
+    if !(factor as f32).is_normal() {
         return Gain::default();
+    }
+    if peak.is_finite() && factor * peak > 1. {
+        let factor = peak.recip();
+        return Gain {
+            source,
+            db: 20. * factor.log10(),
+            factor,
+        };
     }
     Gain { source, db, factor }
 }

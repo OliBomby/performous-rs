@@ -11,6 +11,8 @@ pub use callback::{Capture, Inputs, capture, inputs};
 mod clock;
 mod decoder;
 mod gain_tag;
+mod loudness;
+pub(crate) use loudness::Tagger;
 mod reader;
 use reader::AudioReader;
 pub(crate) use reader::DecoderStop;
@@ -119,6 +121,8 @@ pub mod types {
     pub struct GainTags<'a> {
         pub r128: &'a [u8],
         pub replay: &'a [u8],
+        pub track_gain: &'a [u8],
+        pub track_peak: &'a [u8],
     }
     pub use crate::library::types::{Chart, Music as SongFiles};
 

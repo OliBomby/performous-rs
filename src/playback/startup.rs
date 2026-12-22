@@ -1,8 +1,6 @@
 //! Decoder startup and the one-time FFmpeg library report.
 use super::{
-    DecoderStop, TimestampMode,
-    decoder::track_gain,
-    timestamp_mode,
+    DecoderStop, TimestampMode, timestamp_mode,
     types::{self, Track},
 };
 use crate::av::{Decoder as Codec, Resampler};
@@ -28,7 +26,6 @@ pub(super) struct AudioInfo {
     pub track: Track,
     pub resampler: Resampler,
     pub duration: f64,
-    pub gain: f32,
 }
 
 // These names are part of the original decoder diagnostics. GCC
@@ -61,10 +58,7 @@ impl Codec<'_> {
         Ok(())
     }
 
-    fn start_decoder(
-        &mut self,
-        video: Option<&DecoderStop>,
-    ) -> io::Result<(Track, TimestampMode, f32)> {
+    fn start_decoder(&mut self, video: Option<&DecoderStop>) -> io::Result<(Track, TimestampMode)> {
         // Buffered probes can succeed even after an interrupt. Stop before
         // starting another blocking operation or opening a displaced codec.
         let check_active = || -> io::Result<()> {
@@ -88,13 +82,6 @@ impl Codec<'_> {
             return Err(self.codec_failure(result, "avcodec_parameters_to_context"));
         }
         check_active()?;
-        let gain = if crate::settings::normalize_songs() {
-            let tags = self.gain_tags()?;
-            track_gain(super::gain_tag::r128(tags.r128), tags.replay)
-        } else {
-            1.0
-        };
-
         // Older FFmpeg requires serialization of avcodec_open2 alone. Keep
         // file I/O, stream discovery and resampler setup outside this lock.
         static OPEN: Mutex<()> = Mutex::new(());
@@ -105,12 +92,11 @@ impl Codec<'_> {
             self.activate(mode != TimestampMode::AviH264)
         }?;
         self.check_open(result)?;
-        Ok((track, mode, gain))
+        Ok((track, mode))
     }
 
     pub(super) fn open_video(&mut self, quit: &DecoderStop) -> io::Result<(Track, TimestampMode)> {
         self.start_decoder(Some(quit))
-            .map(|(track, mode, _)| (track, mode))
     }
 
     fn duration(&self) -> f64 {
@@ -123,7 +109,7 @@ impl Codec<'_> {
     }
 
     pub(super) fn open_audio(&mut self, rate: i32) -> io::Result<AudioInfo> {
-        let (track, _, gain) = self.start_decoder(None)?;
+        let (track, _) = self.start_decoder(None)?;
         let mut resampler = self.resampler(rate)?;
         // A rejected input layout must stop setup before configuring
         // the stereo output, rates or formats.
@@ -149,7 +135,6 @@ impl Codec<'_> {
             track,
             resampler,
             duration: self.duration(),
-            gain,
         })
     }
 }

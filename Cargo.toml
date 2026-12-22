@@ -34,6 +34,10 @@ libwebp = "0.1.2"
 libjpeg-turbo-rs = "0.10.2"
 libc = "0.2"
 abistr = "0.2.0-rc3"
+ebur128 = "0.1.11"
+lofty = "0.24.0"
+tempfile = "3"
+walkdir = "2.5.0"
 
 [build-dependencies]
 cc = "1"

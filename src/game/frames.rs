@@ -22,7 +22,9 @@ fn begin_frame(
     fps: &crate::settings::Binding,
 ) -> AssetResult<bool> {
     let benchmark = fps.get().flag()?;
-    if progress.take_notice() {
+    let reloaded = progress.take_notice();
+    host.update_tagging(reloaded);
+    if reloaded {
         let panel = host.panel();
         let text = panel.labels.count_message(
             "Done Loading!\n Loaded {0} songs.",
