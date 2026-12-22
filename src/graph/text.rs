@@ -1,6 +1,6 @@
 //! Text measurements use Pango's pixel extents before the texture is scaled
 //! back down to screen units. Tab positions are integer pixel coordinates.
-use super::types::{Cell, Font, Ink, Raster, TabStops, TextSize, TextTheme};
+use super::types::{Cell, Font, Ink, Raster, TabStops, TextRun, TextSize, TextTheme};
 
 pub fn font(
     anchor: &str,
@@ -194,11 +194,47 @@ pub(super) struct Phrase<'a> {
 }
 
 impl Phrase<'_> {
+    /// Measure the joined text, so a note boundary neither adds another
+    /// stroke width nor interrupts kerning. Keep the padded textures intact.
+    pub(super) fn lyric_origins(
+        &self,
+        run: &TextRun,
+        origins: &mut Vec<f32>,
+    ) -> super::AssetResult<()> {
+        let font = self.style.font;
+        origins.clear();
+        let single_line = !run
+            .bytes
+            .iter()
+            .any(|b| matches!(b, b'\n' | b'\r' | b'\t' | 0));
+        if single_line {
+            self.layout.lyric_extents(&run.bytes, &font)?;
+        }
+        let mut start = 0;
+        let mut x = 0.;
+        for glyph in &run.glyphs {
+            if single_line
+                && start != glyph.end
+                && let Some(left) = self.layout.range_left(start, glyph.end)
+            {
+                x = left / font.scale;
+            }
+            origins.push(x);
+            x += (glyph.width - font.border / font.scale).max(0.);
+            start = glyph.end;
+        }
+        Ok(())
+    }
+
     pub(super) fn into_layout(self) -> TextLayout {
         self.layout
     }
 
-    pub(super) fn rasterize(&mut self, bytes: &[u8]) -> super::AssetResult<(TextSize, &Raster)> {
+    pub(super) fn rasterize(
+        &mut self,
+        bytes: &[u8],
+        lyrics: bool,
+    ) -> super::AssetResult<(TextSize, &Raster)> {
         let layout = &self.layout;
         let style = self.style;
         let font = style.font;
@@ -215,7 +251,11 @@ impl Phrase<'_> {
             })?;
             layout.tabs(&stops.positions[..stops.count]);
         }
-        let pixels = layout.extents(bytes)?;
+        let pixels = if lyrics {
+            layout.lyric_extents(bytes, &font)?
+        } else {
+            layout.extents(bytes)?
+        };
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
         self.bitmap.reset_text(width.into(), height.into())?;
@@ -286,6 +326,42 @@ fn tab_measurement_preserves_raw_fields_and_measures_one_spacer() {
     assert_eq!(calls, [b"a".as_slice(), b"xyz", b"\xffz", b"b", b"WWWW"]);
     assert_eq!(stops.count, 2);
     assert_eq!(&stops.positions[..2], &[8, 18]);
+}
+
+#[test]
+fn lyric_positions_use_the_joined_text_with_only_one_outline() {
+    use super::types::Glyph;
+    let theme = crate::graph::text_theme(include_str!(
+        "../../data/themes/default/sing_lyricscurrent.svg"
+    ))
+    .unwrap();
+    let style = LabelStyle::new(theme, 1.5).unwrap();
+    let mut phrase = style.phrase(None).unwrap();
+    for words in [
+        ["bright", "ly"],
+        ["dé", "jà"],
+        ["one ", "more"],
+        ["one", " more"],
+    ] {
+        let mut run = TextRun::default();
+        for word in words {
+            run.bytes.extend_from_slice(word.as_bytes());
+            let (size, _) = phrase.rasterize(word.as_bytes(), true).unwrap();
+            run.glyphs.push(Glyph {
+                end: run.bytes.len(),
+                width: size.width,
+                height: size.height,
+                factor: 1.,
+            });
+        }
+        let (whole, _) = phrase.rasterize(&run.bytes, true).unwrap();
+        let mut origins = Vec::new();
+        phrase.lyric_origins(&run, &mut origins).unwrap();
+        assert_eq!(origins[0], 0.);
+        assert!((origins[1] + run.glyphs[1].width - whole.width).abs() < 0.001);
+        let size = super::theme::lyric_layout(run.measured_parts(), &origins, 0., 2, 1366.);
+        assert!((size.width * 1366. - whole.width).abs() < 0.001);
+    }
 }
 
 #[test]

@@ -71,6 +71,13 @@ struct SyllableImage<T> {
 // separate set per visible singer on each of those two Text objects.
 type Syllables<T> = BTreeMap<Vec<u8>, SyllableImage<T>>;
 
+#[derive(Default)]
+struct LyricVoice {
+    syllables: Syllables<std::rc::Rc<Texture>>,
+    row: Option<usize>,
+    origins: Vec<f32>,
+}
+
 pub struct Text {
     style: Result<LabelStyle, String>,
     align: Align,
@@ -78,7 +85,7 @@ pub struct Text {
     area: Layout,
     run: TextRun,
     images: Vec<std::rc::Rc<Texture>>,
-    voices: Vec<Syllables<std::rc::Rc<Texture>>>,
+    voices: Vec<LyricVoice>,
     label_layout: Option<TextLayout>,
     vertices: Vec<Vertex>,
 }
@@ -199,7 +206,11 @@ fn rebuild<T: Clone, E>(
             }
             (image, size)
         };
-        glyph.width = size.width;
+        glyph.width = if run.lyrics && bytes.is_empty() {
+            0.
+        } else {
+            size.width
+        };
         glyph.height = size.height;
         images.push(image);
         start = glyph.end;
@@ -250,9 +261,9 @@ impl Text {
         let mut label = Syllables::new();
         let cache = if let Some(index) = voice {
             if index >= self.voices.len() {
-                self.voices.resize_with(index + 1, Syllables::new);
+                self.voices.resize_with(index + 1, LyricVoice::default);
             }
-            &mut self.voices[index]
+            &mut self.voices[index].syllables
         } else {
             self.voices.clear();
             &mut label
@@ -270,7 +281,9 @@ impl Text {
                         .map_err(|e| e.to_string())?,
                 ),
             };
-            let (size, bitmap) = renderer.rasterize(bytes).map_err(|e| e.to_string())?;
+            let (size, bitmap) = renderer
+                .rasterize(bytes, voice.is_some())
+                .map_err(|e| e.to_string())?;
             let image = match previous.take() {
                 Some(image) => image,
                 None => std::rc::Rc::new(painter.blank_texture()),
@@ -279,10 +292,12 @@ impl Text {
             Ok::<_, String>((image, size))
         })?;
         finish_upload(&mut self.run, cache, complete);
-        // Static menu labels need no persistent layout. Keep only the
-        // configured Pango layout of a changing label, never its pixels.
-        if dynamic_label {
-            self.label_layout = phrase.map(|renderer| renderer.into_layout());
+        // Reuse the layout to measure the joined lyric line after the last
+        // syllable. Static menu labels need no persistent layout.
+        if (dynamic_label || voice.is_some())
+            && let Some(renderer) = phrase
+        {
+            self.label_layout = Some(renderer.into_layout());
         }
         // The last part can reuse an earlier image. In that case the
         // scratch bitmap belongs to a different part.
@@ -313,7 +328,9 @@ impl Text {
         height: f32,
     ) -> Result<TextSize, String> {
         self.prepare(painter, bytes)?;
-        self.draw(painter, window, area, height)
+        let size = self.run.place_text(area.left(), self.align as u8, 1366.);
+        self.draw(painter, window, area.top(height))?;
+        Ok(size)
     }
 
     pub(super) fn song_line(
@@ -327,18 +344,34 @@ impl Text {
     ) -> Result<TextSize, String> {
         let changed = self.run.update_lyrics(track, line);
         self.upload(painter, changed, Some(voice))?;
-        self.draw(painter, window, area, painter.screen_height())
+        // Keep positions per singer so alternating duet lines don't re-shape
+        // the text every frame. A row is fixed for the lifetime of a track.
+        let cached = &mut self.voices[voice];
+        if cached.row != Some(line.start) {
+            let phrase = self
+                .style
+                .as_ref()
+                .map_err(String::clone)?
+                .phrase(self.label_layout.take())
+                .map_err(|e| e.to_string())?;
+            phrase
+                .lyric_origins(&self.run, &mut cached.origins)
+                .map_err(|e| e.to_string())?;
+            self.label_layout = Some(phrase.into_layout());
+            cached.row = Some(line.start);
+        }
+        let size = super::theme::lyric_layout(
+            self.run.measured_parts(),
+            &cached.origins,
+            area.left(),
+            self.align as u8,
+            1366.,
+        );
+        self.draw(painter, window, area.top(painter.screen_height()))?;
+        Ok(size)
     }
 
-    fn draw(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        area: &Layout,
-        height: f32,
-    ) -> Result<TextSize, String> {
-        let size = self.run.place_text(area.left(), self.align as u8, 1366.);
-        let y = area.top(height);
+    fn draw(&mut self, painter: &Painter, window: &mut DrawState, y: f32) -> Result<(), String> {
         for range in spans(&self.run.parts) {
             let parts = &self.run.parts[range.clone()];
             let images = &self.images[range];
@@ -358,7 +391,7 @@ impl Text {
                 },
             )?;
         }
-        Ok(size)
+        Ok(())
     }
 }
 #[cfg(test)]

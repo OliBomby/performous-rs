@@ -8,7 +8,10 @@ use pangocairo::{
     FontMap,
     cairo::{Antialias, FontType, LineCap, LineJoin, Operator},
     functions,
-    pango::{Alignment, FontDescription, Layout, Style, TabAlign, TabArray, Weight},
+    pango::{
+        Alignment, AttrList, AttrShape, FontDescription, Layout, Rectangle, Style, TabAlign,
+        TabArray, Weight,
+    },
     prelude::*,
 };
 use std::borrow::Cow;
@@ -91,10 +94,45 @@ impl TextLayout {
     }
 
     pub(super) fn extents(&self, bytes: &[u8]) -> Result<TextSize, &'static str> {
+        self.measure(bytes, None)
+    }
+
+    pub(super) fn lyric_extents(
+        &self,
+        bytes: &[u8],
+        font: &Font,
+    ) -> Result<TextSize, &'static str> {
+        self.measure(bytes, Some(font))
+    }
+
+    fn measure(&self, bytes: &[u8], lyrics: Option<&Font>) -> Result<TextSize, &'static str> {
         const LIMIT: &str = "Text exceeds the Pango layout limit";
+        const EXTRA_WORD_SPACE_EM: f32 = 0.2;
         i32::try_from(bytes.len()).map_err(|_| LIMIT)?;
         let text = label(bytes);
         i32::try_from(text.len()).map_err(|_| LIMIT)?;
+        // The layout is reused for different syllables and for the joined line.
+        // Widen only explicit word spaces, preserving the original byte offsets.
+        self.0.set_attributes(None);
+        if let Some(font) = lyrics
+            && text.contains(' ')
+        {
+            self.0.set_text(" ");
+            let (_, mut space) = self.0.extents();
+            // Pango shape coordinates are relative to the baseline.
+            space.set_y(space.y() - self.0.baseline());
+            space.set_width(
+                space.width() + (EXTRA_WORD_SPACE_EM * font.absolute_size).round() as i32,
+            );
+            let attrs = AttrList::new();
+            for (index, _) in text.match_indices(' ') {
+                let mut attr = AttrShape::new(&Rectangle::new(0, 0, 0, 0), &space);
+                attr.set_start_index(index as u32);
+                attr.set_end_index(index as u32 + 1);
+                attrs.insert(attr);
+            }
+            self.0.set_attributes(Some(&attrs));
+        }
         self.0.set_text(&text);
         let (_, logical) = self.0.pixel_extents();
         Ok(TextSize {
@@ -105,6 +143,16 @@ impl TextLayout {
 
     pub(super) fn clear_tabs(&self) {
         self.0.set_tabs(None);
+    }
+
+    /// Left edge of a UTF-8 byte range in the shaped line, in raster pixels.
+    pub(super) fn range_left(&self, start: usize, end: usize) -> Option<f32> {
+        let line = self.0.line_readonly(0)?;
+        let ranges = line.x_ranges(start.try_into().ok()?, end.try_into().ok()?);
+        ranges
+            .iter()
+            .min()
+            .map(|&x| x as f32 / pangocairo::pango::SCALE as f32)
     }
 
     pub(super) fn tabs(&self, stops: &[i32]) {
@@ -155,6 +203,27 @@ impl TextLayout {
 fn label_repairs_each_invalid_byte_and_stops_at_nul() {
     assert_eq!(label(b"a\xe2\x82Z\0tail"), "a��Z");
     assert!(matches!(label("Zoë".as_bytes()), Cow::Borrowed("Zoë")));
+}
+
+#[test]
+fn lyric_spaces_widen_without_moving_the_baseline_or_affecting_labels() {
+    let font = super::font("start", "normal", "normal", 40., 3., 1.).unwrap();
+    let layout = TextLayout::new(&font, "Sans");
+    let words = "déjà vu".as_bytes();
+    let plain = layout.extents(words).unwrap();
+    let baseline = layout.0.baseline();
+    let spaced = layout.lyric_extents(words, &font).unwrap();
+    assert_eq!(spaced.width - plain.width, 8. * font.scale);
+    assert_eq!(spaced.height, plain.height);
+    assert_eq!(layout.0.baseline(), baseline);
+    assert_eq!(layout.extents(words).unwrap().width, plain.width);
+
+    let word = b"brightly";
+    let plain = layout.extents(word).unwrap();
+    assert_eq!(
+        layout.lyric_extents(word, &font).unwrap().width,
+        plain.width
+    );
 }
 
 #[test]

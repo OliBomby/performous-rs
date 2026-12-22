@@ -126,6 +126,8 @@ impl Lyrics {
     }
 }
 
+pub(super) const MAX_ZOOM: f64 = 1.1;
+
 fn zoom(note: &Note, time: f64, progressive: bool) -> f32 {
     if time < note.begin || time.is_nan() || note.begin.is_nan() {
         return 1.0;
@@ -133,9 +135,9 @@ fn zoom(note: &Note, time: f64, progressive: bool) -> f32 {
     let duration = note.end - note.begin;
     let elapsed = time - note.begin;
     if progressive && duration > 0.0 {
-        (1.0 + 0.15 * elapsed / duration).min(1.1) as f32
+        (1.0 + 0.15 * elapsed / duration).min(MAX_ZOOM) as f32
     } else if time < note.end {
-        (1.1 - 0.1 * elapsed / duration) as f32
+        (MAX_ZOOM - (MAX_ZOOM - 1.0) * elapsed / duration) as f32
     } else {
         1.0
     }

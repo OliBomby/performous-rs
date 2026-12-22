@@ -68,6 +68,41 @@ fn lyric_zoom_keeps_centers_and_clips_to_the_original_screen_edge() {
 }
 
 #[test]
+fn lyric_highlights_grow_in_place_without_adding_spacing_or_clipping() {
+    use performous::graph::{text_layout, types::TextPart};
+    for widths in [
+        [80., 300.],
+        [300., 80.],
+        [5., 2000.],
+        [2000., 5.],
+        [1400., 0.],
+    ] {
+        let mut parts = widths.map(|width| TextPart {
+            width,
+            height: 50.,
+            factor: 1.,
+            center: 0.,
+        });
+        let mut plain = parts;
+        text_layout(&mut plain, 0., 2, true, 1366.);
+        if widths[1] != 0. {
+            let gap = plain[1].center - plain[0].center - (plain[0].width + plain[1].width) / 2.;
+            assert!(gap.abs() < 1e-6);
+        }
+        for part in &mut parts {
+            part.factor = 1.1;
+        }
+        text_layout(&mut parts, 0., 2, true, 1366.);
+        for (highlighted, normal) in parts.iter().zip(plain) {
+            assert_eq!(highlighted.center, normal.center);
+            assert!((highlighted.width - normal.width * 1.1).abs() < 1e-6);
+            assert!((highlighted.height - normal.height * 1.1).abs() < 1e-6);
+            assert!(highlighted.center.abs() + highlighted.width / 2. <= 0.48 + 1e-6);
+        }
+    }
+}
+
+#[test]
 fn tab_stops_measure_only_nonempty_fields_within_the_original_limits() {
     use performous::graph::{cells, font, tab_stops};
     let text = "heading\n\n夏\t\t42\n\tb\tc\t\n";

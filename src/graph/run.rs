@@ -58,7 +58,7 @@ impl TextRun {
         true
     }
 
-    pub fn place_text(&mut self, left: f32, alignment: u8, target_width: f32) -> TextSize {
+    pub(super) fn measured_parts(&mut self) -> &mut [TextPart] {
         self.parts.clear();
         self.parts.extend(self.glyphs.iter().map(|glyph| TextPart {
             width: glyph.width,
@@ -66,6 +66,11 @@ impl TextRun {
             factor: glyph.factor,
             center: 0.,
         }));
-        text_layout(&mut self.parts, left, alignment, self.lyrics, target_width)
+        &mut self.parts
+    }
+
+    pub fn place_text(&mut self, left: f32, alignment: u8, target_width: f32) -> TextSize {
+        let lyrics = self.lyrics;
+        text_layout(self.measured_parts(), left, alignment, lyrics, target_width)
     }
 }

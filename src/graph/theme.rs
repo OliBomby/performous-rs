@@ -192,6 +192,9 @@ pub fn text_layout(
     lyrics: bool,
     target_width: f32,
 ) -> TextSize {
+    if lyrics {
+        return lyric_layout(parts, &[], left, alignment, target_width);
+    }
     let mut total = 0.0;
     let mut tallest = 0.0_f32;
     for part in parts.iter() {
@@ -230,9 +233,60 @@ pub fn text_layout(
             part.width *= factor;
             part.height = part.width / aspect;
         }
-        x += scaled / factor * if lyrics { 1.1 } else { 1.0 };
+        x += scaled / factor;
     }
     TextSize { width, height }
+}
+
+/// Position the unhighlighted line first. Zoom changes the size of a syllable
+/// around its own center, never the positions of its neighbors.
+pub(super) fn lyric_layout(
+    parts: &mut [TextPart],
+    origins: &[f32],
+    anchor: f32,
+    alignment: u8,
+    target_width: f32,
+) -> TextSize {
+    let mut width = 0.0_f32;
+    let mut height = 0.0_f32;
+    let mut left = 0.0_f32;
+    let mut right = 0.0_f32;
+    for (i, part) in parts.iter_mut().enumerate() {
+        if part.width <= 0.0 || part.factor <= 0.0 {
+            *part = TextPart::default();
+            continue;
+        }
+        let x = origins.get(i).copied().unwrap_or(width);
+        part.center = x + 0.5 * part.width;
+        width = width.max(x + part.width);
+        height = height.max(part.height);
+        let radius = 0.5 * part.width * super::lyrics::MAX_ZOOM as f32;
+        left = left.min(part.center - radius);
+        right = right.max(part.center + radius);
+    }
+    if width <= 0.0 || height <= 0.0 || target_width <= 0.0 {
+        parts.fill(TextPart::default());
+        return TextSize::default();
+    }
+    // Fit the largest possible highlight into the margins. Only the outer
+    // edges need clearance, even when a wide syllable follows a narrow one.
+    let (offset, available) = match alignment {
+        2 => (width * 0.5, 0.48 - anchor.abs()),
+        3 => (right, 0.48 + anchor),
+        _ => (left, 0.48 - anchor),
+    };
+    let reach = (offset - left).max(right - offset);
+    let scale = (1.0 / target_width).min(available.max(0.0) / reach);
+    for part in parts {
+        part.center = anchor + (part.center - offset) * scale;
+        let zoom = part.factor.max(1.0) * scale;
+        part.width *= zoom;
+        part.height *= zoom;
+    }
+    TextSize {
+        width: width * scale,
+        height: height * scale,
+    }
 }
 
 /// Register files in theme search order. A rejected file is diagnostic only.
