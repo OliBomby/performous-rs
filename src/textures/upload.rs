@@ -167,14 +167,14 @@ const LINEAR: i32 = 0x2601;
 const LINEAR_MIPMAP_NEAREST: i32 = 0x2701;
 const MAX_LEVEL: u8 = 4;
 
-/// Movie quads span the canvas width and keep the padded image aspect.
+/// Use the fitted movie width in pixels, excluding any pillarboxes.
 /// Round the reduction up so the nearest mip selection always has both
 /// candidate levels. Stereo can halve the height of each eye's viewport.
-pub fn video_levels(width: u32, screen_width: f32, stereo: bool) -> u8 {
-    if stereo || !screen_width.is_finite() || screen_width < 1. {
+pub fn video_levels(width: u32, drawn_width: f32, stereo: bool) -> u8 {
+    if stereo || !drawn_width.is_finite() || drawn_width < 1. {
         return MAX_LEVEL;
     }
-    let mut span = screen_width.floor();
+    let mut span = drawn_width.floor();
     let mut level = 0;
     while span < width as f32 && level < MAX_LEVEL {
         span *= 2.;

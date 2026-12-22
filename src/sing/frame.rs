@@ -10,6 +10,7 @@ enum BackgroundLayer {
     Picture,
     Camera,
     Movie,
+    Borders,
 }
 
 impl Backdrop {
@@ -24,7 +25,7 @@ impl Backdrop {
             self.fill.then_some(Fill),
             image.then_some(Picture),
             camera.then_some(Camera),
-            video.then_some(Movie),
+            Some(if video { Movie } else { Borders }),
         ]
         .into_iter()
         .flatten()
@@ -156,7 +157,6 @@ impl Stage {
             let image = self.media.has_picture();
             let video = self.media.has_movie();
             let bg = super::backdrop(image, self.media.picture_aspect(painter), video);
-            let mut aspect = 0.;
             for layer in bg.layers(image, self.media.has_camera(), video) {
                 match layer {
                     Fill => {
@@ -167,10 +167,11 @@ impl Stage {
                     }
                     Picture => self.media.draw_picture(painter, window)?,
                     Camera => self.media.webcam(painter, window)?,
-                    Movie => aspect = self.media.draw_movie(painter, window, time, None)?,
+                    Movie => self.media.draw_movie(painter, window, time, None)?,
+                    Borders => self.borders(painter, window, bg.border(0.))?,
                 }
             }
-            self.borders(painter, window, bg.border(aspect))
+            Ok(())
         })
     }
 }
@@ -340,19 +341,25 @@ mod tests {
     use crate::{animation::WALL, library::empty_chart};
 
     #[test]
-    fn background_layers_use_the_video_aspect_only_after_the_movie_draw() {
+    fn theme_borders_are_only_drawn_without_a_movie() {
         use BackgroundLayer::*;
         let backdrop = crate::sing::backdrop(true, 2.4, true);
         assert_eq!(
             backdrop.layers(true, true, true).collect::<Vec<_>>(),
             [Fill, Picture, Camera, Movie]
         );
-        assert_eq!(backdrop.border(2.), 0.45);
-        assert_eq!(backdrop.border(0.), 0.5 / 2.35 + 0.2);
+        assert_eq!(
+            backdrop.layers(true, false, true).collect::<Vec<_>>(),
+            [Fill, Picture, Movie]
+        );
+        assert_eq!(
+            backdrop.layers(true, false, false).collect::<Vec<_>>(),
+            [Fill, Picture, Borders]
+        );
         let empty = crate::sing::backdrop(false, 0., false);
         assert_eq!(
             empty.layers(false, true, false).collect::<Vec<_>>(),
-            [Camera]
+            [Camera, Borders]
         );
     }
 

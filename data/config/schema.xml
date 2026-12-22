@@ -311,6 +311,15 @@ to save the current settings to XML.
 		<short>Video playback</short>
 		<long>Allows completely disabling background videos. It is recommended to leave this enabled as Performous will still smoothly fade out the video if your computer is not fast enough.</long>
 	</entry>
+	<entry name="graphic/video_bars" type="uint" value="2">
+		<limits>
+			<enum>Black</enum>
+			<enum>Background</enum>
+			<enum>Darkened background</enum>
+		</limits>
+		<short>Video bars</short>
+		<long>Choose how to fill the space beside or above and below a video.</long>
+	</entry>
 	<entry name="graphic/webcam" type="bool" value="false">
 		<short>Webcam background</short>
 		<long>Performous can use webcam as a background video. Disable it if Performous crashes while entering a song.</long>

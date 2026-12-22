@@ -7,7 +7,7 @@ use crate::{
     settings::{Binding, types::Item},
     textures::{
         self, Capture,
-        types::{Layout, Uv},
+        types::{Blend, Layout, Quad, Sizing},
     },
 };
 
@@ -17,6 +17,7 @@ struct Movie {
     image: Texture,
     reader: VideoReader,
     stereo: Binding,
+    bars: Binding,
 }
 
 struct Camera {
@@ -31,49 +32,84 @@ pub struct Media {
     pub(crate) picture: super::Image,
 }
 
-// Both images use the same model transform. Retain two pixels of overlap
-// at the video edges so multisample coverage never reveals a seam.
-fn exposed_bands(bg: Layout, video: Layout, height: f32, width: f32) -> Option<[Uv; 2]> {
-    if bg.height <= 0.
-        || video.left() > bg.left()
-        || video.left() + video.width < bg.left() + bg.width
-    {
+fn movie_area(aspect: f32, height: f32) -> Layout {
+    *textures::layout(aspect).fit_inside(1., height)
+}
+
+fn bar_opacity(style: u16) -> f32 {
+    match style {
+        1 => 0.,   // Background
+        2 => 0.75, // Darkened background
+        _ => 1.,   // Black
+    }
+}
+
+fn movie_bars(area: Layout, height: f32, opacity: f32) -> Option<[Quad; 2]> {
+    if opacity == 0. {
         return None;
     }
-    let top = video.top(height) - bg.top(height);
-    let margin = 2.0 / width;
-    let end = (top + margin) / bg.height;
-    let start = (top + video.height - margin) / bg.height;
-    (end < start).then(|| {
+    let half = 0.5 * height;
+    let mut bars = if area.width < 1. {
         [
-            Uv {
-                bottom: end.clamp(0., 1.),
-                ..Uv::FULL
-            },
-            Uv {
-                top: start.clamp(0., 1.),
-                ..Uv::FULL
-            },
+            textures::solid(-0.5, -half, area.left(), half),
+            textures::solid(area.right_edge(), -half, 0.5, half),
         ]
-    })
+    } else if area.height < height {
+        [
+            textures::solid(-0.5, -half, 0.5, area.top(height)),
+            textures::solid(-0.5, area.bottom_edge(height), 0.5, half),
+        ]
+    } else {
+        return None;
+    };
+    for bar in &mut bars {
+        for vertex in &mut bar.vertices {
+            vertex.color = [0., 0., 0., opacity];
+        }
+    }
+    Some(bars)
 }
 
 #[test]
-fn preview_keeps_letterbox_bars_and_overlaps_the_movie_edges() {
-    let bg = textures::rectangle(0., 0., 1., 0.8);
-    let mut movie = textures::rectangle(0., 0., 1., 0.56);
-    let [top, bottom] = exposed_bands(bg, movie, 0.6, 1000.).unwrap();
-    assert!((top.bottom - 0.1525).abs() < 1e-6);
-    assert!((bottom.top - 0.8475).abs() < 1e-6);
-    movie.width = 0.9;
-    assert!(exposed_bands(bg, movie, 0.6, 1000.).is_none());
+fn movies_fit_the_canvas_with_black_bars_only_outside_the_frame() {
+    let height = 9. / 16.;
+    let narrow = movie_area(4. / 3., height);
+    assert_eq!((narrow.width, narrow.height), (0.75, height));
+    let [left, right] = movie_bars(narrow, height, bar_opacity(0)).unwrap();
+    let wide = movie_area(2.5, height);
+    assert_eq!((wide.width, wide.height), (1., 0.4));
+    let [top, bottom] = movie_bars(wide, height, bar_opacity(0)).unwrap();
+    for (bar, start, end) in [
+        (left, [-0.5, -0.28125], [-0.375, 0.28125]),
+        (right, [0.375, -0.28125], [0.5, 0.28125]),
+        (top, [-0.5, -0.28125], [0.5, -0.2]),
+        (bottom, [-0.5, 0.2], [0.5, 0.28125]),
+    ] {
+        assert_eq!(bar.vertices[0].position[..2], start);
+        assert_eq!(bar.vertices[3].position[..2], end);
+        assert!(bar.vertices.iter().all(|v| v.color == [0., 0., 0., 1.]));
+    }
+    assert!(movie_bars(movie_area(16. / 9., height), height, 1.).is_none());
+    assert!(movie_bars(movie_area(4. / 3., 0.75), 0.75, 1.).is_none());
+}
+
+#[test]
+fn both_bar_orientations_can_reveal_or_dim_the_background() {
+    let height = 9. / 16.;
+    for aspect in [4. / 3., 2.5] {
+        let area = movie_area(aspect, height);
+        assert!(movie_bars(area, height, bar_opacity(1)).is_none());
+        for bar in movie_bars(area, height, bar_opacity(2)).unwrap() {
+            assert!(bar.vertices.iter().all(|v| v.color == [0., 0., 0., 0.75]));
+        }
+    }
 }
 
 impl Movie {
-    fn levels(&self, painter: &Painter, width: u32) -> Result<u8> {
+    fn levels(&self, painter: &Painter, width: u32, area: Layout) -> Result<u8> {
         Ok(textures::video_levels(
             width,
-            painter.screen_width(),
+            painter.screen_width() * area.width,
             self.stereo.get().flag()?,
         ))
     }
@@ -100,6 +136,7 @@ impl Media {
             image: painter.blank_texture(),
             reader,
             stereo: painter.settings().setting("graphic/stereo3d"),
+            bars: painter.settings().setting("graphic/video_bars"),
         });
         Ok(())
     }
@@ -114,7 +151,8 @@ impl Media {
         };
         let frame = movie.reader.frames().take(time);
         if !frame.pixels.is_empty() {
-            let levels = movie.levels(painter, frame.width)?;
+            let area = movie_area(frame.aspect, painter.screen_height());
+            let levels = movie.levels(painter, frame.width, area)?;
             let uploaded = movie.image.upload(&frame, false, levels)?;
             movie.reader.finish_upload(frame, uploaded);
         }
@@ -122,58 +160,66 @@ impl Media {
     }
 
     /// Draw the stage picture together with its movie when no camera layer
-    /// separates them. The preview supplies its own theme image instead.
+    /// separates them. The browser supplies a fallback for missing artwork.
     pub(crate) fn draw_movie(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
         time: f64,
         preview: Option<&Texture>,
-    ) -> Result<f32> {
-        let backdrop = preview.or_else(|| {
-            if self.camera.is_some() {
-                None
-            } else {
-                self.picture.as_ref()
-            }
-        });
+    ) -> Result<()> {
         let movie = self.movie.as_mut().ok_or("Missing video")?;
         let alpha = movie.reader.opacity(time);
         let image = &movie.image;
         let storage = image.storage();
-        let area = storage.area;
-        if let Some(backdrop) = backdrop {
-            let bg = painter.area(backdrop);
-            // Video frames are RGB. Fades and tints still need the complete
-            // background, including pixels beneath the video.
-            if alpha == 1.0
-                && window.layers.current.color.values == display::diagonal(1., 1., 1., 1.).values
-                && let Some(bands) =
-                    exposed_bands(bg, area, painter.screen_height(), painter.screen_width())
-            {
-                if painter.blend_image(window, backdrop) {
-                    for uv in bands {
-                        let quad = bg.quad(painter.screen_height(), uv, true, &[]);
-                        painter.paint_quad(window, backdrop, &quad)?;
+        let height = painter.screen_height();
+        let area = movie_area(storage.area.aspect, height);
+        let opacity = bar_opacity(movie.bars.get().count()?);
+        let show_background = opacity < 1. && (area.width < 1. || area.height < height);
+        let backdrop = if self.camera.is_some() {
+            None
+        } else if show_background {
+            self.picture
+                .as_ref()
+                .filter(|image| !image.storage().empty())
+                .or(preview)
+        } else {
+            preview.or(self.picture.as_ref())
+        };
+        // Fades and tints need the picture beneath the video as well.
+        if let Some(backdrop) = backdrop
+            && (show_background
+                || storage.empty()
+                || alpha != 1.
+                || window.layers.current.color.values != display::diagonal(1., 1., 1., 1.).values)
+        {
+            let mut bg = painter.area(backdrop);
+            if show_background && bg.aspect > 0. {
+                bg.resize(Sizing::Outside, 1., height);
+            }
+            painter.image_at(window, backdrop, &bg)?;
+        }
+        if alpha != 0. && !storage.empty() {
+            // A window resize can expose a different mip level even while paused.
+            let count = movie.levels(painter, storage.width, area)?;
+            image.ensure_levels(count);
+            let draw = |window: &mut DrawState| -> Result<()> {
+                if let Some(bars) = movie_bars(area, height, opacity) {
+                    painter.blend(window, Blend::Alpha);
+                    for bar in bars {
+                        painter.solid_strip(window, &bar.vertices)?;
                     }
                 }
-            } else {
-                painter.image_at(window, backdrop, &bg)?;
-            }
-        }
-        if alpha != 0. {
-            // A window resize can expose a different mip level even while paused.
-            let count = movie.levels(painter, storage.width)?;
-            image.ensure_levels(count);
-            if alpha == 1.0 {
                 painter.image_at(window, image, &area)?;
+                Ok(())
+            };
+            if alpha == 1. {
+                draw(window)?;
             } else {
-                painter.alpha(window, alpha, |window| {
-                    painter.image_at(window, image, &area)
-                })?;
+                painter.alpha(window, alpha, draw)?;
             }
         }
-        Ok(area.aspect)
+        Ok(())
     }
 
     pub fn has_camera(&self) -> bool {

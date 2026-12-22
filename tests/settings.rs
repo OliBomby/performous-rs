@@ -8,9 +8,10 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
         .unwrap();
     assert!(warnings.is_empty());
     let data = loader.finish();
-    assert_eq!(data.items.len(), 70);
+    assert_eq!(data.items.len(), 71);
     assert_eq!(data.menus[0].name, "game");
     let field = |name: &str| data.items.iter().find(|e| e.name == name).unwrap();
+    assert_eq!(field("graphic/video_bars").factory.numeric, 2.);
     assert_eq!(field("game/lyric_shadow").factory.numeric, 1.);
     assert_eq!(
         field("audio/video_delay").factory.numeric,
