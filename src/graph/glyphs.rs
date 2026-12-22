@@ -114,51 +114,43 @@ pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
     })
 }
 
-// Only adjacent, visible syllables with the same shader colors can share
-// an upload. Retain the original indices, including gaps for empty images.
-fn spans(parts: &[TextPart]) -> impl Iterator<Item = std::ops::Range<usize>> {
-    let state =
-        |part: &TextPart| (part.width != 0. && part.height != 0.).then_some(part.factor > 1.);
-    let mut end = 0;
-    parts
-        .chunk_by(move |a, b| state(a) == state(b))
-        .filter_map(move |group| {
-            let start = end;
-            end += group.len();
-            state(&group[0]).map(|_| start..end)
-        })
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LyricLayer {
+    Outline,
+    Fill,
 }
 
 fn bounds(part: &TextPart, y: f32) -> Layout {
     rectangle(part.center, y, part.width, part.height)
 }
 
-fn quads(out: &mut Vec<Vertex>, parts: &[TextPart], y: f32, height: f32) {
+fn quads(out: &mut Vec<Vertex>, parts: &[TextPart], y: f32, height: f32, layer: LyricLayer) {
     out.clear();
     out.reserve(4 * parts.len());
     for part in parts {
-        let quad = bounds(part, y).quad(height, Uv::FULL, false, &[]);
+        // In lyric mode core.frag uses the first two vertex color channels
+        // to select the mask and palette for each occurrence of a syllable.
+        let fill = f32::from(layer == LyricLayer::Fill);
+        let active = f32::from(part.factor > 1.);
+        let mut quad = bounds(part, y).quad(height, Uv::FULL, false, &[]);
+        for vertex in &mut quad.vertices {
+            vertex.color = [fill, active, 0., 1.];
+        }
         out.extend(quad.vertices);
     }
 }
 
-// Draw the active syllable with the replacement colors, then restore
-// the shader even when drawing the texture fails.
-fn paint_part<T, E>(
+// Finish the entire row of outlines before drawing any fill. Restore the
+// normal texture shader even if either pass fails.
+fn paint_lyrics<T, E>(
     target: &mut T,
-    factor: f32,
     colors: &LyricColors,
     set: impl Fn(&mut T, &LyricColors),
-    draw: impl FnOnce(&mut T) -> Result<(), E>,
+    mut draw: impl FnMut(&mut T, LyricLayer) -> Result<(), E>,
 ) -> Result<(), E> {
-    let highlighted = factor > 1.;
-    if highlighted {
-        set(target, colors);
-    }
-    let result = draw(target);
-    if highlighted {
-        set(target, &crate::display::no_highlight());
-    }
+    set(target, colors);
+    let result = draw(target, LyricLayer::Outline).and_then(|()| draw(target, LyricLayer::Fill));
+    set(target, &crate::display::no_highlight());
     result
 }
 
@@ -329,7 +321,12 @@ impl Text {
     ) -> Result<TextSize, String> {
         self.prepare(painter, bytes)?;
         let size = self.run.place_text(area.left(), self.align as u8, 1366.);
-        self.draw(painter, window, area.top(height))?;
+        let part = &self.run.parts[0];
+        if part.width != 0. && part.height != 0. {
+            painter
+                .image_at(window, &self.images[0], &bounds(part, area.top(height)))
+                .map_err(|error| error.to_string())?;
+        }
         Ok(size)
     }
 
@@ -367,31 +364,42 @@ impl Text {
             self.align as u8,
             1366.,
         );
-        self.draw(painter, window, area.top(painter.screen_height()))?;
-        Ok(size)
-    }
-
-    fn draw(&mut self, painter: &Painter, window: &mut DrawState, y: f32) -> Result<(), String> {
-        for range in spans(&self.run.parts) {
-            let parts = &self.run.parts[range.clone()];
-            let images = &self.images[range];
-            paint_part(
-                window,
-                parts[0].factor,
-                &self.colors,
-                |window, colors| painter.lyric_colors(window.binding.handles.blocks.lyrics, colors),
-                |window| {
-                    if let [image] = images {
-                        return painter
-                            .image_at(window, image, &bounds(&parts[0], y))
-                            .map_err(|error| error.to_string());
-                    }
-                    quads(&mut self.vertices, parts, y, painter.screen_height());
-                    painter.glyph_quads(window, images, &self.vertices)
-                },
-            )?;
+        let height = painter.screen_height();
+        let y = area.top(height);
+        let style = self.style.as_ref().map_err(String::clone)?;
+        // Layout uses advances. Expand the quads only after positioning,
+        // so overhanging ink doesn't change spacing or highlight centers.
+        for ((part, glyph), image) in self
+            .run
+            .parts
+            .iter_mut()
+            .zip(&self.run.glyphs)
+            .zip(&self.images)
+        {
+            let width = glyph.width * style.font.scale;
+            if width > 0. {
+                let padding = ((image.storage().width as f32 - width) / 2.)
+                    .round()
+                    .max(0.);
+                part.width *= (width + 2. * padding) / width;
+            }
         }
-        Ok(())
+        let ink = &style.ink;
+        paint_lyrics(
+            window,
+            &self.colors,
+            |window, colors| painter.lyric_colors(window.binding.handles.blocks.lyrics, colors),
+            |window, layer| {
+                match layer {
+                    LyricLayer::Outline if !ink.stroke_enabled || ink.border <= 0. => return Ok(()),
+                    LyricLayer::Fill if !ink.fill_enabled => return Ok(()),
+                    _ => {}
+                }
+                quads(&mut self.vertices, &self.run.parts, y, height, layer);
+                painter.glyph_quads(window, &self.images, &self.vertices)
+            },
+        )?;
+        Ok(size)
     }
 }
 #[cfg(test)]
@@ -417,52 +425,60 @@ mod tests {
     }
 
     #[test]
-    fn lyric_spans_keep_texture_order_and_highlight_boundaries() {
-        let mut parts = [1., 0.9, 1.1, 2., 1., 1., 1., 1., 1.].map(|factor| TextPart {
+    fn lyric_passes_share_positions_and_keep_highlights_across_empty_syllables() {
+        let mut parts = [1., 1., 1.1, 1.].map(|factor| TextPart {
             center: 0.02,
             width: 0.12,
             height: 0.08,
             factor,
         });
-        parts[1].center = -0.5;
-        parts[5].width = 0.;
-        parts[6].height = 0.;
-        assert_eq!(spans(&parts).collect::<Vec<_>>(), [0..2, 2..4, 4..5, 7..9]);
+        parts[1].width = 0.;
         let mut vertices = Vec::new();
-        for range in spans(&parts) {
-            quads(&mut vertices, &parts[range.clone()], 0.2, 0.56);
-            assert_eq!(vertices.len(), range.len() * 4);
-            for (index, part) in parts[range].iter().enumerate() {
+        for (layer, fill) in [(LyricLayer::Outline, 0.), (LyricLayer::Fill, 1.)] {
+            quads(&mut vertices, &parts, 0.2, 0.56, layer);
+            assert_eq!(vertices.len(), parts.len() * 4);
+            for (index, part) in parts.iter().enumerate() {
                 let area = rectangle(part.center, 0.2, part.width, part.height);
                 let quad = area.quad(0.56, Uv::FULL, false, &[]);
                 for (vertex, expected) in vertices[index * 4..].iter().zip(quad.vertices) {
                     assert_eq!(vertex.position, expected.position);
                     assert_eq!(vertex.uv, expected.uv);
+                    assert_eq!(vertex.color[..2], [fill, f32::from(index == 2)]);
                 }
             }
         }
-        assert_eq!(spans(&[]).count(), 0);
     }
 
     #[test]
-    fn only_active_syllables_upload_colors_and_failure_clears_the_highlight() {
+    fn outlines_precede_fills_and_failures_restore_the_shader() {
+        use LyricLayer::*;
         let mut colors = crate::display::no_highlight();
-        colors.new_fill = [0.5; 4];
-        let mut writes = Vec::new();
-        for factor in [0.5, 1., 1.01] {
-            let result = paint_part(
-                &mut writes,
-                factor,
+        colors.fill = [1.; 4];
+        for failure in [None, Some(Outline), Some(Fill)] {
+            let mut layers = Vec::new();
+            let mut enabled = false;
+            let result = paint_lyrics(
+                &mut enabled,
                 &colors,
-                |log, colors| log.push(colors.new_fill[0]),
-                |log| {
-                    log.push(1.);
-                    Err::<(), _>("draw failed")
+                |enabled, colors| *enabled = colors.fill[3] >= 0.,
+                |enabled, layer| {
+                    assert!(*enabled);
+                    layers.push(layer);
+                    if failure == Some(layer) {
+                        Err(layer)
+                    } else {
+                        Ok(())
+                    }
                 },
             );
-            assert_eq!(result, Err("draw failed"));
+            assert_eq!(result.err(), failure);
+            assert!(!enabled);
+            if failure == Some(Outline) {
+                assert_eq!(layers, [Outline]);
+            } else {
+                assert_eq!(layers, [Outline, Fill]);
+            }
         }
-        assert_eq!(writes, [1., 1., 0.5, 1., -1.]);
     }
 
     #[test]

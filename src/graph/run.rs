@@ -1,4 +1,4 @@
-//! Textures are keyed by the concatenated bytes and number of parts.
+//! Textures are keyed by pixel format, concatenated bytes and number of parts.
 //! Keep the original breaks when the same phrase is split differently,
 //! and apply new highlight factors without remeasuring the glyphs.
 use super::{
@@ -8,25 +8,27 @@ use super::{
 
 impl TextRun {
     pub fn update_label(&mut self, text: &[u8]) -> bool {
-        self.lyrics = false;
-        self.update(std::iter::once((text, 1.)))
+        self.update(false, std::iter::once((text, 1.)))
     }
 
     pub fn update_lyrics(&mut self, track: &VocalLine, line: &Line) -> bool {
-        self.lyrics = true;
-        self.update(line.zoom.iter().enumerate().map(|(i, &factor)| {
-            (
-                track.syllable(line.start.saturating_add(i)).as_bytes(),
-                factor,
-            )
-        }))
+        self.update(
+            true,
+            line.zoom.iter().enumerate().map(|(i, &factor)| {
+                (
+                    track.syllable(line.start.saturating_add(i)).as_bytes(),
+                    factor,
+                )
+            }),
+        )
     }
 
     fn update<'a>(
         &mut self,
+        lyrics: bool,
         words: impl ExactSizeIterator<Item = (&'a [u8], f32)> + Clone,
     ) -> bool {
-        if self.glyphs.len() == words.len() {
+        if self.lyrics == lyrics && self.glyphs.len() == words.len() {
             let mut remaining = self.bytes.as_slice();
             let same = self
                 .glyphs
@@ -44,6 +46,7 @@ impl TextRun {
                 return false;
             }
         }
+        self.lyrics = lyrics;
         self.bytes.clear();
         self.glyphs.clear();
         self.glyphs.reserve(words.len());
@@ -73,4 +76,23 @@ impl TextRun {
         let lyrics = self.lyrics;
         text_layout(self.measured_parts(), left, alignment, lyrics, target_width)
     }
+}
+
+#[test]
+fn identical_bytes_need_new_pixels_when_switching_between_labels_and_lyrics() {
+    use crate::charts::types::Syllable;
+    let mut track = VocalLine::default();
+    track.append(Syllable {
+        text: "same".into(),
+        ..Default::default()
+    });
+    let line = Line {
+        zoom: vec![1.],
+        ..Default::default()
+    };
+    let mut run = TextRun::default();
+    assert!(run.update_label(b"same"));
+    assert!(run.update_lyrics(&track, &line));
+    assert!(!run.update_lyrics(&track, &line));
+    assert!(run.update_label(b"same"));
 }

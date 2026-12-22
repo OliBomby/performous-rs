@@ -63,7 +63,7 @@ impl LyricColors {
     }
 }
 
-/// No texel can match the negative sentinel used by core.frag.
+/// A negative fill alpha selects ordinary texture rendering in core.frag.
 pub fn no_highlight() -> LyricColors {
     LyricColors {
         fill: [-1.; 4],

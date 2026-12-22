@@ -6,11 +6,13 @@ use super::{
 };
 use pangocairo::{
     FontMap,
-    cairo::{Antialias, FontType, LineCap, LineJoin, Operator},
+    cairo::{
+        self, Antialias, Context, FontType, Format, ImageSurface, LineCap, LineJoin, Operator,
+    },
     functions,
     pango::{
-        Alignment, AttrList, AttrShape, FontDescription, Layout, Rectangle, Style, TabAlign,
-        TabArray, Weight,
+        Alignment, AttrList, AttrShape, FontDescription, GlyphString, Layout, Rectangle, Style,
+        TabAlign, TabArray, Weight,
     },
     prelude::*,
 };
@@ -141,6 +143,21 @@ impl TextLayout {
         })
     }
 
+    // A glyph can extend past its advance (e.g. the ear of Goblin's g).
+    // Pad both sides equally to keep the syllable's zoom center fixed.
+    pub(super) fn lyric_padding(&self, ink: &Ink) -> f32 {
+        let (bounds, logical) = self.0.pixel_extents();
+        let overhang = (-bounds.x())
+            .max(bounds.x() + bounds.width() - logical.width())
+            .max(0);
+        let join = if ink.stroke_enabled && ink.join == 0 {
+            ink.inset * (ink.miter_limit - 1.).max(0.)
+        } else {
+            0.
+        };
+        overhang as f32 + join.ceil()
+    }
+
     pub(super) fn clear_tabs(&self) {
         self.0.set_tabs(None);
     }
@@ -163,21 +180,21 @@ impl TextLayout {
         self.0.set_tabs(Some(&tabs));
     }
 
-    pub(super) fn paint(&self, ink: &Ink, bitmap: &mut Raster) -> AssetResult<()> {
+    pub(super) fn paint(
+        &self,
+        ink: &Ink,
+        bitmap: &mut Raster,
+        lyrics: Option<(f32, f32)>,
+    ) -> AssetResult<()> {
         bitmap.paint_argb(|dc| {
             dc.set_antialias(Antialias::Fast);
             dc.set_operator(Operator::Source);
+            if let Some((_, padding)) = lyrics {
+                dc.translate(padding.into(), 0.);
+            }
             dc.move_to(ink.inset.into(), ink.inset.into());
             functions::update_layout(dc, &self.0);
             functions::layout_path(dc, &self.0);
-            let source = |rgba: [f32; 4]| {
-                let [r, g, b, a] = rgba.map(f64::from);
-                dc.set_source_rgba(r, g, b, a);
-            };
-            if ink.fill_enabled {
-                source(ink.fill);
-                dc.fill_preserve()?;
-            }
             if ink.stroke_enabled {
                 dc.set_line_join(match ink.join {
                     1 => LineJoin::Round,
@@ -191,11 +208,184 @@ impl TextLayout {
                 });
                 dc.set_miter_limit(ink.miter_limit.into());
                 dc.set_line_width(ink.border.into());
+            }
+            if let Some((scale, _)) = lyrics {
+                // Alpha holds the shared silhouette. Red holds the union of
+                // the inset fills, independent of both theme colors.
+                if ink.stroke_enabled && ink.border > 0. {
+                    dc.set_source_rgb(0., 0., 0.);
+                    if ink.fill_enabled {
+                        dc.fill_preserve()?;
+                    }
+                    dc.stroke()?;
+                    if ink.fill_enabled {
+                        const FILL_INSET: f32 = 1.5;
+                        let radius = (FILL_INSET * scale).min(ink.border / 2.);
+                        self.lyric_fills(dc, ink.inset.into(), radius)?;
+                    }
+                } else if ink.fill_enabled {
+                    dc.set_source_rgb(1., 0., 0.);
+                    dc.fill()?;
+                }
+                return dc.status();
+            }
+            let source = |rgba: [f32; 4]| {
+                let [r, g, b, a] = rgba.map(f64::from);
+                dc.set_source_rgba(r, g, b, a);
+            };
+            if ink.fill_enabled {
+                source(ink.fill);
+                dc.fill_preserve()?;
+            }
+            if ink.stroke_enabled {
                 source(ink.stroke);
                 dc.stroke()?;
             }
             dc.status()
         })
+    }
+
+    // Use the glyphs Pango already shaped, including their offsets, fallback
+    // fonts and advances. Splitting the original text would lose ligatures.
+    fn lyric_fills(&self, dc: &Context, inset: f64, radius: f32) -> Result<(), cairo::Error> {
+        let pixels = |n: i32| f64::from(n) / f64::from(pangocairo::pango::SCALE);
+        let mut glyph = GlyphString::new();
+        glyph.set_size(1);
+        dc.set_source_rgb(1., 0., 0.);
+        dc.set_operator(Operator::Over);
+        let mut iter = self.0.iter();
+        loop {
+            if let Some(run) = iter.run_readonly() {
+                let font = run.item().analysis().font();
+                let mut x = inset + pixels(iter.run_extents().1.x());
+                let y = inset + pixels(iter.baseline());
+                for info in run.glyph_string().glyph_info() {
+                    glyph.glyph_info_mut()[0] = *info;
+                    dc.move_to(x, y);
+                    functions::glyph_string_path(dc, &font, &mut glyph);
+                    inset_glyph(dc, radius)?;
+                    x += pixels(info.geometry().width());
+                }
+            }
+            if !iter.next_run() {
+                return dc.status();
+            }
+        }
+    }
+}
+
+// A glyph can have overlapping contours of its own (e.g. Goblin's m).
+// Inset the filled silhouette, so interior path segments never become edges.
+fn inset_glyph(dc: &Context, radius: f32) -> Result<(), cairo::Error> {
+    let (left, top, right, bottom) = dc.path_extents()?;
+    if left == right || top == bottom {
+        dc.new_path();
+        return Ok(());
+    }
+    let path = dc.copy_path()?;
+    dc.new_path();
+    // Leave room for one exterior pixel plus the full erosion kernel.
+    let pad = f64::from(radius.ceil()) + 1.;
+    let x = left.floor() - pad;
+    let y = top.floor() - pad;
+    let width = (right.ceil() - x + pad) as i32;
+    let height = (bottom.ceil() - y + pad) as i32;
+    let raster = |rule| {
+        let surface = ImageSurface::create(Format::A8, width, height)?;
+        let glyph = Context::new(&surface)?;
+        glyph.set_antialias(Antialias::Best);
+        glyph.set_tolerance(0.01);
+        glyph.set_fill_rule(rule);
+        glyph.translate(-x, -y);
+        glyph.append_path(&path);
+        glyph.fill()?;
+        Ok::<_, cairo::Error>(surface)
+    };
+    let mut mask = raster(cairo::FillRule::Winding)?;
+    let stride = mask.stride() as usize;
+    let borrow_error = |error| match error {
+        cairo::BorrowError::Cairo(error) => error,
+        cairo::BorrowError::NonExclusive => cairo::Error::InvalidStatus,
+    };
+    {
+        let mut pixels = mask.data().map_err(borrow_error)?;
+        let parity = raster(cairo::FillRule::EvenOdd)?
+            .take_data()
+            .map_err(borrow_error)?;
+        if *pixels != *parity {
+            preserve_gaps(&mut pixels, &parity, stride);
+        }
+        erode(&mut pixels, stride, radius);
+    }
+    dc.mask_surface(&mask, x, y)
+}
+
+// Two loops can touch along a fraction of a pixel, interrupting a
+// hairline gap (Goblin's g). Only continue gaps between visible edges.
+// A buried contour or a solid overlap is still part of the glyph.
+fn preserve_gaps(fill: &mut [u8], parity: &[u8], stride: usize) {
+    for (step, across) in [(1, stride), (stride, 1)] {
+        // A crossing can fall between samples or shift to the next row.
+        // The scratch surface has at least two transparent pixels of padding.
+        let exposed = |mask: &[u8], i: usize| {
+            mask[i] < 255 || mask[i - across] < 255 || mask[i + across] < 255
+        };
+        let contact = |mask: &[u8], i: usize| mask[i] == 255 && (1..255).contains(&parity[i]);
+        for start in 2 * stride..fill.len() - 2 * stride {
+            if !contact(fill, start) || contact(fill, start - step) {
+                continue;
+            }
+            if !exposed(fill, start - step) && !exposed(fill, start - 2 * step) {
+                continue;
+            }
+            let mut end = start + step;
+            while contact(fill, end) {
+                end += step;
+            }
+            if exposed(fill, end) || exposed(fill, end + step) {
+                for i in (start..end).step_by(step) {
+                    fill[i] = parity[i];
+                }
+            }
+        }
+    }
+}
+
+// Each boundary pixel limits the coverage of nearby pixels according to
+// their distance from the edge. Partial coverage carries the subpixel offset.
+fn erode(pixels: &mut [u8], stride: usize, radius: f32) {
+    if radius <= 0. {
+        return;
+    }
+    let reach = radius.ceil() as isize;
+    let mut kernel = Vec::new();
+    for dy in -reach..=reach {
+        for dx in -reach..=reach {
+            let distance = ((dx * dx + dy * dy) as f32).sqrt();
+            if distance < radius + 1. {
+                let limit = ((distance - radius) * 255.).round() as i32;
+                let offset = (dy + reach) as usize * stride + (dx + reach) as usize;
+                kernel.push((offset, limit));
+            }
+        }
+    }
+    let original = pixels.to_vec();
+    let margin = reach as usize * (stride + 1);
+    for i in margin..pixels.len() - margin {
+        let alpha = original[i];
+        if alpha == 255
+            || (alpha == 0
+                && original[i - 1] == 0
+                && original[i + 1] == 0
+                && original[i - stride] == 0
+                && original[i + stride] == 0)
+        {
+            continue;
+        }
+        for &(offset, limit) in &kernel {
+            let p = &mut pixels[i - margin + offset];
+            *p = (*p).min((limit + i32::from(alpha)).clamp(0, 255) as u8);
+        }
     }
 }
 
@@ -252,13 +442,112 @@ fn raster_reuses_cleared_pixels_and_preserves_tab_and_outline_behavior() {
     let height = f64::from(plain.height + ink.border);
     image.reset_text(width, height).unwrap();
     let storage = image.pixels.as_ptr();
-    layout.paint(&ink, &mut image).unwrap();
+    layout.paint(&ink, &mut image, None).unwrap();
     assert_eq!(image.pixels.as_ptr(), storage);
     let pixels = image.pixels.as_chunks::<4>().0;
     assert!(pixels.iter().any(|&p| u32::from_ne_bytes(p) == 0xffff0000));
     assert!(pixels.iter().any(|&p| u32::from_ne_bytes(p) == 0xff0000ff));
     layout.extents(b"").unwrap();
     image.reset_text(width, height).unwrap();
-    layout.paint(&ink, &mut image).unwrap();
+    layout.paint(&ink, &mut image, None).unwrap();
     assert!(image.pixels.iter().all(|&b| b == 0));
+}
+
+#[test]
+fn an_overlapping_glyph_cannot_cut_into_its_neighbors_fill() {
+    use pangocairo::pango::{AttrInt, SCALE};
+    let font = super::font("start", "bold", "normal", 40., 3., 1.).unwrap();
+    let layout = TextLayout::new(&font, "Sans");
+    let ink = Ink {
+        fill: [1.; 4],
+        stroke: [0., 0., 0., 1.],
+        inset: font.border / 2.,
+        border: font.border,
+        miter_limit: 4.,
+        join: 0,
+        cap: 0,
+        fill_enabled: true,
+        stroke_enabled: true,
+    };
+    let size = layout.lyric_extents(b"H", &font).unwrap();
+    let render = || {
+        let mut image = Raster::default();
+        image
+            .reset_text(
+                (2. * size.width + ink.border).into(),
+                (size.height + ink.border).into(),
+            )
+            .unwrap();
+        layout
+            .paint(&ink, &mut image, Some((font.scale, 0.)))
+            .unwrap();
+        image
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&p| u32::from_ne_bytes(p).to_be_bytes()[1])
+            .collect::<Vec<_>>()
+    };
+    let single = render();
+    assert!(single.contains(&255));
+    layout.lyric_extents(b"HH", &font).unwrap();
+    // Force the second stem across the first letter's crossbar even on
+    // systems where the default font has generous side bearings.
+    let attrs = AttrList::new();
+    attrs.insert(AttrInt::new_letter_spacing(
+        -(size.width as i32 / 2) * SCALE,
+    ));
+    layout.0.set_attributes(Some(&attrs));
+    let pair = render();
+    assert!(pair.iter().zip(&single).any(|(both, first)| both > first));
+    assert!(
+        pair.iter().zip(&single).all(|(both, first)| both >= first),
+        "the second glyph erased part of the first"
+    );
+}
+
+#[test]
+fn inset_ignores_contours_inside_the_filled_glyph() {
+    let mut image = Raster::default();
+    image.reset_text(40., 32.).unwrap();
+    image
+        .paint_argb(|dc| {
+            // Like the bottom serifs of Goblin's lowercase m, these contours
+            // overlap within a single glyph. Only the outside is an edge.
+            dc.rectangle(2., 2., 22., 28.);
+            dc.rectangle(16., 2., 22., 28.);
+            dc.set_source_rgb(1., 0., 0.);
+            inset_glyph(dc, 4.5)
+        })
+        .unwrap();
+    let row = &image.pixels.as_chunks::<4>().0[16 * 40..17 * 40];
+    let coverage = |i: usize| u32::from_ne_bytes(row[i]).to_be_bytes()[1];
+    assert!(
+        (7..33).all(|x| coverage(x) == 255),
+        "a hidden contour cut into the fill"
+    );
+    assert_eq!(coverage(5), 0);
+    assert!((126..=129).contains(&coverage(6)));
+}
+
+#[test]
+fn a_subpixel_contact_between_loops_does_not_close_the_gap() {
+    let mut image = Raster::default();
+    image.reset_text(40., 32.).unwrap();
+    image
+        .paint_argb(|dc| {
+            // The quarter-pixel overlap crosses the gap between the two lobes.
+            dc.rectangle(2., 2., 36., 14.25);
+            dc.rectangle(10., 16., 20., 14.);
+            dc.set_source_rgb(1., 0., 0.);
+            inset_glyph(dc, 4.5)
+        })
+        .unwrap();
+    let fill = |y: usize| {
+        u32::from_ne_bytes(image.pixels.as_chunks::<4>().0[y * 40 + 20]).to_be_bytes()[1]
+    };
+    assert_eq!(fill(9), 255);
+    assert_eq!(fill(16), 0);
+    assert_eq!(fill(23), 255);
 }

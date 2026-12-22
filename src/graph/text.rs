@@ -258,8 +258,18 @@ impl Phrase<'_> {
         };
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
-        self.bitmap.reset_text(width.into(), height.into())?;
-        layout.paint(&style.ink, &mut self.bitmap)?;
+        let padding = if lyrics {
+            layout.lyric_padding(&style.ink)
+        } else {
+            0.
+        };
+        self.bitmap
+            .reset_text((width + 2. * padding).into(), height.into())?;
+        layout.paint(
+            &style.ink,
+            &mut self.bitmap,
+            lyrics.then_some((font.scale, padding)),
+        )?;
         if tabbed {
             layout.clear_tabs();
         }
@@ -393,4 +403,92 @@ fn tab_measurement_caps_rows_and_columns_before_measuring() {
     assert_eq!(measured, 31 * 32 + 1);
     assert_eq!(stops.count, 32);
     assert_eq!(stops.positions[31], 168);
+}
+
+#[test]
+fn lyric_masks_keep_the_original_outline_and_stem_weight() {
+    for lod in [1., 1.5] {
+        let theme = crate::graph::text_theme(include_str!(
+            "../../data/themes/default/sing_lyricscurrent.svg"
+        ))
+        .unwrap();
+        let style = LabelStyle::new(theme, lod).unwrap();
+        let mut phrase = style.phrase(None).unwrap();
+        let mut render = |lyrics| {
+            let (_, image) = phrase.rasterize(b"H", lyrics).unwrap();
+            let width = image.width as usize;
+            let pixels = image
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&p| u32::from_ne_bytes(p).to_be_bytes())
+                .collect::<Vec<_>>();
+            (width, pixels)
+        };
+        let (width, masks) = render(true);
+        assert!(
+            masks.contains(&[255, 255, 0, 0]),
+            "missing independent fill mask"
+        );
+        assert!(masks.contains(&[255, 0, 0, 0]), "missing outline");
+        let (logical, original) = render(false);
+        let padding = (width - logical) / 2;
+        let masks: Vec<_> = masks
+            .chunks_exact(width)
+            .flat_map(|row| row[padding..padding + logical].iter().copied())
+            .collect();
+        // Clipping at the old texture boundary affected antialiasing in
+        // the first and last column. Check the rest of the silhouette.
+        for (row, old) in masks
+            .chunks_exact(logical)
+            .zip(original.chunks_exact(logical))
+        {
+            assert!(
+                row[1..logical - 1]
+                    .iter()
+                    .zip(&old[1..logical - 1])
+                    .all(|(m, p)| m[0] == p[0]),
+                "outer silhouette changed"
+            );
+        }
+        let width = logical;
+        // Compare the straight stems in the middle third of the H, away
+        // from the serifs. The new inset rounds the inside corners.
+        let stems = |pixels: &[[u8; 4]]| {
+            let height = pixels.len() / width;
+            pixels
+                .chunks_exact(width)
+                .skip(height / 3)
+                .take(height / 3)
+                .map(|row| row.iter().map(|p| u32::from(p[1])).sum::<u32>())
+                .filter(|&n| n > 0)
+                .min()
+                .unwrap()
+        };
+        assert!(
+            stems(&masks).abs_diff(stems(&original)) < 255,
+            "incorrect fill weight"
+        );
+    }
+}
+
+#[test]
+fn overhanging_lyrics_have_transparent_margins_without_extra_advance() {
+    let theme = crate::graph::text_theme(include_str!(
+        "../../data/themes/default/sing_lyricscurrent.svg"
+    ))
+    .unwrap();
+    let style = LabelStyle::new(theme, 1.5).unwrap();
+    let mut phrase = style.phrase(None).unwrap();
+    for word in ["g", "thing", "m"] {
+        let (original, _) = phrase.rasterize(word.as_bytes(), false).unwrap();
+        let (size, image) = phrase.rasterize(word.as_bytes(), true).unwrap();
+        assert_eq!(size.width, original.width);
+        assert!(image.width as f32 > size.width * style.font.scale);
+        for row in image.pixels.chunks_exact(image.width as usize * 4) {
+            assert_eq!(row[..4], [0; 4]);
+            assert_eq!(row[row.len() - 4..], [0; 4]);
+        }
+    }
 }
