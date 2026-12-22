@@ -93,7 +93,7 @@ impl Book {
     }
 
     pub fn player_count(&self) -> usize {
-        self.players.count()
+        self.players.entries().len()
     }
 
     pub fn total_scores(&self) -> usize {
@@ -163,6 +163,8 @@ impl Book {
             );
         } else {
             self.missing_player();
+            // Keep the current score on screen so the player can retry.
+            return Ok(true);
         }
 
         board.advance();

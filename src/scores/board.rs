@@ -28,11 +28,18 @@ impl super::types::Bar {
     }
 
     pub fn place_score(&self, target: &mut Layout) {
-        target.middle(self.x).top_at(0.24).fixed_height(0.042);
+        self.place_text(target, 0.24);
     }
 
     pub fn place_label(&self, target: &mut Layout) {
-        target.middle(self.x).top_at(0.20).fixed_height(0.042);
+        self.place_text(target, 0.20);
+    }
+
+    fn place_text(&self, target: &mut Layout, top: f32) {
+        target
+            .middle(self.x)
+            .top_at(top)
+            .fit_inside(self.column_width * 0.94, 0.042);
     }
 }
 

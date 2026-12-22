@@ -54,16 +54,20 @@ fn selection_uses_first_id_for_a_duplicate_name_and_wraps_avatar_positions() {
 }
 
 #[test]
-fn zero_id_allocator_and_picture_names_survive_saves() {
-    use performous::database::{decode, types::Records};
+fn new_players_get_distinct_ids_starting_at_zero() {
     let mut players = new_profiles();
     for name in ["First", "Second"] {
         players.add(name.into(), String::new(), false, 0);
     }
     players.show_all();
-    assert_eq!(players.count(), 1);
+    assert_eq!(players.count(), 2);
     assert_eq!(players.find(0)[0].name, "First");
-    assert!(players.named("Second").is_none());
+    assert_eq!(players.named("Second"), Some(1));
+}
+
+#[test]
+fn picture_names_survive_saves() {
+    use performous::database::{decode, types::Records};
     let mut players = new_profiles();
     players.add("A & B".into(), "profile.png".into(), true, 2);
     players.add("Summer 夏".into(), String::new(), true, 4);

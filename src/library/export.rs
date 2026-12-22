@@ -20,20 +20,22 @@ pub struct CoverError {
     pub message: String,
 }
 
-fn cover_link(target: &Path, index: usize) -> io::Result<Option<String>> {
+fn cover_link(dir: &Path, target: &Path, index: usize) -> io::Result<Option<String>> {
     if !target.exists() {
         return Ok(None);
     }
     // Keep the relative link location and .jpg suffix used by existing exports.
-    let link = format!("covers/{index:04}.jpg");
-    if Path::new(&link).is_symlink() {
+    let relative = format!("covers/{index:04}.jpg");
+    let link = dir.join(&relative);
+    let target = std::path::absolute(target)?;
+    if link.is_symlink() {
         fs::remove_file(&link)?;
     }
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, &link)?;
     #[cfg(windows)]
     std::os::windows::fs::symlink_file(target, &link)?;
-    Ok(Some(link))
+    Ok(Some(relative))
 }
 
 fn element(out: &mut impl Write, indent: &str, name: &str, text: &str) -> io::Result<()> {
@@ -124,7 +126,7 @@ fn write_rows<'a>(
             element(out, "    ", "artist", &song.artist)?;
             element(out, "    ", "title", &song.title)?;
             if !song.cover.is_empty() {
-                match path(&song.cover).and_then(|target| cover_link(&target, index + 1)) {
+                match path(&song.cover).and_then(|target| cover_link(&dir, &target, index + 1)) {
                     Ok(Some(link)) => element(out, "    ", "cover", &link)?,
                     Ok(None) => {}
                     Err(e) => errors.push(CoverError {

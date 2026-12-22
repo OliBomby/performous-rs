@@ -475,6 +475,26 @@ fn starting_vocals_preserves_results_until_a_microphone_has_a_track() {
 }
 
 #[test]
+fn result_columns_leave_space_between_labels_and_scores() {
+    use performous::textures::layout;
+    for count in [2, 3, 4, 6, 8] {
+        let left = scores::bar(9997, 0, count);
+        let right = scores::bar(9985, 1, count);
+        // The default theme's "vocals" is about 150 pixels wide at 960 x 540.
+        let mut label = layout(3.75);
+        left.place_label(&mut label);
+        if count == 2 {
+            assert_eq!(label.height, 0.042);
+        }
+        let mut score = layout(3.);
+        left.place_score(&mut score);
+        for width in [label.width, score.width] {
+            assert!(width < right.x - left.x, "overlap with {count} performers");
+        }
+    }
+}
+
+#[test]
 fn score_rows_keep_the_bar_and_both_labels_on_the_same_axis() {
     use performous::textures::{layout, types::Anchor};
     let row = scores::bar(7000, 1, 3);
@@ -490,6 +510,22 @@ fn score_rows_keep_the_bar_and_both_labels_on_the_same_axis() {
     assert_eq!((label.x, label.y, label.height), (bar.x, 0.24, 0.042));
     row.place_label(&mut label);
     assert_eq!((label.x, label.y, label.height), (bar.x, 0.20, 0.042));
+}
+
+#[test]
+fn submitting_without_a_player_keeps_the_score_for_retry() {
+    let mut book = scores::book(&[]);
+    let mut board = scores::board();
+    let mut entry = performous::profiles::score_entry();
+    board.singer(9995, BLUE);
+    board.rank();
+    assert!(book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
+    assert_eq!(board.rows()[0].score, 9995);
+    assert_eq!(book.score_count(12, 1), 0);
+    book.players().add("Red".into(), String::new(), false, 0);
+    book.players().show_all();
+    assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
+    assert_eq!(book.top(12, 1), 9995);
 }
 
 #[test]
@@ -523,6 +559,7 @@ fn submitting_clears_the_filter_only_for_another_qualifying_result() {
         book.players().add(name.into(), String::new(), true, id);
     }
     book.players().apply_filter(&[1]);
+    assert_eq!(book.player_count(), 2);
     entry.edit(b"Ben", false);
     board.singer(9000, BLUE);
     board.instrument(4000, DevType::GUITAR, "Bass Hard".into(), "Bass");

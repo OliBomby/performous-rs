@@ -16,7 +16,7 @@ If you have trouble with the program (no songs found, audio not working, etc),
 try running it on a terminal. Some useful debug information is printed there.
 
 [navigation]
-In-game navigation uses the following keys:
+On macOS, use Command in place of Ctrl for the shortcuts below.
 .SS "Global shortcuts:"
 .TP
 \fBLeft\fR/\fBRight\fR/\fBUp\fR/\fBDown\fR/
@@ -40,13 +40,16 @@ Change audio volume
 .SS "Song selection:"
 .TP
 \fBUp\fR/\fBDown\fR
-Switch the sort order (song name, artist, edition, genre or song folder path)
+Select the playlist, song, sort, filter or information row.
+.TP
+\fBLeft\fR/\fBRight\fR
+Browse songs or change the option in the selected row.
 .TP
 \fBAny text\fR
 Search for songs (write the text to find, uses regexp format)
 .TP
 \fBTab\fR
-Randomize songs (sort them again)
+Cycle through the song sort orders.
 .TP
 \fBCtrl+R\fR
 Refresh song list (reload from disk)
@@ -56,8 +59,8 @@ Enter jukebox mode (play songs entirely, hide song browser, allow seeking with U
 
 .SS "Singing screen:"
 .TP
-\fBCtrl+Left/Right\fR/\fBHome\fR
-Fast forward or rewind the song
+\fBCtrl+Left\fR/\fBCtrl+Right\fR or \fBCtrl+Home\fR
+Seek backward or forward, or return to the start with Ctrl+Home. Dance charts only allow seeking forward.
 .TP
 \fBEnter\fR
 Skip long instrumental breaks, or get the grading instantly at the end of song.
@@ -65,14 +68,14 @@ Skip long instrumental breaks, or get the grading instantly at the end of song.
 \fBCtrl+S\fR
 Toggle synth mode (synthesized tone for notes)
 .TP
-\fBCtrl+F1/F2\fR
-Adjust audio/video sync. Use if the notes pass the black line at incorrect time.
+\fBCtrl+,\fR and \fBCtrl+.\fR
+Decrease or increase the audio/video delay (comma and period).
 .TP
-\fBCtrl+F3/F4\fR
-Adjust audio roundtrip latency. Use if the pitch wave does not match the notes, when you match your timing to what you hear.
+\fBCtrl+\-\fR and \fBCtrl+=\fR
+Decrease or increase the audio round-trip delay (minus and equals).
 .TP
-\fBCtrl+F5/F6\fR
-The total of USB controller latency combined with audio output latency. Adjust so that you can hit the notes best when playing by ear (not looking on screen).
+\fBCtrl+[\fR and \fBCtrl+]\fR
+Decrease or increase the controller delay (left and right brackets).
 .TP
 \fBCtrl+K\fR
 Toggle karaoke mode (hide notes and scores)
@@ -81,7 +84,10 @@ Toggle karaoke mode (hide notes and scores)
 Toggle pitch wave rendering (only when karaoke mode is disabled)
 .TP
 \fBCtrl+R\fR
-Hot reload song from disk (useful for making or repairing songs)
+Reload the song from disk and restart from the beginning.
+.TP
+\fBCtrl+Shift+R\fR
+Reload the song from disk and resume at the current position.
 
 [audio device configuration]
 Performous normally autodetects microphones and playback devices correctly, but if this fails on your machine, you will need to configure them in the Audio Devices screen. Advanced configuration is possible through the command line, just remember to enter the configuration menu and press \fBCtrl+S\fR to save them to your config file so that they don't need to be specified every time the program starts.

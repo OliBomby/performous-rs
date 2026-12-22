@@ -187,12 +187,12 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
     super::play_stage(stage, host, time)?;
     if !stage.has_results() {
         host.update_scoring();
+        let instruments = !stage.instruments.empty();
+        let frame = stage
+            .frame_settings(&*host)
+            .vocals(time, paused, instruments)?;
+        host.paint(stage, &StagePass::Singers(frame))?;
     }
-    let instruments = !stage.instruments.empty();
-    let frame = stage
-        .frame_settings(&*host)
-        .vocals(time, paused, instruments)?;
-    host.paint(stage, &StagePass::Singers(frame))?;
     // The vocal pass can change the stage. Sample it again for the timer.
     let settings = stage.frame_settings(&*host);
     let scene = Scene {
@@ -204,7 +204,9 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
         microphones: host.has_microphones(),
     };
     let hud = stage.hud(&*host.chart()?, scene);
-    host.paint(stage, &StagePass::Timer(&hud))?;
+    if !hud.scene.playback.results {
+        host.paint(stage, &StagePass::Timer(&hud))?;
+    }
     finish_stage(stage, host, &hud)
 }
 

@@ -104,7 +104,8 @@ impl Keyboard {
             self.modes
                 .and_then(|m| m.instrument(scancode))
                 .unwrap_or_else(|| (DevType::GENERIC, navigation(scancode)))
-        } else if self.modifiers == shortcut {
+        } else if self.modifiers & !shortcut == 0 {
+            // Either side of Ctrl (Command on macOS) is enough. Exclude Alt chords.
             (
                 DevType::GENERIC,
                 match scancode {

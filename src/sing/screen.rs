@@ -141,7 +141,7 @@ impl Stage {
         let (singers, board) = store.results();
         board.finish_vocals(singers);
         let mut panel = scores::score_panel(painter)?;
-        banners.show_logo(true);
+        banners.show_logo(false);
         panel.grade(painter, board, singers, &mut self.instruments)?;
         self.results = Some(panel);
         Ok(())

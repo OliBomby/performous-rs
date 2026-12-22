@@ -380,6 +380,28 @@ fn chart_read_size_and_format_precedence() {
     assert!(format(b"", "#ARTIST:foo\0").is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn exported_cover_resolves_relative_to_the_songlist_even_after_reexport() {
+    use performous::library::{export_songs, types::ExportSong};
+    let root = Temp::new();
+    let dest = root.0.join("export");
+    let folder = dest.to_str().unwrap().as_bytes();
+    for name in ["first.png", "replacement.png"] {
+        let cover = root.0.join(name);
+        fs::write(&cover, name).unwrap();
+        let song = ExportSong {
+            cover: cover.to_str().unwrap().as_bytes().to_vec(),
+            ..Default::default()
+        };
+        let errors = export_songs(folder, &[song]).unwrap();
+        assert!(errors.is_empty(), "{errors:?}");
+        let xml = fs::read_to_string(dest.join("songlist.xml")).unwrap();
+        assert!(xml.contains("<cover>covers/0001.jpg</cover>"));
+        assert_eq!(fs::read_link(dest.join("covers/0001.jpg")).unwrap(), cover);
+    }
+}
+
 #[test]
 fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
     use performous::library::{export_songs, types::ExportSong};

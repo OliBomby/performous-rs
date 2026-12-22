@@ -196,9 +196,13 @@ async fn serve(tx: mpsc::Sender<Event>, local: bool, port: u16, fallback: u16) {
                 }
                 Ok(socket) => {
                     let port = socket.local_addr().map_or(port, |a| a.port());
-                    let ip = tokio::task::spawn_blocking(local_ip)
-                        .await
-                        .unwrap_or_else(|_| "localhost".into());
+                    let ip = if local {
+                        host.to_string()
+                    } else {
+                        tokio::task::spawn_blocking(local_ip)
+                            .await
+                            .unwrap_or_else(|_| "localhost".into())
+                    };
                     let _ = tx
                         .send(Event::message(Kind::Ready, format!("{ip}:{port}")))
                         .await;

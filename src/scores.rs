@@ -62,6 +62,7 @@ pub mod types {
     pub struct Bar {
         pub x: f32,
         pub fraction: f32,
+        pub column_width: f32,
     }
     pub struct PanelRow {
         pub index: usize,
@@ -291,9 +292,11 @@ fn award(best: Option<(Category, u32)>) -> Award {
 }
 
 pub fn bar(score: u32, index: usize, count: usize) -> Bar {
-    let spacing = 0.1 + 0.1 / count.max(1) as f32;
+    // Keep small groups centered and fit larger groups within the score panel.
+    let column_width = (0.72 / count.max(1) as f32).min(0.185);
     Bar {
-        x: spacing * (0.5 + index as f32 - 0.5 * count as f32),
+        x: column_width * (0.5 + index as f32 - 0.5 * count as f32),
         fraction: score as f32 / MAX_SCORE as f32,
+        column_width,
     }
 }

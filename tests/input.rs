@@ -32,6 +32,30 @@ const EMPTY: Action = Action {
 };
 
 #[test]
+fn either_side_of_the_platform_shortcut_controls_pause_and_volume() {
+    let mut keys = keyboard();
+    for (shortcut, left, right) in [(0xc0, 0x40, 0x80), (0xc00, 0x400, 0x800)] {
+        for (code, expected) in [
+            (19, GENERIC_PAUSE),
+            (82, GENERIC_VOLUME_UP),
+            (81, GENERIC_VOLUME_DOWN),
+        ] {
+            for modifiers in [left, right, shortcut] {
+                assert_eq!(
+                    keys.key(code, true, modifiers, shortcut, MODES).button,
+                    expected
+                );
+                assert_eq!(keys.key(code, false, 0, shortcut, MODES).button, expected);
+            }
+            assert_eq!(
+                keys.key(code, true, left | 0x100, shortcut, MODES).button,
+                GENERIC_UNASSIGNED
+            );
+        }
+    }
+}
+
+#[test]
 fn keyboard_keeps_chords_stable_through_screen_and_modifier_changes() {
     let mut keys = keyboard();
     let disabled = Modes {

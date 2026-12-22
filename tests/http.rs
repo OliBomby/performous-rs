@@ -10,8 +10,9 @@ fn open() -> (Box<Listener>, u16) {
     assert_eq!(server.receive().kind, Kind::Starting);
     let ready = server.receive();
     assert_eq!(ready.kind, Kind::Ready);
-    let port = ready.path.rsplit_once(':').unwrap().1.parse().unwrap();
-    (server, port)
+    let address: std::net::SocketAddrV4 = ready.path.parse().unwrap();
+    assert_eq!(*address.ip(), std::net::Ipv4Addr::LOCALHOST);
+    (server, address.port())
 }
 
 fn connect(port: u16) -> TcpStream {

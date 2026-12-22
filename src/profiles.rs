@@ -158,21 +158,23 @@ impl Profiles {
         let id = if has_id && !self.by_id.contains_key(&requested) {
             requested
         } else {
-            // The original allocator only increments a nonzero highest ID.
-            match self.by_id.last_key_value() {
-                Some((&last, _)) if last != 0 => last.wrapping_add(1),
-                _ => 0,
+            let mut next = self
+                .by_id
+                .last_key_value()
+                .map_or(0, |(&id, _)| id.wrapping_add(1));
+            // An imported profile can already have u32::MAX. Skip occupied IDs after wraparound.
+            while self.by_id.contains_key(&next) {
+                next = next.wrapping_add(1);
             }
+            next
         };
-        if let std::collections::btree_map::Entry::Vacant(slot) = self.by_id.entry(id) {
-            slot.insert(self.entries.len());
-            self.entries.push(Profile {
-                id,
-                name,
-                picture,
-                path: Vec::new(),
-            });
-        }
+        self.by_id.insert(id, self.entries.len());
+        self.entries.push(Profile {
+            id,
+            name,
+            picture,
+            path: Vec::new(),
+        });
         id
     }
 
