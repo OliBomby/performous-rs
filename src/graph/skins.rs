@@ -239,20 +239,6 @@ impl Label {
         )?;
         Ok(())
     }
-
-    pub(crate) fn draw_lyrics(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        track: &VocalLine,
-        line: &Line,
-        voice: usize,
-    ) -> Result<(), String> {
-        self.size = self
-            .text
-            .song_line(painter, window, track, line, &self.dimensions, voice)?;
-        Ok(())
-    }
 }
 
 pub(crate) fn songs_theme(painter: &Painter) -> AssetResult<SongsTheme> {

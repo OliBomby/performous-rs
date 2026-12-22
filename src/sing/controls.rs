@@ -13,6 +13,7 @@ fn shortcut_edit(key: Shortcut) -> Option<(&'static str, Change)> {
         Shortcut::Vocals => ("audio/mute_vocals_track", Change::Toggle),
         Shortcut::Karaoke => ("game/karaoke_mode", Change::Cycle(2)),
         Shortcut::Text => ("game/Textstyle", Change::Cycle(1)),
+        Shortcut::LyricShadow => ("game/lyric_shadow", Change::Toggle),
         Shortcut::Pitch => ("game/pitch", Change::Toggle),
         Shortcut::Webcam => ("graphic/webcam", Change::Toggle),
         Shortcut::VideoEarlier => ("audio/video_delay", Change::Decrease),
@@ -304,6 +305,7 @@ mod tests {
             (6, "audio/suppress_center_channel"),
             (25, "audio/mute_vocals_track"),
             (26, "game/pitch"),
+            (15, "game/lyric_shadow"),
             (4, "graphic/webcam"),
         ] {
             let (key, change) = shortcut_edit(crate::sing::shortcut(code, false, false)).unwrap();

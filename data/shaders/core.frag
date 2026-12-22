@@ -61,6 +61,23 @@ void main() {
 		}
 		return;
 	}
+#elif defined(ENABLE_VERTEX_COLOR)
+	// Integrate a separable blur over the union of the two rectangles.
+	// Each difference of smooth steps is the coverage of one interval.
+	if (origFill.a >= 0.0) {
+		float halfHeight = fragIn.normal.x;
+		vec4 x = smoothstep(-1.0, 1.0, fragIn.color);
+		vec4 y = smoothstep(-1.0, 1.0, fragIn.texCoord.xxyy
+			+ vec4(halfHeight, -halfHeight, halfHeight, -halfHeight));
+		float current = (x.y - x.x) * (y.x - y.y);
+		float upcoming = (x.w - x.z) * (y.z - y.w);
+		// Subtract the blurred intersection once to avoid a dark seam.
+		float overlap = max(0.0, min(x.y, x.w) - max(x.x, x.z))
+			* max(0.0, y.z - y.y);
+		float coverage = current + fragIn.normal.y * (upcoming - overlap);
+		fragColor = vec4(0.0, 0.0, 0.0, fragIn.normal.z * coverage) * colorMatrix;
+		return;
+	}
 #endif
 
 #ifdef ENABLE_VERTEX_COLOR

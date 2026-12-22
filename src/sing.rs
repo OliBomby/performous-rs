@@ -188,6 +188,7 @@ pub mod types {
         Vocals,
         Karaoke,
         Text,
+        LyricShadow,
         Pitch,
         Webcam,
         VideoEarlier,
@@ -270,6 +271,7 @@ pub mod types {
         pub instruments: bool,
         pub karaoke: u32,
         pub progressive: bool,
+        pub lyric_shadow: bool,
     }
 
     #[derive(Copy, Clone)]
@@ -520,6 +522,7 @@ pub fn shortcut(scancode: u32, shift: bool, dance: bool) -> Shortcut {
         25 => S::Vocals,
         14 => S::Karaoke,
         11 => S::Text,
+        15 => S::LyricShadow,
         26 => S::Pitch,
         4 => S::Webcam,
         54 => S::VideoEarlier,

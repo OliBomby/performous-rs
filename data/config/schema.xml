@@ -70,6 +70,10 @@ to save the current settings to XML.
 		<short>Lyric highlight style</short>
 		<long>Hide pitch wave, notes and scoring.</long>
 	</entry>
+	<entry name="game/lyric_shadow" type="bool" value="true">
+		<short>Lyric shadow</short>
+		<long>Place a soft, translucent black background behind the current and upcoming lyrics.</long>
+	</entry>
 	<entry name="game/autoplay" type="bool" value="false">
 		<short>Autoplay</short>
 		<long>Keep playing random songs after the playlist is empty.</long>

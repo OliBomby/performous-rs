@@ -27,7 +27,12 @@ void main() {
 	gl_Position = projMatrix * posEye; // Vertex position in normalized device coordinates
 	vertex.lightDir = lightPos - posEye.xyz / posEye.w; // Light position relative to vertex
 	vertex.texCoord = vertTexCoord;
+#ifdef ENABLE_LIGHTING
 	vertex.normal = normalize(mat3(normalMatrix) * vertNormal);
+#else
+	// Unlit lyric backdrops use this attribute for mask parameters.
+	vertex.normal = vertNormal;
+#endif
 	vertex.color = vertColor;
 }
 

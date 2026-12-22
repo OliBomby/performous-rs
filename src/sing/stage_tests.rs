@@ -33,6 +33,7 @@ impl Default for Driver {
             "audio/suppress_center_channel",
             "audio/mute_vocals_track",
             "game/pitch",
+            "game/lyric_shadow",
         ] {
             *config.setup_item(key.into()) = settings::blank_item("bool");
         }
@@ -119,6 +120,7 @@ impl Host for Driver {
                 assert_eq!(frame.difficulty, 3);
                 assert!(frame.pitch && frame.scene.paused && frame.scene.progressive);
                 assert_eq!(frame.scene.karaoke, 2);
+                assert!(frame.scene.lyric_shadow);
                 // Simulate a live edit between vocals and the timer.
                 self.config
                     .setting("game/karaoke_mode")
@@ -507,6 +509,9 @@ fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
         .set_flag(true)
         .unwrap();
     host.resume_during_mix = true;
+    let desktop = crate::game::desktop();
+    let toggle = desktop.screen_input(0x300, 15, 0x40, 0xc0, &[]);
+    stage_input(&mut stage, &mut host, &toggle)?;
     host.events.take();
     prepare_stage(&mut stage, &mut host)?;
     render_stage(&mut stage, &mut host)?;

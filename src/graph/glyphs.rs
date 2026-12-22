@@ -1,12 +1,13 @@
 //! Texture reuse across labels, sung phrases and highlight-only updates.
+use super::lyrics::MAX_ZOOM;
 use super::text::{LabelStyle, TextLayout};
 use super::types::{
-    Align, DrawState, Layout, Line, LyricColors, Painter, TextPart, TextRun, TextSize, TextTheme,
-    Texture, VocalLine,
+    Align, DrawState, Layout, Line, LyricColors, Painter, SingTheme, TextPart, TextRun, TextSize,
+    TextTheme, Texture, VocalLine,
 };
 use crate::textures::{
     layout, rectangle,
-    types::{Uv, Vertex},
+    types::{Blend, Quad, Uv, Vertex},
 };
 use std::collections::BTreeMap;
 
@@ -116,6 +117,7 @@ pub fn text(style: TextTheme, factor: f32) -> Box<Text> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LyricLayer {
+    Shadow,
     Outline,
     Fill,
 }
@@ -140,16 +142,66 @@ fn quads(out: &mut Vec<Vertex>, parts: &[TextPart], y: f32, height: f32, layer: 
     }
 }
 
-// Finish the entire row of outlines before drawing any fill. Restore the
-// normal texture shader even if either pass fails.
+// Keep the shadow stable while individual syllables zoom in and out.
+fn row_edges(parts: &[TextPart]) -> Option<(f32, f32)> {
+    let mut left = f32::INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    for part in parts.iter().filter(|part| part.width > 0.) {
+        let radius = 0.5 * part.width / part.factor.max(1.) * MAX_ZOOM as f32;
+        left = left.min(part.center - radius);
+        right = right.max(part.center + radius);
+    }
+    (right > left).then_some((left, right))
+}
+
+fn shadow_quad<'a>(rows: impl IntoIterator<Item = (&'a [TextPart], f32, f32)>) -> Option<Quad> {
+    // Each row has its own rectangle. Half the widest row spacing is
+    // 0.03, so even duet rectangles overlap before the edges soften.
+    const HALF_HEIGHT: f32 = 0.031;
+    const PAD_X: f32 = 0.035;
+    const BLUR_X: f32 = 0.042;
+    const BLUR_Y: f32 = 0.027;
+    let mut rows = rows.into_iter().filter_map(|(parts, y, alpha)| {
+        let (left, right) = row_edges(parts)?;
+        Some((left - PAD_X, right + PAD_X, y, alpha))
+    });
+    let (left, right, y, alpha) = rows.next()?;
+    let (next_left, next_right, next_y, next_alpha) = rows.next().unwrap_or((left, right, y, 0.));
+
+    // The entire draw is already faded by the current line's alpha.
+    let fade = (next_alpha / alpha.max(f32::EPSILON)).clamp(0., 1.);
+    let mut quad = crate::textures::solid(
+        left.min(next_left) - BLUR_X,
+        y - HALF_HEIGHT - BLUR_Y,
+        right.max(next_right) + BLUR_X,
+        next_y + HALF_HEIGHT + BLUR_Y,
+    );
+    for vertex in &mut quad.vertices {
+        // Interpolate signed distances in blur radii. core.frag combines
+        // the masks in one pass so their shared area is shaded only once.
+        let [x, py, _] = vertex.position;
+        vertex.color = [left, right, next_left, next_right].map(|edge| (edge - x) / BLUR_X);
+        vertex.uv = [(py - y) / BLUR_Y, (py - next_y) / BLUR_Y];
+        vertex.normal = [HALF_HEIGHT / BLUR_Y, fade, 0.86];
+    }
+    Some(quad)
+}
+
+// Finish each layer across the row before starting the next, so a shadow
+// never covers a neighboring syllable. Restore the shader even on failure.
 fn paint_lyrics<T, E>(
     target: &mut T,
     colors: &LyricColors,
+    shadow: bool,
     set: impl Fn(&mut T, &LyricColors),
     mut draw: impl FnMut(&mut T, LyricLayer) -> Result<(), E>,
 ) -> Result<(), E> {
     set(target, colors);
-    let result = draw(target, LyricLayer::Outline).and_then(|()| draw(target, LyricLayer::Fill));
+    let result = shadow
+        .then_some(LyricLayer::Shadow)
+        .into_iter()
+        .chain([LyricLayer::Outline, LyricLayer::Fill])
+        .try_for_each(|layer| draw(target, layer));
     set(target, &crate::display::no_highlight());
     result
 }
@@ -330,13 +382,11 @@ impl Text {
         Ok(size)
     }
 
-    pub(super) fn song_line(
+    fn prepare_line(
         &mut self,
         painter: &Painter,
-        window: &mut DrawState,
         track: &VocalLine,
         line: &Line,
-        area: &Layout,
         voice: usize,
     ) -> Result<TextSize, String> {
         let changed = self.run.update_lyrics(track, line);
@@ -357,6 +407,7 @@ impl Text {
             self.label_layout = Some(phrase.into_layout());
             cached.row = Some(line.start);
         }
+        let area = line.position();
         let size = super::theme::lyric_layout(
             self.run.measured_parts(),
             &cached.origins,
@@ -364,8 +415,6 @@ impl Text {
             self.align as u8,
             1366.,
         );
-        let height = painter.screen_height();
-        let y = area.top(height);
         let style = self.style.as_ref().map_err(String::clone)?;
         // Layout uses advances. Expand the quads only after positioning,
         // so overhanging ink doesn't change spacing or highlight centers.
@@ -384,13 +433,34 @@ impl Text {
                 part.width *= (width + 2. * padding) / width;
             }
         }
-        let ink = &style.ink;
+        Ok(size)
+    }
+
+    fn draw_line(
+        &mut self,
+        painter: &Painter,
+        window: &mut DrawState,
+        y: f32,
+        shadow: Option<&Quad>,
+    ) -> Result<(), String> {
+        let height = painter.screen_height();
+        let ink = &self.style.as_ref().map_err(String::clone)?.ink;
         paint_lyrics(
             window,
             &self.colors,
+            shadow.is_some(),
             |window, colors| painter.lyric_colors(window.binding.handles.blocks.lyrics, colors),
             |window, layer| {
                 match layer {
+                    LyricLayer::Shadow => {
+                        if let Some(quad) = shadow {
+                            painter.blend(window, Blend::Premultiplied);
+                            painter
+                                .solid_strip(window, &quad.vertices)
+                                .map_err(|e| e.to_string())?;
+                        }
+                        return Ok(());
+                    }
                     LyricLayer::Outline if !ink.stroke_enabled || ink.border <= 0. => return Ok(()),
                     LyricLayer::Fill if !ink.fill_enabled => return Ok(()),
                     _ => {}
@@ -398,10 +468,56 @@ impl Text {
                 quads(&mut self.vertices, &self.run.parts, y, height, layer);
                 painter.glyph_quads(window, &self.images, &self.vertices)
             },
-        )?;
-        Ok(size)
+        )
     }
 }
+
+impl SingTheme {
+    pub(crate) fn draw_lyrics(
+        &mut self,
+        painter: &Painter,
+        window: &mut DrawState,
+        track: &VocalLine,
+        lines: &[Line],
+        voice: usize,
+        shadow: bool,
+    ) -> Result<(), String> {
+        // Measure both rectangles before painting their combined shadow.
+        let mut rows = [&mut self.lyrics_now, &mut self.lyrics_next];
+        let height = painter.screen_height();
+        for (row, line) in rows.iter_mut().zip(lines) {
+            row.size = row.text.prepare_line(painter, track, line, voice)?;
+            row.dimensions = line.position();
+            if shadow && line.bottom {
+                row.dimensions.shift(0., -0.024);
+            }
+        }
+        let backdrop = if shadow {
+            shadow_quad(rows.iter().zip(lines).filter_map(|(row, line)| {
+                let run = &row.text.run;
+                (!run.bytes.trim_ascii().is_empty()).then_some((
+                    run.parts.as_slice(),
+                    row.dimensions.top(height),
+                    line.alpha,
+                ))
+            }))
+        } else {
+            None
+        };
+        for (row, line) in rows.into_iter().zip(lines) {
+            painter.alpha(window, line.alpha, |window| {
+                row.text.draw_line(
+                    painter,
+                    window,
+                    row.dimensions.top(height),
+                    backdrop.as_ref().filter(|_| line.current),
+                )
+            })?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -450,16 +566,82 @@ mod tests {
     }
 
     #[test]
-    fn outlines_precede_fills_and_failures_restore_the_shader() {
+    fn one_shadow_spans_the_line_and_stays_fixed_during_highlights() {
+        let mut parts = [-0.24, 0.03, 0.18].map(|center| TextPart {
+            center,
+            width: 0.12,
+            height: 0.035,
+            factor: 1.,
+        });
+        let panel = shadow_quad([(parts.as_slice(), 0.1, 1.)]).unwrap();
+        let [left, right, bottom, _] = panel.vertices;
+        assert!(left.position[0] < -0.30 && right.position[0] > 0.24);
+        assert!(left.position[1] < 0.08 && bottom.position[1] > 0.12);
+        assert!(left.normal[2] > 0.5 && left.normal[2] < 1.);
+        parts[0].width *= 1.1;
+        parts[0].height *= 1.1;
+        parts[0].factor = 1.1;
+        let zoomed = shadow_quad([(parts.as_slice(), 0.1, 1.)]).unwrap();
+        for (a, b) in panel.vertices.iter().zip(zoomed.vertices) {
+            assert!((a.position[0] - b.position[0]).abs() < 1e-6);
+            assert_eq!(a.position[1], b.position[1]);
+        }
+        assert!(shadow_quad([([TextPart::default()].as_slice(), 0.1, 1.)]).is_none());
+    }
+
+    #[test]
+    fn shadow_rectangles_keep_independent_widths_and_overlap_during_the_fade() {
+        let row = |width| {
+            [TextPart {
+                width,
+                factor: 1.,
+                ..Default::default()
+            }]
+        };
+        let short = row(0.2);
+        let long = row(0.6);
+        for (first, second) in [(short, long), (long, short)] {
+            let panel = |alpha| {
+                shadow_quad([(first.as_slice(), 0., 1.), (second.as_slice(), 0.06, alpha)])
+                    .unwrap()
+                    .vertices
+            };
+            let full = panel(1.);
+            let fading = panel(0.5);
+            for (vertex, dim) in full.iter().zip(fading) {
+                let [left, right, next_left, next_right] = vertex.color;
+                assert_eq!(
+                    right - left < next_right - next_left,
+                    first[0].width < second[0].width
+                );
+                // Both masks reach across the midpoint, even in the widest duet layout.
+                assert!(2. * vertex.normal[0] > vertex.uv[0] - vertex.uv[1]);
+                assert_eq!(dim.position, vertex.position);
+                assert_eq!(dim.color, vertex.color);
+                assert_eq!(dim.normal[1], 0.5);
+                assert_eq!(vertex.normal[1], 1.);
+            }
+        }
+    }
+
+    #[test]
+    fn shadows_precede_all_ink_and_failures_restore_the_shader() {
         use LyricLayer::*;
         let mut colors = crate::display::no_highlight();
         colors.fill = [1.; 4];
-        for failure in [None, Some(Outline), Some(Fill)] {
+        for (shadow, failure, expected) in [
+            (false, None, &[Outline, Fill][..]),
+            (true, None, &[Shadow, Outline, Fill]),
+            (true, Some(Shadow), &[Shadow]),
+            (true, Some(Outline), &[Shadow, Outline]),
+            (true, Some(Fill), &[Shadow, Outline, Fill]),
+        ] {
             let mut layers = Vec::new();
             let mut enabled = false;
             let result = paint_lyrics(
                 &mut enabled,
                 &colors,
+                shadow,
                 |enabled, colors| *enabled = colors.fill[3] >= 0.,
                 |enabled, layer| {
                     assert!(*enabled);
@@ -473,11 +655,7 @@ mod tests {
             );
             assert_eq!(result.err(), failure);
             assert!(!enabled);
-            if failure == Some(Outline) {
-                assert_eq!(layers, [Outline]);
-            } else {
-                assert_eq!(layers, [Outline, Fill]);
-            }
+            assert_eq!(layers, expected);
         }
     }
 

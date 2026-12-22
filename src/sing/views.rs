@@ -108,17 +108,15 @@ impl VocalViews {
                     position,
                 )?;
             }
-            for line in scene.lines(&mut singer.lyrics, &track.line.notes, position) {
-                let text = if line.current {
-                    &mut theme.lyrics_now
-                } else {
-                    &mut theme.lyrics_next
-                };
-                painter.alpha(window, line.alpha, |window| {
-                    text.dimensions = line.position();
-                    text.draw_lyrics(painter, window, &track.line, line, index)
-                })?;
-            }
+            let lines = scene.lines(&mut singer.lyrics, &track.line.notes, position);
+            theme.draw_lyrics(
+                painter,
+                window,
+                &track.line,
+                lines,
+                index,
+                scene.lyric_shadow,
+            )?;
             if scene.karaoke == 0 {
                 singer
                     .art
@@ -177,6 +175,7 @@ mod tests {
             instruments: false,
             karaoke: 0,
             progressive: false,
+            lyric_shadow: false,
         };
         let mut lyrics = Lyrics::default();
         let notes = [

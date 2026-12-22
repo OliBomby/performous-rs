@@ -80,6 +80,9 @@ Decrease or increase the controller delay (left and right brackets).
 \fBCtrl+K\fR
 Toggle karaoke mode (hide notes and scores)
 .TP
+\fBCtrl+L\fR
+Toggle the soft black background behind the current and upcoming lyrics.
+.TP
 \fBCtrl+W\fR
 Toggle pitch wave rendering (only when karaoke mode is disabled)
 .TP
