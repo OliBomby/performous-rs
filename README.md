@@ -47,6 +47,6 @@ and Linux installation.
 Performous runs on Windows, macOS and Linux.
 
 - Latest Performous Release: https://github.com/performous/performous/releases/latest
-- Weekly BETA builds from the `master` branch: https://nightly.link/performous/performous/workflows/build_and_release/master?preview
+- Development builds from pushes to `master`: https://nightly.link/performous/performous/workflows/build_and_release/master?preview
 
 MacOS users may need to launch Performous from the Terminal to get microphones working. Be sure to launch `Performous.app/Contents/MacOS/Performous` not just the .app itself.

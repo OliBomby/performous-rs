@@ -1,13 +1,12 @@
 name: Build Windows packages
 
 on:
-  # Run when called from other workflows
   workflow_call:
     inputs:
       package_complete_version:
         required: true
         type: string
-      release_id:
+      revision:
         required: true
         type: string
 
@@ -19,6 +18,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
       - run: cargo dist windows
       - name: Check the native package
         run: |
@@ -32,6 +34,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y nsis
       - run: cargo dist windows --installer target/Performous
       - name: Check the cross-compiled package
@@ -41,29 +46,16 @@ jobs:
           test ! -f libopenblas.dll
           test -f libportmidi.dll
           test -f avdevice-*.dll
-      - name: Save the Windows installer
-        uses: actions/upload-artifact@v7
-        with:
-          name: Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64-installer
-          path: target/Performous-${{ env.PERFORMOUS_VERSION }}.exe
-          if-no-files-found: error
-      - name: Package the portable game
+      - name: Package the installer and portable game
+        working-directory: target
         run: |
-          cd target
-          name="Performous-${PERFORMOUS_VERSION}-windows-x64.zip"
-          zip -qr "$name" Performous
-          echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
-          echo "ARTIFACT_PATH=$PWD/$name" >> "$GITHUB_ENV"
+          base="Performous-$PERFORMOUS_VERSION-windows-x64"
+          mv "Performous-$PERFORMOUS_VERSION.exe" "$base.exe"
+          zip -qr "$base.zip" Performous
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_PATH }}
+          name: Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64
+          path: |
+            target/Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64.exe
+            target/Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64.zip
           if-no-files-found: error
-      - name: Attach the package to the draft release
-        if: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' }}
-        uses: xresloader/upload-to-github-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          release_id: ${{ inputs.release_id }}
-          file: ${{ env.ARTIFACT_PATH }}

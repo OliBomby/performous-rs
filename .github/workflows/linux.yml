@@ -1,13 +1,12 @@
 name: Build Linux packages
 
 on:
-  # Run when called from other workflows
   workflow_call:
     inputs:
       package_complete_version:
         required: true
         type: string
-      release_id:
+      revision:
         required: true
         type: string
 
@@ -26,6 +25,9 @@ jobs:
           - { system: fedora, version: "43" }
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
       - name: Package the native release
         env:
           DISTRO: ${{ matrix.system }}
@@ -33,20 +35,13 @@ jobs:
         run: |
           docker build --build-arg OS_VERSION="$VERSION" -f "docker/Dockerfile.$DISTRO" -t performous-build docker
           docker run --rm -e PERFORMOUS_VERSION -v "$PWD:/src" performous-build
-          package=$(find target/packages -type f -print -quit)
-          name="Performous-${PERFORMOUS_VERSION}-$DISTRO-$VERSION.${package##*.}"
+          package=$(find target/packages -type f \( -name '*.deb' -o -name '*.rpm' \))
+          test -s "$package"
+          name="Performous-${PERFORMOUS_VERSION}-${DISTRO}_$VERSION.${package##*.}"
+          cp "$package" "$name"
           echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
-          echo "ARTIFACT_PATH=$package" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_PATH }}
+          path: ${{ env.ARTIFACT_NAME }}
           if-no-files-found: error
-      - name: Attach the package to the draft release
-        if: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' }}
-        uses: xresloader/upload-to-github-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          release_id: ${{ inputs.release_id }}
-          file: ${{ env.ARTIFACT_PATH }}

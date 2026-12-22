@@ -2,6 +2,12 @@ name: Rust checks
 on:
   pull_request:
   push:
+    branches: ['**']
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -9,7 +15,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - run: sudo apt-get update && sudo apt-get install -y git gcc libc6-dev pkg-config gettext libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libicu-dev libfontconfig1-dev portaudio19-dev libaubio-dev libavdevice-dev libportmidi-dev libwebp-dev
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - run: bash .github/scripts/install-ubuntu-deps.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features

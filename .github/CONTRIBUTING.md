@@ -118,6 +118,29 @@ the version derived from Git tags.
 With a custom staging directory, the installer or disk image goes beside it.
 Python is only needed to [regenerate replay fixtures](../tests/replays/README.md).
 
+### GitHub releases
+
+Before the first release, enable **Build and Release Performous** in Actions
+and [enable release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes)
+under **Settings → General → Releases**. GitHub only locks future releases.
+The workflow checks the immutable flag after publishing.
+
+To test packaging, run **Build and Release Performous** on the desired branch
+with the tag field empty. This runs the checks and builds downloadable packages
+without creating a release. Pushes to `master` and release candidate branches
+also produce packages. Pull requests run Rust checks and CodeQL only.
+
+Push a tag such as `1.4.0` for a stable release or `1.4.0-rc1` for a
+pre-release. Both publish automatically once Rust checks, CodeQL and all
+platform builds succeed. The publisher verifies the tagged commit and the
+SHA-256 digests of all eight packages and `SHA256SUMS` before publishing.
+
+For an existing tag, run the workflow manually and enter the tag. By default
+it leaves a draft for review. Clear the draft option to publish automatically.
+The workflow refuses to overwrite an existing release or draft. If an upload
+fails, inspect and discard the incomplete draft before retrying. Use a new
+version for corrections to a published release.
+
 ## How to Write a Good Issue
 
 Please keep in mind that the GitHub issue tracker is not intended as a general support forum, but for reporting bugs and feature requests.

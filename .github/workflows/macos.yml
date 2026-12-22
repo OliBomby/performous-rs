@@ -1,13 +1,12 @@
 name: Build macOS packages
 
 on:
-  # Run when called from other workflows
   workflow_call:
     inputs:
       package_complete_version:
         required: true
         type: string
-      release_id:
+      revision:
         required: true
         type: string
 
@@ -25,6 +24,9 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
       - name: Install libraries and packaging tools
         run: |
           brew install pkg-config gettext cairo dylibbundler ffmpeg fontconfig icu4c libepoxy librsvg webp pango portaudio portmidi sdl2 aubio
@@ -51,11 +53,3 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_PATH }}
           if-no-files-found: error
-      - name: Attach the package to the draft release
-        if: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' }}
-        uses: xresloader/upload-to-github-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          release_id: ${{ inputs.release_id }}
-          file: ${{ env.ARTIFACT_PATH }}

@@ -1,6 +1,6 @@
 ### What does this PR do?
 
-Prepare release v{{.Version}}.
+Prepare release {{.Version}}.
 
 ### Motivation
 

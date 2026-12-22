@@ -3,6 +3,8 @@ set -euo pipefail
 
 version=${PERFORMOUS_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
 export PERFORMOUS_VERSION="$version"
+# Debian and RPM sort ~rc1 before the corresponding stable version.
+package_version=${version/-rc/~rc}
 stage=$(mktemp -d)
 cargo dist linux "$stage/usr"
 mkdir -p "$stage/usr/share/man/man6"
@@ -18,7 +20,7 @@ if command -v dpkg-deb >/dev/null; then
     rmdir "$stage/debian"
     cat > "$stage/DEBIAN/control" <<CONTROL
 Package: performous
-Version: $version
+Version: $package_version
 Architecture: $arch
 Maintainer: The Performous Team <performous-devel@lists.sourceforge.net>
 Section: games
@@ -30,7 +32,7 @@ CONTROL
 else
     cat > "$stage/performous.spec" <<SPEC
 Name: performous
-Version: ${version//-/.}
+Version: ${package_version//-/.}
 Release: 1
 Summary: Karaoke, band and dance game
 License: GPL-2.0-or-later

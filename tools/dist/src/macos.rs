@@ -17,8 +17,14 @@ fn output(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
-fn write_plist(contents: &Path) -> Result {
-    // The bundle identifiers use the numeric package version even on nightly builds.
+fn bundle_version(release: &str) -> Result<String> {
+    // Finder needs a numeric version even for release candidates and development builds.
+    let numeric = release.split(['-', '+']).next().unwrap();
+    if numeric.split('.').count() == 3 && numeric.split('.').all(|part| part.parse::<u32>().is_ok())
+    {
+        return Ok(numeric.to_owned());
+    }
+    // Local builds can use arbitrary version labels.
     let metadata: serde_json::Value =
         serde_json::from_str(&output(Command::new(env!("CARGO")).args([
             "metadata",
@@ -33,9 +39,14 @@ fn write_plist(contents: &Path) -> Result {
         .find(|item| item["name"] == "performous")
         .and_then(|item| item["version"].as_str())
         .ok_or("Missing package version")?;
+    Ok(version.to_owned())
+}
+
+fn write_plist(contents: &Path, release: &str) -> Result {
+    let version = bundle_version(release)?;
     let plist = include_str!("../../../osx-utils/resources/Info.plist.in")
-        .replace("@MACOSX_BUNDLE_SHORT_VERSION_STRING@", version)
-        .replace("@MACOSX_BUNDLE_BUNDLE_VERSION@", version)
+        .replace("@MACOSX_BUNDLE_SHORT_VERSION_STRING@", &version)
+        .replace("@MACOSX_BUNDLE_BUNDLE_VERSION@", &version)
         .replace(
             "__PERFORMOUS_MIN_OS_VERSION__",
             &env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".into()),
@@ -186,7 +197,7 @@ pub(super) fn package(cargo: &mut Command, dir: &Path, dmg: bool) -> Result {
         "osx-utils/resources/performous.icns",
         &resources.join("performous.icns"),
     )?;
-    write_plist(&contents)?;
+    write_plist(&contents, &game.version)?;
     bundle(&app)?;
     if dmg {
         #[cfg(target_os = "macos")]
@@ -257,6 +268,21 @@ fn disk_image(app: &Path, version: &str) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundle_versions_follow_the_numeric_part_of_the_tag() -> Result {
+        let contents = tempfile::tempdir()?;
+        for release in ["2.3.4", "2.3.4-rc1", "2.3.4+5-git-abc1234"] {
+            write_plist(contents.path(), release)?;
+            let plist = fs::read_to_string(contents.path().join("Info.plist"))?;
+            assert_eq!(
+                plist.matches("<string>2.3.4</string>").count(),
+                2,
+                "{release}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn only_repeated_rpaths_are_removed() {
