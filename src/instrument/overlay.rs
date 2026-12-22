@@ -241,7 +241,7 @@ fn lane_center_and_width_move_independently_on_read() {
 
 #[test]
 fn the_band_pads_scores_and_dance_keeps_the_short_decimal_label() {
-    let mut band = super::band_session(false, false, false);
+    let mut band = super::band_session(Default::default());
     let counters = band.counters(0.5);
     assert_eq!(counters[0].text, b"0000");
     assert_eq!(counters[1].text, b"0/0");

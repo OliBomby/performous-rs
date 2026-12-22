@@ -405,7 +405,7 @@ fn band_session_keeps_press_order_noise_and_track_changes_in_the_report() {
             types::{Action, Dispatch, Route},
         },
     };
-    let mut band = band_session(false, false, false);
+    let mut band = band_session(Default::default());
     let mut player = participate(-1.);
     let mut track = Part {
         name: "Guitar".into(),
@@ -453,7 +453,10 @@ fn drum_releases_do_not_repeat_the_last_strike() {
         guitar::types::{Part, Settings, Span},
         instrument::band_session,
     };
-    let mut drum = band_session(true, false, false);
+    let mut drum = band_session(performous::guitar::Mode {
+        drums: true,
+        ..Default::default()
+    });
     let mut player = participate(-1.);
     let mut track = Part {
         name: "Drums".into(),

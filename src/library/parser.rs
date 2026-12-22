@@ -107,10 +107,11 @@ impl Chart {
             warn: true,
         };
         let filename = &self.filename;
-        let mut bytes = charts::read_chart(filename).inspect_err(|&why| {
-            if why == charts::OPEN_ERROR {
+        let mut bytes = charts::read_chart(filename).map_err(|error| {
+            if matches!(error, charts::ReadError::Io(_)) {
                 report.line = 0;
             }
+            error.to_string()
         })?;
         let text = encoding::decode(&bytes, filename)?;
         let format = self.detect(&bytes, &text)?;

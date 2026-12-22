@@ -115,11 +115,11 @@ fn check_player(report: &Value, player: &Value) -> Trace {
     let penalty = config["game/instrument_miss_penalty"].as_bool().unwrap();
     let dancing = player["instrument"] == "dance";
     WALL.set(0);
-    let mut guitar = guitar::new_guitar(
-        player["instrument"] == "drums",
-        player["proMode"].as_bool().unwrap_or(false),
-        song["hasBRE"].as_bool().unwrap_or(false),
-    );
+    let mut guitar = guitar::Guitar::new(guitar::Mode {
+        drums: player["instrument"] == "drums",
+        pro: player["proMode"].as_bool().unwrap_or(false),
+        big_rock_ending: song["hasBRE"].as_bool().unwrap_or(false),
+    });
     let mut dance = dance::new_dance(
         song["stops"]
             .as_array()
@@ -246,7 +246,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             }
             "d" => {
                 WALL.set((number(&event[2]) * 1e9) as i64);
-                guitar.correctness();
+                guitar.sample_mix();
             }
             "j" if dancing => dance.reset_score(),
             "j" => guitar.reset_score(),

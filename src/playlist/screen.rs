@@ -1,6 +1,7 @@
 //! Between-song screen. Menu labels describe a single queue snapshot.
 //! Deferred edits take effect after drawing the old menu and before covers.
 use super::{Choice, List, MenuFrame, Schedule, Snapshot, Update, art::ArtUpdate, covers};
+use crate::game::ScreenId;
 use crate::library::Song;
 use crate::{
     graph::types::{DrawState, Painter},
@@ -20,10 +21,10 @@ pub(crate) trait Host {
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult;
     fn pause(&mut self);
     fn translate(&self, key: &str) -> std::io::Result<String>;
-    fn has_stage(&self) -> Result<bool, String>;
+    fn has_stage(&self) -> bool;
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>>;
     fn select(&mut self, song: Song);
-    fn activate(&mut self, name: &str) -> ScreenResult;
+    fn activate(&mut self, screen: ScreenId);
 
     fn open_camera(&mut self, art: &mut super::Art) -> ScreenResult<bool> {
         if !self.flag("graphic/webcam")? || !self.camera_enabled() {
@@ -36,35 +37,35 @@ pub(crate) trait Host {
 
 impl Host for PanelHost<'_> {
     fn queue(&self) -> &super::Queue {
-        PanelHost::queue(self)
+        self.queue
     }
     fn timeout(&self) -> Result<u32, String> {
-        self.painter()
+        self.painter
             .settings()
             .read("game/playlist_screen_timeout", Item::count)
             .map(u32::from)
     }
     fn flag(&self, key: &str) -> Result<bool, String> {
-        self.painter().settings().read(key, Item::flag)
+        self.painter.settings().read(key, Item::flag)
     }
     fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
-        let message = self.painter().translate(message)?;
+        let message = self.painter.translate(message)?;
         self.progress(&message, value)
     }
     fn camera_enabled(&self) -> bool {
-        self.views().camera_enabled
+        self.desktop.camera_enabled
     }
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult {
-        art.apply(change, self.painter())
+        art.apply(change, self.painter)
     }
     fn pause(&mut self) {
-        self.audio().toggle_pause();
+        self.performance.audio.toggle_pause();
     }
     fn translate(&self, key: &str) -> std::io::Result<String> {
-        self.painter().translate(key)
+        self.painter.translate(key)
     }
-    fn has_stage(&self) -> Result<bool, String> {
-        self.views().has_stage()
+    fn has_stage(&self) -> bool {
+        self.desktop.has_stage()
     }
     fn fallback_song(&mut self) -> ScreenResult<Option<Song>> {
         let mut frame = self.browse();
@@ -75,10 +76,10 @@ impl Host for PanelHost<'_> {
             .playlist_song(crate::platform::random::index))
     }
     fn select(&mut self, song: Song) {
-        self.playing().select_song(song);
+        self.performance.playing.select_song(song);
     }
-    fn activate(&mut self, name: &str) -> ScreenResult {
-        Ok(self.views().activate(name)?)
+    fn activate(&mut self, screen: ScreenId) {
+        self.desktop.activate(screen);
     }
 }
 
@@ -101,19 +102,19 @@ fn labels(choice: Choice) -> (&'static str, &'static str) {
 }
 
 fn play_next(host: &mut impl Host) -> ScreenResult<bool> {
-    if !host.has_stage()? {
+    if !host.has_stage() {
         return Ok(false);
     }
     let mut next = host.queue().take(0);
     if next.is_null() {
         let Some(song) = host.fallback_song()? else {
-            host.activate("Songs")?;
+            host.activate(ScreenId::Songs);
             return Ok(false);
         };
         next = song;
     }
     host.select(next);
-    host.activate("Sing")?;
+    host.activate(ScreenId::Sing);
     Ok(true)
 }
 
@@ -128,7 +129,7 @@ impl List {
             host.queue().empty(),
         ) {
             // Activation is deferred until the next screen transition.
-            host.activate("Songs")?;
+            host.activate(ScreenId::Songs);
         }
         host.progress("Loading song timestamps...", 0.2)?;
         self.refresh(host)?;
@@ -173,7 +174,7 @@ impl List {
             }
             Update::Play => {
                 host.select(selection.song);
-                host.activate("Sing")?;
+                host.activate(ScreenId::Sing);
             }
             Update::Shuffle | Update::Rebuild => {
                 if selection.update == Update::Shuffle {
@@ -181,7 +182,7 @@ impl List {
                 }
                 self.refresh(host)?;
             }
-            Update::Browse => host.activate("Songs")?,
+            Update::Browse => host.activate(ScreenId::Songs),
             Update::Idle => {}
         }
         Ok(())
@@ -286,7 +287,10 @@ impl Presentation for Canvas<'_, '_> {
         let window = &mut *self.window;
         let painter = self.painter;
         match layer {
-            Layer::Background => self.art.background(painter, window, self.host.backgrounds),
+            Layer::Background => {
+                self.art
+                    .background(painter, window, &mut self.host.library.backgrounds)
+            }
             Layer::Camera => self.art.webcam(painter, window),
             Layer::Menu(menu) => self.art.menu(painter, window, menu),
             Layer::Covers(songs, positions) => self.art.covers(painter, window, songs, &positions),
@@ -477,8 +481,8 @@ mod lifecycle {
         fn translate(&self, key: &str) -> std::io::Result<String> {
             Ok(key.to_owned())
         }
-        fn has_stage(&self) -> Result<bool, String> {
-            Ok(self.stage)
+        fn has_stage(&self) -> bool {
+            self.stage
         }
         fn fallback_song(&mut self) -> ScreenResult<Option<Song>> {
             self.log.push("clear".into());
@@ -488,9 +492,8 @@ mod lifecycle {
             self.log.push("song".into());
             self.selected = Some(song);
         }
-        fn activate(&mut self, name: &str) -> ScreenResult {
-            self.log.push(name.into());
-            Ok(())
+        fn activate(&mut self, screen: ScreenId) {
+            self.log.push(screen.name().into());
         }
     }
 

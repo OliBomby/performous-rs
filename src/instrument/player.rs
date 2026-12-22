@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     assets, dance,
-    guitar::types::Settings,
+    guitar::{Mode, types::Settings},
     input::types::{DevType, SourceType},
     library::types::Chart,
     logging::{
@@ -66,13 +66,13 @@ impl Player {
             let drums = device.device == DevType::DRUMS;
             Performance::Band {
                 neck: neck(painter, &mut tracks, &chart.band, slot, drums)?,
-                session: band_session(
+                session: band_session(Mode {
                     drums,
-                    painter
+                    pro: painter
                         .settings()
                         .read("game/drum_promode", Setting::flag)?,
-                    chart.has_bre,
-                ),
+                    big_rock_ending: chart.has_bre,
+                }),
             }
         };
         let mut player = Self {
@@ -129,12 +129,10 @@ impl Player {
         }
     }
 
-    pub fn mix(&self) -> (f64, f64) {
-        match &self.performance {
+    pub fn sample_mix(&mut self, time: f64) -> (f64, f64) {
+        match &mut self.performance {
             Performance::Dance { .. } => (1., 0.),
-            Performance::Band { session, .. } => {
-                (session.game().correctness(), session.game().state().whammy)
-            }
+            Performance::Band { session, .. } => session.sample_mix(time),
         }
     }
 
@@ -306,7 +304,7 @@ impl Player {
                         frame.banners.notice(message.as_bytes());
                     }
                 }
-                Command::Activate(screen) => frame.desktop.activate(screen)?,
+                Command::Activate(screen) => frame.desktop.activate(screen),
                 Command::Adjust => self.adjust(frame)?,
                 Command::Refresh => self.refresh(frame.painter)?,
             }

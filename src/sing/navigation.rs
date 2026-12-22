@@ -2,6 +2,7 @@
 //! the start button and change whether grading or skipping is available.
 use super::Stage;
 use super::types::{Action, Command, Join, Playback, Prompts, Tracks};
+use crate::game::ScreenId;
 use crate::input::types::{DevType, SourceType};
 
 pub(crate) fn stage_action(
@@ -22,8 +23,8 @@ pub(crate) fn stage_action(
     match command {
         Command::Fade => host.output().fade_out(crate::playback::MIX_RATE.into(), 1.),
         Command::Advance => advance(host)?,
-        Command::Songs => host.activate("Songs")?,
-        Command::Playlist => host.activate("Playlist")?,
+        Command::Songs => host.activate(ScreenId::Songs),
+        Command::Playlist => host.activate(ScreenId::Playlist),
         Command::Open => host.output().pause(!host.output().paused()),
         Command::Select | Command::Decrease => {
             select_menu(stage, host, command == Command::Decrease)?;
@@ -35,7 +36,7 @@ pub(crate) fn stage_action(
         Command::Skip => {
             let delta = stage.singers.skip(&host.chart()?.vocals, state.time);
             if delta.is_finite() {
-                host.output().seek_all(delta, true);
+                host.output().skip_by(delta);
             }
         }
         _ => {}
@@ -48,15 +49,27 @@ pub(crate) fn select_menu(
     host: &mut impl super::Host,
     decrease: bool,
 ) -> super::StageResult {
-    let next = stage.activate_menu(decrease);
-    if next.begin {
-        host.update(stage, &super::StageUpdate::StartVoices)?;
-    }
-    if next.broken {
-        host.mark_broken(true);
-    }
-    if !next.screen.is_empty() {
-        host.activate(&next.screen)?;
+    use super::types::MenuAction::*;
+    use crate::logging::{
+        self,
+        types::{Level, System},
+    };
+    let mut enter = |screen: ScreenId| {
+        let line = format!("Entering screen={}...", screen.name());
+        logging::record(System::LOGGER, Level::Debug, line.as_bytes());
+        host.activate(screen);
+    };
+    match stage.activate(decrease) {
+        Begin => host.update(stage, &super::StageUpdate::StartVoices)?,
+        Abort => {
+            host.mark_broken(true);
+            host.activate(ScreenId::Songs);
+        }
+        Quit => host.activate(ScreenId::Songs),
+        Restart => enter(ScreenId::Sing),
+        Skip => enter(ScreenId::Playlist),
+        Leave => enter(ScreenId::Songs),
+        Idle | Mode | Track | Resume => {}
     }
     Ok(())
 }
@@ -65,13 +78,13 @@ pub(crate) fn advance(host: &mut impl super::Host) -> super::StageResult {
     // The original queues a playlist fallback first. In regular mode
     // Players supersedes that pending request even without a high score.
     if !host.post_scores()? {
-        host.activate("Playlist")?;
+        host.activate(ScreenId::Playlist);
     }
     if host.karaoke()? {
-        host.activate("Playlist")?;
+        host.activate(ScreenId::Playlist);
     } else {
-        host.playing().begin_entry();
-        host.activate("Players")?;
+        host.begin_entry();
+        host.activate(ScreenId::Players);
     }
     Ok(())
 }
@@ -83,8 +96,7 @@ fn try_join(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> s
     match super::join_attempt(&mut claim) {
         Join::Hint => {
             let keys = event.source.kind == SourceType::KEYBOARD;
-            let message = stage.prompts.join_hint(claim.device, keys).to_owned();
-            host.join_hint(&message)?
+            host.join_hint(stage.prompts.join_hint(claim.device, keys));
         }
         Join::Accept => stage.add_player(host.painter()?, host.output(), &*host.chart()?, claim)?,
         _ => {}

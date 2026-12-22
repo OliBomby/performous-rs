@@ -227,50 +227,27 @@ impl Stage {
             .is_some_and(|item| matches!(item.action, MenuAction::Mode | MenuAction::Track))
     }
 
-    pub fn activate_menu(&mut self, decrease: bool) -> Transition {
+    pub(super) fn activate(&mut self, decrease: bool) -> MenuAction {
         use crate::logging::{
             self,
             types::{Level, System},
         };
-        let debug = |line: String| logging::record(System::LOGGER, Level::Debug, line.as_bytes());
-        // Capture the original caption before changing a track rebuilds the menu.
-        if let Some(row) = self.rows().get(self.cursor()) {
-            match row.action {
-                MenuAction::Mode | MenuAction::Track => debug(format!(
-                    "Trying to change value for menu option={}",
-                    row.caption.name
-                )),
-                MenuAction::Begin | MenuAction::Abort | MenuAction::Quit => {
-                    debug(format!("Selected menu option={}", row.caption.name))
-                }
-                _ => {}
-            }
-        }
-        let action = self.activate(decrease);
-        let screen = match action {
-            MenuAction::Restart => "Sing",
-            MenuAction::Skip => "Playlist",
-            MenuAction::Leave | MenuAction::Abort | MenuAction::Quit => "Songs",
-            _ => "",
-        };
-        if matches!(
-            action,
-            MenuAction::Restart | MenuAction::Skip | MenuAction::Leave
-        ) {
-            debug(format!("Entering screen={screen}..."));
-        }
-        Transition {
-            begin: action == MenuAction::Begin,
-            broken: action == MenuAction::Abort,
-            screen: screen.into(),
-        }
-    }
-
-    fn activate(&mut self, decrease: bool) -> MenuAction {
         let cursor = self.cursor();
         let Some(item) = self.menu.rows.get_mut(cursor) else {
             return MenuAction::Idle;
         };
+        // Changing tracks can rebuild the menu and replace the caption.
+        let debug = |line: String| logging::record(System::LOGGER, Level::Debug, line.as_bytes());
+        match item.action {
+            MenuAction::Mode | MenuAction::Track => debug(format!(
+                "Trying to change value for menu option={}",
+                item.caption.name
+            )),
+            MenuAction::Begin | MenuAction::Abort | MenuAction::Quit => {
+                debug(format!("Selected menu option={}", item.caption.name))
+            }
+            _ => {}
+        }
         let action = item.action;
         match action {
             MenuAction::Mode => {
@@ -335,28 +312,6 @@ mod tests {
         stage.choose_parts(0, &none, VoiceLabels::default());
         assert!(stage.start_parts(&none).visible.is_empty());
         assert_eq!(stage.phase(12., false), Phase::Normal);
-    }
-
-    #[test]
-    fn pause_selection_preserves_the_destination_and_broken_flag() {
-        for (index, screen, broken) in [
-            (0, "", false),
-            (1, "Sing", false),
-            (2, "Playlist", false),
-            (3, "Songs", true),
-            (4, "Songs", false),
-        ] {
-            let mut stage = stage();
-            stage.pause_options(true, PauseLabels::default());
-            stage.set_menu(true);
-            for _ in 0..index {
-                stage.move_menu(Command::Next);
-            }
-            let next = stage.activate_menu(false);
-            assert_eq!(next.screen, screen);
-            assert_eq!(next.broken, broken);
-            assert!(!next.begin);
-        }
     }
 
     #[test]

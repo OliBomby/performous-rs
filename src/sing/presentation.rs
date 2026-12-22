@@ -1,11 +1,7 @@
 //! Singing setup, player-to-track assignment and stage presentation.
-use super::{Loading, Stage, types::*};
+use super::{Stage, types::*};
 use crate::animation::Animation;
 use crate::graph::types::SingerPosition;
-
-pub fn setup_delay(controllers: bool) -> f64 {
-    if controllers { -5.0 } else { -1.0 }
-}
 
 pub fn voice_menu(players: usize, tracks: usize, duet: bool) -> VoiceMenu {
     let count = if duet { players.max(1) } else { 1 };
@@ -99,7 +95,7 @@ impl Default for Timers {
 impl Stage {
     pub fn start(&mut self) {
         self.frame_settings.take();
-        self.loading = Some(Loading::Camera);
+        self.ready = false;
         self.interacted = false;
         self.timers.duet.value.set(10.0);
     }

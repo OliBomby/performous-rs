@@ -1,6 +1,6 @@
 use super::{
     Streams, backend, parse,
-    types::{Device, Discovery, Labels, Routing, StreamSpec},
+    types::{Device, Discovery, Routing, StreamSpec},
 };
 use crate::playback::{Capture, Inputs, MAX_ANALYZERS, Output, capture};
 use crate::{
@@ -87,38 +87,21 @@ impl Session {
     pub fn restart_audio(
         &mut self,
         host: &Discovery,
-        labels: &Labels,
         settings: &Registry,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        // Resolve the new configuration before stopping the current streams.
-        let backend = settings.setting("audio/backend");
-        let backend = backend.get();
-        let selected = backend.label(labels)?;
+        // Validate the settings before closing the current streams.
+        let binding = settings.setting("audio/backend");
+        let name = binding.get().enum_name().to_owned();
+        let selected = backend(&name)?;
         let rules = settings.setting("audio/devices");
         let rules = rules.get();
         rules.check_list()?;
-        self.restart_streams(
-            host,
-            std::str::from_utf8(&selected)?,
-            &rules.value.text,
-            MAX_ANALYZERS,
-            settings,
-        )?;
-        Ok(())
-    }
-
-    pub fn restart_streams(
-        &mut self,
-        host: &Discovery,
-        selected: &str,
-        rules: &[Field],
-        limit: usize,
-        settings: &Registry,
-    ) -> Result<(), String> {
-        // The same Session is borrowed by every screen. Drop the old
-        // callbacks and mixer before the host lists devices again.
+        // Release all callbacks before opening any replacement devices.
         *self = Self::default();
-        configure(self, host, selected, rules, limit, settings)
+        configure(self, host, selected, &rules.value.text, settings)?;
+        drop(rules);
+        binding.edit().previous = name;
+        Ok(())
     }
 }
 
@@ -209,16 +192,13 @@ fn assignment_report(device: &Device, routing: &Routing, outputs: i32) -> String
 }
 
 fn start_one(
-    host: &Discovery,
+    devices: &[Device],
     streams: &mut Streams,
     session: &mut Session,
-    selected: &str,
     rule: &str,
-    limit: usize,
     settings: &Registry,
 ) -> Result<(), String> {
     let request = parse(rule)?;
-    let devices = super::detect(host, backend(selected)?)?;
     if request.name.is_empty() {
         let (channels, direction) = if request.inputs != 0 {
             (request.inputs, "input")
@@ -237,7 +217,7 @@ fn start_one(
             format!("Will try to find device matching dev: {}", request.name),
         );
     }
-    let Some(device) = devices.get(request.select(&devices)) else {
+    let Some(device) = devices.get(request.select(devices)) else {
         report(
             Level::Warning,
             format!("Audio device={rule}, exception=No such device."),
@@ -274,7 +254,7 @@ fn start_one(
         return Err("Audio stream unavailable".into());
     }
     session.devices.push((device.index, stream));
-    let routing = streams.route(&request, limit);
+    let routing = streams.route(&request, MAX_ANALYZERS);
     let rate = f64::from(request.rate);
     let mut capture = capture(request.inputs as usize);
     session
@@ -297,63 +277,38 @@ fn start_one(
 
 pub(crate) fn open_audio(
     host: &Discovery,
-    labels: &Labels,
     settings: &Registry,
 ) -> Result<Session, Box<dyn std::error::Error>> {
     let names = super::discover_names(host)?;
     let binding = settings.setting("audio/backend");
-    let mut backend = binding.edit();
-    backend.count()?;
-    backend.add_backends(&names);
-    // The configuration holds the numeric API ID until the menu selects
-    // its initial entry. Resolve again using the resulting menu index.
-    let initial = backend.label(labels)?;
-    backend.select_initial(std::str::from_utf8(&initial)?)?;
-    let selected = backend.label(labels)?;
-    drop(backend);
+    binding.edit().install_backends(&names)?;
+    let selected = backend(binding.get().enum_name())?;
     let rules = settings.setting("audio/devices");
     let rules = rules.get();
     rules.check_list()?;
-    Ok(start_streams(
-        host,
-        std::str::from_utf8(&selected)?,
-        &rules.value.text,
-        MAX_ANALYZERS,
-        settings,
-    )?)
-}
-
-fn start_streams(
-    host: &Discovery,
-    selected: &str,
-    rules: &[Field],
-    limit: usize,
-    settings: &Registry,
-) -> Result<Session, String> {
     let mut session = Session::default();
-    configure(&mut session, host, selected, rules, limit, settings)?;
+    configure(&mut session, host, selected, &rules.value.text, settings)?;
     Ok(session)
 }
 
 fn configure(
     session: &mut Session,
     host: &Discovery,
-    selected: &str,
+    selected: i32,
     rules: &[Field],
-    limit: usize,
     settings: &Registry,
 ) -> Result<(), String> {
     let description = super::discover_report(host)?;
     if !description.is_empty() {
         report(Level::Info, description);
     }
+    // Every routing rule in this session uses the same device indices.
+    let devices = super::detect(host, selected)?;
     let mut streams = Streams::default();
     for field in rules {
         let result = std::str::from_utf8(&field.bytes)
             .map_err(|e| e.to_string())
-            .and_then(|line| {
-                start_one(host, &mut streams, session, selected, line, limit, settings)
-            });
+            .and_then(|line| start_one(&devices, &mut streams, session, line, settings));
         if let Err(error) = result {
             let rule = String::from_utf8_lossy(&field.bytes);
             report(

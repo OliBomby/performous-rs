@@ -4,6 +4,7 @@ use super::{
     types::{DrawState, Painter, SongScores},
 };
 use crate::charts::types::VocalParts;
+use crate::game::ScreenId;
 use crate::graph::Image;
 use crate::menu::types::PanelHost;
 
@@ -50,7 +51,7 @@ impl PlayerScreen {
         let parts = &song.vocals;
         self.art = Some(player_art(painter, parts, mode.into())?);
         drop(song);
-        host.audio().fade_music(settings)?;
+        host.performance.audio.fade_music(settings)?;
         self.entry.localize(super::types::Labels {
             empty: painter.translate("No Players found!")?,
             hint: painter.translate("Enter a name to create a new player.")?,
@@ -65,7 +66,7 @@ impl PlayerScreen {
         let scores = host.song_scores();
         self.entry.start(timeout.into(), scores.store.players());
         if !scores.qualifies()? {
-            host.views().activate("Playlist")?;
+            host.desktop.activate(ScreenId::Playlist);
         }
         Ok(())
     }
@@ -99,10 +100,10 @@ impl PlayerScreen {
             .entry
             .control(button, frame.store.players(), has_scores);
         match action {
-            Action::Songs => host.views().activate("Songs")?,
-            Action::Pause => host.audio().toggle_pause(),
+            Action::Songs => host.desktop.activate(ScreenId::Songs),
+            Action::Pause => host.performance.audio.toggle_pause(),
             Action::Create | Action::Save if !frame.submit(&mut self.entry)? => {
-                host.views().activate("Playlist")?;
+                host.desktop.activate(ScreenId::Playlist);
             }
             _ => (),
         }
@@ -118,7 +119,7 @@ impl PlayerScreen {
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
         if art.draw(painter, window, &mut self.entry, host.song_scores(), labels)? {
-            host.views().activate("Playlist")?;
+            host.desktop.activate(ScreenId::Playlist);
         }
         Ok(())
     }

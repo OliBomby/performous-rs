@@ -1,4 +1,10 @@
-//! Decoded audio and video. Audio positions count interleaved samples.
+//! Decoded audio and video.
+//!
+//! The transport exposes song time in seconds. Stream positions count
+//! interleaved samples, so one stereo frame advances the position by two.
+//! Decoder threads fill one ring buffer per stem. If a decoder holds its
+//! buffer during a mix, that stem skips a block and rejoins at the current
+//! song position. The other stems keep playing.
 mod camera;
 
 pub(crate) use camera::CameraFeed;
@@ -116,13 +122,6 @@ pub mod types {
         pub r128: &'a [u8],
         pub replay: &'a [u8],
     }
-    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-    pub enum Poll {
-        Idle,
-        Preview,
-        Started,
-    }
-
     pub use crate::library::types::{Chart, Music as SongFiles};
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -263,6 +262,16 @@ fn sample(value: i16) -> f32 {
     crate::audio::sample::Pcm::S16.decode(i32::from(value))
 }
 
+// Match the blocking readers' poison recovery without making the callback wait.
+fn try_lock<T>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
+    use std::sync::TryLockError;
+    match mutex.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(p)) => Some(p.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
 impl Stream {
     fn samples_per_second(&self) -> f64 {
         f64::from(self.rate) * 2.0
@@ -357,10 +366,15 @@ impl Stream {
     }
 
     pub fn prepare(&self, position: i64) -> bool {
-        if !self.read(&mut [], position, 1.0) {
+        let Some(mut b) = try_lock(&self.shared.state) else {
+            return false;
+        };
+        if self
+            .read_block::<false>(&mut b, &mut [], position, 1., 1.)
+            .is_none()
+        {
             return true;
         }
-        let b = self.lock();
         let buffered = b.write - b.read;
         let size = b.data.len() as i64;
         // A short clip (or a preview close to the end of a song) can never
@@ -368,25 +382,38 @@ impl Stream {
         (buffered > size / 16 && buffered <= size) || (!b.seek && b.eof.is_some())
     }
 
+    /// Synchronous read for callers outside the audio callback.
     pub fn read(&self, output: &mut [f32], position: i64, volume: f32) -> bool {
-        self.read_block::<false>(output, position, volume, 1.)
+        self.read_block::<false>(&mut self.lock(), output, position, volume, 1.)
             .is_some()
     }
 
-    // A single steady stem or an effect can contribute directly without
-    // building a separate zeroed mix for the final volume adjustment.
-    fn mix_direct(&self, output: &mut [f32], position: i64, level: f32, volume: f32) -> bool {
-        debug_assert!(position >= 0);
-        let mixed = self.read_block::<true>(output, position, level, volume);
-        // A seek or the last partial block contributed a buffer of zeros.
-        for value in &mut output[mixed.unwrap_or(0)..] {
-            *value += 0.;
+    // A busy decoder contributes silence for this block. Only EOF retires
+    // the track. The transport keeps time across all stems.
+    fn try_mix<const DIRECT: bool>(
+        &self,
+        output: &mut [f32],
+        position: i64,
+        level: f32,
+        volume: f32,
+    ) -> bool {
+        let Some(mut b) = try_lock(&self.shared.state) else {
+            return true;
+        };
+        let mixed = self.read_block::<DIRECT>(&mut b, output, position, level, volume);
+        drop(b);
+        if DIRECT {
+            // Preserve the sign of zero from the two-pass mix.
+            for value in &mut output[mixed.unwrap_or(0)..] {
+                *value += 0.;
+            }
         }
         mixed.is_some()
     }
 
     fn read_block<const DIRECT: bool>(
         &self,
+        b: &mut Buffer,
         output: &mut [f32],
         position: i64,
         level: f32,
@@ -404,7 +431,6 @@ impl Stream {
         }
         let pos = position.max(0);
         let end = pos.checked_add(count as i64)?;
-        let mut b = self.lock();
         if b.quit
             || b.eof.is_some_and(|p| end >= p)
             || end as f64 / self.samples_per_second() >= self.duration()
@@ -427,7 +453,8 @@ impl Stream {
             b.seek = true;
             b.invalidate();
         } else {
-            let start = (b.read % size as i64) as usize;
+            // After a skipped block the playhead is ahead of the last read.
+            let start = (pos % size as i64) as usize;
             b.initialize(start, count);
             let (before, after) = b.data.split_at(start);
             let gain = level * self.gain;
@@ -448,9 +475,7 @@ impl Stream {
                 mix(dest, src);
             }
         }
-        let wake = b.consume_to(next);
-        drop(b);
-        if wake {
+        if b.consume_to(next) {
             self.shared.changed.notify_all();
         }
         Some(count)

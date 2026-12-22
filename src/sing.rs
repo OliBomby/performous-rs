@@ -19,10 +19,9 @@ use pass::StagePass;
 pub(crate) use pass::StageUpdate;
 mod load;
 mod screen;
+pub use controls::join_attempt;
 pub(crate) use controls::stage_input;
-pub use controls::{join_attempt, shortcut_edit};
-use load::enter;
-pub use load::{Load, Loading};
+pub(crate) use load::Start;
 pub(crate) use screen::{leave_stage, load_stage, run_stage};
 mod menu;
 mod navigation;
@@ -38,7 +37,7 @@ use crate::input::{
     types::{DevType, NavButton},
 };
 use presentation::Timers;
-pub use presentation::{backdrop, setup_delay, singer_position, voice_menu, voices};
+pub use presentation::{backdrop, singer_position, voice_menu, voices};
 use std::collections::HashMap;
 pub use views::{PlayerScore, VocalViews, player_score};
 
@@ -60,22 +59,6 @@ pub mod types {
         scores::{Board, Store},
         settings::Registry,
     };
-
-    pub struct LoadText {
-        pub camera: String,
-        pub video: String,
-        pub notes: String,
-        pub menu: String,
-        pub complete: String,
-        pub broken: String,
-        pub instrumental: String,
-    }
-
-    pub struct TimerInputs<'a> {
-        pub chart: crate::library::ChartRead<'a>,
-        pub output: &'a Output,
-        pub microphones: usize,
-    }
 
     #[derive(Debug, Copy, Clone)]
     pub struct Span {
@@ -269,11 +252,6 @@ pub mod types {
         Abort,
         Quit,
     }
-    pub struct Transition {
-        pub begin: bool,
-        pub broken: bool,
-        pub screen: String,
-    }
     pub struct StageRow {
         pub caption: MenuCaption,
         pub action: MenuAction,
@@ -321,7 +299,7 @@ use types::*;
 #[derive(Default)]
 pub struct Stage {
     frame_settings: std::cell::OnceCell<frame::FrameSettings>,
-    loading: Option<Loading>,
+    ready: bool,
     menu: menu::StageMenu,
     timers: Timers,
     prompts: Prompts,
@@ -362,7 +340,7 @@ impl Stage {
         self.frame_settings.take();
         self.clear_views();
         self.visuals.release_theme();
-        self.loading = None;
+        self.ready = false;
         self.menu = menu::StageMenu::default();
         self.fading = false;
         self.notes = None;

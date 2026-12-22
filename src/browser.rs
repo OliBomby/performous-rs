@@ -139,9 +139,9 @@ impl types::PanelHost<'_> {
     pub(crate) fn browse(&mut self) -> PickerFrame<'_> {
         PickerFrame {
             list: CatalogView {
-                songs: self.songs,
-                loader: self.loader,
-                history: self.store,
+                songs: &mut self.library.view,
+                loader: &self.library.loader,
+                history: &mut self.library.history,
                 charts: self.locale,
             },
             queue: self.queue,

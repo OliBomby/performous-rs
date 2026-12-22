@@ -164,7 +164,7 @@ pub(super) fn run(
         logging::record(System::LOGGER, Level::Notice, message);
         // Keep the probed streams open until stdout has flushed.
         let probe = app.audio_probe()?;
-        let _session = crate::devices::open_audio(probe.devices, probe.labels, probe.settings())?;
+        let _session = crate::devices::open_audio(probe.devices, probe.settings())?;
         let mut report = crate::devices::discover_report(probe.devices)?;
         report.push_str(audio_usage());
         app.print(false, report.as_bytes());

@@ -43,13 +43,26 @@ fn replacing_a_preload_cancels_the_old_song_and_queued_commands() {
     bus.pause(true);
     assert!(!bus.music(&mut frame));
     assert_eq!(frame, [0., 0.]);
-    bus.seek_all(0.25, false);
+    bus.seek_to(0.25);
     assert!(!bus.paused());
     bus.track_level("guitar".into(), 0.125);
     bus.pitch_bend("guitar".into(), -0.5);
     bus.update(false);
     assert!(bus.music(&mut frame));
     assert_eq!(frame, [0., 0.125]);
+}
+
+#[test]
+fn absolute_seek_while_preloading_survives_the_handoff() {
+    let bus = output();
+    queue(&bus, [32767, 0], 0.);
+    bus.pause(true);
+    assert!(!bus.update(false));
+    bus.seek_to(2.);
+    bus.skip_by(1.); // A relative skip cannot move a song without a clock.
+    assert!(bus.update(true));
+    assert!(bus.music(&mut [0.; 2]));
+    assert!((2.0..=2.25).contains(&bus.position()));
 }
 
 #[test]
@@ -144,7 +157,11 @@ fn rendering_and_seeking_during_repeated_preloads_do_not_share_mutable_buffers()
         scope.spawn(|| {
             for n in 0..500 {
                 bus.pause(n % 3 == 0);
-                bus.seek_all(0., n % 2 == 0);
+                if n % 2 == 0 {
+                    bus.skip_by(0.);
+                } else {
+                    bus.seek_to(0.);
+                }
                 bus.toggle_center();
                 bus.track_level("guitar".into(), 0.75);
                 bus.trigger("missing".into());

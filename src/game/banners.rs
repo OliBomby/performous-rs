@@ -2,6 +2,7 @@
 //! share the fade clock and are painted underneath any open dialog.
 use super::{Animation, types::*};
 use crate::graph::Image;
+use crate::settings::types::Labels;
 use crate::{
     graph::types::{DrawState, Label, Painter},
     textures::types::Vertex,

@@ -1,16 +1,8 @@
 //! Translate units and toggles for both notifications and the configuration
 //! menu. Native directory names can contain arbitrary bytes.
 
-use super::{
-    choices::BackendChoice,
-    types::{DisplayMode, Item},
-};
+use super::types::{DisplayMode, Item};
 use crate::fields::substitute_count;
-use std::sync::{LazyLock, Mutex};
-
-// First lookup uses the saved host type. The menu then stores indices.
-// Retain that conversion state for subsequent menu and audio restarts.
-static BACKEND: LazyLock<Mutex<BackendChoice>> = LazyLock::new(Mutex::default);
 
 pub struct Labels;
 
@@ -58,15 +50,6 @@ impl Item {
     }
 
     pub fn label(&self, labels: &Labels) -> Result<Vec<u8>, String> {
-        if self.name == "audio/backend" {
-            let (id, choice) = {
-                let mut choice = BACKEND.lock().unwrap_or_else(|e| e.into_inner());
-                (choice.resolve(self)?, *choice)
-            };
-            let host = labels.audio_apis().map_err(|e| e.to_string())?;
-            let (index, name) = crate::devices::backend_name(host, id)?;
-            return Ok(choice.backend_label(index, name.as_deref()).into_bytes());
-        }
         self.localized(
             |key| labels.translate(key).map_err(|e| e.to_string()),
             |n| {
@@ -147,11 +130,11 @@ mod tests {
     fn only_units_and_toggle_labels_are_translated_in_notifications() {
         let mut volume = blank_item("uint");
         volume.unit = "%".into();
-        volume.value.current.count = 65;
+        volume.set_count(65).unwrap();
         assert_eq!(localized(&volume), b"65_%");
         let mut toggle = blank_item("bool");
         assert_eq!(localized(&toggle), b"_Disabled");
-        toggle.value.current.flag = true;
+        toggle.set_flag(true).unwrap();
         assert_eq!(localized(&toggle), b"_Enabled");
         let mut list = blank_item("string_list");
         assert_eq!(localized(&list), b"N=0");

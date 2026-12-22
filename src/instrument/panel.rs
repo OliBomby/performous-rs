@@ -1,6 +1,7 @@
 //! Instrument join and pause menus. Navigation and a fret change can both
 //! occur on one input, with the navigation taking effect first.
 use super::{Artwork, Overlay, Tracks, art::DrawResult, types::*};
+use crate::game::ScreenId;
 use crate::{
     display::{self, types::Layer},
     textures::types::Layout,
@@ -371,7 +372,7 @@ impl Panel {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Command {
-    Activate(&'static str),
+    Activate(ScreenId),
     Report,
     Adjust,
     Refresh,
@@ -398,11 +399,11 @@ impl EventBatch {
                 }
                 PanelEffect::Restart | PanelEffect::Quit => {
                     let screen = if response.effect == PanelEffect::Restart {
-                        "Sing"
+                        ScreenId::Sing
                     } else {
-                        "Songs"
+                        ScreenId::Songs
                     };
-                    debug(format!("Entering screen={screen}..."));
+                    debug(format!("Entering screen={}...", screen.name()));
                     run(Command::Activate(screen))?;
                 }
                 _ => {}
@@ -479,6 +480,11 @@ fn commands_precede_selection_and_refresh() {
     );
     assert_eq!(
         commands(PanelEffect::Restart, PanelEffect::Quit),
-        [Activate("Sing"), Activate("Songs"), Adjust, Refresh]
+        [
+            Activate(ScreenId::Sing),
+            Activate(ScreenId::Songs),
+            Adjust,
+            Refresh
+        ]
     );
 }

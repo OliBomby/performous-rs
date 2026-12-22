@@ -27,19 +27,15 @@ impl PendingSave {
             return Ok(Effect::None);
         }
 
-        let mut entry = item
-            .value
-            .stored_value(name, &item.kind)
-            .map_err(|e| e.to_string())?;
+        let mut entry = item.value.stored_value(name).map_err(|e| e.to_string())?;
         let mut effect = Effect::None;
         match name {
             "audio/backend" => {
                 // The menu holds a label index. The file holds a PortAudio host API ID.
                 let old = backend(&item.previous)?;
                 let new = backend(item.enum_name())?;
-                let changed = !item.previous.is_empty() && item.previous != item.enum_name();
-                entry.value.numeric = f64::from(if changed { new } else { old });
-                if changed {
+                entry.value.numeric = f64::from(new);
+                if new != old {
                     effect = Effect::Restart;
                 }
             }
@@ -53,7 +49,7 @@ impl PendingSave {
             }
             _ => {}
         }
-        if effect != Effect::None {
+        if effect == Effect::Language {
             let label = item.enum_name().to_owned();
             item.select_enum(&label)?;
         }

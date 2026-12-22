@@ -58,13 +58,6 @@ pub mod types {
         Notifications,
     }
 
-    pub use crate::settings::types::Labels;
-
-    pub struct Feedback<'a> {
-        pub banners: &'a super::Banners,
-        pub labels: &'a Labels,
-    }
-
     #[derive(Debug, Default)]
     pub struct Loading {
         pub count: usize,
@@ -88,86 +81,89 @@ pub mod types {
 }
 use types::*;
 
-impl<'a> Feedback<'a> {
-    fn settings(&self) -> &'a crate::settings::Registry {
-        crate::settings::desktop_settings()
-    }
-}
-
 mod banners;
 pub use banners::{BannerArt, Banners, Notification, banners, notification};
 
-struct RegisteredScreen {
-    name: String,
-    view: Option<RefCell<View>>,
+/// Screen names are part of the settings schema. Only the intro menu
+/// reads them from text. All internal navigation uses these destinations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScreenId {
+    Intro,
+    Songs,
+    Sing,
+    Practice,
+    AudioDevices,
+    Paths,
+    Players,
+    Playlist,
+}
+
+impl ScreenId {
+    const ALL: [Self; 8] = [
+        Self::Intro,
+        Self::Songs,
+        Self::Sing,
+        Self::Practice,
+        Self::AudioDevices,
+        Self::Paths,
+        Self::Players,
+        Self::Playlist,
+    ];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Intro => "Intro",
+            Self::Songs => "Songs",
+            Self::Sing => "Sing",
+            Self::Practice => "Practice",
+            Self::AudioDevices => "AudioDevices",
+            Self::Paths => "Paths",
+            Self::Players => "Players",
+            Self::Playlist => "Playlist",
+        }
+    }
+
+    pub(crate) fn named(name: &str) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|id| id.name() == name)
+            .ok_or_else(|| format!("Screen {name} does not exist"))
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Transition {
-    Leave(usize),
-    Enter(usize),
+    Leave(ScreenId),
+    Enter(ScreenId),
 }
 
+#[derive(Default)]
 pub struct Desktop {
     pub(crate) camera_enabled: bool,
-    screens: Vec<RegisteredScreen>,
-    pending: Cell<Option<usize>>,
-    active: Cell<Option<usize>>,
+    screens: [Option<RefCell<View>>; ScreenId::ALL.len()],
+    pending: Cell<Option<ScreenId>>,
+    active: Cell<Option<ScreenId>>,
     finished: Cell<bool>,
     screenshot: Cell<bool>,
 }
 
 pub fn desktop() -> Box<Desktop> {
-    Box::new(Desktop {
-        camera_enabled: false,
-        screens: Vec::new(),
-        pending: Cell::new(None),
-        active: Cell::new(None),
-        finished: Cell::new(false),
-        screenshot: Cell::new(false),
-    })
+    Box::default()
 }
 
 impl Desktop {
-    fn register_screen(&mut self, name: String, view: Option<View>) -> bool {
-        if self.screens.iter().any(|entry| entry.name == name) {
-            return false;
-        }
-        self.screens.push(RegisteredScreen {
-            name,
-            view: view.map(RefCell::new),
-        });
-        true
+    pub fn has_stage(&self) -> bool {
+        self.screens[ScreenId::Sing as usize].is_some()
     }
 
-    fn screen(&self, index: usize) -> Option<&RegisteredScreen> {
-        self.screens.get(index)
+    pub fn is_intro(&self) -> bool {
+        self.active.get() == Some(ScreenId::Intro)
     }
 
-    fn current_screen(&self) -> Option<&RegisteredScreen> {
-        self.active.get().and_then(|index| self.screen(index))
-    }
-
-    pub fn has_stage(&self) -> Result<bool, String> {
-        Ok(self.screens[self.find("Sing")?].view.is_some())
-    }
-
-    pub fn find(&self, name: &str) -> Result<usize, String> {
-        self.screens
-            .iter()
-            .position(|entry| entry.name == name)
-            .ok_or_else(|| format!("Screen {name} does not exist"))
-    }
-
-    pub fn practice(
-        &self,
-        router: &mut Router,
-        output: &crate::playback::Output,
-        event: &Action,
-    ) -> Result<(), String> {
+    pub fn practice(&self, router: &mut Router, output: &crate::playback::Output, event: &Action) {
         use crate::menu::{practice_action, types::Action as MenuAction};
         match practice_action(event.button) {
-            MenuAction::ReturnHome => self.activate("Intro")?,
+            MenuAction::ReturnHome => self.activate(ScreenId::Intro),
             MenuAction::Pause => output.pause(!output.paused()),
             _ => {}
         }
@@ -182,12 +178,12 @@ impl Desktop {
                 output.trigger(sample.to_owned());
             }
         }
-        Ok(())
     }
 
-    pub fn activate(&self, name: &str) -> Result<(), String> {
-        self.pending.set(Some(self.find(name)?));
-        Ok(())
+    /// Queue a screen change so the current handler can finish using its view.
+    /// The last request before the next transition wins.
+    pub fn activate(&self, screen: ScreenId) {
+        self.pending.set(Some(screen));
     }
 
     // Consume a request before exit/enter callbacks. Either callback may
@@ -284,12 +280,7 @@ impl Desktop {
             NavButton::VOLUME_DOWN => -1,
             _ => return None,
         };
-        let screen = self
-            .active
-            .get()
-            .and_then(|i| self.screens.get(i))
-            .map(|entry| entry.name.as_str());
-        let key = if matches!(screen, Some("Sing" | "Practice")) {
+        let key = if matches!(self.active.get(), Some(ScreenId::Sing | ScreenId::Practice)) {
             "audio/music_volume"
         } else {
             "audio/preview_volume"
@@ -366,6 +357,7 @@ pub fn samples() -> Vec<Sample> {
 mod tests {
     use super::*;
     use crate::animation::WALL;
+    use ScreenId::{Intro, Sing, Songs};
 
     #[test]
     fn practice_claims_hits_while_pausing_and_leaving_the_screen() {
@@ -373,8 +365,7 @@ mod tests {
             self,
             types::{DevType, NavMenu},
         };
-        let mut game = desktop();
-        game.register_screen("Intro".into(), None);
+        let game = desktop();
         let mut router = input::router();
         router.enable_devices(true);
         let output = crate::playback::output();
@@ -391,15 +382,15 @@ mod tests {
             repeat: 0,
         };
         assert!(router.direct(&mut hit));
-        game.practice(&mut router, &output, &event).unwrap();
+        game.practice(&mut router, &output, &event);
         assert!(output.paused());
         assert!(!router.can_claim(hit.source.key()));
         event.button = NavButton::START;
         hit.value = 0.;
         assert!(router.direct(&mut hit));
-        game.practice(&mut router, &output, &event).unwrap();
+        game.practice(&mut router, &output, &event);
         assert!(!router.can_claim(hit.source.key()));
-        assert_eq!(game.pending.get(), Some(0));
+        assert_eq!(game.pending.get(), Some(Intro));
     }
 
     #[test]
@@ -429,11 +420,8 @@ mod tests {
 
     #[test]
     fn transitions_consume_one_request_even_when_both_views_queue_another() {
-        let mut game = desktop();
-        for name in ["Intro", "Songs", "Sing"] {
-            game.register_screen(name.to_owned(), None);
-        }
-        game.activate("Intro").unwrap();
+        let game = desktop();
+        game.activate(ScreenId::Intro);
         let mut events = vec![];
         for _ in 0..4 {
             game.transition(|state, change| {
@@ -441,15 +429,15 @@ mod tests {
                 match change {
                     Transition::Leave(index) => {
                         assert_eq!(state.active.get(), Some(index));
-                        if index == 0 {
-                            state.activate("Intro")?;
+                        if index == Intro {
+                            state.activate(ScreenId::Intro);
                         }
                     }
                     Transition::Enter(index) => {
                         assert!(state.active.get().is_none());
                         match index {
-                            0 => state.activate("Songs")?,
-                            1 => state.activate("Sing")?,
+                            Intro => state.activate(Songs),
+                            Songs => state.activate(Sing),
                             _ => {}
                         }
                     }
@@ -459,21 +447,29 @@ mod tests {
             .unwrap();
         }
         use Transition::{Enter, Leave};
-        assert_eq!(events, [Enter(0), Leave(0), Enter(1), Leave(1), Enter(2)]);
-        assert_eq!(game.active.get(), Some(2));
+        assert_eq!(
+            events,
+            [
+                Enter(Intro),
+                Leave(Intro),
+                Enter(Songs),
+                Leave(Songs),
+                Enter(Sing)
+            ]
+        );
+        assert_eq!(game.active.get(), Some(Sing));
     }
 
     #[test]
     fn transition_failure_preserves_the_last_completed_boundary() {
-        let mut game = desktop();
-        game.register_screen("Songs".to_owned(), None);
-        game.activate("Songs").unwrap();
+        let game = desktop();
+        game.activate(ScreenId::Songs);
         game.update_screen().unwrap();
-        game.activate("Songs").unwrap();
+        game.activate(ScreenId::Songs);
         let error = game.transition(|_, _| Err("leave".into())).unwrap_err();
         assert_eq!(error.to_string(), "leave");
         assert!(game.active.get().is_some());
-        game.activate("Songs").unwrap();
+        game.activate(ScreenId::Songs);
         let error = game
             .transition(|_, op| match op {
                 Transition::Leave(_) => Ok(()),
@@ -486,27 +482,17 @@ mod tests {
 
     #[test]
     fn screen_requests_keep_their_volume_target_until_the_transition() {
-        let mut game = desktop();
-        assert!(game.register_screen("Songs".into(), None));
-        assert_eq!(game.has_stage().unwrap_err(), "Screen Sing does not exist");
-        assert!(game.register_screen("Sing".into(), None));
-        assert!(!game.has_stage().unwrap());
-        assert!(!game.register_screen("Sing".into(), None));
-        game.activate("Sing").unwrap();
-        assert!(game.activate("Unknown").is_err());
-        assert_eq!(game.pending.get(), Some(1));
+        let game = desktop();
+        game.activate(Sing);
+        assert_eq!(game.pending.get(), Some(Sing));
         assert!(game.active.get().is_none());
         game.update_screen().unwrap();
-        assert_eq!(game.active.get(), Some(1));
-        assert!(std::ptr::eq(
-            game.current_screen().unwrap(),
-            game.screen(1).unwrap()
-        ));
+        assert_eq!(game.active.get(), Some(Sing));
+        game.activate(Songs);
         assert_eq!(
             game.volume(NavButton::VOLUME_DOWN),
             Some(("audio/music_volume", -1))
         );
-        game.activate("Songs").unwrap();
         game.update_screen().unwrap();
         assert_eq!(
             game.volume(NavButton::VOLUME_UP),
@@ -518,31 +504,12 @@ mod tests {
     #[test]
     fn screen_can_request_a_transition_and_finish_while_its_slot_is_borrowed() {
         let mut game = desktop();
-        game.register_screen("Songs".into(), None);
-        game.register_screen("Sing".into(), None);
-        let callback = &*game;
-        let view = callback.screen(0).unwrap();
-        callback.activate("Sing").unwrap();
-        callback.finish();
-        assert!(callback.finished());
-        assert!(std::ptr::eq(view, callback.screen(0).unwrap()));
-        assert_eq!(game.pending.get(), Some(1));
-    }
-
-    #[test]
-    fn duplicate_screen_keeps_the_first_owner_and_slot() {
-        let mut game = desktop();
-        assert!(game.register_screen("Songs".into(), None));
-        let first = std::ptr::from_ref(game.screen(0).unwrap());
-        assert!(!game.register_screen("Songs".into(), None));
-        assert_eq!(
-            first,
-            std::ptr::from_ref(game.screen(game.find("Songs").unwrap()).unwrap())
-        );
-        assert!(game.register_screen("Practice".into(), None));
-        assert_eq!(game.find("Practice").unwrap(), 1);
-        assert!(game.screen(2).is_none());
-        assert!(game.current_screen().is_none());
+        game.screens[Sing as usize] = Some(RefCell::new(View::Stage(crate::sing::stage())));
+        let _view = game.screens[Sing as usize].as_ref().unwrap().borrow_mut();
+        game.activate(Songs);
+        game.finish();
+        assert!(game.finished());
+        assert_eq!(game.pending.get(), Some(Songs));
     }
 
     #[test]

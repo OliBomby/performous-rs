@@ -291,11 +291,11 @@ impl Sink for Stream {
                 let (level, message) = match issue {
                     AudioIssue::Negative(at) => (
                         Level::Warning,
-                        format!("Negative audio sample_position={at} seconds, frame ignored."),
+                        format!("Ignoring audio frame at negative sample index {at}."),
                     ),
                     AudioIssue::Gap { expected, received } => (
                         Level::Debug,
-                        format!("Audio gap: expected={expected}, received={received}."),
+                        format!("Audio gap. Expected sample {expected}, received {received}."),
                     ),
                 };
                 codec.diagnostic(level, message.into_bytes())?;

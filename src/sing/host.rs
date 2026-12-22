@@ -1,8 +1,8 @@
 //! A stage pass borrows only the resources it needs. Each borrow ends
 //! before the next pass, even when a song queues a screen transition.
 use super::{Stage, StagePass, StageResult, StageUpdate, types::*};
+use crate::game::ScreenId;
 use crate::library::types::LoadPass;
-use crate::playback::Singers;
 
 pub(crate) trait Host {
     fn settings(&self) -> &Registry;
@@ -10,23 +10,23 @@ pub(crate) trait Host {
     fn output(&self) -> &Output;
     fn update(&mut self, stage: &mut Stage, request: &StageUpdate) -> StageResult;
     fn paint(&mut self, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult;
-    fn scoring(&mut self) -> &mut Singers;
-    fn timer_inputs(&self) -> StageResult<TimerInputs<'_>>;
-    fn progress(&mut self, stage: &Stage, message: &str, fraction: f32) -> StageResult;
+    fn update_scoring(&mut self);
+    fn has_microphones(&self) -> bool;
+    fn progress(&mut self, stage: &Stage, key: &str, fraction: f32) -> StageResult;
     fn camera_enabled(&self) -> bool;
     fn load(&mut self, pass: LoadPass) -> Result<(), String>;
-    fn activate(&mut self, name: &str) -> StageResult;
+    fn activate(&mut self, screen: ScreenId);
     fn warning(&mut self, message: &str) -> StageResult;
     fn label(&self, name: &str) -> StageResult<String>;
     fn mix(&mut self, stage: &mut Stage, mute: bool) -> StageResult;
     fn router(&mut self) -> &mut Router;
-    fn join_hint(&mut self, message: &str) -> StageResult;
+    fn join_hint(&mut self, message: &str);
     fn painter(&self) -> StageResult<&Painter>;
     fn band_canvas(&mut self) -> StageResult<BandCanvas<'_>>;
     fn empty_results(&mut self, stage: &Stage) -> bool;
     fn mark_broken(&mut self, broken: bool);
     fn post_scores(&mut self) -> Result<bool, String>;
-    fn playing(&mut self) -> &mut NowPlaying;
+    fn begin_entry(&mut self);
     fn flash(&mut self, key: &str) -> StageResult;
 
     fn option(&self, name: &str) -> Result<bool, String> {
@@ -56,7 +56,7 @@ impl Host for PanelHost<'_> {
         Ok(self.chart()?)
     }
     fn output(&self) -> &Output {
-        self.audio().output()
+        self.performance.audio.output()
     }
 
     fn update(&mut self, stage: &mut Stage, request: &StageUpdate) -> StageResult {
@@ -65,64 +65,55 @@ impl Host for PanelHost<'_> {
     fn paint(&mut self, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult {
         pass.render(stage, self)
     }
-    fn scoring(&mut self) -> &mut Singers {
-        self.song_scores().store.singers()
+    fn update_scoring(&mut self) {
+        self.library.history.singers().update_scoring(false);
     }
-    fn timer_inputs(&self) -> StageResult<TimerInputs<'_>> {
-        Ok(TimerInputs {
-            chart: self.chart()?,
-            output: self.output(),
-            microphones: self.audio().inputs().count(),
-        })
+    fn has_microphones(&self) -> bool {
+        self.performance.audio.inputs().count() > 0
     }
-    fn progress(&mut self, _: &Stage, message: &str, fraction: f32) -> StageResult {
-        self.progress(message, fraction)
+    fn progress(&mut self, _: &Stage, key: &str, fraction: f32) -> StageResult {
+        self.progress(&self.painter.translate(key)?, fraction)
     }
     fn camera_enabled(&self) -> bool {
-        self.views().camera_enabled
+        self.desktop.camera_enabled
     }
     fn load(&mut self, pass: LoadPass) -> Result<(), String> {
-        let result = {
-            let mut load = self.song_edit().map_err(|error| error.to_string())?;
-            load.chart.load_song(load.locale, pass, false)
-        };
+        let result = self
+            .performance
+            .playing
+            .edit_stage()?
+            .load_song(self.locale, pass, false);
         #[cfg(feature = "webserver")]
         if pass == LoadPass::Reload {
-            self.loader.progress().metadata_changed();
+            self.library.loader.progress().metadata_changed();
         }
         result
     }
-    fn activate(&mut self, name: &str) -> StageResult {
-        Ok(self.views().activate(name)?)
+    fn activate(&mut self, screen: ScreenId) {
+        self.desktop.activate(screen);
     }
     fn warning(&mut self, message: &str) -> StageResult {
         self.banners.open_dialog(self.painter, message.as_bytes())
     }
     fn label(&self, name: &str) -> StageResult<String> {
-        Ok(self.painter().translate(name)?)
+        Ok(self.painter.translate(name)?)
     }
     fn mix(&mut self, stage: &mut Stage, mute: bool) -> StageResult {
-        let session = self.performance();
-        let mix = stage.plan_mix(&*session.playing.stage_chart()?, mute);
-        let audio = if let Some(name) = mix.insert {
-            let mut frame = self.song_edit()?;
-            frame.chart.music.entry(name);
-            frame.audio
-        } else {
-            session.audio()
-        };
-        audio.output().apply_mix(mix.streams);
+        let mix = stage.plan_mix(&*self.chart()?, mute);
+        if let Some(name) = mix.insert {
+            self.performance.playing.edit_stage()?.music.entry(name);
+        }
+        self.output().apply_mix(mix.streams);
         Ok(())
     }
     fn router(&mut self) -> &mut Router {
-        self.performance_mut().controllers.router()
+        self.performance.controllers.router()
     }
-    fn join_hint(&mut self, message: &str) -> StageResult {
-        self.banners().join_hint(message);
-        Ok(())
+    fn join_hint(&mut self, message: &str) {
+        self.banners.join_hint(message);
     }
     fn painter(&self) -> StageResult<&Painter> {
-        Ok(self.painter())
+        Ok(self.painter)
     }
     fn band_canvas(&mut self) -> StageResult<BandCanvas<'_>> {
         Ok(BandCanvas {
@@ -138,7 +129,7 @@ impl Host for PanelHost<'_> {
         })
     }
     fn empty_results(&mut self, stage: &Stage) -> bool {
-        stage.empty_results(self.song_scores().store.scores())
+        stage.empty_results(self.library.history.scores())
     }
     fn mark_broken(&mut self, broken: bool) {
         self.song_scores().mark_broken(broken);
@@ -146,8 +137,8 @@ impl Host for PanelHost<'_> {
     fn post_scores(&mut self) -> Result<bool, String> {
         self.song_scores().post_scores()
     }
-    fn playing(&mut self) -> &mut NowPlaying {
-        self.playing()
+    fn begin_entry(&mut self) {
+        self.performance.playing.begin_entry();
     }
     fn flash(&mut self, key: &str) -> StageResult {
         Ok(self

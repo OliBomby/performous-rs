@@ -3,14 +3,12 @@
 //! before handing the queue to the new instrument.
 use super::{Stage, types::*};
 use crate::input::types::{Action, Claim};
-use crate::settings::types::Edit;
+use crate::settings::types::Change;
 
 /// Keep the in-song display modes independent of the menu's clamping.
 /// A shortcut wraps even when a loaded value is outside its normal range.
-pub fn shortcut_edit(key: Shortcut) -> Edit {
-    use crate::settings::types::Change;
-
-    let (name, change) = match key {
+fn shortcut_edit(key: Shortcut) -> Option<(&'static str, Change)> {
+    Some(match key {
         Shortcut::Suppress => ("audio/suppress_center_channel", Change::Toggle),
         Shortcut::Vocals => ("audio/mute_vocals_track", Change::Toggle),
         Shortcut::Karaoke => ("game/karaoke_mode", Change::Cycle(2)),
@@ -23,44 +21,8 @@ pub fn shortcut_edit(key: Shortcut) -> Edit {
         Shortcut::RoundTripUp => ("audio/round-trip", Change::Increase),
         Shortcut::ControllerEarlier => ("audio/controller_delay", Change::Decrease),
         Shortcut::ControllerLater => ("audio/controller_delay", Change::Increase),
-        _ => ("", Change::Unchanged),
-    };
-    Edit { name, change }
-}
-
-#[derive(Debug, Default, Copy, Clone)]
-struct StageKey {
-    code: u32,
-    modified: bool,
-    shift: bool,
-    results: bool,
-    playing_instrument: bool,
-    dance: bool,
-}
-struct Hotkey {
-    shortcut: Shortcut,
-    edit: Edit,
-}
-
-impl StageKey {
-    fn from_event(
-        event: &crate::game::types::ScreenInput<'_>,
-        dance: bool,
-        results: bool,
-        playing_instrument: bool,
-    ) -> Self {
-        if !event.pressed {
-            return Self::default();
-        }
-        Self {
-            code: event.code,
-            modified: event.modified,
-            shift: event.shift,
-            dance,
-            results,
-            playing_instrument,
-        }
-    }
+        _ => return None,
+    })
 }
 
 /// Keep each borrow local. Reentering after a reload may replace the
@@ -73,41 +35,36 @@ pub(crate) fn stage_input(
     if !stage.ready() {
         return Ok(());
     }
-    let input = StageKey::from_event(
-        event,
-        !host.chart()?.dance.tracks.is_empty(),
-        stage.has_results(),
-        event.pressed && stage.instruments.playing(),
-    );
-    let Hotkey { shortcut, edit } = stage.key(input);
+    let dance = !host.chart()?.dance.tracks.is_empty();
+    let shortcut = stage.key(event, dance);
     if shortcut == Shortcut::Ignore {
         return Ok(());
     }
-    if !edit.name.is_empty() {
+    if let Some((name, change)) = shortcut_edit(shortcut) {
         if shortcut == Shortcut::Webcam && !super::load::open_camera(stage, host) {
             return Ok(());
         }
         if shortcut == Shortcut::Suppress {
             host.output().toggle_center();
         }
-        host.settings().setting(edit.name).edit().apply(&edit)?;
+        host.settings().setting(name).edit().apply(change)?;
         if shortcut == Shortcut::Vocals {
-            let gain = if host.option(edit.name)? { 0. } else { 1. };
+            let gain = if host.option(name)? { 0. } else { 1. };
             host.output().track_level("Vocals".into(), gain);
         }
-        host.flash(edit.name)?;
+        host.flash(name)?;
         if shortcut == Shortcut::Webcam {
-            let paused = !host.option(edit.name)?;
+            let paused = !host.option(name)?;
             stage.media.pause_camera(paused);
         }
-    } else if matches!(shortcut, Shortcut::Reload | Shortcut::Restart) {
-        let position = host.output().position();
-        super::load_stage(stage, host, true)?;
-        if stage.ready() && shortcut == Shortcut::Reload {
-            host.output().pause(true);
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            host.output().seek_all(position, false);
+    } else if shortcut == Shortcut::Reload {
+        let start = super::Start::Reload(host.output().position());
+        super::load_stage(stage, host, start)?;
+        if stage.ready() {
+            host.output().pause(false);
         }
+    } else if shortcut == Shortcut::Restart {
+        super::load_stage(stage, host, super::Start::Restart)?;
     } else if host.output().playback_shortcut(
         &*host.chart()?,
         shortcut,
@@ -172,19 +129,18 @@ impl Stage {
         }
     }
 
-    fn key(&mut self, input: StageKey) -> Hotkey {
+    fn key(&mut self, event: &ScreenInput<'_>, dance: bool) -> Shortcut {
         // Even a mouse event cancels automatic duet selection.
         self.interact();
-        let shortcut =
-            if input.modified && !input.results && !self.menu_open() && !input.playing_instrument {
-                super::shortcut(input.code, input.shift, input.dance)
-            } else {
-                Shortcut::Ignore
-            };
-        Hotkey {
-            shortcut,
-            edit: shortcut_edit(shortcut),
+        if !event.pressed
+            || !event.modified
+            || self.has_results()
+            || self.menu_open()
+            || self.instruments.playing()
+        {
+            return Shortcut::Ignore;
         }
+        super::shortcut(event.code, event.shift, dance)
     }
 
     pub fn control(
@@ -337,65 +293,65 @@ mod tests {
 
     #[test]
     fn performance_shortcuts_edit_the_same_live_controls_as_the_menus() {
-        use crate::settings::types::{Bounds, Control as Setting};
+        use crate::settings::{blank_item, types::Bounds};
         let limits = Bounds {
             minimum: -0.5,
             maximum: 0.5,
             step: 0.01,
         };
-        let mut option = Setting::default();
+        let mut option = blank_item("bool");
         for (code, name) in [
             (6, "audio/suppress_center_channel"),
             (25, "audio/mute_vocals_track"),
             (26, "game/pitch"),
             (4, "graphic/webcam"),
         ] {
-            let edit = shortcut_edit(crate::sing::shortcut(code, false, false));
-            assert_eq!(edit.name, name);
-            option.adjust(&edit, limits);
-            assert!(option.current.flag);
-            option.adjust(&edit, limits);
-            assert!(!option.current.flag);
+            let (key, change) = shortcut_edit(crate::sing::shortcut(code, false, false)).unwrap();
+            assert_eq!(key, name);
+            option.apply(change).unwrap();
+            assert!(option.flag().unwrap());
+            option.apply(change).unwrap();
+            assert!(!option.flag().unwrap());
         }
+        let mut option = blank_item("uint");
         for (code, name, sequence) in [
             (14, "game/karaoke_mode", [1, 2, 0, 1]),
             (11, "game/Textstyle", [1, 0, 1, 0]),
         ] {
-            let edit = shortcut_edit(crate::sing::shortcut(code, false, false));
-            assert_eq!(edit.name, name);
-            option.current.count = 0;
+            let (key, change) = shortcut_edit(crate::sing::shortcut(code, false, false)).unwrap();
+            assert_eq!(key, name);
+            option.set_count(0).unwrap();
             for expected in sequence {
-                option.adjust(&edit, limits);
-                assert_eq!(option.current.count, expected);
+                option.apply(change).unwrap();
+                assert_eq!(option.count().unwrap(), expected);
             }
-            option.current.count = u16::MAX;
-            option.adjust(&edit, limits);
-            assert_eq!(option.current.count, 0);
+            option.set_count(u16::MAX).unwrap();
+            option.apply(change).unwrap();
+            assert_eq!(option.count().unwrap(), 0);
         }
+        let mut option = blank_item("float");
+        option.bounds = limits;
         for (code, name) in [
             (54, "audio/video_delay"),
             (45, "audio/round-trip"),
             (47, "audio/controller_delay"),
         ] {
-            let earlier = shortcut_edit(crate::sing::shortcut(code, false, false));
-            let later = shortcut_edit(crate::sing::shortcut(code + 1, true, true));
-            assert_eq!(earlier.name, name);
-            assert_eq!(later.name, name);
-            option.current.decimal = 0.0;
-            option.adjust(&earlier, limits);
-            assert_eq!(option.current.decimal, -0.01);
-            option.adjust(&later, limits);
-            assert_eq!(option.current.decimal, 0.0);
-            option.current.decimal = 0.5;
-            option.adjust(&later, limits);
-            assert_eq!(option.current.decimal, 0.5);
+            let (first, earlier) =
+                shortcut_edit(crate::sing::shortcut(code, false, false)).unwrap();
+            let (second, later) =
+                shortcut_edit(crate::sing::shortcut(code + 1, true, true)).unwrap();
+            assert_eq!((first, second), (name, name));
+            option.set_decimal(0.0).unwrap();
+            option.apply(earlier).unwrap();
+            assert_eq!(option.decimal().unwrap(), -0.01);
+            option.apply(later).unwrap();
+            assert_eq!(option.decimal().unwrap(), 0.0);
+            option.set_decimal(0.5).unwrap();
+            option.apply(later).unwrap();
+            assert_eq!(option.decimal().unwrap(), 0.5);
         }
         for code in [0, 21, 22, 74, 79, 80] {
-            let edit = shortcut_edit(crate::sing::shortcut(code, false, false));
-            assert!(edit.name.is_empty());
-            let before = option.current;
-            option.adjust(&edit, limits);
-            assert_eq!(option.current, before);
+            assert!(shortcut_edit(crate::sing::shortcut(code, false, false)).is_none());
         }
     }
 }
@@ -450,29 +406,16 @@ mod stage_tests {
 
     #[test]
     fn released_reload_keys_only_cancel_the_default_start() {
-        let mut event = crate::game::types::ScreenInput {
-            action: crate::game::types::Key::Forward,
-            pressed: false,
-            typed: false,
-            code: 21,
-            modified: true,
-            alt: false,
-            shift: true,
-            backspace: false,
-            text: &[],
-        };
+        let desktop = crate::game::desktop();
         let mut stage = Stage::default();
         stage.set_menu(false);
-        let mut next = |event: &crate::game::types::ScreenInput<'_>| {
-            stage
-                .key(StageKey::from_event(event, false, false, false))
-                .shortcut
+        let mut key = |kind, modifiers| {
+            let event = desktop.screen_input(kind, 21, modifiers, 0xc0, &[]);
+            stage.key(&event, false)
         };
-        assert_eq!(next(&event), Shortcut::Ignore);
-        event.pressed = true;
-        assert_eq!(next(&event), Shortcut::Reload);
-        event.shift = false;
-        assert_eq!(next(&event), Shortcut::Restart);
+        assert_eq!(key(0x301, 0x41), Shortcut::Ignore);
+        assert_eq!(key(0x300, 0x41), Shortcut::Reload);
+        assert_eq!(key(0x300, 0x40), Shortcut::Restart);
     }
 
     #[test]
@@ -485,31 +428,19 @@ mod stage_tests {
             assert_eq!(stage.start_default(), second == 10);
         }
         assert!(stage.start_default());
-        let mut key = StageKey::default();
-        assert_eq!(stage.key(key).shortcut, Shortcut::Ignore);
+        let desktop = crate::game::desktop();
+        let key = |code| desktop.screen_input(0x300, code, 0x40, 0xc0, &[]);
+        let motion = desktop.screen_input(0x400, 0, 0, 0, &[]);
+        assert_eq!(stage.key(&motion, false), Shortcut::Ignore);
         assert!(!stage.start_default());
-        key.code = 25;
-        key.modified = true;
         stage.set_menu(true);
-        assert_eq!(stage.key(key).shortcut, Shortcut::Ignore);
+        assert_eq!(stage.key(&key(25), false), Shortcut::Ignore);
         stage.set_menu(false);
-        key.results = true;
-        assert_eq!(stage.key(key).shortcut, Shortcut::Ignore);
-        key.results = false;
-        key.playing_instrument = true;
-        assert_eq!(stage.key(key).shortcut, Shortcut::Ignore);
-        key.playing_instrument = false;
-        let command = stage.key(key);
-        assert_eq!(command.shortcut, Shortcut::Vocals);
-        assert_eq!(command.edit.name, "audio/mute_vocals_track");
-        key.code = 80;
-        key.dance = true;
-        assert_eq!(stage.key(key).shortcut, Shortcut::Ignore);
-        key.code = 21;
-        key.shift = true;
-        assert_eq!(stage.key(key).shortcut, Shortcut::Reload);
-        key.modified = false;
-        assert_eq!(stage.key(key).shortcut, Shortcut::Ignore);
+        assert_eq!(stage.key(&key(25), false), Shortcut::Vocals);
+        assert_eq!(stage.key(&key(80), true), Shortcut::Ignore);
+        assert_eq!(stage.key(&key(80), false), Shortcut::Backward);
+        let plain = desktop.screen_input(0x300, 21, 0, 0xc0, &[]);
+        assert_eq!(stage.key(&plain, false), Shortcut::Ignore);
     }
 
     #[test]

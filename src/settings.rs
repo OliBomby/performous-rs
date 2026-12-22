@@ -1,4 +1,8 @@
 //! Schema, system defaults and user overrides in order of precedence.
+//!
+//! Edit a [`types::Item`] through its typed setters, [`change`](types::Item::change)
+//! or [`restore`](types::Item::restore). These also publish the settings that
+//! audio and scoring read without locking the registry. Saving to disk is separate.
 mod access;
 mod choices;
 mod control;
@@ -21,7 +25,7 @@ mod registry;
 use crate::number::{integer, number};
 use crate::output::replace_file;
 use crate::xml::escape;
-pub use control::{control, scalar};
+pub use control::control;
 pub use item::{blank_item, item};
 pub use language::{
     language_id, language_key, language_setting, language_value, languages, select_language,
@@ -87,11 +91,16 @@ pub mod types {
         pub selection: usize,
     }
     #[derive(Debug, Copy, Clone, Default, PartialEq)]
-    pub struct Scalar {
-        pub flag: bool,
-        pub integer: i32,
-        pub count: u16,
-        pub decimal: f32,
+    pub(super) enum Setting {
+        #[default]
+        Missing,
+        Flag(bool),
+        Integer(i32),
+        Count(u16),
+        Decimal(f32),
+        Text,
+        TextList,
+        Options,
     }
     #[derive(Debug, Copy, Clone, Default)]
     pub struct Bounds {
@@ -108,16 +117,15 @@ pub mod types {
         pub text: Vec<Field>,
         pub system_text: Vec<Field>,
         pub factory_text: Vec<Field>,
-        pub current: Scalar,
-        pub system: Scalar,
-        pub factory: Scalar,
+        pub(super) current: Setting,
+        pub(super) system: Setting,
+        pub(super) factory: Setting,
         pub labels: Vec<String>,
         pub selection: u16,
     }
     #[derive(Clone, Debug, Default)]
     pub struct Item {
         pub name: String,
-        pub kind: String,
         pub short_desc: String,
         pub long_desc: String,
         pub unit: String,
@@ -157,7 +165,7 @@ pub mod types {
         pub apply: bool,
     }
 
-    pub use super::control::{Change, Edit};
+    pub use super::control::Change;
 
     pub use super::labels::{Labels, config_labels};
 }

@@ -2,29 +2,61 @@
 use super::{is_ini, types::Format};
 use crate::library::path;
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read};
+use std::{error::Error, fmt};
 
-pub(crate) const OPEN_ERROR: &str = "Could not open song file";
+#[derive(Debug)]
+pub enum ReadError {
+    Io(io::Error),
+    WrongSize,
+}
 
-pub fn read_chart(filename: &[u8]) -> Result<Vec<u8>, &'static str> {
-    const SIZE: &str = "Does not look like a song file (wrong size)";
-    const MAX: u64 = 100_000;
-    let name = path(filename).map_err(|_| OPEN_ERROR)?;
-    // A named pipe with a .txt suffix must not stall the scanner.
-    if !name.is_file() {
-        return Err(OPEN_ERROR);
+impl From<io::Error> for ReadError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
     }
-    let file = File::open(name).map_err(|_| OPEN_ERROR)?;
-    let len = file.metadata().map_err(|_| OPEN_ERROR)?.len();
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Io(_) => "Could not open song file",
+            Self::WrongSize => "Does not look like a song file (wrong size)",
+        })
+    }
+}
+
+impl Error for ReadError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            Self::WrongSize => None,
+        }
+    }
+}
+
+/// Read a chart from a native path, limiting how much the scanner buffers.
+///
+/// # Errors
+///
+/// Returns [`ReadError::Io`] for unreadable or non-regular files and
+/// [`ReadError::WrongSize`] for charts outside 10 to 100,000 bytes.
+pub fn read_chart(filename: &[u8]) -> Result<Vec<u8>, ReadError> {
+    const MAX: u64 = 100_000;
+    let name = path(filename)?;
+    // A named pipe with a .txt suffix must not stall the scanner.
+    if !name.metadata()?.is_file() {
+        return Err(io::Error::other("Expected a regular file").into());
+    }
+    let file = File::open(name)?;
+    let len = file.metadata()?.len();
     if len > MAX {
-        return Err(SIZE);
+        return Err(ReadError::WrongSize);
     }
     let mut bytes = Vec::with_capacity(len as usize + 1);
-    file.take(MAX + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| OPEN_ERROR)?;
+    file.take(MAX + 1).read_to_end(&mut bytes)?;
     if !(10..=MAX as usize).contains(&bytes.len()) {
-        return Err(SIZE);
+        return Err(ReadError::WrongSize);
     }
     Ok(bytes)
 }

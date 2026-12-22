@@ -342,6 +342,28 @@ fn media_candidates_use_the_last_extension_and_keep_original_names() {
 }
 
 #[test]
+fn chart_open_errors_have_no_line_number() {
+    use performous::library::{empty_chart, types::ParseReport};
+    let dir = Temp::new();
+    let file = dir.0.join("song.txt");
+    let mut chart = empty_chart(0);
+    chart.filename = file.as_os_str().as_encoded_bytes().to_vec();
+    let mut report = ParseReport::default();
+    assert_eq!(
+        chart.read_source(&mut report).err().as_deref(),
+        Some("Could not open song file")
+    );
+    assert_eq!(report.line, 0);
+
+    fs::write(file, "short").unwrap();
+    assert_eq!(
+        chart.read_source(&mut report).err().as_deref(),
+        Some("Does not look like a song file (wrong size)")
+    );
+    assert_eq!(report.line, 1);
+}
+
+#[test]
 fn chart_read_size_and_format_precedence() {
     use performous::charts::{format, read_chart, types::Format};
     let dir = Temp::new();

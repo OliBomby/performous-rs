@@ -4,6 +4,7 @@ use super::{
     Assignment,
     types::{Action, Field, NavButton},
 };
+use crate::game::ScreenId;
 use crate::menu::{
     settings_key,
     types::{Shortcut, Style},
@@ -19,7 +20,7 @@ use crate::{
 // after music has resumed and release them before posting a notice.
 pub(crate) trait Panel {
     fn notice(&mut self, message: &str) -> AssetResult<()>;
-    fn intro(&mut self) -> AssetResult<()>;
+    fn intro(&mut self);
     fn pause(&mut self);
     fn preferences(&self) -> Binding;
     fn save(&mut self) -> AssetResult<()>;
@@ -33,14 +34,14 @@ impl Panel for PanelHost<'_> {
         let text = self.painter.translate(message)?;
         self.banners.open_dialog(self.painter, text.as_bytes())
     }
-    fn intro(&mut self) -> AssetResult<()> {
-        Ok(self.views().activate("Intro")?)
+    fn intro(&mut self) {
+        self.desktop.activate(ScreenId::Intro);
     }
     fn pause(&mut self) {
-        self.audio().toggle_pause();
+        self.performance.audio.toggle_pause();
     }
     fn preferences(&self) -> Binding {
-        self.painter().settings().setting("audio/devices")
+        self.painter.settings().setting("audio/devices")
     }
     fn save(&mut self) -> AssetResult<()> {
         self.save_config(false)
@@ -48,13 +49,13 @@ impl Panel for PanelHost<'_> {
     fn restart(&mut self) -> AssetResult<()> {
         self.performance
             .audio
-            .restart_audio(self.discovery, self.labels, self.painter.settings())
+            .restart_audio(self.discovery, self.painter.settings())
     }
     fn music(&mut self) -> AssetResult<()> {
-        self.audio().menu_music(self.painter().settings())
+        self.performance.audio.menu_music(self.painter.settings())
     }
     fn routes(&mut self) -> &[Route] {
-        self.audio().inputs().routes()
+        self.performance.audio.inputs().routes()
     }
 }
 
@@ -77,7 +78,7 @@ impl Assignment {
     pub(crate) fn enter(&mut self, panel: &mut impl Panel) -> AssetResult<()> {
         if self.grid.rows.is_empty() {
             panel.notice("No audio devices found!")?;
-            panel.intro()?;
+            panel.intro();
             return Ok(());
         }
         let binding = panel.preferences();
@@ -115,7 +116,7 @@ impl Assignment {
         button: NavButton,
     ) -> AssetResult<()> {
         match self.navigate(button) {
-            Action::Cancel => panel.intro()?,
+            Action::Cancel => panel.intro(),
             Action::Pause => panel.pause(),
             Action::Save => {
                 {
@@ -125,7 +126,7 @@ impl Assignment {
                     set_lines(&mut item.value, self.config());
                 }
                 if self.reopen(panel)? {
-                    panel.intro()?;
+                    panel.intro();
                 }
             }
             Action::Idle => (),
@@ -191,9 +192,8 @@ mod tests {
             });
             Ok(())
         }
-        fn intro(&mut self) -> AssetResult<()> {
+        fn intro(&mut self) {
             self.calls.push("intro");
-            Ok(())
         }
         fn pause(&mut self) {
             self.calls.push("pause");

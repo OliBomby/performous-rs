@@ -20,6 +20,12 @@ When a song starts before the audio clock is ready, the recorder writes a
 JSON `null` for the unavailable song time. The replay restores that value
 to NaN and still processes every input during the frame.
 
+For guitar and drums, the `d` event marks the end of drawing. Both the
+live game and the replay call `Guitar::sample_mix` there. It advances the
+animations used for scoring and audio. Drawing extra frets must leave the
+next score unchanged. Use `Animation::peek` for visuals that share those
+values. Run `cargo test --lib drawing_a_sustain` to check this rule.
+
 ## What they play
 
 ### Guitar, bass and drums

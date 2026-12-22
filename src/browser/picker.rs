@@ -13,7 +13,9 @@ pub(crate) struct Picker {
 
 impl PanelHost<'_> {
     pub(crate) fn rescan(&self) -> AssetResult<()> {
-        self.loader.reload_configured(self.painter().settings())
+        self.library
+            .loader
+            .reload_configured(self.painter.settings())
     }
 }
 
@@ -29,7 +31,7 @@ impl Picker {
         let mut f = host.browse();
         f.list.search(self.screen.search())?;
         self.screen
-            .open(f.performance.audio(), painter, &mut self.art)
+            .open(&f.performance.audio, painter, &mut self.art)
     }
 
     pub(crate) fn close(&mut self) {
@@ -80,9 +82,9 @@ impl Picker {
         painter: &Painter,
         window: &mut DrawState,
     ) -> AssetResult<()> {
-        host.banners().show_logo(!self.screen.jukebox());
+        host.banners.show_logo(!self.screen.jukebox());
         let f = host.browse();
-        let output = f.performance.audio().output();
+        let output = f.performance.audio.output();
         let access = f.list.access();
         if f.list
             .songs

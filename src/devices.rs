@@ -7,7 +7,7 @@ mod panel;
 mod portaudio;
 
 pub use art::{DeviceScreen, device_screen};
-pub(crate) use backends::{backend_name, discover_report};
+pub(crate) use backends::discover_report;
 use backends::{detect, discover_names};
 
 mod startup;
@@ -73,7 +73,7 @@ pub mod types {
 
     pub use super::portaudio::Discovery;
 
-    pub use crate::settings::types::{Field, Labels};
+    pub use crate::settings::types::Field;
     pub use crate::{input::types::NavButton, textures::types::Layout};
 
     #[derive(Debug, PartialEq, Eq)]
@@ -342,6 +342,14 @@ impl Device {
     }
 }
 
+/// Return the PortAudio host API ID stored in the configuration file.
+///
+/// The menu sorts available drivers by name, so row numbers vary by machine.
+/// Performous reserves 1337 for automatic selection.
+///
+/// # Errors
+///
+/// Returns an error for an unrecognized driver name.
 pub fn backend(name: &str) -> Result<i32, &'static str> {
     match name {
         "Auto" => Ok(1337),
@@ -354,6 +362,7 @@ pub fn backend(name: &str) -> Result<i32, &'static str> {
         "Windows WDM-KS" => Ok(11),
         "JACK Audio Connection Kit" => Ok(12),
         "Windows WASAPI" => Ok(13),
+        "PulseAudio" => Ok(16),
         _ => Err("Invalid PortAudio HostApiTypeId Specified."),
     }
 }

@@ -6,7 +6,7 @@ mod neck;
 use crate::animation::Animation;
 pub use band::cached_band;
 pub(crate) use effects::append_tail_strip;
-pub use effects::{Effects, bar, fret_color, fret_x, new_effects, tail_strip};
+pub use effects::{Effects, bar, fret_color, fret_x, tail_strip};
 pub(crate) use neck::shake;
 pub use neck::{Fret, TailRow, fill_strip, fret_alpha, fret_y, head, neck_beats, tail};
 
@@ -187,7 +187,7 @@ struct Chart {
 }
 
 impl Chart {
-    fn build(lanes: &[Lane], level: u32, drums: bool, bre: bool) -> Self {
+    fn build(lanes: &[Lane], level: u32, mode: Mode) -> Self {
         let find = |pitch| {
             lanes
                 .iter()
@@ -224,7 +224,7 @@ impl Chart {
                 }
                 *notes = tail;
             }
-            if !drums
+            if !mode.drums
                 && chord.polyphony == 1
                 && let Some(prev) = chart.chords.last()
             {
@@ -234,7 +234,7 @@ impl Chart {
             chart.chords.push(chord);
         }
 
-        if drums {
+        if mode.drums {
             // The original leaves notes after the last tom marker as toms.
             for fret in 2..5 {
                 let mut next = 0;
@@ -253,7 +253,7 @@ impl Chart {
             .solos
             .extend(find(103).iter().copied().filter(|s| s.length() >= 6.0));
         chart.fills.extend_from_slice(find(124));
-        if (!drums || bre)
+        if (!mode.drums || mode.big_rock_ending)
             && let Some(last) = chart.fills.last()
         {
             chart.maximum += 50.0 * last.length();
@@ -262,10 +262,18 @@ impl Chart {
     }
 }
 
+/// Instrument and chart rules that stay fixed for a performance.
+#[derive(Clone, Copy, Default)]
+pub struct Mode {
+    pub drums: bool,
+    /// Distinguish cymbals from toms on a drum kit.
+    pub pro: bool,
+    /// The last drum fill awards ending points instead of activating power.
+    pub big_rock_ending: bool,
+}
+
 pub struct Guitar {
-    drums: bool,
-    pro: bool,
-    bre: bool,
+    mode: Mode,
     chart: Chart,
     next: usize,
     first_visible: usize,
@@ -283,41 +291,39 @@ pub struct Guitar {
     effects: Vec<Effect>,
 }
 
-pub fn new_guitar(drums: bool, pro: bool, bre: bool) -> Box<Guitar> {
-    Box::new(Guitar {
-        drums,
-        pro,
-        bre,
-        chart: Chart::default(),
-        next: 0,
-        first_visible: 0,
-        fill: None,
-        fill_score: 0.0,
-        solo_score: 0.0,
-        solo_total: 0.0,
-        milestone: 0,
-        state: State::default(),
-        hits: Vec::new(),
-        holds: [None; 5],
-        pressed: [false; 10],
-        correctness: Animation::new(1.0, 5.0),
-        power: Animation::new(0.0, 0.1),
-        effects: Vec::with_capacity(8),
-    })
-}
-
 impl Guitar {
+    pub fn new(mode: Mode) -> Self {
+        Self {
+            mode,
+            chart: Chart::default(),
+            next: 0,
+            first_visible: 0,
+            fill: None,
+            fill_score: 0.0,
+            solo_score: 0.0,
+            solo_total: 0.0,
+            milestone: 0,
+            state: State::default(),
+            hits: Vec::new(),
+            holds: [None; 5],
+            pressed: [false; 10],
+            correctness: Animation::new(1.0, 5.0),
+            power: Animation::new(0.0, 0.1),
+            effects: Vec::with_capacity(8),
+        }
+    }
+
     pub fn select(&mut self, lanes: &[Lane], level: u32) -> bool {
         let base = base_pitch(level);
         if base == 0 || !lanes.iter().any(|l| (base..base + 5).contains(&l.pitch)) {
             return false;
         }
-        let mut chart = Chart::build(lanes, level, self.drums, self.bre);
+        let mut chart = Chart::build(lanes, level, self.mode);
         let usable = chart.chords.len() > 1;
         if usable {
             self.state.level = level;
         } else {
-            chart = Chart::build(lanes, self.state.level, self.drums, self.bre);
+            chart = Chart::build(lanes, self.state.level, self.mode);
         }
         self.state.factor = 10000.0 / chart.maximum;
         self.chart = chart;
@@ -345,8 +351,13 @@ impl Guitar {
     pub(crate) fn fill_span(&self) -> Option<Span> {
         self.fill.map(|i| self.chart.fills[i])
     }
+    fn is_power_fill(&self) -> bool {
+        self.mode.drums
+            && (!self.mode.big_rock_ending || self.fill_index() + 1 != self.fills().len())
+    }
+
     pub fn pro_mode(&self) -> bool {
-        self.pro
+        self.mode.pro
     }
 
     pub(crate) fn notifications(&self) -> &[Effect] {
@@ -354,39 +365,24 @@ impl Guitar {
     }
 
     pub(crate) fn drums(&self) -> bool {
-        self.drums
-    }
-
-    /// Update the local animations first. The session only needs a
-    /// second pass when the input also triggered sound or a popup.
-    pub(crate) fn feedback(
-        &self,
-        effects: &mut Effects,
-        player: &mut crate::instrument::types::Participation,
-    ) -> bool {
-        let mut pending = false;
-        for &event in &self.effects {
-            match event {
-                Effect::Flame(fret) => effects.ignite(fret),
-                Effect::Kick => effects.kick(),
-                Effect::ErrorMeter(error) => effects.timing(f64::from(error)),
-                Effect::Passed(time) => player.note_passed(time),
-                Effect::Miss(_) | Effect::Power | Effect::SoloEnded(_) | Effect::Streak(_) => {
-                    pending = true
-                }
-            }
-        }
-        pending
+        self.mode.drums
     }
 
     pub fn can_activate(&self) -> bool {
         self.state.meter > 6000.0
     }
     pub fn starpower(&self) -> f64 {
-        self.power.get()
+        self.power.peek()
     }
     pub fn correctness(&self) -> f64 {
-        self.correctness.get()
+        self.correctness.peek()
+    }
+
+    /// Advance the shared animations once at the recorded end of the frame.
+    /// The number of visible frets must not change the next score.
+    pub(crate) fn sample_mix(&mut self) -> (f64, f64) {
+        self.power.get();
+        (self.correctness.get(), self.state.whammy)
     }
     pub fn glow(&self, event: usize) -> f64 {
         self.hits
@@ -396,7 +392,7 @@ impl Guitar {
     pub fn whammy(&self, event: usize) -> f64 {
         self.hits
             .get(event.wrapping_sub(1))
-            .map_or(0.0, |h| h.whammy.get())
+            .map_or(0.0, |h| h.whammy.peek())
     }
     pub fn pressed(&self, button: u32) -> bool {
         self.pressed.get(button as usize).copied().unwrap_or(false)
@@ -437,13 +433,13 @@ impl Guitar {
         };
         let horizon = time + f64::from(FUTURE);
         if let Some(i) = self.fill {
-            if time > fills[i].end - f64::from(PAST) && (i != last || (self.drums && !self.bre)) {
+            if time > fills[i].end - f64::from(PAST) && (i != last || self.is_power_fill()) {
                 self.clear_fill();
             }
-        } else if self.drums && self.can_activate() {
+        } else if self.mode.drums && self.can_activate() {
             self.fill = fills.iter().position(|f| f.begin >= horizon);
-        } else if (!self.drums && fills[last].begin >= horizon)
-            || (self.drums && self.bre && fills[last].begin <= horizon)
+        } else if (!self.mode.drums && fills[last].begin >= horizon)
+            || (self.mode.drums && self.mode.big_rock_ending && fills[last].begin <= horizon)
         {
             self.fill = Some(last);
         }
@@ -493,7 +489,7 @@ impl Guitar {
                 self.end_hold(i, time, volume);
             }
         }
-        if self.starpower() < f64::from(0.01_f32) {
+        if self.power.get() < f64::from(0.01_f32) {
             self.effects.push(Effect::Miss(fret.try_into().ok()));
             if penalty {
                 self.state.score -= if self.state.level == KIDS { 25.0 } else { 50.0 };
@@ -510,7 +506,7 @@ impl Guitar {
         } // Kids can hit an absent pad.
         let glow = Animation::new(0.0, 5.0);
         glow.value.set(1.0);
-        if !self.drums {
+        if !self.mode.drums {
             self.holds[fret] = Some(self.hits.len());
         }
         self.hits.push(Hit {
@@ -539,7 +535,7 @@ impl Guitar {
         let down = value != 0.0;
         let penalty = settings.miss_penalty;
         let volume = self.miss_volume(settings);
-        if self.drums {
+        if self.mode.drums {
             if !down {
                 return &self.effects;
             }
@@ -589,10 +585,7 @@ impl Guitar {
     fn drum_hit(&mut self, time: f64, layer: u32, fret: usize, penalty: bool, volume: f64) {
         if let Some(fill) = self.fill_span().filter(|f| f.in_window(time)) {
             self.state.fill_hits += 1.0;
-            if fret == 4
-                && time >= fill.end - WINDOW
-                && (!self.bre || self.fill_index() + 1 != self.chart.fills.len())
-            {
+            if fret == 4 && time >= fill.end - WINDOW && self.is_power_fill() {
                 if f64::from(self.state.fill_hits) >= 6.0 * fill.length() {
                     self.activate();
                     self.state.score += f64::from(self.fill_score);
@@ -610,7 +603,8 @@ impl Guitar {
             } else {
                 c.fret[fret] && c.event[fret] == 0
             };
-            available && (!self.pro || fret <= 1 || layer == if c.cymbal[fret] { 2 } else { 1 })
+            available
+                && (!self.mode.pro || fret <= 1 || layer == if c.cymbal[fret] { 2 } else { 1 })
         }) else {
             self.fail(time, fret as i32, penalty, volume);
             return;
@@ -656,11 +650,11 @@ impl Guitar {
         }
 
         let mut frets = [false; 5];
-        let inactive = || self.starpower() < f64::from(0.001_f32);
+        let inactive = || self.power.get() < f64::from(0.001_f32);
         if picked {
             frets.copy_from_slice(&self.pressed[1..6]);
         } else {
-            if button >= 5 || (self.correctness() < 0.5 && inactive()) {
+            if button >= 5 || (self.correctness.get() < 0.5 && inactive()) {
                 return;
             }
             let fret = button as usize;
@@ -766,7 +760,7 @@ impl Guitar {
             if time.is_nan() || c.begin + WINDOW >= time {
                 break;
             }
-            let missed = if self.drums {
+            let missed = if self.mode.drums {
                 c.status < c.polyphony
             } else {
                 c.status == 0
@@ -795,7 +789,7 @@ impl Guitar {
         {
             self.correctness.target = volume;
         }
-        if !self.drums {
+        if !self.mode.drums {
             self.update_holds(time, volume);
         }
         self.state.solo = self
@@ -808,7 +802,7 @@ impl Guitar {
             self.state.meter += 500.0;
             self.effects.push(Effect::Streak(self.milestone as u32));
         }
-        if self.starpower() > 0.01 {
+        if self.power.get() > 0.01 {
             self.correctness.step(1.0);
         }
         if !time.is_nan() {
@@ -828,7 +822,7 @@ impl Guitar {
             if begin > FUTURE {
                 break;
             }
-            let end = if self.drums {
+            let end = if self.mode.drums {
                 begin
             } else {
                 (chord.end - time) as f32

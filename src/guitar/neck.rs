@@ -44,7 +44,7 @@ impl Guitar {
             if begin > FUTURE {
                 break;
             }
-            let end = if self.drums {
+            let end = if self.mode.drums {
                 begin
             } else {
                 (c.end - time) as f32
@@ -67,7 +67,7 @@ impl Guitar {
                     fret: fret as u32,
                     begin,
                     end: end.min(FUTURE),
-                    tap: if self.drums {
+                    tap: if self.mode.drums {
                         c.cymbal[fret]
                     } else {
                         c.tappable

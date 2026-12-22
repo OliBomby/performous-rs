@@ -1,27 +1,40 @@
-//! Live controls keep numeric widths and raw native text. The UI can borrow
-//! the active slot directly, while mixer and loader threads read snapshots.
-use super::{publish, step_float, step_integer, step_option, types::*};
+//! Convert schema values once. Text stays in native bytes until an XML save.
+use super::{step_float, step_integer, step_option, types::*};
 
-pub fn scalar(kind: &str, value: f64) -> Scalar {
-    let mut slot = Scalar::default();
-    match kind {
-        "bool" => slot.flag = value != 0.0,
-        "int" => slot.integer = value as i32,
-        "uint" => slot.count = value as u16,
-        "float" => slot.decimal = value as f32,
-        _ => {}
-    }
-    slot
-}
-
-impl Scalar {
-    pub fn number(&self, kind: &str) -> f64 {
+impl Setting {
+    fn from_schema(kind: &str, value: f64) -> Self {
         match kind {
-            "bool" => f64::from(self.flag),
-            "int" => f64::from(self.integer),
-            "uint" => f64::from(self.count),
-            "float" => f64::from(self.decimal),
-            _ => 0.0,
+            "bool" => Self::Flag(value != 0.),
+            "int" => Self::Integer(value as i32),
+            "uint" => Self::Count(value as u16),
+            "float" => Self::Decimal(value as f32),
+            "string" => Self::Text,
+            "string_list" => Self::TextList,
+            "option_list" => Self::Options,
+            _ => Self::Missing,
+        }
+    }
+
+    pub(super) fn kind(self) -> &'static str {
+        match self {
+            Self::Flag(_) => "bool",
+            Self::Integer(_) => "int",
+            Self::Count(_) => "uint",
+            Self::Decimal(_) => "float",
+            Self::Text => "string",
+            Self::TextList => "string_list",
+            Self::Options => "option_list",
+            Self::Missing => "",
+        }
+    }
+
+    pub(super) fn number(self) -> f64 {
+        match self {
+            Self::Flag(value) => f64::from(value),
+            Self::Integer(value) => f64::from(value),
+            Self::Count(value) => f64::from(value),
+            Self::Decimal(value) => f64::from(value),
+            _ => 0.,
         }
     }
 }
@@ -39,9 +52,9 @@ pub fn control(entry: &mut Entry) -> Control {
         text: take_fields(&mut entry.current),
         system_text: take_fields(&mut entry.system),
         factory_text: take_fields(&mut entry.factory),
-        current: scalar(&entry.kind, entry.current.numeric),
-        system: scalar(&entry.kind, entry.system.numeric),
-        factory: scalar(&entry.kind, entry.factory.numeric),
+        current: Setting::from_schema(&entry.kind, entry.current.numeric),
+        system: Setting::from_schema(&entry.kind, entry.system.numeric),
+        factory: Setting::from_schema(&entry.kind, entry.factory.numeric),
         labels: std::mem::take(&mut entry.labels),
         selection: 0,
     }
@@ -49,93 +62,51 @@ pub fn control(entry: &mut Entry) -> Control {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Change {
-    Unchanged,
     Increase,
     Decrease,
     Toggle,
     Cycle(u16),
 }
 
-#[derive(Debug, Copy, Clone)]
-pub struct Edit {
-    pub name: &'static str,
-    pub change: Change,
-}
-
-impl Edit {
-    pub fn kind(&self) -> &'static str {
-        match self.change {
-            Change::Toggle => "bool",
-            Change::Cycle(_) => "uint",
-            Change::Increase | Change::Decrease => "float",
-            Change::Unchanged => "",
-        }
-    }
-}
-
 impl Control {
-    pub fn adjust(&mut self, edit: &Edit, bounds: Bounds) {
-        match edit.change {
-            Change::Increase => self.advance("float", 1, bounds),
-            Change::Decrease => self.advance("float", -1, bounds),
-            Change::Toggle => self.current.flag = !self.current.flag,
-            Change::Cycle(last) => {
-                self.current.count = if self.current.count >= last {
-                    0
-                } else {
-                    self.current.count + 1
-                };
-            }
-            Change::Unchanged => {}
-        }
-    }
-
-    pub fn notify(&self, name: &str, kind: &str) {
-        if !name.is_empty() && matches!(kind, "uint" | "float" | "bool") {
-            publish(name, self.current.number(kind));
-        }
-    }
-
-    pub fn advance(&mut self, kind: &str, direction: i32, bounds: Bounds) {
+    pub(super) fn advance(&mut self, direction: i32, bounds: Bounds) {
+        use Setting::*;
         let Bounds {
             minimum,
             maximum,
             step,
         } = bounds;
-        let v = &mut self.current;
-        match kind {
-            "bool" => v.flag = !v.flag,
-            "int" => {
-                v.integer = step_integer(
-                    v.integer,
+        match &mut self.current {
+            Flag(value) => *value = !*value,
+            Integer(value) => {
+                *value = step_integer(
+                    *value,
                     direction,
                     step as i32,
                     minimum as i32,
                     maximum as i32,
-                )
+                );
             }
-            "uint" => {
-                v.count = step_integer(
-                    i32::from(v.count),
+            Count(value) => {
+                *value = step_integer(
+                    i32::from(*value),
                     direction,
                     step as i32,
                     minimum as i32,
                     maximum as i32,
-                ) as u16
+                ) as u16;
             }
-            "float" => {
-                v.decimal = step_float(
-                    v.decimal,
+            Decimal(value) => {
+                *value = step_float(
+                    *value,
                     direction,
                     step as f32,
                     minimum as f32,
                     maximum as f32,
-                )
+                );
             }
-            "option_list" => {
-                self.selection = step_option(self.selection, direction, self.text.len())
-            }
-            _ => {}
+            Options => self.selection = step_option(self.selection, direction, self.text.len()),
+            Text | TextList | Missing => {}
         }
     }
 
@@ -147,7 +118,7 @@ impl Control {
         }
     }
 
-    pub fn reset(&mut self, factory: bool) {
+    pub(super) fn reset(&mut self, factory: bool) {
         let (value, fields) = if factory {
             (self.factory, &self.factory_text)
         } else {
@@ -172,7 +143,7 @@ impl Control {
         });
     }
 
-    pub fn stored_value(&self, name: &str, kind: &str) -> Result<Output, std::str::Utf8Error> {
+    pub fn stored_value(&self, name: &str) -> Result<Output, std::str::Utf8Error> {
         let strings = self
             .text
             .iter()
@@ -180,9 +151,9 @@ impl Control {
             .collect::<Result<_, _>>()?;
         Ok(Output {
             name: name.into(),
-            kind: kind.into(),
+            kind: self.current.kind().into(),
             value: Value {
-                numeric: self.current.number(kind),
+                numeric: self.current.number(),
                 strings,
             },
             selection: usize::from(self.selection),
@@ -194,14 +165,6 @@ impl Control {
             self.labels.push(label.to_owned());
         }
         (self.labels.len() - 1) as u16
-    }
-
-    pub fn select_label(&mut self, label: &str) -> bool {
-        let Some(index) = self.labels.iter().position(|name| name == label) else {
-            return false;
-        };
-        self.current.count = index as u16;
-        true
     }
 
     pub fn select_option(&mut self, index: u16) {

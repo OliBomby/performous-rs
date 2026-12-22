@@ -3,7 +3,8 @@
 //! the host's resizable vector of translated options.
 mod folders;
 mod screens;
-pub(crate) use screens::{PanelKind, PanelScreen, panel_screen};
+pub(crate) use folders::folder_picker;
+pub(crate) use screens::PanelScreen;
 mod intro;
 mod paint;
 mod popup;
@@ -15,36 +16,24 @@ mod model;
 
 pub mod types {
     pub use super::model::*;
+    use crate::library::types::ChartText;
     pub(crate) use crate::{game::Banners, graph::types::Painter, settings::types::Labels};
-    pub(crate) use crate::{
-        library::types::{Chart, ChartText},
-        playlist::NowPlaying,
-        scores::Store,
-    };
 
-    /// One screen action borrows these fields together. The library
-    /// releases its mutable chart and browser borrows before the next
-    /// action or input batch.
+    /// A single screen action borrows the session. Release chart and
+    /// drawing guards before calling another screen.
     pub struct PanelHost<'a> {
-        #[cfg(feature = "webserver")]
-        pub(crate) notice: &'a std::sync::Mutex<String>,
         pub(crate) painter: &'a Painter,
         pub(crate) performance: &'a mut super::Performance,
+        pub(crate) library: &'a mut crate::browser::Library,
         pub(crate) locale: &'a ChartText,
-        pub(crate) store: &'a mut Store,
-        pub(crate) songs: &'a mut crate::browser::Browser,
-        pub(crate) loader: &'a crate::library::Loader,
         pub(crate) queue: &'a crate::playlist::Queue,
         pub(crate) banners: &'a Banners,
         pub(crate) labels: &'a Labels,
         pub(crate) desktop: &'a crate::game::Desktop,
         pub(crate) version: &'a str,
         pub(crate) discovery: &'a crate::devices::types::Discovery,
-
         pub(crate) system: &'a crate::sdl::System,
-
         pub(crate) art: &'a crate::game::BannerArt,
-        pub(crate) backgrounds: &'a mut crate::assets::Backgrounds,
     }
 
     pub use crate::devices::Session;
@@ -392,114 +381,47 @@ pub struct Performance {
     pub(crate) audio: crate::devices::Session,
 }
 
-impl Performance {
-    pub(crate) fn audio(&self) -> &crate::devices::Session {
-        &self.audio
-    }
-
-    pub(crate) fn playing(&mut self) -> &mut crate::playlist::NowPlaying {
-        &mut self.playing
-    }
-}
-
-pub(crate) struct SongEdit<'a> {
-    pub painter: &'a types::Painter,
-    pub chart: std::sync::RwLockWriteGuard<'a, types::Chart>,
-    pub audio: &'a types::Session,
-    pub store: &'a mut types::Store,
-    pub banners: &'a types::Banners,
-    pub locale: &'a types::ChartText,
-}
-
 impl<'host> types::PanelHost<'host> {
     // All draw passes finish before another callback can render. Borrow the
     // display independently of the song, playlist and background chooser.
     pub(crate) fn window(&self) -> crate::graph::AssetResult<crate::graph::DrawGuard<'host>> {
-        return Ok(self.system.drawing.try_borrow_mut()?);
+        Ok(self.system.drawing.try_borrow_mut()?)
     }
 
-    pub(crate) fn painter(&self) -> &types::Painter {
-        self.painter
-    }
-    pub(crate) fn labels(&self) -> &types::Labels {
-        self.labels
-    }
-    pub(crate) fn banners(&self) -> &types::Banners {
-        self.banners
-    }
-    pub(crate) fn views(&self) -> &crate::game::Desktop {
-        self.desktop
-    }
-    pub(crate) fn queue(&self) -> &crate::playlist::Queue {
-        self.queue
-    }
-    pub(crate) fn performance(&self) -> &Performance {
-        self.performance
-    }
-    pub(crate) fn performance_mut(&mut self) -> &mut Performance {
-        self.performance
-    }
-
-    fn ticks(&self) -> u32 {
-        self.system.ticks()
-    }
     #[cfg(feature = "webserver")]
-    fn status_text(&mut self) -> std::io::Result<Vec<u8>> {
+    fn status_text(&self) -> std::io::Result<Vec<u8>> {
         let mut text = self
             .labels
             .translate(b"Webserver active!\n connect to this computer\nusing: ")?;
-        let notice = self.notice.lock().unwrap_or_else(|e| e.into_inner());
+        let notice = self
+            .library
+            .notice
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         text.extend_from_slice(notice.as_bytes());
         Ok(text)
     }
 
-    pub(crate) fn audio(&self) -> &types::Session {
-        self.performance().audio()
-    }
-
-    pub(crate) fn audio_mut(&mut self) -> &mut types::Session {
-        &mut self.performance_mut().audio
-    }
-
-    pub(crate) fn playing(&mut self) -> &mut types::NowPlaying {
-        self.performance_mut().playing()
-    }
-
-    pub(crate) fn song_edit(&mut self) -> Result<SongEdit<'_>, &'static str> {
-        Ok(SongEdit {
-            painter: self.painter,
-            chart: self.performance.playing.edit_stage()?,
-            audio: &self.performance.audio,
-            store: self.store,
-            banners: self.banners,
-            locale: self.locale,
-        })
-    }
-
     pub(crate) fn chart(&self) -> Result<crate::library::ChartRead<'_>, &'static str> {
-        self.performance().playing.stage_chart()
+        self.performance.playing.stage_chart()
     }
 
     pub(crate) fn song_scores(&mut self) -> crate::profiles::types::SongScores<'_> {
         crate::profiles::types::SongScores {
-            store: self.store,
+            store: &mut self.library.history,
             playing: &self.performance.playing,
             text: self.locale.locale(),
         }
     }
 
     pub(crate) fn save_config(&mut self, system: bool) -> crate::graph::AssetResult<()> {
-        self.painter.settings().store(
-            system,
-            &mut self.performance.audio,
-            self.discovery,
-            self.labels,
-        )
+        self.painter
+            .settings()
+            .store(system, &mut self.performance.audio, self.discovery)
     }
 
     pub(crate) fn progress(&mut self, message: &str, value: f32) -> crate::graph::AssetResult<()> {
-        self.banners().load_message(message, value);
-
+        self.banners.load_message(message, value);
         self.render(crate::game::types::Layer::Loading)
     }
 }

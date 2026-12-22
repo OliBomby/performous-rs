@@ -284,7 +284,6 @@ impl Registry {
         system: bool,
         audio: &mut crate::devices::Session,
         discovery: &crate::devices::types::Discovery,
-        labels: &Labels,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut pending = pending_save(system);
         for name in self.names() {
@@ -302,7 +301,7 @@ impl Registry {
                         Level::Info,
                         b"Audio backend changed; will now restart audio subsystem.",
                     );
-                    audio.restart_audio(discovery, labels, self)?;
+                    audio.restart_audio(discovery, self)?;
                     audio.menu_music(self)?;
                 }
                 Effect::Language => {
@@ -363,7 +362,7 @@ mod tests {
         let theme = config.setting("game/theme");
         let theme = theme.get();
         assert_eq!(theme.enum_name(), "default");
-        assert_ne!(theme.value.current.count, 1337);
+        assert_ne!(theme.count().unwrap(), 1337);
         assert!(
             assets
                 .theme_path(theme.enum_name(), "sing_score_text.svg")
@@ -539,7 +538,7 @@ mod tests {
             assert!(Arc::ptr_eq(&scanner.join().unwrap().0, &rules.0));
         });
         assert_eq!(config.menus()[0].name, "game");
-        assert_eq!(rules.get().kind, "string_list");
+        rules.get().check_list().unwrap();
         assert!(Arc::ptr_eq(
             &config.setting("missing").0,
             &config.setting("missing").0

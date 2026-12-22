@@ -84,6 +84,18 @@ directory so the executable finds its themes. The default features are
 Camera and MIDI hardware support also require libavdevice and PortMidi.
 The build reports unavailable optional libraries.
 
+### Finding the code
+
+Start with the [crate overview](../src/lib.rs) or run `cargo doc --no-deps --open`.
+For changes that cross modules, these tests cover the handoffs.
+
+| Change | Start here | Focused check |
+| --- | --- | --- |
+| Screen changes and input dispatch | [Game loop](../src/game/frames.rs) | `cargo test --lib game::` |
+| Settings visible during playback | [Typed setters](../src/settings/access.rs) | `cargo test --test settings` |
+| Starting, seeking or switching songs | [Audio output](../src/playback/output.rs) | `cargo test --test output` |
+| Scoring or timing | [Recorded performances](../tests/replays/README.md) | `cargo test --lib replays::` |
+
 ## Packaging
 
 `cargo dist` runs the release build and stages resources and translations

@@ -1,9 +1,6 @@
 //! Device icons live for the lifetime of the screen. The background and
 //! text are rebuilt on every visit, before enumerating available devices.
-use super::{
-    Assignment,
-    types::{Discovery, Labels},
-};
+use super::Assignment;
 use crate::graph::Image;
 use crate::graph::{
     self,
@@ -35,36 +32,21 @@ impl DeviceScreen {
         &mut self,
         painter: &Painter,
         panel: &mut crate::menu::types::PanelHost<'_>,
-        discovery: &Discovery,
-        labels: &Labels,
     ) -> Result<()> {
         use crate::logging::{
             record,
             types::{Level, System},
         };
         use crate::playback::{mic_names, microphone_columns};
-        // The original screen remembers the label from its first visit.
-        static SELECTED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let name = match SELECTED.get() {
-            Some(name) => name,
-            None => {
-                let bytes = painter
-                    .settings()
-                    .setting("audio/backend")
-                    .get()
-                    .label(labels)?;
-                let name = String::from_utf8(bytes)?;
-                SELECTED.get_or_init(|| name)
-            }
-        };
-        let backend = super::backend(name)?;
+        let setting = painter.settings().setting("audio/backend");
+        let backend = super::backend(setting.get().enum_name())?;
         record(
             System::AUDIO,
             Level::Debug,
             format!("Entering Audio Devices... detected backend={backend}").as_bytes(),
         );
         self.theme = Some(graph::audio_devices_theme(painter)?);
-        let devices = super::detect(discovery, backend)?;
+        let devices = super::detect(panel.discovery, backend)?;
         // Native hash iteration order determines the microphone columns.
         let colors = microphone_columns(mic_names());
         self.assignment = super::assignment(devices, colors);

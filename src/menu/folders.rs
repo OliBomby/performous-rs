@@ -1,6 +1,7 @@
 //! Folder menu navigation. Paths in the directory are suitable for file
 //! access, while saved preferences use the platform's narrow spelling.
 use super::types::{Action, Caption, NavButton, PanelHost, State, Style};
+use crate::game::ScreenId;
 use crate::graph::{
     self,
     types::{AudioDevicesTheme, DrawState, Painter},
@@ -83,13 +84,13 @@ pub fn folder_picker() -> Box<FolderPicker> {
 
 impl PanelHost<'_> {
     fn folders(&self) -> graph::AssetResult<crate::settings::Binding> {
-        let item = self.painter().settings().setting("paths/songs");
+        let item = self.painter.settings().setting("paths/songs");
         item.get().check_list()?;
         Ok(item)
     }
 
     fn hidden(&self) -> graph::AssetResult<bool> {
-        Ok(self.painter().settings().read(
+        Ok(self.painter.settings().read(
             "paths/showhiddenfolders",
             crate::settings::types::Item::flag,
         )?)
@@ -163,8 +164,8 @@ impl FolderPicker {
         button: NavButton,
     ) -> graph::AssetResult<()> {
         match self.nav.navigate(Style::Paths, button, self.captions.len()) {
-            Action::Pause => host.audio().toggle_pause(),
-            Action::ReturnHome => host.views().activate("Intro")?,
+            Action::Pause => host.performance.audio.toggle_pause(),
+            Action::ReturnHome => host.desktop.activate(ScreenId::Intro),
             Action::Decrease | Action::Activate if !self.captions.is_empty() => {
                 let index = self.nav.selected as usize;
                 record(
@@ -182,7 +183,7 @@ impl FolderPicker {
                     &mut hidden,
                 );
                 if hidden != before {
-                    host.painter()
+                    host.painter
                         .settings()
                         .setting("paths/showhiddenfolders")
                         .edit()

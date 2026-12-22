@@ -1,6 +1,7 @@
 //! Singing screen resources are owned by the stage until the song ends.
 //! Setup and cleanup borrow the live audio session, chart and scorebook.
-use super::{Stage, enter, types::*};
+use super::{Stage, Start, types::*};
+use crate::game::ScreenId;
 use crate::logging::{
     record,
     types::{Level, System},
@@ -28,10 +29,10 @@ pub(crate) fn run_stage<H: super::Host>(
 pub(crate) fn load_stage(
     stage: &mut Stage,
     host: &mut impl super::Host,
-    reload: bool,
+    start: Start,
 ) -> Result<()> {
-    if let Err(error) = try_load_stage(stage, host, reload) {
-        stage.abort_load();
+    if let Err(error) = super::load::enter(stage, host, start) {
+        stage.ready = false;
         return_to_browser(host, &format!("Could not load song: {error}"))?;
     }
     Ok(())
@@ -42,7 +43,7 @@ fn return_to_browser(host: &mut impl super::Host, reason: &str) -> Result<()> {
     // display the warning, even if the warning artwork is unavailable.
     record(System::SINGING, Level::Warning, reason.as_bytes());
     host.output().pause(false);
-    host.activate("Songs")?;
+    host.activate(ScreenId::Songs);
     let key = "Song contains broken tracks!";
     let message = host.label(key).unwrap_or_else(|_| key.into());
     if let Err(warning) = host.warning(&message) {
@@ -53,25 +54,6 @@ fn return_to_browser(host: &mut impl super::Host, reason: &str) -> Result<()> {
         );
     }
     Ok(())
-}
-
-fn try_load_stage(stage: &mut Stage, host: &mut impl super::Host, reload: bool) -> Result<()> {
-    if reload {
-        leave_stage(stage, host)?;
-        host.load(crate::library::types::LoadPass::Reload)?;
-        let broken = host.chart()?.is_broken();
-        host.mark_broken(broken);
-    }
-    let labels = LoadText {
-        camera: host.label("Initializing webcam...")?,
-        video: host.label("Loading video...")?,
-        notes: host.label("Loading song...")?,
-        menu: host.label("Loading menu...")?,
-        complete: host.label("Loading complete")?,
-        broken: host.label("Song contains broken tracks!")?,
-        instrumental: host.label("Instrumental")?,
-    };
-    enter(stage, host, &labels)
 }
 
 pub(crate) fn leave_stage(stage: &mut Stage, host: &mut impl super::Host) -> Result<()> {

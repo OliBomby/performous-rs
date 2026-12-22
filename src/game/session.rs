@@ -2,12 +2,7 @@
 //! The library starts scanning before graphics and audio initialization.
 //! The SDL window outlives the session, including the last image ticket.
 
-use super::{
-    BannerArt, Banners, Desktop, banners, desktop,
-    events::Batch,
-    frames::Frame,
-    types::{Feedback, Layer},
-};
+use super::{BannerArt, Banners, Desktop, banners, desktop, events::Batch};
 use crate::graph::AssetResult;
 use crate::menu::{Performance, types::PanelHost};
 use crate::{browser, devices, input, playlist};
@@ -15,56 +10,37 @@ use crate::{browser, devices, input, playlist};
 // Drop screens before the mixer, then close the library and artwork
 // worker while the SDL system still owns the original GL context.
 pub(crate) struct Live {
-    banners: Box<Banners>,
+    pub(super) banners: Box<Banners>,
     art: Box<BannerArt>,
-    runtime: Box<Desktop>,
+    pub(super) runtime: Box<Desktop>,
     performance: Performance,
     #[cfg(feature = "webserver")]
     service: Option<crate::http::Service>,
     queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
-    system: Box<crate::sdl::System>,
-    labels: &'static crate::settings::types::Labels,
+    pub(super) system: Box<crate::sdl::System>,
+    pub(super) labels: &'static crate::settings::types::Labels,
     version: &'static str,
     locale: &'static crate::library::types::ChartText,
     discovery: &'static crate::devices::types::Discovery,
 }
 
-impl Frame for Live {
-    fn views(&self) -> &Desktop {
-        &self.runtime
-    }
-    fn runtime(&mut self) -> &mut Desktop {
-        &mut self.runtime
-    }
-    fn feedback(&mut self) -> Feedback<'_> {
-        Feedback {
-            banners: &self.banners,
-
-            labels: self.labels,
-        }
-    }
-    fn input_batch(&mut self) -> Batch<'_> {
+impl Live {
+    pub(super) fn input_batch(&mut self) -> Batch<'_> {
         Batch {
             events: &mut self.system.events,
             controllers: &mut self.performance.controllers,
-            settings: crate::settings::desktop_settings(),
+            settings: self.system.painter.settings(),
             desktop: &self.runtime,
         }
     }
-    fn panel<T>(
-        &mut self,
-        action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<T>,
-    ) -> AssetResult<Option<T>> {
-        action(&mut PanelHost {
-            #[cfg(feature = "webserver")]
-            notice: &self.library.notice,
+
+    pub(super) fn panel(&mut self) -> PanelHost<'_> {
+        PanelHost {
             painter: self.system.painter,
             performance: &mut self.performance,
+            library: &mut self.library,
             locale: self.locale,
-            store: &mut self.library.history,
-            songs: &mut self.library.view,
-            loader: &self.library.loader,
             queue: &self.queue,
             banners: &self.banners,
             labels: self.labels,
@@ -73,32 +49,10 @@ impl Frame for Live {
             discovery: self.discovery,
             system: &self.system,
             art: &self.art,
-            backgrounds: &mut self.library.backgrounds,
-        })
-        .map(Some)
-    }
-    fn update_screen(&mut self) -> AssetResult<()> {
-        if self.runtime.pending.get().is_none() {
-            return Ok(());
         }
-        self.with_panel(|panel| panel.update_screen())
     }
-    fn render(&mut self, layer: Layer) -> AssetResult<()> {
-        self.with_panel(|panel| panel.render(layer))
-    }
-    fn screenshot(&mut self) -> AssetResult<()> {
-        self.system.screenshot()
-    }
-    fn resize(&mut self) -> AssetResult<()> {
-        self.system.apply_mode()
-    }
-    fn swap(&mut self) {
-        self.system.swap();
-    }
-    fn sync_gpu(&mut self) {
-        self.system.surface.sync_gpu();
-    }
-    fn ready(&mut self) -> crate::library::Progress {
+
+    pub(super) fn ready(&mut self) -> crate::library::Progress {
         let progress = self.library.loader.progress().clone();
         #[cfg(feature = "webserver")]
         {
@@ -110,7 +64,7 @@ impl Frame for Live {
         }
         progress
     }
-    fn stop(&mut self) {
+    pub(super) fn stop(&mut self) {
         #[cfg(feature = "webserver")]
         drop(self.service.take());
     }
@@ -131,7 +85,7 @@ pub(crate) fn open_game(
     let config = probe.settings();
     crate::graph::load_fonts(config)?;
     system.start(title)?;
-    let audio = devices::open_audio(discovery, labels, config)?;
+    let audio = devices::open_audio(discovery, config)?;
     let controllers = input::controllers(config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();

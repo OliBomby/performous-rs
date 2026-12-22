@@ -34,7 +34,7 @@ fn the_background_follows_stereo_edits_and_replaced_settings() {
     *config.setup_item(percent.into()) = blank_item("float");
     let scale = |settings: &Registry| configured_background(settings).unwrap().values[0];
     let mono = scale(&config);
-    config.setting(percent).edit().value.current.decimal = 25.;
+    config.setting(percent).edit().set_decimal(25.).unwrap();
     assert_eq!(scale(&config), mono);
     config.setting(enabled).edit().set_flag(true).unwrap();
     assert_eq!(scale(&config), super::background(0.025).values[0]);

@@ -4,6 +4,7 @@ use super::{
     Browser, Screen,
     types::{Action, Command, Output, PanelHost, SongAccess},
 };
+use crate::game::ScreenId;
 use crate::graph::AssetResult;
 use crate::library::Song;
 use crate::library::types::{LoadStatus, Music};
@@ -16,28 +17,28 @@ use crate::playlist::Queue;
 pub(super) trait Controls {
     fn queue(&self) -> &Queue;
     fn output(&self) -> &Output;
-    fn has_stage(&self) -> Result<bool, String>;
+    fn has_stage(&self) -> bool;
     fn select(&mut self, song: Song);
-    fn activate(&mut self, name: &str) -> AssetResult<()>;
+    fn activate(&mut self, screen: ScreenId);
     fn notice(&mut self, message: &str) -> AssetResult<()>;
     fn save(&mut self) -> AssetResult<()>;
 }
 
 impl Controls for PanelHost<'_> {
     fn queue(&self) -> &Queue {
-        PanelHost::queue(self)
+        self.queue
     }
     fn output(&self) -> &Output {
-        self.audio().output()
+        self.performance.audio.output()
     }
-    fn has_stage(&self) -> Result<bool, String> {
-        self.views().has_stage()
+    fn has_stage(&self) -> bool {
+        self.desktop.has_stage()
     }
     fn select(&mut self, song: Song) {
-        self.playing().select_song(song);
+        self.performance.playing.select_song(song);
     }
-    fn activate(&mut self, name: &str) -> AssetResult<()> {
-        Ok(self.views().activate(name)?)
+    fn activate(&mut self, screen: ScreenId) {
+        self.desktop.activate(screen);
     }
     fn notice(&mut self, message: &str) -> AssetResult<()> {
         let label = self.painter.translate(message)?;
@@ -50,16 +51,15 @@ impl Controls for PanelHost<'_> {
 
 // The stage lookup precedes removal. Activating a screen is deferred until
 // the next frame and must not happen if another edit emptied the queue.
-fn start_queue(host: &mut impl Controls) -> AssetResult<()> {
-    if !host.has_stage()? {
-        return Ok(());
+fn start_queue(host: &mut impl Controls) {
+    if !host.has_stage() {
+        return;
     }
     let next = host.queue().take(0);
     if !next.is_null() {
         host.select(next);
-        host.activate("Sing")?;
+        host.activate(ScreenId::Sing);
     }
-    Ok(())
 }
 
 impl Screen {
@@ -74,13 +74,13 @@ impl Screen {
                 let output = host.output();
                 output.pause(!output.paused());
             }
-            Action::Seek => host.output().seek_all(f64::from(command.amount), true),
+            Action::Seek => host.output().skip_by(f64::from(command.amount)),
             Action::Sort => host.save()?,
             Action::ViewQueue => {
                 record(System::LOGGER, Level::Debug, b"Entering screen=Playlist...");
-                host.activate("Playlist")?;
+                host.activate(ScreenId::Playlist);
             }
-            Action::Intro => host.activate("Intro")?,
+            Action::Intro => host.activate(ScreenId::Intro),
             Action::PlayQueue | Action::Shuffle | Action::ClearQueue | Action::Back => {
                 let label = &self.playlist_titles()[command.amount as usize];
                 record(
@@ -93,7 +93,7 @@ impl Screen {
                         // This popup appends the selection directly. Only
                         // normal Play and Queue check for a parse error.
                         host.queue().push(selected);
-                        start_queue(host)?;
+                        start_queue(host);
                     }
                     Action::Shuffle => host.queue().shuffle()?,
                     Action::ClearQueue => host.queue().clear(),
@@ -112,7 +112,7 @@ impl Screen {
                 // The original checks the size even after showing an error:
                 // a single previously queued song can still be started.
                 if host.queue().size() == 1 && command.action == Action::Play {
-                    start_queue(host)?;
+                    start_queue(host);
                 }
             }
             _ => (),
@@ -185,7 +185,7 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
         queued: Box<Queue>,
         selected: Box<crate::playlist::NowPlaying>,
         output: Box<Output>,
-        screen: String,
+        screen: Option<ScreenId>,
         starts: usize,
         errors: usize,
         saves: usize,
@@ -199,16 +199,15 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
         fn output(&self) -> &Output {
             &self.output
         }
-        fn has_stage(&self) -> Result<bool, String> {
-            Ok(self.ready)
+        fn has_stage(&self) -> bool {
+            self.ready
         }
         fn select(&mut self, song: Song) {
             self.starts += 1;
             self.selected.select_song(song);
         }
-        fn activate(&mut self, name: &str) -> AssetResult<()> {
-            self.screen = name.to_owned();
-            Ok(())
+        fn activate(&mut self, screen: ScreenId) {
+            self.screen = Some(screen);
         }
         fn notice(&mut self, message: &str) -> AssetResult<()> {
             assert_eq!(
@@ -228,7 +227,7 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
         queued: crate::playlist::new_queue(),
         selected: crate::playlist::now_playing(),
         output: crate::playback::output(),
-        screen: String::new(),
+        screen: None,
         starts: 0,
         errors: 0,
         saves: 0,
@@ -271,17 +270,17 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     assert_eq!(h.selected.stage_song().identity(), song.identity());
     assert!(h.selected.score_song().is_null());
     h.selected.begin_entry();
-    assert_eq!(h.screen, "Sing");
+    assert_eq!(h.screen, Some(ScreenId::Sing));
     assert!(h.queued.empty());
 
-    h.screen.clear();
+    h.screen = None;
     let earlier = Song::new(crate::library::empty_chart(2));
     h.queued.push(earlier.clone());
     press(&mut h, &broken, B::NONE, M::B_NEXT)?;
     press(&mut h, &broken, B::START, M::NONE)?;
     press(&mut h, &broken, B::START, M::NONE)?;
     assert_eq!((h.errors, h.starts), (1, 2));
-    assert_eq!(h.screen, "Sing");
+    assert_eq!(h.screen, Some(ScreenId::Sing));
     assert_eq!(h.selected.stage_song().identity(), earlier.identity());
     assert_eq!(h.selected.score_song().identity(), song.identity());
     assert_eq!(h.queued.size(), 1);
@@ -294,7 +293,7 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     press(&mut h, &broken, B::NONE, M::A_NEXT)?;
     assert_eq!(h.saves, 1);
     h.ready = false;
-    start_queue(&mut h)?;
+    start_queue(&mut h);
     assert_eq!(h.queued.size(), 1);
     Ok(())
 }

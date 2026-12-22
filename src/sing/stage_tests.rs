@@ -1,11 +1,11 @@
 //! Stage driver regression cases. A recording surface checks frame order
 //! and checks the live audio and input state at each transition.
 use super::{host::Host, *};
+use crate::game::ScreenId;
 use crate::{
     charts, input,
     library::{empty_chart, types::LoadPass},
-    playback::{self, Singers},
-    playlist, settings,
+    playback, playlist, settings,
 };
 use std::cell::RefCell;
 
@@ -15,7 +15,6 @@ struct Driver {
     sound: Box<Output>,
     current: Box<NowPlaying>,
     config: Box<Registry>,
-    singers: Box<Singers>,
     devices: Router,
     broken: bool,
     highscore: bool,
@@ -49,17 +48,15 @@ impl Default for Driver {
         config
             .setting("audio/video_delay")
             .edit()
-            .value
-            .current
-            .decimal = 0.1;
+            .set_decimal(0.1)
+            .unwrap();
         config
             .setting("game/results_timeout")
             .edit()
-            .value
-            .current
-            .count = 5;
+            .set_count(5)
+            .unwrap();
         for key in ["graphic/video", "graphic/webcam"] {
-            config.setting(key).edit().value.current.flag = true;
+            config.setting(key).edit().set_flag(true).unwrap();
         }
         Self {
             events: RefCell::default(),
@@ -67,7 +64,6 @@ impl Default for Driver {
             sound: playback::output(),
             current: playlist::now_playing(),
             config,
-            singers: playback::singers(),
             devices: input::router(),
             broken: false,
             highscore: false,
@@ -86,16 +82,7 @@ impl Driver {
         assert_eq!(self.events.take(), expected);
     }
     fn enter(&mut self, stage: &mut Stage) -> StageResult {
-        let labels = LoadText {
-            camera: "C".into(),
-            video: "V".into(),
-            notes: "N".into(),
-            menu: "M".into(),
-            complete: "F".into(),
-            broken: "broken".into(),
-            instrumental: "Instrumental".into(),
-        };
-        enter(stage, self, &labels)
+        load_stage(stage, self, Start::Enter)
     }
 }
 
@@ -151,16 +138,11 @@ impl Host for Driver {
         self.event(pass.layer());
         Ok(())
     }
-    fn scoring(&mut self) -> &mut Singers {
+    fn update_scoring(&mut self) {
         self.event("scoring");
-        &mut self.singers
     }
-    fn timer_inputs(&self) -> StageResult<TimerInputs<'_>> {
-        Ok(TimerInputs {
-            chart: crate::library::ChartRead::fixture(&self.song),
-            output: &self.sound,
-            microphones: 1,
-        })
+    fn has_microphones(&self) -> bool {
+        true
     }
     fn progress(&mut self, stage: &Stage, message: &str, fraction: f32) -> StageResult {
         assert_eq!(stage.ready(), fraction == 1.);
@@ -184,15 +166,14 @@ impl Host for Driver {
         }
         Ok(())
     }
-    fn activate(&mut self, name: &str) -> StageResult {
-        if name == "Players" {
+    fn activate(&mut self, screen: ScreenId) {
+        if screen == ScreenId::Players {
             assert_eq!(
                 self.current.score_song().identity(),
                 self.current.stage_song().identity()
             );
         }
-        self.event(name);
-        Ok(())
+        self.event(screen.name());
     }
     fn warning(&mut self, message: &str) -> StageResult {
         self.event(message);
@@ -215,9 +196,8 @@ impl Host for Driver {
         self.event("join");
         &mut self.devices
     }
-    fn join_hint(&mut self, message: &str) -> StageResult {
+    fn join_hint(&mut self, message: &str) {
         self.event(message);
-        Ok(())
     }
     fn painter(&self) -> StageResult<&Painter> {
         panic!("unexpected player creation")
@@ -235,13 +215,13 @@ impl Host for Driver {
         self.event("scores");
         Ok(self.highscore)
     }
-    fn playing(&mut self) -> &mut NowPlaying {
+    fn begin_entry(&mut self) {
         self.event("player song");
-        &mut self.current
+        self.current.begin_entry();
     }
     fn flash(&mut self, key: &str) -> StageResult {
         if key == "game/karaoke_mode" {
-            assert_eq!(self.config.setting(key).get().value.current.count, 1);
+            assert_eq!(self.config.setting(key).get().count().unwrap(), 1);
         }
         self.event(&format!("flash {key}"));
         Ok(())
@@ -259,28 +239,57 @@ fn aborts_with_warning_then_loads_instruments_after_camera_and_video_failures() 
     host.enter(&mut stage)?;
     assert!(!stage.ready());
     host.check(&[
-        "C10",
+        "Initializing webcam...10",
         "camera",
-        "V20",
+        "Loading video...20",
         "video",
         "graphics",
-        "N40",
+        "Loading song...40",
         "notes",
         "Songs",
-        "broken\n\nCould not open song file",
+        "Song contains broken tracks!",
+        "Song contains broken tracks!\n\nCould not open song file",
     ]);
     host.broken = false;
     host.config
         .setting("graphic/video")
         .edit()
-        .value
-        .current
-        .flag = false;
+        .set_flag(false)
+        .unwrap();
     host.enter(&mut stage)?;
     assert!(stage.ready());
     host.check(&[
-        "C10", "camera", "V20", "graphics", "N40", "notes", "Guitar", "M70", "voices", "F100",
+        "Initializing webcam...10",
+        "camera",
+        "Loading video...20",
+        "graphics",
+        "Loading song...40",
+        "notes",
+        "Guitar",
+        "Instrumental",
+        "Loading menu...70",
+        "voices",
+        "Loading complete100",
     ]);
+    Ok(())
+}
+
+#[test]
+fn controller_input_requires_a_ready_stage_and_a_playable_chart() -> StageResult {
+    let mut host = Driver::default();
+    let mut scene = stage();
+    assert!(!scene.ready());
+    host.enter(&mut scene)?;
+    scene.set_menu(false);
+    assert!(scene.controller_events(&host.song, false));
+    assert!(!scene.controller_events(&host.song, true));
+    scene.set_menu(true);
+    assert!(!scene.controller_events(&host.song, false));
+    scene.set_menu(false);
+    host.song.dance.tracks.clear();
+    assert!(!scene.controller_events(&host.song, false));
+    scene.reset();
+    assert!(!scene.ready());
     Ok(())
 }
 
@@ -300,9 +309,8 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
         host.config
             .setting("game/karaoke_mode")
             .get()
-            .value
-            .current
-            .count,
+            .count()
+            .unwrap(),
         1
     );
     stage_input(&mut stage, &mut host, &key(4))?;
@@ -320,13 +328,6 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
         "leave",
         "notes",
         "restored",
-        "Initializing webcam...",
-        "Loading video...",
-        "Loading song...",
-        "Loading menu...",
-        "Loading complete",
-        "Song contains broken tracks!",
-        "Instrumental",
         "Initializing webcam...10",
         "camera",
         "Loading video...20",
@@ -334,6 +335,7 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
         "Loading song...40",
         "notes",
         "Guitar",
+        "Instrumental",
         "Loading menu...70",
         "voices",
         "Loading complete100",
@@ -355,6 +357,31 @@ fn start() -> Action {
         time: 0,
         repeat: 0,
     }
+}
+
+#[test]
+fn pause_selection_marks_only_aborted_songs_as_broken() -> StageResult {
+    let mut host = Driver::default();
+    for (index, events) in [
+        &[][..],
+        &["Sing"],
+        &["Playlist"],
+        &["broken", "Songs"],
+        &["Songs"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut stage = stage();
+        stage.pause_options(true, types::PauseLabels::default());
+        stage.set_menu(true);
+        for _ in 0..index {
+            stage.move_menu(types::Command::Next);
+        }
+        select_menu(&mut stage, &mut host, false)?;
+        host.check(events);
+    }
+    Ok(())
 }
 
 #[test]
@@ -382,9 +409,8 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     host.config
         .setting("game/karaoke_mode")
         .edit()
-        .value
-        .current
-        .count = 1;
+        .set_count(1)
+        .unwrap();
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&["scores", "Playlist"]);
     assert_eq!(host.current.score_song().identity(), graded.identity());
@@ -473,9 +499,13 @@ fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
         ("game/Textstyle", 1),
         ("game/difficulty", 3),
     ] {
-        host.config.setting(name).edit().value.current.count = value;
+        host.config.setting(name).edit().set_count(value).unwrap();
     }
-    host.config.setting("game/pitch").edit().value.current.flag = true;
+    host.config
+        .setting("game/pitch")
+        .edit()
+        .set_flag(true)
+        .unwrap();
     host.resume_during_mix = true;
     host.events.take();
     prepare_stage(&mut stage, &mut host)?;
@@ -513,7 +543,7 @@ fn failed_music_open_returns_to_songs_and_allows_the_next_song() -> StageResult 
     let mut host = Driver::default();
     let mut stage = stage();
     host.song.music.set_track("MAIN", b"missing\0audio.ogg");
-    load_stage(&mut stage, &mut host, false)?;
+    host.enter(&mut stage)?;
     assert!(!stage.ready());
     assert!(!host.output().paused());
     let events = host.events.take();
@@ -522,7 +552,7 @@ fn failed_music_open_returns_to_songs_and_allows_the_next_song() -> StageResult 
     assert_eq!(events.last().unwrap(), "Song contains broken tracks!");
     leave_stage(&mut stage, &mut host)?;
     host.song.music.stems.clear();
-    load_stage(&mut stage, &mut host, false)?;
+    host.enter(&mut stage)?;
     assert!(stage.ready());
     Ok(())
 }

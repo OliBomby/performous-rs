@@ -1,8 +1,8 @@
 //! All platform inputs for this frame must be routed before navigation.
 //! A screen callback may change the next action or the active screen.
 use super::{
-    Desktop,
-    frames::Frame,
+    Desktop, ScreenId,
+    session::Live,
     types::{Key, PlatformInput, ScreenInput},
 };
 use crate::{
@@ -85,24 +85,17 @@ impl PlatformInput {
 }
 
 impl Desktop {
-    // Singing, score entry and song selection react to non-key activity
-    // too. Keep forwarding every event on those screens and unknown ones.
     fn keys_only(&self) -> bool {
-        matches!(
-            self.active
-                .get()
-                .and_then(|i| self.screens.get(i))
-                .map(|s| s.name.as_str()),
-            Some("Intro" | "Paths" | "AudioDevices" | "Playlist" | "Practice")
-        )
+        use ScreenId::*;
+        match self.active.get() {
+            Some(Intro | Paths | AudioDevices | Playlist | Practice) => true,
+            // These screens also react to pointer motion and releases.
+            Some(Songs | Players | Sing) | None => false,
+        }
     }
 }
 
-pub(super) fn pump(host: &mut impl Frame, time: i64) -> AssetResult<()> {
-    route(host, time)
-}
-
-trait EventHost {
+pub(super) trait EventHost {
     fn batch(&mut self) -> Batch<'_>;
     fn show_setting(&mut self, key: &str) -> AssetResult<()>;
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()>;
@@ -110,31 +103,32 @@ trait EventHost {
     fn resize_window(&mut self) -> AssetResult<()>;
 }
 
-impl<T: Frame> EventHost for T {
+impl EventHost for Live {
     fn batch(&mut self) -> Batch<'_> {
         self.input_batch()
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {
-        let ui = self.feedback();
-        Ok(ui.banners.flash_option(ui.settings(), key, ui.labels)?)
+        Ok(self
+            .banners
+            .flash_option(self.system.painter.settings(), key, self.labels)?)
     }
 
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {
-        self.with_panel(|panel| panel.input(event))
+        self.panel().input(event)
     }
 
     fn navigate(&mut self, action: &Action) -> AssetResult<()> {
-        self.feedback().banners.close_dialog();
-        self.with_panel(|panel| panel.navigate(action))
+        self.banners.close_dialog();
+        self.panel().navigate(action)
     }
 
     fn resize_window(&mut self) -> AssetResult<()> {
-        self.resize()
+        self.system.apply_mode()
     }
 }
 
-fn route(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
+pub(super) fn pump(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
     // A single clock sample drives MIDI, repeat timers, joystick motion
     // and keyboard events, even when a screen callback takes a long time.
     let mut batch = host.batch();
@@ -250,9 +244,8 @@ mod tests {
             }
         }
 
-        let mut desktop = desktop();
-        desktop.register_screen("Songs".into(), None);
-        desktop.activate("Songs").unwrap();
+        let desktop = desktop();
+        desktop.activate(ScreenId::Songs);
         desktop.update_screen().unwrap();
         let mut settings = registry();
         for name in [
@@ -297,20 +290,20 @@ mod tests {
             events: queued_input(events),
             calls: vec![],
         };
-        route(&mut host, 124).unwrap();
+        pump(&mut host, 124).unwrap();
         assert_eq!(host.calls, ["text", "volume", "start", "resize"]);
         assert!(host.desktop.take_screenshot());
     }
 
     #[test]
     fn score_entry_and_singing_still_receive_pointer_and_release_events() {
-        let mut state = desktop();
+        use ScreenId::*;
+        let state = desktop();
         assert!(!state.keys_only());
-        for name in ["Intro", "Players", "Sing", "Songs", "Paths", "Other"] {
-            state.register_screen(name.to_owned(), None);
-            state.activate(name).unwrap();
+        for screen in ScreenId::ALL {
+            state.activate(screen);
             state.update_screen().unwrap();
-            assert_eq!(state.keys_only(), matches!(name, "Intro" | "Paths"));
+            assert_eq!(state.keys_only(), !matches!(screen, Players | Sing | Songs));
         }
     }
 

@@ -86,9 +86,8 @@ impl Draw {
         }
         config
             .setup_item("graphic/stereo3dseparation".into())
-            .value
-            .current
-            .decimal = 25.;
+            .set_decimal(25.)
+            .unwrap();
         Self {
             steps: vec![],
             stack: RefCell::new(transforms()),

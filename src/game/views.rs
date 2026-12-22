@@ -1,12 +1,35 @@
 //! Panel state survives a visit to another screen. Each callback gets the
 //! frame host’s current resources and can still queue another transition.
-use super::{Action, Desktop, types::*};
+use super::{Action, ScreenId, types::*};
 use crate::menu::types::PanelHost;
 use crate::{graph::AssetResult, menu::PanelScreen, sing};
 
 pub(super) enum View {
     Panel(PanelScreen),
     Stage(Box<sing::Stage>),
+}
+
+impl View {
+    pub(super) fn new(
+        screen: ScreenId,
+        painter: &crate::graph::types::Painter,
+    ) -> AssetResult<Self> {
+        use crate::{audio, browser::Picker, devices, menu, playlist, profiles::PlayerScreen};
+        use PanelScreen as Panel;
+        Ok(Self::Panel(match screen {
+            ScreenId::Intro => Panel::Intro(menu::intro()),
+            ScreenId::Songs => Panel::Songs(Picker::new()),
+            ScreenId::Sing => return Ok(Self::Stage(sing::stage())),
+            ScreenId::Practice => Panel::Practice(audio::practice_panel()),
+            ScreenId::AudioDevices => Panel::Audio(devices::device_screen(painter)?),
+            ScreenId::Paths => Panel::Folders(menu::folder_picker()),
+            ScreenId::Players => Panel::Players(Box::new(PlayerScreen::new())),
+            ScreenId::Playlist => Panel::Playlist {
+                list: playlist::list(),
+                art: playlist::art(),
+            },
+        }))
+    }
 }
 
 enum Request<'a> {
@@ -24,7 +47,7 @@ impl Request<'_> {
         match self {
             Self::Enter | Self::Reload => screen.enter(host, matches!(self, Self::Reload)),
             Self::Leave => screen.leave(host),
-            Self::Prepare => screen.prepare(host.audio(), host.painter()),
+            Self::Prepare => screen.prepare(&host.performance.audio, host.painter),
             Self::Draw => screen.draw(host),
             Self::Input(event) => screen.key(host, event),
             Self::Navigate(event) => screen.navigate(host, event),
@@ -33,7 +56,7 @@ impl Request<'_> {
 
     fn stage(self, stage: &mut sing::Stage, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
-            Self::Enter => sing::load_stage(stage, host, false),
+            Self::Enter => sing::load_stage(stage, host, sing::Start::Enter),
             Self::Reload => sing::Host::update(host, stage, &sing::StageUpdate::Graphics),
             Self::Leave => sing::leave_stage(stage, host),
             Self::Prepare => sing::prepare_stage(stage, host),
@@ -44,22 +67,9 @@ impl Request<'_> {
     }
 }
 
-impl Desktop {
-    pub fn is_intro(&self) -> bool {
-        self.current_screen()
-            .and_then(|slot| slot.view.as_ref())
-            .and_then(|view| view.try_borrow().ok())
-            .is_some_and(|view| matches!(&*view, View::Panel(screen) if screen.is_intro()))
-    }
-}
-
 impl PanelHost<'_> {
-    fn dispatch(&mut self, index: Option<usize>, request: Request<'_>) -> AssetResult<()> {
-        let desktop = self.desktop;
-        let Some(view) = index
-            .and_then(|i| desktop.screen(i))
-            .and_then(|screen| screen.view.as_ref())
-        else {
+    fn dispatch(&mut self, screen: Option<ScreenId>, request: Request<'_>) -> AssetResult<()> {
+        let Some(view) = screen.and_then(|id| self.desktop.screens[id as usize].as_ref()) else {
             return Ok(());
         };
         match &mut *view.try_borrow_mut()? {

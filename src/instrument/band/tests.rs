@@ -66,7 +66,10 @@ struct Player {
 impl Player {
     fn new(track: &Part, drums: bool, level: u32) -> Self {
         WALL.set(0);
-        let mut session = band_session(drums, false, false);
+        let mut session = band_session(crate::guitar::Mode {
+            drums,
+            ..Default::default()
+        });
         assert!(session.select_part(track, level));
         let device = if drums {
             DevType::DRUMS

@@ -217,17 +217,28 @@ impl Output {
     pub fn paused(&self) -> bool {
         self.paused.load(Ordering::Acquire)
     }
-    pub fn seek_all(&self, seconds: f64, relative: bool) {
+
+    /// Resume at this song time in seconds, including any preloading song.
+    pub fn seek_to(&self, seconds: f64) {
         let controls = self.controls();
+        if let Some(song) = &controls.pending {
+            song.time.seek(seconds);
+        }
         for time in &controls.playing {
-            if relative {
-                time.skip(seconds);
-            } else {
-                time.seek(seconds);
-            }
+            time.seek(seconds);
         }
         self.pause(false);
     }
+
+    /// Skip forward or backward and resume. Only playing songs have a clock.
+    pub fn skip_by(&self, seconds: f64) {
+        let controls = self.controls();
+        for time in &controls.playing {
+            time.skip(seconds);
+        }
+        self.pause(false);
+    }
+
     pub fn toggle_center(&self) {
         for time in &self.controls().playing {
             time.toggle_center();
@@ -327,15 +338,15 @@ impl Output {
         };
         match key {
             Shortcut::Synth => self.toggle_voice(&chart.vocals.named(LEAD).line.notes, rate),
-            Shortcut::Home => self.seek_all(0., false),
+            Shortcut::Home => self.seek_to(0.),
             Shortcut::Forward | Shortcut::Backward => {
                 match chart
                     .timeline
                     .seek(self.position(), key == Shortcut::Forward)
                 {
-                    Seek::Relative(offset) => self.seek_all(offset, true),
+                    Seek::Relative(offset) => self.skip_by(offset),
                     Seek::Section(section) => {
-                        self.seek_all(section.begin, false);
+                        self.seek_to(section.begin);
                         logging::record(
                             System::DANCING,
                             Level::Info,
@@ -490,8 +501,9 @@ impl Output {
             && let Some(guide) = guide.as_ref()
             && let Ok(mut render) = self.renderer.try_lock()
             && let Some(song) = render.playing.first()
+            && let Some(position) = song.time.try_position()
         {
-            guide.mix(output, song.time.position(), &mut render.phase);
+            guide.mix(output, position, &mut render.phase);
         }
     }
 }

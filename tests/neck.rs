@@ -5,7 +5,10 @@ use performous::guitar::{
 
 #[test]
 fn visibility_clips_sustains_and_hides_fills() {
-    let mut game = guitar::new_guitar(false, false, true);
+    let mut game = guitar::Guitar::new(guitar::Mode {
+        big_rock_ending: true,
+        ..Default::default()
+    });
     assert!(game.select(
         &[
             Lane {

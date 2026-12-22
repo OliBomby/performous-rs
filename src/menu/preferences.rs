@@ -4,6 +4,7 @@ use super::{
     Intro, settings_key,
     types::{IntroAction, ItemKind, NavButton, PanelHost, ScreenInput, Shortcut, Style},
 };
+use crate::game::ScreenId;
 use crate::{
     graph::AssetResult,
     logging::{
@@ -22,15 +23,15 @@ pub(super) trait Preferences {
     fn flash(&mut self, message: &str) -> AssetResult<()>;
     fn pause(&mut self);
     fn finish(&mut self);
-    fn activate(&mut self, name: &str) -> AssetResult<()>;
+    fn activate(&mut self, screen: ScreenId);
 }
 
 impl Preferences for PanelHost<'_> {
     fn settings(&self) -> &Registry {
-        self.painter().settings()
+        self.painter.settings()
     }
     fn display(&self, item: &Binding) -> AssetResult<String> {
-        Ok(String::from_utf8(item.get().label(self.labels())?)?)
+        Ok(String::from_utf8(item.get().label(self.labels)?)?)
     }
     fn language(&mut self, name: &str) -> AssetResult<()> {
         crate::settings::set_language(name, true)?;
@@ -43,18 +44,18 @@ impl Preferences for PanelHost<'_> {
         self.save_config(system)
     }
     fn flash(&mut self, message: &str) -> AssetResult<()> {
-        let bytes = self.labels().translate(message.as_bytes())?;
-        self.banners().notice(&bytes);
+        let bytes = self.labels.translate(message.as_bytes())?;
+        self.banners.notice(&bytes);
         Ok(())
     }
     fn pause(&mut self) {
-        self.audio().toggle_pause();
+        self.performance.audio.toggle_pause();
     }
     fn finish(&mut self) {
-        self.views().finish();
+        self.desktop.finish();
     }
-    fn activate(&mut self, name: &str) -> AssetResult<()> {
-        Ok(self.views().activate(name)?)
+    fn activate(&mut self, screen: ScreenId) {
+        self.desktop.activate(screen);
     }
 }
 
@@ -113,7 +114,7 @@ fn change(
         Level::Debug,
         format!("Trying to change value for menu option={title}").as_bytes(),
     );
-    let previous = if item.get().remembers() {
+    let previous = if item.get().needs_previous_label() {
         host.display(item)?
     } else {
         String::new()
@@ -137,7 +138,7 @@ fn change(
                     format!("Stereo 3D disabled because shader creation failed. Exception={error}")
                         .as_bytes(),
                 );
-                item.edit().value.current.flag = false;
+                item.edit().set_flag(false)?;
                 return Err(error);
             }
         }
@@ -188,7 +189,7 @@ impl Intro {
                 if cmd.action == IntroAction::Quit {
                     host.finish();
                 } else {
-                    host.activate(&cmd.name)?;
+                    host.activate(ScreenId::named(&cmd.name)?);
                 }
             }
             _ => (),
@@ -222,7 +223,7 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
             panic!("unexpected locale change")
         }
         fn rebuild_shaders(&mut self) -> AssetResult<()> {
-            assert!(self.config.setting(STEREO).get().value.current.flag);
+            assert!(self.config.setting(STEREO).get().flag().unwrap());
             self.calls.push("shaders".into());
             Err("shader failed".into())
         }
@@ -241,9 +242,8 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
         fn finish(&mut self) {
             self.calls.push("finish".into());
         }
-        fn activate(&mut self, name: &str) -> AssetResult<()> {
-            self.calls.push(name.into());
-            Ok(())
+        fn activate(&mut self, screen: ScreenId) {
+            self.calls.push(screen.name().into());
         }
     }
     let mut host = Host {
@@ -274,7 +274,7 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
         "shader failed"
     );
     let stereo = host.config.setting(STEREO);
-    assert!(!stereo.get().value.current.flag);
+    assert!(!stereo.get().flag().unwrap());
     assert_eq!(stereo.get().previous, "Disabled");
     let desktop = crate::game::desktop();
     let key = |kind, code, mods| desktop.screen_input(kind, code, mods, 0xc0, &[]);

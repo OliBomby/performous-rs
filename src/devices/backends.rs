@@ -47,28 +47,8 @@ pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, Stri
     })
 }
 
-fn menu_label(bytes: impl AsRef<[u8]>) -> Result<String, std::str::Utf8Error> {
-    std::str::from_utf8(bytes.as_ref()).map(str::to_owned)
-}
-
 fn device_label(bytes: impl AsRef<[u8]>) -> Result<String, String> {
     Ok(crate::encoding::decode(bytes.as_ref(), &[])?.into_owned())
-}
-
-pub(crate) fn backend_name(host: &Discovery, id: i32) -> Result<(i32, Option<String>), String> {
-    let index = resolve_api(host, id)?.index;
-    if index < 0 {
-        return Ok((index, None));
-    }
-    let api = host.describe(index).map_err(|e| e.to_string())?;
-    // Settings use the original UTF-8 name even for a driver with no
-    // devices. The diagnostic report separately decodes the host encoding.
-    let name = api
-        .available
-        .then(|| menu_label(api.name))
-        .transpose()
-        .map_err(|_| "Invalid UTF-8 string")?;
-    Ok((index, name))
 }
 
 pub(super) fn preferred_backend() -> i32 {

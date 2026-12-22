@@ -1,8 +1,8 @@
 //! The device callback polls the pending song without ever joining a decoder.
 //! Loading another song on the UI thread reclaims retired and replaced readers.
-use super::types::{Poll, Preparation};
+use super::types::Preparation;
 use super::{AudioReader, Mixer, Output, Ticket, Transport, mixer, transport};
-use super::{Preview, Stream, tempo::Detector};
+use super::{Preview, tempo::Detector};
 use crate::logging::{
     self,
     types::{Level, System},
@@ -72,7 +72,6 @@ impl Drop for Decoders {
 }
 
 struct Preload {
-    next: usize,
     label: usize,
     started: Vec<u8>,
 }
@@ -108,58 +107,43 @@ impl Queue {
         // The device callback only hands off the completion text. Format
         // it here, before the first block, with the original song identity.
         self.pending = Some(Preload {
-            next: 0,
             label,
             started: format!("preload done -> playing: {label:#x}").into_bytes(),
         });
     }
 
-    /// The callback holds the queue lock across the PCM handoff. Resume
-    /// immediately after that track, but restart at zero on a later block
-    /// when a decoder has not reached the preload watermark yet.
-    pub fn poll(&mut self, output: &Output, analyze: bool) -> Poll {
-        let mut ready = false;
-        if let Some(Preload { next, .. }) = &mut self.pending {
-            let Some(song) = self.songs.last() else {
-                return Poll::Idle;
-            };
-            while let Some(track) = song.tracks.get(*next) {
-                let status = song.ticket.prepare(track.reader.samples(), &track.name);
-                if status == Preparation::Waiting {
-                    *next = 0;
-                    break;
+    // Recheck all stems on each block. A seek can change the required
+    // position while the last stem is still preloading.
+    fn ready(&mut self) -> bool {
+        let Some(song) = self.songs.last() else {
+            return false;
+        };
+        for track in &song.tracks {
+            let stream = track.reader.samples();
+            match song.ticket.prepare(stream, &track.name) {
+                Preparation::Waiting => return false,
+                Preparation::Analyze => {
+                    if let Some(detector) = &mut self.detector
+                        && !detector
+                            .submit(stream, crate::settings::music_volume(true) as f32 / 100.)
+                    {
+                        return false;
+                    }
                 }
-                *next += 1;
-                if analyze && status == Preparation::Analyze {
-                    return Poll::Preview;
-                }
+                Preparation::Ready => {}
             }
-            ready = *next == song.tracks.len();
         }
-        // Even when a new track is waiting, apply commands to the old one.
-        if output.update(ready) {
-            if let Some(preload) = self.pending.take() {
-                logging::record_message(System::AUDIO, Level::Debug, preload.started);
-            }
-            Poll::Started
-        } else {
-            Poll::Idle
-        }
+        true
     }
 
     pub(super) fn update(&mut self, output: &Output) {
-        while self.poll(output, self.detector.is_some()) == Poll::Preview {
-            if let Some(stream) = Self::preview_stream(&self.songs, self.pending.as_ref())
-                && let Some(detector) = &mut self.detector
-            {
-                detector.submit(stream, crate::settings::music_volume(true) as f32 / 100.);
-            }
+        // Apply commands to the old song even while its replacement loads.
+        let ready = self.pending.is_some() && self.ready();
+        if output.update(ready)
+            && let Some(preload) = self.pending.take()
+        {
+            logging::record_message(System::AUDIO, Level::Debug, preload.started);
         }
-    }
-
-    fn preview_stream<'a>(songs: &'a [Decoders], pending: Option<&Preload>) -> Option<&'a Stream> {
-        let index = pending?.next.checked_sub(1)?;
-        Some(songs.last()?.tracks.get(index)?.reader.samples())
     }
 }
 
@@ -179,9 +163,9 @@ mod tests {
         q.enqueue(&output, next);
         assert_eq!(q.pending.as_ref().unwrap().started, expected.as_bytes());
         assert_eq!(q.songs.len(), 1);
-        assert_eq!(q.poll(&output, true), Poll::Started);
+        q.update(&output);
         assert!(q.pending.is_none());
-        assert_eq!(q.poll(&output, true), Poll::Idle);
+        q.update(&output);
         output.music(&mut [0.0; 512]);
         assert_eq!(q.songs.len(), 1);
         q.enqueue(&output, silence());

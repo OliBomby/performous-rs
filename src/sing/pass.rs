@@ -23,19 +23,21 @@ impl StagePass<'_> {
         let mut window = host.window()?;
         let window = window.deref_mut();
         match *self {
-            Self::Backdrop(time) => stage.draw_backdrop(painter, window, host.backgrounds, time),
+            Self::Backdrop(time) => {
+                stage.draw_backdrop(painter, window, &mut host.library.backgrounds, time)
+            }
             Self::Help(alpha) => stage.draw_help(painter, window, alpha),
             Self::Singers(frame) => stage.draw_voices(
                 painter,
                 window,
                 &host.performance.playing.stage_chart()?.vocals,
-                host.store.singers(),
+                host.library.history.singers(),
                 frame,
             ),
             Self::Timer(hud) => stage.draw_clock(painter, window, &*host.chart()?, hud),
-            Self::Results => stage.draw_results(painter, window, host.song_scores().store.scores()),
+            Self::Results => stage.draw_results(painter, window, host.library.history.scores()),
             Self::InstrumentMenus => stage.instruments.draw_menus(painter, window),
-            Self::Menu => stage.paint_menu(painter, window, host.audio().inputs()),
+            Self::Menu => stage.paint_menu(painter, window, host.performance.audio.inputs()),
             Self::Title => stage.draw_title(painter, window),
         }
     }
@@ -73,10 +75,10 @@ pub enum StageUpdate {
 impl StageUpdate {
     pub fn apply(&self, stage: &mut super::Stage, host: &mut PanelHost<'_>) -> StageResult {
         match *self {
-            Self::Camera => stage.media.open_camera(host.painter()),
-            Self::Movie => stage.media.open_movie(host.painter(), &*host.chart()?),
-            Self::Graphics => stage.reload_screen(host.painter(), &*host.chart()?),
-            Self::Prepare(time) => stage.media.prepare(host.painter(), time),
+            Self::Camera => stage.media.open_camera(host.painter),
+            Self::Movie => stage.media.open_movie(host.painter, &*host.chart()?),
+            Self::Graphics => stage.reload_screen(host.painter, &*host.chart()?),
+            Self::Prepare(time) => stage.media.prepare(host.painter, time),
             Self::ChooseVoices | Self::StartVoices => {
                 let choose = matches!(self, Self::ChooseVoices);
                 stage.open_vocals(
@@ -84,7 +86,7 @@ impl StageUpdate {
                     &host.performance.audio,
                     host.queue,
                     &host.performance.playing.stage_chart()?.vocals,
-                    host.store,
+                    &mut host.library.history,
                     choose,
                 )?;
                 if choose {
@@ -92,17 +94,14 @@ impl StageUpdate {
                 }
                 Ok(())
             }
-            Self::Leave => {
-                let mut edit = host.song_edit()?;
-                stage.leave_song(
-                    edit.painter,
-                    edit.store.singers(),
-                    &mut edit.chart,
-                    edit.audio,
-                    edit.banners,
-                )
-            }
-            Self::Grade => stage.grade_song(host.painter, host.store, host.banners),
+            Self::Leave => stage.leave_song(
+                host.painter,
+                host.library.history.singers(),
+                &mut *host.performance.playing.edit_stage()?,
+                &host.performance.audio,
+                host.banners,
+            ),
+            Self::Grade => stage.grade_song(host.painter, &mut host.library.history, host.banners),
             Self::ResetLyrics => {
                 stage.reset_lyrics();
                 Ok(())

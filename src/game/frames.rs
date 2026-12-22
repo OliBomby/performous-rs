@@ -1,74 +1,39 @@
-//! Own the frame clock and ordering without borrowing the live Desktop.
-//! Screen callbacks can change that Desktop, even during a draw or an event.
-use super::{
-    Desktop, View,
-    events::Batch,
-    types::{Feedback, Layer},
-};
+//! Frame ordering and pacing. Screens can request a transition during
+//! drawing or input. Only the next frame applies it.
+use super::{ScreenId, View, session::Live, types::Layer};
 use crate::animation::steady_ticks;
 use crate::graph::AssetResult;
 use crate::library::Progress;
-use crate::menu::{PanelKind, panel_screen, types::PanelHost};
 use crate::profiler::Profile;
 
-pub(crate) type Running = Box<super::session::Live>;
+pub(crate) type Running = Box<Live>;
 
-impl super::session::Live {
-    pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
-        run(self, camera_enabled)
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Screen {
-    Panel(PanelKind),
-    Stage,
-}
-
-const SCREENS: [(Screen, &str); 8] = [
-    (Screen::Panel(PanelKind::Intro), "Intro"),
-    (Screen::Panel(PanelKind::Songs), "Songs"),
-    (Screen::Stage, "Sing"),
-    (Screen::Panel(PanelKind::Practice), "Practice"),
-    (Screen::Panel(PanelKind::AudioDevices), "AudioDevices"),
-    (Screen::Panel(PanelKind::Paths), "Paths"),
-    (Screen::Panel(PanelKind::Players), "Players"),
-    (Screen::Panel(PanelKind::Playlist), "Playlist"),
-];
-
-fn loading(host: &mut impl Frame, key: &str, progress: f32) -> crate::graph::AssetResult<()> {
-    let ui = host.feedback();
-    let message = ui.labels.translate(key.as_bytes())?;
-    ui.banners
+fn loading(host: &mut Live, key: &str, progress: f32) -> AssetResult<()> {
+    let message = host.labels.translate(key.as_bytes())?;
+    host.banners
         .load_message(std::str::from_utf8(&message)?, progress);
-    host.render(Layer::Loading)?;
+    host.panel().render(Layer::Loading)?;
     Ok(())
 }
 
 fn begin_frame(
-    host: &mut impl Frame,
+    host: &mut Live,
     progress: &Progress,
     fps: &crate::settings::Binding,
-) -> crate::graph::AssetResult<bool> {
-    host.begin_frame();
+) -> AssetResult<bool> {
     let benchmark = fps.get().flag()?;
     if progress.take_notice() {
-        host.panel(|panel| {
-            let text = panel.labels().count_message(
-                "Done Loading!\n Loaded {0} songs.",
-                progress.songs().count(),
-            )?;
-            panel
-                .banners()
-                .open_dialog(panel.painter(), text.as_bytes())?;
-            Ok(())
-        })?
-        .ok_or("Missing desktop panels")?;
+        let panel = host.panel();
+        let text = panel.labels.count_message(
+            "Done Loading!\n Loaded {0} songs.",
+            progress.songs().count(),
+        )?;
+        panel.banners.open_dialog(panel.painter, text.as_bytes())?;
     }
     // A screenshot belongs to the previous frame, even when a navigation
     // request and the capture key arrived in the same event batch.
-    if host.views().take_screenshot() {
-        let saved = host.screenshot();
+    if host.runtime.take_screenshot() {
+        let saved = host.system.screenshot();
         if let Err(error) = &saved {
             use crate::logging::{
                 record,
@@ -85,10 +50,9 @@ fn begin_frame(
         } else {
             "Screenshot failed!"
         };
-        let ui = host.feedback();
-        ui.banners.notice(&ui.labels.translate(key.as_bytes())?);
+        host.banners.notice(&host.labels.translate(key.as_bytes())?);
     }
-    host.update_screen()?;
+    host.panel().update_screen()?;
     Ok(benchmark)
 }
 
@@ -110,45 +74,15 @@ fn wait_until(deadline: i64, now: i64, sleep: impl FnOnce(std::time::Duration)) 
     }
 }
 
-pub(super) trait Frame {
-    fn views(&self) -> &Desktop;
-    fn runtime(&mut self) -> &mut Desktop;
-    fn feedback(&mut self) -> Feedback<'_>;
-    fn input_batch(&mut self) -> Batch<'_>;
-    fn render(&mut self, layer: Layer) -> AssetResult<()>;
-    fn screenshot(&mut self) -> AssetResult<()>;
-    fn resize(&mut self) -> AssetResult<()>;
-    fn swap(&mut self);
-    fn sync_gpu(&mut self);
-    fn ready(&mut self) -> Progress;
-    fn stop(&mut self);
-    fn begin_frame(&mut self) {}
-
-    fn panel<T>(
-        &mut self,
-        action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<T>,
-    ) -> AssetResult<Option<T>>;
-
-    fn with_panel(
-        &mut self,
-        action: impl FnOnce(&mut PanelHost<'_>) -> AssetResult<()>,
-    ) -> AssetResult<()> {
-        self.panel(action)?;
-        Ok(())
-    }
-
-    fn update_screen(&mut self) -> AssetResult<()>;
-}
-
 impl FrameOp {
-    fn perform(self, host: &mut impl Frame) -> Result<(), Box<dyn std::error::Error>> {
+    fn perform(self, host: &mut Live) -> AssetResult<()> {
         match self {
-            Self::Draw => host.render(Layer::Screen)?,
-            Self::Swap => host.swap(),
-            Self::Sync => host.sync_gpu(),
+            Self::Draw => host.panel().render(Layer::Screen)?,
+            Self::Swap => host.system.swap(),
+            Self::Sync => host.system.surface.sync_gpu(),
             Self::Upload => crate::textures::upload_frame()?,
-            Self::Prepare => host.with_panel(|panel| panel.prepare())?,
-            Self::ShowFps(fps) => host.feedback().banners.notice_text(&format!("{fps} FPS")),
+            Self::Prepare => host.panel().prepare()?,
+            Self::ShowFps(fps) => host.banners.notice_text(&format!("{fps} FPS")),
             Self::WaitUntil(deadline) => wait_until(deadline, steady_ticks(), std::thread::sleep),
             Self::Events => super::events::pump(host, steady_ticks())?,
         }
@@ -224,56 +158,48 @@ impl Timer {
     }
 }
 
-/// The launcher holds the session across every callback and the final save.
-fn run(host: &mut impl Frame, camera_enabled: bool) -> crate::graph::AssetResult<()> {
-    use crate::logging::{
-        self,
-        types::{Level, System},
-    };
-    host.runtime().camera_enabled = camera_enabled;
-    loading(host, "Loading audio samples...", 0.5)?;
-    host.with_panel(|panel| {
-        let settings = panel.painter().settings();
-        panel.audio_mut().load_theme_effects(settings);
-        Ok(())
-    })?;
-    loading(host, "Creating screens...", 0.7)?;
-    for (kind, name) in SCREENS {
-        let view = host.panel(|panel| {
-            Ok(match kind {
-                Screen::Stage => View::Stage(crate::sing::stage()),
-                Screen::Panel(kind) => View::Panel(panel_screen(kind, panel.painter)?),
-            })
-        })?;
-        host.runtime().register_screen(name.to_owned(), view);
+impl Live {
+    /// The launcher holds the session across every callback and the final save.
+    pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
+        use crate::logging::{
+            self,
+            types::{Level, System},
+        };
+        self.runtime.camera_enabled = camera_enabled;
+        loading(self, "Loading audio samples...", 0.5)?;
+        let settings = self.system.painter.settings();
+        self.panel().performance.audio.load_theme_effects(settings);
+        loading(self, "Creating screens...", 0.7)?;
+        for screen in ScreenId::ALL {
+            let view = View::new(screen, self.system.painter)?;
+            self.runtime.screens[screen as usize] = Some(view.into());
+        }
+        self.runtime.activate(ScreenId::Intro);
+        loading(self, "Entering main menu...", 0.8)?;
+        self.panel().update_screen()?;
+        loading(self, "Loading complete!", 1.)?;
+        let progress = self.ready();
+        let start = steady_ticks();
+        logging::record(
+            System::LOGGER,
+            Level::Info,
+            b"Assets loaded, entering main loop.",
+        );
+        run_frames(self, start, &progress)?;
+        {
+            // Keep the scanner out until registry changes and any device restart
+            // have finished.
+            let _saving = progress.lock_browser();
+            self.panel().save_config(false)?;
+        }
+        // Release the browser lock before joining the list consumer. The final
+        // screen can still use the live scanner, audio devices and GL context.
+        self.stop();
+        self.panel().close_screen()
     }
-    host.views()
-        .activate("Intro")
-        .expect("registered intro screen");
-    loading(host, "Entering main menu...", 0.8)?;
-    host.update_screen()?;
-    loading(host, "Loading complete!", 1.)?;
-    let progress = host.ready();
-    let start = steady_ticks();
-    logging::record(
-        System::LOGGER,
-        Level::Info,
-        b"Assets loaded, entering main loop.",
-    );
-    run_frames(host, start, &progress)?;
-    {
-        // Keep the scanner out until registry changes and any device restart
-        // have finished. Headless launch probes do not create a panel host.
-        let _saving = progress.lock_browser();
-        host.with_panel(|panel| panel.save_config(false))?;
-    }
-    // Release the browser lock before joining the list consumer. The final
-    // screen can still use the live scanner, audio devices and GL context.
-    host.stop();
-    host.with_panel(|panel| panel.close_screen())
 }
 
-fn report_error(host: &mut impl Frame, error: &dyn std::error::Error) {
+fn report_error(host: &Live, error: &dyn std::error::Error) {
     use crate::logging::{
         record,
         types::{Level, System},
@@ -283,20 +209,14 @@ fn report_error(host: &mut impl Frame, error: &dyn std::error::Error) {
         Level::Error,
         format!("Caught error, exception={error}").as_bytes(),
     );
-    host.feedback()
-        .banners
-        .notice_text(&format!("ERROR: {error}"));
+    host.banners.notice_text(&format!("ERROR: {error}"));
 }
 
-fn run_frames(
-    host: &mut impl Frame,
-    start: i64,
-    progress: &Progress,
-) -> crate::graph::AssetResult<()> {
+fn run_frames(host: &mut Live, start: i64, progress: &Progress) -> AssetResult<()> {
     let mut timer = Timer::new(start);
     let mut profile = Profile::default();
-    let fps = host.feedback().settings().setting("graphic/fps");
-    while !host.views().finished() {
+    let fps = host.system.painter.settings().setting("graphic/fps");
+    while !host.runtime.finished() {
         profile.begin_frame(steady_ticks());
         let mut drawing = Some(progress.lock_browser());
         let benchmark = match begin_frame(host, progress, &fps) {
@@ -305,9 +225,9 @@ fn run_frames(
                 report_error(host, &*error);
                 // Failed exits leave the old screen active. A failed entry
                 // needs a usable destination before the next draw.
-                if host.views().active.get().is_none() {
-                    host.views().activate("Intro")?;
-                    host.update_screen()?;
+                if host.runtime.active.get().is_none() {
+                    host.runtime.activate(ScreenId::Intro);
+                    host.panel().update_screen()?;
                 }
                 false
             }
@@ -458,13 +378,13 @@ mod tests {
 
     #[test]
     fn the_screen_registry_uses_native_names_in_construction_order() {
-        let mut desktop = crate::game::desktop();
-        for (index, (_, name)) in SCREENS.into_iter().enumerate() {
-            assert!(desktop.register_screen(name.to_owned(), None));
-            assert_eq!(desktop.find(name).unwrap(), index);
+        for (index, screen) in ScreenId::ALL.into_iter().enumerate() {
+            assert_eq!(screen as usize, index);
+            assert_eq!(ScreenId::named(screen.name()), Ok(screen));
         }
+        assert!(ScreenId::named("Unknown").is_err());
         assert_eq!(
-            SCREENS.map(|(_, name)| name),
+            ScreenId::ALL.map(ScreenId::name),
             [
                 "Intro",
                 "Songs",

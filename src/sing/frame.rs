@@ -1,6 +1,7 @@
 //! Keep the audio and song state from the end of the instrument pass until
 //! the timer has been drawn. The results countdown advances during drawing.
 use super::{Stage, StagePass, StageUpdate, advance, select_menu, timer, types::*};
+use crate::game::ScreenId;
 use crate::{settings::Binding, textures::types::Layout};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -185,27 +186,24 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
     let paused = host.output().paused();
     super::play_stage(stage, host, time)?;
     if !stage.has_results() {
-        host.scoring().update_scoring(false);
+        host.update_scoring();
     }
     let instruments = !stage.instruments.empty();
     let frame = stage
         .frame_settings(&*host)
         .vocals(time, paused, instruments)?;
     host.paint(stage, &StagePass::Singers(frame))?;
-    // The vocal pass can change the stage. Borrow the current state once
-    // and finish reading it before handing the timer to the renderer.
-    let inputs = host.timer_inputs()?;
+    // The vocal pass can change the stage. Sample it again for the timer.
     let settings = stage.frame_settings(&*host);
     let scene = Scene {
-        playback: playback(stage, inputs.output, settings, time)?,
+        playback: playback(stage, host.output(), settings, time)?,
         length,
         karaoke: settings.karaoke.get().count()? != 0,
         instruments: !stage.instruments.empty(),
         singers: !stage.singers.empty(),
-        microphones: inputs.microphones != 0,
+        microphones: host.has_microphones(),
     };
-    let hud = stage.hud(&inputs.chart, scene);
-    drop(inputs);
+    let hud = stage.hud(&*host.chart()?, scene);
     host.paint(stage, &StagePass::Timer(&hud))?;
     finish_stage(stage, host, &hud)
 }
@@ -231,7 +229,10 @@ pub(crate) fn finish_stage(
     let outcome = stage.finish_frame(hud, empty);
     match outcome {
         Outcome::Continue => {}
-        Outcome::Playlist => return host.activate("Playlist"),
+        Outcome::Playlist => {
+            host.activate(ScreenId::Playlist);
+            return Ok(());
+        }
         Outcome::Advance => return advance(host),
         Outcome::Fade | Outcome::Draw => {
             if outcome == Outcome::Fade {

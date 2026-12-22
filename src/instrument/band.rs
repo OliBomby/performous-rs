@@ -10,7 +10,7 @@ use super::{
     types::{BatchEnd, Claim, Counter, Dispatch, EventBatch, Hint, Panel, Participation, Route},
 };
 use crate::guitar::{
-    Effect, Effects, Guitar, new_effects, new_guitar,
+    Effect, Effects, Guitar, Mode,
     types::{Part, Settings},
 };
 use crate::logging::{
@@ -45,8 +45,8 @@ impl Feedback for BandFrame<'_> {
 }
 
 pub struct BandSession {
-    game: Box<Guitar>,
-    effects: Box<Effects>,
+    game: Guitar,
+    effects: Effects,
     recorder: Recorder,
     counters: [Counter; 2],
     buffers: neck::Buffers,
@@ -54,10 +54,10 @@ pub struct BandSession {
     settings: Settings,
 }
 
-pub fn band_session(drums: bool, pro: bool, bre: bool) -> Box<BandSession> {
+pub fn band_session(mode: Mode) -> Box<BandSession> {
     Box::new(BandSession {
-        game: new_guitar(drums, pro, bre),
-        effects: new_effects(),
+        game: Guitar::new(mode),
+        effects: Effects::default(),
         recorder: recorder(),
         counters: Default::default(),
         buffers: neck::Buffers::default(),
@@ -173,7 +173,7 @@ impl BandSession {
         self.game
             .input(self.time, button, value, noise, self.settings);
         self.recorder.input(button, value, self.game.state().whammy);
-        self.game.feedback(&mut self.effects, player)
+        self.feedback(player)
     }
 
     pub fn end_frame(&mut self, player: &mut Participation) -> bool {
@@ -184,7 +184,7 @@ impl BandSession {
         let score = self.game.state();
         self.recorder
             .state(score.score, score.streak, score.longest, score.meter);
-        self.game.feedback(&mut self.effects, player)
+        self.feedback(player)
     }
 
     pub(super) fn finish(
@@ -197,6 +197,24 @@ impl BandSession {
             self.notify(overlay, signals)?;
         }
         Ok(())
+    }
+
+    /// Update the local animations first. The session only needs a
+    /// second pass when the input also triggered sound or a popup.
+    fn feedback(&mut self, player: &mut Participation) -> bool {
+        let mut pending = false;
+        for &event in self.game.notifications() {
+            match event {
+                Effect::Flame(fret) => self.effects.ignite(fret),
+                Effect::Kick => self.effects.kick(),
+                Effect::ErrorMeter(error) => self.effects.timing(f64::from(error)),
+                Effect::Passed(time) => player.note_passed(time),
+                Effect::Miss(_) | Effect::Power | Effect::SoloEnded(_) | Effect::Streak(_) => {
+                    pending = true
+                }
+            }
+        }
+        pending
     }
 
     fn notify(&self, overlay: &mut Overlay, signals: &impl Feedback) -> std::io::Result<()> {
@@ -230,8 +248,9 @@ impl BandSession {
         displayed_score(score.score, score.factor)
     }
 
-    pub fn record_draw(&mut self, time: f64) {
+    pub(super) fn sample_mix(&mut self, time: f64) -> (f64, f64) {
         self.recorder.draw(time);
+        self.game.sample_mix()
     }
 
     pub fn counters(&mut self, width: f32) -> &[Counter] {

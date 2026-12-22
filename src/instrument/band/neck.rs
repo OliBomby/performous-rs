@@ -407,9 +407,9 @@ impl BandSession {
 
 #[test]
 fn flame_batches_keep_fret_order_and_split_when_power_expires() {
-    use crate::{animation::WALL, guitar::new_effects};
+    use crate::{animation::WALL, guitar::Effects};
     WALL.set(0);
-    let mut effects = new_effects();
+    let mut effects = Effects::default();
     let mut vertices = Vec::new();
     for drums in [false, true] {
         for fret in 0..5 {

@@ -17,18 +17,20 @@ pub struct Effects {
     glow: [f32; 4],
 }
 
-pub fn new_effects() -> Box<Effects> {
-    Box::new(Effects {
-        hits: Vec::new(),
-        pressed: std::array::from_fn(|_| Animation::new(0., 5.)),
-        flames: std::array::from_fn(|_| Vec::new()),
-        error: Animation::new(0., 2.),
-        flash: Animation::new(0., 4.),
-        fade: Animation::new(0., 0.333),
-        jump: Animation::new(0., 12.),
-        sum: [0.; 4],
-        glow: [0.; 4],
-    })
+impl Default for Effects {
+    fn default() -> Self {
+        Self {
+            hits: Vec::new(),
+            pressed: std::array::from_fn(|_| Animation::new(0., 5.)),
+            flames: std::array::from_fn(|_| Vec::new()),
+            error: Animation::new(0., 2.),
+            flash: Animation::new(0., 4.),
+            fade: Animation::new(0., 0.333),
+            jump: Animation::new(0., 12.),
+            sum: [0.; 4],
+            glow: [0.; 4],
+        }
+    }
 }
 
 pub fn fret_x(fret: u32, drums: bool, lefty: bool) -> f32 {
@@ -74,7 +76,7 @@ impl Guitar {
     }
 
     pub fn fret_tint(&self, fret: u32, time: f64) -> Tint {
-        self.colorize(fret_color(fret, self.drums), time)
+        self.colorize(fret_color(fret, self.mode.drums), time)
     }
 
     pub fn neck_strip(&self, time: f64, beats: &[f64], out: &mut Vec<Vertex>) {
@@ -89,7 +91,7 @@ impl Guitar {
         out: &mut Vec<Vertex>,
     ) {
         out.clear();
-        let width = if self.drums { 2. } else { 2.5 };
+        let width = if self.mode.drums { 2. } else { 2.5 };
         super::neck::visit_beats(time, beats, first, |beat| {
             let [r, g, b, a] = self
                 .colorize(
@@ -293,7 +295,7 @@ impl Effects {
                 begin: span.begin - time,
                 end: span.end - time,
             };
-            if engine.drums && (!engine.bre || engine.fill_index() + 1 != engine.fills().len()) {
+            if engine.is_power_fill() {
                 let mut color = if f64::from(engine.state.fill_hits) >= 6. * span.length() {
                     engine.fret_tint(4, span.end)
                 } else {
@@ -330,7 +332,7 @@ impl Effects {
             let animation = fade.get();
             let glow = hit || animation > 0.;
             let begin = f64::from(note.begin);
-            if engine.drums && fret == 0 {
+            if engine.mode.drums && fret == 0 {
                 if !glow {
                     color.channels[3] = fret_alpha(note.begin);
                     out.push(RenderedFret {
@@ -466,13 +468,40 @@ pub(crate) fn append_tail_strip(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{animation::WALL, guitar::new_guitar};
+    use crate::{animation::WALL, guitar::Mode};
+
+    #[test]
+    fn drawing_a_sustain_does_not_advance_the_scoring_animations() {
+        WALL.set(0);
+        let mut game = Guitar::new(Mode::default());
+        game.chart.chords.push(crate::guitar::types::Chord {
+            end: 2.,
+            fret: [true, false, false, false, false],
+            tappable: true,
+            ..Default::default()
+        });
+        game.record_hit(0);
+        game.correctness.target = 0.;
+        game.power.value.set(1.);
+        game.hits[0].whammy.target = 1.;
+        WALL.set(100_000_000);
+        let mut notes = Vec::new();
+        Effects::default().prepare_notes(&game, 0., false, &mut notes);
+        assert_eq!(notes[0].cap, 0.5);
+        assert_eq!(notes[0].whammy, 0.05);
+        assert_eq!(game.correctness.value.get(), 1.);
+        assert_eq!(game.power.value.get(), 1.);
+        assert_eq!(game.hits[0].whammy.value.get(), 0.);
+    }
 
     #[test]
     fn hit_kick_disappears_and_the_other_pad_shrinks_until_track_change() {
         use super::super::types::{Chord, Settings};
         WALL.set(0);
-        let mut engine = new_guitar(true, false, false);
+        let mut engine = Guitar::new(Mode {
+            drums: true,
+            ..Default::default()
+        });
         engine.chart.chords.push(Chord {
             begin: 2.,
             end: 2.,
@@ -480,7 +509,7 @@ mod tests {
             polyphony: 2,
             ..Default::default()
         });
-        let mut fx = new_effects();
+        let mut fx = Effects::default();
         let mut notes = Vec::new();
         fx.reset_hits(1);
         fx.prepare_notes(&engine, 1.5, true, &mut notes);
@@ -509,10 +538,13 @@ mod tests {
     fn drum_fill_ends_with_the_bonus_pad_except_at_a_big_rock_ending() {
         use super::super::types::Span;
         WALL.set(0);
-        let mut engine = new_guitar(true, false, false);
+        let mut engine = Guitar::new(Mode {
+            drums: true,
+            ..Default::default()
+        });
         engine.chart.fills.push(Span { begin: 3., end: 5. });
         engine.fill = Some(0);
-        let mut fx = new_effects();
+        let mut fx = Effects::default();
         let mut notes = Vec::new();
         assert!(!fx.prepare_notes(&engine, 1.49, false, &mut notes).visible);
         let fill = fx.prepare_notes(&engine, 1.5, false, &mut notes);
@@ -524,7 +556,7 @@ mod tests {
         engine.state.fill_hits = 12.;
         fx.prepare_notes(&engine, 4.5, false, &mut notes);
         assert_eq!(notes[0].color, engine.fret_tint(4, 5.));
-        engine.bre = true;
+        engine.mode.big_rock_ending = true;
         fx.prepare_notes(&engine, 4.5, false, &mut notes);
         assert!(notes.is_empty());
         assert!(
@@ -536,9 +568,11 @@ mod tests {
 
     #[test]
     fn neck_glow_preserves_the_reference_rounding_between_frames() {
-        let engine = new_guitar(false, false, false);
-        let mut fx = new_effects();
-        fx.glow = [f32::from_bits(0x3e7310f3); 4];
+        let engine = Guitar::new(Mode::default());
+        let mut fx = Effects {
+            glow: [f32::from_bits(0x3e7310f3); 4],
+            ..Default::default()
+        };
         fx.finish_glow(&engine);
         assert_eq!(fx.neck_glow().channels, [f32::from_bits(0x3e66e9b4); 4]);
     }
@@ -546,7 +580,7 @@ mod tests {
     #[test]
     fn flames_are_ordered_per_fret_and_the_kick_has_no_flame() {
         WALL.set(0);
-        let mut fx = new_effects();
+        let mut fx = Effects::default();
         let mut vertices = Vec::new();
         fx.ignite(1);
         fx.ignite(0);
@@ -569,7 +603,7 @@ mod tests {
     #[test]
     fn error_indicator_returns_to_center_and_drum_jump_reverses_at_peak() {
         WALL.set(0);
-        let mut fx = new_effects();
+        let mut fx = Effects::default();
         let mut vertices = Vec::new();
         fx.timing(0.075);
         fx.meter(&mut vertices);
@@ -596,7 +630,10 @@ mod tests {
         let mut full = Vec::new();
         let mut visible = Vec::new();
         for drums in [true, false] {
-            let mut engine = new_guitar(drums, false, false);
+            let mut engine = Guitar::new(Mode {
+                drums,
+                ..Default::default()
+            });
             engine.power.step(0.25);
             engine.chart.solos.push(crate::guitar::types::Span {
                 begin: 987.,
@@ -618,7 +655,10 @@ mod tests {
 
     #[test]
     fn drums_swap_green_and_orange_and_power_preserves_opacity() {
-        let mut engine = new_guitar(true, false, false);
+        let mut engine = Guitar::new(Mode {
+            drums: true,
+            ..Default::default()
+        });
         assert_eq!(engine.fret_tint(0, 0.), fret_color(4, false));
         assert_eq!(engine.fret_tint(4, 0.), fret_color(0, false));
         engine.power.step(1.);

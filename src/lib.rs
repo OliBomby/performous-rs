@@ -1,4 +1,19 @@
 //! Gameplay and song loading shared by the desktop game and the replay tests.
+//!
+//! - [`library`] discovers songs and caches headers. [`charts`] parses the notes.
+//! - [`game`] dispatches input to the active screen. [`sing`] runs a performance.
+//! - [`playback`] supplies the song clock. [`guitar`], [`dance`] and [`vocals`]
+//!   score performances against the chart. [`recording`] captures engine calls
+//!   so tests can replay them without a window or an audio device.
+//!
+//! For example, a singer can match a note in another octave.
+//!
+//! ```
+//! use performous::vocals::{frequency_to_note, pitch_difference};
+//!
+//! let sung = frequency_to_note(220.0, 440.0);
+//! assert_eq!(pitch_difference(69.0, sung), 0.0);
+//! ```
 #![deny(unsafe_code)]
 
 pub mod animation;
