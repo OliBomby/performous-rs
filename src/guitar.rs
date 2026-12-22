@@ -372,17 +372,10 @@ impl Guitar {
         self.state.meter > 6000.0
     }
     pub fn starpower(&self) -> f64 {
-        self.power.peek()
+        self.power.get()
     }
     pub fn correctness(&self) -> f64 {
-        self.correctness.peek()
-    }
-
-    /// Advance the shared animations once at the recorded end of the frame.
-    /// The number of visible frets must not change the next score.
-    pub(crate) fn sample_mix(&mut self) -> (f64, f64) {
-        self.power.get();
-        (self.correctness.get(), self.state.whammy)
+        self.correctness.get()
     }
     pub fn glow(&self, event: usize) -> f64 {
         self.hits
@@ -392,7 +385,7 @@ impl Guitar {
     pub fn whammy(&self, event: usize) -> f64 {
         self.hits
             .get(event.wrapping_sub(1))
-            .map_or(0.0, |h| h.whammy.peek())
+            .map_or(0.0, |h| h.whammy.get())
     }
     pub fn pressed(&self, button: u32) -> bool {
         self.pressed.get(button as usize).copied().unwrap_or(false)
@@ -489,7 +482,7 @@ impl Guitar {
                 self.end_hold(i, time, volume);
             }
         }
-        if self.power.get() < f64::from(0.01_f32) {
+        if self.starpower() < f64::from(0.01_f32) {
             self.effects.push(Effect::Miss(fret.try_into().ok()));
             if penalty {
                 self.state.score -= if self.state.level == KIDS { 25.0 } else { 50.0 };
@@ -650,11 +643,11 @@ impl Guitar {
         }
 
         let mut frets = [false; 5];
-        let inactive = || self.power.get() < f64::from(0.001_f32);
+        let inactive = || self.starpower() < f64::from(0.001_f32);
         if picked {
             frets.copy_from_slice(&self.pressed[1..6]);
         } else {
-            if button >= 5 || (self.correctness.get() < 0.5 && inactive()) {
+            if button >= 5 || (self.correctness() < 0.5 && inactive()) {
                 return;
             }
             let fret = button as usize;
@@ -802,7 +795,7 @@ impl Guitar {
             self.state.meter += 500.0;
             self.effects.push(Effect::Streak(self.milestone as u32));
         }
-        if self.power.get() > 0.01 {
+        if self.starpower() > 0.01 {
             self.correctness.step(1.0);
         }
         if !time.is_nan() {

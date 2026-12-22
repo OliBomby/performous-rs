@@ -129,10 +129,12 @@ impl Player {
         }
     }
 
-    pub fn sample_mix(&mut self, time: f64) -> (f64, f64) {
-        match &mut self.performance {
+    pub fn mix(&self) -> (f64, f64) {
+        match &self.performance {
             Performance::Dance { .. } => (1., 0.),
-            Performance::Band { session, .. } => session.sample_mix(time),
+            Performance::Band { session, .. } => {
+                (session.game().correctness(), session.game().state().whammy)
+            }
         }
     }
 

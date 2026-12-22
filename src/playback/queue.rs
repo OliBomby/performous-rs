@@ -123,11 +123,8 @@ impl Queue {
             match song.ticket.prepare(stream, &track.name) {
                 Preparation::Waiting => return false,
                 Preparation::Analyze => {
-                    if let Some(detector) = &mut self.detector
-                        && !detector
-                            .submit(stream, crate::settings::music_volume(true) as f32 / 100.)
-                    {
-                        return false;
+                    if let Some(detector) = &mut self.detector {
+                        detector.submit(stream, crate::settings::music_volume(true) as f32 / 100.);
                     }
                 }
                 Preparation::Ready => {}

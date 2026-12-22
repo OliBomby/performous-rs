@@ -39,11 +39,6 @@ impl Transport {
     pub fn position(&self) -> f64 {
         self.clock.position()
     }
-
-    pub(super) fn try_position(&self) -> Option<f64> {
-        self.clock.try_position()
-    }
-
     pub fn duration(&self) -> f64 {
         self.durations.iter().fold(0.0_f64, |end, duration| {
             end.max(f64::from_bits(duration.load(Ordering::Relaxed)))
@@ -164,10 +159,9 @@ impl Mixer {
             && self.level == 1.
             && self.speed == 0.
         {
-            let playing =
-                track
-                    .stream
-                    .try_mix::<true>(output, position, track.level as f32, volume);
+            let playing = track
+                .stream
+                .mix_direct(output, position, track.level as f32, volume);
             if suppress() {
                 super::suppress_center(output);
             }
@@ -177,10 +171,9 @@ impl Mixer {
         self.samples.resize(output.len(), 0.0);
         let mut playing = false;
         for track in &self.tracks {
-            playing |=
-                track
-                    .stream
-                    .try_mix::<false>(&mut self.samples, position, track.level as f32, 1.);
+            playing |= track
+                .stream
+                .read(&mut self.samples, position, track.level as f32);
         }
         fade(
             output,
@@ -218,7 +211,7 @@ impl Effect {
         if output.is_empty() {
             return;
         }
-        if source.try_mix::<true>(output, position, 1., volume as f32 / 100.0) {
+        if source.mix_direct(output, position, 1., volume as f32 / 100.0) {
             self.position = position.checked_add(output.len() as i64);
         }
     }
@@ -230,19 +223,14 @@ mod tests {
     use crate::playback::stream;
 
     #[test]
-    fn busy_decoder_skips_one_block_without_losing_sync() {
+    fn forward_seek_plays_the_requested_buffered_frame_immediately() {
         let source = stream(64, 4);
         source.write(&[32767, 0, 0, 32767, 0, 0], 0);
         let mut time = transport(4, false, false);
         let mut mix = mixer(4, 0.);
         mix.attach(&mut time, "backing".into(), &source);
+        time.seek(0.25); // At 4 Hz the second stereo frame is on the right.
         let mut block = [0.; 2];
-        {
-            let _writer = source.lock();
-            assert!(!source.prepare(0));
-            assert!(mix.render(&time, &mut block, 100));
-            assert_eq!(block, [0.; 2]);
-        }
         assert!(mix.render(&time, &mut block, 100));
         assert_eq!(block, [0., 1.]);
     }

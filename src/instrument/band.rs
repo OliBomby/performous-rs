@@ -248,9 +248,8 @@ impl BandSession {
         displayed_score(score.score, score.factor)
     }
 
-    pub(super) fn sample_mix(&mut self, time: f64) -> (f64, f64) {
+    pub fn record_draw(&mut self, time: f64) {
         self.recorder.draw(time);
-        self.game.sample_mix()
     }
 
     pub fn counters(&mut self, width: f32) -> &[Counter] {

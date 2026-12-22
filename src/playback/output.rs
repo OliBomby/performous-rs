@@ -501,9 +501,8 @@ impl Output {
             && let Some(guide) = guide.as_ref()
             && let Ok(mut render) = self.renderer.try_lock()
             && let Some(song) = render.playing.first()
-            && let Some(position) = song.time.try_position()
         {
-            guide.mix(output, position, &mut render.phase);
+            guide.mix(output, song.time.position(), &mut render.phase);
         }
     }
 }

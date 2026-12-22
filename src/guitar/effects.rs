@@ -471,7 +471,7 @@ mod tests {
     use crate::{animation::WALL, guitar::Mode};
 
     #[test]
-    fn drawing_a_sustain_does_not_advance_the_scoring_animations() {
+    fn drawing_a_sustain_advances_shared_animations_like_cpp() {
         WALL.set(0);
         let mut game = Guitar::new(Mode::default());
         game.chart.chords.push(crate::guitar::types::Chord {
@@ -489,9 +489,9 @@ mod tests {
         Effects::default().prepare_notes(&game, 0., false, &mut notes);
         assert_eq!(notes[0].cap, 0.5);
         assert_eq!(notes[0].whammy, 0.05);
-        assert_eq!(game.correctness.value.get(), 1.);
-        assert_eq!(game.power.value.get(), 1.);
-        assert_eq!(game.hits[0].whammy.value.get(), 0.);
+        assert_eq!(game.correctness.value.get(), 0.5);
+        assert_eq!(game.power.value.get(), 0.99);
+        assert_eq!(game.hits[0].whammy.value.get(), 0.05);
     }
 
     #[test]

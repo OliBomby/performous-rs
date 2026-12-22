@@ -114,7 +114,7 @@ impl Stage {
             let lane = lane(index, count);
             view.position(lane.center, lane.width);
             view.draw(&frame, &mut window, time)?;
-            let (correctness, whammy) = view.sample_mix(time);
+            let (correctness, whammy) = view.mix();
             let track = view.mix_track(frame.painter)?;
             super::mix::accumulate(&mut self.levels, track, correctness, whammy);
         }

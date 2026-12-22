@@ -37,8 +37,9 @@ impl Prepared {
         Self(stereo)
     }
 
-    fn capture(self, ring: &super::Buffer, volume: f32) -> Snapshot {
+    fn capture(self, stream: &Stream, volume: f32) -> Snapshot {
         let Self(mut stereo) = self;
+        let ring = stream.lock();
         let size = stereo.len();
         if ring.silent_pages == 0 {
             stereo.copy_from_slice(&ring.data[..size]);
@@ -143,19 +144,12 @@ impl Detector {
         })
     }
 
-    // Keep the prepared storage for a later block if the decoder is busy.
-    pub(super) fn submit(&mut self, stream: &Stream, volume: f32) -> bool {
-        let Some((send, prepared)) = self.pending.take() else {
-            return true;
-        };
-        let Some(ring) = super::try_lock(&stream.shared.state) else {
-            self.pending = Some((send, prepared));
-            return false;
-        };
-        let snapshot = prepared.capture(&ring, volume);
-        drop(ring);
-        let _ = send.try_send(snapshot);
-        true
+    pub(super) fn submit(&mut self, stream: &Stream, volume: f32) {
+        // A later stem may still be loading when the queue polls this one
+        // again. Never analyze the same preview twice.
+        if let Some((send, prepared)) = self.pending.take() {
+            let _ = send.try_send(prepared.capture(stream, volume));
+        }
     }
 }
 
@@ -188,10 +182,7 @@ mod tests {
             send.send((mono, thread::current().id())).unwrap();
         })
         .unwrap();
-        let writer = audio.lock();
-        assert!(!detector.submit(&audio, 0.5));
-        drop(writer);
-        assert!(detector.submit(&audio, 0.5));
+        detector.submit(&audio, 0.5);
         detector.submit(&audio, 0.1);
         let (snapshot, worker) = receive.recv_timeout(Duration::from_secs(2)).unwrap();
         assert_ne!(thread::current().id(), worker);

@@ -1,7 +1,7 @@
 //! Slew the system clock towards each audio block. Never advance past the
 //! last block submitted to the device, including while playback is paused.
 use std::sync::{
-    Mutex,
+    Mutex, TryLockError,
     atomic::{AtomicU64, Ordering},
 };
 use std::time::Instant;
@@ -48,11 +48,6 @@ impl AudioClock {
         self.at(&base, Instant::now())
     }
 
-    pub(super) fn try_position(&self) -> Option<f64> {
-        let base = super::try_lock(&self.state)?;
-        Some(self.at(&base, Instant::now()))
-    }
-
     pub fn sync(&self, audio: f64, length: f64) {
         self.update(audio, length, Instant::now, |length| {
             crate::platform::random::draw().dither(length)
@@ -67,12 +62,16 @@ impl AudioClock {
         dither: impl FnOnce(f64) -> f64,
     ) {
         let end = audio + length;
-        let Some(mut base) = super::try_lock(&self.state) else {
-            // Exactly one writer per stream. Readers never modify the bound.
-            if end > self.end() {
-                self.end.store(end.to_bits(), Ordering::Release);
+        let mut base = match self.state.try_lock() {
+            Ok(base) => base,
+            Err(TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                // Exactly one writer per stream. Readers never modify the bound.
+                if end > self.end() {
+                    self.end.store(end.to_bits(), Ordering::Release);
+                }
+                return;
             }
-            return;
         };
         let now = now();
         let system = self.at(&base, now);
@@ -98,9 +97,7 @@ mod tests {
     #[test]
     fn stalled_reader_does_not_block_audio_or_move_the_bound_backwards() {
         let clock = audio_clock();
-        assert_eq!(clock.try_position(), Some(0.));
         let base = clock.state.lock().unwrap();
-        assert_eq!(clock.try_position(), None);
         clock.update(1.0, 0.25, || unreachable!(), |_| unreachable!());
         clock.update(-1.0, 0.25, || unreachable!(), |_| unreachable!());
         assert_eq!(clock.at(&base, base.time + Duration::from_secs(2)), 1.25);

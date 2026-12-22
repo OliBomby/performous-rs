@@ -246,7 +246,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             }
             "d" => {
                 WALL.set((number(&event[2]) * 1e9) as i64);
-                guitar.sample_mix();
+                guitar.correctness();
             }
             "j" if dancing => dance.reset_score(),
             "j" => guitar.reset_score(),

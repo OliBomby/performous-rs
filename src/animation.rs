@@ -1,5 +1,4 @@
-//! Timed transitions. Use `get` to advance a value and `peek` to draw it
-//! without changing the next simulation step.
+//! Animation values advance on reads, including reads made while drawing.
 use std::cell::Cell;
 
 /// One monotonic origin for every frame deadline, input timestamp and
@@ -93,19 +92,10 @@ impl Animation {
         self.value.set(value);
     }
 
-    fn at(&self, now: i64) -> f64 {
-        let elapsed = now.saturating_sub(self.last.get()) as f64 / 1e9;
-        advance(self.value.get(), self.target, self.rate, elapsed)
-    }
-
-    pub fn peek(&self) -> f64 {
-        self.at(ticks())
-    }
-
     pub fn get(&self) -> f64 {
         let now = ticks();
-        let next = self.at(now);
-        self.last.set(now);
+        let elapsed = now.saturating_sub(self.last.replace(now)) as f64 / 1e9;
+        let next = advance(self.value.get(), self.target, self.rate, elapsed);
         self.value.set(next);
         next
     }
