@@ -137,7 +137,12 @@ pub(super) fn pump(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
         if !raw.present {
             break;
         }
-        if let Some(key) = raw.key_press() {
+        let input = raw.classify(batch.desktop);
+        // Fullscreen consumes the press even if another held key froze
+        // the keyboard's modifiers. Releases still reach the router.
+        if input.action != Key::Fullscreen
+            && let Some(key) = raw.key_press()
+        {
             // Only read the preferences at the start of a chord. Releases
             // reach the keyboard even when a screen ignores key-up events.
             let router = batch.controllers.router();
@@ -151,7 +156,6 @@ pub(super) fn pump(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
                 continue;
             }
         }
-        let input = raw.classify(batch.desktop);
         match input.action {
             Key::Fullscreen => {
                 let binding = batch.settings.setting("graphic/fullscreen");
@@ -272,6 +276,11 @@ mod tests {
         let mut text = event(0x303, 0, 0);
         text.text[..2].copy_from_slice(b"ok");
         let events = vec![
+            // Both Alt keys toggle fullscreen without pressing Start.
+            event(0x300, 40, 0x100),
+            event(0x301, 40, 0),
+            event(0x300, 40, 0x200),
+            event(0x301, 40, 0),
             event(0x300, 68, 0),
             event(0x301, 68, 0),
             event(0x300, 70, 0),

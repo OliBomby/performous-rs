@@ -225,8 +225,8 @@ impl Desktop {
         self.finished.get()
     }
 
-    /// Controllers see every event first. Screens still receive releases,
-    /// pointer motion and quit events so any activity can cancel auto-join.
+    /// Screens receive releases, pointer motion and quit events so any
+    /// activity can cancel auto-join.
     pub fn screen_input<'a>(
         &self,
         kind: u32,
