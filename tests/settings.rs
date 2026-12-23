@@ -11,7 +11,9 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
     assert_eq!(data.items.len(), 71);
     assert_eq!(data.menus[0].name, "game");
     let field = |name: &str| data.items.iter().find(|e| e.name == name).unwrap();
-    assert_eq!(field("graphic/video_bars").factory.numeric, 2.);
+    let video_bars = field("graphic/video_bars");
+    assert_eq!(video_bars.factory.numeric, 3.);
+    assert_eq!(video_bars.labels[3], "Blurred video");
     assert_eq!(field("game/lyric_shadow").factory.numeric, 1.);
     assert_eq!(
         field("audio/video_delay").factory.numeric,

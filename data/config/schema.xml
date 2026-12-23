@@ -311,11 +311,12 @@ to save the current settings to XML.
 		<short>Video playback</short>
 		<long>Allows completely disabling background videos. It is recommended to leave this enabled as Performous will still smoothly fade out the video if your computer is not fast enough.</long>
 	</entry>
-	<entry name="graphic/video_bars" type="uint" value="2">
+	<entry name="graphic/video_bars" type="uint" value="3">
 		<limits>
 			<enum>Black</enum>
 			<enum>Background</enum>
 			<enum>Darkened background</enum>
+			<enum>Blurred video</enum>
 		</limits>
 		<short>Video bars</short>
 		<long>Choose how to fill the space beside or above and below a video.</long>

@@ -1,5 +1,7 @@
 //! Video and camera textures live on the display thread. Decode workers own
 //! the queued pixels until the renderer takes a frame for upload.
+mod blur;
+
 use super::types::{Backgrounds, Chart, DrawState, Painter, Texture};
 use crate::{
     display::{self, types::Layer},
@@ -18,6 +20,7 @@ struct Movie {
     reader: VideoReader,
     stereo: Binding,
     bars: Binding,
+    blur: Option<blur::Blur>,
 }
 
 struct Camera {
@@ -36,18 +39,36 @@ fn movie_area(aspect: f32, height: f32) -> Layout {
     *textures::layout(aspect).fit_inside(1., height)
 }
 
-fn bar_opacity(style: u16) -> f32 {
-    match style {
-        1 => 0.,   // Background
-        2 => 0.75, // Darkened background
-        _ => 1.,   // Black
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BarStyle {
+    Black,
+    Background,
+    Darkened,
+    Blurred,
+}
+
+impl BarStyle {
+    fn from_setting(value: u16) -> Self {
+        match value {
+            1 => Self::Background,
+            2 => Self::Darkened,
+            3 => Self::Blurred,
+            _ => Self::Black,
+        }
     }
 }
 
-fn movie_bars(area: Layout, height: f32, opacity: f32) -> Option<[Quad; 2]> {
-    if opacity == 0. {
-        return None;
-    }
+fn has_bars(area: Layout, height: f32) -> bool {
+    area.width < 1. || area.height < height
+}
+
+fn movie_bars(area: Layout, height: f32, style: BarStyle) -> Option<[Quad; 2]> {
+    let color = match style {
+        BarStyle::Background => return None,
+        BarStyle::Black => [0., 0., 0., 1.],
+        BarStyle::Darkened => [0., 0., 0., 0.75],
+        BarStyle::Blurred => [0.25, 0.25, 0.25, 1.],
+    };
     let half = 0.5 * height;
     let mut bars = if area.width < 1. {
         [
@@ -62,9 +83,21 @@ fn movie_bars(area: Layout, height: f32, opacity: f32) -> Option<[Quad; 2]> {
     } else {
         return None;
     };
+    // Only the blurred copy covers the canvas. Map the two visible
+    // strips into that copy so the sharp center incurs no extra draw.
+    let mut cover = area;
+    if style == BarStyle::Blurred {
+        cover.resize(Sizing::Outside, 1., height);
+    }
     for bar in &mut bars {
         for vertex in &mut bar.vertices {
-            vertex.color = [0., 0., 0., opacity];
+            vertex.color = color;
+            if style == BarStyle::Blurred {
+                vertex.uv = [
+                    (vertex.position[0] - cover.left()) / cover.width,
+                    (vertex.position[1] - cover.top(height)) / cover.height,
+                ];
+            }
         }
     }
     Some(bars)
@@ -75,10 +108,10 @@ fn movies_fit_the_canvas_with_black_bars_only_outside_the_frame() {
     let height = 9. / 16.;
     let narrow = movie_area(4. / 3., height);
     assert_eq!((narrow.width, narrow.height), (0.75, height));
-    let [left, right] = movie_bars(narrow, height, bar_opacity(0)).unwrap();
+    let [left, right] = movie_bars(narrow, height, BarStyle::from_setting(0)).unwrap();
     let wide = movie_area(2.5, height);
     assert_eq!((wide.width, wide.height), (1., 0.4));
-    let [top, bottom] = movie_bars(wide, height, bar_opacity(0)).unwrap();
+    let [top, bottom] = movie_bars(wide, height, BarStyle::from_setting(0)).unwrap();
     for (bar, start, end) in [
         (left, [-0.5, -0.28125], [-0.375, 0.28125]),
         (right, [0.375, -0.28125], [0.5, 0.28125]),
@@ -89,8 +122,8 @@ fn movies_fit_the_canvas_with_black_bars_only_outside_the_frame() {
         assert_eq!(bar.vertices[3].position[..2], end);
         assert!(bar.vertices.iter().all(|v| v.color == [0., 0., 0., 1.]));
     }
-    assert!(movie_bars(movie_area(16. / 9., height), height, 1.).is_none());
-    assert!(movie_bars(movie_area(4. / 3., 0.75), 0.75, 1.).is_none());
+    assert!(movie_bars(movie_area(16. / 9., height), height, BarStyle::Black).is_none());
+    assert!(movie_bars(movie_area(4. / 3., 0.75), 0.75, BarStyle::Black).is_none());
 }
 
 #[test]
@@ -98,11 +131,30 @@ fn both_bar_orientations_can_reveal_or_dim_the_background() {
     let height = 9. / 16.;
     for aspect in [4. / 3., 2.5] {
         let area = movie_area(aspect, height);
-        assert!(movie_bars(area, height, bar_opacity(1)).is_none());
-        for bar in movie_bars(area, height, bar_opacity(2)).unwrap() {
+        assert!(movie_bars(area, height, BarStyle::from_setting(1)).is_none());
+        for bar in movie_bars(area, height, BarStyle::from_setting(2)).unwrap() {
             assert!(bar.vertices.iter().all(|v| v.color == [0., 0., 0., 0.75]));
         }
     }
+}
+
+#[test]
+fn blurred_bars_sample_the_edges_of_one_centered_video() {
+    let height = 9. / 16.;
+    for aspect in [4. / 3., 2.5] {
+        let area = movie_area(aspect, height);
+        let [first, last] = movie_bars(area, height, BarStyle::from_setting(3)).unwrap();
+        let axis = usize::from(aspect > 2.);
+        let start = first.vertices[0].uv;
+        let end = last.vertices[3].uv;
+        assert_eq!(start[axis], 0.);
+        assert_eq!(end[axis], 1.);
+        assert!(start[1 - axis] > 0. && end[1 - axis] < 1.);
+        assert!((start[1 - axis] + end[1 - axis] - 1.).abs() < 1e-6);
+        assert!(first.vertices[3].uv[axis] < last.vertices[0].uv[axis]);
+        assert_eq!(first.vertices[0].color, [0.25, 0.25, 0.25, 1.]);
+    }
+    assert!(movie_bars(movie_area(16. / 9., height), height, BarStyle::Blurred).is_none());
 }
 
 impl Movie {
@@ -137,6 +189,7 @@ impl Media {
             reader,
             stereo: painter.settings().setting("graphic/stereo3d"),
             bars: painter.settings().setting("graphic/video_bars"),
+            blur: None,
         });
         Ok(())
     }
@@ -151,9 +204,22 @@ impl Media {
         };
         let frame = movie.reader.frames().take(time);
         if !frame.pixels.is_empty() {
-            let area = movie_area(frame.aspect, painter.screen_height());
+            let height = painter.screen_height();
+            let area = movie_area(frame.aspect, height);
+            let blur = has_bars(area, height)
+                && BarStyle::from_setting(movie.bars.get().count()?) == BarStyle::Blurred;
             let levels = movie.levels(painter, frame.width, area)?;
             let uploaded = movie.image.upload(&frame, false, levels)?;
+            if uploaded {
+                if blur {
+                    let cached = movie.blur.get_or_insert_with(|| blur::Blur::new(painter));
+                    if !cached.update(&frame)? {
+                        movie.blur = None;
+                    }
+                } else {
+                    movie.blur = None;
+                }
+            }
             movie.reader.finish_upload(frame, uploaded);
         }
         Ok(())
@@ -174,8 +240,13 @@ impl Media {
         let storage = image.storage();
         let height = painter.screen_height();
         let area = movie_area(storage.area.aspect, height);
-        let opacity = bar_opacity(movie.bars.get().count()?);
-        let show_background = opacity < 1. && (area.width < 1. || area.height < height);
+        let mut style = BarStyle::from_setting(movie.bars.get().count()?);
+        // A paused resize can expose bars before another frame is decoded.
+        if style == BarStyle::Blurred && movie.blur.is_none() {
+            style = BarStyle::Darkened;
+        }
+        let show_background =
+            matches!(style, BarStyle::Background | BarStyle::Darkened) && has_bars(area, height);
         let backdrop = if self.camera.is_some() {
             None
         } else if show_background {
@@ -204,10 +275,16 @@ impl Media {
             let count = movie.levels(painter, storage.width, area)?;
             image.ensure_levels(count);
             let draw = |window: &mut DrawState| -> Result<()> {
-                if let Some(bars) = movie_bars(area, height, opacity) {
+                if let Some(bars) = movie_bars(area, height, style) {
                     painter.blend(window, Blend::Alpha);
                     for bar in bars {
-                        painter.solid_strip(window, &bar.vertices)?;
+                        if let Some(blur) = &movie.blur
+                            && style == BarStyle::Blurred
+                        {
+                            painter.paint_quad(window, &blur.image, &bar)?;
+                        } else {
+                            painter.solid_strip(window, &bar.vertices)?;
+                        }
                     }
                 }
                 painter.image_at(window, image, &area)?;
