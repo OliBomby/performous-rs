@@ -18,7 +18,7 @@ pub(crate) struct Live {
     #[cfg(feature = "webserver")]
     service: crate::http::Service,
     tagger: Option<crate::playback::Tagger>,
-    queue: std::sync::Arc<playlist::Queue>,
+    pub(super) queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
     pub(super) system: Box<crate::sdl::System>,
     pub(super) labels: &'static crate::settings::types::Labels,
@@ -98,7 +98,11 @@ pub(crate) fn open_game(
     let controllers = input::controllers(config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
-    let queue = std::sync::Arc::new(playlist::Queue::default());
+    let queue = std::sync::Arc::new(
+        crate::library::native_path(&crate::assets::locations().cache.bytes)
+            .map(playlist::Queue::cached)
+            .unwrap_or_default(),
+    );
     let art = super::banners::banner_art(system.painter)?;
     let banners = banners();
     crate::logging::record(

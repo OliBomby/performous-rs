@@ -23,6 +23,9 @@ fn begin_frame(
 ) -> AssetResult<bool> {
     let benchmark = fps.get().flag()?;
     let reloaded = progress.take_notice();
+    if reloaded {
+        host.queue.restore(progress.songs());
+    }
     host.update_tagging(reloaded);
     if reloaded {
         let panel = host.panel();
@@ -197,7 +200,9 @@ impl Live {
         // Release the browser lock before joining the list consumer. The final
         // screen can still use the live scanner, audio devices and GL context.
         self.stop();
-        self.panel().close_screen()
+        self.panel().close_screen()?;
+        self.queue.discard_cache();
+        Ok(())
     }
 }
 

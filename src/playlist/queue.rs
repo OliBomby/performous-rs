@@ -1,5 +1,6 @@
-use super::{Effect, List, NavButton, NavMenu, Selection, Update};
-use crate::library::{ChartRead, Song, types::Chart};
+use super::{Effect, List, NavButton, NavMenu, Selection, Update, cache};
+use crate::library::{ChartRead, Song, Store, types::Chart};
+use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex, MutexGuard,
     atomic::{AtomicBool, Ordering},
@@ -55,6 +56,7 @@ impl NowPlaying {
 pub struct Queue {
     state: Mutex<State>,
     edited: AtomicBool,
+    cache: Option<Mutex<PathBuf>>,
 }
 
 /// Two requests for the same chart are distinct entries, even after a shuffle.
@@ -77,6 +79,8 @@ impl Snapshot {
 struct State {
     songs: Arc<Vec<Entry>>,
     next_id: u64,
+    pending: Arc<[cache::Filename]>,
+    dirty: bool,
 }
 
 pub fn new_queue() -> Box<Queue> {
@@ -84,6 +88,67 @@ pub fn new_queue() -> Box<Queue> {
 }
 
 impl Queue {
+    pub(crate) fn cached(directory: &Path) -> Self {
+        let path = directory.join("Playlist.json");
+        Self {
+            state: Mutex::new(State {
+                pending: cache::load(&path).into(),
+                ..State::default()
+            }),
+            cache: Some(Mutex::new(path)),
+            ..Self::default()
+        }
+    }
+
+    /// The initial scan publishes incrementally. Keep the recovered requests
+    /// ahead of any new ones, unless the user cleared the queue in the meantime.
+    pub(crate) fn restore(&self, library: &Store) {
+        let pending = self.lock().pending.clone();
+        if pending.is_empty() {
+            return;
+        }
+        let songs = cache::resolve(&pending, library);
+        self.update(|state| {
+            if state.pending.is_empty() {
+                return;
+            }
+            state.pending = Arc::default();
+            let count = songs.len();
+            for song in songs {
+                state.push(song);
+            }
+            state.edit().rotate_right(count);
+            if count > 0 {
+                self.notify_edit();
+            }
+        });
+    }
+
+    pub(crate) fn discard_cache(&self) {
+        if let Some(path) = &self.cache {
+            cache::remove(&path.lock().unwrap_or_else(|e| e.into_inner()));
+        }
+    }
+
+    fn update<T>(&self, edit: impl FnOnce(&mut State) -> T) -> T {
+        let mut state = self.lock();
+        let result = edit(&mut state);
+        if std::mem::take(&mut state.dirty)
+            && let Some(path) = &self.cache
+        {
+            drop(state);
+            // Serialize desktop and web writes. Snapshot *after* acquiring the
+            // writer lock so a delayed writer cannot publish an older order.
+            let path = path.lock().unwrap_or_else(|e| e.into_inner());
+            let state = self.lock();
+            let pending = state.pending.clone();
+            let songs = state.songs.clone();
+            drop(state);
+            cache::save(&path, &pending, &songs);
+        }
+        result
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -111,20 +176,17 @@ impl Queue {
     }
 
     pub fn dispatch(&self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
-        self.lock().dispatch(list, button, axis)
+        self.update(|state| state.dispatch(list, button, axis))
     }
 
     pub fn push(&self, song: Song) {
         if !song.is_null() {
-            let mut state = self.lock();
-            let id = state.next_id;
-            state.next_id += 1;
-            state.edit().push(Entry { id, song });
+            self.update(|state| state.push(song));
         }
     }
 
     pub fn take(&self, index: usize) -> Song {
-        self.lock().take(index)
+        self.update(|state| state.take(index))
     }
 
     pub fn remove(&self, index: usize) -> bool {
@@ -132,12 +194,11 @@ impl Queue {
     }
 
     pub fn remove_at(&self, index: usize, expected: Option<u64>) -> bool {
-        let mut state = self.lock();
-        state.matches(index, expected) && state.remove(index)
+        self.update(|state| state.matches(index, expected) && state.remove(index))
     }
 
     pub fn swap(&self, from: usize, to: usize) {
-        self.lock().swap(from, to);
+        self.update(|state| state.swap(from, to));
     }
 
     pub fn move_song(&self, from: usize, to: usize) {
@@ -145,14 +206,33 @@ impl Queue {
     }
 
     pub fn move_from(&self, from: usize, to: usize, expected: Option<u64>) -> bool {
-        let mut state = self.lock();
-        if !state.matches(from, expected) || to >= state.songs.len() {
+        self.update(|state| state.move_from(from, to, expected))
+    }
+
+    pub fn clear(&self) {
+        self.update(State::clear);
+    }
+
+    pub fn shuffle(&self) {
+        self.update(|state| fastrand::shuffle(state.edit()));
+    }
+}
+
+impl State {
+    fn push(&mut self, song: Song) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.edit().push(Entry { id, song });
+    }
+
+    fn move_from(&mut self, from: usize, to: usize, expected: Option<u64>) -> bool {
+        if !self.matches(from, expected) || to >= self.songs.len() {
             return false;
         }
         if from == to {
             return true;
         }
-        let range = &mut state.edit()[from.min(to)..=from.max(to)];
+        let range = &mut self.edit()[from.min(to)..=from.max(to)];
         if from < to {
             range.rotate_left(1);
         } else {
@@ -161,16 +241,6 @@ impl Queue {
         true
     }
 
-    pub fn clear(&self) {
-        self.lock().clear();
-    }
-
-    pub fn shuffle(&self) {
-        fastrand::shuffle(self.lock().edit());
-    }
-}
-
-impl State {
     /// Resolve a popup against the current queue under the same lock as
     /// its edit. The popup can still name an entry that has disappeared.
     fn dispatch(&mut self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
@@ -244,10 +314,13 @@ impl State {
 
     // Only copy chart handles if a frame still observes the old order.
     fn edit(&mut self) -> &mut Vec<Entry> {
+        self.dirty = true;
         Arc::make_mut(&mut self.songs)
     }
 
     fn clear(&mut self) {
+        self.pending = Arc::default();
+        self.dirty = true;
         if let Some(songs) = Arc::get_mut(&mut self.songs) {
             songs.clear();
         } else {

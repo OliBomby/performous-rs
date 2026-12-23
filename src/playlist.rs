@@ -3,6 +3,7 @@
 
 mod art;
 pub use art::{Art, art};
+mod cache;
 mod queue;
 pub use queue::{Entry, NowPlaying, Queue, Snapshot, new_queue, now_playing};
 mod screen;
