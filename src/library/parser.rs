@@ -47,7 +47,7 @@ impl Chart {
 
     fn header_pass(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
         report.platform_error = true;
-        self.mtime = super::file_clock::folder_time(&self.folder).map_err(message)?;
+        self.mtime = super::file_clock::write_time(&self.filename).map_err(message)?;
         self.load_chart(host, report)?;
         self.refresh_keys(host)
             .inspect_err(|_| report.platform_error = true)

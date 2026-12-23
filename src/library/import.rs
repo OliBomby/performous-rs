@@ -85,8 +85,14 @@ impl Chart {
         xml: &str,
         changes: &mut Vec<Adjustment>,
     ) -> Result<(), String> {
+        let (singers, mut tracks) = charts::xml_score(
+            xml,
+            &self.timeline.tempos,
+            &self.info.artist,
+            &crate::settings::translate("Together"),
+        )?;
+        self.vocals.xml_singers(singers);
         let count = self.vocals.tracks.len();
-        let mut tracks = charts::xml_notes(xml, &self.timeline.tempos, count)?;
         let joint = self.vocals.find("Together");
         if joint < count && tracks.get(joint).is_none_or(|t| t.voice.notes.is_empty()) {
             // Normalization consumes the original syllables, so combine first.

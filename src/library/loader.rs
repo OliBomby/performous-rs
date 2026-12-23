@@ -705,6 +705,35 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_chart_reuses_the_header_written_by_the_first_scan() {
+        crate::settings::install_catalog_test_settings();
+        let root = std::env::temp_dir().join(format!("performous-cached-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("song.txt");
+        fs::write(
+            &path,
+            "#TITLE:Song\n#ARTIST:Band\n#BPM:120\n#MP3:song.ogg\n: 0 2 9 a\nE\n",
+        )
+        .unwrap();
+        fs::write(root.join("song.ogg"), "").unwrap();
+        let mut chart = fresh_chart(&path, 1).unwrap();
+        chart
+            .update_chart(&Text, LoadPass::Header, &mut ParseReport::default())
+            .unwrap();
+        let mut headers = Vec::new();
+        chart.cache_for_scan(&mut headers);
+        let file = root.join("songs.json");
+        crate::library::save_cache(&file, headers).unwrap();
+        let mut refresh = crate::library::refresh(1);
+        refresh.remember(read_cache(file).unwrap().songs.pop().unwrap(), 7);
+        let cached = refresh.lookup(chart.filename_bytes()).unwrap();
+        let expected = crate::library::file_clock::write_time(&path).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(cached.mtime(), expected);
+        assert!(matches!(cached, Cached::Saved { .. }));
+    }
+
+    #[test]
     fn rebuilds_corrupt_cache_then_preserves_it_on_cancelled_rescan() {
         let root = std::env::temp_dir().join(format!("performous-refresh-{}", std::process::id()));
         fs::create_dir(&root).unwrap();

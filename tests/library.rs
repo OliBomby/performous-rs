@@ -917,6 +917,16 @@ fn live_xml_combines_both_unmodified_voices_before_normalization() {
     assert!(joint.text.contains('a'));
     assert!(joint.text.contains('b'));
 
+    let mut cached = chart.cache_header().unwrap().restore(9);
+    cached.drop_notes();
+    cached.read_xml_notes(text, &mut Vec::new()).unwrap();
+    assert_eq!(cached.vocals.tracks.len(), 3);
+    for (original, restored) in chart.vocals.tracks.iter().zip(&cached.vocals.tracks) {
+        assert_eq!(original.id, restored.id);
+        assert_eq!(original.name, restored.name);
+        assert_eq!(original.line.text, restored.line.text);
+    }
+
     // The original importer assigns melodies in sorted ID order. A
     // lowercase ID sorts after Together, so the first melody owns that slot.
     let lower = text.replace("Name=\"P", "Name=\"p");

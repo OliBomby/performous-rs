@@ -39,9 +39,9 @@ pub use pending::{PendingSave, pending_save};
 
 pub use registry::Registry;
 pub(crate) use registry::load_desktop;
-#[cfg(test)]
-pub(crate) use registry::registry;
 pub(crate) use registry::{Binding, desktop_settings};
+#[cfg(test)]
+pub(crate) use registry::{install_catalog_test_settings, registry};
 use roxmltree::Node;
 use std::collections::BTreeMap;
 use std::io::{self, Write};

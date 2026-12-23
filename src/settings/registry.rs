@@ -57,6 +57,18 @@ pub(crate) fn desktop_settings() -> &'static Registry {
         .expect("Desktop settings must be loaded before opening devices or screens")
 }
 
+// Desktop catalog operations read these settings through the shared Text host.
+// Keep this fixture read-only so browser and scanner tests can run together.
+#[cfg(test)]
+pub(crate) fn install_catalog_test_settings() {
+    DESKTOP.get_or_init(|| {
+        let mut registry = Registry::default();
+        *registry.setup_item("game/sorting_ignore".into()) = super::blank_item("string_list");
+        *registry.setup_item("game/difficulty".into()) = super::blank_item("uint");
+        registry
+    });
+}
+
 #[cfg(test)]
 pub(crate) fn registry() -> Box<Registry> {
     Box::default()

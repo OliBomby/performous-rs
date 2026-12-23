@@ -207,7 +207,8 @@ pub(super) enum Candidate {
 
 impl From<Header> for Candidate {
     fn from(header: Header) -> Self {
-        if header.mtime == 0 {
+        // A missing backing file can be restored without touching the chart.
+        if header.mtime == 0 || header.status == i32::from(super::types::LoadStatus::ParserError) {
             Self::Stale(header.filename.into_bytes())
         } else {
             Self::Saved(Box::new(header))

@@ -80,24 +80,6 @@ pub(super) fn write_time(path: &Path) -> io::Result<i64> {
         })
 }
 
-// Only regular files in the folder slot supply a header timestamp. Use
-// the same stat for the type and timestamp if a file is being replaced.
-pub(super) fn folder_time(folder: &Path) -> io::Result<i64> {
-    match folder.metadata() {
-        Ok(meta) if meta.is_file() => Ok(CLOCK.ticks(meta.modified()?) as i64),
-        Ok(_) => Ok(0),
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            Ok(0)
-        }
-        Err(error) => Err(error),
-    }
-}
-
 pub(crate) fn sort_time(folder: &Path) -> io::Result<i64> {
     use crate::logging::{
         record,
@@ -160,16 +142,10 @@ mod tests {
     }
 
     #[test]
-    fn header_only_caches_regular_files_but_scan_reports_disappearance() {
+    fn scan_reports_disappearance() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let file = root.join("Cargo.toml");
-        let bytes = file.as_path();
-        assert_eq!(folder_time(bytes).unwrap(), write_time(bytes).unwrap());
-        assert_eq!(folder_time(root).unwrap(), 0);
         let absent = root.join("nonexistent-clock-fixture");
-        let bytes = absent.as_path();
-        assert_eq!(folder_time(bytes).unwrap(), 0);
-        let error = write_time(bytes).unwrap_err();
+        let error = write_time(&absent).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
         assert!(error.to_string().contains("nonexistent-clock-fixture]"));
     }

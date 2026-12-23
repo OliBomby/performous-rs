@@ -93,7 +93,15 @@ impl Header {
                 ..Default::default()
             }),
             status: self.status.into(),
-            format: Format::Unknown,
+            // The picker needs the INI preview policy before reading notes.
+            format: if std::path::Path::new(&self.filename)
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("song.ini"))
+            {
+                Format::Ini
+            } else {
+                Format::Unknown
+            },
             random_index,
             mtime: self.mtime,
             has_bre: false,

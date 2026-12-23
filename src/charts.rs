@@ -10,6 +10,7 @@ mod singstar;
 mod xml;
 pub use crate::xml::xml_encoding;
 pub use metadata::{ini_header, stepmania, txt_header};
+pub(crate) use xml::xml_score;
 pub use xml::{xml_header, xml_notes};
 mod timeline;
 pub use timeline::{Seek, timeline};

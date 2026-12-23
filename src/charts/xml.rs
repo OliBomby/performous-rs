@@ -54,6 +54,12 @@ pub fn xml_header(text: &str, together: &str) -> Result<XmlHeader, String> {
         "Demisemiquaver" => header.bpm *= 2.0,
         other => return Err(format!("Unknown tempo resolution: {other}")),
     }
+    header.singers = singers(root, &header.artist, together)?;
+    Ok(header)
+}
+
+fn singers(root: Node<'_, '_>, artist: &str, together: &str) -> Result<Vec<Singer>, String> {
+    let mut singers = Vec::new();
     let mut artists = String::new();
     for node in elements(root, "TRACK") {
         let id = attribute(node, "Name")?;
@@ -66,18 +72,18 @@ pub fn xml_header(text: &str, together: &str) -> Result<XmlHeader, String> {
         } else {
             id
         };
-        header.singers.push(Singer {
+        singers.push(Singer {
             id: id.into(),
             name: name.into(),
         });
     }
-    if header.singers.is_empty() {
-        header.singers.push(Singer {
+    if singers.is_empty() {
+        singers.push(Singer {
             id: "Player1".into(),
-            name: header.artist.clone(),
+            name: artist.to_owned(),
         });
-    } else if header.singers.len() > 1 {
-        header.singers.push(Singer {
+    } else if singers.len() > 1 {
+        singers.push(Singer {
             id: "Together".into(),
             name: if artists.is_empty() {
                 together.into()
@@ -86,7 +92,7 @@ pub fn xml_header(text: &str, together: &str) -> Result<XmlHeader, String> {
             },
         });
     }
-    Ok(header)
+    Ok(singers)
 }
 
 fn sentence(node: Node<'_, '_>) -> Result<Sentence, String> {
@@ -113,7 +119,25 @@ fn sentence(node: Node<'_, '_>) -> Result<Sentence, String> {
 
 pub fn xml_notes(text: &str, tempos: &[Tempo], voices: usize) -> Result<Vec<Melody>, String> {
     let doc = crate::xml::parse(text, 100_000)?;
+    melodies(doc.root_element(), tempos, voices)
+}
+
+// Cached headers only retain the number of singers. Recover their identities
+// from the same document used to read the notes.
+pub(crate) fn xml_score(
+    text: &str,
+    tempos: &[Tempo],
+    artist: &str,
+    together: &str,
+) -> Result<(Vec<Singer>, Vec<Melody>), String> {
+    let doc = crate::xml::parse(text, 100_000)?;
     let root = doc.root_element();
+    let singers = singers(root, artist, together)?;
+    let tracks = melodies(root, tempos, singers.len())?;
+    Ok((singers, tracks))
+}
+
+fn melodies(root: Node<'_, '_>, tempos: &[Tempo], voices: usize) -> Result<Vec<Melody>, String> {
     let has_sentences = |n: &Node<'_, '_>| elements(*n, "SENTENCE").next().is_some();
     let tracks: Vec<_> = if root.tag_name().name() != "MELODY" {
         Vec::new()
