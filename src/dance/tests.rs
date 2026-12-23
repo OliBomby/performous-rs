@@ -366,6 +366,20 @@ fn reports_every_tenth_streak() {
 }
 
 #[test]
+fn ten_steps_after_a_miss_earn_another_celebration() {
+    let mut p = Player::new((1..=21).map(|i| tap(0, f64::from(i))).collect());
+    for i in 1..=21 {
+        if i == 11 {
+            p.frame(11.5);
+        } else {
+            p.step(f64::from(i), 0);
+        }
+    }
+    assert_eq!(p.big_streaks, [10, 10]);
+    assert_eq!(p.session.game().score().longest, 10);
+}
+
+#[test]
 fn reset_score_forgets_score_and_streaks() {
     let mut p = Player::new(vec![tap(0, 1.0), tap(0, 2.0)]);
     p.step(1.0, 0);

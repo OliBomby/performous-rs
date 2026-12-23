@@ -204,11 +204,16 @@ pub fn new_dance(stops: Vec<Stop>) -> Box<Dance> {
 }
 
 impl Score {
+    fn end_streak(&mut self) {
+        self.streak = 0;
+        self.milestone = 0;
+    }
+
     fn hit_mine(&mut self, penalty: bool) {
         if penalty {
             self.points -= 50.;
         }
-        self.streak = 0;
+        self.end_streak();
     }
 }
 
@@ -309,7 +314,7 @@ impl Dance {
                     step.release_time = time;
                 }
             } else if !step.mine {
-                self.score.streak = 0;
+                self.score.end_streak();
             }
         }
         self.next = end;
@@ -329,7 +334,7 @@ impl Dance {
                     step.released = true;
                     step.release_time = time;
                     step.score = 0;
-                    self.score.streak = 0;
+                    self.score.end_streak();
                 }
             }
             return;
