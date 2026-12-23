@@ -99,15 +99,20 @@ impl Event {
                     return Ok(());
                 }
             }
-            Operation::Remove => {
-                if !host.queue.remove(cmd.index as usize) {
-                    self.reply.text(400, "Unknown song id.".into());
+            Operation::Remove | Operation::Move => {
+                let index = cmd.index as usize;
+                let applied = if cmd.operation == Operation::Remove {
+                    host.queue.remove_at(index, cmd.entry_id)
+                } else {
+                    host.queue
+                        .move_from(index, cmd.position as usize, cmd.entry_id)
+                };
+                if !applied {
+                    self.reply
+                        .text(409, "Playlist changed. Refresh and retry.".into());
                     return Ok(());
                 }
             }
-            Operation::Move => host
-                .queue
-                .move_song(cmd.index as usize, cmd.position as usize),
             _ => {
                 self.reply.text(cmd.status, cmd.message);
                 return Ok(());

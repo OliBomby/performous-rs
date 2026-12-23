@@ -128,7 +128,12 @@ impl Queue {
     }
 
     pub fn remove(&self, index: usize) -> bool {
-        self.lock().remove(index)
+        self.remove_at(index, None)
+    }
+
+    pub fn remove_at(&self, index: usize, expected: Option<u64>) -> bool {
+        let mut state = self.lock();
+        state.matches(index, expected) && state.remove(index)
     }
 
     pub fn swap(&self, from: usize, to: usize) {
@@ -136,9 +141,16 @@ impl Queue {
     }
 
     pub fn move_song(&self, from: usize, to: usize) {
+        self.move_from(from, to, None);
+    }
+
+    pub fn move_from(&self, from: usize, to: usize, expected: Option<u64>) -> bool {
         let mut state = self.lock();
-        if from == to || from.max(to) >= state.songs.len() {
-            return;
+        if !state.matches(from, expected) || to >= state.songs.len() {
+            return false;
+        }
+        if from == to {
+            return true;
         }
         let range = &mut state.edit()[from.min(to)..=from.max(to)];
         if from < to {
@@ -146,6 +158,7 @@ impl Queue {
         } else {
             range.rotate_right(1);
         }
+        true
     }
 
     pub fn clear(&self) {
@@ -215,6 +228,14 @@ impl State {
             changed,
             song,
         }
+    }
+
+    // Check and apply the edit under the same queue lock. Older web clients
+    // send only a position and cannot detect a stale playlist.
+    fn matches(&self, index: usize, expected: Option<u64>) -> bool {
+        self.songs
+            .get(index)
+            .is_some_and(|row| expected.is_none_or(|id| id == row.id))
     }
 
     fn position(&self, id: u64) -> Option<usize> {

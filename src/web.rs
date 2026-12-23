@@ -82,12 +82,15 @@ pub mod types {
         pub error: bool,
         #[serde(skip)]
         pub duration: f64,
+        #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+        pub entry_id: Option<u64>,
     }
     #[derive(Debug)]
     pub struct Post {
         pub operation: Operation,
         pub song: Song,
         pub index: u32,
+        pub entry_id: Option<u64>,
         pub position: u32,
         pub query: String,
         pub status: u16,
@@ -142,6 +145,7 @@ pub fn snapshot(info: &SongInfo, error: bool, duration: f64) -> Song {
         comment: info.comment.clone(),
         error,
         duration,
+        entry_id: None,
     }
 }
 
@@ -202,6 +206,7 @@ impl Post {
             operation: Operation::Reply,
             song: Song::default(),
             index: 0,
+            entry_id: None,
             position: 0,
             query: String::new(),
             status,
@@ -252,6 +257,12 @@ pub fn post(path: &str, body: &[u8], count: usize) -> Post {
                 return Post::reply(400, "Unknown song id.");
             }
             command.index = id;
+            if let Some(value) = data.get("entryId") {
+                let Some(entry_id) = value.as_u64() else {
+                    return Post::reply(400, "Invalid playlist entry ID.");
+                };
+                command.entry_id = Some(entry_id);
+            }
             if path == "/api/remove" {
                 Operation::Remove
             } else {

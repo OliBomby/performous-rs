@@ -110,15 +110,17 @@ $("a[href='#playlist']").on("shown.bs.tab", function () {
                 return;
             }
 
-            var songId = parseInt(evt.oldIndex);
-            var position = parseInt(evt.newIndex);
+            var song = JSON.parse($(evt.item).data("modal-songObject"));
+            var songId = song.Position;
+            var position = evt.newIndex;
 
-            if(isNaN(songId) || isNaN(position)) {
+            if (!Number.isSafeInteger(songId) || !Number.isSafeInteger(position)) {
                 buildAlertMessage("failed_changing_position_of_song!", "danger");
                 return;
             }
 
             var data = {
+                "entryId": song.EntryId,
                 "songId": songId,
                 "position": position
             };
@@ -133,6 +135,7 @@ $("a[href='#playlist']").on("shown.bs.tab", function () {
                     $("#refresh-playlist").click();
                 },
                 error: function(jqXHR, textStatus, errorThrown) {
+                    $("#refresh-playlist").click();
                     buildAlertMessage("failed_changing_position_of_song!", "danger");
                 }
             });

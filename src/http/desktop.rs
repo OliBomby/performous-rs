@@ -67,7 +67,11 @@ impl Host {
             .snapshot()
             .items()
             .iter()
-            .map(|row| Ok(web::song_snapshot(&row.song, true)?))
+            .map(|row| {
+                let mut song = web::song_snapshot(&row.song, true)?;
+                song.entry_id = Some(row.id);
+                Ok(song)
+            })
             .collect()
     }
 
@@ -184,6 +188,32 @@ mod tests {
         chart.collate(artist.as_bytes(), title.as_bytes(), b"track.txt");
         chart.set_cached_duration(60.);
         library::Song::new(chart)
+    }
+
+    #[test]
+    fn playlist_edits_check_the_displayed_entry_even_for_duplicate_songs() {
+        let host = host();
+        let same = song("Zed", "Alpha");
+        host.queue.push(same.clone());
+        host.queue.push(same);
+        host.queue.push(song("Anne", "West"));
+        let json = web::songs(web::types::List::Playlist, &host.playlist().unwrap()).unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let id = rows[0]["EntryId"].as_u64().unwrap();
+        assert_ne!(rows[1]["EntryId"], id);
+        let cmd = web::post(
+            "/api/remove",
+            format!(r#"{{"songId":0,"entryId":{id}}}"#).as_bytes(),
+            3,
+        );
+        assert_eq!(cmd.entry_id, Some(id));
+        assert!(host.queue.remove_at(0, cmd.entry_id));
+        assert!(!host.queue.remove_at(0, cmd.entry_id));
+        assert!(!host.queue.move_from(0, 1, cmd.entry_id));
+        assert_eq!(host.queue.size(), 2);
+        let remaining = rows[1]["EntryId"].as_u64();
+        assert!(host.queue.move_from(0, 1, remaining));
+        assert_eq!(host.playlist().unwrap()[1].entry_id, remaining);
     }
 
     #[test]

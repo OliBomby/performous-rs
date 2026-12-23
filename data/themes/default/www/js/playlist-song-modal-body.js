@@ -22,6 +22,7 @@ $(function () {
         }
 
         var data = {
+            "entryId": songObject.EntryId,
             "songId": songId,
             "position": position
         };
@@ -36,6 +37,7 @@ $(function () {
                 $("#refresh-playlist").click();
             },
             error: function(jqXHR, textStatus, errorThrown) {
+                $("#refresh-playlist").click();
                 buildAlertMessage(failureMessage, "danger");
             }
         });
@@ -68,6 +70,7 @@ $(function () {
             return buildAlertMessage("failed_removing_song_from_playlist!", "danger");
         }
         var data = {
+            "entryId": songObject.EntryId,
             "songId": songId
         };
         $.ajax({
@@ -80,6 +83,7 @@ $(function () {
                 $("#refresh-playlist").click();
             },
             error: function(jqXHR, textStatus, errorThrown) {
+                $("#refresh-playlist").click();
                 buildAlertMessage("failed_removing_song_from_playlist!", "danger");
             }
         });
