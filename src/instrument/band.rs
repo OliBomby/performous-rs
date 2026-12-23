@@ -6,7 +6,7 @@ mod tests;
 pub use neck::{Neck, neck};
 
 use super::{
-    Overlay, Tracks, displayed_score,
+    InputClock, Overlay, Tracks, displayed_score,
     types::{BatchEnd, Claim, Counter, Dispatch, EventBatch, Hint, Panel, Participation, Route},
 };
 use crate::guitar::{
@@ -50,7 +50,7 @@ pub struct BandSession {
     recorder: Recorder,
     counters: [Counter; 2],
     buffers: neck::Buffers,
-    time: f64,
+    clock: InputClock,
     settings: Settings,
     bend: f64,
 }
@@ -62,7 +62,7 @@ pub fn band_session(mode: Mode) -> Box<BandSession> {
         recorder: recorder(),
         counters: Default::default(),
         buffers: neck::Buffers::default(),
-        time: 0.,
+        clock: InputClock::default(),
         settings: Settings::default(),
         bend: 0.,
     })
@@ -99,8 +99,8 @@ impl BandSession {
     }
 
     pub fn start_frame(&mut self, time: f64, settings: Settings) -> f64 {
+        self.clock = InputClock::new(time);
         self.recorder.frame(time);
-        self.time = time;
         self.settings = settings;
         self.game.begin_frame(time);
         self.game
@@ -121,7 +121,7 @@ impl BandSession {
         overlay: &mut Overlay,
         signals: &impl Feedback,
     ) -> std::io::Result<EventBatch> {
-        while let Some((route, value)) = player.next_input(device, menu, self.time) {
+        while let Some((route, value, time)) = player.next_input(device, menu, &self.clock) {
             self.buttons(&route, value);
             if let Some(adjust) = menu.process_menu(&route, tracks) {
                 return Ok(adjust);
@@ -142,14 +142,14 @@ impl BandSession {
             let layer = route.button >> 8;
             let fret = route.button & 255;
             if drums && value != 0. && layer < 8 && fret < 5 {
-                let time = crate::number::Decimal(self.time);
+                let time = crate::number::Decimal(time);
                 record(
                     System::INSTRUMENTS,
                     Level::Debug,
                     format!("DrumHit={time}, Layer={layer}, Fret={fret}.").as_bytes(),
                 );
             }
-            if self.play(route.button, value, noise, player) {
+            if self.play_at(time, route.button, value, noise, player) {
                 self.notify(overlay, signals)?;
             }
         }
@@ -179,10 +179,20 @@ impl BandSession {
         noise: f64,
         player: &mut Participation,
     ) -> bool {
+        self.play_at(self.clock.song, button, value, noise, player)
+    }
+
+    fn play_at(
+        &mut self,
+        time: f64,
+        button: u32,
+        value: f64,
+        noise: f64,
+        player: &mut Participation,
+    ) -> bool {
         // The recorder keeps drum releases even though only strikes reach
         // the scoring engine. A release must never replay the previous hit.
-        self.game
-            .input(self.time, button, value, noise, self.settings);
+        self.game.input(time, button, value, noise, self.settings);
         self.recorder.input(button, value, self.game.state().whammy);
         self.feedback(player)
     }
@@ -191,7 +201,7 @@ impl BandSession {
         if !self.game.drums() {
             self.effects.hold_buttons(&self.game);
         }
-        self.game.update(self.time, self.settings);
+        self.game.update(self.clock.song, self.settings);
         let score = self.game.state();
         self.recorder
             .state(score.score, score.streak, score.longest, score.meter);

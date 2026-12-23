@@ -4,6 +4,7 @@ pub use art::{Artwork, controls};
 mod band;
 pub use band::{BandSession, Neck, band_session, neck};
 mod controls;
+pub(crate) use controls::InputClock;
 mod overlay;
 mod panel;
 pub use overlay::{Overlay, overlay};

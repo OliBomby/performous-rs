@@ -258,14 +258,35 @@ impl Dance {
     }
 
     pub fn begin_frame(&mut self, song_time: f64) -> Frame {
+        let frame = self.queued_frame(song_time);
+        self.advance(frame.time);
+        frame
+    }
+
+    /// Resolve the display clock but let queued inputs precede frame expiry.
+    pub(crate) fn queued_frame(&mut self, song_time: f64) -> Frame {
         let was_stopped = self.stopped;
         let (time, stopped) = self.resolve_stops(song_time);
         self.stopped = stopped;
-        let first = self.next;
-        while let Some(step) = self.steps.get_mut(self.next) {
-            if time.is_nan() || time <= step.end + WINDOW {
-                break;
-            }
+        Frame {
+            time,
+            stopped: stopped && !was_stopped,
+            passed: self.passed(time),
+        }
+    }
+
+    fn passed(&self, time: f64) -> usize {
+        self.steps[self.next..]
+            .iter()
+            .take_while(|step| time > step.end + WINDOW)
+            .count()
+    }
+
+    // A queued press can still be inside a window that has closed by the
+    // frame boundary. Only expire steps up to the event being processed.
+    fn advance(&mut self, time: f64) {
+        let end = self.next + self.passed(time);
+        for step in &mut self.steps[self.next..end] {
             if step.hit {
                 if !step.mine {
                     self.score.points += f64::from(step.score);
@@ -277,16 +298,12 @@ impl Dance {
             } else if !step.mine {
                 self.score.streak = 0;
             }
-            self.next += 1;
         }
-        Frame {
-            time,
-            stopped: self.stopped && !was_stopped,
-            passed: self.next - first,
-        }
+        self.next = end;
     }
 
     pub fn input(&mut self, time: f64, panel: u32, pressed: bool, penalty: bool) {
+        self.advance(time);
         let p = panel as usize;
         if p >= PANELS {
             return;
@@ -333,6 +350,7 @@ impl Dance {
     }
 
     pub fn update(&mut self, time: f64, penalty: bool) -> i32 {
+        self.advance(time);
         for step in self
             .steps
             .iter_mut()

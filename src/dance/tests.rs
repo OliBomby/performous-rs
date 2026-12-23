@@ -308,3 +308,23 @@ fn reset_score_forgets_score_and_streaks() {
     p.frame(2.5);
     assert_eq!(p.session.game().score().points, 50.0);
 }
+
+#[test]
+fn queued_press_during_a_stop_hits_before_the_frame_expires_the_step() {
+    let mut p = Player::with_stops(
+        vec![tap(0, 1.), tap(0, 1.2)],
+        vec![Stop {
+            begin: 1.,
+            duration: 0.5,
+        }],
+    );
+    crate::animation::WALL.set(10_000_000_000);
+    let mut event = p.device.source.raw(0, 1., 9_600_000_000);
+    event.device = p.device.device;
+    event.button = 0;
+    p.device.events.push(event);
+    p.frame(1.7);
+    assert!(p.session.game().steps()[0].hit);
+    assert!(!p.session.game().steps()[1].hit);
+    assert_eq!(p.session.game().score().points, 50.);
+}

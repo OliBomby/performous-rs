@@ -219,7 +219,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                     assert!(guitar.select(&lanes, level as u32));
                 }
             }
-            "f" if dancing => frame = Some(dance.begin_frame(song_time(&event[1])).time),
+            "f" if dancing => frame = Some(dance.queued_frame(song_time(&event[1])).time),
             "f" => {
                 WALL.set((number(&event[2]) * 1e9) as i64);
                 let t = song_time(&event[1]);

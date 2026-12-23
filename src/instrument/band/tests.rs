@@ -388,3 +388,19 @@ fn drum_chord_counts_each_pad_once() {
     assert_eq!(p.session.game().chords()[0].status, 1);
     assert_eq!(p.sounds.misses.borrow().len(), 2); // The wrong pad and the second kick
 }
+
+#[test]
+fn queued_drums_are_scored_at_individual_strike_times() {
+    let track = make_track(&[(0, 1., 1.), (1, 1.2, 1.2)]);
+    let mut p = Player::new(&track, true, EXPERT);
+    WALL.set(10_000_000_000);
+    for (button, time) in [(DRUMS_KICK, 11_000_000_000), (DRUMS_RED, 11_200_000_000)] {
+        let mut event = p.device.source.raw(0, 1., time);
+        event.device = p.device.device;
+        event.button = button;
+        p.device.events.push(event);
+    }
+    p.frame(1.4, &[]);
+    assert_eq!(p.session.game().state().streak, 2);
+    assert_eq!(p.session.game().state().score, 100.);
+}

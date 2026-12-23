@@ -8,6 +8,31 @@ use crate::input::{
 
 const PANELS: u32 = 10;
 
+/// Pair the controller-delay-adjusted audio position with the monotonic clock.
+/// Device profile latency is already included in the event timestamp.
+#[derive(Default)]
+pub(crate) struct InputClock {
+    pub song: f64,
+    ticks: i64,
+}
+
+impl InputClock {
+    pub fn new(song: f64) -> Self {
+        Self {
+            song,
+            ticks: crate::animation::ticks(),
+        }
+    }
+
+    fn at(&self, timestamp: i64) -> f64 {
+        // Synthetic wake events have no hardware timestamp.
+        if timestamp == 0 {
+            return self.song;
+        }
+        self.song - self.ticks.saturating_sub(timestamp) as f64 / 1e9
+    }
+}
+
 fn navigation(nav: NavButton, dance: bool) -> Action {
     match nav {
         NavButton::START if dance => Action::Close,
@@ -58,8 +83,8 @@ impl Participation {
         &mut self,
         device: &mut Claim,
         menu: &Panel,
-        time: f64,
-    ) -> Option<(Route, f64)> {
+        clock: &InputClock,
+    ) -> Option<(Route, f64, f64)> {
         let event = device.events.next_event()?;
         let control = Control {
             device: device.device,
@@ -71,7 +96,8 @@ impl Participation {
             button: event.button,
             value: event.value,
         };
-        Some((self.route(control, time), event.value))
+        let time = clock.at(event.time);
+        Some((self.route(control, time), event.value, time))
     }
 
     pub fn route(&mut self, event: Control, time: f64) -> Route {

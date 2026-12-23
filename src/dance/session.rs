@@ -1,12 +1,11 @@
-//! One live dancer. Reports use unadjusted song time, while input, stepping
-//! and the countdown share the chart time resolved at the start of the frame.
+//! One live dancer. Resolve stops separately for each input and the frame.
 use super::types::{
     DanceTracks, DrawState, Feedback, Frame, Layout, Painter, Scene, Step, Viewport,
 };
 use super::{Dance, View, new_view, player};
 use crate::input::types::Claim;
 use crate::instrument::{
-    Tracks, displayed_score,
+    InputClock, Tracks, displayed_score,
     types::{BatchEnd, Counter, Dispatch, EventBatch, Panel, Participation},
 };
 use crate::recording::{Recorder, recorder};
@@ -24,6 +23,7 @@ pub struct Session {
     counters: [Counter; 2],
     level: u32,
     time: f64,
+    clock: InputClock,
     penalty: bool,
 }
 
@@ -37,6 +37,7 @@ pub fn session(tracks: &DanceTracks) -> Box<Session> {
         counters: Default::default(),
         level: 0,
         time: 0.,
+        clock: InputClock::default(),
         penalty: false,
     })
 }
@@ -71,9 +72,10 @@ impl Session {
         penalty: bool,
         participant: &mut Participation,
     ) -> Frame {
+        self.clock = InputClock::new(song_time);
         self.recorder.frame(song_time);
         self.penalty = penalty;
-        let frame = self.game.begin_frame(song_time);
+        let frame = self.game.queued_frame(song_time);
         self.time = frame.time;
         for _ in 0..frame.passed {
             participant.note_passed(self.time);
@@ -88,20 +90,25 @@ impl Session {
         menu: &mut Panel,
         tracks: &Tracks,
     ) -> EventBatch {
-        while let Some((route, value)) = player.next_input(device, menu, self.time) {
+        while let Some((route, value, time)) = player.next_input(device, menu, &self.clock) {
             if let Some(adjust) = menu.process_menu(&route, tracks) {
                 return adjust;
             }
             if route.dispatch == Dispatch::Play {
-                self.press(route.button, route.panel, value);
+                self.press_at(time, route.button, route.panel, value);
             }
         }
         EventBatch::done(BatchEnd::Drained)
     }
 
     pub fn press(&mut self, button: u32, panel: u32, value: f64) {
+        self.press_at(self.clock.song, button, panel, value);
+    }
+
+    fn press_at(&mut self, song_time: f64, button: u32, panel: u32, value: f64) {
+        let time = self.game.chart_time(song_time);
         self.recorder.input(button, value, 0.);
-        self.game.input(self.time, panel, value != 0., self.penalty);
+        self.game.input(time, panel, value != 0., self.penalty);
         self.view.light(panel, value != 0.);
     }
 
