@@ -481,6 +481,14 @@ impl Guitar {
         }
     }
 
+    // A menu or pause can consume a release. End the sustain without
+    // running pull-off detection or scoring another chord.
+    pub(crate) fn release_fret(&mut self, button: u32, time: f64, settings: Settings) {
+        if !self.mode.drums && button < 5 {
+            self.end_hold(button as usize, time, self.miss_volume(settings));
+        }
+    }
+
     fn end_hold(&mut self, fret: usize, time: f64, volume: f64) {
         let Some(i) = self.holds[fret].take() else {
             return;

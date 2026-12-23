@@ -32,13 +32,14 @@ fn make_track(notes: &[(u32, f64, f64)]) -> Part {
 
 #[derive(Default)]
 struct Sounds {
+    paused: Cell<bool>,
     misses: RefCell<Vec<String>>,
     random_calls: Cell<u32>,
 }
 
 impl Feedback for Sounds {
     fn paused(&self) -> bool {
-        false
+        self.paused.get()
     }
     fn random_index(&self) -> u32 {
         self.random_calls.set(self.random_calls.get() + 1);
@@ -125,7 +126,12 @@ impl Player {
                 &self.sounds,
             )
             .unwrap();
-        assert_eq!(batch.end, BatchEnd::Drained);
+        let expected = if self.menu.nav.open && !events.is_empty() {
+            BatchEnd::Adjust
+        } else {
+            BatchEnd::Drained
+        };
+        assert_eq!(batch.end, expected);
         self.session
             .finish(&mut self.participant, &mut self.overlay, &self.sounds)
             .unwrap();
@@ -138,6 +144,24 @@ impl Player {
     }
     fn pick(&mut self, time: f64) {
         self.frame(time, &[(GUITAR_PICK_DOWN, 1.), (GUITAR_PICK_DOWN, 0.)]);
+    }
+}
+
+#[test]
+fn releasing_a_fret_while_paused_stops_sustain_credit() {
+    let track = make_track(&[(0, 1., 3.), (1, 4., 4.)]);
+    for own_menu in [false, true] {
+        let mut p = Player::new(&track, false, EXPERT);
+        p.press(0.9, GUITAR_GREEN);
+        p.pick(1.);
+        p.frame(1.5, &[]);
+        p.sounds.paused.set(true);
+        p.menu.nav.open = own_menu;
+        p.release(1.5, GUITAR_GREEN);
+        p.menu.nav.open = false;
+        p.sounds.paused.set(false);
+        p.frame(3.1, &[]);
+        assert_eq!(p.session.game().state().score, 75.);
     }
 }
 

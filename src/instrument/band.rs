@@ -122,13 +122,17 @@ impl BandSession {
     ) -> std::io::Result<EventBatch> {
         while let Some((route, value, time)) = player.next_input(device, menu, &self.clock) {
             self.buttons(&route, value);
+            let play = route.dispatch == Dispatch::Play && !signals.paused();
+            if !play && value == 0. {
+                self.game.release_fret(route.button, time, self.settings);
+            }
             if let Some(adjust) = menu.process_menu(&route, tracks) {
                 return Ok(adjust);
             }
             if route.dispatch == Dispatch::Reopen {
                 return Ok(EventBatch::done(BatchEnd::Reopen));
             }
-            if route.dispatch != Dispatch::Play || signals.paused() {
+            if !play {
                 continue;
             }
 
