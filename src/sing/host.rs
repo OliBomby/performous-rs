@@ -8,6 +8,17 @@ pub(crate) trait Host {
     fn settings(&self) -> &Registry;
     fn chart(&self) -> StageResult<crate::library::ChartRead<'_>>;
     fn output(&self) -> &Output;
+    fn queue(&self) -> &Queue;
+    fn pause_labels(&self) -> StageResult<PauseLabels> {
+        let painter = self.painter()?;
+        Ok(PauseLabels {
+            resume: painter.caption("Resume", "Back to performing!")?,
+            restart: painter.caption("Restart", "Start the song\nfrom the beginning")?,
+            skip: painter.caption("Skip", "Skip current song")?,
+            abort: painter.caption("Abort", "Exit to song browser and mark song broken")?,
+            quit: painter.caption("Quit", "Exit to song browser")?,
+        })
+    }
     fn update(&mut self, stage: &mut Stage, request: &StageUpdate) -> StageResult;
     fn paint(&mut self, stage: &mut Stage, pass: &StagePass<'_>) -> StageResult;
     fn update_scoring(&mut self);
@@ -49,6 +60,9 @@ pub(crate) trait Host {
 }
 
 impl Host for PanelHost<'_> {
+    fn queue(&self) -> &Queue {
+        self.queue
+    }
     fn settings(&self) -> &Registry {
         crate::settings::desktop_settings()
     }

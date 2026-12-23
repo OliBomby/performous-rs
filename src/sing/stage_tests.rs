@@ -13,6 +13,7 @@ struct Driver {
     events: RefCell<Vec<String>>,
     sound: Box<Output>,
     current: playlist::NowPlaying,
+    queue: playlist::Queue,
     config: Box<Registry>,
     devices: Router,
     broken: bool,
@@ -64,6 +65,7 @@ impl Default for Driver {
             events: RefCell::default(),
             sound: playback::output(),
             current,
+            queue: playlist::Queue::default(),
             config,
             devices: input::router(),
             broken: false,
@@ -87,6 +89,12 @@ impl Driver {
 }
 
 impl Host for Driver {
+    fn queue(&self) -> &playlist::Queue {
+        &self.queue
+    }
+    fn pause_labels(&self) -> StageResult<types::PauseLabels> {
+        Ok(types::PauseLabels::default())
+    }
     fn settings(&self) -> &Registry {
         if self.trace_settings {
             self.event("settings");
@@ -416,6 +424,41 @@ fn start() -> Action {
 }
 
 #[test]
+fn pause_menu_tracks_requests_added_and_removed_during_a_song() -> StageResult {
+    let mut host = Driver::default();
+    let mut stage = stage();
+    stage.set_menu(false);
+    let pause = Action {
+        button: NavButton::Pause,
+        ..start()
+    };
+    for (queued, autoplay) in [(true, false), (false, false), (false, true)] {
+        if queued {
+            host.queue.push(crate::library::Song::new(empty_chart(1)));
+        } else {
+            host.queue.clear();
+        }
+        let state = Playback {
+            time: 10.,
+            autoplay,
+            ..Default::default()
+        };
+        stage_action(&mut stage, &mut host, state, &pause, 5)?;
+        assert!(stage.menu_open());
+        assert_eq!(
+            stage
+                .rows()
+                .iter()
+                .any(|row| row.action == types::MenuAction::Skip),
+            queued || autoplay
+        );
+        select_menu(&mut stage, &mut host, false)?;
+        host.sound.pause(false);
+    }
+    Ok(())
+}
+
+#[test]
 fn pause_selection_marks_only_aborted_songs_as_broken() -> StageResult {
     let mut host = Driver::default();
     for (index, events) in [
@@ -430,7 +473,6 @@ fn pause_selection_marks_only_aborted_songs_as_broken() -> StageResult {
     {
         let mut stage = stage();
         stage.pause_options(true, types::PauseLabels::default());
-        stage.set_menu(true);
         for _ in 0..index {
             stage.move_menu(types::Command::Next);
         }

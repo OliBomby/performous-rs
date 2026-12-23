@@ -259,9 +259,11 @@ pub(crate) fn finish_stage(
     host.paint(stage, &StagePass::InstrumentMenus)?;
     if stage.menu_open() {
         host.paint(stage, &StagePass::Menu)?;
-    }
-    if stage.start_default() {
-        select_menu(stage, host, false)?;
+        // The voice selector stays closed after starting the song. Its
+        // old Start row must not fire again when the countdown expires.
+        if stage.start_default() {
+            select_menu(stage, host, false)?;
+        }
     }
     host.paint(stage, &StagePass::Title)
 }

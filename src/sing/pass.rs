@@ -84,7 +84,6 @@ impl StageUpdate {
                 stage.open_vocals(
                     host.painter,
                     &host.performance.audio,
-                    host.queue,
                     &host.performance.playing.stage_chart()?.vocals,
                     &mut host.library.history,
                     choose,

@@ -93,7 +93,6 @@ impl Stage {
         &mut self,
         painter: &Painter,
         audio: &Session,
-        queue: &Queue,
         parts: &VocalParts,
         store: &mut scores::Store,
         choose: bool,
@@ -117,17 +116,7 @@ impl Stage {
             .settings()
             .read("game/notegraphscalingmode", Item::count)?;
         self.setup_vocals(painter, parts, singers, board, audio, mode.into())?;
-        let skip = !queue.empty() || painter.settings().read("game/autoplay", Item::flag)?;
-        self.pause_options(
-            skip,
-            PauseLabels {
-                resume: painter.caption("Resume", "Back to performing!")?,
-                restart: painter.caption("Restart", "Start the song\nfrom the beginning")?,
-                skip: painter.caption("Skip", "Skip current song")?,
-                abort: painter.caption("Abort", "Exit to song browser and mark song broken")?,
-                quit: painter.caption("Quit", "Exit to song browser")?,
-            },
-        );
+        self.set_menu(false);
         audio.output().pause(false);
         Ok(())
     }

@@ -25,7 +25,12 @@ pub(crate) fn stage_action(
         Command::Advance => advance(host)?,
         Command::Songs => host.activate(ScreenId::Songs),
         Command::Playlist => host.activate(ScreenId::Playlist),
-        Command::Open => host.output().pause(!host.output().paused()),
+        Command::Open => {
+            // Requests can arrive or disappear while this song is playing.
+            let skip = state.autoplay || !host.queue().empty();
+            stage.pause_options(skip, host.pause_labels()?);
+            host.output().pause(true);
+        }
         Command::Select | Command::Decrease => {
             select_menu(stage, host, command == Command::Decrease)?;
             if !stage.menu_open() && host.output().paused() {

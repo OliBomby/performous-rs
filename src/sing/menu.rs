@@ -198,7 +198,7 @@ impl Stage {
         items.push(row(labels.abort, MenuAction::Abort));
         items.push(row(labels.quit, MenuAction::Quit));
         self.menu.nav.reset();
-        self.menu.nav.open = false;
+        self.menu.nav.open = true;
     }
 
     pub(crate) fn paint_menu(
@@ -435,9 +435,8 @@ mod tests {
         let mut stage = stage();
         for skip in [false, true] {
             stage.pause_options(skip, PauseLabels::default());
-            assert!(!stage.menu_open());
+            assert!(stage.menu_open());
             assert_eq!(stage.rows().len(), 4 + usize::from(skip));
-            stage.set_menu(true);
             assert_eq!(stage.activate(false), MenuAction::Resume);
             assert!(!stage.menu_open());
             stage.set_menu(true);
