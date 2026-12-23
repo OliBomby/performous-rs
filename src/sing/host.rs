@@ -101,10 +101,7 @@ impl Host for PanelHost<'_> {
     }
     fn mix(&mut self, stage: &mut Stage, mute: bool) -> StageResult {
         let mix = stage.plan_mix(&*self.chart()?, mute);
-        if let Some(name) = mix.insert {
-            self.performance.playing.edit_stage()?.music.entry(name);
-        }
-        self.output().apply_mix(mix.streams);
+        self.output().apply_mix(mix);
         Ok(())
     }
     fn router(&mut self) -> &mut Router {

@@ -193,7 +193,7 @@ impl Host for Driver {
             host.sound.pause(false);
         }
         host.event("mix");
-        host.sound.mix_stage(stage, &mut host.song, mute);
+        host.sound.mix_stage(stage, &host.song, mute);
         Ok(())
     }
     fn router(&mut self) -> &mut Router {
@@ -599,8 +599,7 @@ fn instrument_help_precedes_mixing_only_on_controller_charts() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
     play_stage(&mut stage, &mut host, -1.)?;
-    assert_eq!(host.song.music.stems.len(), 1);
-    assert_eq!(host.song.music.stems[0].name, "Instrumental");
+    assert!(host.song.music.stems.is_empty());
     host.song.dance = charts::cached_dance();
     play_stage(&mut stage, &mut host, -1.)?;
     play_stage(&mut stage, &mut host, -0.5)?;

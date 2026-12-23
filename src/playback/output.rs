@@ -266,11 +266,10 @@ impl Output {
     pub fn mix_stage(
         &self,
         stage: &mut crate::sing::Stage,
-        chart: &mut crate::library::types::Chart,
+        chart: &crate::library::types::Chart,
         mute: bool,
     ) {
-        let streams = stage.plan_mix(chart, mute).commit(&mut chart.music);
-        self.apply_mix(streams);
+        self.apply_mix(stage.plan_mix(chart, mute));
     }
 
     pub fn apply_mix(&self, streams: &[crate::sing::Stream]) {

@@ -222,26 +222,25 @@ fn backdrop_fill_precedes_video_and_borders_use_the_rendered_aspect() {
 }
 
 #[test]
-fn stream_commands_use_the_frame_start_tracks_before_inserting_instrumental() {
+fn missing_stems_do_not_change_single_track_volume_between_frames() {
     use performous::library::types::Music;
     let mut scene = stage();
     let mut music = Music::default();
     music.set_track("background", b"song.ogg");
     scene.instrument("Musik", 0.1, 0.8);
     scene.translate_stem("background", "Musik".into());
-    let first = scene.band_mix(&mut music, false);
+    let first = scene.band_mix(&music, false);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].name.as_ref(), "background");
     assert_eq!(first[0].volume, 0.333);
     assert_eq!(first[0].bend, Some(0.8));
-    assert_eq!(music.stems.len(), 2);
-    let second = scene.band_mix(&mut music, false);
-    assert_eq!(second[0].name.as_ref(), "Instrumental");
-    assert_eq!(second[0].volume, 0.);
-    assert_eq!(second[1].volume, 0.1);
-    assert!(scene.vocal_mix(&mut music, false).is_empty());
+    assert_eq!(music.stems.len(), 1);
+    let second = scene.band_mix(&music, false);
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].volume, 0.333);
+    assert!(scene.vocal_mix(&music, false).is_empty());
     music.set_track("Instrumental", b"inst.ogg");
-    let vocal = scene.vocal_mix(&mut music, true);
+    let vocal = scene.vocal_mix(&music, true);
     assert_eq!(
         vocal.iter().map(|s| s.name.as_ref()).collect::<Vec<_>>(),
         ["background", "Instrumental", "Vocals"]
@@ -259,12 +258,12 @@ fn instrument_mix_reuses_names_and_commands_across_steady_frames() {
     let mut music = Music::default();
     music.set_track("Guitar", b"guitar.ogg");
     scene.instrument("Guitar", 0.125, 0.5);
-    let first = scene.band_mix(&mut music, false);
+    let first = scene.band_mix(&music, false);
     let pointer = first.as_ptr();
     let name = first[0].name.as_ptr();
     assert_eq!(first[0].volume, 0.333);
     scene.begin_mix();
-    let second = scene.band_mix(&mut music, false);
+    let second = scene.band_mix(&music, false);
     assert_eq!((second[0].volume, second[0].bend), (1., None));
     assert_eq!(second.as_ptr(), pointer);
     assert_eq!(second[0].name.as_ptr(), name);

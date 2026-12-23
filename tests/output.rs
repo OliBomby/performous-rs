@@ -190,7 +190,7 @@ fn mixed_instrument_commands_reach_the_active_song() {
     scene.instrument("Gitarre", 0.375, -0.5);
     scene.translate_stem("guitar", "Gitarre".into());
     scene.translate_stem("background", "Begleitung".into());
-    bus.mix_stage(&mut scene, &mut chart, false);
+    bus.mix_stage(&mut scene, &chart, false);
     // The queued command outlives the stage's cache.
     scene.reset();
     bus.update(false);

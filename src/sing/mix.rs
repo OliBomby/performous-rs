@@ -26,22 +26,6 @@ pub(super) struct Level {
     bend: f64,
 }
 
-// The original map may gain an empty key during mixing. Its new size
-// affects the next frame, never the command list being prepared now.
-pub(crate) struct MixPlan<'a> {
-    pub streams: &'a [Stream],
-    pub insert: Option<&'static str>,
-}
-
-impl<'a> MixPlan<'a> {
-    pub(crate) fn commit(self, music: &mut Music) -> &'a [Stream] {
-        if let Some(name) = self.insert {
-            music.entry(name);
-        }
-        self.streams
-    }
-}
-
 pub(super) fn accumulate(
     levels: &mut std::collections::HashMap<String, Level>,
     name: &str,
@@ -98,34 +82,21 @@ impl Stage {
         stream
     }
 
-    pub fn vocal_mix(&mut self, music: &mut Music, mute: bool) -> &[Stream] {
-        self.plan_vocals(music, mute).commit(music)
-    }
-
-    pub fn band_mix(&mut self, music: &mut Music, mute: bool) -> &[Stream] {
-        self.plan_band(music, mute).commit(music)
-    }
-
-    pub(crate) fn plan_mix(&mut self, chart: &Chart, mute: bool) -> MixPlan<'_> {
+    pub(crate) fn plan_mix(&mut self, chart: &Chart, mute: bool) -> &[Stream] {
         if chart.has_controllers() {
-            self.plan_band(&chart.music, mute)
+            self.band_mix(&chart.music, mute)
         } else {
-            self.plan_vocals(&chart.music, mute)
+            self.vocal_mix(&chart.music, mute)
         }
     }
 
-    fn plan_vocals(&mut self, music: &Music, mute: bool) -> MixPlan<'_> {
-        let instrumental = music.track_file("Instrumental");
-        if instrumental.is_none_or(<[u8]>::is_empty) {
-            return MixPlan {
-                streams: &[],
-                insert: instrumental.is_none().then_some("Instrumental"),
-            };
+    pub fn vocal_mix(&mut self, music: &Music, mute: bool) -> &[Stream] {
+        if music.track("Instrumental").is_empty() {
+            return &[];
         }
-        let vocals = music.track_file("Vocals");
         let mix = Mix {
             instrumental: true,
-            vocals: vocals.is_some_and(|file| !file.is_empty()),
+            vocals: !music.track("Vocals").is_empty(),
             mute,
             single: false,
         };
@@ -135,31 +106,22 @@ impl Stage {
         {
             self.set_stream(index, mix, name, false);
         }
-        MixPlan {
-            streams: &self.streams[..3],
-            insert: vocals.is_none().then_some("Vocals"),
-        }
+        &self.streams[..3]
     }
 
-    fn plan_band(&mut self, music: &Music, mute: bool) -> MixPlan<'_> {
-        let instrumental = music.track_file("Instrumental");
-        let count = music.stems.len();
+    pub fn band_mix(&mut self, music: &Music, mute: bool) -> &[Stream] {
+        let stems = music.stems.iter().filter(|stem| !stem.file.is_empty());
+        let count = stems.clone().count();
         let mix = Mix {
-            instrumental: instrumental.is_some_and(|file| !file.is_empty()),
+            instrumental: !music.track("Instrumental").is_empty(),
             vocals: !music.track("Vocals").is_empty(),
             mute,
             single: count <= 1,
         };
-        for (index, stem) in music.stems.iter().enumerate() {
+        for (index, stem) in stems.enumerate() {
             self.set_stream(index, mix, &stem.name, true);
         }
-        // Looking up the instrumental while processing the last (background)
-        // entry in the original map adds a missing key for the next frame.
-        let background_last = music.stems.last().is_some_and(|s| s.name == "background");
-        MixPlan {
-            streams: &self.streams[..count],
-            insert: (instrumental.is_none() && background_last).then_some("Instrumental"),
-        }
+        &self.streams[..count]
     }
 }
 
@@ -220,28 +182,17 @@ fn stream_mix_averages_correctness_sums_bends_and_selects_stems() {
 }
 
 #[test]
-fn steady_mixes_borrow_the_chart_without_requesting_another_edit() {
+fn mixing_ignores_empty_cached_stems() {
     let mut scene = super::stage();
     let mut chart = crate::library::empty_chart(0);
-    let initial = scene.plan_mix(&chart, false);
-    assert_eq!(initial.insert, Some("Instrumental"));
-    assert!(chart.music.stems.is_empty());
-    assert!(initial.commit(&mut chart.music).is_empty());
-    assert_eq!(scene.plan_mix(&chart, true).insert, None);
-
+    assert!(scene.plan_mix(&chart, false).is_empty());
     chart.music.set_track("Instrumental", b"inst.ogg");
-    let vocal = scene.plan_mix(&chart, false);
-    assert_eq!(vocal.insert, Some("Vocals"));
-    assert_eq!(vocal.commit(&mut chart.music).len(), 3);
-    assert_eq!(scene.plan_mix(&chart, true).insert, None);
-
+    assert_eq!(scene.plan_mix(&chart, false).len(), 3);
     chart.band = crate::guitar::cached_band(false, false, true);
-    chart.music = Music::default();
+    chart.music.set_track("Instrumental", b"");
     chart.music.set_track("background", b"song.ogg");
-    let band = scene.plan_mix(&chart, false);
-    assert_eq!(band.insert, Some("Instrumental"));
-    assert_eq!(band.commit(&mut chart.music).len(), 1);
-    let next = scene.plan_mix(&chart, false);
-    assert_eq!(next.insert, None);
-    assert_eq!(next.streams.len(), 2);
+    scene.instrument("background", 0.1, 0.);
+    let streams = scene.plan_mix(&chart, false);
+    assert_eq!(streams.len(), 1);
+    assert_eq!(streams[0].volume, 0.333);
 }
