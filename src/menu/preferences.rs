@@ -44,7 +44,7 @@ impl Preferences for PanelHost<'_> {
         self.save_config(system)
     }
     fn flash(&mut self, message: &str) -> AssetResult<()> {
-        let bytes = self.labels.translate(message.as_bytes())?;
+        let bytes = self.labels.translate(message.as_bytes());
         self.banners.notice(&bytes);
         Ok(())
     }

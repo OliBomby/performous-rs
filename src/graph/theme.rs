@@ -5,7 +5,6 @@ use super::{
     types::{Align, Font, Origin, TextTheme},
 };
 use crate::number::{integer, number, numeric_prefix};
-use roxmltree::{Document, ParsingOptions};
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 
@@ -154,14 +153,7 @@ pub(super) fn label_style(xml: String) -> Result<TextTheme, String> {
 }
 
 pub fn text_theme(xml: &str) -> Result<TextTheme, String> {
-    let doc = Document::parse_with_options(
-        xml,
-        ParsingOptions {
-            allow_dtd: true,
-            ..Default::default()
-        },
-    )
-    .map_err(|e| e.to_string())?;
+    let doc = crate::xml::parse(xml, u32::MAX)?;
     let root = doc.root_element();
     let missing = |key: &str| format!("Unable to find text theme info {key}");
     if !root.has_tag_name((SVG, "svg")) {

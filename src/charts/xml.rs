@@ -3,16 +3,7 @@
 use super::singstar;
 use super::types::{Melody, Sentence, Singer, Tempo, XmlHeader, XmlNote};
 use crate::number::{integer, number};
-use roxmltree::{Document, Node, ParsingOptions};
-
-fn document(text: &str) -> Result<Document<'_>, String> {
-    let options = ParsingOptions {
-        allow_dtd: true,
-        nodes_limit: 100_000,
-        ..ParsingOptions::default()
-    };
-    Document::parse_with_options(text, options).map_err(|e| e.to_string())
-}
+use roxmltree::Node;
 
 fn attribute<'a>(node: Node<'a, '_>, name: &str) -> Result<&'a str, String> {
     node.attribute(name).ok_or_else(|| {
@@ -34,7 +25,7 @@ fn elements<'a, 'input>(
 }
 
 pub fn xml_header(text: &str, together: &str) -> Result<XmlHeader, String> {
-    let doc = document(text)?;
+    let doc = crate::xml::parse(text, 100_000)?;
     let root = doc.root_element();
     let mut header = XmlHeader::default();
     if root.tag_name().name() != "MELODY" {
@@ -121,7 +112,7 @@ fn sentence(node: Node<'_, '_>) -> Result<Sentence, String> {
 }
 
 pub fn xml_notes(text: &str, tempos: &[Tempo], voices: usize) -> Result<Vec<Melody>, String> {
-    let doc = document(text)?;
+    let doc = crate::xml::parse(text, 100_000)?;
     let root = doc.root_element();
     let has_sentences = |n: &Node<'_, '_>| elements(*n, "SENTENCE").next().is_some();
     let tracks: Vec<_> = if root.tag_name().name() != "MELODY" {

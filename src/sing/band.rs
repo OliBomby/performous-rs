@@ -108,8 +108,7 @@ impl Stage {
         time: f64,
     ) -> DrawResult {
         let count = self.instruments.size();
-        for index in 0..count {
-            let view = &mut self.instruments.views[index];
+        for (index, view) in self.instruments.views.iter_mut().enumerate() {
             view.engine(&mut frame)?;
             let lane = lane(index, count);
             view.position(lane.center, lane.width);

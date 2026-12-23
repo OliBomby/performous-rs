@@ -59,6 +59,49 @@ fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
     assert_eq!(seen, paths);
 }
 
+#[test]
+fn chart_stems_stay_together_and_are_not_repeated_by_the_directory_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let [backing, vocals, loose] =
+        ["music.wav", "vocals.wav", "loose.wav"].map(|name| root.join(name));
+    for path in [&backing, &vocals, &loose] {
+        fs::write(path, []).unwrap();
+    }
+    let mut chart = empty_chart(0);
+    for (name, path) in [
+        ("background", &backing),
+        ("vocals", &vocals),
+        ("duplicate", &backing),
+    ] {
+        chart
+            .music
+            .set_track(name, path.as_os_str().as_encoded_bytes());
+    }
+    #[cfg(unix)]
+    let outside = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
+    #[cfg(unix)]
+    {
+        let link = root.join("outside.wav");
+        std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+        chart
+            .music
+            .set_track("external", link.as_os_str().as_encoded_bytes());
+    }
+    let pass = Pass {
+        roots: vec![root.clone(), root],
+        songs: Arc::new(vec![Live {
+            song: Song::new(chart),
+        }]),
+        stop: Arc::default(),
+    };
+    let mut groups = Vec::new();
+    pass.for_each(&Queue::default(), &Mutex::default(), |paths| {
+        groups.push(paths.to_vec())
+    });
+    assert_eq!(groups, [vec![backing, vocals], vec![loose]]);
+}
+
 fn open(path: &Path) -> AudioReader {
     AudioReader::open(path.as_os_str().as_encoded_bytes(), 192_000, MIX_RATE).unwrap()
 }
@@ -78,7 +121,8 @@ fn peak(reader: &AudioReader) -> f32 {
 fn tagging_preserves_the_open_reader_and_normalizes_the_next_play() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("song.wav");
-    tone(&file, 0.05, 1);
+    // Six seconds crosses the 1 MiB copy boundary and leaves a partial chunk.
+    tone(&file, 0.05, 6);
     let original = fs::read(&file).unwrap();
     let playing = open(&file);
     assert_eq!(fs::read(&file).unwrap(), original);

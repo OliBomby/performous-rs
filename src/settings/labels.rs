@@ -11,16 +11,12 @@ pub fn config_labels() -> std::io::Result<&'static Labels> {
 }
 
 impl Labels {
-    pub(crate) fn audio_apis(&self) -> std::io::Result<&'static crate::devices::types::Discovery> {
-        Ok(&crate::devices::types::Discovery)
-    }
-
-    pub(crate) fn translate(&self, key: &[u8]) -> std::io::Result<Vec<u8>> {
-        Ok(super::messages::bytes(key))
+    pub(crate) fn translate(&self, key: &[u8]) -> Vec<u8> {
+        super::messages::bytes(key)
     }
 
     pub(crate) fn count_message(&self, key: &str, count: usize) -> Result<String, String> {
-        let bytes = self.translate(key.as_bytes()).map_err(|e| e.to_string())?;
+        let bytes = self.translate(key.as_bytes());
         let template = String::from_utf8(bytes).map_err(|e| e.to_string())?;
         if !template.contains(['{', '}']) {
             return Ok(template);
@@ -51,7 +47,7 @@ impl Item {
 
     pub fn label(&self, labels: &Labels) -> Result<Vec<u8>, String> {
         self.localized(
-            |key| labels.translate(key).map_err(|e| e.to_string()),
+            |key| Ok(labels.translate(key)),
             |n| {
                 labels
                     .count_message("{:d} items", n)
@@ -63,9 +59,7 @@ impl Item {
     // The configuration menu looks up the completed label too, including
     // enum names. Flash messages use just the first translation pass.
     pub(crate) fn menu_label(&self, labels: &Labels) -> Result<Vec<u8>, String> {
-        labels
-            .translate(&self.label(labels)?)
-            .map_err(|e| e.to_string())
+        Ok(labels.translate(&self.label(labels)?))
     }
 }
 

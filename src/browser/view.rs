@@ -126,7 +126,7 @@ impl Browser {
                 | Order::Creator
         ) {
             let sensitive = access
-                .text()
+                .charts
                 .settings()
                 .read("game/case-sorting", Item::flag)?;
 
@@ -174,7 +174,7 @@ impl Browser {
             Order::Score | Order::MostSung if !keys.is_empty() => {
                 let book = access.book;
                 let level = access
-                    .text()
+                    .charts
                     .settings()
                     .read("game/difficulty", Item::count)
                     .ok();

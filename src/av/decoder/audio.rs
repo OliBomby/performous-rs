@@ -147,6 +147,12 @@ mod layout {
     }
 }
 
+impl Resampler {
+    pub(crate) fn init(&mut self) -> i32 {
+        swr_init(self.context.handle())
+    }
+}
+
 impl Decoder<'_> {
     pub(crate) fn resampler(&mut self, rate: i32) -> Result<Resampler> {
         self.context()?;
@@ -195,9 +201,6 @@ impl Decoder<'_> {
             .as_ref()
             .map(Owner::handle)
             .ok_or_else(|| Error::other("Missing audio frame"))
-    }
-    pub(crate) fn init_audio(&mut self, audio: &mut Resampler) -> Result<i32> {
-        Ok(swr_init(audio.context.handle()))
     }
     pub(crate) fn configure_audio(&mut self, audio: &mut Resampler) -> Result<i32> {
         Ok(swr_config_frame(

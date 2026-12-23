@@ -97,7 +97,7 @@ impl Picker {
             output,
             queue: f.queue,
             book: access.book,
-            locale: access.text(),
+            locale: access.charts,
         };
         self.screen.paint(&frame, painter, window, &mut self.art)
     }

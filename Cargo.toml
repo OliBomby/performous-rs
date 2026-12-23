@@ -38,6 +38,7 @@ ebur128 = "0.1.11"
 lofty = "0.24.0"
 tempfile = "3"
 walkdir = "2.5.0"
+same-file = "1"
 
 [build-dependencies]
 cc = "1"

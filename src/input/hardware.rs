@@ -145,7 +145,7 @@ impl MidiSession {
         Ok(None)
     }
 
-    pub(super) fn label(&self, _: i32) -> Result<Vec<u8>, String> {
+    pub(super) fn label(&self, _: i32) -> Vec<u8> {
         match *self {}
     }
 
@@ -221,10 +221,10 @@ impl PortInfo {
 // If two ports post notes together, this is the order in which the
 // controller sees them. Both libraries hash an unsigned device ID as itself.
 #[cfg(performous_portmidi)]
-fn order_ports<S>(streams: &mut [MidiStream<S>]) -> std::io::Result<()> {
+fn order_ports<S>(streams: &mut [MidiStream<S>]) {
     use crate::platform::order;
     if streams.len() < 2 {
-        return Ok(());
+        return;
     }
 
     let table = crate::platform::buckets::host();
@@ -235,7 +235,6 @@ fn order_ports<S>(streams: &mut [MidiStream<S>]) -> std::io::Result<()> {
         |&a, &b| streams[a].device == streams[b].device,
     );
     order::apply(streams, indices);
-    Ok(())
 }
 
 #[cfg(performous_portmidi)]
@@ -246,12 +245,12 @@ impl MidiSession {
         let input = input.get();
         let expression = std::str::from_utf8(input.text()?).map_err(|error| error.to_string())?;
         let mut streams = connect_midi(&mut library, expression)?;
-        order_ports(&mut streams).map_err(|e| e.to_string())?;
+        order_ports(&mut streams);
         Ok(Some(Self { streams, library }))
     }
 
-    pub(super) fn label(&self, id: i32) -> Result<Vec<u8>, String> {
-        Ok(self.library.info(id).label(id))
+    pub(super) fn label(&self, id: i32) -> Vec<u8> {
+        self.library.info(id).label(id)
     }
 
     pub(super) fn next(&mut self, time: i64) -> Option<InputEvent> {
@@ -277,7 +276,7 @@ fn connect_midi<P: PortList>(
                 return Ok(());
             }
             let name = info.label(id);
-            if filter.matches(&name)? {
+            if filter.matches(&name) {
                 streams.push(MidiStream {
                     device: id as u32,
                     stream: ports.open(id)?,

@@ -28,19 +28,13 @@ impl PanelScreen {
     pub fn enter(&mut self, host: &mut PanelHost<'_>, reload: bool) -> AssetResult<()> {
         let painter = host.painter;
         if reload {
-            if let Self::Songs(picker) = self {
-                return picker.art.reload(painter);
+            match self {
+                Self::Songs(picker) => return picker.art.reload(painter),
+                Self::Playlist { art, .. } => return art.reload(painter),
+                Self::Intro(intro) => return intro.reload(painter),
+                Self::Practice(panel) => return panel.reload(painter),
+                _ => self.leave(host)?,
             }
-            if let Self::Playlist { art, .. } = self {
-                return art.reload(painter);
-            }
-            if let Self::Intro(intro) = self {
-                return intro.reload(painter);
-            }
-            if let Self::Practice(panel) = self {
-                return panel.reload(painter);
-            }
-            self.leave(host)?;
         }
         match self {
             Self::Intro(intro) => {
@@ -48,10 +42,10 @@ impl PanelScreen {
                 if intro.open(&host.performance.audio, painter)? {
                     let mut text = host
                         .labels
-                        .translate(b"No playback devices could be used.\n")?;
+                        .translate(b"No playback devices could be used.\n");
                     text.extend(
                         host.labels
-                            .translate(b"\nPlease configure some before playing.")?,
+                            .translate(b"\nPlease configure some before playing."),
                     );
                     host.banners.open_dialog(painter, &text)?;
                 }
@@ -142,7 +136,7 @@ impl PanelScreen {
                 intro.paint(painter, window, labels, ticks)?;
                 #[cfg(feature = "webserver")]
                 if intro.notice(intro.notice_access) {
-                    intro.draw_notice(painter, window, &host.status_text()?)?;
+                    intro.draw_notice(painter, window, &host.status_text())?;
                 }
                 Ok(())
             }

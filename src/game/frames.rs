@@ -9,7 +9,7 @@ use crate::profiler::Profile;
 pub(crate) type Running = Box<Live>;
 
 fn loading(host: &mut Live, key: &str, progress: f32) -> AssetResult<()> {
-    let message = host.labels.translate(key.as_bytes())?;
+    let message = host.labels.translate(key.as_bytes());
     host.banners
         .load_message(std::str::from_utf8(&message)?, progress);
     host.panel().render(Layer::Loading)?;
@@ -52,7 +52,7 @@ fn begin_frame(
         } else {
             "Screenshot failed!"
         };
-        host.banners.notice(&host.labels.translate(key.as_bytes())?);
+        host.banners.notice(&host.labels.translate(key.as_bytes()));
     }
     host.panel().update_screen()?;
     Ok(benchmark)

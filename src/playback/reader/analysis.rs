@@ -5,6 +5,7 @@ use crate::playback::MIX_RATE;
 use ebur128::{EbuR128, Mode};
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::path::Path;
 
 #[derive(Default)]
 struct Pending(RefCell<VecDeque<i16>>);
@@ -39,7 +40,7 @@ struct Stem<'a> {
 
 impl<'a> Stem<'a> {
     fn open(path: &'a CStr, stop: &'a DecoderStop) -> io::Result<Self> {
-        let mut codec = make_codec(path, stop)?;
+        let mut codec = make_codec(path, stop);
         let info = codec.open_audio(MIX_RATE as i32)?;
         Ok(Self {
             codec,
@@ -74,13 +75,12 @@ impl<'a> Stem<'a> {
     }
 }
 
-pub(in crate::playback) fn measure(
-    files: &[Vec<u8>],
+pub(in crate::playback) fn measure<'a>(
+    files: impl Iterator<Item = &'a Path>,
     stop: &DecoderStop,
 ) -> DecodeResult<(f64, f64)> {
     let paths = files
-        .iter()
-        .map(|file| media_path(file))
+        .map(|file| media_path(file.as_os_str().as_encoded_bytes()))
         .collect::<io::Result<Vec<_>>>()?;
     let mut stems = paths
         .iter()

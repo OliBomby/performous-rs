@@ -83,14 +83,10 @@ impl<'a> CameraFeed<'a> {
                     .into());
             }
             let packet = codec.read_packet()?;
-            if packet.stream < 0 {
-                return Err(codec.codec_failure(packet.stream, "av_read_frame").into());
-            }
+            codec.check_code(packet.stream, "av_read_frame")?;
             if packet.stream == self.track.index {
                 let sent = codec.send_packet(false)?;
-                if sent < 0 {
-                    return Err(codec.codec_failure(sent, "avcodec_send_packet").into());
-                }
+                codec.check_code(sent, "avcodec_send_packet")?;
             }
         };
         let format = (frame.width, frame.height, frame.pixel_format);

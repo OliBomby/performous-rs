@@ -2,7 +2,7 @@
 //! tree retains PortAudio's enumeration order and its unfiltered counts.
 use super::{
     enumerate,
-    types::{Device, Discovery, Lookup},
+    types::{Device, Discovery},
 };
 use std::fmt::Write;
 
@@ -21,63 +21,34 @@ const AUDIO_SCIENCE_HPI: i32 = 14;
 // Checked against the linked headers in the PortAudio adapter.
 const HOST_API_NOT_FOUND: i32 = -9979;
 
-pub(super) fn resolve_api(host: &Discovery, backend: i32) -> Result<Lookup, String> {
+fn resolve_api(host: &Discovery, backend: i32) -> i32 {
     if (0..=AUDIO_SCIENCE_HPI).contains(&backend) {
-        let index = host.api_index(backend);
-        // Only paHostApiNotFound permits a fallback. Preserve other errors.
-        return Ok(Lookup {
-            index,
-            missing: index == HOST_API_NOT_FOUND,
-        });
+        return host.api_index(backend);
     }
     if backend > AUDIO_SCIENCE_HPI && backend != AUTO {
         for index in 0..host.api_count() {
-            let api = host.describe(index).map_err(|e| e.to_string())?;
-            if api.available && api.kind == backend {
-                return Ok(Lookup {
-                    index,
-                    missing: false,
-                });
+            if host.describe(index).is_some_and(|api| api.kind == backend) {
+                return index;
             }
         }
     }
-    Ok(Lookup {
-        index: HOST_API_NOT_FOUND,
-        missing: true,
-    })
-}
-
-fn device_label(bytes: impl AsRef<[u8]>) -> Result<String, String> {
-    Ok(crate::encoding::decode(bytes.as_ref(), &[])?.into_owned())
-}
-
-pub(super) fn preferred_backend() -> i32 {
-    crate::platform::defaults().backend
+    HOST_API_NOT_FOUND
 }
 
 pub(super) fn detect(host: &Discovery, backend: i32) -> Result<Vec<Device>, String> {
-    let preferred = preferred_backend();
+    let preferred = crate::platform::defaults().backend;
     let selected = if backend == AUTO { preferred } else { backend };
-    let mut api = resolve_api(host, selected)?;
-    if api.missing {
-        api = resolve_api(host, preferred)?;
+    let mut index = resolve_api(host, selected);
+    // Only paHostApiNotFound permits a fallback. Preserve other errors.
+    if index == HOST_API_NOT_FOUND {
+        index = resolve_api(host, preferred);
     }
-    let count = host.describe(api.index).map_err(|e| e.to_string())?.count;
+    let count = host.describe(index).map_or(0, |api| api.count);
     let mut devices = Vec::new();
     for local in 0..count {
-        let info = host.device(api.index, local).map_err(|e| e.to_string())?;
-        if info.name.is_empty() {
-            continue;
+        if let Some(device) = host.device(index, local)? {
+            devices.push(device);
         }
-        let name = device_label(info.name)?;
-        devices.push(Device {
-            id: local,
-            index: info.index,
-            name,
-            inputs: info.inputs,
-            outputs: info.outputs,
-            ..Default::default()
-        });
     }
     Ok(enumerate(devices))
 }
@@ -89,13 +60,15 @@ fn discover(host: &Discovery, include_devices: bool) -> Result<Vec<Backend>, Str
     }
     let mut rows = Vec::new();
     for index in 0..count {
-        let api = host.describe(index).map_err(|e| e.to_string())?;
+        let Some(api) = host.describe(index) else {
+            continue;
+        };
         if api.count < 1 {
             continue;
         }
         rows.push(Backend {
             index,
-            name: device_label(api.name)?,
+            name: crate::encoding::decode(&api.name, &[])?.into_owned(),
             count: api.count,
             devices: if include_devices {
                 detect(host, api.kind)?

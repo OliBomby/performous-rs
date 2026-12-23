@@ -2,7 +2,7 @@
 //! from an earlier scan until it is ready to switch to the new snapshot.
 use super::{
     Cached, Entry, Event, Progress, native_path,
-    types::{Chart, ChartText, Header, LoadPass, ParseReport},
+    types::{Chart, Header, LoadPass, ParseReport, Text},
 };
 use crate::{
     assets::types::Name,
@@ -88,13 +88,12 @@ struct DesktopScan<'a> {
     progress: &'a Progress,
     index: &'a crate::catalog::SongIndex,
     export: &'a [u8],
-    text: &'a ChartText,
 }
 
 impl DesktopScan<'_> {
     fn publish(&self, chart: &crate::library::Song) -> io::Result<()> {
         self.index
-            .link(chart.clone(), self.text.locale())
+            .link(chart.clone(), &Text)
             .map_err(io::Error::other)?;
         self.progress.songs().publish(chart.clone());
         Ok(())
@@ -116,7 +115,6 @@ impl Host for DesktopScan<'_> {
         cached: Option<&mut Cached>,
         headers: &mut Vec<Header>,
     ) -> io::Result<bool> {
-        let locale = self.text;
         if let Some(row) = cached {
             match row {
                 Cached::Stale => unreachable!("a stale file always needs a new header"),
@@ -134,7 +132,7 @@ impl Host for DesktopScan<'_> {
                     random_index,
                 } => {
                     let chart = header
-                        .restore_chart(*random_index, locale)
+                        .restore_chart(*random_index, &Text)
                         .map_err(io::Error::other)?;
                     let mtime = header.mtime;
                     let update = chart
@@ -160,7 +158,7 @@ impl Host for DesktopScan<'_> {
         }
         let mut chart = fresh_chart(path, crate::platform::random::index())?;
         let mut report = ParseReport::default();
-        if let Err(error) = chart.update_chart(locale, LoadPass::Header, &mut report) {
+        if let Err(error) = chart.update_chart(&Text, LoadPass::Header, &mut report) {
             if report.platform_error {
                 return Err(io::Error::other(error));
             }
@@ -313,7 +311,6 @@ pub(super) fn run_scan(
 impl super::Reload {
     fn scan(&mut self, index: &crate::catalog::SongIndex, export: &[u8]) -> io::Result<()> {
         let state = &self.state;
-        let text = super::types::chart_locale().map_err(io::Error::other)?;
         state.songs().clear();
         state.song_roots().clear();
         // Windows configuration strings use the native narrow encoding.
@@ -334,7 +331,6 @@ impl super::Reload {
             progress: state,
             index,
             export,
-            text,
         };
         state.load(
             &cache,

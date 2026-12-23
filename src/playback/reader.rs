@@ -72,45 +72,33 @@ impl Track {
         }
     }
 
-    fn check(self, codec: &Codec, code: i32, retry: bool, operation: &str) -> DecodeResult {
+    fn check(self, codec: &Codec, code: i32, retry: bool, operation: &str) -> io::Result<Status> {
         self.status(code, retry)
-            .map_err(|error| codec.failure(error, operation))
+            .map_err(|error| codec.codec_failure(error, operation))
     }
 }
 
 impl Codec<'_> {
     fn seek(&mut self, seconds: f64, video: bool) -> DecodeResult<()> {
         let code = self.seek_backward(seek_timestamp(seconds)?)?;
-        if code < 0 {
-            return Err(self.failure(code, "av_seek_frame"));
-        }
+        self.check_code(code, "av_seek_frame")?;
         if video {
             self.flush()?;
         }
         Ok(())
     }
 
-    fn reconfigure_audio(&mut self, audio: &mut Resampler) -> DecodeResult<()> {
+    fn reconfigure_audio(&mut self, audio: &mut Resampler) -> io::Result<()> {
         let code = self.configure_audio(audio)?;
-        if code < 0 {
-            return Err(self.failure(code, "swr_config_frame"));
-        }
-        let code = self.init_audio(audio)?;
-        if code < 0 {
-            return Err(self.failure(code, "swr_init"));
-        }
-        Ok(())
+        self.check_code(code, "swr_config_frame")?;
+        self.check_code(audio.init(), "swr_init")
     }
 
-    #[cold]
-    fn diagnostic(&self, level: Level, message: Vec<u8>) -> DecodeResult<()> {
-        record_message(System::FFMPEG, level, message);
+    pub(super) fn check_code(&self, code: i32, operation: &str) -> io::Result<()> {
+        if code < 0 {
+            return Err(self.codec_failure(code, operation));
+        }
         Ok(())
-    }
-
-    #[cold]
-    fn failure(&self, code: i32, operation: &str) -> Box<dyn std::error::Error> {
-        Box::new(self.codec_failure(code, operation))
     }
 
     #[cold]
@@ -294,18 +282,15 @@ impl<T: AudioTarget> FrameSink for T {
         };
         let mut retry = false;
         loop {
-            if capacity < 0 {
-                return Err(codec.failure(capacity, "swr_get_out_samples"));
-            }
+            codec.check_code(capacity, "swr_get_out_samples")?;
             if capacity == 0 {
                 break;
             }
             let samples = pcm.prepare(capacity)?;
             let count = codec.convert_audio(resampler, samples)?;
             if count < 0 {
-                let error = count;
-                if retry || error != track.input_changed {
-                    return Err(codec.failure(error, "swr_convert_frame"));
+                if retry || count != track.input_changed {
+                    return Err(codec.codec_failure(count, "swr_convert_frame").into());
                 }
                 if time.has_audio() {
                     self.format_changed();
@@ -333,7 +318,7 @@ impl<T: AudioTarget> FrameSink for T {
                         format!("Audio gap. Expected sample {expected}, received {received}."),
                     ),
                 };
-                codec.diagnostic(level, message.into_bytes())?;
+                record_message(System::FFMPEG, level, message);
             }
             break;
         }
@@ -400,9 +385,7 @@ impl FrameSink for Video {
             let rows = codec.convert_video(scaler, &mut rgb.pixels, rgb.width * 3)?;
             // This picture already consumed its presentation timestamp.
             // Never publish a partial conversion or reuse its slot.
-            if rows < 0 {
-                return Err(codec.failure(rows, "sws_scale"));
-            }
+            codec.check_code(rows, "sws_scale")?;
             if rows != frame.height {
                 return Err("Incomplete video frame".into());
             }
@@ -489,7 +472,7 @@ impl Chart {
     pub(crate) fn probe_duration(filename: &[u8]) -> io::Result<f64> {
         let filename = media_path(filename)?;
         let stop = DecoderStop::default();
-        let mut codec = make_codec(&filename, &stop)?;
+        let mut codec = make_codec(&filename, &stop);
         codec.probe_duration()
     }
 }
@@ -500,10 +483,10 @@ fn media_path(filename: &[u8]) -> io::Result<CString> {
     CString::new(filename).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
-fn make_codec<'a>(filename: &'a CStr, stop: &'a DecoderStop) -> io::Result<Codec<'a>> {
+fn make_codec<'a>(filename: &'a CStr, stop: &'a DecoderStop) -> Codec<'a> {
     let codec = Codec::file(filename, stop);
     super::startup::initialize();
-    Ok(codec)
+    codec
 }
 
 impl<Q: Sink> Reader<Q> {
@@ -527,7 +510,7 @@ impl<Q: Sink> Reader<Q> {
         let cancel = Arc::clone(&stop);
         let worker = thread::Builder::new().name(name.into()).spawn(move || {
             let open = || -> io::Result<_> {
-                let mut codec = make_codec(&filename, &cancel)?;
+                let mut codec = make_codec(&filename, &cancel);
                 let (queue, buffer) = prepare(&mut codec)?;
                 Ok((codec, buffer, Arc::new(queue)))
             };
@@ -588,7 +571,7 @@ pub struct VideoReader {
 
 pub(super) fn has_gain(filename: &[u8], stop: &DecoderStop) -> io::Result<bool> {
     let path = media_path(filename)?;
-    let mut codec = make_codec(&path, stop)?;
+    let mut codec = make_codec(&path, stop);
     codec.probe_duration()?;
     let tags = codec.gain_tags()?;
     Ok(!tags.r128.is_empty() || tags.gain().source != super::GainSource::NoneFound)
@@ -687,12 +670,12 @@ fn run<Q: Sink>(
 ) {
     // Resolve display paths only on errors. Keep platform path bytes intact
     // even when a native filename is not valid UTF-8.
-    let report = |codec: &Codec, message: &str| {
+    let report = |message: &str| {
         // An interrupted open or read is an ordinary screen transition.
         if !quit.stopped()
             && let Ok(bytes) = error_message(message, Q::VIDEO.then_some(filename))
         {
-            let _ = codec.diagnostic(Level::Error, bytes);
+            record_message(System::FFMPEG, Level::Error, bytes);
         }
     };
     if quit.stopped() {
@@ -701,7 +684,7 @@ fn run<Q: Sink>(
     let (track, mode) = match Q::start(codec, &buffer, quit) {
         Ok(info) => info,
         Err(error) => {
-            report(codec, &error.to_string());
+            report(&error.to_string());
             return;
         }
     };
@@ -719,7 +702,7 @@ fn run<Q: Sink>(
                     }
                 }
                 Err(error) => {
-                    report(codec, &error.to_string());
+                    report(&error.to_string());
                     if Q::VIDEO {
                         return;
                     }
@@ -730,10 +713,10 @@ fn run<Q: Sink>(
                 Ok(Status::End) => eof = true,
                 Ok(_) => time.errors = 0,
                 Err(error) => {
-                    report(codec, &error.to_string());
+                    report(&error.to_string());
                     eof = time.failed(false);
                     if eof && Q::VIDEO {
-                        report(codec, "Terminating due to multiple errors.");
+                        report("Terminating due to multiple errors.");
                         return;
                     }
                 }
@@ -756,7 +739,7 @@ fn decode<Q: FrameSink>(
         let read = codec.read_packet()?;
         let packet = track
             .packet(read, time)
-            .map_err(|error| codec.failure(error, "av_read_frame"))?;
+            .map_err(|error| codec.codec_failure(error, "av_read_frame"))?;
         let dts = match packet {
             Packet::Skip => continue,
             Packet::Send(timestamp) => Some(timestamp),

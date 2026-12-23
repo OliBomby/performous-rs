@@ -41,20 +41,10 @@ unsafe extern "C" {
 
 pub struct Discovery;
 
-#[derive(Default)]
 pub(super) struct Api {
     pub kind: i32,
     pub name: Vec<u8>,
     pub count: i32,
-    pub available: bool,
-}
-
-#[derive(Default)]
-pub(super) struct DeviceInfo {
-    pub index: i32,
-    pub name: Vec<u8>,
-    pub inputs: i32,
-    pub outputs: i32,
 }
 
 impl Discovery {
@@ -71,31 +61,35 @@ impl Discovery {
         Pa_HostApiTypeIdToHostApiIndex(kind)
     }
 
-    pub(super) fn describe(&self, index: i32) -> std::io::Result<Api> {
-        let Some(info) = Pa_GetHostApiInfo(self.index(index)) else {
-            return Ok(Api::default());
-        };
-        Ok(Api {
+    pub(super) fn describe(&self, index: i32) -> Option<Api> {
+        let info = Pa_GetHostApiInfo(self.index(index))?;
+        Some(Api {
             kind: info.kind,
             name: info.name.to_units().to_vec(),
             count: info.count,
-            available: true,
         })
     }
 
-    pub(super) fn device(&self, api: i32, local: i32) -> std::io::Result<DeviceInfo> {
+    pub(super) fn device(
+        &self,
+        api: i32,
+        local: i32,
+    ) -> Result<Option<super::types::Device>, String> {
         let index = Pa_HostApiDeviceIndexToDeviceIndex(api, local);
         let Some(info) = Pa_GetDeviceInfo(self.index(index)) else {
-            return Ok(DeviceInfo::default());
+            return Ok(None);
         };
-        if info.name.is_null() {
-            return Ok(DeviceInfo::default());
+        let name = info.name.to_units();
+        if name.is_empty() {
+            return Ok(None);
         }
-        Ok(DeviceInfo {
+        Ok(Some(super::types::Device {
+            id: local,
             index,
-            name: info.name.to_units().to_vec(),
+            name: crate::encoding::decode(name, &[])?.into_owned(),
             inputs: info.inputs,
             outputs: info.outputs,
-        })
+            ..Default::default()
+        }))
     }
 }

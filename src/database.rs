@@ -4,7 +4,7 @@
 use crate::number::{integer, numeric_prefix};
 use crate::xml::escape;
 pub use crate::xml::read_xml;
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::Node;
 use std::io::{self, Write};
 
 pub mod types {
@@ -54,11 +54,7 @@ fn unsigned(value: &str) -> Result<u32, String> {
 }
 
 pub fn decode(text: &str) -> Result<Records, String> {
-    let opts = ParsingOptions {
-        allow_dtd: true,
-        ..Default::default()
-    };
-    let document = Document::parse_with_options(text, opts).map_err(|e| e.to_string())?;
+    let document = crate::xml::parse(text, u32::MAX)?;
     let root = document.root_element();
     if !root.has_tag_name("performous") {
         return Err("Expected performous database".into());

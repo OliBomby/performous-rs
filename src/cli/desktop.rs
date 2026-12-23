@@ -14,10 +14,9 @@ use crate::{
 use std::process::ExitCode;
 
 fn desktop_probe() -> AssetResult<AudioProbe<'static>> {
-    let labels = crate::settings::types::config_labels()?;
     Ok(AudioProbe {
-        devices: labels.audio_apis()?,
-        labels,
+        devices: &crate::devices::types::Discovery,
+        labels: crate::settings::types::config_labels()?,
     })
 }
 

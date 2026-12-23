@@ -157,7 +157,7 @@ impl Chart {
     }
 
     pub(super) fn refresh_keys(&mut self, host: &super::types::ChartText) -> Result<(), String> {
-        let keys = host.locale().keys(&self.info.artist, &self.info.title)?;
+        let keys = host.keys(&self.info.artist, &self.info.title)?;
         let filename = crate::assets::narrow_bytes(&self.filename).map_err(|e| e.to_string())?;
         self.cache.rebuild(&keys.artist, &keys.title, &filename);
         Ok(())

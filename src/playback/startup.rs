@@ -51,13 +51,6 @@ const OPEN_INPUT: &str = OPERATIONS.0;
 const OPEN_AUDIO: &str = OPERATIONS.1;
 
 impl Codec<'_> {
-    fn check_open(&self, code: i32) -> io::Result<()> {
-        if code < 0 {
-            return Err(self.codec_failure(code, OPEN_INPUT));
-        }
-        Ok(())
-    }
-
     fn start_decoder(&mut self, video: Option<&DecoderStop>) -> io::Result<(Track, TimestampMode)> {
         // Buffered probes can succeed even after an interrupt. Stop before
         // starting another blocking operation or opening a displaced codec.
@@ -68,19 +61,17 @@ impl Codec<'_> {
             Ok(())
         };
         let result = self.open_input()?;
-        self.check_open(result)?;
+        self.check_code(result, OPEN_INPUT)?;
         check_active()?;
         let result = self.discover_streams()?;
-        self.check_open(result)?;
+        self.check_code(result, OPEN_INPUT)?;
         check_active()?;
         let stream = self.probe(video.is_some())?;
         let track = stream.track;
         let mode = timestamp_mode(stream.format, video.is_some(), stream.h264);
-        self.check_open(track.index)?;
+        self.check_code(track.index, OPEN_INPUT)?;
         let result = self.copy_parameters()?;
-        if result < 0 {
-            return Err(self.codec_failure(result, "avcodec_parameters_to_context"));
-        }
+        self.check_code(result, "avcodec_parameters_to_context")?;
         check_active()?;
         // Older FFmpeg requires serialization of avcodec_open2 alone. Keep
         // file I/O, stream discovery and resampler setup outside this lock.
@@ -91,7 +82,7 @@ impl Codec<'_> {
             // Generated timestamps would put reordered AVI pictures in decode order.
             self.activate(mode != TimestampMode::AviH264)
         }?;
-        self.check_open(result)?;
+        self.check_code(result, OPEN_INPUT)?;
         Ok((track, mode))
     }
 
@@ -123,14 +114,9 @@ impl Codec<'_> {
             AudioOption::OutputFormat,
         ] {
             let code = self.set_audio_option(&mut resampler, option)?;
-            if code < 0 {
-                return Err(self.codec_failure(code, OPEN_AUDIO));
-            }
+            self.check_code(code, OPEN_AUDIO)?;
         }
-        let result = self.init_audio(&mut resampler)?;
-        if result < 0 {
-            return Err(self.codec_failure(result, OPEN_AUDIO));
-        }
+        self.check_code(resampler.init(), OPEN_AUDIO)?;
         Ok(AudioInfo {
             track,
             resampler,

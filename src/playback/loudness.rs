@@ -1,7 +1,7 @@
 //! A single background pass per library reload. Playback never owns or waits
 //! for the tagger. A reader keeps the gain it found when it opened the file.
 use super::DecoderStop;
-use crate::library::{Live, Progress, Song, native_path};
+use crate::library::{self, Live, Progress, Song};
 use crate::logging::{
     record_message,
     types::{Level, System},
@@ -31,6 +31,10 @@ pub(crate) struct Tagger {
     sender: Option<mpsc::Sender<Pass>>,
     selected: Arc<Mutex<Song>>,
     stop: Option<Arc<DecoderStop>>,
+}
+
+fn active(stop: &DecoderStop) -> bool {
+    !stop.stopped() && crate::settings::normalize_songs()
 }
 
 fn warn(message: String) {
@@ -73,14 +77,10 @@ impl Tagger {
             return;
         }
         // Never block a frame on a descheduled background thread.
-        if let Ok(mut current) = self.selected.try_lock()
-            && !current.same(&selected)
-        {
+        if let Ok(mut current) = self.selected.try_lock() {
             *current = selected;
         }
-        if self.stop.is_none()
-            && let Some(sender) = &self.sender
-        {
+        if let (None, Some(sender)) = (&self.stop, &self.sender) {
             let stop = Arc::new(DecoderStop::default());
             let _ = sender.send(Pass {
                 roots: progress.song_roots().clone(),
@@ -108,10 +108,8 @@ impl Pass {
     fn run(&self, queue: &Queue, view: &Mutex<Song>) {
         self.for_each(queue, view, |paths| {
             if let Err(error) = crate::cli::catch_task(|| tags::process(paths, &self.stop)) {
-                warn(format!(
-                    "ReplayGain failed for {}: {error}",
-                    paths[0].display()
-                ));
+                let file = paths[0].display();
+                warn(format!("ReplayGain failed for {file}: {error}"));
             }
         });
     }
@@ -120,18 +118,29 @@ impl Pass {
         let mut tried = HashSet::new();
         let mut visited = HashSet::new();
         let mut library = self.songs.iter();
-        // Include audio without a recognized chart, after handling grouped stems.
-        let mut remaining = self.roots.iter().flat_map(walkdir::WalkDir::new);
-        while !self.stop.stopped() && crate::settings::normalize_songs() {
+        let entries = self.roots.iter().flat_map(walkdir::WalkDir::new);
+        let mut loose = entries
+            .take_while(|_| active(&self.stop))
+            .filter_map(|entry| {
+                entry
+                    .inspect_err(|e| warn(format!("ReplayGain directory scan: {e}")))
+                    .ok()
+            })
+            .filter(|file| file.file_type().is_file() && tags::is_audio(file.path()));
+
+        while active(&self.stop) {
+            // Recheck the queue and selection between groups of stems.
             let selected = view.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            let queued = queue.snapshot();
-            let next = queued
+            let next = queue
+                .snapshot()
                 .items()
                 .iter()
                 .map(|row| &row.song)
                 .chain(std::iter::once(&selected))
                 .chain(library.by_ref().map(|row| &row.song))
-                .find(|song| !song.is_null() && tried.insert(song.identity()));
+                .find(|song| !song.is_null() && tried.insert(song.identity()))
+                .cloned();
+
             let files = if let Some(song) = next {
                 let Some(chart) = song.read() else { continue };
                 chart
@@ -139,31 +148,21 @@ impl Pass {
                     .stems
                     .iter()
                     .filter(|stem| !stem.file.is_empty())
-                    .filter_map(|stem| native_path(&stem.file).ok().map(PathBuf::from))
-                    .collect::<Vec<_>>()
+                    .filter_map(|stem| library::path(&stem.file).ok())
+                    .collect()
+            } else if let Some(file) = loose.next() {
+                vec![file.into_path()]
             } else {
-                match remaining.next() {
-                    None => break,
-                    Some(Err(error)) => {
-                        warn(format!("ReplayGain directory scan: {error}"));
-                        continue;
-                    }
-                    Some(Ok(entry))
-                        if entry.file_type().is_file() && tags::is_audio(entry.path()) =>
-                    {
-                        vec![entry.into_path()]
-                    }
-                    _ => continue,
-                }
+                break;
             };
-            drop(queued);
-            // Charts can contain absolute paths or links outside song folders.
-            let paths = files
+
+            // Resolve links before checking folder boundaries and duplicates.
+            let paths: Vec<_> = files
                 .into_iter()
-                .filter_map(|path| dunce::canonicalize(path).ok())
+                .filter_map(|file| dunce::canonicalize(file).ok())
                 .filter(|path| self.roots.iter().any(|root| path.starts_with(root)))
                 .filter(|path| visited.insert(path.clone()))
-                .collect::<Vec<_>>();
+                .collect();
             if !paths.is_empty() {
                 process(&paths);
             }

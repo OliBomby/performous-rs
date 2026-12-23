@@ -68,20 +68,12 @@ impl Bindings {
     }
 
     pub fn assign(&mut self, source: Source, name: &[u8]) -> Result<Assignment, String> {
-        let index = match self.assigned.entry(source.key()) {
-            std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                let mut found = None;
-                for &index in self.names.values() {
-                    let controller = &self.controllers[index];
-                    if controller.profile.matches(source) && controller.filter.matches(name)? {
-                        found = Some(index);
-                        break;
-                    }
-                }
-                *entry.insert(found)
-            }
-        };
+        let index = *self.assigned.entry(source.key()).or_insert_with(|| {
+            self.names.values().copied().find(|&index| {
+                let controller = &self.controllers[index];
+                controller.profile.matches(source) && controller.filter.matches(name)
+            })
+        });
         Ok(Assignment {
             found: index.is_some(),
             name: index

@@ -162,7 +162,8 @@ pub(super) fn bytes(key: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) fn translate(key: &str) -> String {
-    String::from_utf8_lossy(&bytes(key.as_bytes())).into_owned()
+    String::from_utf8(bytes(key.as_bytes()))
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
 #[cfg(test)]

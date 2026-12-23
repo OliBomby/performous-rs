@@ -51,7 +51,8 @@ impl DeviceScreen {
         let colors = microphone_columns(mic_names());
         self.assignment = super::assignment(devices, colors);
         self.assignment.enter(panel)?;
-        self.size_icons(painter)
+        self.size_icons(painter);
+        Ok(())
     }
 
     pub fn active(&mut self) -> &mut Assignment {
@@ -62,7 +63,7 @@ impl DeviceScreen {
         self.theme = None;
     }
 
-    fn size_icons(&self, painter: &Painter) -> Result<()> {
+    fn size_icons(&self, painter: &Painter) {
         let grid = &self.assignment.grid;
         if !grid.rows.is_empty() {
             let mut mic = painter.area(&self.mic);
@@ -71,7 +72,6 @@ impl DeviceScreen {
             self.mic.place(mic);
             self.output.place(output);
         }
-        Ok(())
     }
 
     pub fn paint(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {

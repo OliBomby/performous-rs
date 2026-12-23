@@ -18,7 +18,8 @@ use types::Text;
 
 pub mod types {
 
-    pub use super::desktop::*;
+    pub struct Text;
+    pub type ChartText = Text;
 
     pub use crate::database::types::Song as SavedSong;
 
@@ -35,21 +36,6 @@ pub mod types {
                 space: std::array::from_fn(|i| (i as u8).is_ascii_whitespace() || i == 11),
             }
         }
-    }
-}
-
-mod desktop {
-    pub struct Text;
-    pub type ChartText = Text;
-
-    impl Text {
-        pub(crate) fn locale(&self) -> &Text {
-            self
-        }
-    }
-
-    pub(crate) fn chart_locale() -> Result<&'static ChartText, &'static str> {
-        Ok(&Text)
     }
 }
 

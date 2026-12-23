@@ -4,6 +4,7 @@
 
 use super::{BannerArt, Banners, Desktop, banners, desktop, events::Batch};
 use crate::graph::AssetResult;
+use crate::library::types::Text;
 use crate::menu::{Performance, types::PanelHost};
 use crate::{browser, devices, input, playlist};
 
@@ -22,7 +23,6 @@ pub(crate) struct Live {
     pub(super) system: Box<crate::sdl::System>,
     pub(super) labels: &'static crate::settings::types::Labels,
     version: &'static str,
-    locale: &'static crate::library::types::ChartText,
     discovery: &'static crate::devices::types::Discovery,
 }
 
@@ -41,7 +41,7 @@ impl Live {
             painter: self.system.painter,
             performance: &mut self.performance,
             library: &mut self.library,
-            locale: self.locale,
+            locale: &Text,
             queue: &self.queue,
             banners: &self.banners,
             labels: self.labels,
@@ -92,9 +92,7 @@ pub(crate) fn open_game(
     let mut system = crate::sdl::initialize()?;
     let discovery = probe.devices;
     let labels = probe.labels;
-    let locale = crate::library::types::chart_locale()?;
-    let text = locale.locale();
-    let library = browser::open_library(text, directory)?;
+    let library = browser::open_library(&Text, directory)?;
     let config = probe.settings();
     crate::graph::load_fonts(config)?;
     system.start(title)?;
@@ -127,7 +125,6 @@ pub(crate) fn open_game(
         system,
         labels,
         version,
-        locale,
         discovery,
     }))
 }

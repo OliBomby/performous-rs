@@ -158,7 +158,5 @@ pub mod types {
         scan::Folder,
     };
 
-    pub use crate::catalog::types::ChartText;
-    pub use crate::catalog::types::Text;
-    pub(crate) use crate::catalog::types::chart_locale;
+    pub use crate::catalog::types::{ChartText, Text};
 }

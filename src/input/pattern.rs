@@ -24,11 +24,11 @@ impl Filter {
         Expression::new(pattern, false).map(Self::Custom)
     }
 
-    pub(super) fn matches(&self, name: &[u8]) -> Result<bool, String> {
+    pub(super) fn matches(&self, name: &[u8]) -> bool {
         match self {
-            Self::Absent => Ok(false),
-            Self::Bytes(regex) => Ok(regex.is_match(name)),
-            Self::Custom(pattern) => Ok(pattern.matches(name)),
+            Self::Absent => false,
+            Self::Bytes(regex) => regex.is_match(name),
+            Self::Custom(pattern) => pattern.matches(name),
         }
     }
 }

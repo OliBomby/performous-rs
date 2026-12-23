@@ -15,7 +15,7 @@ fn message(error: impl std::fmt::Display) -> String {
 
 impl ChartText {
     fn section_title(&self, bytes: &[u8]) -> Result<String, String> {
-        let title = encoding::map_case(bytes, encoding::types::Mapping::Title).map_err(message)?;
+        let title = encoding::map_case(bytes, encoding::types::Mapping::Title)?;
         Ok(title.replace('_', " "))
     }
 }
@@ -179,17 +179,14 @@ impl Chart {
         report: &mut Diagnostics,
     ) -> Result<(), String> {
         let full = self.status == LoadStatus::Header;
-        let encoding = if format == Format::Xml {
-            charts::xml_encoding(bytes)
-        } else {
-            String::new()
-        };
         let converted;
-        let text = if encoding.is_empty() {
-            std::str::from_utf8(bytes).map_err(message)?
-        } else {
-            converted = crate::encoding::read_as(bytes, &encoding).map_err(message)?;
+        let text = if format == Format::Xml
+            && let Some(encoding) = crate::xml::non_utf8_encoding(bytes)
+        {
+            converted = encoding::read_as(bytes, encoding)?;
             &converted
+        } else {
+            std::str::from_utf8(bytes).map_err(message)?
         };
         if full && format != Format::Txt {
             report.files = self.discover_media(root).map_err(message)?;

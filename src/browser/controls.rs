@@ -148,7 +148,7 @@ impl Browser {
         }
         let silent = change.song.is_null();
         art.replace_preview(change.song);
-        let suppress = access.text().settings().read(
+        let suppress = access.charts.settings().read(
             "audio/suppress_center_channel",
             crate::settings::types::Item::flag,
         )?;

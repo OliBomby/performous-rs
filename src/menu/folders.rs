@@ -99,21 +99,15 @@ impl PanelHost<'_> {
 
 impl FolderPicker {
     pub fn open(&mut self, painter: &Painter, host: &mut PanelHost<'_>) -> graph::AssetResult<()> {
-        let caption = |name, comment| -> std::io::Result<Caption> {
-            Ok(Caption {
-                name: painter.translate(name)?,
-                comment: painter.translate(comment)?,
-            })
-        };
         let labels = FolderLabels {
-            hide: caption("Hide hidden folders", "Hide hidden folders")?,
-            show: caption("Show hidden folders", "Show hidden folders")?,
-            add: caption("Add this folder", "Add current folder to song folders")?,
-            remove: caption(
+            hide: painter.caption("Hide hidden folders", "Hide hidden folders")?,
+            show: painter.caption("Show hidden folders", "Show hidden folders")?,
+            add: painter.caption("Add this folder", "Add current folder to song folders")?,
+            remove: painter.caption(
                 "Remove this folder",
                 "Remove current folder from song folders",
             )?,
-            parent: caption("..", "Go to parent folder")?,
+            parent: painter.caption("..", "Go to parent folder")?,
             child: painter.translate("Open folder")?,
         };
         let home = Location::new(&assets::locations().home.bytes)?;

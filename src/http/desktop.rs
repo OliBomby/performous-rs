@@ -44,7 +44,7 @@ impl Host {
                 let bytes = message.as_bytes();
                 Ok(Translation {
                     key: crate::encoding::map_case(bytes, crate::encoding::types::Mapping::Lower)?,
-                    text: String::from_utf8(labels.translate(bytes)?)?,
+                    text: String::from_utf8(labels.translate(bytes))?,
                 })
             })
             .collect()

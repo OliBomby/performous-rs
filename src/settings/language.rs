@@ -140,30 +140,9 @@ pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std
         .as_deref()
         .map(crate::assets::narrow_bytes)
         .transpose()?;
-    let root = root.as_deref();
-    load_catalog(
-        Catalog::default(),
-        setting,
-        root.is_some(),
-        root.unwrap_or_default(),
-        &locale,
-    )
-}
 
-type Fixture<'a> = std::marker::PhantomData<&'a ()>;
-
-#[derive(Default)]
-struct Catalog<'a>(Fixture<'a>);
-
-fn load_catalog(
-    mut host: Catalog<'_>,
-    setting: &mut Item,
-    has_root: bool,
-    root: &[u8],
-    locale: &[u8],
-) -> Result<(), Box<dyn std::error::Error>> {
     let mut paths = Vec::new();
-    catalog_paths(has_root.then_some(root), locale, |path| {
+    catalog_paths(root.as_deref(), &locale, |path| {
         record(
             System::I18N,
             Level::Debug,
@@ -191,7 +170,7 @@ fn load_catalog(
     setting.install_languages(&choices)?;
     let pref = setting.enum_name();
     let key = if pref == "Auto" {
-        system_locale(&host)?
+        system_locale()
     } else {
         language_key(pref, "")
     };
@@ -200,27 +179,21 @@ fn load_catalog(
         Level::Debug,
         format!("Checking if language is set in config... Language={key}").as_bytes(),
     );
-    change_language(&mut host, &key, false)?;
-    Ok(())
+    set_language(&key, false)
 }
 
-fn system_locale(_host: &Catalog<'_>) -> std::io::Result<String> {
+fn system_locale() -> String {
     for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Ok(value) = std::env::var(key)
             && !value.is_empty()
         {
-            return Ok(value);
+            return value;
         }
     }
     #[cfg(windows)]
-    return Ok(crate::platform::windows::user_locale());
+    return crate::platform::windows::user_locale();
     #[cfg(not(windows))]
-    Ok("C".into())
-}
-
-fn install_messages(_host: &mut Catalog<'_>, key: &str) -> Result<(), Box<dyn std::error::Error>> {
-    messages::select(key)?;
-    Ok(())
+    "C".into()
 }
 
 // Case conversion can run on a scanner while the UI switches languages.
@@ -245,42 +218,21 @@ struct Orders {
     search: String,
 }
 
-impl Catalog<'_> {
-    fn select_locale(&mut self, key: &str) -> Result<String, String> {
-        super::icu::select_locale(key)
-    }
-
-    fn order(&mut self, locale: &str, keyword: &str) -> Result<String, String> {
-        super::icu::order(locale, keyword)
-    }
-}
-
 // If a later step fails, the fallback catalog still uses the locale
 // and any orders already prepared for the requested language.
 impl Orders {
-    fn configure(
-        &mut self,
-        host: &mut Catalog<'_>,
-        key: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        self.locale = host.select_locale(key)?;
+    fn configure(&mut self, key: &str) -> Result<(), Box<dyn std::error::Error>> {
+        self.locale = super::icu::select_locale(key)?;
         self.sort.clone_from(&self.locale);
         self.search.clone_from(&self.locale);
-        self.sort = host.order(&self.locale, "standard")?;
-        self.search = host.order(&self.locale, "search")?;
-        install_messages(host, key)
+        self.sort = super::icu::order(&self.locale, "standard")?;
+        self.search = super::icu::order(&self.locale, "search")?;
+        messages::select(key)?;
+        Ok(())
     }
 }
 
 pub(crate) fn set_language(
-    value: &str,
-    from_settings: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
-    change_language(&mut Catalog::default(), value, from_settings)
-}
-
-fn change_language(
-    host: &mut Catalog<'_>,
     value: &str,
     from_settings: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -291,7 +243,7 @@ fn change_language(
     );
     let automatic = if from_settings { "Auto" } else { "None" };
     let system = if value == automatic {
-        system_locale(host)?
+        system_locale()
     } else {
         String::new()
     };
@@ -301,7 +253,7 @@ fn change_language(
         .unwrap_or_else(|e| e.into_inner())
         .clone_from(&chosen.name);
     let mut orders = Orders::default();
-    match orders.configure(host, &chosen.key) {
+    match orders.configure(&chosen.key) {
         Ok(()) => record(
             System::I18N,
             Level::Notice,
@@ -309,7 +261,7 @@ fn change_language(
         ),
         Err(error) => {
             record(System::I18N, Level::Warning, format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}").as_bytes());
-            install_messages(host, "en_US.UTF-8")?;
+            messages::select("en_US.UTF-8")?;
         }
     }
     MESSAGE_REVISION.fetch_add(1, Ordering::Relaxed);

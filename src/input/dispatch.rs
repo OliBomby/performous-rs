@@ -47,9 +47,7 @@ pub(crate) fn controllers(settings: &crate::settings::Registry) -> Result<Contro
         }
     }
 
-    {
-        state.joysticks = Some(crate::sdl::open_joysticks()?);
-    }
+    state.joysticks = Some(crate::sdl::open_joysticks()?);
     state.midi = MidiSession::open(settings)?;
     Ok(state)
 }
@@ -76,7 +74,7 @@ impl ControllerState {
         if !self.router.dispatch_device(input, &self.bindings)? {
             let id = input.source.device as i32;
             let name = if input.source.kind == SourceType::MIDI {
-                self.midi.as_ref().ok_or("Missing MIDI host")?.label(id)?
+                self.midi.as_ref().ok_or("Missing MIDI host")?.label(id)
             } else {
                 self.joystick_label(id)?
             };

@@ -1,6 +1,6 @@
 use super::*;
 use crate::number::{number, numeric_prefix};
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::Node;
 
 impl Profile {
     pub fn matches(&self, source: Source) -> bool {
@@ -73,12 +73,7 @@ fn mappings(
 }
 
 pub fn parse_profiles(text: &str) -> Result<Profiles, String> {
-    let options = ParsingOptions {
-        allow_dtd: true,
-        nodes_limit: 100_000,
-        ..Default::default()
-    };
-    let document = Document::parse_with_options(text, options).map_err(|e| e.to_string())?;
+    let document = crate::xml::parse(text, 100_000)?;
     let root = document.root_element();
     let mut profiles = Profiles::default();
     if !root.has_tag_name("controllers") {

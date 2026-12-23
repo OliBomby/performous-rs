@@ -971,6 +971,7 @@ dependencies = [
  "roxmltree",
  "rustix",
  "safer-ffi",
+ "same-file",
  "sdl2",
  "serde",
  "serde_json",

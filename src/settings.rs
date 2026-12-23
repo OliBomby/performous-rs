@@ -39,7 +39,7 @@ pub use pending::{PendingSave, pending_save};
 pub(crate) use registry::load_desktop;
 pub(crate) use registry::{Binding, desktop_settings};
 pub use registry::{Registry, registry};
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::Node;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
@@ -375,14 +375,7 @@ impl Entry {
 
 impl Settings {
     pub fn apply(&mut self, xml: &str, layer: Layer) -> Result<Vec<String>, String> {
-        let doc = Document::parse_with_options(
-            xml,
-            ParsingOptions {
-                allow_dtd: true,
-                ..Default::default()
-            },
-        )
-        .map_err(|e| e.to_string())?;
+        let doc = crate::xml::parse(xml, u32::MAX)?;
         let root = doc.root_element();
         let mut warnings = Vec::new();
         if !root.has_tag_name("performous") {

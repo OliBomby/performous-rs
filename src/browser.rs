@@ -192,12 +192,6 @@ impl<'a> CatalogView<'a> {
     }
 }
 
-impl types::SongAccess<'_> {
-    fn text(&self) -> &types::Text {
-        self.charts.locale()
-    }
-}
-
 // Stop the scanner before saving the scorebook. Release image tickets
 // before joining the display worker, with the GL context still alive.
 pub(crate) struct Library {

@@ -9,34 +9,37 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-pub fn xml_encoding(bytes: &[u8]) -> String {
-    let Some(input) = bytes.strip_prefix(b"<?xml") else {
-        return String::new();
+pub(crate) fn parse(text: &str, nodes_limit: u32) -> Result<roxmltree::Document<'_>, String> {
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        nodes_limit,
+        ..Default::default()
     };
-    let Some(end) = input.iter().position(|&b| b == b'?') else {
-        return String::new();
-    };
-    let Ok(declaration) = std::str::from_utf8(&input[..end]) else {
-        return String::new();
-    };
-    let Some((_, rest)) = declaration.split_once("encoding") else {
-        return String::new();
-    };
-    let Some(value) = rest.trim_ascii_start().strip_prefix('=') else {
-        return String::new();
-    };
+    roxmltree::Document::parse_with_options(text, options).map_err(|e| e.to_string())
+}
+
+pub(crate) fn non_utf8_encoding(bytes: &[u8]) -> Option<&str> {
+    let input = bytes.strip_prefix(b"<?xml")?;
+    let end = input.iter().position(|&b| b == b'?')?;
+    let declaration = std::str::from_utf8(&input[..end]).ok()?;
+    let (_, rest) = declaration.split_once("encoding")?;
+    let value = rest.trim_ascii_start().strip_prefix('=')?;
     let mut chars = value.trim_ascii_start().chars();
-    let Some(quote @ ('\'' | '"')) = chars.next() else {
-        return String::new();
+    let quote @ ('\'' | '"') = chars.next()? else {
+        return None;
     };
-    let Some((encoding, _)) = chars.as_str().split_once(quote) else {
-        return String::new();
-    };
-    if encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("utf8") {
-        String::new()
-    } else {
-        encoding.into()
+    let (encoding, _) = chars.as_str().split_once(quote)?;
+    if encoding.is_empty()
+        || encoding.eq_ignore_ascii_case("utf-8")
+        || encoding.eq_ignore_ascii_case("utf8")
+    {
+        return None;
     }
+    Some(encoding)
+}
+
+pub fn xml_encoding(bytes: &[u8]) -> String {
+    non_utf8_encoding(bytes).unwrap_or_default().into()
 }
 
 pub fn read_xml(filename: &[u8]) -> io::Result<Vec<u8>> {
@@ -121,11 +124,9 @@ fn decode_document(
     bytes: Vec<u8>,
     transcode: impl FnOnce(&[u8], &str) -> Result<String, String>,
 ) -> Result<String, String> {
-    let encoding = xml_encoding(&bytes);
-    if encoding.is_empty() {
-        String::from_utf8(bytes).map_err(|e| e.to_string())
-    } else {
-        transcode(&bytes, &encoding)
+    match non_utf8_encoding(&bytes) {
+        Some(encoding) => transcode(&bytes, encoding),
+        None => String::from_utf8(bytes).map_err(|e| e.to_string()),
     }
 }
 

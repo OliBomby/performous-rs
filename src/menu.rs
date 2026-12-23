@@ -389,17 +389,17 @@ impl<'host> types::PanelHost<'host> {
     }
 
     #[cfg(feature = "webserver")]
-    fn status_text(&self) -> std::io::Result<Vec<u8>> {
+    fn status_text(&self) -> Vec<u8> {
         let mut text = self
             .labels
-            .translate(b"Webserver active!\n connect to this computer\nusing: ")?;
+            .translate(b"Webserver active!\n connect to this computer\nusing: ");
         let notice = self
             .library
             .notice
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         text.extend_from_slice(notice.as_bytes());
-        Ok(text)
+        text
     }
 
     pub(crate) fn chart(&self) -> Result<crate::library::ChartRead<'_>, &'static str> {
@@ -410,7 +410,7 @@ impl<'host> types::PanelHost<'host> {
         crate::profiles::types::SongScores {
             store: &mut self.library.history,
             playing: &self.performance.playing,
-            text: self.locale.locale(),
+            text: self.locale,
         }
     }
 

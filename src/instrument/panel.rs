@@ -105,36 +105,24 @@ impl Panel {
     ) -> DrawResult {
         let view = display::projection(painter.screen_height(), overlay.center(), 0., 0.75);
         painter.transformed(window, Layer::Frustum, &view, |window| {
-            self.draw_rows(painter, window, art, overlay, device, keyboard)
-        })
-    }
-
-    fn draw_rows(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        art: &mut Artwork,
-        overlay: &Overlay,
-        device: DevType,
-        keyboard: bool,
-    ) -> DrawResult {
-        if self.rows.is_empty() {
-            return Ok(());
-        }
-        // Each read advances the width animation. Preserve both samples.
-        overlay.width();
-        let menu = self.arrange(
-            device,
-            keyboard,
-            overlay.width(),
-            art.theme.option_selected.size.height,
-        );
-        let transform = display::scale(menu.scale, menu.scale, menu.scale);
-        painter.transformed(window, Layer::Model, &transform, |window| {
-            let mut background = layout(0.);
-            background.centered(0., 0.).stretch(self.width, menu.height);
-            painter.image_at(window, &art.theme.bg, &background)?;
-            self.paint(&menu, painter, window, art)
+            if self.rows.is_empty() {
+                return Ok(());
+            }
+            // Each read advances the width animation. Preserve both samples.
+            overlay.width();
+            let menu = self.arrange(
+                device,
+                keyboard,
+                overlay.width(),
+                art.theme.option_selected.size.height,
+            );
+            let transform = display::scale(menu.scale, menu.scale, menu.scale);
+            painter.transformed(window, Layer::Model, &transform, |window| {
+                let mut background = layout(0.);
+                background.centered(0., 0.).stretch(self.width, menu.height);
+                painter.image_at(window, &art.theme.bg, &background)?;
+                self.paint(&menu, painter, window, art)
+            })
         })
     }
 
