@@ -128,8 +128,9 @@ mod tests {
             for name in [a.as_slice(), b, a, b, b] {
                 queue.push(song(name));
             }
-            assert!(queue.move_from(2, 1, Some(2)));
-            assert!(queue.remove_at(4, Some(4)));
+            let rows = queue.snapshot();
+            assert!(queue.move_from(2, 1, Some(rows.items()[2].id)));
+            assert!(queue.remove_at(4, Some(rows.items()[4].id)));
             queue.take(2);
             // Dropping the session without a successful exit leaves recovery data.
         }
@@ -150,6 +151,33 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_edit_from_before_recovery_cannot_target_the_new_first_song() {
+        let dir = tempfile::tempdir().unwrap();
+        let stale = {
+            let queue = Queue::cached(dir.path());
+            for name in [b"a", b"b", b"c"] {
+                queue.push(song(name));
+            }
+            let id = queue.snapshot().items()[0].id;
+            queue.take(0);
+            id
+        };
+        let library = Store::default();
+        library.publish(1, song(b"b"));
+        library.publish(2, song(b"c"));
+        let queue = Queue::cached(dir.path());
+        queue.restore(&library);
+        assert!(!queue.move_from(0, 1, Some(stale)));
+        assert!(!queue.remove_at(0, Some(stale)));
+        assert_eq!(order(&queue), [b"b", b"c"]);
+
+        let current = queue.snapshot().items()[0].id;
+        assert!(queue.move_from(0, 1, Some(current)));
+        assert!(queue.remove_at(1, Some(current)));
+        assert_eq!(order(&queue), [b"c"]);
+    }
+
+    #[test]
     fn web_and_menu_edits_each_save_the_new_order() {
         use crate::input::types::{NavButton, NavMenu};
         let dir = tempfile::tempdir().unwrap();
@@ -160,9 +188,10 @@ mod tests {
             queue.push(song(name));
         }
         assert_eq!(saved(), ["a", "b", "c"]);
-        assert!(queue.move_from(0, 2, Some(0)));
+        let rows = queue.snapshot();
+        assert!(queue.move_from(0, 2, Some(rows.items()[0].id)));
         assert_eq!(saved(), ["b", "c", "a"]);
-        assert!(queue.remove_at(1, Some(2)));
+        assert!(queue.remove_at(1, Some(rows.items()[2].id)));
         assert_eq!(saved(), ["b", "a"]);
 
         let mut list = crate::playlist::list();

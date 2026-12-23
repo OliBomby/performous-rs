@@ -75,12 +75,27 @@ impl Snapshot {
     }
 }
 
-#[derive(Default)]
+// EntryId makes a round trip through JavaScript's Number in the phone UI.
+const ENTRY_ID_SPACE: u64 = 1 << 53;
+
 struct State {
     songs: Arc<Vec<Entry>>,
     next_id: u64,
     pending: Arc<[cache::Filename]>,
     dirty: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            songs: Arc::default(),
+            // A phone can keep a dialog open across a game restart. Give each
+            // queue a random starting ID, including before restoring its songs.
+            next_id: fastrand::u64(0..ENTRY_ID_SPACE),
+            pending: Arc::default(),
+            dirty: false,
+        }
+    }
 }
 
 impl Queue {
@@ -91,8 +106,8 @@ impl Queue {
                 pending: cache::load(&path).into(),
                 ..State::default()
             }),
+            edited: AtomicBool::default(),
             cache: Some(Mutex::new(path)),
-            ..Self::default()
         }
     }
 
@@ -215,7 +230,7 @@ impl Queue {
 impl State {
     fn push(&mut self, song: Song) {
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = (id + 1) % ENTRY_ID_SPACE;
         self.edit().push(Entry { id, song });
     }
 
