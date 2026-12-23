@@ -39,7 +39,10 @@ in the recorded whammy impulse, which the replay uses directly.
 
 The four guitar and bass recordings have updated score fields for song-time
 sustains. Early hits earn full sustain credit starting at the charted onset.
-The inputs, timestamps, streaks and star meters are unchanged.
+The inputs, timestamps and star meters are unchanged.
+
+In B-guitar-hard-sloppy the player skips chords at 55.50 and 67.25 seconds.
+Each following hit starts a new streak of one. The longest streak is 12.
 
 ## What they play
 

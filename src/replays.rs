@@ -13,7 +13,7 @@ const RECORDINGS: &[(&str, usize, u64, u64)] = &[
     ("A-guitar-expert-good.json",             1601, 0x7b3cd06a2d75b500, 0xf080ca86c98cad47),
     ("B-drums-easy-sloppy.json",              1695, 0x0c3deb0a16de5688, 0x08d9bd1afd15c6e4),
     ("B-drums-expert-good-lefty.json",        1544, 0xe24c755467f31ce8, 0x10b49242d06988eb),
-    ("B-guitar-hard-sloppy.json",             1322, 0xe5e8e4a7e97906ac, 0x2f22741e9fead670),
+    ("B-guitar-hard-sloppy.json",             1322, 0xd19f3ffab2d0926c, 0xc8d36440f2d4f59c),
     ("B-guitar-kids-sloppy.json",             1485, 0x65bc39c177097656, 0x1a362b548d70dfe1),
     ("C-dance-double-medium-good.json",       2492, 0x762e6633f90a91d7, 0xfedb17ea0b7c3ec7),
     ("C-dance-single-challenge-sloppy.json",  1430, 0x2188bcb491c6ecf7, 0xb8eeb0023e427b22),

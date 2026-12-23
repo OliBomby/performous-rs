@@ -164,6 +164,14 @@ impl Span {
 }
 
 impl Chord {
+    fn missed(&self, drums: bool) -> bool {
+        if drums {
+            self.status < self.polyphony
+        } else {
+            self.status == 0
+        }
+    }
+
     fn matches(&self, frets: &[bool; 5]) -> bool {
         if self.polyphony != 1 {
             return self.fret == *frets;
@@ -581,6 +589,18 @@ impl Guitar {
         best
     }
 
+    // A hit can move past chords whose timing windows are still open.
+    // They will never reach the timeout check in update.
+    fn advance_to_hit(&mut self, best: usize) {
+        if self.chart.chords[self.next..best]
+            .iter()
+            .any(|c| c.missed(self.mode.drums))
+        {
+            self.end_streak();
+        }
+        self.next = best;
+    }
+
     fn drum_hit(&mut self, time: f64, layer: u32, fret: usize, penalty: bool, volume: f64) {
         if let Some(fill) = self.fill_span().filter(|f| f.in_window(time)) {
             self.state.fill_hits += 1.0;
@@ -608,13 +628,7 @@ impl Guitar {
             self.fail(time, fret as i32, penalty, volume);
             return;
         };
-        if self.chart.chords[self.next..best]
-            .iter()
-            .any(|c| c.status < c.polyphony)
-        {
-            self.end_streak();
-        }
-        self.next = best;
+        self.advance_to_hit(best);
         let chord = &mut self.chart.chords[best];
         chord.status += 1;
         self.correctness = 1.;
@@ -687,7 +701,7 @@ impl Guitar {
             }
             return;
         };
-        self.next = best;
+        self.advance_to_hit(best);
         let chord = &mut self.chart.chords[best];
         let first = chord.score == 0.0;
         self.state.score -= f64::from(chord.score);
@@ -759,11 +773,7 @@ impl Guitar {
             if time.is_nan() || c.begin + WINDOW >= time {
                 break;
             }
-            let missed = if self.mode.drums {
-                c.status < c.polyphony
-            } else {
-                c.status == 0
-            };
+            let missed = c.missed(self.mode.drums);
             if self.state.solo {
                 self.solo_score += c.score;
                 self.solo_total += c.polyphony as f32 * 50.0;

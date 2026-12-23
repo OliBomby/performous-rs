@@ -230,6 +230,20 @@ fn unplayed_chord_is_passed_and_breaks_the_streak() {
 }
 
 #[test]
+fn picking_past_a_missed_chord_breaks_the_streak_even_in_overlapping_windows() {
+    for last in [2.1, 2.4] {
+        let track = make_track(&[(0, 1., 1.), (0, 2., 2.), (0, last, last)]);
+        let mut p = Player::new(&track, false, EXPERT);
+        p.press(0.9, GUITAR_GREEN);
+        p.pick(1.);
+        p.pick(last);
+        let state = p.session.game().state();
+        assert_eq!(state.score, 100.);
+        assert_eq!((state.streak, state.longest), (1, 1), "last {last}");
+    }
+}
+
+#[test]
 fn lower_frets_may_be_held_for_single_notes() {
     // A single note allows the player to hold lower frets.
     let track = make_track(&[(2, 1.0, 1.0), (1, 2.0, 2.0)]);
