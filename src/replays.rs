@@ -4,29 +4,23 @@ use crate::{animation::WALL, dance, guitar};
 use serde_json::Value;
 use std::fs;
 
-const RECORDINGS: &[(&str, usize, u64)] = &[
-    ("A-bass-medium-sloppy.json", 1498, 0x09d31d612b8c8229),
-    ("A-drums-expert-good.json", 1593, 0x339948b234778bea),
-    ("A-drums-hard-sloppy.json", 1601, 0x01343cf504fd1bee),
-    ("A-guitar-expert-good.json", 1601, 0x445401c194b35f57),
-    ("B-drums-easy-sloppy.json", 1695, 0x08d9bd1afd15c6e4),
-    ("B-drums-expert-good-lefty.json", 1544, 0x10b49242d06988eb),
-    ("B-guitar-hard-sloppy.json", 1322, 0xcf7962662c601e90),
-    ("B-guitar-kids-sloppy.json", 1485, 0x50ce5fbb8b392b86),
-    ("C-dance-double-medium-good.json", 2492, 0xfedb17ea0b7c3ec7),
-    (
-        "C-dance-single-challenge-sloppy.json",
-        1430,
-        0xb8eeb0023e427b22,
-    ),
-    ("C-dance-single-hard-good.json", 1393, 0xfb43985227704f8a),
-    (
-        "D-dance-single-beginner-sloppy.json",
-        1060,
-        0xfc73b8bbab96986b,
-    ),
-    ("D-dance-single-hard-fast.json", 908, 0x6ba1a505d1f8c41b),
-    ("D-dance-solo-medium-sloppy.json", 1317, 0x9431b18d84a02121),
+// File, frames, timed hash, original frame-time hash.
+#[rustfmt::skip]
+const RECORDINGS: &[(&str, usize, u64, u64)] = &[
+    ("A-bass-medium-sloppy.json",             1498, 0x88f65ae75d5f76d1, 0x09d31d612b8c8229),
+    ("A-drums-expert-good.json",              1593, 0x202dbffa367afbda, 0x339948b234778bea),
+    ("A-drums-hard-sloppy.json",              1601, 0x8d3244bb8506004f, 0x01343cf504fd1bee),
+    ("A-guitar-expert-good.json",             1601, 0x86b6adbc5d5f497d, 0x445401c194b35f57),
+    ("B-drums-easy-sloppy.json",              1695, 0x0c3deb0a16de5688, 0x08d9bd1afd15c6e4),
+    ("B-drums-expert-good-lefty.json",        1544, 0xe24c755467f31ce8, 0x10b49242d06988eb),
+    ("B-guitar-hard-sloppy.json",             1322, 0x337dbbf14f1a99ef, 0xcf7962662c601e90),
+    ("B-guitar-kids-sloppy.json",             1485, 0x3fbd88866c567532, 0x50ce5fbb8b392b86),
+    ("C-dance-double-medium-good.json",       2492, 0x762e6633f90a91d7, 0xfedb17ea0b7c3ec7),
+    ("C-dance-single-challenge-sloppy.json",  1430, 0x2188bcb491c6ecf7, 0xb8eeb0023e427b22),
+    ("C-dance-single-hard-good.json",         1393, 0xf70a08dd2d0ef5d6, 0xfb43985227704f8a),
+    ("D-dance-single-beginner-sloppy.json",   1060, 0xdd296f3c3a2cf8b1, 0xfc73b8bbab96986b),
+    ("D-dance-single-hard-fast.json",          908, 0x3d16bcf0710b00cd, 0x6ba1a505d1f8c41b),
+    ("D-dance-solo-medium-sloppy.json",       1317, 0x59302a6e1576e082, 0x9431b18d84a02121),
 ];
 
 fn number(v: &Value) -> f64 {
@@ -268,13 +262,28 @@ fn check_player(report: &Value, player: &Value) -> Trace {
     trace
 }
 
+fn remove_input_times(report: &mut Value) {
+    for event in report["players"][0]["events"].as_array_mut().unwrap() {
+        if event[0] == "i" {
+            assert!(event[4].is_number());
+            event.as_array_mut().unwrap().truncate(4);
+        }
+    }
+}
+
 #[test]
 fn matches_recorded_frame_hashes() {
-    for &(name, frames, hash) in RECORDINGS {
-        let bytes = fs::read(format!("tests/replays/{name}")).unwrap();
-        let report = serde_json::from_slice(&bytes).unwrap();
+    for &(name, frames, hash, legacy_hash) in RECORDINGS {
+        let mut report = report_file(format!("tests/replays/{name}"));
         let trace = check_player(&report, &report["players"][0]);
         assert_eq!((trace.frames, trace.hash), (frames, hash), "{name}");
+        remove_input_times(&mut report);
+        let legacy = check_player(&report, &report["players"][0]);
+        assert_eq!(
+            (legacy.frames, legacy.hash),
+            (frames, legacy_hash),
+            "{name}"
+        );
     }
 }
 
