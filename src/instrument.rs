@@ -312,7 +312,14 @@ impl Participation {
 }
 
 pub fn displayed_score(raw: f64, factor: f64) -> u32 {
-    (raw * factor).clamp(0.0, 10000.0) as u32
+    let points = raw * factor;
+    // Allow a millionth of a point for accumulated floating-point error
+    // at the perfect score. Keep truncation for all other scores.
+    if points >= 10_000. - 1e-6 {
+        10_000
+    } else {
+        points as u32
+    }
 }
 
 pub fn popup(animation: f64) -> Popup {

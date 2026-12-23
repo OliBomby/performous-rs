@@ -90,7 +90,7 @@ struct Player {
 
 impl Player {
     fn score(&self) -> u32 {
-        (10000.0 * self.feedback.score) as u32
+        crate::instrument::displayed_score(self.feedback.score, 10_000.)
     }
 }
 
@@ -345,6 +345,38 @@ mod tests {
         charts::{types::SungNote, vocal_part, vocal_parts},
         vocals::{new_session, types::Reading},
     };
+
+    #[test]
+    fn perfect_vocal_score_survives_accumulation_roundoff() {
+        for end in [0.75, 1.005] {
+            let mut parts = vocal_parts(0);
+            let mut track = vocal_part("Vocals", "Choir");
+            track.end = end;
+            track.factor = 1. / end;
+            track.line.notes.push(SungNote {
+                pitch: 69.,
+                kind: b':',
+                end,
+                ..Default::default()
+            });
+            parts.insert(track);
+            let mut players = singers();
+            let mut session = new_session();
+            players.join(&mut session, &parts, 0, mic_color("red"));
+            let hit = Reading {
+                detected: true,
+                pitch: 69.,
+                frequency: 440.,
+                db: -15.,
+            };
+            for _ in 0..101 {
+                session.record(&[hit], 1);
+            }
+            session.receive(&mut players.updates);
+            players.apply_updates();
+            assert_eq!(players.finish().next().unwrap().0, 10_000, "end {end}");
+        }
+    }
 
     #[test]
     fn score_textures_keep_distinct_microphones_when_activity_changes() {

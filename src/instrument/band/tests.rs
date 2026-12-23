@@ -353,6 +353,16 @@ fn update_marks_chords_passed() {
 }
 
 #[test]
+fn perfect_drum_score_survives_a_rounded_scale_factor() {
+    let notes: Vec<_> = (1..=97).map(|i| (0, f64::from(i), f64::from(i))).collect();
+    let mut p = Player::new(&make_track(&notes), true, EXPERT);
+    for (_, time, _) in notes {
+        p.press(time, DRUMS_KICK);
+    }
+    assert_eq!(p.session.displayed_score(), 10_000);
+}
+
+#[test]
 fn perfect_drum_score_is_independent_of_midi_note_length() {
     for length in [0., 0.25] {
         let track = make_track(&[(0, 1., 1. + length), (1, 2., 2. + length)]);
