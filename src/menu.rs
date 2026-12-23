@@ -386,7 +386,7 @@ impl<'host> types::PanelHost<'host> {
     }
 
     #[cfg(feature = "webserver")]
-    fn status_text(&self) -> Vec<u8> {
+    fn status_text(&self) -> (Vec<u8>, Option<std::sync::Arc<str>>) {
         let mut text = self
             .labels
             .translate(b"Webserver active!\n connect to this computer\nusing: ");
@@ -395,8 +395,8 @@ impl<'host> types::PanelHost<'host> {
             .notice
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        text.extend_from_slice(notice.as_bytes());
-        text
+        text.extend_from_slice(notice.text.as_bytes());
+        (text, notice.url.clone())
     }
 
     pub(crate) fn chart(&self) -> Result<crate::library::ChartRead<'_>, &'static str> {

@@ -86,6 +86,41 @@ use crate::{
     textures::layout,
 };
 
+#[cfg(feature = "webserver")]
+fn qr_texture(painter: &Painter, url: &str) -> Result<Option<crate::textures::Texture>> {
+    use qrcodegen::{QrCode, QrCodeEcc};
+
+    let Ok(code) = QrCode::encode_text(url, QrCodeEcc::Medium) else {
+        // A URL over the encoder's capacity can still be displayed as text.
+        return Ok(None);
+    };
+    // get_module returns white outside the code. Leave a four-module
+    // quiet zone on every side, independent of the menu background.
+    // Give each module several texels so filtering cannot blur it away.
+    const SCALE: i32 = 6;
+    let side = (code.size() + 8) * SCALE;
+    let mut pixels = Vec::with_capacity((side * side * 4) as usize);
+    for y in 0..side {
+        for x in 0..side {
+            let value = if code.get_module(x / SCALE - 4, y / SCALE - 4) {
+                0
+            } else {
+                255
+            };
+            pixels.extend_from_slice(&[value, value, value, 255]);
+        }
+    }
+    let raster = crate::textures::types::Raster {
+        pixels,
+        width: side as u32,
+        height: side as u32,
+        aspect: 1.,
+        ..Default::default()
+    };
+    let texture = painter.blank_texture();
+    Ok(texture.upload(&raster, false, 0)?.then_some(texture))
+}
+
 struct MenuView<'a> {
     painter: &'a Painter,
     window: &'a mut DrawState,
@@ -126,9 +161,55 @@ impl Intro {
         painter: &Painter,
         window: &mut DrawState,
         text: &[u8],
+        url: Option<&str>,
     ) -> Result<()> {
+        let main_menu = self.level() == 0;
         let theme = self.theme.as_mut().ok_or("Missing intro theme")?;
-        theme.notice.draw_bytes(painter, window, text)?;
+        let label = &mut theme.notice;
+        let Some(url) = url.filter(|_| main_menu) else {
+            return Ok(label.draw_bytes(painter, window, text)?);
+        };
+        if theme.notice_url != url {
+            theme.notice_qr = qr_texture(painter, url)?;
+            url.clone_into(&mut theme.notice_url);
+        }
+        let Some(qr) = &theme.notice_qr else {
+            return Ok(label.draw_bytes(painter, window, text)?);
+        };
+
+        // Keep the theme's text anchor where possible. Reserve room for
+        // the code on the right and the menu description at the bottom.
+        const SIZE: f32 = 0.12;
+        const GAP: f32 = 0.015;
+        let height = painter.screen_height();
+        let y = label
+            .dimensions
+            .top(height)
+            .min(height * 0.5 - 0.055 - SIZE * 0.5);
+        label.text.prepare(painter, text)?;
+        let area = label.text.area().fit_inside(0.34, 0.06);
+        let x = label.dimensions.left().clamp(
+            -0.48 + GAP + area.width * 0.5,
+            0.48 - SIZE - GAP - area.width * 0.5,
+        );
+        area.centered(x, y);
+        let mut code = layout(1.);
+        code.fixed_width(SIZE)
+            .left_at(area.right_edge() + GAP)
+            .center(y);
+        let mut backdrop = crate::textures::solid(
+            area.left() - GAP,
+            y - SIZE * 0.5,
+            code.left(),
+            y + SIZE * 0.5,
+        );
+        for vertex in &mut backdrop.vertices {
+            vertex.color = [0., 0., 0., 0.55];
+        }
+        painter.blend(window, crate::textures::types::Blend::Alpha);
+        painter.solid_strip(window, &backdrop.vertices)?;
+        label.text.draw_simple(painter, window)?;
+        painter.image_at(window, qr, &code)?;
         Ok(())
     }
 

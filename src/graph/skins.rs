@@ -290,6 +290,10 @@ pub(crate) struct IntroTheme {
     pub short_comment: Label,
     #[cfg(feature = "webserver")]
     pub notice: Label,
+    #[cfg(feature = "webserver")]
+    pub notice_url: String,
+    #[cfg(feature = "webserver")]
+    pub notice_qr: Option<Texture>,
     pub comment_bg: Image,
     pub short_comment_bg: Image,
 }
@@ -304,6 +308,10 @@ pub(crate) fn intro_theme(painter: &Painter) -> AssetResult<IntroTheme> {
         short_comment: painter.themed("mainmenu_short_comment.svg")?,
         #[cfg(feature = "webserver")]
         notice: painter.themed("intro_webserver_notice.svg")?,
+        #[cfg(feature = "webserver")]
+        notice_url: String::new(),
+        #[cfg(feature = "webserver")]
+        notice_qr: None,
         comment_bg: painter.image("mainmenu_comment_bg.svg")?,
         short_comment_bg: painter.image("mainmenu_scomment_bg.svg")?,
     })

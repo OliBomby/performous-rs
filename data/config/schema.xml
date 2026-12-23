@@ -141,6 +141,11 @@ to save the current settings to XML.
 		<short>Case-sensitive sorting.</short>
 		<long>Make a difference between uppercase and lowercase letters when sorting.</long>
 	</entry>
+	<entry name="game/webserver_url" type="string" hidden="true">
+		<stringvalue></stringvalue>
+		<short>Webserver URL</short>
+		<long>Full HTTP or HTTPS URL for the main menu address and QR code. Leave empty to use the detected address and port.</long>
+	</entry>
 	<entry name="game/webserver_port" type="uint" value="8000">
 		<!-- maximum of 16 bit is 65536, so 60000 should be a nice upper-limit -->
 		<limits min="0" max="60000" step="1" />

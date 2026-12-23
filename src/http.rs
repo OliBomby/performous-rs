@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-pub(crate) use desktop::Service;
+pub(crate) use desktop::{Notice, Service};
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::Mutex;
 use std::thread;

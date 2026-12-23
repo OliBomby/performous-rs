@@ -12,7 +12,7 @@ publish = false
 default = ["webserver", "midi", "webcam"]
 midi = []
 webcam = []
-webserver = ["dep:axum", "dep:hostname", "dep:tokio"]
+webserver = ["dep:axum", "dep:hostname", "dep:qrcodegen", "dep:tokio"]
 
 [dependencies]
 safer-ffi = { version = "0.1.13", default-features = false }
@@ -20,6 +20,7 @@ aubio = { version = "0.2.1", features = ["check-size", "pkg-config"] }
 sdl2 = { version = "0.38.1", default-features = false }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 hostname = { version = "0.4", optional = true }
+qrcodegen = { version = "1.8", optional = true }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -17,16 +17,51 @@ use crate::{
 };
 use std::sync::{Arc, Mutex};
 
+#[derive(Default)]
+pub(crate) struct Notice {
+    pub text: String,
+    pub url: Option<Arc<str>>,
+}
+
+impl Notice {
+    pub(super) fn status(text: String) -> Self {
+        Self { text, url: None }
+    }
+
+    pub(super) fn ready(address: &str, configured: &str) -> Self {
+        let configured = configured.trim();
+        let (text, url) = if configured.is_empty() {
+            (address, format!("http://{address}"))
+        } else {
+            (configured, configured.to_owned())
+        };
+        // A reverse proxy can expose a local listener. Check the advertised
+        // destination, not the interface the server bound to.
+        let scannable = url.parse::<axum::http::Uri>().is_ok_and(|uri| {
+            matches!(uri.scheme_str(), Some("http" | "https"))
+                && uri.host().is_some_and(|host| {
+                    !host.is_empty()
+                        && !host.eq_ignore_ascii_case("localhost")
+                        && !matches!(host, "127.0.0.1" | "[::1]")
+                })
+        });
+        Self {
+            text: text.into(),
+            url: scannable.then(|| url.into()),
+        }
+    }
+}
+
 pub(super) struct Host {
     progress: Progress,
-    notice: Arc<Mutex<String>>,
+    notice: Arc<Mutex<Notice>>,
     pub queue: Arc<Queue>,
     pub(super) view: WebView,
 }
 
 impl Host {
-    pub(crate) fn notify(&self, message: &str) {
-        message.clone_into(&mut self.notice.lock().unwrap_or_else(|e| e.into_inner()));
+    pub(super) fn notify(&self, notice: Notice) {
+        *self.notice.lock().unwrap_or_else(|e| e.into_inner()) = notice;
     }
 
     pub fn asset(&self, path: &str) -> AssetResult<Vec<u8>> {
@@ -151,7 +186,7 @@ impl Service {
     pub(crate) fn update(
         &mut self,
         progress: &Progress,
-        notice: &Arc<Mutex<String>>,
+        notice: &Arc<Mutex<Notice>>,
         queue: &Arc<Queue>,
     ) {
         let next = self.config();
@@ -161,7 +196,7 @@ impl Service {
         // Release both worker threads and the socket before reusing a port.
         drop(self.running.take());
         self.current = Some(next.clone());
-        notice.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        *notice.lock().unwrap_or_else(|e| e.into_inner()) = Notice::default();
         let host = Host {
             progress: progress.clone(),
             notice: notice.clone(),
@@ -173,7 +208,7 @@ impl Service {
             Err(error) => {
                 let message = format!("Error starting webserver. Exception={error}.");
                 logging::record(System::WebServer, Level::Error, message.as_bytes());
-                *notice.lock().unwrap_or_else(|e| e.into_inner()) = message;
+                *notice.lock().unwrap_or_else(|e| e.into_inner()) = Notice::status(message);
             }
         }
     }
@@ -197,7 +232,7 @@ impl Server {
             2 => false,
             _ => return Err(format!("Invalid webserver access mode {access}")),
         };
-        host.notify("Trying to connect to webserver");
+        host.notify(Notice::status("Trying to connect to webserver".into()));
         let listener: Arc<super::Listener> = super::listener(local, port, fallback)
             .map_err(|e| e.to_string())?
             .into();
@@ -229,6 +264,30 @@ mod tests {
     use std::{sync::mpsc, time::Duration};
 
     #[test]
+    fn menu_advertises_the_event_url_or_the_actual_bound_port() {
+        let event = "https://karaoke.example.org:8443/request/?room=1";
+        let notice = Notice::ready("127.0.0.1:8000", &format!("  {event} "));
+        assert_eq!(notice.text, event);
+        assert_eq!(notice.url.as_deref(), Some(event));
+
+        let notice = Notice::ready("192.168.1.5:8001", " ");
+        assert_eq!(notice.text, "192.168.1.5:8001");
+        assert_eq!(notice.url.as_deref(), Some("http://192.168.1.5:8001"));
+    }
+
+    #[test]
+    fn menu_has_no_code_for_local_addresses_or_status_messages() {
+        for notice in [
+            Notice::ready("127.0.0.1:8000", ""),
+            Notice::ready("localhost:8000", ""),
+            Notice::ready("192.168.1.5:8000", "invalid address"),
+            Notice::status("Trying to connect to webserver".into()),
+        ] {
+            assert!(notice.url.is_none(), "{}", notice.text);
+        }
+    }
+
+    #[test]
     fn changing_web_settings_replaces_the_listener_only_when_needed() {
         let mut settings = crate::settings::registry();
         for name in WEB_SETTINGS {
@@ -256,7 +315,7 @@ mod tests {
         update(&mut service);
         assert!(second.upgrade().is_none());
         assert!(service.running.is_none());
-        assert!(host.notice.lock().unwrap().is_empty());
+        assert!(host.notice.lock().unwrap().text.is_empty());
     }
 
     fn host() -> Host {

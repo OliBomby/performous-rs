@@ -1,6 +1,6 @@
 //! Serialize remote commands in arrival order. Only the desktop adapter
 //! touches live song objects. JSON encoding happens outside its locks.
-use super::{Event, Kind, Listener, Reply, desktop::Host, types::Added};
+use super::{Event, Kind, Listener, Notice, Reply, desktop::Host, types::Added};
 use crate::{
     browser, image,
     logging::{
@@ -44,11 +44,15 @@ impl Event {
     fn handle(&mut self, host: &mut Host) -> crate::graph::AssetResult<()> {
         match self.kind {
             Kind::Starting => log(Level::Notice, &self.path),
-            Kind::Ready | Kind::Error => {
-                if self.kind == Kind::Error {
-                    log(Level::Error, &self.path);
-                }
-                host.notify(&self.path);
+            Kind::Ready => {
+                let setting = settings::desktop_settings().setting("game/webserver_url");
+                let value = setting.get();
+                let url = std::str::from_utf8(value.text().unwrap_or_default())?;
+                host.notify(Notice::ready(&self.path, url));
+            }
+            Kind::Error => {
+                log(Level::Error, &self.path);
+                host.notify(Notice::status(std::mem::take(&mut self.path)));
             }
             Kind::Get => self.get(host)?,
             Kind::Post => self.post(host)?,

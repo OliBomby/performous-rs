@@ -128,7 +128,8 @@ impl PanelScreen {
                         .read("game/webserver_access", super::types::Item::count)?
                         .into(),
                 ) {
-                    intro.draw_notice(painter, window, &host.status_text())?;
+                    let (text, url) = host.status_text();
+                    intro.draw_notice(painter, window, &text, url.as_deref())?;
                 }
                 Ok(())
             }

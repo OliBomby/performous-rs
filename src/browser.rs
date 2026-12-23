@@ -199,7 +199,7 @@ pub(crate) struct Library {
     pub view: Box<Browser>,
     pub history: crate::scores::Store,
     #[cfg(feature = "webserver")]
-    pub notice: Arc<std::sync::Mutex<String>>,
+    pub notice: Arc<std::sync::Mutex<crate::http::Notice>>,
     pub backgrounds: crate::assets::Backgrounds,
     _artwork: Box<crate::textures::DisplayLoader>,
 }
@@ -217,9 +217,7 @@ pub(crate) fn open_library(
         view,
         history,
         #[cfg(feature = "webserver")]
-        notice: Arc::new(std::sync::Mutex::new(
-            "Trying to connect to webserver".into(),
-        )),
+        notice: Arc::default(),
         backgrounds,
         _artwork: artwork,
     }))
