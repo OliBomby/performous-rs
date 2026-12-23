@@ -1,7 +1,7 @@
 //! HTTP routes, playlist commands and the JSON format consumed by the web UI.
 use crate::charts::types::SongInfo;
+use serde::Serialize;
 use serde_json::Value;
-use std::fmt::Write;
 
 #[cfg(feature = "webserver")]
 pub(crate) const LABELS: &[&str] = &[
@@ -68,7 +68,8 @@ pub mod types {
         Move,
         Search,
     }
-    #[derive(Default, Debug)]
+    #[derive(Default, Debug, serde::Serialize, serde::Deserialize)]
+    #[serde(rename_all = "PascalCase")]
     pub struct Song {
         pub title: String,
         pub artist: String,
@@ -77,7 +78,9 @@ pub mod types {
         pub creator: String,
         pub provided_by: String,
         pub comment: String,
+        #[serde(rename = "HasError", skip_deserializing)]
         pub error: bool,
+        #[serde(skip)]
         pub duration: f64,
     }
     #[derive(Debug)]
@@ -183,20 +186,6 @@ impl Song {
             && self.comment == info.comment
     }
 
-    fn parse(value: &Value) -> Option<Self> {
-        let field = |key: &str| value.get(key)?.as_str().map(String::from);
-        Some(Self {
-            title: field("Title")?,
-            artist: field("Artist")?,
-            edition: field("Edition")?,
-            language: field("Language")?,
-            creator: field("Creator")?,
-            provided_by: field("ProvidedBy")?,
-            comment: field("Comment")?,
-            ..Self::default()
-        })
-    }
-
     pub fn unavailable(&self, broken: bool) -> String {
         let reason = if broken {
             "Song load status is error. Please check what's wrong with it."
@@ -239,7 +228,7 @@ pub fn post(path: &str, body: &[u8], count: usize) -> Post {
     let mut command = Post::reply(200, "success");
     command.operation = match path {
         "/api/add" => {
-            let Some(song) = Song::parse(&data) else {
+            let Ok(song) = serde_json::from_value(data) else {
                 return Post::malformed();
             };
             command.song = song;
@@ -281,96 +270,32 @@ pub fn post(path: &str, body: &[u8], count: usize) -> Post {
     command
 }
 
-// Preserve the sorted object keys, UTF-8 and uppercase control escapes of
-// the desktop API. Copy ordinary text in runs, including multibyte names.
-fn string(out: &mut String, text: &str) {
-    out.push('"');
-    let mut start = 0;
-    for (i, &b) in text.as_bytes().iter().enumerate() {
-        if b >= 32 && b != b'"' && b != b'\\' {
-            continue;
-        }
-        out.push_str(&text[start..i]);
-        match b {
-            b'"' => out.push_str("\\\""),
-            b'\\' => out.push_str("\\\\"),
-            b'\n' => out.push_str("\\n"),
-            b'\r' => out.push_str("\\r"),
-            b'\t' => out.push_str("\\t"),
-            8 => out.push_str("\\b"),
-            12 => out.push_str("\\f"),
-            _ => {
-                let _ = write!(out, "\\u{b:04X}");
-            }
-        }
-        start = i + 1;
-    }
-    out.push_str(&text[start..]);
-    out.push('"');
+#[derive(Serialize)]
+struct SongRow<'a> {
+    #[serde(flatten)]
+    song: &'a Song,
+    #[serde(rename = "Duration", skip_serializing_if = "Option::is_none")]
+    duration: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
 }
 
-// cpprest writes doubles with 17 significant digits (%g).
-fn duration(out: &mut String, value: f64) {
-    if !value.is_finite() {
-        out.push_str("null");
-        return;
-    }
-    if value.fract() == 0.0 && value.abs() < 1e17 {
-        let _ = write!(out, "{value:.0}");
-        return;
-    }
-    let digits = format!("{value:.16e}");
-    let Some((mantissa, exponent)) = digits.split_once('e') else {
-        return;
-    };
-    let exp = exponent.parse::<i32>().unwrap_or_default();
-    if (-4..17).contains(&exp) {
-        let decimal = format!("{value:.precision$}", precision = (16 - exp) as usize);
-        out.push_str(decimal.trim_end_matches('0').trim_end_matches('.'));
-    } else {
-        out.push_str(mantissa.trim_end_matches('0').trim_end_matches('.'));
-        let _ = write!(out, "e{exp:+03}");
-    }
+pub fn songs(list: List, rows: &[Song]) -> serde_json::Result<String> {
+    // Stream the rows into one buffer even for large libraries.
+    let mut out = Vec::with_capacity(rows.len() * 160 + 2);
+    let mut serializer = serde_json::Serializer::new(&mut out);
+    serde::Serializer::collect_seq(
+        &mut serializer,
+        rows.iter().map(|song| SongRow {
+            song,
+            duration: (list == List::Playlist).then_some(song.duration),
+            name: (list == List::Library).then(|| format!("{} {}", song.artist, song.title)),
+        }),
+    )?;
+    Ok(String::from_utf8(out).expect("serde_json emits UTF-8"))
 }
 
-pub fn songs(list: List, rows: Vec<Song>) -> String {
-    let mut out = String::with_capacity(rows.len() * 160 + 2);
-    out.push('[');
-    for (i, row) in rows.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        out.push_str("{\"Artist\":");
-        string(&mut out, &row.artist);
-        out.push_str(",\"Comment\":");
-        string(&mut out, &row.comment);
-        out.push_str(",\"Creator\":");
-        string(&mut out, &row.creator);
-        if list == List::Playlist {
-            out.push_str(",\"Duration\":");
-            duration(&mut out, row.duration);
-        }
-        out.push_str(",\"Edition\":");
-        string(&mut out, &row.edition);
-        out.push_str(",\"HasError\":");
-        out.push_str(if row.error { "true" } else { "false" });
-        out.push_str(",\"Language\":");
-        string(&mut out, &row.language);
-        out.push_str(",\"ProvidedBy\":");
-        string(&mut out, &row.provided_by);
-        out.push_str(",\"Title\":");
-        string(&mut out, &row.title);
-        if list == List::Library {
-            out.push_str(",\"name\":");
-            string(&mut out, &format!("{} {}", row.artist, row.title));
-        }
-        out.push('}');
-    }
-    out.push(']');
-    out
-}
-
-pub fn translations(items: Vec<Translation>) -> String {
+pub fn translations(items: Vec<Translation>) -> serde_json::Result<String> {
     let mut sorted = std::collections::BTreeMap::new();
     for item in items {
         let key = if item.key
@@ -382,15 +307,5 @@ pub fn translations(items: Vec<Translation>) -> String {
         };
         sorted.insert(key, item.text);
     }
-    let mut out = String::from("{");
-    for (i, (key, text)) in sorted.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        string(&mut out, key);
-        out.push(':');
-        string(&mut out, text);
-    }
-    out.push('}');
-    out
+    serde_json::to_string(&sorted)
 }

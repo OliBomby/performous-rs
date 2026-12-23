@@ -15,10 +15,15 @@ fn song() -> Song {
 
 #[test]
 fn songs_have_distinct_library_search_and_playlist_shapes() {
-    let first = songs(List::Library, vec![song()]);
+    let first = songs(List::Library, &[song()]).unwrap();
+    let data: serde_json::Value = serde_json::from_str(&first).unwrap();
     assert_eq!(
-        first,
-        r#"[{"Artist":"A & B","Comment":"\n\t\u001B\"\\","Creator":"","Edition":"","HasError":false,"Language":"","ProvidedBy":"","Title":"L'été 🎤","name":"A & B L'été 🎤"}]"#
+        data,
+        serde_json::json!([{
+            "Artist": "A & B", "Comment": song().comment, "Creator": "", "Edition": "",
+            "HasError": false, "Language": "", "ProvidedBy": "", "Title": "L'été 🎤",
+            "name": "A & B L'été 🎤"
+        }])
     );
     let command = post("/api/add", &first.as_bytes()[1..first.len() - 1], 0);
     assert_eq!(command.operation, Operation::Add);
@@ -28,12 +33,12 @@ fn songs_have_distinct_library_search_and_playlist_shapes() {
         command.song.unavailable(false),
         "Song \"A & B - L'été 🎤\" was not found."
     );
-    let results = songs(List::Search, vec![song()]);
+    let results = songs(List::Search, &[song()]).unwrap();
     assert!(!results.contains("\"name\""));
     assert!(!results.contains("\"Duration\""));
     let queue = songs(
         List::Playlist,
-        vec![
+        &[
             song(),
             Song {
                 duration: 0.000099,
@@ -43,12 +48,20 @@ fn songs_have_distinct_library_search_and_playlist_shapes() {
                 duration: 45.0,
                 ..Song::default()
             },
+            Song {
+                duration: f64::NAN,
+                ..song()
+            },
         ],
-    );
-    assert!(queue.contains("\"Duration\":3.1415926535897931,"));
-    assert!(queue.contains("\"Duration\":9.8999999999999994e-05,"));
-    assert!(queue.contains("\"Duration\":45,"));
-    assert_eq!(songs(List::Playlist, Vec::new()), "[]");
+    )
+    .unwrap();
+    let rows: serde_json::Value = serde_json::from_str(&queue).unwrap();
+    assert_eq!(rows[0]["Duration"], std::f64::consts::PI);
+    assert_eq!(rows[1]["Duration"], 0.000099);
+    assert_eq!(rows[2]["Duration"], 45.0);
+    assert!(rows[3]["Duration"].is_null());
+    assert!(rows[0].get("name").is_none());
+    assert_eq!(songs(List::Playlist, &[]).unwrap(), "[]");
 }
 
 #[test]
@@ -119,6 +132,7 @@ fn routes_and_language_keys_preserve_case_and_sorted_output() {
             key: "artist".into(),
             text: "Künstler".into(),
         },
-    ]);
+    ])
+    .unwrap();
     assert_eq!(dict, r#"{"artist":"Künstler","view_playlist":"Liste"}"#);
 }

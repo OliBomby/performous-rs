@@ -67,12 +67,12 @@ impl Event {
         match web::get(path) {
             Get::Library => {
                 let rows = host.browse("", &browser::web_order(&self.query))?;
-                self.reply.json(web::songs(List::Library, rows));
+                self.reply.json(web::songs(List::Library, &rows)?);
             }
             Get::Playlist => self
                 .reply
-                .json(web::songs(List::Playlist, host.playlist()?)),
-            Get::Language => self.reply.json(web::translations(host.language()?)),
+                .json(web::songs(List::Playlist, &host.playlist()?)?),
+            Get::Language => self.reply.json(web::translations(host.language()?)?),
             Get::Timeout => self
                 .reply
                 .text(200, settings::playlist_timeout().to_string()),
@@ -91,7 +91,7 @@ impl Event {
         match cmd.operation {
             Operation::Search => {
                 let rows = host.browse(&cmd.query, &browser::web_order(""))?;
-                self.reply.json(web::songs(List::Search, rows));
+                self.reply.json(web::songs(List::Search, &rows)?);
                 return Ok(());
             }
             Operation::Add => {
