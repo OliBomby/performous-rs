@@ -358,8 +358,7 @@ impl InputEvent {
             if label.is_empty() {
                 return Err("Invalid controller button");
             }
-            // Mapped events historically print the hardware ID as the value.
-            write!(text, " {label} value={hw}").unwrap();
+            write!(text, " {label} value={}", Decimal(value)).unwrap();
         } else if (AXIS..=AXIS + 0xffff).contains(&hw) {
             write!(text, " axis hw={} value={}", hw - AXIS, Decimal(value)).unwrap();
         } else if (HAT..=HAT + 0xffff).contains(&hw) {

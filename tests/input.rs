@@ -501,7 +501,7 @@ fn raw_devices_keep_instance_channel_time_and_log_labels() {
     button.device = DevType::GUITAR;
     assert_eq!(
         button.describe().unwrap(),
-        "(Joystick 42) GUITAR PICK_UP (NavButton::UP) value=3"
+        "(Joystick 42) GUITAR PICK_UP (NavButton::UP) value=0"
     );
     let note = midi_note(0x7f2a91).event(8, 491);
     assert_eq!(button.source.key(), (1 << 20) | (42 << 10));
