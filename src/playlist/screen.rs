@@ -107,7 +107,13 @@ fn play_next(host: &mut impl Host) -> ScreenResult<bool> {
     }
     let mut next = host.queue().take(0);
     if next.is_null() {
-        let Some(song) = host.fallback_song()? else {
+        // A remote edit can empty the queue during the countdown.
+        let fallback = if host.flag("game/autoplay")? {
+            host.fallback_song()?
+        } else {
+            None
+        };
+        let Some(song) = fallback else {
             host.activate(ScreenId::Songs);
             return Ok(false);
         };
@@ -578,9 +584,28 @@ mod lifecycle {
     }
 
     #[test]
+    fn emptying_the_queue_during_countdown_respects_disabled_autoplay() -> ScreenResult {
+        let mut host = Viewer {
+            fallback: Some(song("random")),
+            ..Viewer::default()
+        };
+        host.songs.push(song("queued"));
+        let mut list = playlist::list();
+        list.start(&mut host, &mut playlist::art())?;
+        host.log.clear();
+        assert!(host.songs.remove(0));
+        host.songs.notify_edit();
+        assert!(!play_next(&mut host)?);
+        assert_eq!(host.log, ["Songs"]);
+        assert!(host.selected.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn only_a_ready_stage_consumes_the_queue_before_fallback() -> ScreenResult {
         let mut host = Viewer {
             stage: false,
+            autoplay: true,
             fallback: Some(song("random")),
             ..Viewer::default()
         };
