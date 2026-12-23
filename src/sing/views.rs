@@ -27,13 +27,27 @@ impl VocalScene {
         lyrics: &'a mut Lyrics,
         notes: &[SungNote],
         position: SingerPosition,
+        mut wrap: impl FnMut(std::ops::Range<usize>) -> Vec<usize>,
     ) -> &'a [Line] {
         // Pausing hides the text without advancing the cursor, even when
         // the instrument menu changes playback state during this frame.
         if self.paused {
             return &[];
         }
-        lyrics.prepare_lines(notes, self.time, position, self.karaoke, self.progressive);
+        lyrics.prepare_lines_with(
+            notes,
+            self.time,
+            position,
+            self.karaoke,
+            self.progressive,
+            |row| {
+                if self.lyric_wrap {
+                    wrap(row)
+                } else {
+                    Vec::new()
+                }
+            },
+        );
         lyrics.visible()
     }
 }
@@ -108,7 +122,9 @@ impl VocalViews {
                     position,
                 )?;
             }
-            let lines = scene.lines(&mut singer.lyrics, &track.line.notes, position);
+            let lines = scene.lines(&mut singer.lyrics, &track.line.notes, position, |row| {
+                theme.wrap_lyrics(&track.line, row)
+            });
             theme.draw_lyrics(
                 painter,
                 window,
@@ -175,6 +191,7 @@ mod tests {
             instruments: false,
             karaoke: 0,
             progressive: false,
+            lyric_wrap: false,
             lyric_shadow: false,
         };
         let mut lyrics = Lyrics::default();
@@ -197,18 +214,19 @@ mod tests {
             },
         ];
         let pos = SingerPosition::Full;
-        assert!(scene.lines(&mut lyrics, &notes, pos).is_empty());
+        let disabled = |_| panic!("wrapping disabled");
+        assert!(scene.lines(&mut lyrics, &notes, pos, disabled).is_empty());
         assert_eq!(lyrics.next_begin(&notes), 4.);
         scene.paused = false;
-        assert_eq!(scene.lines(&mut lyrics, &notes, pos).len(), 1);
+        assert_eq!(scene.lines(&mut lyrics, &notes, pos, disabled).len(), 1);
         assert_eq!(lyrics.next_begin(&notes), 11.);
         scene.time = 10.;
         scene.paused = true;
-        assert!(scene.lines(&mut lyrics, &notes, pos).is_empty());
+        assert!(scene.lines(&mut lyrics, &notes, pos, disabled).is_empty());
         assert_eq!(lyrics.next_begin(&notes), 11.);
         scene.paused = false;
         scene.karaoke = 2;
-        assert_eq!(scene.lines(&mut lyrics, &notes, pos)[0].start, 2);
+        assert_eq!(scene.lines(&mut lyrics, &notes, pos, disabled)[0].start, 2);
         lyrics.reset();
         assert_eq!(lyrics.next_begin(&notes), 4.);
     }

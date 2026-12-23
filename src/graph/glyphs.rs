@@ -9,7 +9,7 @@ use crate::textures::{
     layout, rectangle,
     types::{Blend, Quad, Storage, Uv, Vertex},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::Range};
 
 /// Each screen retains unselected labels until its theme is dropped.
 /// The animated selection uses a separate texture and style.
@@ -75,7 +75,7 @@ type Syllables<T> = BTreeMap<Vec<u8>, SyllableImage<T>>;
 #[derive(Default)]
 struct LyricVoice {
     syllables: Syllables<std::rc::Rc<Texture>>,
-    row: Option<usize>,
+    row: Option<Range<usize>>,
     origins: Vec<f32>,
 }
 
@@ -424,9 +424,10 @@ impl Text {
         let changed = self.run.update_lyrics(track, line);
         self.upload(painter, changed, Some(voice))?;
         // Keep positions per singer so alternating duet lines don't re-shape
-        // the text every frame. A row is fixed for the lifetime of a track.
+        // the text every frame. Wrapping can change the end of a row.
         let cached = &mut self.voices[voice];
-        if cached.row != Some(line.start) {
+        let range = line.start..line.start + line.zoom.len();
+        if cached.row.as_ref() != Some(&range) {
             let phrase = self
                 .style
                 .as_ref()
@@ -437,7 +438,7 @@ impl Text {
                 .lyric_origins(&self.run, &mut cached.origins)
                 .map_err(|e| e.to_string())?;
             self.label_layout = Some(phrase.into_layout());
-            cached.row = Some(line.start);
+            cached.row = Some(range);
         }
         let area = line.position();
         let size = super::theme::lyric_layout(
@@ -445,7 +446,7 @@ impl Text {
             &cached.origins,
             area.left(),
             self.align as u8,
-            1366.,
+            super::theme::LYRIC_WIDTH,
         );
         let style = self.style.as_ref().map_err(String::clone)?;
         // Layout uses advances. Expand the quads only after positioning,
@@ -500,6 +501,39 @@ impl Text {
 }
 
 impl SingTheme {
+    pub(crate) fn wrap_lyrics(&mut self, track: &VocalLine, row: Range<usize>) -> Vec<usize> {
+        let measure = |text: &mut Text| {
+            let phrase = text
+                .style
+                .as_ref()
+                .ok()?
+                .phrase(text.label_layout.take())
+                .ok()?;
+            let metrics = phrase.lyric_metrics(track, row.clone(), text.align);
+            text.label_layout = Some(phrase.into_layout());
+            metrics.ok()
+        };
+        // Both styles must fit. If measurement fails, leave error handling
+        // and scaling to the ordinary upload and draw path.
+        let current = &mut self.lyrics_now.text;
+        let preview = &mut self.lyrics_next.text;
+        let Some(now) = measure(current) else {
+            return Vec::new();
+        };
+        if current.align == preview.align
+            && let (Ok(a), Ok(b)) = (&current.style, &preview.style)
+            && a.same_font(b)
+        {
+            return super::wrap::breaks(track, row, |span| now.width(span));
+        }
+        let Some(next) = measure(preview) else {
+            return Vec::new();
+        };
+        super::wrap::breaks(track, row, |span| {
+            now.width(span.clone()).max(next.width(span))
+        })
+    }
+
     pub(crate) fn draw_lyrics(
         &mut self,
         painter: &Painter,

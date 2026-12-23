@@ -1,6 +1,10 @@
 //! Text measurements use Pango's pixel extents before the texture is scaled
 //! back down to screen units. Tab positions are integer pixel coordinates.
-use super::types::{Cell, Font, Ink, Raster, TabStops, TextRun, TextSize, TextTheme};
+use super::theme::{LYRIC_WIDTH, LyricBounds};
+use super::types::{
+    Align, Cell, Font, Glyph, Ink, Raster, TabStops, TextRun, TextSize, TextTheme, VocalLine,
+};
+use std::ops::Range;
 
 pub fn font(
     anchor: &str,
@@ -177,6 +181,10 @@ impl LabelStyle {
         })
     }
 
+    pub(super) fn same_font(&self, other: &Self) -> bool {
+        self.font == other.font && self.family == other.family
+    }
+
     fn measurement_font(&self) -> Result<Font, String> {
         // Column measurement applies the quality multiplier twice.
         self.font
@@ -202,7 +210,61 @@ pub(super) struct Phrase<'a> {
     bitmap: Raster,
 }
 
+pub(super) struct LyricMetrics {
+    start: usize,
+    align: Align,
+    glyphs: Vec<Glyph>,
+    origins: Vec<f32>,
+}
+
+impl LyricMetrics {
+    pub(super) fn width(&self, span: Range<usize>) -> f64 {
+        let range = span.start - self.start..span.end - self.start;
+        let mut bounds = LyricBounds::new(self.origins[range.start]);
+        for (&x, glyph) in self.origins[range.clone()].iter().zip(&self.glyphs[range]) {
+            if glyph.width > 0. {
+                bounds.include(x, glyph.width);
+            }
+        }
+        let (_, scale) = bounds.fit(self.align as u8, 0.);
+        f64::from((1. / LYRIC_WIDTH) / scale)
+    }
+}
+
 impl Phrase<'_> {
+    /// Shape the phrase once, without rasterizing or uploading candidate rows.
+    pub(super) fn lyric_metrics(
+        &self,
+        track: &VocalLine,
+        row: Range<usize>,
+        align: Align,
+    ) -> super::AssetResult<LyricMetrics> {
+        let font = self.style.font;
+        let mut run = TextRun::default();
+        for index in row.clone() {
+            let bytes = track.syllable(index).as_bytes();
+            run.bytes.extend_from_slice(bytes);
+            let width = if bytes.is_empty() {
+                0.
+            } else {
+                (self.layout.lyric_extents(bytes, &font)?.width + font.border) / font.scale
+            };
+            run.glyphs.push(Glyph {
+                end: run.bytes.len(),
+                width,
+                ..Default::default()
+            });
+        }
+        let mut origins = Vec::new();
+        self.lyric_origins(&run, &mut origins)?;
+        Ok(LyricMetrics {
+            start: row.start,
+            align,
+            glyphs: run.glyphs,
+            origins,
+        })
+    }
+
     /// Measure the joined text, so a note boundary neither adds another
     /// stroke width nor interrupts kerning. Keep the padded textures intact.
     pub(super) fn lyric_origins(
@@ -354,7 +416,6 @@ fn tab_measurement_preserves_raw_fields_and_measures_one_spacer() {
 
 #[test]
 fn lyric_positions_use_the_joined_text_with_only_one_outline() {
-    use super::types::Glyph;
     let theme = crate::graph::text_theme(include_str!(
         "../../data/themes/default/sing_lyricscurrent.svg"
     ))

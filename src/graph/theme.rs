@@ -234,6 +234,48 @@ pub fn text_layout(
     TextSize { width, height }
 }
 
+pub(super) const LYRIC_WIDTH: f32 = 1366.;
+
+/// Track the unzoomed span and the space needed for any syllable to zoom.
+/// A candidate row can start anywhere in the shaped phrase, even in RTL text.
+pub(super) struct LyricBounds {
+    start: f32,
+    end: f32,
+    left: f32,
+    right: f32,
+}
+
+impl LyricBounds {
+    pub(super) fn new(x: f32) -> Self {
+        Self {
+            start: x,
+            end: x,
+            left: x,
+            right: x,
+        }
+    }
+
+    pub(super) fn include(&mut self, x: f32, width: f32) {
+        self.start = self.start.min(x);
+        self.end = self.end.max(x + width);
+        let center = x + 0.5 * width;
+        let radius = 0.5 * width * super::lyrics::MAX_ZOOM as f32;
+        self.left = self.left.min(center - radius);
+        self.right = self.right.max(center + radius);
+    }
+
+    // Return the anchor in text coordinates and the largest allowed scale.
+    pub(super) fn fit(&self, alignment: u8, anchor: f32) -> (f32, f32) {
+        let (offset, available) = match alignment {
+            2 => ((self.start + self.end) * 0.5, 0.48 - anchor.abs()),
+            3 => (self.right, 0.48 + anchor),
+            _ => (self.left, 0.48 - anchor),
+        };
+        let reach = (offset - self.left).max(self.right - offset);
+        (offset, available.max(0.0) / reach)
+    }
+}
+
 /// Position the unhighlighted line first. Zoom changes the size of a syllable
 /// around its own center, never the positions of its neighbors.
 pub(super) fn lyric_layout(
@@ -243,36 +285,25 @@ pub(super) fn lyric_layout(
     alignment: u8,
     target_width: f32,
 ) -> TextSize {
-    let mut width = 0.0_f32;
+    let mut bounds = LyricBounds::new(0.);
     let mut height = 0.0_f32;
-    let mut left = 0.0_f32;
-    let mut right = 0.0_f32;
     for (i, part) in parts.iter_mut().enumerate() {
         if part.width <= 0.0 || part.factor <= 0.0 {
             *part = TextPart::default();
             continue;
         }
-        let x = origins.get(i).copied().unwrap_or(width);
+        let x = origins.get(i).copied().unwrap_or(bounds.end);
         part.center = x + 0.5 * part.width;
-        width = width.max(x + part.width);
+        bounds.include(x, part.width);
         height = height.max(part.height);
-        let radius = 0.5 * part.width * super::lyrics::MAX_ZOOM as f32;
-        left = left.min(part.center - radius);
-        right = right.max(part.center + radius);
     }
+    let width = bounds.end;
     if width <= 0.0 || height <= 0.0 || target_width <= 0.0 {
         parts.fill(TextPart::default());
         return TextSize::default();
     }
-    // Fit the largest possible highlight into the margins. Only the outer
-    // edges need clearance, even when a wide syllable follows a narrow one.
-    let (offset, available) = match alignment {
-        2 => (width * 0.5, 0.48 - anchor.abs()),
-        3 => (right, 0.48 + anchor),
-        _ => (left, 0.48 - anchor),
-    };
-    let reach = (offset - left).max(right - offset);
-    let scale = (1.0 / target_width).min(available.max(0.0) / reach);
+    let (offset, max_scale) = bounds.fit(alignment, anchor);
+    let scale = (1.0 / target_width).min(max_scale);
     for part in parts {
         part.center = anchor + (part.center - offset) * scale;
         let zoom = part.factor.max(1.0) * scale;

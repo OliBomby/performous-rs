@@ -4,7 +4,7 @@ use crate::graph::Image;
 use crate::textures::types::{Gauge, Layout, Vertex};
 use crate::vocals::types::StarColor;
 
-#[derive(Debug, Default, Copy, Clone)]
+#[derive(Debug, Default, Copy, Clone, PartialEq)]
 pub struct Font {
     pub alignment: i32,
     pub weight: i32,

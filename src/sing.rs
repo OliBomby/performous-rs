@@ -271,6 +271,7 @@ pub mod types {
         pub instruments: bool,
         pub karaoke: u32,
         pub progressive: bool,
+        pub lyric_wrap: bool,
         pub lyric_shadow: bool,
     }
 

@@ -70,6 +70,10 @@ to save the current settings to XML.
 		<short>Lyric highlight style</short>
 		<long>Hide pitch wave, notes and scoring.</long>
 	</entry>
+	<entry name="game/lyric_wrap" type="bool" value="true">
+		<short>Dynamic word wrap</short>
+		<long>Split long lyrics at word boundaries when each line lasts at least half a second. Otherwise, shrink the text to fit.</long>
+	</entry>
 	<entry name="game/lyric_shadow" type="bool" value="true">
 		<short>Lyric shadow</short>
 		<long>Place a soft, translucent black background behind the current and upcoming lyrics.</long>

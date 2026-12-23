@@ -33,6 +33,7 @@ impl Default for Driver {
             "audio/suppress_center_channel",
             "audio/mute_vocals_track",
             "game/pitch",
+            "game/lyric_wrap",
             "game/lyric_shadow",
         ] {
             *config.setup_item(key.into()) = settings::blank_item("bool");
@@ -120,6 +121,7 @@ impl Host for Driver {
                 assert_eq!(frame.difficulty, 3);
                 assert!(frame.pitch && frame.scene.paused && frame.scene.progressive);
                 assert_eq!(frame.scene.karaoke, 2);
+                assert!(frame.scene.lyric_wrap);
                 assert!(frame.scene.lyric_shadow);
                 // Simulate a live edit between vocals and the timer.
                 self.config
@@ -505,6 +507,11 @@ fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
     }
     host.config
         .setting("game/pitch")
+        .edit()
+        .set_flag(true)
+        .unwrap();
+    host.config
+        .setting("game/lyric_wrap")
         .edit()
         .set_flag(true)
         .unwrap();

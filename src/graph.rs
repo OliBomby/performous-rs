@@ -19,6 +19,7 @@ mod fontconfig;
 mod glyphs;
 mod lyrics;
 mod skins;
+mod wrap;
 pub use glyphs::{MenuLabels, Text, menu_labels, text};
 mod run;
 mod staff;

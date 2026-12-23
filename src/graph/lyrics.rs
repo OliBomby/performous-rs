@@ -3,7 +3,7 @@
 use super::types::{Layout, Line, LyricLayout, Rank, ScoreLayout, SingerPosition};
 use crate::animation::Animation;
 use crate::charts::types::SungNote as Note;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, ops::Range};
 
 struct Row {
     start: usize,
@@ -31,6 +31,7 @@ impl Row {
 #[derive(Default)]
 pub struct Lyrics {
     next: usize,
+    pending: VecDeque<usize>,
     rows: VecDeque<Row>,
     display: [Line; 2],
     count: usize,
@@ -43,6 +44,7 @@ pub fn lyrics() -> Box<Lyrics> {
 impl Lyrics {
     pub fn reset(&mut self) {
         self.next = 0;
+        self.pending.clear();
         self.rows.clear();
         self.count = 0;
     }
@@ -52,6 +54,15 @@ impl Lyrics {
     }
 
     pub fn advance(&mut self, notes: &[Note], time: f64) {
+        self.advance_with(notes, time, |_| Vec::new());
+    }
+
+    fn advance_with(
+        &mut self,
+        notes: &[Note],
+        time: f64,
+        mut wrap: impl FnMut(Range<usize>) -> Vec<usize>,
+    ) {
         self.count = 0;
         loop {
             if let Some(first) = self.rows.front()
@@ -77,11 +88,17 @@ impl Lyrics {
                 break;
             }
             let start = self.next;
-            while self.next < notes.len() && notes[self.next].kind != b'-' {
-                self.next += 1;
+            // Plan each authored phrase once. Admit each piece separately
+            // so the normal lookahead, fade and skip cursor still apply.
+            if self.pending.is_empty() {
+                let end = start + notes[start..].iter().take_while(|n| n.kind != b'-').count();
+                if time <= notes[end - 1].end && end > start + 1 {
+                    self.pending.extend(wrap(start..end));
+                }
+                self.pending.push_back(end);
             }
-            let end = self.next;
-            self.next += usize::from(end < notes.len());
+            let end = self.pending.pop_front().unwrap();
+            self.next = end + usize::from(self.pending.is_empty() && end < notes.len());
             let mut fade = Animation::new(0.0, 0.6);
             fade.target = 1.0;
             self.rows.push_back(Row {
@@ -121,7 +138,19 @@ impl Lyrics {
         karaoke: u32,
         progressive: bool,
     ) {
-        self.advance(notes, time);
+        self.prepare_lines_with(notes, time, position, karaoke, progressive, |_| Vec::new());
+    }
+
+    pub(crate) fn prepare_lines_with(
+        &mut self,
+        notes: &[Note],
+        time: f64,
+        position: SingerPosition,
+        karaoke: u32,
+        progressive: bool,
+        wrap: impl FnMut(Range<usize>) -> Vec<usize>,
+    ) {
+        self.advance_with(notes, time, wrap);
         let layout = layout(position, karaoke);
         self.lines(notes, time, layout.spacing, progressive);
         let mut y = layout.y;
@@ -302,6 +331,43 @@ mod tests {
             kind: b'-',
             ..Note::default()
         }
+    }
+
+    #[test]
+    fn wrapped_rows_keep_note_indices_preview_timing_and_authored_breaks() {
+        let notes = [
+            rest(),
+            syllable(0., 0.5),
+            syllable(0.5, 1.),
+            syllable(1., 2.),
+            syllable(5., 6.),
+            rest(),
+            syllable(6., 7.),
+        ];
+        let mut lyrics = lyrics();
+        lyrics.advance_with(&notes, 0., |row| {
+            assert_eq!(row, 1..5);
+            vec![3, 4]
+        });
+        lyrics.lines(&notes, 0., 0.04, false);
+        assert_eq!(lyrics.visible()[0].zoom, [1.1, 1.0]);
+        assert_eq!(lyrics.visible()[1].start, 3);
+        assert_eq!(lyrics.next_begin(&notes), 5.);
+        lyrics.advance_with(&notes, 1.1, |_| panic!("already measured"));
+        lyrics.lines(&notes, 1.1, 0.04, false);
+        assert_eq!(lyrics.visible()[0].start, 3);
+        assert_eq!(lyrics.visible()[1].start, 4);
+        assert_eq!(lyrics.next_begin(&notes), 6.);
+        lyrics.advance_with(&notes, 2.1, |_| panic!("single note"));
+        lyrics.lines(&notes, 2.1, 0.04, false);
+        assert_eq!(lyrics.visible()[0].start, 4);
+        assert_eq!(lyrics.visible()[1].start, 6);
+        lyrics.reset();
+        lyrics.advance_with(&notes, 0., |_| vec![3, 4]);
+        lyrics.reset();
+        lyrics.advance(&notes, 0.);
+        lyrics.lines(&notes, 0., 0.04, false);
+        assert_eq!(lyrics.visible()[0].zoom.len(), 4);
     }
 
     #[test]
