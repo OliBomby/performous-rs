@@ -221,6 +221,30 @@ fn report(system: System, level: Level, prefix: &str, path: &[u8], suffix: &str)
     );
 }
 
+impl Cached {
+    fn reusable(&self, current: i64) -> bool {
+        if current == 0 || current != self.mtime() {
+            return false;
+        }
+        // Repeated roots share a live chart already checked on this scan.
+        let Self::Saved { header, .. } = self else {
+            return true;
+        };
+        // Reparse if a companion disappeared. Only the original chart
+        // distinguishes explicit paths from automatically discovered ones.
+        header
+            .music
+            .iter()
+            .chain([
+                &header.midi,
+                &header.cover,
+                &header.background,
+                &header.video,
+            ])
+            .all(|file| file.is_empty() || Path::new(file).is_file())
+    }
+}
+
 // A stale entry stays in the index so duplicate roots still compare the
 // original timestamp. Only an unchanged chart may reuse a live song.
 fn visit(
@@ -258,8 +282,7 @@ fn visit(
         Some(row) => {
             // Even a zero timestamp requires a stat. A file may have
             // disappeared between directory enumeration and this visit.
-            let current = host.write_time(path)?;
-            if current != 0 && current == row.mtime() {
+            if row.reusable(host.write_time(path)?) {
                 return host.publish_file(path, Some(row), headers);
             }
             report(
@@ -267,7 +290,7 @@ fn visit(
                 Level::Info,
                 "Song=",
                 &host.display_path(path.as_os_str().as_encoded_bytes())?,
-                " has been modified on disk, re-reading.",
+                " or its media changed on disk, re-reading.",
             );
         }
         None => {
@@ -731,6 +754,56 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(cached.mtime(), expected);
         assert!(matches!(cached, Cached::Saved { .. }));
+    }
+
+    #[test]
+    fn rescan_rediscovers_replaced_audio_without_a_chart_edit() {
+        crate::settings::install_catalog_test_settings();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.xml");
+        fs::write(
+            &path,
+            r#"<?xml version="1.0"?>
+<MELODY Resolution="Semiquaver" Tempo="120">
+<!--Artist: Band--><!--Title: Song-->
+</MELODY>"#,
+        )
+        .unwrap();
+        let original = dir.path().join("song.ogg");
+        let replacement = dir.path().join("song.mp3");
+        fs::write(&original, "").unwrap();
+        let mut chart = fresh_chart(&path, 1).unwrap();
+        chart
+            .update_chart(&Text, LoadPass::Header, &mut ParseReport::default())
+            .unwrap();
+        assert_eq!(
+            chart.music.backing_audio(),
+            original.as_os_str().as_encoded_bytes()
+        );
+        let mut row = Cached::Saved {
+            header: Box::new(chart.cache_header().unwrap()),
+            random_index: 7,
+        };
+        fs::rename(original, &replacement).unwrap();
+
+        let state = progress();
+        let mut host = DesktopScan {
+            progress: &state,
+            index: &crate::catalog::SongIndex::default(),
+            export: &[],
+        };
+        let mut saved = Vec::new();
+        assert!(visit(&mut host, &Event::File(path), Some(&mut row), &mut saved).unwrap());
+        let expected = replacement.as_os_str().as_encoded_bytes();
+        assert_eq!(
+            state.songs().snapshot()[0]
+                .song
+                .read()
+                .music
+                .backing_audio(),
+            expected
+        );
+        assert_eq!(saved[0].restore(2).music.backing_audio(), expected);
     }
 
     #[test]
