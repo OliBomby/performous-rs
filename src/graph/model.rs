@@ -119,7 +119,7 @@ pub struct Pitch {
 }
 #[derive(Debug, Default)]
 pub struct Staff {
-    pub time: f64,
+    pub time: Option<f64>,
     pub first: usize,
     pub end: usize,
     pub alpha: f32,

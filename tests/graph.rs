@@ -287,7 +287,7 @@ fn normalized_syllables_share_text_and_feed_the_display_and_scorer() {
 }
 
 #[test]
-fn scrolling_obeys_strict_edges_and_rewinds_without_resetting_opacity() {
+fn scrolling_obeys_strict_edges_and_fades_by_song_time() {
     let line = [
         Note {
             kind: b'-',
@@ -312,24 +312,22 @@ fn scrolling_obeys_strict_edges_and_rewinds_without_resetting_opacity() {
     let mut staff = graph::types::Staff::default();
     staff.scroll(&line, 3.5);
     assert_eq!((staff.first, staff.end), (1, 3));
-    assert_eq!(staff.alpha, 0.02);
     staff.scroll(&line, 3.500_001);
     assert_eq!((staff.first, staff.end), (2, 4));
-    assert_eq!(staff.alpha, 0.04);
+    assert_eq!(staff.alpha, 1.);
     staff.scroll(&line, 12.);
-    assert_eq!((staff.first, staff.end), (4, 4));
-    assert_eq!(staff.alpha, 0.02);
+    assert_eq!((staff.first, staff.end, staff.alpha), (4, 4, 0.));
+    staff.scroll(&line, -2.1);
     staff.scroll(&line, -2.);
     assert_eq!((staff.first, staff.end), (1, 2));
-    assert_eq!(staff.alpha, 0.04);
-    staff.scroll(&line, -2.01);
-    assert_eq!(staff.alpha, 0.02);
+    let alpha = staff.alpha;
+    assert!((alpha - 0.12).abs() < 1e-6);
+    staff.scroll(&line, -2.);
+    assert_eq!(staff.alpha, alpha);
+    staff.scroll(&line, 1.);
+    assert_eq!(staff.alpha, 1.);
     staff.scroll(&[], 3.);
     assert_eq!((staff.first, staff.end, staff.alpha), (0, 0, 0.));
-    for _ in 0..55 {
-        staff.scroll(&line, 1.);
-    }
-    assert!(staff.alpha > 1.0 && staff.alpha <= 1.02);
 }
 
 #[test]

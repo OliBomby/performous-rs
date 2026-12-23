@@ -136,10 +136,10 @@ impl types::Staff {
         // applying them to the double precision song clock.
         let left = time - f64::from((-PIXELS + 0.5) / PIXELS);
         let right = time - f64::from((-PIXELS - 0.5) / PIXELS);
-        if time < self.time || self.first > notes.len() {
+        let elapsed = self.time.replace(time).map_or(1., |last| time - last);
+        if elapsed < 0. || self.first > notes.len() {
             self.first = 0;
         }
-        self.time = time;
         while self.first < notes.len() {
             let note = notes[self.first];
             if note.kind == b'-' || note.end < left {
@@ -148,12 +148,16 @@ impl types::Staff {
                 break;
             }
         }
-        if self.first == notes.len() || notes[self.first].begin > time + 3.0 {
-            self.alpha = (self.alpha - 0.02).max(0.0);
-        } else if self.alpha < 1.0 {
-            // The original allows a final increment just beyond 1.0.
-            self.alpha += 0.02;
-        }
+        let visible = notes
+            .get(self.first)
+            .is_some_and(|note| note.begin <= time + 3.);
+        // At 60 Hz the staff used to fade by 0.02 per frame. Snap on rewind.
+        let target = f64::from(visible);
+        self.alpha = if elapsed < 0. {
+            target
+        } else {
+            crate::animation::advance(self.alpha.into(), target, 1.2, elapsed)
+        } as f32;
         self.end = self.first;
         if self.alpha > 0.0 {
             while self.end < notes.len() && notes[self.end].begin < right {
