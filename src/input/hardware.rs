@@ -299,6 +299,8 @@ fn next_midi(
                     note.channel, note.note, note.velocity
                 ),
             );
+            let time =
+                crate::animation::event_ticks(time, (time / 1_000_000) as u32, event.timestamp);
             return Some(note.event(device, time));
         }
     }
@@ -366,12 +368,29 @@ mod midi_poll {
     use std::collections::VecDeque;
 
     #[test]
+    fn queued_notes_keep_the_driver_timestamp() {
+        let note = next_midi(1_200_000_000, |_| {
+            Some((
+                4,
+                MidiRead {
+                    count: 1,
+                    message: 0x7f_25_99,
+                    timestamp: 1020,
+                },
+            ))
+        })
+        .unwrap();
+        assert_eq!(note.time, 1_020_000_000);
+    }
+
+    #[test]
     fn failed_and_empty_reads_skip_the_port_even_with_note_bytes() {
         for count in [-1, 0, 2] {
             let note = next_midi(37, |slot| match slot {
                 0 => Some((
                     3,
                     MidiRead {
+                        timestamp: 0,
                         count,
                         message: 0x7f_24_99,
                     },
@@ -379,6 +398,7 @@ mod midi_poll {
                 1 => Some((
                     4,
                     MidiRead {
+                        timestamp: 0,
                         count: 1,
                         message: 0x7f_25_99,
                     },
@@ -396,6 +416,7 @@ mod midi_poll {
         let mut b = VecDeque::from([0x12_25_91, 0x55_25_a1]);
         let mut reads = Vec::new();
         let event = |value: Option<u32>| MidiRead {
+            timestamp: 0,
             count: i32::from(value.is_some()),
             message: value.unwrap_or_default(),
         };

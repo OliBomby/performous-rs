@@ -131,10 +131,14 @@ pub(crate) fn poll_input(
     state: &mut WindowState,
     settings: &crate::settings::Registry,
     controls: &mut ControllerState,
-    time: i64,
     keys_only: bool,
 ) -> Result<PlatformInput, String> {
     while let Some(event) = pump.poll_event() {
+        let time = crate::animation::event_ticks(
+            crate::animation::steady_ticks(),
+            super::System::ticks(),
+            event.get_timestamp(),
+        );
         if let Some(joy) = joystick(&event) {
             controls.joystick(joy, time)?;
         } else if let Event::Window { win_event, .. } = event {

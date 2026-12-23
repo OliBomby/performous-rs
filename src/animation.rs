@@ -9,6 +9,19 @@ pub(crate) fn steady_ticks() -> i64 {
     ORIGIN.elapsed().as_nanos().min(i64::MAX as u128) as i64
 }
 
+/// Convert a driver's wrapping millisecond timestamp to steady nanoseconds.
+pub(crate) fn event_ticks(now: i64, driver_now: u32, timestamp: u32) -> i64 {
+    // A driver clock sampled just ahead of us must not look 49 days old.
+    let age = (driver_now.wrapping_sub(timestamp) as i32).max(0);
+    now - i64::from(age) * 1_000_000
+}
+
+#[test]
+fn queued_events_keep_their_age_across_clock_wrap() {
+    assert_eq!(event_ticks(100_000_000, 4, u32::MAX - 5), 90_000_000);
+    assert_eq!(event_ticks(100_000_000, 4, 5), 100_000_000);
+}
+
 pub fn advance(value: f64, target: f64, rate: f64, duration: f64) -> f64 {
     let diff = value - target;
     let adjustment = (rate * duration.clamp(0.0, 1.0)).min(diff.abs());

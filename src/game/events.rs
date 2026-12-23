@@ -37,23 +37,19 @@ pub(super) struct Batch<'a> {
 }
 
 impl Batch<'_> {
-    fn poll(&mut self, time: i64, keys_only: bool) -> AssetResult<PlatformInput> {
+    fn poll(&mut self, keys_only: bool) -> AssetResult<PlatformInput> {
         match &mut self.events.source {
             Source::Live(pump) => Ok(crate::sdl::events::poll_input(
                 pump,
                 &mut self.events.window,
                 self.settings,
                 self.controllers,
-                time,
                 keys_only,
             )?),
             #[cfg(test)]
-            Source::Recorded(events) => {
-                let _ = time; // Recorded keys carry their own timestamps.
-                Ok(events
-                    .find(|e| !keys_only || matches!(e.kind, 0x100 | 0x300 | 0x301))
-                    .unwrap_or_default())
-            }
+            Source::Recorded(events) => Ok(events
+                .find(|e| !keys_only || matches!(e.kind, 0x100 | 0x300 | 0x301))
+                .unwrap_or_default()),
         }
     }
 }
@@ -132,13 +128,11 @@ impl EventHost for Live {
 }
 
 pub(super) fn pump(host: &mut impl EventHost, time: i64) -> AssetResult<()> {
-    // A single clock sample drives MIDI, repeat timers, joystick motion
-    // and keyboard events, even when a screen callback takes a long time.
     let mut batch = host.batch();
     batch.controllers.poll(time)?;
     let keys_only = batch.desktop.keys_only();
     loop {
-        let raw = batch.poll(time, keys_only)?;
+        let raw = batch.poll(keys_only)?;
         if !raw.present {
             break;
         }

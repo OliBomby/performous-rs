@@ -28,6 +28,7 @@ pub struct PortInfo {
 pub struct MidiRead {
     pub count: i32,
     pub message: u32,
+    pub timestamp: u32,
 }
 
 pub(crate) fn joystick_name(joystick: &sdl2::joystick::Joystick) -> DeviceName {
@@ -112,9 +113,13 @@ mod midi {
         Events = 1024,
     }
 
+    extern "C" fn milliseconds(_: *mut c_void) -> i32 {
+        (crate::animation::steady_ticks() / 1_000_000) as i32
+    }
+
     // SAFETY: the single library owner serializes all PortMidi calls.
     // Info borrows its strings from the enumerated device until the next
-    // driver change. The optional driver and clock arguments are null.
+    // driver change. The clock callback ignores its null context.
     // An open stream is uniquely owned, borrowed for a single event per
     // read and consumed by close before the final library lease expires.
     #[allow(unsafe_code)]
@@ -187,7 +192,7 @@ mod midi {
                 self.device(id),
                 DEFAULTS,
                 Capacity::Events,
-                None,
+                Some(milliseconds),
                 DEFAULTS,
             ) != 0
             {
@@ -208,6 +213,7 @@ mod midi {
             MidiRead {
                 count,
                 message: event.message,
+                timestamp: event.timestamp as u32,
             }
         }
     }

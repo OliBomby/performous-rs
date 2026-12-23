@@ -132,7 +132,7 @@ impl PanelScreen {
         let window = window.deref_mut();
         match self {
             Self::Intro(intro) => {
-                let ticks = host.system.ticks();
+                let ticks = crate::sdl::System::ticks();
                 intro.paint(painter, window, labels, ticks)?;
                 #[cfg(feature = "webserver")]
                 if intro.notice(intro.notice_access) {

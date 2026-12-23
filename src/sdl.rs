@@ -37,7 +37,7 @@ pub struct System {
 impl System {
     // Match SDL_GetTicks' wrapping 32-bit clock. Starting a separate
     // timer subsystem would add a thread to the desktop session.
-    pub(crate) fn ticks(&self) -> u32 {
+    pub(crate) fn ticks() -> u32 {
         // SAFETY: the SDL clock takes no arguments or references.
         #[allow(unsafe_code)]
         unsafe extern "C" {
