@@ -119,15 +119,6 @@ fn main() {
     configure("clang", clang);
     configure("libcxx", libcxx);
     configure("msvc", msvc);
-    configure(
-        "msvc_1451",
-        msvc && probe("native/msvc.c", &[]).contains("performous_msvc_1451"),
-    );
-    let headers = probe("native/compiler.c", &[]);
-    configure(
-        "gnu_legacy",
-        !libcxx && !msvc && headers.contains("performous_gnu_legacy"),
-    );
     windows::configure(&version, os == "windows", msvc);
 
     let mut native = cc::Build::new();

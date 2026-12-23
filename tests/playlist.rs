@@ -300,7 +300,7 @@ mod queue {
     fn shuffle_preserves_live_charts_and_invalidates_only_the_cached_view() {
         let queue = filled(64);
         let before = queue.snapshot();
-        queue.shuffle().unwrap();
+        queue.shuffle();
         let after = queue.snapshot();
         assert_ne!(before.items().as_ptr(), after.items().as_ptr());
         let mut indices: Vec<_> = after

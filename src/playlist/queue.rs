@@ -141,8 +141,8 @@ impl Queue {
         self.lock().clear();
     }
 
-    pub fn shuffle(&self) -> std::io::Result<()> {
-        crate::platform::shuffle(self.lock().edit())
+    pub fn shuffle(&self) {
+        fastrand::shuffle(self.lock().edit());
     }
 }
 

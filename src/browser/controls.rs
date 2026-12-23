@@ -89,7 +89,7 @@ impl Screen {
                     format!("Selected menu option={label}").as_bytes(),
                 );
                 match command.action {
-                    Action::Shuffle => host.queue().shuffle()?,
+                    Action::Shuffle => host.queue().shuffle(),
                     Action::ClearQueue => host.queue().clear(),
                     _ => (),
                 }

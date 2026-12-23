@@ -364,7 +364,7 @@ impl Media {
 
     pub fn fallback(&mut self, painter: &Painter, choices: &mut Backgrounds) -> Result<()> {
         if !self.has_picture() || self.picture.storage().empty() {
-            self.load_picture(painter, choices.random()?)?;
+            self.load_picture(painter, choices.random())?;
         }
         Ok(())
     }

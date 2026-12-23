@@ -958,6 +958,7 @@ dependencies = [
  "cc",
  "dunce",
  "ebur128",
+ "fastrand",
  "hostname",
  "libc",
  "libjpeg-turbo-rs",

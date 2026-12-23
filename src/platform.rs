@@ -8,11 +8,8 @@ pub(crate) mod msvc;
 pub(crate) mod paths;
 pub(crate) mod random;
 
-mod shuffle;
-
 #[cfg(windows)]
 pub(crate) mod windows;
-pub(crate) use shuffle::shuffle;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Defaults {
     pub macos: bool,

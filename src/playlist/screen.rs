@@ -178,7 +178,7 @@ impl List {
             }
             Update::Shuffle | Update::Rebuild => {
                 if selection.update == Update::Shuffle {
-                    host.queue().shuffle()?;
+                    host.queue().shuffle();
                 }
                 self.refresh(host)?;
             }

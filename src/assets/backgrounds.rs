@@ -87,12 +87,9 @@ fn scan(dir: &Path, cancelled: &AtomicBool, tx: &mpsc::Sender<Name>) {
 }
 
 impl Backgrounds {
-    pub(crate) fn random(&mut self) -> std::io::Result<&[u8]> {
-        let files = self.collect_ready();
-        if files.len() > 1 {
-            crate::platform::shuffle(files)?;
-        }
-        Ok(self.advance())
+    pub(crate) fn random(&mut self) -> &[u8] {
+        fastrand::shuffle(self.collect_ready());
+        self.advance()
     }
 
     /// Only the display thread touches the list. Return it for a single
