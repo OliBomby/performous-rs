@@ -57,7 +57,6 @@ pub struct Intro {
     depth: Animation,
     timeout: Animation,
     showing: bool,
-    notice_access: u32,
     width: f32,
 }
 
@@ -73,7 +72,6 @@ pub fn intro() -> Box<Intro> {
         depth: Animation::new(0.0, 3.0),
         timeout: Animation::new(0.0, 1.0),
         showing: false,
-        notice_access: 0,
         width: 0.,
     })
 }

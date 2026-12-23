@@ -219,6 +219,8 @@ fn run_frames(host: &mut Live, start: i64, progress: &Progress) -> AssetResult<(
     let mut profile = Profile::default();
     let fps = host.system.painter.settings().setting("graphic/fps");
     while !host.runtime.finished() {
+        #[cfg(feature = "webserver")]
+        host.update_webserver(progress);
         profile.begin_frame(steady_ticks());
         let mut drawing = Some(progress.lock_browser());
         let benchmark = match begin_frame(host, progress, &fps) {

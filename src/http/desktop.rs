@@ -100,52 +100,95 @@ impl Host {
     }
 }
 
+const WEB_SETTINGS: [&str; 3] = [
+    "game/webserver_access",
+    "game/webserver_port",
+    "game/webserver_fallback_port",
+];
+
 pub(crate) struct Service {
-    listener: Arc<super::Listener>,
-    worker: Option<std::thread::JoinHandle<()>>,
+    settings: [crate::settings::Binding; 3],
+    current: Option<Result<[u16; 3], String>>,
+    running: Option<Server>,
 }
 
 impl Service {
-    pub(crate) fn start(
-        progress: Progress,
-        notice: Arc<Mutex<String>>,
-        queue: Arc<Queue>,
-    ) -> Option<Self> {
+    pub(crate) fn new(settings: &crate::settings::Registry) -> Self {
+        Self {
+            settings: WEB_SETTINGS.map(|key| settings.setting(key)),
+            current: None,
+            running: None,
+        }
+    }
+
+    fn config(&self) -> Result<[u16; 3], String> {
+        let [access, port, fallback] = &self.settings;
+        Ok([
+            access.get().count()?,
+            port.get().count()?,
+            fallback.get().count()?,
+        ])
+    }
+
+    /// Run between frames without the browser lock. A request using theme
+    /// assets or translations may still need that lock before it can exit.
+    pub(crate) fn update(
+        &mut self,
+        progress: &Progress,
+        notice: &Arc<Mutex<String>>,
+        queue: &Arc<Queue>,
+    ) {
+        let next = self.config();
+        if self.current.as_ref() == Some(&next) {
+            return;
+        }
+        // Release both worker threads and the socket before reusing a port.
+        drop(self.running.take());
+        self.current = Some(next.clone());
+        notice.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let host = Host {
-            progress,
-            notice,
+            progress: progress.clone(),
+            notice: notice.clone(),
             view: WebView::default(),
-            queue,
+            queue: queue.clone(),
         };
-        match Self::open(host) {
-            Ok(service) => service,
+        match next.and_then(|config| Server::open(host, config)) {
+            Ok(server) => self.running = server,
             Err(error) => {
-                logging::record(
-                    System::WEBSERVER,
-                    Level::Error,
-                    format!("Error starting webserver. Exception={error}.").as_bytes(),
-                );
-                None
+                let message = format!("Error starting webserver. Exception={error}.");
+                logging::record(System::WEBSERVER, Level::Error, message.as_bytes());
+                *notice.lock().unwrap_or_else(|e| e.into_inner()) = message;
             }
         }
     }
 
-    fn open(mut host: Host) -> AssetResult<Option<Self>> {
-        use crate::settings::{desktop_settings, types::Item};
-        let count = |key| desktop_settings().read(key, Item::count);
-        let access = count("game/webserver_access")?;
-        if access == 0 {
-            logging::record(System::WEBSERVER, Level::Notice, b"Not starting webserver.");
-            return Ok(None);
-        }
-        let listener: Arc<super::Listener> = super::listener(
-            access == 1,
-            count("game/webserver_port")?,
-            count("game/webserver_fallback_port")?,
-        )?
-        .into();
+    pub(crate) fn stop(&mut self) {
+        self.running = None;
+        self.current = None;
+    }
+}
+
+struct Server {
+    listener: Arc<super::Listener>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Server {
+    fn open(mut host: Host, [access, port, fallback]: [u16; 3]) -> Result<Option<Self>, String> {
+        let local = match access {
+            0 => return Ok(None),
+            1 => true,
+            2 => false,
+            _ => return Err(format!("Invalid webserver access mode {access}")),
+        };
+        host.notify("Trying to connect to webserver");
+        let listener: Arc<super::Listener> = super::listener(local, port, fallback)
+            .map_err(|e| e.to_string())?
+            .into();
         let reader = listener.clone();
-        let worker = std::thread::Builder::new().spawn(move || reader.dispatch(&mut host))?;
+        let worker = std::thread::Builder::new()
+            .spawn(move || reader.dispatch(&mut host))
+            .map_err(|e| e.to_string())?;
         Ok(Some(Self {
             listener,
             worker: Some(worker),
@@ -153,7 +196,7 @@ impl Service {
     }
 }
 
-impl Drop for Service {
+impl Drop for Server {
     fn drop(&mut self) {
         // The frame loop releases the browser lock before stopping.
         self.listener.stop();
@@ -168,6 +211,37 @@ mod tests {
     use super::*;
     use crate::{browser::web_order, library};
     use std::{sync::mpsc, time::Duration};
+
+    #[test]
+    fn changing_web_settings_replaces_the_listener_only_when_needed() {
+        let mut settings = crate::settings::registry();
+        for name in WEB_SETTINGS {
+            *settings.setup_item(name.into()) = crate::settings::blank_item("uint");
+        }
+        let host = host();
+        let update =
+            |service: &mut Service| service.update(&host.progress, &host.notice, &host.queue);
+        let mut service = Service::new(&settings);
+        let [access, _, fallback] = WEB_SETTINGS.map(|key| settings.setting(key));
+        update(&mut service);
+        assert!(service.running.is_none());
+        access.edit().set_count(1).unwrap();
+        update(&mut service);
+        let listener =
+            |service: &Service| Arc::downgrade(&service.running.as_ref().unwrap().listener);
+        let first = listener(&service);
+        update(&mut service);
+        assert!(first.ptr_eq(&listener(&service)));
+        fallback.edit().set_count(8001).unwrap();
+        update(&mut service);
+        assert!(first.upgrade().is_none());
+        let second = listener(&service);
+        access.edit().set_count(0).unwrap();
+        update(&mut service);
+        assert!(second.upgrade().is_none());
+        assert!(service.running.is_none());
+        assert!(host.notice.lock().unwrap().is_empty());
+    }
 
     fn host() -> Host {
         Host {

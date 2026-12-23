@@ -16,7 +16,7 @@ pub(crate) struct Live {
     pub(super) runtime: Box<Desktop>,
     performance: Performance,
     #[cfg(feature = "webserver")]
-    service: Option<crate::http::Service>,
+    service: crate::http::Service,
     tagger: Option<crate::playback::Tagger>,
     queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
@@ -66,20 +66,18 @@ impl Live {
 
     pub(super) fn ready(&mut self) -> crate::library::Progress {
         self.tagger = crate::playback::Tagger::start(self.queue.clone());
-        let progress = self.library.loader.progress().clone();
-        #[cfg(feature = "webserver")]
-        {
-            self.service = crate::http::Service::start(
-                progress.clone(),
-                self.library.notice.clone(),
-                self.queue.clone(),
-            );
-        }
-        progress
+        self.library.loader.progress().clone()
     }
+
+    #[cfg(feature = "webserver")]
+    pub(super) fn update_webserver(&mut self, progress: &crate::library::Progress) {
+        self.service
+            .update(progress, &self.library.notice, &self.queue);
+    }
+
     pub(super) fn stop(&mut self) {
         #[cfg(feature = "webserver")]
-        drop(self.service.take());
+        self.service.stop();
     }
 }
 
@@ -118,7 +116,7 @@ pub(crate) fn open_game(
             audio,
         },
         #[cfg(feature = "webserver")]
-        service: None,
+        service: crate::http::Service::new(config),
         tagger: None,
         queue,
         library,

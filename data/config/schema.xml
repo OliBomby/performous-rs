@@ -135,7 +135,7 @@ to save the current settings to XML.
 			<enum>All connections</enum>
 		</limits>
 		<short>Webserver access</short>
-		<long>Define if you want to control performous remotely with web interface (requires restart).</long>
+		<long>Choose which connections can control Performous through the web interface. Changes take effect immediately.</long>
 	</entry>
 	<entry name="game/case-sorting" type="bool" value="false">
 		<short>Case-sensitive sorting.</short>

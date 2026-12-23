@@ -50,10 +50,6 @@ impl PanelScreen {
                     host.banners.open_dialog(painter, &text)?;
                 }
                 intro.reload(painter)?;
-                intro.notice_access = painter
-                    .settings()
-                    .read("game/webserver_access", super::types::Item::count)?
-                    .into();
                 host.performance.audio.output().trigger("notice.ogg".into());
                 Ok(())
             }
@@ -135,7 +131,12 @@ impl PanelScreen {
                 let ticks = crate::sdl::System::ticks();
                 intro.paint(painter, window, labels, ticks)?;
                 #[cfg(feature = "webserver")]
-                if intro.notice(intro.notice_access) {
+                if intro.notice(
+                    painter
+                        .settings()
+                        .read("game/webserver_access", super::types::Item::count)?
+                        .into(),
+                ) {
                     intro.draw_notice(painter, window, &host.status_text())?;
                 }
                 Ok(())
