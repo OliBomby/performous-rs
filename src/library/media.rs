@@ -4,6 +4,7 @@ use super::scan::native_path;
 use super::scan::path;
 use super::types::{Music, Stem};
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::PathBuf;
 
@@ -17,6 +18,7 @@ pub struct Asset {
 #[derive(Default)]
 pub struct Discovery {
     pub scanned: bool,
+    fingerprint: u64,
     pub found: Vec<Asset>,
     // The parser reports every match, but only the last fills a field.
     pub(super) earlier: Vec<Asset>,
@@ -124,6 +126,49 @@ impl Candidate {
     }
 }
 
+fn candidates(folder: &std::path::Path) -> io::Result<Vec<Candidate>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let Some(file) = Candidate::from_entry(entry?) else {
+            continue;
+        };
+        files.push(file);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        files.sort_unstable_by(|a, b| {
+            a.file
+                .as_os_str()
+                .encode_wide()
+                .cmp(b.file.as_os_str().encode_wide())
+        });
+    }
+    #[cfg(not(windows))]
+    files.sort_unstable_by(|a, b| a.file.cmp(&b.file));
+    Ok(files)
+}
+
+// Use the sorted discovery inputs, including files that lost a match.
+// Directory timestamps alone can miss additions within one clock tick.
+// A change in the standard hasher just causes a fresh header scan.
+fn fingerprint(files: &[Candidate]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    for file in files {
+        file.file.file_name().hash(&mut hash);
+        if matches!(file.kind, Kind::Midi { .. }) {
+            super::file_clock::write_time(&file.file)
+                .ok()
+                .hash(&mut hash);
+        }
+    }
+    hash.finish()
+}
+
+pub(super) fn media_fingerprint(folder: &std::path::Path) -> io::Result<u64> {
+    Ok(fingerprint(&candidates(folder)?))
+}
+
 pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> {
     discover_with_instrumental(root, fields, &[])
 }
@@ -169,33 +214,15 @@ fn discover_with_instrumental(
     let reserved = |path: &std::path::Path| path == instrumental || explicit.contains(&Some(path));
     let folder = native_path(root)?;
     let base = folder.is_relative().then(|| media_base(root)).transpose()?;
-    let mut files = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let Some(file) = Candidate::from_entry(entry?) else {
-            continue;
-        };
-        if reserved(&file.file) {
-            continue;
-        }
-        if let (Some(dir), Some(name)) = (&base, file.file.file_name())
-            && reserved(&dir.join(name))
-        {
-            continue;
-        }
-        files.push(file);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        files.sort_unstable_by(|a, b| {
-            a.file
-                .as_os_str()
-                .encode_wide()
-                .cmp(b.file.as_os_str().encode_wide())
-        });
-    }
-    #[cfg(not(windows))]
-    files.sort_unstable_by(|a, b| a.file.cmp(&b.file));
+    let mut files = candidates(folder)?;
+    result.fingerprint = fingerprint(&files);
+    files.retain(|file| {
+        !reserved(&file.file)
+            && !base
+                .as_ref()
+                .zip(file.file.file_name())
+                .is_some_and(|(dir, name)| reserved(&dir.join(name)))
+    });
     let mut assigned = [false; 17];
     for &(slot, ref rule) in MATCHES {
         if files.is_empty() {
@@ -451,6 +478,9 @@ impl super::types::Chart {
             .each_ref()
             .map(|name| MediaPath { bytes: &name.bytes });
         let result = self.music.discover(root, &fields)?;
+        if result.scanned {
+            self.cache.media_fingerprint = result.fingerprint;
+        }
         for asset in &result.found {
             if asset.slot < paths.len() {
                 paths[asset.slot].bytes.clone_from(&asset.file);

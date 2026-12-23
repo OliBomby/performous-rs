@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 /// chart without locking its note data.
 #[derive(Default)]
 pub struct ChartCache {
+    pub(super) media_fingerprint: u64,
     bytes: Vec<u8>,
     pub(crate) artist_len: usize,
     pub(crate) title_len: usize,
@@ -90,6 +91,7 @@ impl Header {
             filename: self.filename.as_str().into(),
             cache: Box::new(ChartCache {
                 duration: AtomicU64::new(self.duration.to_bits()),
+                media_fingerprint: self.media_fingerprint,
                 ..Default::default()
             }),
             status: self.status.into(),
@@ -223,6 +225,7 @@ impl Chart {
             filename: str::from_utf8(self.filename_bytes())?.into(),
             info: self.info.clone(),
             music: self.music.cache_slots()?,
+            media_fingerprint: self.cache.media_fingerprint,
             cover: str::from_utf8(&self.cover.bytes)?.into(),
             background: str::from_utf8(&self.background.bytes)?.into(),
             video: str::from_utf8(&self.video.bytes)?.into(),

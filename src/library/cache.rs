@@ -48,6 +48,7 @@ enum Key {
     KeyboardTracks,
     Language,
     LoadStatus,
+    MediaFingerprint,
     MidiFile,
     Mtime,
     Preview,
@@ -149,6 +150,7 @@ impl Fields {
             filename,
             cover: self.take(Key::Cover)?,
             background: self.take(Key::Background)?,
+            media_fingerprint: self.take(Key::MediaFingerprint)?,
             midi: self.take(Key::MidiFile)?,
             video: self.take(Key::VideoFile)?,
             preview_start,
@@ -291,6 +293,7 @@ impl Serialize for CacheRow<'_> {
         row.serialize_entry(&Key::KeyboardTracks, &h.keyboard)?;
         text(&mut row, Key::Language, &info.language)?;
         row.serialize_entry(&Key::LoadStatus, &h.status.min(1))?;
+        row.serialize_entry(&Key::MediaFingerprint, &h.media_fingerprint)?;
         text(&mut row, Key::MidiFile, &h.midi)?;
         row.serialize_entry(&Key::Mtime, &h.mtime)?;
         text(&mut row, Key::Preview, preview)?;

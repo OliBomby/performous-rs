@@ -115,6 +115,7 @@ pub mod types {
         pub preview_start: f64,
         pub duration: f64,
         pub music: [String; 14],
+        pub media_fingerprint: u64,
         pub has_bpm: bool,
         pub bpm: f64,
         pub vocals: usize,

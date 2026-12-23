@@ -230,6 +230,13 @@ impl Cached {
         let Self::Saved { header, .. } = self else {
             return true;
         };
+        // Discovery can also change when every cached file still exists.
+        if !header.folder.is_empty()
+            && super::media::media_fingerprint(Path::new(&header.folder)).ok()
+                != Some(header.media_fingerprint)
+        {
+            return false;
+        }
         // Reparse if a companion disappeared. Only the original chart
         // distinguishes explicit paths from automatically discovered ones.
         header
@@ -801,6 +808,51 @@ mod tests {
         state.load(&cache, &roots, &mut host, || 1).unwrap();
         assert_eq!(state.songs().count(), 1);
         assert_eq!(read_cache(cache).unwrap().songs.len(), 1);
+    }
+
+    #[test]
+    fn rescan_discovers_new_companions_without_a_chart_edit() {
+        crate::settings::install_catalog_test_settings();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("song");
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join("song.txt");
+        fs::write(
+            &path,
+            "#TITLE:Song\n#ARTIST:Band\n#BPM:120\n#MP3:song.ogg\n: 0 2 9 a\nE\n",
+        )
+        .unwrap();
+        fs::write(folder.join("song.ogg"), "").unwrap();
+        let mut chart = fresh_chart(&path, 1).unwrap();
+        chart
+            .update_chart(&Text, LoadPass::Header, &mut ParseReport::default())
+            .unwrap();
+        let cache = dir.path().join("songs.json");
+        crate::library::save_cache(&cache, vec![chart.cache_header().unwrap()]).unwrap();
+        let mut row = Cached::Saved {
+            header: Box::new(read_cache(cache).unwrap().songs.pop().unwrap()),
+            random_index: 7,
+        };
+        assert!(row.reusable(chart.mtime));
+        for file in ["cover.jpg", "video.mp4", "vocals.ogg"] {
+            fs::write(folder.join(file), "").unwrap();
+        }
+        let state = progress();
+        let mut host = DesktopScan {
+            progress: &state,
+            index: &crate::catalog::SongIndex::default(),
+            export: &[],
+        };
+        let mut saved = Vec::new();
+        assert!(visit(&mut host, &Event::File(path), Some(&mut row), &mut saved).unwrap());
+        let next = saved[0].restore(2);
+        for (file, actual) in [
+            ("cover.jpg", next.cover.bytes.as_slice()),
+            ("video.mp4", &next.video.bytes),
+            ("vocals.ogg", next.music.track("Vocals")),
+        ] {
+            assert_eq!(actual, folder.join(file).as_os_str().as_encoded_bytes());
+        }
     }
 
     #[test]
