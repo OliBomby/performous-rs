@@ -32,7 +32,7 @@ pub use language::{
 };
 pub use live::{
     attenuate, difficulty, effect_volume, music_volume, normalize_songs, playlist_timeout, publish,
-    round_trip, svg_lod,
+    round_trip, svg_lod, write_replaygain_tags,
 };
 pub use pending::{PendingSave, pending_save};
 

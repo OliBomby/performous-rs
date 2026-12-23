@@ -8,7 +8,7 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
         .unwrap();
     assert!(warnings.is_empty());
     let data = loader.finish();
-    assert_eq!(data.items.len(), 72);
+    assert_eq!(data.items.len(), 73);
     assert_eq!(data.menus[0].name, "game");
     let field = |name: &str| data.items.iter().find(|e| e.name == name).unwrap();
     let video_bars = field("graphic/video_bars");
@@ -16,6 +16,7 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
     assert_eq!(video_bars.labels[3], "Blurred video");
     assert_eq!(field("game/lyric_wrap").factory.numeric, 1.);
     assert_eq!(field("game/lyric_shadow").factory.numeric, 1.);
+    assert_eq!(field("audio/normalize_songs").factory.numeric, 1.);
     assert_eq!(
         field("audio/video_delay").factory.numeric,
         f64::from(0.06f32)
@@ -23,6 +24,36 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
     assert_eq!(field("game/datetime_format").current.strings.len(), 4);
     assert_eq!(language_id("Dutch"), 12);
     assert_eq!(language_id("Auto"), 1337);
+}
+
+#[test]
+fn enabling_normalization_does_not_opt_existing_users_into_tag_writes() {
+    const KEY: &str = "audio/write_replaygain_tags";
+    let mut loader = settings();
+    loader
+        .apply(include_str!("../data/config/schema.xml"), Layer::Schema)
+        .unwrap();
+    loader
+        .apply(
+            r#"<performous><entry name="audio/normalize_songs" type="bool" value="true"/></performous>"#,
+            Layer::User,
+        )
+        .unwrap();
+    let data = loader.finish();
+    let audio = data.menus.iter().find(|menu| menu.name == "audio").unwrap();
+    assert!(audio.items.iter().any(|key| key == KEY));
+    let mut option = item(
+        data.items
+            .into_iter()
+            .find(|entry| entry.name == KEY)
+            .unwrap(),
+    );
+    assert!(!write_replaygain_tags());
+    option.change(1);
+    assert!(write_replaygain_tags());
+    assert!(option.should_save(KEY, false).unwrap());
+    option.restore(true);
+    assert!(!write_replaygain_tags());
 }
 
 const SCHEMA: &str = r#"<performous>

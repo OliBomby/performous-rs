@@ -95,6 +95,16 @@ Reload the song from disk and restart from the beginning.
 \fBCtrl+Shift+R\fR
 Reload the song from disk and resume at the current position.
 
+[song loudness]
+By default, Performous uses existing ReplayGain or R128 tags to balance playback volume.
+It measures untagged audio in the background and saves the results in \fBloudness.json\fR
+alongside the song cache. New measurements take effect the next time the file opens.
+
+To store measurements in the audio files too, enable \fBWrite ReplayGain tags to files\fR
+in the Audio menu. This can modify untagged files throughout your song folders.
+Turning it off leaves existing tags in place. Disable \fBNormalize loudness of songs\fR
+to stop both normalization and background analysis.
+
 [audio device configuration]
 Performous normally autodetects microphones and playback devices correctly, but if this fails on your machine, you will need to configure them in the Audio Devices screen. Advanced configuration is possible through the command line, just remember to enter the configuration menu and press \fBCtrl+S\fR to save them to your config file so that they don't need to be specified every time the program starts.
 

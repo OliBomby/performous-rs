@@ -1,5 +1,5 @@
-//! A single background pass per library reload. Playback never owns or waits
-//! for the tagger. A reader keeps the gain it found when it opened the file.
+//! Background loudness measurement, with optional ReplayGain tag export.
+//! A reader keeps the gain it found when it opened the file.
 use super::{DecoderStop, alternates};
 use crate::library::{self, Live, Progress, Song};
 use crate::logging::{
@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 
+mod cache;
+pub(super) use cache::gain;
 mod tags;
 
 // SAFETY: this takes no pointers and changes scheduling only for the caller.
@@ -31,6 +33,7 @@ pub(crate) struct Tagger {
     sender: Option<mpsc::Sender<Pass>>,
     selected: Arc<Mutex<Song>>,
     stop: Option<Arc<DecoderStop>>,
+    writing: bool,
 }
 
 fn active(stop: &DecoderStop) -> bool {
@@ -50,8 +53,10 @@ impl Tagger {
             .name("ReplayGain".into())
             .spawn(move || {
                 performous_background_thread();
+                let cache = cache::shared();
                 for pass in receiver {
-                    if let Err(message) = crate::cli::catch_task(|| pass.run(&queue, &view)) {
+                    if let Err(message) = crate::cli::catch_task(|| pass.run(&queue, &view, cache))
+                    {
                         warn(format!("ReplayGain scan failed: {message}"));
                     }
                 }
@@ -63,12 +68,14 @@ impl Tagger {
             sender: Some(sender),
             selected,
             stop: None,
+            writing: false,
         })
     }
 
     pub fn update(&mut self, progress: &Progress, selected: Song, reloaded: bool) {
         let enabled = crate::settings::normalize_songs() && progress.done();
-        if (!enabled || reloaded)
+        let writing = crate::settings::write_replaygain_tags();
+        if (!enabled || reloaded || self.writing != writing)
             && let Some(stop) = self.stop.take()
         {
             stop.request();
@@ -88,6 +95,7 @@ impl Tagger {
                 stop: Arc::clone(&stop),
             });
             self.stop = Some(stop);
+            self.writing = writing;
         }
     }
 }
@@ -105,13 +113,35 @@ impl Drop for Tagger {
 }
 
 impl Pass {
-    fn run(&self, queue: &Queue, view: &Mutex<Song>) {
+    fn run(&self, queue: &Queue, view: &Mutex<Song>, cache: &cache::Cache) {
+        // Checkpoint long scans and keep completed measurements on cancellation.
+        let mut pending = 0;
         self.for_each(queue, view, |paths| {
-            if let Err(error) = crate::cli::catch_task(|| tags::process(paths, &self.stop)) {
-                let file = paths[0].display();
-                warn(format!("ReplayGain failed for {file}: {error}"));
+            match crate::cli::catch_task(|| {
+                tags::process(
+                    paths,
+                    &self.stop,
+                    cache,
+                    crate::settings::write_replaygain_tags,
+                )
+            }) {
+                Ok(true) => {
+                    pending += 1;
+                    if pending == 32 {
+                        cache.save();
+                        pending = 0;
+                    }
+                }
+                Ok(false) => (),
+                Err(error) => {
+                    let file = paths[0].display();
+                    warn(format!("ReplayGain failed for {file}: {error}"));
+                }
             }
         });
+        if pending > 0 {
+            cache.save();
+        }
     }
 
     // Resolve links before checking folder boundaries and duplicates.

@@ -167,46 +167,50 @@ fn tagging_preserves_the_open_reader_and_normalizes_the_next_play() {
     let playing = open(&file);
     assert_eq!(fs::read(&file).unwrap(), original);
     let stop = DecoderStop::default();
-    tags::process(std::slice::from_ref(&file), &stop);
+    tags::process(std::slice::from_ref(&file), &stop, cache::shared(), || true);
     let tagged = fs::read(&file).unwrap();
     assert_ne!(tagged.len(), original.len());
     assert_eq!(&tagged[44..original.len()], &original[44..]);
     assert!((peak(&playing) - 0.05).abs() < 0.001);
     assert!((peak(&open(&file)) - 0.126).abs() < 0.003);
-    tags::process(std::slice::from_ref(&file), &stop);
+    tags::process(std::slice::from_ref(&file), &stop, cache::shared(), || true);
     assert_eq!(fs::read(&file).unwrap(), tagged);
 }
 
 #[test]
 fn measured_peak_prevents_clipping_and_stems_share_one_gain() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("transient.wav");
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let file = root.join("transient.wav");
     tone(&file, 0.05, 1);
     let mut bytes = fs::read(&file).unwrap();
     let at = bytes.len() - 48;
     bytes[at..at + 2].copy_from_slice(&16384i16.to_le_bytes());
     fs::write(&file, bytes).unwrap();
     let stop = DecoderStop::default();
-    tags::process(std::slice::from_ref(&file), &stop);
+    tags::process(std::slice::from_ref(&file), &stop, cache::shared(), || {
+        false
+    });
     assert!((peak(&open(&file)) - 0.1).abs() < 0.001);
 
-    let stems = ["vocals.wav", "music.wav"].map(|name| dir.path().join(name));
+    let stems = ["vocals.wav", "music.wav"].map(|name| root.join(name));
     tone(&stems[0], 0.1, 1);
     tone(&stems[1], 0.4, 1);
-    tags::process(&stems, &stop);
+    tags::process(&stems, &stop, cache::shared(), || false);
     let [vocals, music] = stems.map(|p| peak(&open(&p)));
     assert!((music / vocals - 4.).abs() < 0.01);
     assert!((vocals + music - 0.126).abs() < 0.003);
 }
 
 #[test]
-fn background_worker_tags_unindexed_files_and_leaves_broken_files_alone() {
+fn background_worker_caches_unindexed_files_and_leaves_sources_alone() {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();
     let file = root.join("song.wav");
     let broken = root.join("broken.ogg");
     fs::write(&broken, b"not an audio stream").unwrap();
     tone(&file, 0.8, 1);
+    let original = fs::read(&file).unwrap();
     let progress = Progress::default();
     progress.song_roots().push(root);
     assert!(progress.start());
@@ -216,17 +220,110 @@ fn background_worker_tags_unindexed_files_and_leaves_broken_files_alone() {
     progress.finish();
     tagger.update(&progress, Song::default(), true);
     let start = Instant::now();
-    while fs::metadata(&file).unwrap().len() == 44 + 48_000 * 4 {
+    while cache::shared().factor(&file).is_none() {
         assert!(
             start.elapsed() < Duration::from_secs(10),
-            "worker did not tag WAV"
+            "worker did not measure WAV"
         );
         thread::sleep(Duration::from_millis(10));
     }
     drop(tagger);
+    assert_eq!(fs::read(&file).unwrap(), original);
     assert!((peak(&open(&file)) - 0.126).abs() < 0.003);
     assert_eq!(fs::read(&broken).unwrap(), b"not an audio stream");
 }
+
+#[test]
+fn cached_mix_survives_reload_and_invalidates_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    #[cfg(unix)]
+    let vocals = library::native_path(b"vocals-\xff.wav").unwrap();
+    #[cfg(not(unix))]
+    let vocals = "vocals.wav";
+    let stems = [root.join("music.wav"), root.join(vocals)];
+    for path in &stems {
+        tone(path, 0.2, 1);
+    }
+    let file = root.join("loudness.json");
+    fs::write(&file, "{corrupt").unwrap();
+    let cache = cache::Cache::load(&file);
+    let stop = DecoderStop::default();
+    assert!(tags::process(&stems, &stop, &cache, || false));
+    cache.save();
+    let loaded = cache::Cache::load(&file);
+    assert!(!tags::process(&stems, &stop, &loaded, || false));
+    assert!(loaded.matching(&stems[..1]).is_none());
+    let factor = loaded.factor(&stems[0]).unwrap();
+    assert!((0.4 * factor - 0.126).abs() < 0.003);
+    assert_eq!(loaded.factor(&stems[1]), Some(factor));
+
+    let timestamp = fs::metadata(&stems[1]).unwrap().modified().unwrap();
+    let set_time = |time| {
+        fs::File::options()
+            .write(true)
+            .open(&stems[1])
+            .unwrap()
+            .set_modified(time)
+            .unwrap()
+    };
+    set_time(timestamp - Duration::from_secs(10));
+    assert!(loaded.factor(&stems[0]).is_none());
+    tone(&stems[1], 0.3, 2);
+    set_time(timestamp);
+    assert!(loaded.factor(&stems[0]).is_none());
+    assert!(tags::process(&stems, &stop, &loaded, || false));
+    assert_ne!(loaded.factor(&stems[0]), Some(factor));
+}
+
+#[test]
+fn cached_read_only_audio_is_taggable_after_opt_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let paths = [root.join("music.wav")];
+    let path = &paths[0];
+    tone(path, 0.05, 1);
+    let original = fs::read(path).unwrap();
+    let permissions = fs::metadata(path).unwrap().permissions();
+    let mut readonly = permissions.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(path, readonly).unwrap();
+    let stop = DecoderStop::default();
+    let cache = cache::shared();
+    assert!(tags::process(&paths, &stop, cache, || false));
+    assert!((peak(&open(path)) - 0.126).abs() < 0.003);
+    assert_eq!(fs::read(path).unwrap(), original);
+    fs::set_permissions(path, permissions).unwrap();
+    tags::process(&paths, &stop, cache, || true);
+    assert_ne!(fs::read(path).unwrap(), original);
+    assert!(crate::playback::reader::has_gain(path.as_os_str().as_encoded_bytes(), &stop).unwrap());
+    assert!((peak(&open(path)) - 0.126).abs() < 0.003);
+}
+
+#[test]
+fn partial_tag_export_keeps_the_mix_gain_for_read_only_stems() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let stems = ["music.wav", "vocals.wav", "missing.wav"].map(|name| root.join(name));
+    tone(&stems[0], 0.4, 1);
+    tone(&stems[1], 0.1, 1);
+    let permissions = fs::metadata(&stems[1]).unwrap().permissions();
+    let mut readonly = permissions.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&stems[1], readonly).unwrap();
+    let cache = cache::shared();
+    let stop = DecoderStop::default();
+    assert!(tags::process(&stems, &stop, cache, || true));
+    fs::set_permissions(&stems[1], permissions).unwrap();
+    assert!(cache.factor(&stems[0]).is_none());
+    assert!(cache.factor(&stems[1]).is_some());
+    assert!(!tags::process(&stems, &stop, cache, || false));
+    let vocals = peak(&open(&stems[1]));
+    let music = peak(&open(&stems[0]));
+    assert!((music / vocals - 4.).abs() < 0.01);
+    assert!((vocals + music - 0.126).abs() < 0.003);
+}
+
 // Stereo 1 kHz at 48 kHz. A full-scale sine on both channels is about 0 LUFS.
 fn tone(path: &Path, amplitude: f32, seconds: u32) {
     let len = 48_000 * seconds * 4;

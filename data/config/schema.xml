@@ -460,7 +460,11 @@ to save the current settings to XML.
 	</entry>
 	<entry name="audio/normalize_songs" type="bool" value="true">
 		<short>Normalize loudness of songs</short>
-		<long>Use ReplayGain or R128 tags to even out playback volume. Measure untagged audio in song folders in the background and write ReplayGain tags to the files.</long>
+		<long>Use ReplayGain or R128 tags to even out playback volume. Measure untagged audio in the background and cache the results locally.</long>
+	</entry>
+	<entry name="audio/write_replaygain_tags" type="bool" value="false">
+		<short>Write ReplayGain tags to files</short>
+		<long>When normalization is on, save loudness measurements in the audio files themselves. This modifies untagged files throughout your song folders.</long>
 	</entry>
 
 	<!-- Paths -->

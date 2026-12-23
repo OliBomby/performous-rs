@@ -114,7 +114,7 @@ impl super::types::GainTags<'_> {
     }
 }
 
-fn limited_gain(source: GainSource, db: f64, peak: f64) -> Gain {
+pub(super) fn limited_gain(source: GainSource, db: f64, peak: f64) -> Gain {
     let factor = 10.0_f64.powf(db / 20.);
     if !(factor as f32).is_normal() {
         return Gain::default();

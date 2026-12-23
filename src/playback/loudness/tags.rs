@@ -1,7 +1,10 @@
 //! Write tags to a sibling file. A decoder which already opened the original
 //! keeps reading it, and failed or interrupted writes never truncate it.
-use super::{DecoderStop, active, warn};
-use crate::playback::reader;
+use super::{
+    DecoderStop, active,
+    cache::{Cache, Stem},
+    warn,
+};
 use lofty::{
     config::{ParseOptions, WriteOptions},
     file::{AudioFile, FileType, TaggedFile, TaggedFileExt},
@@ -86,7 +89,7 @@ struct Target<'a> {
 }
 
 impl<'a> Target<'a> {
-    fn open(path: &'a Path, stop: &DecoderStop) -> Result<Option<Self>> {
+    fn open(path: &'a Path) -> Result<Option<Self>> {
         let Some(kind) = FileType::from_path(path) else {
             return Ok(None);
         };
@@ -107,7 +110,6 @@ impl<'a> Target<'a> {
             .tags()
             .iter()
             .any(|tag| tag.get_string(ItemKey::ReplayGainTrackGain).is_some())
-            || reader::has_gain(path.as_os_str().as_encoded_bytes(), stop)?
         {
             return Ok(None);
         }
@@ -135,9 +137,16 @@ impl<'a> Target<'a> {
         Ok(())
     }
 
-    fn write(mut self, gain: &str, peak: &str, stop: &DecoderStop) -> Result<()> {
-        if !active(stop) {
-            return Ok(());
+    fn write(
+        mut self,
+        gain: &str,
+        peak: &str,
+        stop: &DecoderStop,
+        writing: fn() -> bool,
+    ) -> Result<bool> {
+        let enabled = || active(stop) && writing();
+        if !enabled() {
+            return Ok(false);
         }
         self.check_source()?;
         let mut temp = NamedTempFile::new_in(self.path.parent().ok_or("missing parent")?)?;
@@ -148,8 +157,8 @@ impl<'a> Target<'a> {
         // Limit the copy to the original length and check cancellation every MiB.
         let mut remaining = self.original.len();
         while remaining > 0 {
-            if !active(stop) {
-                return Ok(());
+            if !enabled() {
+                return Ok(false);
             }
             let chunk = remaining.min(1024 * 1024);
             if io::copy(&mut input.take(chunk), copy)? != chunk {
@@ -158,22 +167,23 @@ impl<'a> Target<'a> {
             remaining -= chunk;
         }
 
-        if !active(stop) {
-            return Ok(());
+        if !enabled() {
+            return Ok(false);
         }
         copy.rewind()?;
         self.tag.save(copy, gain, peak)?;
-        if !active(stop) {
-            return Ok(());
+        if !enabled() {
+            return Ok(false);
         }
         copy.set_permissions(self.original.permissions())?;
         copy.sync_all()?;
         verify_tags(copy, gain, peak)?;
         self.check_source()?;
-        if active(stop) {
-            temp.persist(self.path)?;
+        if !enabled() {
+            return Ok(false);
         }
-        Ok(())
+        temp.persist(self.path)?;
+        Ok(true)
     }
 }
 
@@ -195,46 +205,68 @@ fn verify_tags(copy: &mut File, gain: &str, peak: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn process(paths: &[PathBuf], stop: &DecoderStop) {
+// Keep each writable file open during analysis to detect replacement.
+// In the default mode we never need to open a file with the tag editor.
+pub(super) fn process(
+    paths: &[PathBuf],
+    stop: &DecoderStop,
+    cache: &Cache,
+    writing: fn() -> bool,
+) -> bool {
+    if !writing() && cache.matching(paths).is_some() {
+        return false;
+    }
     let mut targets = Vec::new();
+    let mut stems = Vec::new();
     for path in paths {
         if !active(stop) {
-            return;
+            return false;
         }
-        match Target::open(path, stop) {
-            Ok(Some(target)) => targets.push(target),
+        // Acquire the source handle before probing or trusting cached values.
+        let target = if writing() {
+            Target::open(path)
+                .inspect_err(|e| warn(format!("Cannot tag {}: {e}", path.display())))
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
+        match Stem::untagged(path, stop) {
+            Ok(Some(stem)) => {
+                stems.push(stem);
+                targets.extend(target);
+            }
             Ok(None) => (),
-            Err(_) if !active(stop) => return,
+            Err(_) if !active(stop) => return false,
             Err(e) => warn(format!(
                 "Cannot inspect {} for ReplayGain: {e}",
                 path.display()
             )),
         }
     }
-    if targets.is_empty() || !active(stop) {
-        return;
-    }
-    // A common gain preserves the relative levels of a song's stems.
-    let files = targets.iter().map(|target| target.path);
-    let (db, peak) = match reader::measure(files, stop) {
-        Ok(values) => values,
-        Err(_) if !active(stop) => return,
-        Err(error) => {
-            let file = targets[0].path.display();
-            warn(format!("Cannot measure {file}: {error}"));
-            return;
-        }
+    let Some((measured, changed)) = cache.measure(stems, stop) else {
+        return false;
     };
-    let gain = format!("{db:+.2} dB");
-    let peak = format!("{peak:.8}");
-    for target in targets {
-        let path = target.path;
-        if let Err(error) = target.write(&gain, &peak, stop)
-            && active(stop)
-        {
-            warn(format!("Cannot tag {}: {error}", path.display()));
+    let mut tagged = Vec::new();
+    if !targets.is_empty() {
+        let gain = format!("{:+.2} dB", measured.db);
+        let peak = format!("{:.8}", measured.peak);
+        for target in targets {
+            let path = target.path;
+            match target.write(&gain, &peak, stop, writing) {
+                Ok(true) => tagged.push(path),
+                Err(error) if active(stop) => {
+                    warn(format!("Cannot tag {}: {error}", path.display()))
+                }
+                _ => (),
+            }
         }
     }
+    if changed || !tagged.is_empty() {
+        cache.insert(measured, &tagged);
+        return true;
+    }
+    false
 }
 
 #[cfg(test)]
@@ -252,18 +284,37 @@ mod tests {
     fn cancelled_write_does_not_reopen_the_source() {
         let (dir, path) = test_song();
         let stop = DecoderStop::default();
-        let target = Target::open(&path, &stop).unwrap().unwrap();
+        let target = Target::open(&path).unwrap().unwrap();
         stop.request();
         fs::remove_file(&path).unwrap();
-        target.write("+2.00 dB", "0.50000000", &stop).unwrap();
+        target
+            .write("+2.00 dB", "0.50000000", &stop, || true)
+            .unwrap();
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn disabling_tag_export_discards_the_in_progress_copy() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static ENABLED: AtomicBool = AtomicBool::new(true);
+        let (dir, path) = test_song();
+        let original = fs::read(&path).unwrap();
+        let target = Target::open(&path).unwrap().unwrap();
+        let wrote = target
+            .write("+2.00 dB", "0.50000000", &DecoderStop::default(), || {
+                ENABLED.swap(false, Ordering::Relaxed)
+            })
+            .unwrap();
+        assert!(!wrote);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
     fn replacement_with_the_same_length_and_timestamp_survives_analysis() {
         let (dir, path) = test_song();
         let stop = DecoderStop::default();
-        let target = Target::open(&path, &stop).unwrap().unwrap();
+        let target = Target::open(&path).unwrap().unwrap();
         let original = dir.path().join("old.aac");
         fs::rename(&path, &original).unwrap();
         fs::copy(&original, &path).unwrap();
@@ -273,7 +324,11 @@ mod tests {
             .unwrap()
             .set_modified(target.original.modified().unwrap())
             .unwrap();
-        assert!(target.write("+2.00 dB", "0.50000000", &stop).is_err());
+        assert!(
+            target
+                .write("+2.00 dB", "0.50000000", &stop, || true)
+                .is_err()
+        );
         assert_eq!(fs::read(&path).unwrap(), fs::read(&original).unwrap());
     }
 
@@ -281,11 +336,15 @@ mod tests {
     fn concurrent_edits_leave_the_original_in_place() {
         let (dir, path) = test_song();
         let stop = DecoderStop::default();
-        let target = Target::open(&path, &stop).unwrap().unwrap();
+        let target = Target::open(&path).unwrap().unwrap();
         let mut edited = fs::read(&path).unwrap();
         edited.extend(b"external edit");
         fs::write(&path, &edited).unwrap();
-        assert!(target.write("+2.00 dB", "0.50000000", &stop).is_err());
+        assert!(
+            target
+                .write("+2.00 dB", "0.50000000", &stop, || true)
+                .is_err()
+        );
         assert_eq!(fs::read(&path).unwrap(), edited);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }

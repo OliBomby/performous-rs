@@ -501,7 +501,7 @@ impl<Q: Sink> Reader<Q> {
 
     fn start(
         filename: &[u8],
-        prepare: impl FnOnce(&mut Codec) -> io::Result<(Q, Q::Buffer)> + Send + 'static,
+        prepare: impl FnOnce(&mut Codec, &[u8]) -> io::Result<(Q, Q::Buffer)> + Send + 'static,
     ) -> io::Result<Self> {
         let filename = media_path(filename)?;
         let name = if Q::VIDEO { "video" } else { "audio" };
@@ -513,7 +513,7 @@ impl<Q: Sink> Reader<Q> {
         let worker = thread::Builder::new().name(name.into()).spawn(move || {
             let open = || -> io::Result<_> {
                 let mut codec = make_codec(&filename, &cancel);
-                let (queue, buffer) = prepare(&mut codec)?;
+                let (queue, buffer) = prepare(&mut codec, filename.to_bytes())?;
                 Ok((codec, buffer, Arc::new(queue)))
             };
             // The worker alone owns the codec. Discard it on unwind and
@@ -588,12 +588,12 @@ impl AudioReader {
         if capacity == 0 || rate == 0 || rate > i32::MAX as u32 {
             return Err(io::Error::other("Invalid audio buffer"));
         }
-        let reader = Reader::start(filename, move |codec| {
+        let reader = Reader::start(filename, move |codec, filename| {
             let info = codec.open_audio(rate as i32)?;
             let mut samples = stream(capacity, rate);
             let gain = if crate::settings::normalize_songs() {
                 let tags = codec.gain_tags()?;
-                super::decoder::track_gain(tags.gain())
+                super::decoder::track_gain(tags.gain()).or_else(|| super::loudness::gain(filename))
             } else {
                 Some(1.)
             };
@@ -620,7 +620,7 @@ impl VideoReader {
     }
 
     pub(super) fn open(filename: &[u8], gap: f64) -> io::Result<Self> {
-        let reader = Reader::start(filename, move |_| Ok((video_queue(gap), None)))?;
+        let reader = Reader::start(filename, move |_, _| Ok((video_queue(gap), None)))?;
         Ok(Self {
             reader,
             picture: Picture::new(),
@@ -815,7 +815,7 @@ mod tests {
 
     #[test]
     fn decoder_startup_panic_is_reported_to_the_caller() {
-        let Err(error) = Reader::<Stream>::start(b"test.ogg", |_| panic!("bad decoder")) else {
+        let Err(error) = Reader::<Stream>::start(b"test.ogg", |_, _| panic!("bad decoder")) else {
             panic!("expected decoder startup failure");
         };
         assert!(error.to_string().contains("bad decoder"), "{error}");
