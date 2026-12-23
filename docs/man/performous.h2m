@@ -66,7 +66,7 @@ Seek backward or forward, or return to the start with Ctrl+Home. Dance charts on
 Skip long instrumental breaks, or get the grading instantly at the end of song.
 .TP
 \fBCtrl+B\fR (Command+B on macOS)
-Cycle through audio mixes without interrupting play. Place alternate mixes such as an off-vocal version next to the backing file. Their durations must be within two seconds of the original. The last choice wraps to the chart mix.
+Cycle through audio mixes without interrupting play. Place alternate mixes such as an off-vocal version next to the backing file. Their durations must be within two seconds of the original. The current mix plays until the selected mix is ready. The last choice wraps to the chart mix.
 .TP
 \fBCtrl+S\fR
 Toggle synth mode (synthesized tone for notes)

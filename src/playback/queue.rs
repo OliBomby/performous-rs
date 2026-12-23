@@ -1,10 +1,10 @@
 //! The device callback polls the pending song without ever joining a decoder.
 //! Loading another song on the UI thread reclaims retired and replaced readers.
+use super::alternates::Alternates;
 use super::types::Preparation;
 use super::{AudioReader, Mixer, Output, Ticket, Transport, mixer, transport};
-use super::{DecoderStop, alternates, stems};
 use super::{Preview, tempo::Detector};
-use crate::library::{native_path, types::Music as Files};
+use crate::library::types::Music as Files;
 use crate::logging::{
     self,
     types::{Level, System},
@@ -45,41 +45,15 @@ impl Music {
         let Some(duration) = self.backing_duration() else {
             return;
         };
-        let Ok(backing) = native_path(files.backing_audio()).and_then(dunce::canonicalize) else {
-            return;
-        };
-        let label = |path: &std::path::Path| {
-            path.file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-        };
-        self.time.add_choice(label(&backing), None);
-
-        // A declared instrumental already has a reader for the vocal mute
-        // control. Reuse it without changing that control's stored setting.
-        if let Some(index) = self.tracks.iter().position(|t| t.name == "Instrumental")
-            && let Ok(path) = native_path(files.track("Instrumental")).and_then(dunce::canonicalize)
-            && path != backing
-            && path.parent() == backing.parent()
-            && alternates::matches_duration(
-                duration,
-                self.tracks[index].reader.samples().container_duration,
-            )
-        {
-            self.time.add_choice(label(&path), Some(index));
-        }
-        for path in alternates::find(files, &backing, Some(duration), &DecoderStop::default()) {
-            let Ok(reader) = stems::open_audio(path.as_os_str().as_encoded_bytes(), rate) else {
-                continue;
-            };
-            self.time.add_choice(label(&path), Some(self.tracks.len()));
-            self.mixer.add_track(String::new(), reader.samples(), true);
-            self.tracks.push(Track {
-                name: String::new(),
-                reader,
-            });
-        }
+        let instrumental = self
+            .tracks
+            .iter()
+            .enumerate()
+            .find(|(_, track)| track.name == "Instrumental")
+            .map(|(index, track)| (index, track.reader.samples().container_duration));
+        // Only chart tracks belong to the startup barrier. A slow directory
+        // scan or a missing optional mix must never delay the first block.
+        self.time.alternates = Alternates::start(files.clone(), rate, duration, instrumental);
     }
 
     pub(crate) fn cue(&self, seconds: f64) {

@@ -325,6 +325,11 @@ fn cycle_audio_selects_one_mix_per_press_and_wraps_to_the_chart() -> StageResult
     }
     std::fs::write(dir.path().join("broken.ogg"), b"broken")?;
     host.enter(&mut stage)?;
+    let start = std::time::Instant::now();
+    while !host.sound.pending_mixes_discovered() {
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     host.events.take();
     stage.set_menu(true);
     stage_input(&mut stage, &mut host, &key)?;

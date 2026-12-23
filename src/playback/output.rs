@@ -239,6 +239,15 @@ impl Output {
         self.pause(false);
     }
 
+    #[cfg(test)]
+    pub(crate) fn pending_mixes_discovered(&self) -> bool {
+        self.controls()
+            .pending
+            .as_ref()
+            .and_then(|song| song.time.alternates.as_ref())
+            .is_some_and(|mixes| mixes.discovered())
+    }
+
     pub(crate) fn cycle_audio(&self) -> Option<String> {
         let controls = self.controls();
         let time = controls
@@ -246,7 +255,7 @@ impl Output {
             .as_ref()
             .map(|song| &song.time)
             .or_else(|| controls.playing.first())?;
-        time.cycle_audio().map(str::to_owned)
+        time.cycle_audio()
     }
 
     pub fn toggle_center(&self) {
