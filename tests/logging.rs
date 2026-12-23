@@ -5,8 +5,8 @@ use performous::logging::{
 use std::fs;
 
 #[test]
-fn log_flags_after_locale_uppercase_keep_the_legacy_warn_fallback() {
-    assert_eq!(logging::level("WARN"), Level::Notice);
+fn warn_and_warning_select_the_same_log_level() {
+    assert_eq!(logging::level("WARN"), Level::Warning);
     assert_eq!(logging::level("WARNING"), Level::Warning);
     assert_eq!(logging::level("ERROR"), Level::Error);
     assert_eq!(logging::level("OFF"), Level::Off);

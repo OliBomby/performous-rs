@@ -29,14 +29,12 @@ impl Level {
     }
 }
 
-/// The CLI uppercases the option using its active locale. WARN and unknown
-/// options historically select the default notice threshold.
 pub fn level(name: &str) -> Level {
     match name {
         "TRACE" => Level::Trace,
         "DEBUG" => Level::Debug,
         "INFO" => Level::Info,
-        "WARNING" => Level::Warning,
+        "WARN" | "WARNING" => Level::Warning,
         "ERROR" => Level::Error,
         "OFF" => Level::Off,
         _ => Level::Notice,
