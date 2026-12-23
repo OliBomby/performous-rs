@@ -339,3 +339,56 @@ fn rankings_survive_playing_an_older_copy_of_a_rescanned_chart() {
     assert_eq!(book.live_top(&other, 1), 0);
     assert_eq!(book.live_count(&current, 0), 0);
 }
+
+#[test]
+fn returning_to_the_browser_reorders_rankings_after_scoring() {
+    use crate::{
+        browser::{
+            new_browser,
+            types::{Order, SongAccess},
+        },
+        library::{empty_chart, store},
+    };
+    crate::settings::install_catalog_test_settings();
+    for order in [Order::Score, Order::MostSung] {
+        let store = store();
+        for id in [1, 2] {
+            store.publish(id, Song::new(empty_chart(id as i32)));
+        }
+        let mut book = Book::new("unused");
+        let add = |book: &mut Book, song, score| {
+            book.history
+                .insert(
+                    super::types::Entry {
+                        song,
+                        score,
+                        track: "vocals".into(),
+                        ..Default::default()
+                    },
+                    0,
+                )
+                .unwrap();
+        };
+        add(&mut book, 1, 7000);
+        let mut browser = new_browser(order as u16);
+        let access = SongAccess {
+            store: &store,
+            book: &book,
+            charts: &Text,
+        };
+        browser.refresh(&access).unwrap();
+        browser.update(&access).unwrap();
+        assert_eq!(browser.visible(), [0, 1]);
+        add(&mut book, 2, 9000);
+        add(&mut book, 2, 8000);
+        let access = SongAccess {
+            store: &store,
+            book: &book,
+            charts: &Text,
+        };
+        browser.search(&access, "").unwrap();
+        browser.update(&access).unwrap();
+        assert_eq!(browser.visible(), [1, 0]);
+        assert_eq!(browser.target(), 1);
+    }
+}

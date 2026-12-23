@@ -1,5 +1,5 @@
 //! Controller priority and transitions for the song picker and jukebox.
-use super::types::{Action, Command, Context, Shortcut};
+use super::types::{Action, Command, Context, Order, Shortcut};
 use super::types::{ScreenInput, SongAccess};
 use super::{Browser, Screen};
 use crate::input::types::{NavButton, NavMenu};
@@ -156,6 +156,10 @@ impl Browser {
     pub(crate) fn search(&mut self, access: &SongAccess<'_>, query: &str) -> Result<(), String> {
         if self.set_filter(query) {
             self.refresh(access)?;
+        } else if matches!(self.order(), Order::Score | Order::MostSung) {
+            // Re-entering the picker reapplies the same search. A new score
+            // or difficulty can change the ranking without a library scan.
+            self.sort_view(access, false)?;
         }
         Ok(())
     }
