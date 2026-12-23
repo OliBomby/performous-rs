@@ -239,6 +239,16 @@ impl Output {
         self.pause(false);
     }
 
+    pub(crate) fn cycle_audio(&self) -> Option<String> {
+        let controls = self.controls();
+        let time = controls
+            .pending
+            .as_ref()
+            .map(|song| &song.time)
+            .or_else(|| controls.playing.first())?;
+        time.cycle_audio().map(str::to_owned)
+    }
+
     pub fn toggle_center(&self) {
         for time in &self.controls().playing {
             time.toggle_center();

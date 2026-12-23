@@ -77,6 +77,9 @@ pub(crate) fn read_music(
     for (name, reader) in open_stems(files, &order, |file| open_audio(file, rate))? {
         song.attach_file(name.to_owned(), reader);
     }
+    if !preview {
+        song.load_alternates(files, rate);
+    }
     logging::record(System::AUDIO, Level::Debug, &description(files, &song));
     Ok(song)
 }

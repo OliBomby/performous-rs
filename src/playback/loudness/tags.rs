@@ -18,16 +18,6 @@ use tempfile::NamedTempFile;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub(super) fn is_audio(path: &Path) -> bool {
-    match FileType::from_path(path) {
-        Some(FileType::Mp4) => path
-            .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case("m4a") || s.eq_ignore_ascii_case("m4b")),
-        Some(_) => true,
-        None => false,
-    }
-}
-
 // A conversion to a generic Tag discards unknown Vorbis fields. Edit
 // these containers in their original format, including FLAC picture blocks.
 enum MetadataTag {

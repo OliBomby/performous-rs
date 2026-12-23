@@ -183,6 +183,7 @@ pub mod types {
     #[derive(Debug, Copy, Clone, PartialEq, Eq)]
     pub enum Shortcut {
         Ignore,
+        CycleAudio,
         Suppress,
         Synth,
         Vocals,
@@ -518,6 +519,7 @@ pub fn join(device: DevType, button: u32, previous: Join) -> Join {
 pub fn shortcut(scancode: u32, shift: bool, dance: bool) -> Shortcut {
     use Shortcut as S;
     match scancode {
+        5 => S::CycleAudio,
         6 => S::Suppress,
         22 => S::Synth,
         25 => S::Vocals,

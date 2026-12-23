@@ -3,6 +3,7 @@
 //! The transport exposes song time in seconds. Stream positions count
 //! interleaved samples, so one stereo frame advances the position by two.
 //! Each decoder and the mixer take turns accessing that track's ring buffer.
+mod alternates;
 mod camera;
 
 pub(crate) use camera::CameraFeed;

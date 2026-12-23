@@ -470,11 +470,13 @@ impl Chart {
     }
 
     pub(crate) fn probe_duration(filename: &[u8]) -> io::Result<f64> {
-        let filename = media_path(filename)?;
-        let stop = DecoderStop::default();
-        let mut codec = make_codec(&filename, &stop);
-        codec.probe_duration()
+        probe_duration(filename, &DecoderStop::default())
     }
+}
+
+pub(super) fn probe_duration(filename: &[u8], stop: &DecoderStop) -> io::Result<f64> {
+    let filename = media_path(filename)?;
+    make_codec(&filename, stop).probe_duration()
 }
 
 fn media_path(filename: &[u8]) -> io::Result<CString> {

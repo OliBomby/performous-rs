@@ -67,6 +67,7 @@ fn translate(event: Event, time: i64) -> PlatformInput {
             } else {
                 0x301
             };
+            input.repeat = matches!(event, Event::KeyDown { repeat: true, .. });
             input.code = scancode.map_or(0, |key| key as u32);
             input.modifiers = keymod.bits();
             input.shortcut = crate::platform::defaults().modifier;
@@ -185,7 +186,7 @@ mod tests {
             repeat: true,
         };
         let down = translate(key, 445566);
-        assert!(down.present);
+        assert!(down.present && down.repeat);
         assert_eq!(down.kind, 0x300);
         assert_eq!(down.code, 88);
         assert_eq!(down.time, 445566);

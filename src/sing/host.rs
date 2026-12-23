@@ -27,6 +27,7 @@ pub(crate) trait Host {
     fn mark_broken(&mut self, broken: bool);
     fn post_scores(&mut self) -> Result<bool, String>;
     fn begin_entry(&mut self);
+    fn notice(&mut self, message: &str);
     fn flash(&mut self, key: &str) -> StageResult;
 
     fn option(&self, name: &str) -> Result<bool, String> {
@@ -139,6 +140,9 @@ impl Host for PanelHost<'_> {
     }
     fn begin_entry(&mut self) {
         self.performance.playing.begin_entry();
+    }
+    fn notice(&mut self, message: &str) {
+        self.banners.notice_text(message);
     }
     fn flash(&mut self, key: &str) -> StageResult {
         Ok(self

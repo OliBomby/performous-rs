@@ -242,6 +242,17 @@ const SCANNED: [&str; 13] = [
 ];
 
 impl Music {
+    // The preview slot is cleared after discovery. Reserve its name and the
+    // instrument names even for audio formats outside the parser's list.
+    pub(crate) fn reserved_stem(path: &std::path::Path) -> bool {
+        let Some(stem) = path.file_stem() else {
+            return false;
+        };
+        MATCHES.iter().any(|(slot, rule)| {
+            *slot != 16 && matches!(rule, Audio(names) if names.iter().any(|name| stem.eq_ignore_ascii_case(name)))
+        })
+    }
+
     fn index(&self, name: &str) -> Result<usize, usize> {
         self.stems
             .binary_search_by(|stem| stem.name.as_str().cmp(name))

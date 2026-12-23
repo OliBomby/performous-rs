@@ -80,7 +80,10 @@ impl PlatformInput {
         } else {
             &[]
         };
-        state.screen_input(self.kind, self.code, self.modifiers, self.shortcut, text)
+        ScreenInput {
+            repeat: self.repeat,
+            ..state.screen_input(self.kind, self.code, self.modifiers, self.shortcut, text)
+        }
     }
 }
 

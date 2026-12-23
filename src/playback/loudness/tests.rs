@@ -5,7 +5,6 @@ use crate::{
 };
 use std::{
     fs,
-    path::Path,
     time::{Duration, Instant},
 };
 
@@ -57,6 +56,47 @@ fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
         }
     });
     assert_eq!(seen, paths);
+}
+
+#[test]
+fn queued_and_selected_alternates_get_independent_gain_before_library_tracks() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let [queued, selected, ordinary] = ["queued", "selected", "ordinary"].map(|folder| {
+        let path = root.join(folder);
+        fs::create_dir(&path).unwrap();
+        let file = path.join("main.wav");
+        tone(&file, 0.1, 4);
+        file
+    });
+    let off = queued.with_file_name("off-vocal.WAV");
+    let other = selected.with_file_name("alternate.wav");
+    let short = queued.with_file_name("short.wav");
+    let preview = queued.with_file_name("preview.wav");
+    let stem = queued.with_file_name("drums.wav");
+    tone(&off, 0.4, 6);
+    tone(&other, 0.3, 4);
+    tone(&short, 0.2, 1);
+    tone(&preview, 0.2, 4);
+    tone(&stem, 0.2, 4);
+    let queue = Queue::default();
+    queue.push(song(&queued));
+    let pass = Pass {
+        roots: vec![root],
+        songs: Arc::new(vec![Live {
+            song: song(&ordinary),
+        }]),
+        stop: Arc::default(),
+    };
+    let mut groups = Vec::new();
+    pass.for_each(&queue, &Mutex::new(song(&selected)), |files| {
+        groups.push(files.to_vec());
+    });
+    assert_eq!(
+        groups[..5],
+        [queued, off, selected, other, ordinary].map(|p| vec![p])
+    );
+    assert_eq!(groups.len(), 8);
 }
 
 #[test]

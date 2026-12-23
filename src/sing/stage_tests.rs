@@ -223,6 +223,9 @@ impl Host for Driver {
         self.event("player song");
         self.current.begin_entry();
     }
+    fn notice(&mut self, message: &str) {
+        self.event(message);
+    }
     fn flash(&mut self, key: &str) -> StageResult {
         if key == "game/karaoke_mode" {
             assert_eq!(self.config.setting(key).get().count().unwrap(), 1);
@@ -294,6 +297,56 @@ fn controller_input_requires_a_ready_stage_and_a_playable_chart() -> StageResult
     assert!(!scene.controller_events(&host.song, false));
     scene.reset();
     assert!(!scene.ready());
+    Ok(())
+}
+
+#[test]
+fn cycle_audio_selects_one_mix_per_press_and_wraps_to_the_chart() -> StageResult {
+    let dir = tempfile::tempdir()?;
+    let mut host = Driver::default();
+    let mut stage = stage();
+    let desktop = crate::game::desktop();
+    let mut key = desktop.screen_input(0x300, 5, 0x40, 0xc0, &[]);
+    for (name, file) in [
+        ("background", "main.aac"),
+        ("Instrumental", "instrumental.aac"),
+        ("Vocals", "isolated.aac"),
+        ("", "off-vocal.aac"),
+        ("", "another.AAC"),
+        ("", "preview.aac"),
+    ] {
+        let path = dir.path().join(file);
+        std::fs::copy("tests/replays/channel-change.aac", &path)?;
+        if !name.is_empty() {
+            host.song
+                .music
+                .set_track(name, path.as_os_str().as_encoded_bytes());
+        }
+    }
+    std::fs::write(dir.path().join("broken.ogg"), b"broken")?;
+    host.enter(&mut stage)?;
+    host.events.take();
+    stage.set_menu(true);
+    stage_input(&mut stage, &mut host, &key)?;
+    stage.set_menu(false);
+    stage_input(&mut stage, &mut host, &key)?;
+    key.repeat = true;
+    stage_input(&mut stage, &mut host, &key)?;
+    key.repeat = false;
+    for _ in 0..3 {
+        stage_input(&mut stage, &mut host, &key)?;
+    }
+    host.check(&[
+        "instrumental.aac",
+        "another.AAC",
+        "off-vocal.aac",
+        "main.aac",
+    ]);
+    assert!(host.sound.paused());
+    assert!(!host.option("audio/mute_vocals_track")?);
+    host.sound
+        .play_files(&host.song.music, true, false, 0., 0.)?;
+    assert_eq!(host.sound.cycle_audio(), None);
     Ok(())
 }
 

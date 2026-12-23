@@ -2,13 +2,16 @@
 //! with the renderer and scoring thread. A seek never borrows the mixer.
 use super::{AudioClock, Stream, audio_clock, fade};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 
 pub struct Transport {
     cursor: AtomicI64,
     clock: AudioClock,
     rate: f64,
     durations: Vec<Arc<AtomicU64>>,
+    // The first choice restores the chart mix, including live stem controls.
+    choices: Vec<(String, Option<usize>)>,
+    selected: AtomicUsize,
     preview: bool,
     suppress: AtomicBool,
 }
@@ -19,6 +22,8 @@ pub fn transport(rate: u32, preview: bool, suppress: bool) -> Transport {
         clock: audio_clock(),
         rate: f64::from(rate),
         durations: Vec::new(),
+        choices: Vec::new(),
+        selected: AtomicUsize::new(0),
         preview,
         suppress: AtomicBool::new(suppress),
     }
@@ -51,6 +56,19 @@ impl Transport {
         self.suppress.fetch_xor(true, Ordering::Relaxed);
     }
 
+    pub(super) fn add_choice(&mut self, label: String, solo: Option<usize>) {
+        self.choices.push((label, solo));
+    }
+
+    pub(super) fn cycle_audio(&self) -> Option<&str> {
+        if self.choices.len() < 2 {
+            return None;
+        }
+        let next = (self.selected.load(Ordering::Relaxed) + 1) % self.choices.len();
+        self.selected.store(next, Ordering::Relaxed);
+        Some(&self.choices[next].0)
+    }
+
     pub fn prepare_track(&self, stream: &Stream, name: &str) -> super::types::Preparation {
         use super::types::Preparation;
         let pos = self.cursor.load(Ordering::Acquire);
@@ -80,6 +98,7 @@ struct Track {
     stream: Stream,
     level: f64,
     pitch: f64,
+    alternate: bool,
 }
 
 pub struct Mixer {
@@ -112,11 +131,16 @@ impl Mixer {
     /// The decoder and this track share the same PCM ring and wakeups.
     pub fn attach(&mut self, time: &mut Transport, name: String, stream: &Stream) {
         time.durations.push(Arc::clone(&stream.duration));
+        self.add_track(name, stream, false);
+    }
+
+    pub(super) fn add_track(&mut self, name: String, stream: &Stream, alternate: bool) {
         self.tracks.push(Track {
             name,
             stream: stream.clone(),
             level: 1.0,
             pitch: 0.0,
+            alternate,
         });
     }
 
@@ -170,10 +194,27 @@ impl Mixer {
         self.samples.clear();
         self.samples.resize(output.len(), 0.0);
         let mut playing = false;
-        for track in &self.tracks {
-            playing |= track
-                .stream
-                .read(&mut self.samples, position, track.level as f32);
+        let solo = time
+            .choices
+            .get(time.selected.load(Ordering::Relaxed))
+            .and_then(|choice| choice.1);
+        for (index, track) in self.tracks.iter().enumerate() {
+            // Advance every decoder against the same cursor, including seeks.
+            // Only the chart's original stems determine when playback ends.
+            let live = if solo.map_or(!track.alternate, |selected| selected == index) {
+                let level = if solo.is_some() {
+                    1.
+                } else {
+                    track.level as f32
+                };
+                track.stream.read(&mut self.samples, position, level)
+            } else {
+                // A zero-gain read can still clear the shared buffer at a
+                // seek or countdown boundary. Move past this block silently.
+                let end = position.saturating_add(output.len() as i64);
+                track.stream.read(&mut [], end, 1.)
+            };
+            playing |= live && !track.alternate;
         }
         fade(
             output,
@@ -221,6 +262,42 @@ impl Effect {
 mod tests {
     use super::*;
     use crate::playback::stream;
+
+    #[test]
+    fn cycling_mixes_keeps_the_cursor_stem_controls_and_original_end() {
+        let mut time = transport(4, false, false);
+        let mut mix = mixer(4, 0.);
+        let mut original = stream(64, 4);
+        original.configure(1.5, 1.);
+        original.write(&[32767; 12], 0);
+        mix.attach(&mut time, "background".into(), &original);
+        assert_eq!(time.cycle_audio(), None);
+
+        let other = stream(64, 4);
+        other.write(&[0, 0, 0, 32767, 0, 0, -32767, 0, 0, 0, 0, 0], 0);
+        time.add_choice("main".into(), None);
+        time.add_choice("off".into(), Some(1));
+        mix.add_track(String::new(), &other, true);
+        time.seek(-0.25);
+        let mut countdown = [0.; 4];
+        assert!(mix.render(&time, &mut countdown, 100));
+        assert_eq!(countdown, [1., 1., 0., 0.]);
+        assert_eq!(time.cycle_audio(), Some("off"));
+        mix.track_level("background", 0.5);
+        let mut block = [0.; 2];
+        assert!(mix.render(&time, &mut block, 100));
+        assert_eq!(block, [0., 1.]);
+        time.seek(0.75);
+        block.fill(0.);
+        assert!(mix.render(&time, &mut block, 100));
+        assert_eq!(block, [-1., 0.]);
+        assert_eq!(time.cycle_audio(), Some("main"));
+        block.fill(0.);
+        assert!(mix.render(&time, &mut block, 100));
+        assert_eq!(block, [0.5, 0.5]);
+        assert_eq!(time.duration(), 1.5);
+        assert!(!mix.render(&time, &mut block, 100));
+    }
 
     #[test]
     fn forward_seek_plays_the_requested_buffered_frame_immediately() {

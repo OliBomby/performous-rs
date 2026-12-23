@@ -58,6 +58,12 @@ pub(crate) fn stage_input(
             let paused = !host.option(name)?;
             stage.media.pause_camera(paused);
         }
+    } else if shortcut == Shortcut::CycleAudio {
+        if !event.repeat
+            && let Some(file) = host.output().cycle_audio()
+        {
+            host.notice(&file);
+        }
     } else if shortcut == Shortcut::Reload {
         let start = super::Start::Reload(host.output().position());
         super::load_stage(stage, host, start)?;

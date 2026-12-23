@@ -1,6 +1,6 @@
 //! A single background pass per library reload. Playback never owns or waits
 //! for the tagger. A reader keeps the gain it found when it opened the file.
-use super::DecoderStop;
+use super::{DecoderStop, alternates};
 use crate::library::{self, Live, Progress, Song};
 use crate::logging::{
     record_message,
@@ -8,7 +8,7 @@ use crate::logging::{
 };
 use crate::playlist::Queue;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 
@@ -114,9 +114,22 @@ impl Pass {
         });
     }
 
+    // Resolve links before checking folder boundaries and duplicates.
+    fn in_library(&self, file: &Path) -> Option<PathBuf> {
+        let path = dunce::canonicalize(file).ok()?;
+        self.roots
+            .iter()
+            .any(|root| path.starts_with(root))
+            .then_some(path)
+    }
+
     fn for_each(&self, queue: &Queue, view: &Mutex<Song>, mut process: impl FnMut(&[PathBuf])) {
         let mut tried = HashSet::new();
         let mut visited = HashSet::new();
+        let mut visit = |file: &Path| {
+            let path = self.in_library(file)?;
+            visited.insert(path.clone()).then_some(path)
+        };
         let mut library = self.songs.iter();
         let entries = self.roots.iter().flat_map(walkdir::WalkDir::new);
         let mut loose = entries
@@ -126,7 +139,7 @@ impl Pass {
                     .inspect_err(|e| warn(format!("ReplayGain directory scan: {e}")))
                     .ok()
             })
-            .filter(|file| file.file_type().is_file() && tags::is_audio(file.path()));
+            .filter(|file| file.file_type().is_file() && alternates::is_audio(file.path()));
 
         while active(&self.stop) {
             // Recheck the queue and selection between groups of stems.
@@ -141,30 +154,54 @@ impl Pass {
                 .find(|song| !song.is_null() && tried.insert(song.identity()))
                 .cloned();
 
-            let files = if let Some(song) = next {
-                let Some(chart) = song.read() else { continue };
-                chart
-                    .music
-                    .stems
-                    .iter()
-                    .filter(|stem| !stem.file.is_empty())
-                    .filter_map(|stem| library::path(&stem.file).ok())
-                    .collect()
-            } else if let Some(file) = loose.next() {
-                vec![file.into_path()]
-            } else {
-                break;
+            let Some(song) = next else {
+                let Some(file) = loose.next() else { break };
+                if let Some(path) = visit(file.path()) {
+                    process(&[path]);
+                }
+                continue;
             };
 
-            // Resolve links before checking folder boundaries and duplicates.
-            let paths: Vec<_> = files
-                .into_iter()
-                .filter_map(|file| dunce::canonicalize(file).ok())
-                .filter(|path| self.roots.iter().any(|root| path.starts_with(root)))
-                .filter(|path| visited.insert(path.clone()))
-                .collect();
-            if !paths.is_empty() {
-                process(&paths);
+            // Release the chart lock before filesystem access or decoding.
+            let Some(music) = song.read().map(|chart| chart.music.clone()) else {
+                continue;
+            };
+            let mut backing = None;
+            let mut stems = Vec::new();
+            for stem in &music.stems {
+                if stem.file.is_empty() {
+                    continue;
+                }
+                let Some(path) = library::native_path(&stem.file).ok().and_then(&mut visit) else {
+                    continue;
+                };
+                if stem.name == "background" {
+                    backing = Some(path.clone());
+                    // With a declared instrumental, the full mix never plays
+                    // alongside the instrumental and vocal stems.
+                    if !music.track("Instrumental").is_empty() {
+                        process(&[path]);
+                        continue;
+                    }
+                }
+                stems.push(path);
+            }
+            if !stems.is_empty() {
+                process(&stems);
+            }
+
+            // Alternate mixes inherit this song's priority, not its gain.
+            if let Some(backing) = backing
+                && active(&self.stop)
+            {
+                for file in alternates::find(&music, &backing, None, &self.stop) {
+                    if !active(&self.stop) {
+                        return;
+                    }
+                    if let Some(path) = visit(&file) {
+                        process(&[path]);
+                    }
+                }
             }
         }
     }

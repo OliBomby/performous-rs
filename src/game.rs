@@ -30,6 +30,7 @@ pub mod types {
     #[derive(Debug, Default)]
     pub struct PlatformInput {
         pub present: bool,
+        pub repeat: bool,
         pub kind: u32,
         pub code: u32,
         pub modifiers: u16,
@@ -42,6 +43,7 @@ pub mod types {
     pub struct ScreenInput<'a> {
         pub action: Key,
         pub pressed: bool,
+        pub repeat: bool,
         pub typed: bool,
         pub code: u32,
         pub modified: bool,
@@ -240,6 +242,7 @@ impl Desktop {
                 Key::Forward
             },
             pressed,
+            repeat: false,
             typed,
             code: if pressed { code } else { 0 },
             modified: pressed && modifiers & shortcut != 0,
