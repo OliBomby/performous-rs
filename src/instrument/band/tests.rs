@@ -339,6 +339,17 @@ fn update_marks_chords_passed() {
 }
 
 #[test]
+fn perfect_drum_score_is_independent_of_midi_note_length() {
+    for length in [0., 0.25] {
+        let track = make_track(&[(0, 1., 1. + length), (1, 2., 2. + length)]);
+        let mut p = Player::new(&track, true, EXPERT);
+        p.press(1., DRUMS_KICK);
+        p.press(2., DRUMS_RED);
+        assert_eq!(p.session.displayed_score(), 10_000, "length {length}");
+    }
+}
+
+#[test]
 fn drum_hit_on_time() {
     let track = make_track(&[(0, 1.0, 1.0), (1, 1.0, 1.0), (2, 2.0, 2.0)]);
     let mut p = Player::new(&track, true, EXPERT);

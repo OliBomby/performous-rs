@@ -221,7 +221,7 @@ impl Chart {
                 chord.fret[fret] = true;
                 chord.polyphony += 1;
                 chart.maximum += 50.0;
-                if note.length() > 0.0 {
+                if !mode.drums && note.length() > 0.0 {
                     chart.maximum += 50.0 * note.length();
                 }
                 *notes = tail;
