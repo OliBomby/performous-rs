@@ -373,7 +373,23 @@ impl Refresh {
         while progress.running()
             && let Some(entry) = files.next()
         {
-            let entry = entry?;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    // The iterator has consumed this child. Its siblings
+                    // are still reachable even if the child could not open.
+                    use crate::logging::{
+                        record,
+                        types::{Level, System},
+                    };
+                    record(
+                        System::Songs,
+                        Level::Warning,
+                        format!("Skipping entry under {}: {error}", root.display()).as_bytes(),
+                    );
+                    continue;
+                }
+            };
             let cached = match &entry {
                 Event::Continue => continue,
                 Event::File(path) => self.previous.get_mut(path.as_os_str().as_encoded_bytes()),

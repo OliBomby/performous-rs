@@ -405,10 +405,17 @@ impl Progress {
             let root = native_path(root)?;
             let result = match root.metadata() {
                 Ok(meta) if meta.is_dir() => {
-                    // A platform error ends only this root. Malformed charts
-                    // are handled by publish_file and leave the walk running.
+                    // A chart can disappear after enumeration. Keep its failure
+                    // local to that entry, including on a cache hit.
                     if let Err(error) = index.walk(root, self, |entry, cached, rows| {
-                        count += usize::from(visit(host, entry, cached, rows)?);
+                        match visit(host, entry, cached, rows) {
+                            Ok(loaded) => count += usize::from(loaded),
+                            Err(error) => record(
+                                System::Songs,
+                                Level::Warning,
+                                format!("Skipping {entry:?}: {error}").as_bytes(),
+                            ),
+                        }
                         Ok(())
                     }) {
                         report(
@@ -754,6 +761,46 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(cached.mtime(), expected);
         assert!(matches!(cached, Cached::Saved { .. }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_chart_link_does_not_hide_later_songs() {
+        crate::settings::install_catalog_test_settings();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("songs");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("song.ogg"), "").unwrap();
+        // Keep directory order stable and make the first link dangling,
+        // regardless of the filesystem's iteration order.
+        for name in ["a.txt", "b.txt"] {
+            std::os::unix::fs::symlink(dir.path().join(name), root.join(name)).unwrap();
+        }
+        let last = fs::read_dir(&root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|name| name != "song.ogg")
+            .last()
+            .unwrap();
+        fs::write(
+            dir.path().join(last),
+            "#TITLE:Song\n#ARTIST:Band\n#BPM:120\n#MP3:song.ogg\n: 0 2 9 a\nE\n",
+        )
+        .unwrap();
+        let state = progress();
+        assert!(state.start());
+        let mut host = DesktopScan {
+            progress: &state,
+            index: &crate::catalog::SongIndex::default(),
+            export: &[],
+        };
+        let cache = dir.path().join("songs.json");
+        let roots = [Name {
+            bytes: root.as_os_str().as_encoded_bytes().to_vec(),
+        }];
+        state.load(&cache, &roots, &mut host, || 1).unwrap();
+        assert_eq!(state.songs().count(), 1);
+        assert_eq!(read_cache(cache).unwrap().songs.len(), 1);
     }
 
     #[test]
