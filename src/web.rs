@@ -1,6 +1,6 @@
 //! HTTP routes, playlist commands and the JSON format consumed by the web UI.
 use crate::charts::types::SongInfo;
-use serde::Serialize;
+use serde::{Serialize, Serializer, ser::SerializeSeq};
 use serde_json::Value;
 
 #[cfg(feature = "webserver")]
@@ -135,36 +135,34 @@ pub fn mime(path: &str) -> &'static str {
 }
 
 pub fn snapshot(info: &SongInfo, error: bool, duration: f64) -> Song {
-    Song {
-        title: info.title.clone(),
-        artist: info.artist.clone(),
-        edition: info.edition.clone(),
-        language: info.language.clone(),
-        creator: info.creator.clone(),
-        provided_by: info.provider.clone(),
-        comment: info.comment.clone(),
-        error,
-        duration,
-        entry_id: None,
+    let mut row = Song::default();
+    row.set_metadata(info, error);
+    row.duration = duration;
+    row
+}
+
+impl Song {
+    fn set_metadata(&mut self, info: &SongInfo, error: bool) {
+        self.title.clone_from(&info.title);
+        self.artist.clone_from(&info.artist);
+        self.edition.clone_from(&info.edition);
+        self.language.clone_from(&info.language);
+        self.creator.clone_from(&info.creator);
+        self.provided_by.clone_from(&info.provider);
+        self.comment.clone_from(&info.comment);
+        self.error = error;
     }
 }
 
 #[cfg(feature = "webserver")]
-pub(crate) fn song_snapshot(
-    song: &crate::library::Song,
-    duration: bool,
-) -> Result<Song, &'static str> {
+pub(crate) fn playlist_song(song: &crate::library::Song) -> Result<Song, &'static str> {
     let chart = song.read().ok_or("Missing song")?;
     let mut row = snapshot(
         &chart.info,
         chart.status == crate::library::types::LoadStatus::ParserError,
-        if duration {
-            chart.cached_duration()
-        } else {
-            0.
-        },
+        chart.cached_duration(),
     );
-    if duration && row.duration < 1. {
+    if row.duration < 1. {
         // Never block a stage edit on an uncached playlist file probe.
         let path = chart.music.backing_audio().to_vec();
         drop(chart);
@@ -288,21 +286,63 @@ struct SongRow<'a> {
     #[serde(rename = "Duration", skip_serializing_if = "Option::is_none")]
     duration: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
+    name: Option<std::fmt::Arguments<'a>>,
+}
+
+impl Song {
+    fn write_row<S: SerializeSeq>(&self, list: List, seq: &mut S) -> Result<(), S::Error> {
+        if list == List::Search {
+            return seq.serialize_element(self);
+        }
+        seq.serialize_element(&SongRow {
+            song: self,
+            duration: (list == List::Playlist).then_some(self.duration),
+            name: (list == List::Library).then_some(format_args!("{} {}", self.artist, self.title)),
+        })
+    }
+}
+
+fn song_buffer(list: List, count: usize) -> Vec<u8> {
+    // Library rows repeat the artist and title in the display name.
+    let bytes = if list == List::Library { 240 } else { 176 };
+    Vec::with_capacity(count * bytes + 2)
 }
 
 pub fn songs(list: List, rows: &[Song]) -> serde_json::Result<String> {
-    // Stream the rows into one buffer even for large libraries.
-    let mut out = Vec::with_capacity(rows.len() * 160 + 2);
+    if list == List::Search {
+        return serde_json::to_string(rows);
+    }
+    let mut out = song_buffer(list, rows.len());
     let mut serializer = serde_json::Serializer::new(&mut out);
-    serde::Serializer::collect_seq(
-        &mut serializer,
-        rows.iter().map(|song| SongRow {
-            song,
-            duration: (list == List::Playlist).then_some(song.duration),
-            name: (list == List::Library).then(|| format!("{} {}", song.artist, song.title)),
-        }),
-    )?;
+    let mut seq = serializer.serialize_seq(Some(rows.len()))?;
+    for song in rows {
+        song.write_row(list, &mut seq)?;
+    }
+    seq.end()?;
+    Ok(String::from_utf8(out).expect("serde_json emits UTF-8"))
+}
+
+#[cfg(feature = "webserver")]
+pub(crate) fn browse<'a>(
+    list: List,
+    rows: impl ExactSizeIterator<Item = &'a crate::library::Song>,
+) -> crate::graph::AssetResult<String> {
+    let mut out = song_buffer(list, rows.len());
+    let mut serializer = serde_json::Serializer::new(&mut out);
+    let mut seq = serializer.serialize_seq(Some(rows.len()))?;
+    // Reuse the strings for the next snapshot. Release each chart lock
+    // before encoding the row or reading another chart.
+    let mut row = Song::default();
+    for song in rows {
+        let chart = song.read().ok_or("Missing song")?;
+        row.set_metadata(
+            &chart.info,
+            chart.status == crate::library::types::LoadStatus::ParserError,
+        );
+        drop(chart);
+        row.write_row(list, &mut seq)?;
+    }
+    seq.end()?;
     Ok(String::from_utf8(out).expect("serde_json emits UTF-8"))
 }
 

@@ -66,8 +66,11 @@ impl Event {
         );
         match web::get(path) {
             Get::Library => {
-                let rows = host.browse("", &browser::web_order(&self.query))?;
-                self.reply.json(web::songs(List::Library, &rows)?);
+                self.reply.json(host.browse(
+                    List::Library,
+                    "",
+                    &browser::web_order(&self.query),
+                )?);
             }
             Get::Playlist => self
                 .reply
@@ -90,8 +93,8 @@ impl Event {
         let cmd = web::post(&self.path, &self.body, host.queue.size());
         match cmd.operation {
             Operation::Search => {
-                let rows = host.browse(&cmd.query, &browser::web_order(""))?;
-                self.reply.json(web::songs(List::Search, &rows)?);
+                self.reply
+                    .json(host.browse(List::Search, &cmd.query, &browser::web_order(""))?);
                 return Ok(());
             }
             Operation::Add => {

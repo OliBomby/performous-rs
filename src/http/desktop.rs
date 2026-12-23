@@ -12,7 +12,7 @@ use crate::{
     playlist::Queue,
     web::{
         self,
-        types::{Song, Translation},
+        types::{List, Song, Translation},
     },
 };
 use std::sync::{Arc, Mutex};
@@ -50,16 +50,13 @@ impl Host {
             .collect()
     }
 
-    pub fn browse(&mut self, query: &str, order: &WebOrder) -> AssetResult<Vec<Song>> {
+    pub fn browse(&mut self, list: List, query: &str, order: &WebOrder) -> AssetResult<String> {
         let rows = self.progress.web_songs();
         if self.progress.take_metadata_change() {
             self.view.invalidate();
         }
-        self.view
-            .indices(&rows, query, order)?
-            .iter()
-            .map(|&i| Ok(web::song_snapshot(&rows[i].song, false)?))
-            .collect()
+        let indices = self.view.indices(&rows, query, order)?;
+        web::browse(list, indices.iter().map(|&i| &rows[i].song))
     }
 
     pub fn playlist(&self) -> AssetResult<Vec<Song>> {
@@ -68,7 +65,7 @@ impl Host {
             .items()
             .iter()
             .map(|row| {
-                let mut song = web::song_snapshot(&row.song, true)?;
+                let mut song = web::playlist_song(&row.song)?;
                 song.entry_id = Some(row.id);
                 Ok(song)
             })
@@ -181,6 +178,15 @@ mod tests {
         }
     }
 
+    fn browse(host: &mut Host, query: &str, order: &WebOrder) -> AssetResult<Vec<Song>> {
+        let list = if query.is_empty() {
+            List::Library
+        } else {
+            List::Search
+        };
+        Ok(serde_json::from_str(&host.browse(list, query, order)?)?)
+    }
+
     fn song(artist: &str, title: &str) -> library::Song {
         let mut chart = library::empty_chart(0);
         chart.info.artist = artist.into();
@@ -188,6 +194,37 @@ mod tests {
         chart.collate(artist.as_bytes(), title.as_bytes(), b"track.txt");
         chart.set_cached_duration(60.);
         library::Song::new(chart)
+    }
+
+    #[test]
+    fn streamed_results_match_snapshots_and_clear_previous_metadata() {
+        let mut first = song("A\nB", "🎤 \"title\"");
+        {
+            let mut chart = first.edit().unwrap();
+            chart.info.language = "English".into();
+            chart.info.provider = "Provider".into();
+            chart.info.comment = "comment".into();
+            chart.status = LoadStatus::ParserError;
+        }
+        let second = song("", "Short");
+        let songs = [&first, &second];
+        let snapshots = songs.map(|song| {
+            let chart = song.read().unwrap();
+            web::snapshot(&chart.info, chart.status == LoadStatus::ParserError, 0.)
+        });
+        for list in [List::Library, List::Search] {
+            let json = web::browse(list, songs.into_iter()).unwrap();
+            assert_eq!(json, web::songs(list, &snapshots).unwrap());
+            let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(parsed[0]["HasError"], true);
+            assert_eq!(parsed[1]["HasError"], false);
+            assert_eq!(parsed[1]["Comment"], "");
+            if list == List::Library {
+                assert_eq!(parsed[0]["name"], "A\nB 🎤 \"title\"");
+            } else {
+                assert!(parsed[0].get("name").is_none());
+            }
+        }
     }
 
     #[test]
@@ -228,9 +265,9 @@ mod tests {
         let worker = std::thread::spawn(move || {
             crate::collation::publish("en", "en").unwrap();
             let order = web_order("sort=artist&order=ascending");
-            let all = host.browse("", &order).unwrap();
+            let all = browse(&mut host, "", &order).unwrap();
             assert_eq!(all[0].title, "West");
-            let found = host.browse("Alpha", &web_order("")).unwrap();
+            let found = browse(&mut host, "Alpha", &web_order("")).unwrap();
             assert_eq!(found.len(), 1);
             assert_eq!(host.add(&found[0]).unwrap(), Added::Queued);
             assert_eq!(host.playlist().unwrap()[0].title, "Alpha");
@@ -254,14 +291,14 @@ mod tests {
         host.progress.songs().publish(first.clone());
         host.progress.songs().publish(song("Two", "B"));
         let order = web_order("sort=title&order=descending");
-        assert_eq!(host.browse("", &order).unwrap()[0].title, "B");
+        assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "B");
         {
             let mut chart = first.edit().unwrap();
             chart.info.title = "Z".into();
             chart.collate(b"One", b"Z", b"track.txt");
         }
         host.progress.metadata_changed();
-        assert_eq!(host.browse("", &web_order("")).unwrap()[0].title, "Z");
+        assert_eq!(browse(&mut host, "", &web_order("")).unwrap()[0].title, "Z");
     }
 
     #[test]
@@ -271,15 +308,15 @@ mod tests {
         host.progress.songs().publish(song("One", "Old"));
         let scan = host.progress.begin(&[], &[]).unwrap();
         host.progress.songs().clear();
-        assert_eq!(host.browse("", &order).unwrap()[0].title, "Old");
+        assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "Old");
         host.progress.songs().publish(song("Two", "New"));
-        assert_eq!(host.browse("", &order).unwrap()[0].title, "Old");
+        assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "Old");
         drop(scan);
-        let rows = host.browse("", &order).unwrap();
+        let rows = browse(&mut host, "", &order).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].title, "New");
         host.progress.songs().publish(song("Three", "Younger"));
-        let rows = host.browse("", &order).unwrap();
+        let rows = browse(&mut host, "", &order).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].title, "Younger");
     }
