@@ -132,14 +132,11 @@ fn live_stores_move_legacy_profiles_and_scores_into_the_saved_order() {
         ..Score::default()
     };
     scores
-        .restore(
-            vec![row(5, 3500), row(7, 1999), row(1, 5000), row(6, 5000)],
-            2000,
-        )
+        .restore(vec![row(5, 3500), row(7, 1999), row(1, 5000), row(6, 5000)])
         .unwrap();
     assert_eq!(
         scores.saved_scores(),
-        [row(1, 5000), row(6, 5000), row(5, 3500)]
+        [row(1, 5000), row(6, 5000), row(5, 3500), row(7, 1999)]
     );
-    assert!(scores.restore(vec![Score::default()], 0).is_err());
+    assert!(scores.restore(vec![Score::default()]).is_err());
 }

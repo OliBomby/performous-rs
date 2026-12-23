@@ -60,11 +60,7 @@ impl Book {
             .load(rows.players, text.settings())
             .map_err(|e| e.to_string())?;
         self.songs.restore(&rows.songs, text)?;
-        let minimum = u32::from(text.settings().read(
-            "game/highscore_minimum",
-            crate::settings::types::Item::count,
-        )?);
-        self.history.restore(rows.scores, minimum)?;
+        self.history.restore(rows.scores)?;
         Ok(true)
     }
 

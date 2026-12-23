@@ -96,10 +96,22 @@ pub fn history() -> Box<History> {
 }
 
 impl History {
-    /// Admission must see file order, including ties and earlier top-sixteen scores.
-    pub fn restore(&mut self, scores: Vec<Entry>, minimum: u32) -> Result<(), String> {
+    pub fn restore(&mut self, scores: Vec<Entry>) -> Result<(), String> {
         for score in scores {
-            self.insert(score, minimum)?;
+            Self::validate(score.score, &score.track)?;
+            self.record(score);
+        }
+        Ok(())
+    }
+
+    fn validate(score: u32, track: &str) -> Result<(), String> {
+        if track.is_empty() {
+            return Err("No track given".into());
+        }
+        if score > MAX_SCORE {
+            return Err(format!(
+                "Invalid score value, maximum is {MAX_SCORE} but got {score}"
+            ));
         }
         Ok(())
     }
@@ -163,45 +175,33 @@ impl History {
         track: &str,
         minimum: u32,
     ) -> Result<bool, String> {
-        if score > MAX_SCORE {
-            return Err(format!(
-                "Invalid score value, maximum is {MAX_SCORE} but got {score}"
-            ));
-        }
-        if score < minimum {
-            return Ok(false);
-        }
-        let mut position = 0;
-        for &i in self.for_song(song, level) {
-            let item = &self.entries[i];
-            if score > item.score {
-                break;
-            }
-            if item.track == track {
-                position += 1;
-                if position == TOP {
-                    return Ok(false);
-                }
-            }
-        }
-        Ok(true)
+        Self::validate(score, track)?;
+        Ok(score >= minimum
+            && self
+                .for_song(song, level)
+                .iter()
+                .map(|&i| &self.entries[i])
+                .take_while(|item| item.score >= score)
+                .filter(|item| item.track == track)
+                .take(TOP)
+                .count()
+                < TOP)
     }
 
     pub fn insert(&mut self, item: Entry, minimum: u32) -> Result<(), String> {
-        if item.track.is_empty() {
-            return Err("No track given".into());
-        }
         if self.qualifies(item.score, item.song, item.level, &item.track, minimum)? {
-            // The threshold limits new admissions. Existing results survive
-            // until the database is saved and read again.
-            let scores = self.by_song.entry((item.song, item.level)).or_default();
-            scores.panel.take();
-            let order = &mut scores.order;
-            let at = order.partition_point(|&i| self.entries[i].score >= item.score);
-            order.insert(at, self.entries.len());
-            self.entries.push(item);
+            self.record(item);
         }
         Ok(())
+    }
+
+    fn record(&mut self, item: Entry) {
+        let scores = self.by_song.entry((item.song, item.level)).or_default();
+        scores.panel.take();
+        let order = &mut scores.order;
+        let at = order.partition_point(|&i| self.entries[i].score >= item.score);
+        order.insert(at, self.entries.len());
+        self.entries.push(item);
     }
 
     pub fn query(&self, filter: Filter, track: &str) -> Vec<usize> {

@@ -32,6 +32,9 @@ fn top_sixteen_controls_admission_without_discarding_history() {
     assert_eq!(scores.for_song(0, 1)[16], 15);
     assert_eq!(scores.top(0, 1), 5001);
     assert_eq!(scores.top(0, 2), 0);
+    let mut loaded = scores::history();
+    loaded.restore(scores.saved_scores()).unwrap();
+    assert_eq!(loaded.saved_scores(), scores.saved_scores());
     assert!(scores.insert(entry(u32::MAX, 0), 0).is_err());
 }
 
@@ -339,7 +342,7 @@ fn stored_score_fields_survive_xml_round_trip() {
     };
     let decoded = decode(&records.xml().unwrap()).unwrap();
     let mut loaded = scores::history();
-    loaded.restore(decoded.scores, 2000).unwrap();
+    loaded.restore(decoded.scores).unwrap();
     assert_eq!(loaded.for_song(12, 0), [0, 1]);
     assert_eq!(loaded.entries(), records.scores);
 }
