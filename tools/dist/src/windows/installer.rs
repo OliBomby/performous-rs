@@ -50,7 +50,7 @@ pub(super) fn create(work: &Path, version: &str) -> Result {
     let output = work
         .parent()
         .unwrap()
-        .join(format!("Performous-{version}.exe"));
+        .join(format!("performous-rs-{version}.exe"));
     fs::rename(work.join("installer.exe"), &output)?;
     println!("Created {}", output.display());
     Ok(())

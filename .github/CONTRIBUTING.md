@@ -1,4 +1,4 @@
-# Contributing to Performous
+# Contributing to Performous-rs
 
 ## Building
 
@@ -124,7 +124,8 @@ labels and help text.
 `cargo dist` runs the release build and stages resources and translations
 under `target/dist/<platform>`. Use an empty destination directory to avoid
 mixing files from different versions. Set `PERFORMOUS_VERSION` to override
-the version derived from Git tags.
+the version. Local builds use the exact release tag when present. Otherwise
+they use the version in `Cargo.toml` and include the Git revision when available.
 
 - On Linux, run `cargo dist linux target/stage/usr` to stage the executable,
   shared data, desktop launcher and icon under a package prefix. Keep the
@@ -132,11 +133,11 @@ the version derived from Git tags.
 - On macOS, run `cargo dist macos` to produce `target/dist/macos/Performous.app`.
   Packaging uses dylibbundler and Apple's command line tools to relink, sign
   and launch the app. Use `cargo dist macos --dmg` to also create and verify
-  `target/dist/Performous-<version>-macos-<arch>.dmg`.
+  `target/dist/performous-rs-<version>-macos-<arch>.dmg`.
 - For a [portable Windows build](#windows), run `cargo dist windows`.
   For an installer, install NSIS 3 and run `cargo dist windows --installer`
   on Windows or Linux. Set `MAKENSIS` to the compiler path if `makensis`
-  is outside your PATH. The installer is `target/dist/Performous-<version>.exe`.
+  is outside your PATH. The installer is `target/dist/performous-rs-<version>.exe`.
 
 With a custom staging directory, the installer or disk image goes beside it.
 Python is only needed to [regenerate replay fixtures](../tests/replays/README.md).
@@ -153,7 +154,7 @@ with the tag field empty. This runs the checks and builds downloadable packages
 without creating a release. Pushes to `master` and release candidate branches
 also produce packages. Pull requests run Rust checks and CodeQL only.
 
-Push a tag such as `1.4.0` for a stable release or `1.4.0-rc1` for a
+Push a tag such as `2.0.0` for a stable release or `2.0.0-rc1` for a
 pre-release. Both publish automatically once Rust checks, CodeQL and all
 platform builds succeed. The publisher verifies the tagged commit and the
 SHA-256 digests of all eight packages and `SHA256SUMS` before publishing.

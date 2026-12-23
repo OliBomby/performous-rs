@@ -3,8 +3,9 @@ set -euo pipefail
 
 version=${PERFORMOUS_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
 export PERFORMOUS_VERSION="$version"
-# Debian and RPM sort ~rc1 before the corresponding stable version.
-package_version=${version/-rc/~rc}
+# Debian and RPM sort ~dev before ~rc1 and both before the stable version.
+package_version=${version/-dev/~dev}
+package_version=${package_version/-rc/~rc}
 stage=$(mktemp -d)
 cargo dist linux "$stage/usr"
 mkdir -p "$stage/usr/share/man/man6"
@@ -36,7 +37,7 @@ Version: ${package_version//-/.}
 Release: 1
 Summary: Karaoke, band and dance game
 License: GPL-2.0-or-later
-URL: https://performous.org
+URL: https://github.com/OliBomby/performous-rs
 
 %description
 Sing, play instruments and dance to your favorite songs.

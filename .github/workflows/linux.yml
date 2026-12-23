@@ -37,7 +37,7 @@ jobs:
           docker run --rm -e PERFORMOUS_VERSION -v "$PWD:/src" performous-build
           package=$(find target/packages -type f \( -name '*.deb' -o -name '*.rpm' \))
           test -s "$package"
-          name="Performous-${PERFORMOUS_VERSION}-${DISTRO}_$VERSION.${package##*.}"
+          name="performous-rs-${PERFORMOUS_VERSION}-${DISTRO}_$VERSION.${package##*.}"
           cp "$package" "$name"
           echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7

@@ -57,7 +57,7 @@ Section
   WriteRegStr HKLM ${REGKEY} "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM ${REGKEY} "DisplayIcon" "$INSTDIR\Performous.exe"
   WriteRegStr HKLM ${REGKEY} "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM ${REGKEY} "HelpLink" "https://performous.org/"
+  WriteRegStr HKLM ${REGKEY} "HelpLink" "https://github.com/OliBomby/performous-rs"
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKLM ${REGKEY} "EstimatedSize" "$0"

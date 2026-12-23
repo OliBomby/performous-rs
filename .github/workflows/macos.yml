@@ -36,7 +36,7 @@ jobs:
       - run: cargo dist macos --dmg
       - name: Verify the disk image
         run: |
-          name="Performous-${PERFORMOUS_VERSION}-macos-$(uname -m).dmg"
+          name="performous-rs-${PERFORMOUS_VERSION}-macos-$(uname -m).dmg"
           image="$PWD/target/dist/$name"
           volume=$(mktemp -d)
           hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$image"

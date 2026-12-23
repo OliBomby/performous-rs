@@ -216,8 +216,9 @@ pub(crate) fn report_fatal(exception: &[u8]) {
         let _ = err.flush();
     }
     let text = format!(
-        "{}\nIf you think this is a bug in Performous, please report it at \n  https://github.com/performous/performous/issues",
-        String::from_utf8_lossy(exception)
+        "{}\nReport bugs in the Rust port at\n  {}/issues",
+        String::from_utf8_lossy(exception),
+        env!("CARGO_PKG_REPOSITORY")
     );
     let _ = show_simple_message_box(MessageBoxFlag::ERROR, "FATAL ERROR", &text, None);
 }

@@ -54,12 +54,21 @@ fn version() -> String {
         if let Some(branch) = head.trim().strip_prefix("ref: ") {
             println!("cargo:rerun-if-changed=.git/{branch}");
         }
+        // The fork inherits upstream tags. Only use a tag at this commit.
         if let Ok(out) = Command::new("git")
-            .args(["describe", "--tags", "--match", "[0-9]*"])
+            .args(["describe", "--tags", "--exact-match", "--match", "[0-9]*"])
             .output()
             && out.status.success()
         {
             return String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        }
+        if let Ok(out) = Command::new("git")
+            .args(["rev-parse", "--short=7", "HEAD"])
+            .output()
+            && out.status.success()
+        {
+            let hash = String::from_utf8_lossy(&out.stdout);
+            return format!("{}+git-{}", env!("CARGO_PKG_VERSION"), hash.trim());
         }
     }
     env!("CARGO_PKG_VERSION").into()

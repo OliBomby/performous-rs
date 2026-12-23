@@ -1,16 +1,23 @@
-![alt text](https://performous.org/imgs/title.png "Performous")
+![Performous](https://performous.org/imgs/title.png)
 
-# Performous
+# Performous (Rust Edition)
 
-[![Build Status](https://github.com/performous/performous/actions/workflows/build_and_release.yml/badge.svg?branch=master)](https://github.com/performous/performous/actions?query=branch%3Amaster+workflow%3A%22Build+and+Release+Performous%22+is%3Asuccess)
+[![Rust checks](https://github.com/OliBomby/performous-rs/actions/workflows/rust.yml/badge.svg?branch=rust-rewrite-2)](https://github.com/OliBomby/performous-rs/actions/workflows/rust.yml)
 
-An open-source karaoke, band and dancing game where one or more players perform a song and the game scores their performances. Supports songs in UltraStar, Frets on Fire and StepMania formats. Microphones and instruments from SingStar, Guitar Hero and Rock Band as well as some dance pads are autodetected.
+Performous-rs is an independent Rust rewrite of [Performous](https://github.com/performous/performous),
+an open-source karaoke, band and dance game. The game and executable keep the
+Performous name. Run `performous --version` to identify a Rust build by its
+`(Rust)` suffix.
 
-[Manual](docs/man/performous.h2m)
+Performous supports UltraStar, Frets on Fire and StepMania songs. It detects
+microphones and instruments from SingStar, Guitar Hero and Rock Band, as well
+as some dance pads.
 
-Website at https://performous.org/ << If you can't reach it try the mirror https://performous.asgardsings.nl  
-Wiki at https://github.com/performous/performous/wiki  
-Discord at https://discord.gg/NS3m3ad
+[Manual](docs/man/performous.h2m) ·
+[Report a Rust port issue](https://github.com/OliBomby/performous-rs/issues) ·
+[Original Performous website](https://performous.org/) ·
+[Upstream wiki](https://github.com/performous/performous/wiki) ·
+[Performous Discord](https://discord.gg/NS3m3ad)
 
 ## Build from source
 
@@ -45,10 +52,11 @@ On macOS, use `cargo dist macos --dmg` to also create a disk image.
 See the [packaging guide](.github/CONTRIBUTING.md#packaging) for macOS bundles
 and Linux installation.
 
-# Pre-compiled builds
-Performous runs on Windows, macOS and Linux.
+## Precompiled builds
 
-- Latest Performous Release: https://github.com/performous/performous/releases/latest
-- Development builds from pushes to `master`: https://nightly.link/performous/performous/workflows/build_and_release/master?preview
+Check [Performous-rs releases](https://github.com/OliBomby/performous-rs/releases)
+for Windows, macOS and Linux downloads. Until the first release, build from
+source or check [packaging runs](https://github.com/OliBomby/performous-rs/actions/workflows/build_and_release.yml)
+for development builds.
 
-MacOS users may need to launch Performous from the Terminal to get microphones working. Be sure to launch `Performous.app/Contents/MacOS/Performous` not just the .app itself.
+macOS users may need to launch Performous from the Terminal to get microphones working. Be sure to launch `Performous.app/Contents/MacOS/Performous` not just the .app itself.

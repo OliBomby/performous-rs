@@ -222,7 +222,7 @@ fn disk_image(app: &Path, version: &str) -> Result {
         .parent()
         .and_then(Path::parent)
         .ok_or("Expected a macOS staging directory")?;
-    let output = parent.join(format!("Performous-{version}-macos-{arch}.dmg"));
+    let output = parent.join(format!("performous-rs-{version}-macos-{arch}.dmg"));
     let temp = tempfile::tempdir_in(parent)?;
     let background = temp.path().join("background.tiff");
     run(Command::new("tiffutil")

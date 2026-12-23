@@ -3,7 +3,7 @@
 set -euo pipefail
 
 cd release
-base="Performous-$TAG"
+base="performous-rs-$TAG"
 packages=(
   "$base-ubuntu_24.04.deb"
   "$base-debian_trixie.deb"
@@ -44,7 +44,7 @@ if [[ "$TAG" == *-rc* ]]; then
 fi
 
 id=$(gh api "$repo/releases" -f tag_name="$TAG" -f target_commitish="$REVISION" \
-  -f name="Performous $TAG" -F draft=true -F prerelease="$prerelease" \
+  -f name="Performous-rs $TAG" -F draft=true -F prerelease="$prerelease" \
   -F generate_release_notes=true --jq .id)
 gh release upload "$TAG" "${packages[@]}" SHA256SUMS
 

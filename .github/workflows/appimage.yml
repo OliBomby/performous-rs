@@ -38,9 +38,9 @@ jobs:
           PERFORMOUS_PACKAGE_VERSION: ${{ env.PERFORMOUS_VERSION }}
         run: |
           appimage-builder --recipe AppImageBuilder.yml --skip-test
-          mv ./*.AppImage "target/Performous-$PERFORMOUS_VERSION.AppImage"
+          mv ./*.AppImage "target/performous-rs-$PERFORMOUS_VERSION.AppImage"
       - uses: actions/upload-artifact@v7
         with:
-          name: Performous-${{ env.PERFORMOUS_VERSION }}.AppImage
-          path: target/Performous-${{ env.PERFORMOUS_VERSION }}.AppImage
+          name: performous-rs-${{ env.PERFORMOUS_VERSION }}.AppImage
+          path: target/performous-rs-${{ env.PERFORMOUS_VERSION }}.AppImage
           if-no-files-found: error

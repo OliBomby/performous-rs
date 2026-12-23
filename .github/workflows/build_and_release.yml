@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag (1.4.0 or 1.4.0-rc1). Leave blank to test packaging without a release.
+        description: Existing tag (2.0.0 or 2.0.0-rc1). Leave blank to test packaging without a release.
         type: string
         required: false
       draft:
@@ -53,14 +53,9 @@ jobs:
             version="$TAG"
           else
             revision=$(git rev-parse HEAD)
-            if latest=$(git describe --tags --match '[0-9]*' --abbrev=0 2>/dev/null); then
-              count=$(git rev-list --count "$latest..HEAD")
-            else
-              # A new fork may not have any of the upstream tags.
-              latest=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-              count=$(git rev-list --count HEAD)
-            fi
-            version="$latest+$count-git-$(git rev-parse --short=7 HEAD)"
+            # Upstream tags belong to the original Performous release series.
+            base=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+            version="$base+$(git rev-list --count HEAD)-git-$(git rev-parse --short=7 HEAD)"
           fi
           {
             echo "version=$version"
@@ -128,7 +123,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: Performous-*
+          pattern: performous-rs-*
           path: release
           merge-multiple: true
       - name: Verify the packages and prepare the GitHub release

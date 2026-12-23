@@ -7,6 +7,20 @@ fn args(args: &[&str]) -> Options {
     parse(args.iter().map(|s| argument(s.as_bytes())).collect())
 }
 
+#[cfg(unix)]
+#[test]
+fn version_identifies_the_rust_port() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_performous"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("Performous ", env!("PERFORMOUS_VERSION"), " (Rust)\n").as_bytes()
+    );
+}
+
 #[test]
 fn short_groups_long_prefixes_and_repeated_values_keep_order() {
     let p = args(&[

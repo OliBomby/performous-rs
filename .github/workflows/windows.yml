@@ -41,7 +41,7 @@ jobs:
       - run: cargo dist windows --installer target/Performous
       - name: Check the cross-compiled package
         run: |
-          test -s "target/Performous-${PERFORMOUS_VERSION}.exe"
+          test -s "target/performous-rs-${PERFORMOUS_VERSION}.exe"
           cd target/Performous
           test ! -f libopenblas.dll
           test -f libportmidi.dll
@@ -49,13 +49,13 @@ jobs:
       - name: Package the installer and portable game
         working-directory: target
         run: |
-          base="Performous-$PERFORMOUS_VERSION-windows-x64"
-          mv "Performous-$PERFORMOUS_VERSION.exe" "$base.exe"
+          base="performous-rs-$PERFORMOUS_VERSION-windows-x64"
+          mv "performous-rs-$PERFORMOUS_VERSION.exe" "$base.exe"
           zip -qr "$base.zip" Performous
       - uses: actions/upload-artifact@v7
         with:
-          name: Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64
+          name: performous-rs-${{ env.PERFORMOUS_VERSION }}-windows-x64
           path: |
-            target/Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64.exe
-            target/Performous-${{ env.PERFORMOUS_VERSION }}-windows-x64.zip
+            target/performous-rs-${{ env.PERFORMOUS_VERSION }}-windows-x64.exe
+            target/performous-rs-${{ env.PERFORMOUS_VERSION }}-windows-x64.zip
           if-no-files-found: error

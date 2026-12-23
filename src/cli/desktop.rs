@@ -190,7 +190,9 @@ pub fn desktop(build: DesktopBuild) -> ExitCode {
         build: &build,
         logger: None,
     });
-    match run(&mut startup, args, build.package, build.version) {
+    // Keep the raw version in saved performance reports.
+    let display_version = format!("{} (Rust)", build.version);
+    match run(&mut startup, args, build.package, &display_version) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         // Keep the logger and console alive for the startup diagnostic.

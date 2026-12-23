@@ -196,7 +196,6 @@ messages. When reporting a problem, include the output of
 \fBperformous \-\-version\fR and the steps to reproduce it.
 
 [see also]
-You can find more information at http://performous.org/ or
-http://wiki.performous.org or
-http://sourceforge.net/projects/performous/
-
+For the Rust port, see https://github.com/OliBomby/performous-rs
+.br
+For the original Performous project, see https://performous.org/
