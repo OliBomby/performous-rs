@@ -2,16 +2,17 @@
 //! song handles and the persistent ID index are shared with the UI.
 
 use super::{Progress, Reload};
-use crate::catalog::SongIndex;
+use crate::{assets::types::Name, catalog::SongIndex};
 use std::io;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 pub struct Loader {
     progress: Progress,
     songs: SongIndex,
     export: Vec<u8>,
-    worker: Mutex<Option<JoinHandle<()>>>,
+    worker: Option<JoinHandle<()>>,
+    pending: Arc<Mutex<Option<Vec<Name>>>>,
 }
 
 pub(crate) fn loader(songs: &SongIndex, export: &[u8]) -> Loader {
@@ -19,7 +20,8 @@ pub(crate) fn loader(songs: &SongIndex, export: &[u8]) -> Loader {
         progress: Progress::default(),
         songs: songs.clone(),
         export: export.to_vec(),
-        worker: Mutex::default(),
+        worker: None,
+        pending: Arc::default(),
     }
 }
 
@@ -29,49 +31,75 @@ impl Loader {
     }
 
     pub fn reload_configured(
-        &self,
+        &mut self,
         settings: &crate::settings::Registry,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let request = self.configured_request(settings)?;
+        let request = Self::configured_folders(settings)?;
         self.launch(request, super::loader::run_scan)?;
         Ok(())
     }
 
     // The scan owns both lists before we wait for the previous worker
     // or create its successor. No settings lock spans either operation.
-    fn configured_request(
-        &self,
-        settings: &crate::settings::Registry,
-    ) -> Result<Option<Reload>, String> {
+    fn configured_folders(settings: &crate::settings::Registry) -> Result<Vec<Name>, String> {
         let system = settings.setting("paths/system-songs");
         let system = system.get();
         system.check_list()?;
         let user = settings.setting("paths/songs");
         let user = user.get();
         user.check_list()?;
-        Ok(self.progress.begin(&system.value.text, &user.value.text))
+        Ok(system
+            .value
+            .text
+            .iter()
+            .chain(&user.value.text)
+            .map(|field| Name {
+                bytes: field.bytes.clone(),
+            })
+            .collect())
     }
 
     fn launch(
-        &self,
-        request: Option<Reload>,
-        scan: impl FnOnce(Reload, &SongIndex, &[u8]) + Send + 'static,
+        &mut self,
+        folders: Vec<Name>,
+        mut scan: impl FnMut(&mut Reload, &SongIndex, &[u8]) + Send + 'static,
     ) -> io::Result<()> {
-        let Some(request) = request else {
+        // Check and enqueue under the same lock the worker uses to finish.
+        // A request racing completion either starts a worker or reaches the old one.
+        {
+            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            if self.progress.running() {
+                *pending = Some(folders);
+                return Ok(());
+            }
+        }
+        let Some(mut request) = self.progress.begin(folders) else {
             return Ok(());
         };
-        let songs = self.songs.clone();
-        let export = self.export.clone();
-        let mut slot = self.worker.lock().unwrap_or_else(|e| e.into_inner());
-        // Never wait on an active scan while the caller owns the browser.
-        // An accepted reload can only replace an already finished scan.
-        if let Some(previous) = slot.take() {
+        if let Some(previous) = self.worker.take() {
             let _ = previous.join();
         }
-        *slot = Some(
+        let songs = self.songs.clone();
+        let export = self.export.clone();
+        let pending = self.pending.clone();
+        self.worker = Some(
             thread::Builder::new()
                 .name("Song loader".into())
-                .spawn(move || scan(request, &songs, &export))?,
+                .spawn(move || {
+                    loop {
+                        scan(&mut request, &songs, &export);
+                        let mut next = pending.lock().unwrap_or_else(|e| e.into_inner());
+                        if request.state.running()
+                            && let Some(folders) = next.take()
+                        {
+                            request.folders = folders;
+                        } else {
+                            // Only the last pass publishes completion and releases the web snapshot.
+                            drop(request);
+                            break;
+                        }
+                    }
+                })?,
         );
         Ok(())
     }
@@ -80,12 +108,7 @@ impl Loader {
 impl Drop for Loader {
     fn drop(&mut self) {
         self.progress.cancel();
-        if let Some(worker) = self
-            .worker
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-        {
+        if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
     }
@@ -98,8 +121,8 @@ mod tests {
     use std::sync::mpsc::channel;
 
     #[test]
-    fn configured_requests_release_the_settings_and_skip_a_busy_worker() {
-        let loader = loader(&SongIndex::default(), b"");
+    fn busy_worker_runs_only_the_latest_folder_request_before_notifying() {
+        let mut loader = loader(&SongIndex::default(), b"");
         let mut settings = crate::settings::registry();
         for (key, folder) in [
             ("paths/system-songs", "installed"),
@@ -111,27 +134,54 @@ mod tests {
                 bytes: folder.as_bytes().to_vec(),
             });
         }
-        let first = loader.configured_request(&settings).unwrap().unwrap();
+        let (seen, passes) = channel();
+        let (resume, wait) = channel();
+        loader
+            .launch(
+                Loader::configured_folders(&settings).unwrap(),
+                move |request, _, _| {
+                    seen.send(
+                        request
+                            .folders
+                            .iter()
+                            .map(|name| name.bytes.clone())
+                            .collect::<Vec<_>>(),
+                    )
+                    .unwrap();
+                    wait.recv().unwrap();
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            passes.recv().unwrap(),
+            [b"installed".to_vec(), b"custom".to_vec()]
+        );
+        for folder in ["intermediate", "latest"] {
+            settings.setup_item("paths/songs".into()).value.text[0].bytes = folder.into();
+            loader.reload_configured(&settings).unwrap();
+        }
         settings.setup_item("paths/songs".into()).value.text.clear();
-        assert_eq!(first.folders[1].bytes, b"custom");
-
-        assert!(loader.configured_request(&settings).unwrap().is_none());
-        assert!(loader.worker.lock().unwrap().is_none());
+        resume.send(()).unwrap();
+        assert_eq!(
+            passes.recv().unwrap(),
+            [b"installed".to_vec(), b"latest".to_vec()]
+        );
         assert!(loader.progress.running());
-        drop(first);
-
-        let next = loader.configured_request(&settings).unwrap().unwrap();
-        assert_eq!(next.folders.len(), 1);
-        assert_eq!(next.folders[0].bytes, b"installed");
+        assert!(!loader.progress.take_notice());
+        resume.send(()).unwrap();
+        loader.worker.take().unwrap().join().unwrap();
+        assert!(passes.try_recv().is_err());
+        assert!(loader.progress.take_notice());
+        assert!(!loader.progress.take_notice());
     }
 
     #[test]
     fn dropping_the_loader_cancels_and_joins_the_only_active_scan() {
-        let loader = loader(&crate::catalog::SongIndex::default(), b"");
+        let mut loader = loader(&crate::catalog::SongIndex::default(), b"");
         let (ready, started) = channel();
         let (done, finished) = channel();
         loader
-            .launch(loader.progress.begin(&[], &[]), move |request, _, _| {
+            .launch(Vec::new(), move |request, _, _| {
                 let state = &request.state;
                 ready.send(()).unwrap();
                 while state.running() {
@@ -142,9 +192,7 @@ mod tests {
             .unwrap();
         started.recv().unwrap();
         loader
-            .launch(loader.progress.begin(&[], &[]), |_, _, _| {
-                panic!("concurrent reload")
-            })
+            .launch(Vec::new(), |_, _, _| panic!("concurrent reload"))
             .unwrap();
         let state = loader.progress().clone();
         drop(loader);

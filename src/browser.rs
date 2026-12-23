@@ -237,7 +237,7 @@ fn collection(
 ) -> Result<Collection, Box<dyn std::error::Error>> {
     let order = settings.read("songs/sort-order", crate::settings::types::Item::count)?;
     let view = new_browser(order);
-    let loader = crate::library::loader(index, directory);
+    let mut loader = crate::library::loader(index, directory);
     loader.reload_configured(settings)?;
     Ok(Collection { view, loader })
 }

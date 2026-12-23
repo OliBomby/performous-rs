@@ -6,8 +6,8 @@ use super::{
     cache::save_while,
     types::{Cache, Header},
 };
+use crate::assets::types::Name;
 use crate::library::Song;
-use crate::{assets::types::Name, settings::types::Field};
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -142,7 +142,7 @@ pub struct Reload {
 }
 
 impl Progress {
-    pub fn begin(&self, system: &[Field], user: &[Field]) -> Option<Reload> {
+    pub(crate) fn begin(&self, folders: Vec<Name>) -> Option<Reload> {
         if !self.start() {
             return None;
         }
@@ -153,18 +153,10 @@ impl Progress {
                 *self.0.previous.lock().unwrap_or_else(|e| e.into_inner()) = Some(previous);
             }
         }
-        let mut request = Reload {
+        Some(Reload {
             state: self.clone(),
-            folders: Vec::new(),
-        };
-        request.folders = system
-            .iter()
-            .chain(user)
-            .map(|field| Name {
-                bytes: field.bytes.clone(),
-            })
-            .collect();
-        Some(request)
+            folders,
+        })
     }
 }
 
@@ -399,30 +391,10 @@ mod reload_tests {
     use super::*;
 
     #[test]
-    fn loader_owns_both_lists_and_rejected_reloads_cannot_finish_the_active_one() {
+    fn rejected_reloads_cannot_finish_the_active_one() {
         let state = progress();
-        let system = [Field {
-            bytes: b"DATADIR/songs".to_vec(),
-        }];
-        let mut user = [
-            Field {
-                bytes: b"/songs".to_vec(),
-            },
-            Field {
-                bytes: b"/songs".to_vec(),
-            },
-        ];
-        let request = state.begin(&system, &user).unwrap();
-        user[0].bytes.clear();
-        assert_eq!(
-            request
-                .folders
-                .iter()
-                .map(|name| name.bytes.as_slice())
-                .collect::<Vec<_>>(),
-            [b"DATADIR/songs".as_slice(), b"/songs", b"/songs"]
-        );
-        assert!(state.begin(&[], &[]).is_none());
+        let request = state.begin(Vec::new()).unwrap();
+        assert!(state.begin(Vec::new()).is_none());
         assert!(state.running());
         assert!(!state.take_notice());
         std::thread::spawn(move || drop(request)).join().unwrap();
@@ -434,14 +406,14 @@ mod reload_tests {
     #[test]
     fn failed_thread_start_releases_the_scan_and_shutdown_suppresses_completion() {
         let state = progress();
-        let first = state.begin(&[], &[]).unwrap();
+        let first = state.begin(Vec::new()).unwrap();
         drop(first);
-        let second = state.begin(&[], &[]).unwrap();
+        let second = state.begin(Vec::new()).unwrap();
         state.cancel();
         drop(second);
         assert!(!state.done());
         assert!(!state.take_notice());
-        assert!(state.begin(&[], &[]).is_none());
+        assert!(state.begin(Vec::new()).is_none());
     }
 }
 
@@ -457,7 +429,7 @@ mod snapshot_tests {
         let previous = store.read_changes();
         assert!(!store.changed());
         std::thread::scope(|scope| {
-            let scan = progress.begin(&[], &[]).unwrap();
+            let scan = progress.begin(Vec::new()).unwrap();
             let loader = scope.spawn(move || {
                 let songs = scan.state.songs();
                 songs.clear();

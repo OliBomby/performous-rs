@@ -296,7 +296,7 @@ fn visit(
 }
 
 pub(super) fn run_scan(
-    mut request: super::Reload,
+    request: &mut super::Reload,
     index: &crate::catalog::SongIndex,
     export: &[u8],
 ) {

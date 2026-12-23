@@ -12,7 +12,7 @@ pub(crate) struct Picker {
 }
 
 impl PanelHost<'_> {
-    pub(crate) fn rescan(&self) -> AssetResult<()> {
+    pub(crate) fn rescan(&mut self) -> AssetResult<()> {
         self.library
             .loader
             .reload_configured(self.painter.settings())

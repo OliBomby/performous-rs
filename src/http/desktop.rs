@@ -454,7 +454,7 @@ mod tests {
         let mut host = host();
         let order = web_order("sort=title&order=descending");
         host.progress.songs().publish(5, song("One", "Old"));
-        let scan = host.progress.begin(&[], &[]).unwrap();
+        let scan = host.progress.begin(Vec::new()).unwrap();
         host.progress.songs().clear();
         assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "Old");
         host.progress.songs().publish(6, song("Two", "New"));
