@@ -145,7 +145,12 @@ impl Session {
     }
 
     pub fn displayed_score(&self) -> u32 {
-        displayed_score(self.game.score().points, self.game.factor())
+        let points = self.game.score().points;
+        // Multiplying by the rounded factor can truncate a perfect run to 9,999.
+        if points > 0. && points == self.game.max_points {
+            return 10_000;
+        }
+        displayed_score(points, self.game.factor())
     }
 
     pub fn prepare_track(

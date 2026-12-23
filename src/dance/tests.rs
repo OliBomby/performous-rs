@@ -235,6 +235,38 @@ fn a_hold_released_within_the_tolerance_of_its_end_still_scores() {
 }
 
 #[test]
+fn avoiding_mines_allows_a_perfect_score() {
+    for count in [9, 97] {
+        let mut notes: Vec<_> = (1..=count).map(|i| tap(0, f64::from(i))).collect();
+        notes.push(mine(1, 1.5));
+        let mut p = Player::new(notes);
+        for i in 1..=count {
+            p.step(f64::from(i), 0);
+        }
+        p.frame(f64::from(count) + 1.);
+        assert_eq!(p.session.displayed_score(), 10_000);
+    }
+}
+
+#[test]
+fn avoiding_mines_does_not_count_as_inactivity() {
+    let mines = (1..=20).map(|i| mine(0, f64::from(i))).collect();
+    let mut p = Player::new(mines);
+    for i in 1..=20 {
+        p.frame(f64::from(i) + 0.2);
+    }
+    assert!(!p.participant.dead());
+    assert_eq!(p.participant.passed, 0);
+    assert_eq!(p.session.displayed_score(), 0);
+    assert!(p.session.game().factor().is_finite());
+
+    let taps = (1..=20).map(|i| tap(0, f64::from(i))).collect();
+    let mut p = Player::new(taps);
+    p.frame(21.);
+    assert!(p.participant.dead());
+}
+
+#[test]
 fn stepping_on_a_mine_costs_points_with_the_miss_penalty() {
     let mut p = Player::new(vec![tap(0, 1.0), mine(1, 1.5)]);
     p.step(1.0, 0);

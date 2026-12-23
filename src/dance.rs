@@ -50,6 +50,7 @@ pub mod types {
     pub struct Frame {
         pub time: f64,
         pub stopped: bool,
+        /// Expired steps that required input from the dancer.
         pub passed: usize,
     }
 
@@ -158,6 +159,7 @@ pub struct Dance {
     stops: Vec<Stop>,
     stopped: bool,
     steps: Vec<Step>,
+    max_points: f64,
     earliest: Vec<f64>,
     next: usize,
     active: [Option<usize>; PANELS],
@@ -209,9 +211,13 @@ impl Dance {
         // notes, so the first future tap alone cannot terminate a hit search.
         self.earliest.resize(steps.len(), f64::INFINITY);
         let mut earliest = f64::INFINITY;
+        self.max_points = 0.;
         for (start, step) in self.earliest.iter_mut().zip(&steps).rev() {
             earliest = earliest.min(step.begin);
             *start = earliest;
+            if !step.mine {
+                self.max_points += 50.;
+            }
         }
         self.steps = steps;
         self.next = 0;
@@ -232,10 +238,10 @@ impl Dance {
         self.pressed.get(panel as usize).copied().unwrap_or(false)
     }
     pub fn factor(&self) -> f64 {
-        if self.steps.is_empty() {
+        if self.max_points == 0. {
             1.0
         } else {
-            10000.0 / (50.0 * self.steps.len() as f64)
+            10_000.0 / self.max_points
         }
     }
 
@@ -270,21 +276,20 @@ impl Dance {
         Frame {
             time,
             stopped: stopped && !was_stopped,
-            passed: self.passed(time),
+            passed: self.expired(time).filter(|step| !step.mine).count(),
         }
     }
 
-    fn passed(&self, time: f64) -> usize {
+    fn expired(&self, time: f64) -> impl Iterator<Item = &Step> {
         self.steps[self.next..]
             .iter()
-            .take_while(|step| time > step.end + WINDOW)
-            .count()
+            .take_while(move |step| time > step.end + WINDOW)
     }
 
     // A queued press can still be inside a window that has closed by the
     // frame boundary. Only expire steps up to the event being processed.
     fn advance(&mut self, time: f64) {
-        let end = self.next + self.passed(time);
+        let end = self.next + self.expired(time).count();
         for step in &mut self.steps[self.next..end] {
             if step.hit {
                 if !step.mine {
