@@ -251,6 +251,15 @@ fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
             && last.kind != b'-'
             && last.end > n.begin
         {
+            // P3 supplies the same note to both singers. Keep it once before
+            // overlap repair can shorten the first copy and insert a break.
+            if last.begin == n.begin
+                && last.end == n.end
+                && last.kind == n.kind
+                && last.pitch == n.pitch
+            {
+                continue;
+            }
             track.overlaps += 1;
             let bpm = track
                 .tempos
@@ -258,7 +267,9 @@ fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
                 .rev()
                 .find(|t| t.begin <= last.begin)
                 .ok_or("No BPM definition prior to this note...")?;
-            let end = n.begin - 2.0 * bpm.step;
+            // Only leave the usual two-tick gap if the note still fits.
+            let gap = n.begin - 2.0 * bpm.step;
+            let end = if gap > last.begin { gap } else { n.begin };
             last.end = end;
             merged.push(Syllable {
                 kind: b'-',
@@ -269,10 +280,7 @@ fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
         }
         merged.push(n.clone());
     }
-    merged.dedup_by(|a, b| {
-        a.kind == b.kind
-            && (a.kind == b'-' || (a.begin == b.begin && a.end == b.end && a.pitch == b.pitch))
-    });
+    merged.dedup_by(|a, b| a.kind == b'-' && b.kind == b'-');
     track.duet.low = track.lead.low.min(track.second.low);
     track.duet.high = track.lead.high.max(track.second.high);
     Ok(())

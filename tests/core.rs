@@ -107,7 +107,13 @@ fn ultrastar_duets_and_invalid_rows() {
     let result = charts::ultrastar(data, &mut 0, 120.0, 0.0, false).unwrap();
     assert_eq!(result.lead.notes.len(), 2);
     assert_eq!(result.second.notes.len(), 2);
-    assert_eq!(result.duet.notes.last().unwrap().text, "c");
+    let mut duet = result.duet;
+    assert_eq!(duet.notes.len(), 3);
+    assert_eq!(duet.notes[2].text, "c");
+    assert_eq!(result.overlaps, 0);
+    // Five ordinary ticks plus two double-weight ticks at 120 BPM.
+    let summary = duet.normalize(&result.tempos).unwrap();
+    assert!((summary.factor - 8. / 9.).abs() < 1e-10);
     assert!(charts::ultrastar(data, &mut 0, 120.0, 0.0, true).is_err());
     for row in [
         ": -1 1 4",
