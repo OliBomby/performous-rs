@@ -35,6 +35,16 @@ fn mine(panel: u32, time: f64) -> Arrow {
     }
 }
 
+#[test]
+fn simultaneous_steps_keep_chart_order() {
+    let chart = Steps {
+        arrows: (0..40).map(|i| tap(i % 4, 1.)).collect(),
+        ..Steps::default()
+    };
+    let panels = ordered_steps(&chart).into_iter().map(|s| s.panel);
+    assert!(panels.eq((0..40).map(|i| i % 4)));
+}
+
 struct Player {
     session: Box<Session>,
     participant: Participation,
@@ -60,7 +70,7 @@ impl Player {
             arrows,
             ..Steps::default()
         };
-        session.select_steps("dance-single", 0, ordered_steps(&notes).unwrap());
+        session.select_steps("dance-single", 0, ordered_steps(&notes));
         let device = DevType::DANCEPAD;
         let mut menu = panel();
         menu.nav.open = false;

@@ -33,24 +33,22 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
     Ok(Box::new(lane))
 }
 
-pub fn ordered_steps(chart: &Steps) -> Result<Vec<Step>> {
+pub fn ordered_steps(chart: &Steps) -> Vec<Step> {
     let mut notes = playable(chart);
-
-    crate::platform::order::host().sort(&mut notes, |a, b| a.end < b.end);
-
-    Ok(notes)
+    notes.sort_by(|a, b| a.end.total_cmp(&b.end));
+    notes
 }
 
 impl Session {
-    pub fn select_level(&mut self, charts: &DanceTracks, track: &str, level: i32) -> Result<bool> {
+    pub fn select_level(&mut self, charts: &DanceTracks, track: &str, level: i32) -> bool {
         let Ok(level) = u32::try_from(level) else {
-            return Ok(false);
+            return false;
         };
         let Some(chart) = charts.tracks.get(charts.find_steps(track, level)) else {
-            return Ok(false);
+            return false;
         };
-        self.select_steps(track, level, ordered_steps(chart)?);
-        Ok(true)
+        self.select_steps(track, level, ordered_steps(chart));
+        true
     }
 }
 
@@ -194,9 +192,9 @@ fn unavailable_difficulties_keep_the_selected_chart() {
         vec![],
     );
     let mut pad = super::session(&charts);
-    assert!(pad.select_level(&charts, "dance-single", 2).unwrap());
-    assert!(!pad.select_level(&charts, "dance-single", -1).unwrap());
-    assert!(!pad.select_level(&charts, "dance-double", 2).unwrap());
+    assert!(pad.select_level(&charts, "dance-single", 2));
+    assert!(!pad.select_level(&charts, "dance-single", -1));
+    assert!(!pad.select_level(&charts, "dance-double", 2));
     assert_eq!(pad.level(), 2);
     assert_eq!(pad.game().steps()[0].panel, 3);
     assert_eq!(pad.game().steps()[1].panel, 0);

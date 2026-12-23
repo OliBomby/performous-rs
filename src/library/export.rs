@@ -48,8 +48,7 @@ pub fn export_songs(folder: &[u8], songs: &[ExportSong]) -> io::Result<Vec<Cover
     write_rows(folder, songs.iter().enumerate())
 }
 
-// Build each ICU key once, after releasing the browser lock. Cover links
-// follow the platform's order for rows with identical collation keys.
+// Keep snapshot order for equal ICU keys.
 pub(super) fn artist_order(
     rows: &[ExportSong],
     mut encode: impl FnMut(&str, &mut [u8]) -> io::Result<i32>,
@@ -75,11 +74,9 @@ pub(super) fn artist_order(
         keys.push(bytes);
     }
 
-    {
-        let mut indices: Vec<_> = (0..keys.len()).collect();
-        crate::platform::order::host().sort(&mut indices, |&a, &b| keys[a] < keys[b]);
-        Ok(indices)
-    }
+    let mut indices: Vec<_> = (0..keys.len()).collect();
+    indices.sort_by_key(|&i| &keys[i]);
+    Ok(indices)
 }
 
 /// The collation keys supply a permutation of the snapshot. XML and

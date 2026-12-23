@@ -128,10 +128,6 @@ fn main() {
         "gnu_legacy",
         !libcxx && !msvc && headers.contains("performous_gnu_legacy"),
     );
-    configure(
-        "libcxx_legacy",
-        libcxx && headers.contains("performous_libcxx_legacy"),
-    );
     windows::configure(&version, os == "windows", msvc);
 
     let mut native = cc::Build::new();

@@ -3,10 +3,8 @@
 pub(crate) mod apple;
 
 pub(crate) mod buckets;
-mod libcxx_sort;
 #[cfg(all(windows, not(target_env = "gnu")))]
 pub(crate) mod msvc;
-pub(crate) mod order;
 pub(crate) mod paths;
 pub(crate) mod random;
 

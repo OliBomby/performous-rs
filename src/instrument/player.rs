@@ -166,7 +166,7 @@ impl Player {
         let track = self.tracks.current();
         match &mut self.performance {
             Performance::Dance { session, .. } => {
-                if !session.select_level(&chart.dance, track, level)? {
+                if !session.select_level(&chart.dance, track, level) {
                     return Ok(false);
                 }
                 self.refresh(painter)?;
