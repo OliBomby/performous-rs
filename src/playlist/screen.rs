@@ -211,7 +211,7 @@ impl List {
         }
         if scene.queue().take_edit() {
             let songs = scene.queue().snapshot();
-            self.rebuild(scene.titles(&songs)?, songs);
+            self.remote_edit(scene.titles(&songs)?, songs);
         }
         scene.paint(Layer::Camera)?;
         scene.paint(Layer::Menu(&MenuFrame {
@@ -379,9 +379,11 @@ fn edits_refresh_titles_and_covers_together() {
     viewer.enter(5, false, false);
     let songs = scene.queue.snapshot();
     viewer.rebuild(scene.titles(&songs).unwrap(), songs);
+    viewer.navigate(NavButton::None, NavMenu::ANext);
     scene.add("third");
     scene.queue.notify_edit();
     viewer.present(&mut scene).unwrap();
+    assert_eq!(viewer.selected(), 1);
     assert_eq!(
         scene.log,
         [
@@ -408,6 +410,16 @@ fn edits_refresh_titles_and_covers_together() {
             "covers 3"
         ]
     );
+    scene.log.clear();
+    scene.queue.move_song(1, 2);
+    scene.queue.notify_edit();
+    viewer.present(&mut scene).unwrap();
+    assert_eq!(viewer.selected(), 2);
+    viewer.navigate(NavButton::None, NavMenu::ANext);
+    scene.add("fourth");
+    scene.queue.notify_edit();
+    viewer.present(&mut scene).unwrap();
+    assert_eq!(viewer.selected(), 4);
     scene.log.clear();
     viewer.enter(0, true, true);
     viewer.present(&mut scene).unwrap();

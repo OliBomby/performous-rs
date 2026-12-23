@@ -74,6 +74,26 @@ impl List {
         }
     }
 
+    /// Incoming requests can reorder the list while the host is navigating it.
+    /// A popup already has its own target. Otherwise follow the highlighted
+    /// request, falling back to the nearest song if it was removed.
+    pub(super) fn remote_edit(&mut self, titles: Vec<String>, songs: Snapshot) {
+        let index = self.list.selected as usize;
+        let selection = self.displayed.items().get(index).map(|row| row.id);
+        self.rebuild(titles, songs);
+        if self.choices.is_empty() {
+            let entries = self.displayed.items();
+            let next = match selection {
+                None => entries.len(), // View more options
+                Some(id) => entries
+                    .iter()
+                    .position(|row| row.id == id)
+                    .unwrap_or_else(|| index.min(entries.len().saturating_sub(1))),
+            };
+            self.list.select(next as u32, self.titles.len());
+        }
+    }
+
     pub(super) fn displayed(&self) -> &Snapshot {
         &self.displayed
     }
