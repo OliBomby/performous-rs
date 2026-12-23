@@ -448,6 +448,25 @@ fn band_session_keeps_press_order_noise_and_track_changes_in_the_report() {
 }
 
 #[test]
+fn pro_drums_use_cymbals_outside_tom_markers() {
+    use performous::guitar::{
+        Guitar, Mode,
+        types::{Part, Span},
+    };
+    let mut drums = Guitar::new(Mode {
+        drums: true,
+        pro: true,
+        ..Default::default()
+    });
+    let mut part = Part::default();
+    part.lane_mut(98).notes = [1., 2., 3.].map(|begin| Span { begin, end: begin }).into();
+    part.lane_mut(110).notes.push(Span { begin: 2., end: 3. });
+    assert!(drums.select(&part.frets, 4));
+    let hits: Vec<_> = drums.chords().iter().map(|chord| chord.cymbal[2]).collect();
+    assert_eq!(hits, [true, false, true]);
+}
+
+#[test]
 fn drum_releases_do_not_repeat_the_last_strike() {
     use performous::{
         guitar::types::{Part, Settings, Span},

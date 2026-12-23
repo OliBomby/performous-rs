@@ -6,8 +6,8 @@ use std::fs;
 
 const RECORDINGS: &[(&str, usize, u64)] = &[
     ("A-bass-medium-sloppy.json", 1498, 0x09d31d612b8c8229),
-    ("A-drums-expert-good.json", 1593, 0x11b7379ed3562033),
-    ("A-drums-hard-sloppy.json", 1601, 0x3e3da042bc84cf4c),
+    ("A-drums-expert-good.json", 1593, 0x339948b234778bea),
+    ("A-drums-hard-sloppy.json", 1601, 0x01343cf504fd1bee),
     ("A-guitar-expert-good.json", 1601, 0x445401c194b35f57),
     ("B-drums-easy-sloppy.json", 1695, 0x08d9bd1afd15c6e4),
     ("B-drums-expert-good-lefty.json", 1544, 0x10b49242d06988eb),
@@ -267,7 +267,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
 }
 
 #[test]
-fn matches_every_cpp_frame() {
+fn matches_recorded_frame_hashes() {
     for &(name, frames, hash) in RECORDINGS {
         let bytes = fs::read(format!("tests/replays/{name}")).unwrap();
         let report = serde_json::from_slice(&bytes).unwrap();

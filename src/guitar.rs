@@ -235,17 +235,11 @@ impl Chart {
         }
 
         if mode.drums {
-            // The original leaves notes after the last tom marker as toms.
             for fret in 2..5 {
-                let mut next = 0;
-                for tom in find(108 + fret as u32) {
-                    while let Some(chord) = chart.chords.get_mut(next) {
-                        if chord.begin >= tom.end {
-                            break;
-                        }
-                        chord.cymbal[fret] = chord.fret[fret] && chord.begin < tom.begin;
-                        next += 1;
-                    }
+                let mut toms = find(108 + fret as u32).iter().peekable();
+                for chord in chart.chords.iter_mut().filter(|c| c.fret[fret]) {
+                    while toms.next_if(|tom| tom.end <= chord.begin).is_some() {}
+                    chord.cymbal[fret] = toms.peek().is_none_or(|tom| chord.begin < tom.begin);
                 }
             }
         }

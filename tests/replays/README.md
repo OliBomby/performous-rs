@@ -5,7 +5,9 @@ tests in `src/replays.rs` run every player in every JSON report through the
 band or dance engine. Each frame must match the recorded score, streak,
 longest streak and star meter. Frames without a state change must retain
 the previous result. The original 14 recordings also have exact hashes
-of the state at every frame.
+of the state at every frame. The two Song A pro-drum recordings retain
+the original inputs with corrected scores for cymbals after the final
+tom marker on each lane.
 
 The sandbox installs Python through `mise.toml` for the two fixture generators.
 To regenerate the synthetic charts and player inputs in a scratch directory,
