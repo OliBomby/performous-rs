@@ -132,6 +132,7 @@ impl Screen {
     pub fn shortcut(&mut self, scancode: u32, modifier: bool) -> Shortcut {
         match scancode {
             61 => {
+                self.close_menu();
                 self.jukebox = !self.jukebox;
                 Shortcut::Ignore
             }

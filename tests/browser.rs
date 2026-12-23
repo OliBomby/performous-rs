@@ -346,6 +346,38 @@ fn covers_and_overlapping_instrument_sprites() {
 }
 
 #[test]
+fn f4_routes_arrows_to_songs_from_every_menu_and_the_playlist_popup() {
+    use performous::browser::{screen, types::Action};
+    for menu in 0..=4 {
+        let mut picker = screen();
+        let context = Default::default();
+        if menu == 0 {
+            picker.handle(NavButton::None, NavMenu::BNext, context);
+            picker.handle(NavButton::Start, NavMenu::None, context);
+            assert!(picker.popup_open());
+        } else {
+            for _ in 1..menu {
+                picker.handle(NavButton::None, NavMenu::BPrev, context);
+            }
+        }
+        assert_eq!(picker.menu, menu);
+        picker.shortcut(61, false);
+        assert!(picker.jukebox);
+        for (axis, delta) in [(NavMenu::ANext, 1), (NavMenu::APrev, -1)] {
+            let cmd = picker.handle(NavButton::None, axis, context);
+            assert_eq!(
+                (cmd.action, cmd.amount),
+                (Action::Advance, delta),
+                "menu {menu}"
+            );
+        }
+        picker.shortcut(61, false);
+        assert!(!picker.popup_open());
+        assert_eq!(picker.menu, 1);
+    }
+}
+
+#[test]
 fn jukebox_keeps_backspace_and_blocks_filter_shortcuts() {
     use performous::browser::{screen, types::Shortcut};
     let mut picker = screen();
