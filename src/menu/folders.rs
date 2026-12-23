@@ -118,13 +118,30 @@ impl FolderPicker {
     }
 
     fn populate(&mut self, host: &mut PanelHost<'_>, location: Location) -> graph::AssetResult<()> {
+        let configured = host.folders()?.get().value.contains(&location.native);
+        let listing = directory(&location.root, &location.parent, host.hidden()?, configured);
+        if !listing.warning.is_empty() {
+            location.warn("list", &listing.warning)?;
+            host.banners.notice_text(&listing.warning);
+        }
+        self.show_listing(&location, listing)
+    }
+
+    fn show_listing(&mut self, location: &Location, listing: Directory) -> graph::AssetResult<()> {
+        // Keep the current selection on a failed move. On initial open or a
+        // refresh of a vanished folder, still offer a way back to its parent.
+        if !listing.warning.is_empty()
+            && self
+                .listing
+                .rows
+                .first()
+                .is_some_and(|row| row.path != location.root)
+        {
+            return Ok(());
+        }
         self.nav.reset();
         self.captions.clear();
-        let configured = host.folders()?.get().value.contains(&location.native);
-        self.listing = directory(&location.root, &location.parent, host.hidden()?, configured);
-        if !self.listing.warning.is_empty() {
-            location.warn("list", &self.listing.warning)?;
-        }
+        self.listing = listing;
         self.captions.reserve(self.listing.rows.len());
         for row in &self.listing.rows {
             let caption = match row.action {
@@ -192,6 +209,7 @@ impl FolderPicker {
 
     pub fn close(&mut self) {
         self.theme = None;
+        self.listing = Directory::default();
     }
 
     pub fn paint(
@@ -239,4 +257,26 @@ impl FolderPicker {
             .draw_bytes(painter, window, current.comment.as_bytes())?;
         Ok(())
     }
+}
+
+#[test]
+fn failed_navigation_keeps_the_previous_folder_and_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let child = path.join("child");
+    std::fs::create_dir(&child).unwrap();
+    let home = Location::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    let target = Location::new(child.as_os_str().as_encoded_bytes()).unwrap();
+    let mut picker = folder_picker();
+    let read = |loc: &Location| directory(&loc.root, &loc.parent, false, false);
+    picker.show_listing(&home, read(&home)).unwrap();
+    let index = picker.listing.rows.len() - 1;
+    picker.nav.selected = index as _;
+    std::fs::remove_dir(&child).unwrap();
+    let failed = read(&target);
+    assert!(!failed.warning.is_empty());
+    picker.show_listing(&target, failed).unwrap();
+    assert_eq!(picker.nav.selected as usize, index);
+    assert_eq!(picker.listing.rows[1].path, home.root);
+    assert_eq!(picker.captions.len(), index + 1);
 }
