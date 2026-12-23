@@ -107,7 +107,7 @@ impl Session {
 
     fn press_at(&mut self, song_time: f64, button: u32, panel: u32, value: f64) {
         let time = self.game.chart_time(song_time);
-        self.recorder.input(button, value, 0.);
+        self.recorder.input_at(song_time, button, value, 0.);
         self.game.input(time, panel, value != 0., self.penalty);
         self.view.light(panel, value != 0.);
     }

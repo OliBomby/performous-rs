@@ -36,7 +36,7 @@ enum Event {
     Frame(f64, f64),
     Draw(f64, f64),
     Pressed(u32, bool),
-    Input(u32, f64, f64),
+    Input(u32, f64, f64, f64),
     State(f64, u32, f64),
     Chart(usize),
     Rejoin,
@@ -49,7 +49,10 @@ impl Serialize for Event {
             Self::Frame(time, wall) => ("f", time, wall).serialize(serializer),
             Self::Draw(time, wall) => ("d", time, wall).serialize(serializer),
             Self::Pressed(num, down) => ("p", num, down).serialize(serializer),
-            Self::Input(button, value, whammy) => {
+            Self::Input(button, value, whammy, time) if time.is_finite() => {
+                ("i", button, value, whammy, time).serialize(serializer)
+            }
+            Self::Input(button, value, whammy, _) => {
                 ("i", button, value, whammy).serialize(serializer)
             }
             Self::State(score, streaks, meter) => {
@@ -92,7 +95,11 @@ impl Recorder {
         self.events.push(Event::Pressed(num, down));
     }
     pub fn input(&mut self, button: u32, value: f64, whammy: f64) {
-        self.events.push(Event::Input(button, value, whammy));
+        self.input_at(f64::NAN, button, value, whammy);
+    }
+    /// Song seconds after controller calibration, before resolving dance stops.
+    pub fn input_at(&mut self, time: f64, button: u32, value: f64, whammy: f64) {
+        self.events.push(Event::Input(button, value, whammy, time));
     }
     pub fn rejoin(&mut self) {
         self.events.push(Event::Rejoin);

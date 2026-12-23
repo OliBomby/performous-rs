@@ -18,6 +18,12 @@ mise exec -- python3 tests/replays/generate/gen.py target/replays
 mise exec -- python3 tests/replays/generate/gen_dance.py target/replays
 ```
 
+Version 1 input events use `["i", button, value, whammy, song_seconds]`.
+The optional last field is the calibrated song position at the input, in
+the same time base as the frame. Dance resolves stops at each input.
+Older reports omit this field and use the enclosing frame time. Older
+readers can ignore the extra field but will score at frame time.
+
 When a song starts before the audio clock is ready, the recorder writes a
 JSON `null` for the unavailable song time. The replay restores that value
 to NaN and still processes every input during the frame.

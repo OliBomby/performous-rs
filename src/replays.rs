@@ -228,7 +228,9 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             }
             "p" => guitar.set_pressed(index(&event[1]) as u32, event[2].as_bool().unwrap()),
             "i" if dancing => dance.input(
-                frame.unwrap(),
+                event[4]
+                    .as_f64()
+                    .map_or_else(|| frame.unwrap(), |t| dance.chart_time(t)),
                 index(&event[1]) as u32,
                 number(&event[2]) != 0.0,
                 penalty,
@@ -237,7 +239,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                 let value = number(&event[2]);
                 let noise = (4.0 * number(&event[3]) - 1.0 - value) / 2.0;
                 guitar.input(
-                    frame.unwrap(),
+                    event[4].as_f64().unwrap_or_else(|| frame.unwrap()),
                     index(&event[1]) as u32,
                     value,
                     noise,

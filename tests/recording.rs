@@ -22,7 +22,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
     rec.chart("dance-single", 4);
     rec.frame(-0.2);
     rec.frame(1.0);
-    rec.input(1, 1.0, 0.0);
+    rec.input_at(0.98, 1, 1.0, 0.0);
     rec.state(40.0, 1, 1, 0.);
     rec.state(40.0, 1, 1, 0.);
     rec.rejoin();
@@ -103,7 +103,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
     assert_eq!(
         &events[3..],
         json!([
-            ["i", 1, 1.0, 0.0],
+            ["i", 1, 1.0, 0.0, 0.98],
             ["s", 40.0, 1, 1, 0.0],
             ["j"],
             ["c", 0],

@@ -193,7 +193,8 @@ impl BandSession {
         // The recorder keeps drum releases even though only strikes reach
         // the scoring engine. A release must never replay the previous hit.
         self.game.input(time, button, value, noise, self.settings);
-        self.recorder.input(button, value, self.game.state().whammy);
+        self.recorder
+            .input_at(time, button, value, self.game.state().whammy);
         self.feedback(player)
     }
 
