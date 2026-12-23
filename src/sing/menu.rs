@@ -2,7 +2,7 @@
 //! the track selectors at their defaults while leaving the mode selected.
 use super::{Stage, types::*, voice_menu, voices};
 use crate::charts::{
-    parts::{BOTH, LEAD, SECOND},
+    parts::{BOTH, LEAD, SECOND, TOGETHER},
     types::VocalParts,
 };
 use crate::{menu, settings::step_integer};
@@ -19,20 +19,32 @@ struct Parts {
 impl Parts {
     fn new(players: usize, tracks: &VocalParts, labels: VoiceLabels) -> Self {
         let track_count = tracks.tracks.len();
-        // ConfigItem::addEnum retained the first instance of a display name.
-        let mut unique = Vec::new();
-        for track in &tracks.tracks {
-            if !unique.contains(&track.name) {
-                unique.push(track.name.clone());
+        let together = tracks.find(TOGETHER);
+        let (names, defaults) = if together < track_count {
+            // XML singer IDs are chart-defined. Keep each slot even when
+            // both performers have the same display name.
+            let mut solo = (0..track_count).filter(|&i| i != together);
+            let first = solo.next().unwrap_or_default();
+            let second = solo.next().unwrap_or(first);
+            let names = tracks.tracks.iter().map(|t| t.name.clone()).collect();
+            (names, [first as u16, second as u16, together as u16])
+        } else {
+            // ConfigItem::addEnum retained the first instance of a display name.
+            let mut unique = Vec::new();
+            for track in &tracks.tracks {
+                if !unique.contains(&track.name) {
+                    unique.push(track.name.clone());
+                }
             }
-        }
-        let defaults = [LEAD, SECOND, BOTH].map(|id| {
-            let name = &tracks.named(id).name;
-            unique.iter().position(|v| v == name).unwrap_or_default() as u16
-        });
+            let defaults = [LEAD, SECOND, BOTH].map(|id| {
+                let name = &tracks.named(id).name;
+                unique.iter().position(|v| v == name).unwrap_or_default() as u16
+            });
+            (unique, defaults)
+        };
         Self {
             labels,
-            names: unique,
+            names,
             track_count,
             defaults,
             choices: vec![0; players.max(1)],
@@ -143,16 +155,32 @@ impl Stage {
 
     pub(crate) fn start_parts(&mut self, tracks: &VocalParts) -> Voices {
         let voices = self.selected_parts();
-        // One timing track drives the skip prompt and grading, even when
-        // several singers use separate lyric layouts.
-        if let Some(&first) = voices.selected.first() {
+        if voices.combined && tracks.find(TOGETHER) < tracks.tracks.len() {
+            // SingStar's combined melody drops overlapping syllables. Use
+            // the union of the selected parts for skips and grading.
+            let mut notes: Vec<_> = voices
+                .visible
+                .iter()
+                .flat_map(|&i| &tracks.track(usize::from(i)).line.notes)
+                .map(|n| Span {
+                    begin: n.begin,
+                    end: n.end,
+                })
+                .collect();
+            notes.sort_by(|a, b| a.begin.total_cmp(&b.begin));
+            notes.dedup_by(|next, previous| {
+                if next.begin > previous.end {
+                    return false;
+                }
+                previous.end = previous.end.max(next.end);
+                true
+            });
+            self.set_notes(notes);
+        } else if let Some(&first) = voices.selected.first() {
             let timing = if voices.combined {
                 tracks.named(BOTH)
             } else {
-                tracks
-                    .tracks
-                    .get(usize::from(first))
-                    .unwrap_or(&tracks.fallback)
+                tracks.track(usize::from(first))
             };
             self.set_voice(&timing.line.notes);
         }
@@ -312,6 +340,39 @@ mod tests {
         stage.choose_parts(0, &none, VoiceLabels::default());
         assert!(stage.start_parts(&none).visible.is_empty());
         assert_eq!(stage.phase(12., false), Phase::Normal);
+    }
+
+    #[test]
+    fn xml_duets_default_to_distinct_parts_and_wait_for_both_singers() {
+        let mut stage = stage();
+        let mut tracks = vocal_parts(0);
+        for (id, name, end) in [
+            ("P1", "Alice", 2.),
+            ("P2", "Bob", 6.),
+            ("Together", "Alice & Bob", 2.),
+        ] {
+            let mut part = vocal_part(id, name);
+            part.line.notes.push(crate::charts::types::SungNote {
+                end,
+                ..Default::default()
+            });
+            tracks.insert(part);
+        }
+        stage.choose_parts(
+            2,
+            &tracks,
+            VoiceLabels {
+                duet: "Duet".into(),
+                normal: "Normal".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(stage.start_parts(&tracks).selected, [0, 1]);
+        assert_eq!(stage.phase(4., false), Phase::Normal);
+        assert_eq!(stage.phase(7., false), Phase::Finished);
+        stage.move_menu(Command::Next);
+        stage.activate(false);
+        assert_eq!(stage.start_parts(&tracks).selected, [2, 2]);
     }
 
     #[test]

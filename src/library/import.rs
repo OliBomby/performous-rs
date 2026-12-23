@@ -6,7 +6,7 @@ use super::{
 };
 use crate::charts::{
     self,
-    parts::{BOTH, LEAD, SECOND},
+    parts::{BOTH, LEAD, SECOND, TOGETHER},
     types::{Lyrics, Metadata, Voice},
 };
 
@@ -76,7 +76,7 @@ impl Chart {
         self.info.artist = header.artist;
         self.info.title = header.title;
         self.timeline.initial_bpm(header.bpm, 0.)?;
-        self.vocals.xml_singers(header.singers);
+        self.vocals.xml_singers(&header.singers);
         Ok(())
     }
 
@@ -85,26 +85,21 @@ impl Chart {
         xml: &str,
         changes: &mut Vec<Adjustment>,
     ) -> Result<(), String> {
-        let (singers, mut tracks) = charts::xml_score(
+        let (singers, tracks) = charts::xml_score(
             xml,
             &self.timeline.tempos,
             &self.info.artist,
             &crate::settings::translate("Together"),
         )?;
-        self.vocals.xml_singers(singers);
-        let count = self.vocals.tracks.len();
-        let joint = self.vocals.find("Together");
-        if joint < count && tracks.get(joint).is_none_or(|t| t.voice.notes.is_empty()) {
+        self.vocals.xml_singers(&singers);
+        let joint = self.vocals.find(TOGETHER);
+        if joint < self.vocals.tracks.len() {
             // Normalization consumes the original syllables, so combine first.
-            let combined = charts::together(&tracks);
-            if let Some(track) = tracks.get_mut(joint) {
-                track.voice = combined;
-            } else {
-                self.import_part(joint, combined, changes)?;
-            }
+            self.import_part(joint, charts::together(&tracks), changes)?;
         }
-        for (i, track) in tracks.into_iter().enumerate() {
-            self.import_part(i, track.voice, changes)?;
+        // The menu sorts by ID, but the melodies follow XML document order.
+        for (singer, track) in singers.iter().zip(tracks) {
+            self.import_part(self.vocals.find(&singer.id), track.voice, changes)?;
             self.timeline.sections.extend(track.sections);
         }
         self.status = LoadStatus::Full;

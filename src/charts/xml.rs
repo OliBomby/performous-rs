@@ -84,7 +84,7 @@ fn singers(root: Node<'_, '_>, artist: &str, together: &str) -> Result<Vec<Singe
         });
     } else if singers.len() > 1 {
         singers.push(Singer {
-            id: "Together".into(),
+            id: super::parts::TOGETHER.into(),
             name: if artists.is_empty() {
                 together.into()
             } else {

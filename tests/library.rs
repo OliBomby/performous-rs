@@ -927,13 +927,13 @@ fn live_xml_combines_both_unmodified_voices_before_normalization() {
         assert_eq!(original.line.text, restored.line.text);
     }
 
-    // The original importer assigns melodies in sorted ID order. A
-    // lowercase ID sorts after Together, so the first melody owns that slot.
+    // Sorting the menu must not reassign the melodies to different singers.
     let lower = text.replace("Name=\"P", "Name=\"p");
     chart.read_xml_header(&lower, "Together").unwrap();
     chart.read_xml_notes(&lower, &mut Vec::new()).unwrap();
-    assert_eq!(chart.vocals.named("Together").line.text, "a ");
-    assert_eq!(chart.vocals.named("p1").line.text, "b ");
+    assert_eq!(chart.vocals.named("Together").line.text, "a b ");
+    assert_eq!(chart.vocals.named("p1").line.text, "a ");
+    assert_eq!(chart.vocals.named("p2").line.text, "b ");
 }
 
 #[test]

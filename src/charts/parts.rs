@@ -4,6 +4,7 @@ use super::types::{Metadata, Singer, Summary, Tempo, VocalLine, VocalPart, Vocal
 
 pub(crate) const LEAD: &str = "Vocals";
 pub(crate) const SECOND: &str = "Duet singer";
+pub(crate) const TOGETHER: &str = "Together";
 pub(crate) const BOTH: &str = "Both singers";
 
 pub fn vocal_part(id: &str, name: &str) -> VocalPart {
@@ -69,7 +70,7 @@ impl VocalParts {
         self.insert(vocal_part(BOTH, &name));
     }
 
-    pub(crate) fn xml_singers(&mut self, singers: Vec<Singer>) {
+    pub(crate) fn xml_singers(&mut self, singers: &[Singer]) {
         self.tracks.clear();
         for singer in singers {
             self.insert(vocal_part(&singer.id, &singer.name));
