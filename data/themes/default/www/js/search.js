@@ -4,37 +4,41 @@
 */
 "use strict";
 
-/*
-    Whenever click upon the search tab we will load the current database.
-    Once successfully retrieved this will be the source of the autocompleter.
-    The autocomplete function shows 10 items and doesn"t select items per default.
-    If an item from the autocomplete is clicked "addSong" will be called to add the clicked song.
-    After this the search field will be cleared and if the result is successful the player will be redirected to the playlist tab.
-    If the API call failed an alert will show up.
-    The autocomplete makes use of the TypeAhead library.
-*/
-$("#search-tab").click(function (){
-    $.get("api/getDataBase.json?sort=artist&order=ascending", function (data) {
-        var database = data;
-        var input = $("#search-field");
-        input.typeahead({
-            source: database,
-            autoSelect: false,
-            items: 10,
-            select: function (e) {
-                var val = this.$menu.find(".active").data("value");
-                if(val) {
-                    if (addSong(JSON.stringify(val))) {
-                        $("#search-field").val("");
-                    }
-                } else {
-                    $("#search-database").click();
-                    $(".typeahead.dropdown-menu").hide();
+// Initialize once, before the first database response. The typeahead
+// plugin ignores new options after it has attached to the input.
+(function () {
+    var input = $("#search-field");
+    var latestRequest = 0;
+    input.typeahead({
+        source: [],
+        autoSelect: false,
+        items: 10,
+        select: function () {
+            var val = this.$menu.find(".active").data("value");
+            if (val) {
+                if (addSong(JSON.stringify(val))) {
+                    input.val("");
                 }
+            } else {
+                $("#search-database").click();
+            }
+            this.hide();
+        }
+    });
+
+    $("#search-tab").click(function () {
+        var request = ++latestRequest;
+        $.get("api/getDataBase.json?sort=artist&order=ascending", function (data) {
+            if (request !== latestRequest) {
+                return;
+            }
+            input.typeahead("setSource", data);
+            if (input.is(":focus")) {
+                input.typeahead("lookup");
             }
         });
     });
-});
+})();
 
 /*
     When the search button is pressed an API call will be made with the given query.
