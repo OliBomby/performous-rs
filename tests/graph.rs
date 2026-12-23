@@ -333,12 +333,12 @@ fn scrolling_obeys_strict_edges_and_rewinds_without_resetting_opacity() {
 }
 
 #[test]
-fn split_singers_share_the_left_staff_and_keep_freestyle_texture_motion() {
+fn split_singers_use_separate_halves_and_keep_freestyle_texture_motion() {
     use graph::types::SingerPosition as P;
-    for position in [P::Left, P::Right] {
+    for (position, x) in [(P::Left, -0.25), (P::Right, 0.25)] {
         let placement = graph::placement(position);
         assert!(!placement.small_stars);
-        assert_eq!((placement.x, placement.y), (-0.25, 0.));
+        assert_eq!((placement.x, placement.y), (x, 0.));
         assert_eq!((placement.width, placement.height), (0.5, 0.5));
     }
     let top = graph::placement(P::Top);

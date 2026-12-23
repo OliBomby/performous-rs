@@ -168,8 +168,8 @@ pub fn placement(position: types::SingerPosition) -> types::Placement {
     let (x, y, width, height, small_stars) = match position {
         P::Top => (0.0, -0.16, 1.0, 0.32, true),
         P::Bottom => (0.0, 0.16, 1.0, 0.32, true),
-        // The original sends both side-by-side singer positions to the left staff.
-        P::Left | P::Right => (-0.25, 0.0, 0.5, 0.5, false),
+        P::Left => (-0.25, 0.0, 0.5, 0.5, false),
+        P::Right => (0.25, 0.0, 0.5, 0.5, false),
         _ => (0.0, 0.0, 1.0, 0.5, false),
     };
     types::Placement {
