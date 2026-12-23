@@ -149,7 +149,14 @@ impl Screen {
         suppress: bool,
     ) -> std::io::Result<()> {
         let rate = crate::playback::MIX_RATE;
-        let song = crate::playback::read_music(&self.playing, rate, true, suppress, 1., 0.);
+        let song = crate::playback::read_music(
+            &self.playing,
+            rate,
+            crate::playback::PlaybackMode::Preview,
+            suppress,
+            1.,
+            0.,
+        );
         // Loading notes may have changed the backing file since select_preview
         // saved the header. Reuse the decoder only for the same file. On an
         // open error still cache the original fallback cue for the next visit.

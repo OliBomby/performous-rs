@@ -2,12 +2,12 @@
 //! storage. The audio thread may still hold an earlier frame's track names.
 use super::Stage;
 use crate::library::types::{Chart, Music};
+use crate::playback::inactive_backing;
 use std::sync::Arc;
 
 #[derive(Debug, Copy, Clone)]
 struct Mix {
-    instrumental: bool,
-    vocals: bool,
+    inactive: Option<&'static str>,
     mute: bool,
     single: bool,
 }
@@ -92,14 +92,13 @@ impl Stage {
 
     pub fn vocal_mix(&mut self, music: &Music, mute: bool) -> &[Stream] {
         let mix = Mix {
-            instrumental: !music.track("Instrumental").is_empty(),
-            vocals: !music.track("Vocals").is_empty(),
+            inactive: inactive_backing(music, mute),
             mute,
             single: false,
         };
-        let names: &[&str] = if mix.instrumental {
+        let names: &[&str] = if !music.track("Instrumental").is_empty() {
             &["background", "Instrumental", "Vocals"]
-        } else if mix.vocals {
+        } else if !music.track("Vocals").is_empty() {
             &["Vocals"]
         } else {
             &[]
@@ -114,8 +113,7 @@ impl Stage {
         let stems = music.stems.iter().filter(|stem| !stem.file.is_empty());
         let count = stems.clone().count();
         let mix = Mix {
-            instrumental: !music.track("Instrumental").is_empty(),
-            vocals: !music.track("Vocals").is_empty(),
+            inactive: inactive_backing(music, mute),
             mute,
             single: count <= 1,
         };
@@ -137,11 +135,9 @@ impl Stream {
             }
             self.bend = level.bend;
         }
-        let background = !mix.vocals && !mix.mute;
         match self.name.as_ref() {
             "Vocals" => self.volume = f64::from(!mix.mute),
-            "background" if mix.instrumental && !background => self.volume = 0.0,
-            "Instrumental" if background => self.volume = 0.0,
+            name if Some(name) == mix.inactive => self.volume = 0.,
             _ => {}
         }
     }
@@ -152,8 +148,7 @@ fn stream_mix_averages_correctness_sums_bends_and_selects_stems() {
     let mut scene = crate::sing::stage();
     scene.translate_stem("Guitar", "Gitarre".into());
     let mut mix = Mix {
-        instrumental: true,
-        vocals: false,
+        inactive: None,
         mute: false,
         single: false,
     };
@@ -166,19 +161,18 @@ fn stream_mix_averages_correctness_sums_bends_and_selects_stems() {
     scene.begin_mix();
     let s = scene.set_stream(0, mix, "Guitar", true);
     assert_eq!((s.volume, s.bend), (1.0, 0.));
-    let mut volume = |mix, name| scene.set_stream(0, mix, name, false).volume;
+    let mut files = Music::default();
+    files.set_track("background", b"song.ogg");
+    files.set_track("Instrumental", b"inst.ogg");
     for (vocals, mute, expected) in [
         (false, false, [1., 0., 1.]),
         (true, false, [0., 1., 1.]),
         (true, true, [0., 1., 0.]),
         (false, true, [0., 1., 0.]),
     ] {
-        mix.vocals = vocals;
-        mix.mute = mute;
-        assert_eq!(
-            ["background", "Instrumental", "Vocals"].map(|n| volume(mix, n)),
-            expected
-        );
+        files.set_track("Vocals", if vocals { b"vocals.ogg" } else { b"" });
+        let streams = scene.vocal_mix(&files, mute);
+        assert_eq!([0, 1, 2].map(|i| streams[i].volume), expected);
     }
 }
 
@@ -209,7 +203,9 @@ fn mixing_ignores_empty_cached_stems() {
     let mut chart = crate::library::empty_chart(0);
     assert!(scene.plan_mix(&chart, false).is_empty());
     chart.music.set_track("Instrumental", b"inst.ogg");
-    assert_eq!(scene.plan_mix(&chart, false).len(), 3);
+    let streams = scene.plan_mix(&chart, false);
+    assert_eq!(streams.len(), 3);
+    assert_eq!(streams[1].volume, 1.);
     chart.band = crate::guitar::cached_band(false, false, true);
     chart.music.set_track("Instrumental", b"");
     chart.music.set_track("background", b"song.ogg");

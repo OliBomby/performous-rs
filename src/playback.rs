@@ -32,7 +32,7 @@ mod tempo;
 use queue::{Music, Queue, music};
 pub(crate) use singers::{MAX_ANALYZERS, mic_color, mic_names};
 pub use singers::{Singers, singers};
-pub(crate) use stems::read_music;
+pub(crate) use stems::{PlaybackMode, inactive_backing, read_music};
 pub(crate) const MIX_RATE: u32 = 48_000;
 mod video;
 use crate::vocals::note_to_frequency;

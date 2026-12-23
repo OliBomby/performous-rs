@@ -47,17 +47,47 @@ fn description(files: &Files, song: &Music) -> Vec<u8> {
     text
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum PlaybackMode {
+    Preview,
+    Stage { mute_vocals: bool },
+}
+
+// A full mix and an instrumental are alternatives. Prefer the latter
+// when vocals are separate, so they can be muted independently.
+pub(crate) fn inactive_backing(files: &Files, mute_vocals: bool) -> Option<&'static str> {
+    if files.track("Instrumental").is_empty() || files.backing_audio().is_empty() {
+        None
+    } else if mute_vocals || !files.track("Vocals").is_empty() {
+        Some("background")
+    } else {
+        Some("Instrumental")
+    }
+}
+
 pub(crate) fn read_music(
     files: &Files,
     rate: u32,
-    preview: bool,
+    mode: PlaybackMode,
     suppress: bool,
     fade: f64,
     start: f64,
 ) -> io::Result<Box<Music>> {
+    let (preview, mute) = match mode {
+        PlaybackMode::Preview => (true, false),
+        PlaybackMode::Stage { mute_vocals } => (false, mute_vocals),
+    };
     let mut song = music(rate, preview, suppress, fade, start);
     for (name, reader) in open_stems(files, |file| open_audio(file, rate))? {
         song.attach_file(name.to_owned(), reader);
+    }
+    // Set gains before the first block. Keep all decoders available for
+    // duration, beat analysis and live changes to the vocal setting.
+    if let Some(name) = inactive_backing(files, mute) {
+        song.mixer.track_level(name, 0.);
+    }
+    if mute {
+        song.mixer.track_level("Vocals", 0.);
     }
     if !preview {
         song.load_alternates(files, rate);
@@ -78,7 +108,11 @@ impl super::Output {
         self.play_music(read_music(
             files,
             super::MIX_RATE,
-            preview,
+            if preview {
+                PlaybackMode::Preview
+            } else {
+                PlaybackMode::Stage { mute_vocals: false }
+            },
             suppress,
             fade,
             start,

@@ -12,7 +12,7 @@ use crate::logging::{
 
 pub struct Music {
     time: Transport,
-    mixer: Mixer,
+    pub(super) mixer: Mixer,
     tracks: Vec<Track>,
     detector: Option<Detector>,
 }

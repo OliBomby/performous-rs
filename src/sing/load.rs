@@ -106,13 +106,15 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
     }
     host.output().pause(true);
     let suppress = host.option("audio/suppress_center_channel")?;
-    host.output().play_files(
+    let mute_vocals = host.option("audio/mute_vocals_track")?;
+    host.output().play_music(crate::playback::read_music(
         &host.chart()?.music,
-        false,
+        crate::playback::MIX_RATE,
+        crate::playback::PlaybackMode::Stage { mute_vocals },
         suppress,
         0.,
         start.position(controllers),
-    )?;
+    )?);
 
     host.progress(stage, "Loading menu...", 0.7)?;
     host.update(stage, &StageUpdate::ChooseVoices)?;

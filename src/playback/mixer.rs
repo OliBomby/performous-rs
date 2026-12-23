@@ -278,6 +278,50 @@ mod tests {
     use crate::playback::stream;
 
     #[test]
+    fn previews_and_stage_start_with_one_backing_mix() {
+        use crate::playback::{MIX_RATE, PlaybackMode, read_music};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut files = crate::library::types::Music::default();
+        for name in ["background", "Instrumental", "Vocals"] {
+            let path = dir.path().join(format!("{name}.aac"));
+            std::fs::copy("tests/replays/channel-change.aac", &path).unwrap();
+            files.set_track(name, path.as_os_str().as_encoded_bytes());
+        }
+        let check = |files: &crate::library::types::Music, mode, expected: &[(&str, f64)]| {
+            let song = read_music(files, MIX_RATE, mode, false, 1., 0.).unwrap();
+            let levels: Vec<_> = song
+                .mixer
+                .tracks
+                .iter()
+                .map(|t| (t.name.as_str(), t.level))
+                .collect();
+            assert_eq!(levels, expected);
+        };
+        let muted = PlaybackMode::Stage { mute_vocals: true };
+        check(
+            &files,
+            PlaybackMode::Preview,
+            &[("Instrumental", 1.), ("Vocals", 1.), ("background", 0.)],
+        );
+        check(
+            &files,
+            muted,
+            &[("Instrumental", 1.), ("Vocals", 0.), ("background", 0.)],
+        );
+        let mut separate = files.clone();
+        separate.set_track("Instrumental", b"");
+        check(&separate, muted, &[("Vocals", 0.), ("background", 1.)]);
+        files.set_track("Vocals", b"");
+        check(
+            &files,
+            PlaybackMode::Preview,
+            &[("Instrumental", 0.), ("background", 1.)],
+        );
+        check(&files, muted, &[("Instrumental", 1.), ("background", 0.)]);
+    }
+
+    #[test]
     fn cycling_mixes_keeps_the_cursor_stem_controls_and_original_end() {
         let mut time = transport(4, false, false);
         let mut mix = mixer(4, 0.);
