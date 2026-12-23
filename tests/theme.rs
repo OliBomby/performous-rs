@@ -15,6 +15,41 @@ fn shipped_score_template_preserves_coordinates_and_font() {
 }
 
 #[test]
+fn performous_plus_labels_keep_explicitly_disabled_outlines() {
+    for xml in [
+        include_str!("../data/themes/performous+ (Black)/mainmenu_option_selected.svg"),
+        include_str!("../data/themes/performous+ (Colors)/songs_order.svg"),
+    ] {
+        let style = text_theme(xml).unwrap();
+        assert!(style.stroke_width > 0.);
+        assert_eq!(style.stroke[3], 0.);
+        assert!(style.fill[3] > 0.);
+    }
+}
+
+#[test]
+fn only_a_new_stroke_paint_can_override_none() {
+    let stroke = |style| {
+        let xml = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">
+                <text x="0" y="0" style="{style}"/>
+            </svg>"#
+        );
+        text_theme(&xml).unwrap().stroke
+    };
+    assert_eq!(stroke("stroke:none;stroke-opacity:1"), [0.; 4]);
+    assert_eq!(stroke("stroke-opacity:1;stroke:none"), [0.; 4]);
+    assert_eq!(
+        stroke("stroke: none; stroke: red; stroke-opacity: 0.5"),
+        [1., 0., 0., 0.5]
+    );
+    assert_eq!(
+        stroke("stroke:black;stroke-opacity:0;stroke-opacity:0.5"),
+        [0., 0., 0., 0.5]
+    );
+}
+
+#[test]
 fn svg_namespace_and_property_order_control_text_style() {
     let xml = r##"<s:svg xmlns:s="http://www.w3.org/2000/svg" width="10,5px" height="6px">
         <text x="999" y="999" style="fill:red"/>

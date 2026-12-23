@@ -38,6 +38,15 @@ pub fn font(
 }
 
 impl Font {
+    // Keep the theme's exterior stroke. Cap the inner half using a
+    // stroke of 1/32 em on small labels, rising to 3/40 em at 40 px.
+    // Work in theme units so changing text quality doesn't change the weight.
+    pub(super) fn fill_inset(self) -> f32 {
+        let size = self.absolute_size / (pangocairo::pango::SCALE as f32 * self.scale);
+        let ratio = (0.075 * size / 40.).clamp(1. / 32., 0.075);
+        0.5 * self.border.min(size * ratio * self.scale)
+    }
+
     fn scaled(self, size: f32, stroke: f32, factor: f32) -> Result<Self, String> {
         let scale = factor * 2.0;
         let absolute_size = size * 1024.0 * scale;
@@ -258,18 +267,23 @@ impl Phrase<'_> {
         };
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
-        let padding = if lyrics {
-            layout.lyric_padding(&style.ink)
-        } else {
-            0.
-        };
-        self.bitmap
-            .reset_text((width + 2. * padding).into(), height.into())?;
-        layout.paint(
-            &style.ink,
-            &mut self.bitmap,
-            lyrics.then_some((font.scale, padding)),
+        let [pad_x, pad_y] = layout.padding(&style.ink);
+        self.bitmap.reset_text(
+            (width + 2. * pad_x).ceil().into(),
+            (height + 2. * pad_y).ceil().into(),
         )?;
+        let padding = [
+            (self.bitmap.width as f32 - width) / 2.,
+            (self.bitmap.height as f32 - height) / 2.,
+        ];
+        layout.paint(&style.ink, &mut self.bitmap, padding, font.fill_inset())?;
+        // draw_simple fits an unpadded label into the caller's rectangle.
+        if width > 0. && height > 0. {
+            self.bitmap.aspect = width / height;
+        }
+        if !lyrics {
+            style.ink.colorize(&mut self.bitmap);
+        }
         if tabbed {
             layout.clear_tabs();
         }
@@ -406,7 +420,43 @@ fn tab_measurement_caps_rows_and_columns_before_measuring() {
 }
 
 #[test]
-fn lyric_masks_keep_the_original_outline_and_stem_weight() {
+fn fill_inset_scales_with_font_size_without_thickening_fine_strokes() {
+    for lod in [0.5, 1., 1.5, 2.5, 6.] {
+        for (size, stroke, expected) in [
+            (10., 0.798, 0.15625),
+            (14., 1.2, 0.21875),
+            (16., 1., 0.25),
+            (24., 2., 0.54),
+            (30., 0.966, 0.483),
+            (40., 3., 1.5),
+            (70., 2., 1.),
+            (70., 8., 2.625),
+            (16., 0., 0.),
+        ] {
+            let font = Font::default().scaled(size, stroke, lod).unwrap();
+            assert!((font.fill_inset() / font.scale - expected).abs() < 1e-5);
+            assert_eq!(font.border, stroke * font.scale);
+        }
+    }
+}
+
+#[test]
+fn label_color_uses_disjoint_premultiplied_fill_and_outline_coverage() {
+    let theme = TextTheme {
+        fill: [1., 0., 0., 0.5],
+        stroke: [0., 0., 1., 0.25],
+        ..TextTheme::default()
+    };
+    let mut image = Raster::default();
+    image.reset_text(1., 1.).unwrap();
+    // Of 192 covered units, 64 belong to the fill and 128 to the stroke.
+    image.pixels.copy_from_slice(&0xc0400000_u32.to_ne_bytes());
+    theme.ink(Font::default()).colorize(&mut image);
+    assert_eq!(image.pixels, 0x40200020_u32.to_ne_bytes());
+}
+
+#[test]
+fn labels_use_the_same_silhouette_and_fill_as_lyrics() {
     for lod in [1., 1.5] {
         let theme = crate::graph::text_theme(include_str!(
             "../../data/themes/default/sing_lyricscurrent.svg"
@@ -414,81 +464,69 @@ fn lyric_masks_keep_the_original_outline_and_stem_weight() {
         .unwrap();
         let style = LabelStyle::new(theme, lod).unwrap();
         let mut phrase = style.phrase(None).unwrap();
-        let mut render = |lyrics| {
-            let (_, image) = phrase.rasterize(b"H", lyrics).unwrap();
-            let width = image.width as usize;
-            let pixels = image
-                .pixels
+        for word in ["H", "Perform", "↔", "g"] {
+            let (_, image) = phrase.rasterize(word.as_bytes(), true).unwrap();
+            let masks = image.pixels.clone();
+            let (_, label) = phrase.rasterize(word.as_bytes(), false).unwrap();
+            assert_eq!(masks.len(), label.pixels.len());
+            if word == "H" {
+                assert!(
+                    masks
+                        .as_chunks::<4>()
+                        .0
+                        .contains(&0xffff0000u32.to_ne_bytes())
+                );
+                assert!(
+                    masks
+                        .as_chunks::<4>()
+                        .0
+                        .contains(&0xff000000u32.to_ne_bytes())
+                );
+            }
+            // The theme has opaque white fill and black outline.
+            for (&mask, &pixel) in masks
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|&p| u32::from_ne_bytes(p).to_be_bytes())
-                .collect::<Vec<_>>();
-            (width, pixels)
-        };
-        let (width, masks) = render(true);
-        assert!(
-            masks.contains(&[255, 255, 0, 0]),
-            "missing independent fill mask"
-        );
-        assert!(masks.contains(&[255, 0, 0, 0]), "missing outline");
-        let (logical, original) = render(false);
-        let padding = (width - logical) / 2;
-        let masks: Vec<_> = masks
-            .chunks_exact(width)
-            .flat_map(|row| row[padding..padding + logical].iter().copied())
-            .collect();
-        // Clipping at the old texture boundary affected antialiasing in
-        // the first and last column. Check the rest of the silhouette.
-        for (row, old) in masks
-            .chunks_exact(logical)
-            .zip(original.chunks_exact(logical))
-        {
-            assert!(
-                row[1..logical - 1]
-                    .iter()
-                    .zip(&old[1..logical - 1])
-                    .all(|(m, p)| m[0] == p[0]),
-                "outer silhouette changed"
-            );
+                .zip(label.pixels.as_chunks::<4>().0)
+            {
+                let [alpha, fill, _, _] = u32::from_ne_bytes(mask).to_be_bytes();
+                assert_eq!(
+                    u32::from_ne_bytes(pixel).to_be_bytes(),
+                    [alpha, fill, fill, fill]
+                );
+            }
         }
-        let width = logical;
-        // Compare the straight stems in the middle third of the H, away
-        // from the serifs. The new inset rounds the inside corners.
-        let stems = |pixels: &[[u8; 4]]| {
-            let height = pixels.len() / width;
-            pixels
-                .chunks_exact(width)
-                .skip(height / 3)
-                .take(height / 3)
-                .map(|row| row.iter().map(|p| u32::from(p[1])).sum::<u32>())
-                .filter(|&n| n > 0)
-                .min()
-                .unwrap()
-        };
-        assert!(
-            stems(&masks).abs_diff(stems(&original)) < 255,
-            "incorrect fill weight"
-        );
     }
 }
 
 #[test]
-fn overhanging_lyrics_have_transparent_margins_without_extra_advance() {
+fn overhanging_ink_has_clear_margins_without_changing_label_or_lyric_size() {
     let theme = crate::graph::text_theme(include_str!(
         "../../data/themes/default/sing_lyricscurrent.svg"
     ))
     .unwrap();
     let style = LabelStyle::new(theme, 1.5).unwrap();
+    let font = style.font;
     let mut phrase = style.phrase(None).unwrap();
-    for word in ["g", "thing", "m"] {
-        let (original, _) = phrase.rasterize(word.as_bytes(), false).unwrap();
-        let (size, image) = phrase.rasterize(word.as_bytes(), true).unwrap();
-        assert_eq!(size.width, original.width);
-        assert!(image.width as f32 > size.width * style.font.scale);
-        for row in image.pixels.chunks_exact(image.width as usize * 4) {
-            assert_eq!(row[..4], [0; 4]);
-            assert_eq!(row[row.len() - 4..], [0; 4]);
+    for word in ["g", "thing", "m", "Ág", "A\u{0302}\u{0301}\nMg"] {
+        let logical = phrase.layout.extents(word.as_bytes()).unwrap();
+        for lyrics in [false, true] {
+            let (size, image) = phrase.rasterize(word.as_bytes(), lyrics).unwrap();
+            assert_eq!(size.width, (logical.width + font.border) / font.scale);
+            assert_eq!(size.height, (logical.height + font.border) / font.scale);
+            assert!((image.aspect - size.width / size.height).abs() < 1e-5);
+            let stride = image.width as usize * 4;
+            assert!(image.pixels[..stride].iter().all(|&b| b == 0));
+            assert!(
+                image.pixels[image.pixels.len() - stride..]
+                    .iter()
+                    .all(|&b| b == 0)
+            );
+            for row in image.pixels.chunks_exact(stride) {
+                assert_eq!(row[..4], [0; 4]);
+                assert_eq!(row[stride - 4..], [0; 4]);
+            }
         }
     }
 }

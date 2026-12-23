@@ -83,10 +83,13 @@ impl TextTheme {
     }
 
     fn properties(&mut self, style: &str) {
+        // Opacity can change a transparent color, but cannot supply missing paint.
+        let mut stroke_none = false;
         for token in style.split(';') {
             let Some((name, value)) = token.split_once(':') else {
                 continue;
             };
+            let name = name.trim_ascii();
             let word = || value.split_ascii_whitespace().next().unwrap_or_default();
             match name {
                 // Fractional font sizes were read with an integer extractor.
@@ -100,7 +103,7 @@ impl TextTheme {
                 "stroke-width" => self.stroke_width = css_float(value),
                 "stroke-miterlimit" => self.miter_limit = css_float(value),
                 "fill-opacity" => self.fill[3] = css_float(value),
-                "stroke-opacity" => self.stroke[3] = css_float(value),
+                "stroke-opacity" if !stroke_none => self.stroke[3] = css_float(value),
                 "fill" | "stroke" => {
                     let value = word();
                     let parsed = color(value);
@@ -111,6 +114,7 @@ impl TextTheme {
                     if name == "fill" {
                         self.fill = parsed.channels;
                     } else {
+                        stroke_none = value == "none";
                         self.stroke = parsed.channels;
                     }
                 }

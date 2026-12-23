@@ -2,12 +2,12 @@
 use super::lyrics::MAX_ZOOM;
 use super::text::{LabelStyle, TextLayout};
 use super::types::{
-    Align, DrawState, Layout, Line, LyricColors, Painter, SingTheme, TextPart, TextRun, TextSize,
-    TextTheme, Texture, VocalLine,
+    Align, DrawState, Glyph, Layout, Line, LyricColors, Painter, SingTheme, TextPart, TextRun,
+    TextSize, TextTheme, Texture, VocalLine,
 };
 use crate::textures::{
     layout, rectangle,
-    types::{Blend, Quad, Uv, Vertex},
+    types::{Blend, Quad, Storage, Uv, Vertex},
 };
 use std::collections::BTreeMap;
 
@@ -274,6 +274,20 @@ fn finish_upload<T>(run: &mut TextRun, cache: &mut Syllables<T>, complete: bool)
     }
 }
 
+// Text is positioned using its logical size. Expand only the final quad
+// around that center so padding cannot shift anchors or change spacing.
+impl Glyph {
+    fn padded_size(&self, storage: &Storage, scale: f32, width: f32, height: f32) -> (f32, f32) {
+        if self.width <= 0. || self.height <= 0. {
+            return (width, height);
+        }
+        (
+            width * (storage.width as f32 / (self.width * scale)),
+            height * (storage.height as f32 / (self.height * scale)),
+        )
+    }
+}
+
 impl Text {
     pub fn area(&mut self) -> &mut Layout {
         &mut self.area
@@ -356,11 +370,30 @@ impl Text {
         self.upload(painter, changed, None)
     }
 
-    pub fn draw_simple(&self, painter: &Painter, window: &mut DrawState) -> std::io::Result<()> {
-        if let Some(image) = self.images.first() {
-            painter.image_at(window, image, &self.area)?;
+    fn draw_label(
+        &self,
+        painter: &Painter,
+        window: &mut DrawState,
+        area: &Layout,
+    ) -> std::io::Result<()> {
+        if let (Some(image), Some(glyph), Ok(style)) =
+            (self.images.first(), self.run.glyphs.first(), &self.style)
+        {
+            let (width, height) =
+                glyph.padded_size(&image.storage(), style.font.scale, area.width, area.height);
+            let quad = rectangle(
+                area.center_x(),
+                area.center_y(painter.screen_height()),
+                width,
+                height,
+            );
+            painter.image_at(window, image, &quad)?;
         }
         Ok(())
+    }
+
+    pub fn draw_simple(&self, painter: &Painter, window: &mut DrawState) -> std::io::Result<()> {
+        self.draw_label(painter, window, &self.area)
     }
 
     pub fn label(
@@ -375,8 +408,7 @@ impl Text {
         let size = self.run.place_text(area.left(), self.align as u8, 1366.);
         let part = &self.run.parts[0];
         if part.width != 0. && part.height != 0. {
-            painter
-                .image_at(window, &self.images[0], &bounds(part, area.top(height)))
+            self.draw_label(painter, window, &bounds(part, area.top(height)))
                 .map_err(|error| error.to_string())?;
         }
         Ok(size)
@@ -425,13 +457,8 @@ impl Text {
             .zip(&self.run.glyphs)
             .zip(&self.images)
         {
-            let width = glyph.width * style.font.scale;
-            if width > 0. {
-                let padding = ((image.storage().width as f32 - width) / 2.)
-                    .round()
-                    .max(0.);
-                part.width *= (width + 2. * padding) / width;
-            }
+            (part.width, part.height) =
+                glyph.padded_size(&image.storage(), style.font.scale, part.width, part.height);
         }
         Ok(size)
     }
@@ -521,7 +548,6 @@ impl SingTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::types::Glyph;
     fn run() -> TextRun {
         TextRun {
             bytes: "Zoë夏".as_bytes().to_vec(),
@@ -538,6 +564,27 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn padded_quad_preserves_independent_scaling_and_empty_syllables() {
+        let glyph = Glyph {
+            width: 40.,
+            height: 16.,
+            ..Default::default()
+        };
+        let storage = Storage {
+            width: 144,
+            height: 60,
+            ..Default::default()
+        };
+        // At 3x raster quality the logical area occupies 120 x 48 pixels.
+        let (width, height) = glyph.padded_size(&storage, 3., 80., 16.);
+        assert_eq!((width, height), (96., 20.));
+        assert_eq!(
+            Glyph::default().padded_size(&storage, 3., 0., 16.),
+            (0., 16.)
+        );
     }
 
     #[test]

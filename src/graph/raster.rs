@@ -144,18 +144,22 @@ impl TextLayout {
     }
 
     // A glyph can extend past its advance (e.g. the ear of Goblin's g).
-    // Pad both sides equally to keep the syllable's zoom center fixed.
-    pub(super) fn lyric_padding(&self, ink: &Ink) -> f32 {
+    // Pad symmetrically to preserve the layout center and allow filtering.
+    pub(super) fn padding(&self, ink: &Ink) -> [f32; 2] {
         let (bounds, logical) = self.0.pixel_extents();
-        let overhang = (-bounds.x())
-            .max(bounds.x() + bounds.width() - logical.width())
-            .max(0);
         let join = if ink.stroke_enabled && ink.join == 0 {
             ink.inset * (ink.miter_limit - 1.).max(0.)
         } else {
             0.
         };
-        overhang as f32 + join.ceil()
+        let pad = |start: i32, extent: i32, advance: i32| {
+            let overhang = (-start).max(start + extent - advance).max(0);
+            overhang as f32 + join.ceil() + 1.
+        };
+        [
+            pad(bounds.x(), bounds.width(), logical.width()),
+            pad(bounds.y(), bounds.height(), logical.height()),
+        ]
     }
 
     pub(super) fn clear_tabs(&self) {
@@ -184,18 +188,19 @@ impl TextLayout {
         &self,
         ink: &Ink,
         bitmap: &mut Raster,
-        lyrics: Option<(f32, f32)>,
+        padding: [f32; 2],
+        radius: f32,
     ) -> AssetResult<()> {
         bitmap.paint_argb(|dc| {
             dc.set_antialias(Antialias::Fast);
             dc.set_operator(Operator::Source);
-            if let Some((_, padding)) = lyrics {
-                dc.translate(padding.into(), 0.);
-            }
+            dc.translate(padding[0].into(), padding[1].into());
             dc.move_to(ink.inset.into(), ink.inset.into());
             functions::update_layout(dc, &self.0);
             functions::layout_path(dc, &self.0);
-            if ink.stroke_enabled {
+            // Alpha stores the silhouette and red stores the union of the
+            // inset fills. Only the lyrics need these masks after upload.
+            if ink.stroke_enabled && ink.border > 0. {
                 dc.set_line_join(match ink.join {
                     1 => LineJoin::Round,
                     2 => LineJoin::Bevel,
@@ -208,38 +213,17 @@ impl TextLayout {
                 });
                 dc.set_miter_limit(ink.miter_limit.into());
                 dc.set_line_width(ink.border.into());
-            }
-            if let Some((scale, _)) = lyrics {
-                // Alpha holds the shared silhouette. Red holds the union of
-                // the inset fills, independent of both theme colors.
-                if ink.stroke_enabled && ink.border > 0. {
-                    dc.set_source_rgb(0., 0., 0.);
-                    if ink.fill_enabled {
-                        dc.fill_preserve()?;
-                    }
-                    dc.stroke()?;
-                    if ink.fill_enabled {
-                        const FILL_INSET: f32 = 1.5;
-                        let radius = (FILL_INSET * scale).min(ink.border / 2.);
-                        self.lyric_fills(dc, ink.inset.into(), radius)?;
-                    }
-                } else if ink.fill_enabled {
-                    dc.set_source_rgb(1., 0., 0.);
-                    dc.fill()?;
+                dc.set_source_rgb(0., 0., 0.);
+                if ink.fill_enabled {
+                    dc.fill_preserve()?;
                 }
-                return dc.status();
-            }
-            let source = |rgba: [f32; 4]| {
-                let [r, g, b, a] = rgba.map(f64::from);
-                dc.set_source_rgba(r, g, b, a);
-            };
-            if ink.fill_enabled {
-                source(ink.fill);
-                dc.fill_preserve()?;
-            }
-            if ink.stroke_enabled {
-                source(ink.stroke);
                 dc.stroke()?;
+                if ink.fill_enabled {
+                    self.glyph_fills(dc, ink.inset.into(), radius)?;
+                }
+            } else if ink.fill_enabled {
+                dc.set_source_rgb(1., 0., 0.);
+                dc.fill()?;
             }
             dc.status()
         })
@@ -247,7 +231,7 @@ impl TextLayout {
 
     // Use the glyphs Pango already shaped, including their offsets, fallback
     // fonts and advances. Splitting the original text would lose ligatures.
-    fn lyric_fills(&self, dc: &Context, inset: f64, radius: f32) -> Result<(), cairo::Error> {
+    fn glyph_fills(&self, dc: &Context, inset: f64, radius: f32) -> Result<(), cairo::Error> {
         let pixels = |n: i32| f64::from(n) / f64::from(pangocairo::pango::SCALE);
         let mut glyph = GlyphString::new();
         glyph.set_size(1);
@@ -270,6 +254,27 @@ impl TextLayout {
             if !iter.next_run() {
                 return dc.status();
             }
+        }
+    }
+}
+
+impl Ink {
+    // Labels don't change color per syllable. Bake both disjoint coverages
+    // into the existing premultiplied ARGB texture once, including at edges.
+    pub(super) fn colorize(&self, bitmap: &mut Raster) {
+        let premultiply = |[r, g, b, a]: [f32; 4]| [a, r * a, g * a, b * a];
+        let fill = premultiply(self.fill);
+        let stroke = premultiply(self.stroke);
+        for pixel in bitmap.pixels.as_chunks_mut::<4>().0 {
+            let [alpha, red, _, _] = u32::from_ne_bytes(*pixel).to_be_bytes();
+            if alpha == 0 {
+                continue;
+            }
+            let outline = f32::from(alpha - red);
+            let argb = std::array::from_fn(|i| {
+                (fill[i] * f32::from(red) + stroke[i] * outline).round() as u8
+            });
+            *pixel = u32::from_be_bytes(argb).to_ne_bytes();
         }
     }
 }
@@ -442,14 +447,16 @@ fn raster_reuses_cleared_pixels_and_preserves_tab_and_outline_behavior() {
     let height = f64::from(plain.height + ink.border);
     image.reset_text(width, height).unwrap();
     let storage = image.pixels.as_ptr();
-    layout.paint(&ink, &mut image, None).unwrap();
+    layout.paint(&ink, &mut image, [0.; 2], ink.inset).unwrap();
+    ink.colorize(&mut image);
     assert_eq!(image.pixels.as_ptr(), storage);
     let pixels = image.pixels.as_chunks::<4>().0;
     assert!(pixels.iter().any(|&p| u32::from_ne_bytes(p) == 0xffff0000));
     assert!(pixels.iter().any(|&p| u32::from_ne_bytes(p) == 0xff0000ff));
     layout.extents(b"").unwrap();
     image.reset_text(width, height).unwrap();
-    layout.paint(&ink, &mut image, None).unwrap();
+    layout.paint(&ink, &mut image, [0.; 2], ink.inset).unwrap();
+    ink.colorize(&mut image);
     assert!(image.pixels.iter().all(|&b| b == 0));
 }
 
@@ -479,7 +486,7 @@ fn an_overlapping_glyph_cannot_cut_into_its_neighbors_fill() {
             )
             .unwrap();
         layout
-            .paint(&ink, &mut image, Some((font.scale, 0.)))
+            .paint(&ink, &mut image, [0.; 2], font.fill_inset())
             .unwrap();
         image
             .pixels
