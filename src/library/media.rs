@@ -3,10 +3,11 @@ use super::scan::native_path;
 #[cfg(not(all(windows, target_env = "gnu")))]
 use super::scan::path;
 use super::types::{Music, Stem};
+use std::collections::HashSet;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct MediaPath<'a> {
     pub bytes: &'a [u8],
@@ -41,6 +42,7 @@ enum Pattern {
 }
 use Pattern::*;
 
+const PREVIEW_SLOT: usize = 4;
 const MATCHES: &[(usize, Pattern)] = &[
     (
         0,
@@ -52,7 +54,7 @@ const MATCHES: &[(usize, Pattern)] = &[
     (2, Video),
     (3, Midi(true)),
     (3, Midi(false)),
-    (4, Audio(&["preview"])),
+    (PREVIEW_SLOT, Audio(&["preview"])),
     (5, Audio(&["guitar"])),
     (6, Audio(&["bass", "rhythm"])),
     (7, Audio(&["drums", "drums_1"])),
@@ -126,7 +128,7 @@ impl Candidate {
     }
 }
 
-fn candidates(folder: &std::path::Path) -> io::Result<Vec<Candidate>> {
+fn candidates(folder: &Path) -> io::Result<Vec<Candidate>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(folder)? {
         let Some(file) = Candidate::from_entry(entry?) else {
@@ -165,8 +167,22 @@ fn fingerprint(files: &[Candidate]) -> u64 {
     hash.finish()
 }
 
-pub(super) fn media_fingerprint(folder: &std::path::Path) -> io::Result<u64> {
+pub(super) fn media_fingerprint(folder: &Path) -> io::Result<u64> {
     Ok(fingerprint(&candidates(folder)?))
+}
+
+// Compare existing files by identity. This also covers hard links, parent
+// components and case aliases without changing the path stored in the chart.
+#[cfg(unix)]
+fn audio_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = path.metadata().ok()?;
+    metadata.is_file().then(|| (metadata.dev(), metadata.ino()))
+}
+
+#[cfg(not(unix))]
+fn audio_identity(path: &Path) -> Option<same_file::Handle> {
+    same_file::Handle::from_path(path).ok()
 }
 
 pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> {
@@ -211,7 +227,7 @@ fn discover_with_instrumental(
     // Instrumental has no automatic rule, but its file is still taken.
     // Metadata resolves paths against an absolute base even on relative scans.
     let instrumental = native_path(instrumental)?;
-    let reserved = |path: &std::path::Path| path == instrumental || explicit.contains(&Some(path));
+    let reserved = |path: &Path| path == instrumental || explicit.contains(&Some(path));
     let folder = native_path(root)?;
     let base = folder.is_relative().then(|| media_base(root)).transpose()?;
     let mut files = candidates(folder)?;
@@ -223,6 +239,13 @@ fn discover_with_instrumental(
                 .zip(file.file.file_name())
                 .is_some_and(|(dir, name)| reserved(&dir.join(name)))
     });
+    let mut claimed: HashSet<_> = explicit[PREVIEW_SLOT + 1..]
+        .iter()
+        .flatten()
+        .copied()
+        .chain((!instrumental.as_os_str().is_empty()).then_some(instrumental))
+        .filter_map(audio_identity)
+        .collect();
     let mut assigned = [false; 17];
     for &(slot, ref rule) in MATCHES {
         if files.is_empty() {
@@ -231,7 +254,13 @@ fn discover_with_instrumental(
         if assigned[slot] || explicit[slot].is_some() {
             continue;
         }
-        let Some(i) = files.iter().rposition(|file| file.matches(rule)) else {
+        // Claim the winning stem before the next rule can pick an alias.
+        // The preview slot is discarded, so only playable stems claim files.
+        let Some(i) = files.iter().rposition(|file| {
+            file.matches(rule)
+                && (slot <= PREVIEW_SLOT
+                    || audio_identity(&file.file).is_none_or(|id| claimed.insert(id)))
+        }) else {
             continue;
         };
         // Earlier candidates appear in the diagnostic and remain
@@ -288,7 +317,7 @@ const SCANNED: [&str; 13] = [
 impl Music {
     // The preview slot is cleared after discovery. Reserve its name and the
     // instrument names even for audio formats outside the parser's list.
-    pub(crate) fn reserved_stem(path: &std::path::Path) -> bool {
+    pub(crate) fn reserved_stem(path: &Path) -> bool {
         let Some(stem) = path.file_stem() else {
             return false;
         };
@@ -417,7 +446,7 @@ fn media_base(root: &[u8]) -> io::Result<PathBuf> {
 // contains parent components. A rooted Windows name inherits the base
 // drive. A drive-relative name instead inherits the base directory.
 #[cfg(not(all(windows, target_env = "gnu")))]
-fn resolve(base: &std::path::Path, hint: &str) -> PathBuf {
+fn resolve(base: &Path, hint: &str) -> PathBuf {
     #[cfg(windows)]
     {
         use std::path::{Component, Path};

@@ -770,6 +770,41 @@ fn discovery_reserves_explicit_audio_before_matching_stem_names() {
 }
 
 #[test]
+fn discovery_reserves_audio_by_file_identity() {
+    let dir = Temp::new();
+    let folder = dir.0.join("Album");
+    fs::create_dir(&folder).unwrap();
+    let root = folder.as_os_str().as_encoded_bytes();
+    let vocals = folder.join("vocals.ogg");
+    fs::write(&vocals, "").unwrap();
+    fs::hard_link(&vocals, folder.join("guitar.ogg")).unwrap();
+    // Discovery discards preview tracks, so a preview alias must not
+    // prevent the real stem from being chosen.
+    fs::hard_link(&vocals, folder.join("preview.ogg")).unwrap();
+    fs::write(folder.join("bass.ogg"), "").unwrap();
+    let mut chart = performous::library::empty_chart(0);
+    let text = "#TITLE:T\n#ARTIST:A\n#BPM:120\n#MP3:../Album/vocals.ogg\n: 0 1 4 hi\nE";
+    chart.read_txt_header(text, root, &mut 0, false).unwrap();
+    chart.discover_media(root).unwrap();
+    assert!(chart.music.track("Vocals").is_empty());
+    assert!(chart.music.track("Guitar").is_empty());
+    assert!(!chart.music.track("Bass").is_empty());
+    assert_eq!(
+        chart.music.backing_audio(),
+        folder
+            .join("../Album/vocals.ogg")
+            .as_os_str()
+            .as_encoded_bytes()
+    );
+
+    let mut automatic = performous::library::empty_chart(0);
+    automatic.discover_media(root).unwrap();
+    assert!(!automatic.music.track("Guitar").is_empty());
+    assert!(automatic.music.track("Vocals").is_empty());
+    assert!(automatic.music.backing_audio().is_empty());
+}
+
+#[test]
 fn scanned_music_keeps_explicit_stems_and_retires_preview() {
     use performous::library::types::{MediaPath, Music};
     let dir = Temp::new();
