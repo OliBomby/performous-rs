@@ -49,6 +49,28 @@ fn cache_write_leaves_prior_runs_temporary_files_alone() {
 }
 
 #[test]
+fn cached_preview_preserves_automatic_and_explicit_start_times() {
+    let dir = Temp::new();
+    let file = dir.0.join("songs.json");
+    for (cue, band, expected) in [
+        (f64::NAN, false, 30.),
+        (f64::NAN, true, 5.),
+        (0., false, 0.),
+        (12.5, false, 12.5),
+    ] {
+        let header = Header {
+            filename: if band { "song.ini" } else { "song.txt" }.into(),
+            preview_start: cue,
+            ..Default::default()
+        };
+        save_cache(&file, vec![header]).unwrap();
+        let mut chart = read_cache(&file).unwrap().songs[0].restore(0);
+        assert_eq!(chart.needs_preview_duration(), cue.is_nan() && !band);
+        assert_eq!(chart.timeline.preview_start(band, 180.), expected);
+    }
+}
+
+#[test]
 fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     let dir = Temp::new();
     let file = dir.0.join("songs.json");
@@ -93,7 +115,7 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     assert_eq!(song.info.video_gap, -0.00333333333333333);
     assert_eq!(song.music, std::array::from_fn(|i| format!("audio{i}.ogg")));
     assert_eq!(song.vocals, 3);
-    assert_eq!(song.preview_start, 0.0);
+    assert!(song.preview_start.is_nan());
     assert_eq!(song.status, 1);
     save_cache(path, vec![]).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), "[]");

@@ -12,6 +12,8 @@ pub struct Cache {
     pub skipped: usize,
 }
 
+const CACHE_VERSION: u32 = 1;
+
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Key {
@@ -19,6 +21,7 @@ enum Key {
     Background,
     Bass,
     Bpm,
+    CacheVersion,
     CollateByArtist,
     CollateByArtistOnly,
     CollateByTitle,
@@ -107,6 +110,16 @@ impl Fields {
         for (field, name) in music.iter_mut().zip(MUSIC) {
             *field = self.take(name)?;
         }
+        // An omitted cue requests automatic timing. Old builds could save
+        // that as an explicit zero, so recheck ambiguous rows on the next scan.
+        let preview_start = match self.0[Key::PreviewStart as usize].take() {
+            Some(value) => serde_json::from_value(value).ok()?,
+            None => f64::NAN,
+        };
+        let mut mtime = self.take(Key::Mtime)?;
+        if self.take::<u32>(Key::CacheVersion)? < CACHE_VERSION && preview_start == 0. {
+            mtime = 0;
+        }
         Some(Header {
             info: crate::charts::types::SongInfo {
                 title: self.take(Key::Title)?,
@@ -130,7 +143,7 @@ impl Fields {
             background: self.take(Key::Background)?,
             midi: self.take(Key::MidiFile)?,
             video: self.take(Key::VideoFile)?,
-            preview_start: self.take(Key::PreviewStart)?,
+            preview_start,
             duration: self.take(Key::Duration)?,
             music,
             has_bpm: self.0[Key::Bpm as usize].is_some(),
@@ -141,7 +154,7 @@ impl Fields {
             dance: self.take(Key::DanceTracks)?,
             guitars: self.take(Key::GuitarTracks)?,
             status: self.take::<i32>(Key::LoadStatus)?.min(1),
-            mtime: self.take(Key::Mtime)?,
+            mtime,
             // The current locale and ignore list determine the collation keys
             // at load time, even if the cached file already contains them.
             ..Header::default()
@@ -242,6 +255,7 @@ impl Serialize for CacheRow<'_> {
         if h.has_bpm {
             row.serialize_entry(&Key::Bpm, &h.bpm)?;
         }
+        row.serialize_entry(&Key::CacheVersion, &CACHE_VERSION)?;
         row.serialize_entry(&Key::CollateByArtist, &h.by_artist)?;
         row.serialize_entry(&Key::CollateByArtistOnly, &h.artist_only)?;
         row.serialize_entry(&Key::CollateByTitle, &h.by_title)?;
@@ -396,6 +410,22 @@ pub(super) fn save_while(
     crate::output::replace_while(path, false, running, |out, running| {
         write_headers(out, headers, running)
     })
+}
+
+#[test]
+fn legacy_zero_cues_are_rechecked_once_against_the_chart() {
+    // Older builds also wrote zero after reading a missing cue.
+    let bytes = br#"[{"txtFile":"a.txt","mtime":42,"previewStart":0}]"#;
+    let (rows, _) = parse_rows::<Header>(bytes, || true).unwrap();
+    assert_eq!(rows[0].mtime, 0);
+    let explicit = Header {
+        mtime: 42,
+        ..rows.into_iter().next().unwrap()
+    };
+    let bytes = serde_json::to_vec(&[CacheRow(&explicit)]).unwrap();
+    let (rows, _) = parse_rows::<Header>(&bytes, || true).unwrap();
+    assert_eq!(rows[0].mtime, 42);
+    assert_eq!(rows[0].preview_start, 0.);
 }
 
 #[test]
