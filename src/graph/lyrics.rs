@@ -9,8 +9,23 @@ struct Row {
     start: usize,
     end: usize,
     expires: f64,
-    spacing: Animation,
+    slide_start: Option<f64>,
     fade: Animation,
+}
+
+impl Row {
+    fn slide_offset(&self, time: f64) -> f64 {
+        let Some(start) = self.slide_start else {
+            return 0.0;
+        };
+        // Finish at the top before the preview takes over, even on fast lines.
+        // Song time keeps the handoff continuous across frame boundaries.
+        let duration = (self.expires - start).min(0.5);
+        if duration <= 0.0 || time.is_nan() {
+            return 0.0;
+        }
+        1.0 - ((time - start) / duration).clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Default)]
@@ -42,11 +57,11 @@ impl Lyrics {
             if let Some(first) = self.rows.front()
                 && time > first.expires
             {
-                if let Some(second) = self.rows.get(1) {
-                    let shift = first.spacing.get() + 1.0;
-                    second.spacing.value.set(second.spacing.value.get() + shift);
-                }
+                let expires = first.expires;
                 self.rows.pop_front();
+                if let Some(next) = self.rows.front_mut() {
+                    next.slide_start = Some(expires);
+                }
                 continue;
             }
 
@@ -73,7 +88,7 @@ impl Lyrics {
                 start,
                 end,
                 expires: notes[end - 1].end,
-                spacing: Animation::new(0.0, 2.0),
+                slide_start: None,
                 fade,
             });
         }
@@ -82,16 +97,14 @@ impl Lyrics {
     pub fn lines(&mut self, notes: &[Note], time: f64, spacing: f32, progressive: bool) {
         self.count = 0;
         for row in &self.rows {
-            // Further rows keep scrolling while only the first two are drawn.
-            let offset = (row.spacing.get() * f64::from(spacing)) as f32;
             let Some(line) = self.display.get_mut(self.count) else {
-                continue;
+                break;
             };
             let Some(words) = notes.get(row.start..row.end) else {
                 continue;
             };
             line.start = row.start;
-            line.offset = offset;
+            line.offset = (row.slide_offset(time) * f64::from(spacing)) as f32;
             line.zoom.clear();
             line.zoom
                 .extend(words.iter().map(|note| zoom(note, time, progressive)));
@@ -311,18 +324,58 @@ mod tests {
         assert_eq!(lyrics.visible().len(), 2);
         assert_eq!(lyrics.visible()[0].alpha, 0.3);
         assert_eq!(lyrics.visible()[0].start, 0);
-        lyrics.advance(&notes, 1.01);
-        lyrics.lines(&notes, 1.01, 0.04, false);
+        let handoff = 1.0_f64.next_up();
+        lyrics.advance(&notes, handoff);
+        lyrics.lines(&notes, handoff, 0.04, false);
         assert_eq!(lyrics.visible()[0].start, 2);
         assert_eq!(lyrics.visible()[0].offset, 0.04);
         assert_eq!(lyrics.visible()[1].start, 4);
         WALL.set(750_000_000);
-        lyrics.lines(&notes, 1.26, 0.04, false);
+        lyrics.lines(&notes, 1.25, 0.04, false);
         assert_eq!(lyrics.visible()[0].offset, 0.02);
         lyrics.advance(&notes, 6.0);
         assert!(lyrics.visible().is_empty());
         lyrics.reset();
         assert_eq!(lyrics.next_begin(&notes), 0.0);
+    }
+
+    #[test]
+    fn quick_lines_slide_continuously_within_one_row() {
+        let notes = [
+            syllable(0.0, 1.0),
+            rest(),
+            syllable(1.0, 1.25),
+            rest(),
+            syllable(1.25, 1.375),
+            rest(),
+            syllable(1.375, 1.75),
+            rest(),
+            syllable(1.75, 3.0),
+        ];
+        let mut lyrics = lyrics();
+        let position = SingerPosition::Full;
+        let spacing = layout(position, 2).spacing;
+        let mut frame = |time: f64| {
+            WALL.set((time * 1e9) as i64);
+            lyrics.prepare_lines(&notes, time, position, 2, false);
+            let rows = lyrics.visible();
+            assert!((0.0..=spacing).contains(&rows[0].y), "time {time}");
+            (rows[0].start, rows[0].y, rows.get(1).map(|row| row.y))
+        };
+        frame(0.0);
+        for (start, end, index) in [(1.0, 1.25, 2), (1.25, 1.375, 4), (1.375, 1.75, 6)] {
+            let (_, y, preview) = frame(start);
+            assert_eq!(y, 0.0);
+            let (current, y, _) = frame(start.next_up());
+            assert_eq!(current, index);
+            assert_eq!(Some(y), preview, "jump at {start}");
+            let (_, y, preview) = frame((start + end) / 2.0);
+            assert_eq!(y, spacing / 2.0, "midway through line {index}");
+            assert_eq!(preview, Some(y + spacing));
+        }
+        // A longer line returns to the normal half-second slide.
+        assert_eq!(frame(2.0), (8, spacing / 2.0, None));
+        assert_eq!(frame(2.25), (8, 0.0, None));
     }
 
     #[test]
