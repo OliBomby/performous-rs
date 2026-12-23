@@ -205,9 +205,10 @@ impl History {
     }
 
     pub fn query(&self, filter: Filter, track: &str) -> Vec<usize> {
-        // Original optional limit is decremented before emitting a row.
-        // Zero wraps around and behaves like an unlimited query.
-        let limit = filter.maximum.wrapping_sub(1) as usize;
+        let limit = match filter.maximum {
+            0 => usize::MAX,
+            n => n as usize,
+        };
         let mut matches = Vec::new();
         let accepts = |&i: &usize| {
             let e = &self.entries[i];

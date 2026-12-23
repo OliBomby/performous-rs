@@ -61,11 +61,11 @@ fn global_order_and_optional_query_fields() {
     };
     assert_eq!(history.query(filter, "vocals"), [3, 0, 2]);
     filter.maximum = 2;
-    assert_eq!(history.query(filter, ""), [3]);
+    assert_eq!(history.query(filter, ""), [3, 0]);
     filter.by_song = true;
     assert_eq!(history.query(filter, ""), [0]);
     filter.maximum = 1;
-    assert!(history.query(filter, "").is_empty());
+    assert_eq!(history.query(filter, ""), [0]);
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn results_keep_the_visible_track_and_the_difficulty_until_player_entry() {
 }
 
 #[test]
-fn score_history_preserves_join_order_and_the_original_query_limit() {
+fn score_history_preserves_join_order_with_a_query_limit() {
     let mut scores = scores::history();
     for (score, player, level, track) in [
         (5000, 1, 0, "Vocals"),
@@ -285,16 +285,15 @@ fn score_history_preserves_join_order_and_the_original_query_limit() {
     };
     assert_eq!(scores.query(filter, "Vocals"), [0]);
     assert_eq!(scores.query(Filter::default(), ""), [1, 0, 2]);
-    assert!(
-        scores
-            .query(
-                Filter {
-                    maximum: 1,
-                    ..Default::default()
-                },
-                ""
-            )
-            .is_empty()
+    assert_eq!(
+        scores.query(
+            Filter {
+                maximum: 1,
+                ..Default::default()
+            },
+            ""
+        ),
+        [1]
     );
     assert_eq!(
         scores.query(
@@ -305,7 +304,7 @@ fn score_history_preserves_join_order_and_the_original_query_limit() {
             },
             ""
         ),
-        [1, 0]
+        [1, 0, 2]
     );
 }
 
