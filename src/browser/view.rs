@@ -423,6 +423,7 @@ mod tests {
         );
         for index in 0..4 {
             Arc::make_mut(&mut browser.rows).push(Live {
+                id: 0,
                 song: crate::library::Song::new(empty_chart(index)),
             });
         }

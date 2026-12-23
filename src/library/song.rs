@@ -77,6 +77,8 @@ impl Song {
 
 #[derive(Clone)]
 pub struct Live {
+    /// Persistent catalog ID, retained with this snapshot even during a rescan.
+    pub id: u32,
     pub song: Song,
 }
 

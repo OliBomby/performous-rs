@@ -132,8 +132,8 @@ mod tests {
         }
         let library = Store::default();
         let first = song(a);
-        library.publish(song(b));
-        library.publish(first.clone());
+        library.publish(0, song(b));
+        library.publish(1, first.clone());
         let queue = Queue::cached(dir.path());
         queue.restore(&library);
         queue.restore(&library);
@@ -180,9 +180,9 @@ mod tests {
         let library = Store::default();
         let mut broken = song(b"broken");
         broken.edit().unwrap().status = LoadStatus::ParserError;
-        library.publish(broken);
-        library.publish(song(b"a"));
-        library.publish(song(b"b"));
+        library.publish(2, broken);
+        library.publish(3, song(b"a"));
+        library.publish(4, song(b"b"));
 
         Queue::cached(dir.path()).push(song(b"b"));
         let queue = Queue::cached(dir.path());

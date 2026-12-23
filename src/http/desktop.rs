@@ -56,7 +56,7 @@ impl Host {
             self.view.invalidate();
         }
         let indices = self.view.indices(&rows, query, order)?;
-        web::browse(list, indices.iter().map(|&i| &rows[i].song))
+        web::browse(list, indices.iter().map(|&i| &rows[i]))
     }
 
     pub fn playlist(&self) -> AssetResult<Vec<Song>> {
@@ -74,29 +74,42 @@ impl Host {
 
     pub fn add(&self, wanted: &Song) -> AssetResult<Added> {
         let rows = self.progress.web_songs();
-        for row in rows.iter() {
-            let song = &row.song;
-            let chart = song.read().ok_or("Missing song")?;
-            if !wanted.matches(&chart.info) {
-                continue;
+        let selected = if let Some(id) = wanted.chart_id {
+            rows.iter().find(|row| row.id == id)
+        } else {
+            // Older clients send only metadata. Never guess between different charts.
+            let mut matches = rows.iter().filter(|row| {
+                row.song
+                    .read()
+                    .is_some_and(|chart| wanted.matches(&chart.info))
+            });
+            let Some(first) = matches.next() else {
+                return Ok(Added::Missing);
+            };
+            if matches.any(|row| row.id != first.id) {
+                return Ok(Added::Missing);
             }
-            if chart.status == LoadStatus::ParserError {
-                return Ok(Added::Broken);
-            }
-            drop(chart);
-            logging::record(
-                System::WEBSERVER,
-                Level::Debug,
-                format!(
-                    "Adding {} - {} to the playlist.",
-                    wanted.artist, wanted.title
-                )
-                .as_bytes(),
-            );
-            self.queue.push(song.clone());
-            return Ok(Added::Queued);
+            Some(first)
+        };
+        let Some(row) = selected else {
+            return Ok(Added::Missing);
+        };
+        let chart = row.song.read().ok_or("Missing song")?;
+        if chart.status == LoadStatus::ParserError {
+            return Ok(Added::Broken);
         }
-        Ok(Added::Missing)
+        logging::record(
+            System::WEBSERVER,
+            Level::Debug,
+            format!(
+                "Adding {} - {} to the playlist.",
+                chart.info.artist, chart.info.title
+            )
+            .as_bytes(),
+        );
+        drop(chart);
+        self.queue.push(row.song.clone());
+        Ok(Added::Queued)
     }
 }
 
@@ -281,13 +294,21 @@ mod tests {
             chart.status = LoadStatus::ParserError;
         }
         let second = song("", "Short");
-        let songs = [&first, &second];
-        let snapshots = songs.map(|song| {
-            let chart = song.read().unwrap();
-            web::snapshot(&chart.info, chart.status == LoadStatus::ParserError, 0.)
+        let songs = [
+            library::Live { id: 0, song: first },
+            library::Live {
+                id: 1,
+                song: second,
+            },
+        ];
+        let snapshots = songs.each_ref().map(|live| {
+            let chart = live.song.read().unwrap();
+            let mut row = web::snapshot(&chart.info, chart.status == LoadStatus::ParserError, 0.);
+            row.chart_id = Some(live.id);
+            row
         });
         for list in [List::Library, List::Search] {
-            let json = web::browse(list, songs.into_iter()).unwrap();
+            let json = web::browse(list, songs.iter()).unwrap();
             assert_eq!(json, web::songs(list, &snapshots).unwrap());
             let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
             assert_eq!(parsed[0]["HasError"], true);
@@ -299,6 +320,46 @@ mod tests {
                 assert!(parsed[0].get("name").is_none());
             }
         }
+    }
+
+    #[test]
+    fn adding_a_duplicate_uses_the_displayed_chart_across_rescans() {
+        crate::collation::publish("en", "en").unwrap();
+        let mut host = host();
+        let mut broken = song("Artist", "Track");
+        broken.edit().unwrap().status = LoadStatus::ParserError;
+        let good = song("Artist", "Track");
+        let progress = host.progress.clone();
+        let store = progress.songs();
+        store.publish(7, broken.clone());
+        store.publish(0, good.clone());
+        for list in [List::Library, List::Search] {
+            let json = host.browse(list, "Track", &web_order("")).unwrap();
+            let rows: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+            let healthy = rows.iter().find(|row| row["HasError"] == false).unwrap();
+            assert_eq!(healthy["ChartId"], 0);
+            let mut request = web::post("/api/add", healthy.to_string().as_bytes(), 0).song;
+            assert_eq!(host.add(&request).unwrap(), Added::Queued);
+            assert!(host.queue.take(0).same(&good));
+            request.chart_id = None;
+            assert_eq!(host.add(&request).unwrap(), Added::Missing);
+            request.chart_id = Some(7);
+            assert_eq!(host.add(&request).unwrap(), Added::Broken);
+            assert!(host.queue.empty());
+        }
+        let request = web::snapshot(&good.read().unwrap().info, false, 0.);
+        store.clear();
+        store.publish(7, broken);
+        assert_eq!(host.add(&request).unwrap(), Added::Broken);
+        let stale = Song {
+            chart_id: Some(0),
+            ..request
+        };
+        assert_eq!(host.add(&stale).unwrap(), Added::Missing);
+        let replacement = song("Artist", "Track");
+        store.publish(0, replacement.clone());
+        assert_eq!(host.add(&stale).unwrap(), Added::Queued);
+        assert!(host.queue.take(0).same(&replacement));
     }
 
     #[test]
@@ -332,8 +393,8 @@ mod tests {
         let mut host = host();
         let progress = host.progress.clone();
         let first = song("Zed", "Alpha");
-        progress.songs().publish(first.clone());
-        progress.songs().publish(song("Anne", "West"));
+        progress.songs().publish(0, first.clone());
+        progress.songs().publish(1, song("Anne", "West"));
         let frame = progress.lock_browser();
         let (tx, rx) = mpsc::channel();
         let worker = std::thread::spawn(move || {
@@ -361,8 +422,8 @@ mod tests {
     #[test]
     fn web_order_compares_accents_before_secondary_fields() {
         let mut host = host();
-        for (artist, title) in [("Á", "A"), ("A", "Z"), ("B", "B")] {
-            host.progress.songs().publish(song(artist, title));
+        for (id, artist, title) in [(0, "Á", "A"), (1, "A", "Z"), (2, "B", "B")] {
+            host.progress.songs().publish(id, song(artist, title));
         }
         let rows = browse(&mut host, "", &web_order("sort=artist&order=ascending")).unwrap();
         assert_eq!(
@@ -375,8 +436,8 @@ mod tests {
     fn individual_reload_invalidates_cached_order() {
         let mut host = host();
         let mut first = song("One", "A");
-        host.progress.songs().publish(first.clone());
-        host.progress.songs().publish(song("Two", "B"));
+        host.progress.songs().publish(3, first.clone());
+        host.progress.songs().publish(4, song("Two", "B"));
         let order = web_order("sort=title&order=descending");
         assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "B");
         {
@@ -392,17 +453,17 @@ mod tests {
     fn reload_keeps_the_previous_list_until_publication_then_invalidates_the_view() {
         let mut host = host();
         let order = web_order("sort=title&order=descending");
-        host.progress.songs().publish(song("One", "Old"));
+        host.progress.songs().publish(5, song("One", "Old"));
         let scan = host.progress.begin(&[], &[]).unwrap();
         host.progress.songs().clear();
         assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "Old");
-        host.progress.songs().publish(song("Two", "New"));
+        host.progress.songs().publish(6, song("Two", "New"));
         assert_eq!(browse(&mut host, "", &order).unwrap()[0].title, "Old");
         drop(scan);
         let rows = browse(&mut host, "", &order).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].title, "New");
-        host.progress.songs().publish(song("Three", "Younger"));
+        host.progress.songs().publish(7, song("Three", "Younger"));
         let rows = browse(&mut host, "", &order).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].title, "Younger");

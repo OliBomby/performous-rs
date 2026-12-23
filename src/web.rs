@@ -84,6 +84,8 @@ pub mod types {
         pub duration: f64,
         #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
         pub entry_id: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub chart_id: Option<u32>,
     }
     #[derive(Debug)]
     pub struct Post {
@@ -325,7 +327,7 @@ pub fn songs(list: List, rows: &[Song]) -> serde_json::Result<String> {
 #[cfg(feature = "webserver")]
 pub(crate) fn browse<'a>(
     list: List,
-    rows: impl ExactSizeIterator<Item = &'a crate::library::Song>,
+    rows: impl ExactSizeIterator<Item = &'a crate::library::Live>,
 ) -> crate::graph::AssetResult<String> {
     let mut out = song_buffer(list, rows.len());
     let mut serializer = serde_json::Serializer::new(&mut out);
@@ -333,8 +335,9 @@ pub(crate) fn browse<'a>(
     // Reuse the strings for the next snapshot. Release each chart lock
     // before encoding the row or reading another chart.
     let mut row = Song::default();
-    for song in rows {
-        let chart = song.read().ok_or("Missing song")?;
+    for live in rows {
+        row.chart_id = Some(live.id);
+        let chart = live.song.read().ok_or("Missing song")?;
         row.set_metadata(
             &chart.info,
             chart.status == crate::library::types::LoadStatus::ParserError,

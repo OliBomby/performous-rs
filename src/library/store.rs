@@ -294,7 +294,7 @@ impl Store {
         drop(retired);
     }
 
-    pub fn publish(&self, song: Song) {
+    pub(crate) fn publish(&self, id: u32, song: Song) {
         if song.is_null() {
             return;
         }
@@ -302,7 +302,7 @@ impl Store {
             let previous = {
                 let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
                 if let Some(unique) = Arc::get_mut(&mut rows) {
-                    unique.push(Live { song });
+                    unique.push(Live { id, song });
                     self.changed.store(true, Ordering::Release);
                     return;
                 }
@@ -315,7 +315,7 @@ impl Store {
             next.extend_from_slice(&previous);
             let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
             if Arc::ptr_eq(&rows, &previous) {
-                next.push(Live { song });
+                next.push(Live { id, song });
                 *rows = Arc::new(next);
                 self.changed.store(true, Ordering::Release);
                 return;
@@ -453,7 +453,7 @@ mod snapshot_tests {
         let progress = progress();
         let store = progress.songs();
         let chart = |id| Song::new(crate::library::empty_chart(id));
-        store.publish(chart(1));
+        store.publish(0, chart(1));
         let previous = store.read_changes();
         assert!(!store.changed());
         std::thread::scope(|scope| {
@@ -461,8 +461,8 @@ mod snapshot_tests {
             let loader = scope.spawn(move || {
                 let songs = scan.state.songs();
                 songs.clear();
-                songs.publish(chart(2));
-                songs.publish(chart(3));
+                songs.publish(1, chart(2));
+                songs.publish(2, chart(3));
             });
             assert_eq!(previous[0].song.read().unwrap().random_index, 1);
             loader.join().unwrap();
@@ -480,11 +480,11 @@ mod snapshot_tests {
     fn unchanged_browser_and_export_views_share_rows_until_publication() {
         let store = Store::default();
         let chart = |id| Song::new(crate::library::empty_chart(id));
-        store.publish(chart(1));
+        store.publish(3, chart(1));
         let browser = store.read_changes();
         let export = store.snapshot();
         assert_eq!(browser.as_ptr(), export.as_ptr());
-        store.publish(chart(2));
+        store.publish(4, chart(2));
         assert!(store.changed());
         assert_eq!(browser.len(), 1);
         assert_eq!(export.len(), 1);
@@ -502,7 +502,7 @@ mod snapshot_tests {
         let store = Store::default();
         let start = std::sync::Barrier::new(2);
         let first = Song::new(crate::library::empty_chart(0));
-        store.publish(first.clone());
+        store.publish(5, first.clone());
         let original = store.read_changes();
         std::thread::scope(|scope| {
             for id in [1, 2] {
@@ -513,7 +513,7 @@ mod snapshot_tests {
                     for _ in 0..64 {
                         let snapshot = store.snapshot();
                         start.wait();
-                        store.publish(chart.clone());
+                        store.publish(id as u32, chart.clone());
                         drop(snapshot);
                     }
                 });
@@ -534,8 +534,8 @@ mod snapshot_tests {
     fn published_charts_keep_identity_and_survive_a_rescan() {
         let store = Store::default();
         let chart = Song::new(crate::library::empty_chart(42));
-        store.publish(chart.clone());
-        store.publish(chart);
+        store.publish(7, chart.clone());
+        store.publish(7, chart);
         let rows = store.read_changes();
         store.clear();
         assert_eq!(rows.len(), 2);

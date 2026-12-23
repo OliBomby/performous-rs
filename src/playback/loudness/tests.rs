@@ -34,12 +34,15 @@ fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
         roots: vec![root],
         songs: Arc::new(vec![
             Live {
+                id: 0,
                 song: song(outside.path()),
             },
             Live {
+                id: 1,
                 song: songs[4].clone(),
             },
             Live {
+                id: 2,
                 song: songs[0].clone(),
             },
         ]),
@@ -84,6 +87,7 @@ fn queued_and_selected_alternates_get_independent_gain_before_library_tracks() {
     let pass = Pass {
         roots: vec![root],
         songs: Arc::new(vec![Live {
+            id: 3,
             song: song(&ordinary),
         }]),
         stop: Arc::default(),
@@ -115,7 +119,13 @@ fn ordinary_charts_keep_their_stems_even_when_another_backing_has_the_same_lengt
         .set_track("drums", stem.as_os_str().as_encoded_bytes());
     let pass = Pass {
         roots: vec![root],
-        songs: Arc::new(vec![Live { song: song(&first) }, Live { song: band }]),
+        songs: Arc::new(vec![
+            Live {
+                id: 4,
+                song: song(&first),
+            },
+            Live { id: 5, song: band },
+        ]),
         stop: Arc::default(),
     };
     let mut groups = Vec::new();
@@ -157,6 +167,7 @@ fn chart_stems_stay_together_and_are_not_repeated_by_the_directory_scan() {
     let pass = Pass {
         roots: vec![root.clone(), root],
         songs: Arc::new(vec![Live {
+            id: 6,
             song: Song::new(chart),
         }]),
         stop: Arc::default(),

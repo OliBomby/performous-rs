@@ -113,7 +113,7 @@ impl SongIndex {
             .matching_id(chart, |key, value| text.equal(key, value))
     }
 
-    pub fn link(&self, song: Song, text: &Text) -> Result<(), String> {
+    pub fn link(&self, song: Song, text: &Text) -> Result<u32, String> {
         self.write().link(song, text)
     }
 
@@ -280,7 +280,7 @@ impl Catalog {
     }
 
     /// Attach the live chart and restore its flag under the same write lock.
-    pub fn link(&mut self, song: Song, text: &Text) -> Result<(), String> {
+    pub fn link(&mut self, song: Song, text: &Text) -> Result<u32, String> {
         let chart = song.read().ok_or("Cannot link a null song")?;
         let id = match self.matching_id(&chart, |key, value| text.equal(key, value))? {
             Some(id) => id,
@@ -300,7 +300,7 @@ impl Catalog {
         if !self.attach(id, song) {
             return Err("Failed to link song".into());
         }
-        Ok(())
+        Ok(id)
     }
 
     fn next_id(&self) -> Result<u32, &'static str> {

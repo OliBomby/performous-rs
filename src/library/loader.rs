@@ -92,10 +92,11 @@ struct DesktopScan<'a> {
 
 impl DesktopScan<'_> {
     fn publish(&self, chart: &crate::library::Song) -> io::Result<()> {
-        self.index
+        let id = self
+            .index
             .link(chart.clone(), &Text)
             .map_err(io::Error::other)?;
-        self.progress.songs().publish(chart.clone());
+        self.progress.songs().publish(id, chart.clone());
         Ok(())
     }
 }
