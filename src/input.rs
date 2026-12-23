@@ -122,6 +122,7 @@ pub mod types {
     #[derive(Debug, Copy, Clone)]
     pub struct KeyPress {
         pub scancode: u32,
+        pub logical: Option<u32>,
         pub down: bool,
         pub modifiers: u16,
         pub shortcut: u16,

@@ -427,6 +427,7 @@ fn keyboard_delivery_consumes_repeats_and_preserves_a_chord_until_release() {
     let mut router = router();
     let press = KeyPress {
         scancode: 29,
+        logical: None,
         down: true,
         modifiers: 0,
         shortcut: 192,

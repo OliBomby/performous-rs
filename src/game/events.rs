@@ -55,14 +55,15 @@ impl Batch<'_> {
 }
 
 impl PlatformInput {
-    fn key_press(&self) -> Option<KeyPress> {
+    pub(crate) fn key_press(&self) -> Option<KeyPress> {
         let down = match self.kind {
             0x300 => true,
             0x301 => false,
             _ => return None,
         };
         Some(KeyPress {
-            scancode: self.code,
+            scancode: self.physical.unwrap_or(self.code),
+            logical: Some(self.code),
             down,
             modifiers: self.modifiers,
             shortcut: self.shortcut,

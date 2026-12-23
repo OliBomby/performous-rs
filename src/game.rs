@@ -32,7 +32,9 @@ pub mod types {
         pub present: bool,
         pub repeat: bool,
         pub kind: u32,
+        /// Layout-aware shortcut code and the physical key for instruments.
         pub code: u32,
+        pub physical: Option<u32>,
         pub modifiers: u16,
         pub shortcut: u16,
         pub text: [u8; 32],

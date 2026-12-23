@@ -198,6 +198,7 @@ mod tests {
         let mut router = router();
         let press = KeyPress {
             scancode: 40,
+            logical: None,
             down: true,
             modifiers: 0,
             shortcut: 0xc0,

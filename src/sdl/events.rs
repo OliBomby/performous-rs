@@ -11,7 +11,7 @@ use crate::{
 };
 use sdl2::{
     event::{Event, WindowEvent},
-    keyboard::Mod,
+    keyboard::{Keycode, Mod, Scancode},
 };
 
 const _: () = {
@@ -49,6 +49,32 @@ fn joystick(event: &Event) -> Option<JoyEvent> {
     })
 }
 
+// Screen bindings use USB usage numbers. Convert the symbol to that stable
+// vocabulary directly: SDL_GetScancodeFromKey would undo the user's layout.
+fn shortcut_code(key: Keycode) -> u32 {
+    const SCANCODE_MASK: u32 = 1 << 30;
+    let value = key.into_i32() as u32;
+    if value & SCANCODE_MASK != 0 {
+        return value & !SCANCODE_MASK;
+    }
+    if (b'a' as u32..=b'z' as u32).contains(&value) {
+        return Scancode::A as u32 + value - b'a' as u32;
+    }
+    (match key {
+        Keycode::ESCAPE => Scancode::Escape,
+        Keycode::RETURN => Scancode::Return,
+        Keycode::TAB => Scancode::Tab,
+        Keycode::BACKSPACE => Scancode::Backspace,
+        Keycode::COMMA => Scancode::Comma,
+        Keycode::PERIOD => Scancode::Period,
+        Keycode::MINUS => Scancode::Minus,
+        Keycode::EQUALS => Scancode::Equals,
+        Keycode::LEFTBRACKET => Scancode::LeftBracket,
+        Keycode::RIGHTBRACKET => Scancode::RightBracket,
+        _ => return 0,
+    }) as u32
+}
+
 fn translate(event: Event, time: i64) -> PlatformInput {
     let mut input = PlatformInput {
         present: true,
@@ -57,10 +83,16 @@ fn translate(event: Event, time: i64) -> PlatformInput {
     match event {
         Event::Quit { .. } => input.kind = 0x100,
         Event::KeyDown {
-            scancode, keymod, ..
+            keycode,
+            scancode,
+            keymod,
+            ..
         }
         | Event::KeyUp {
-            scancode, keymod, ..
+            keycode,
+            scancode,
+            keymod,
+            ..
         } => {
             input.kind = if matches!(event, Event::KeyDown { .. }) {
                 0x300
@@ -68,7 +100,8 @@ fn translate(event: Event, time: i64) -> PlatformInput {
                 0x301
             };
             input.repeat = matches!(event, Event::KeyDown { repeat: true, .. });
-            input.code = scancode.map_or(0, |key| key as u32);
+            input.physical = scancode.map(|key| key as u32);
+            input.code = keycode.map_or(input.physical.unwrap_or_default(), shortcut_code);
             input.modifiers = keymod.bits();
             input.shortcut = crate::platform::defaults().modifier;
             input.time = time;
@@ -177,6 +210,70 @@ mod tests {
         joystick::HatState,
         keyboard::{Mod, Scancode},
     };
+
+    #[test]
+    fn navigation_and_shortcuts_follow_the_layout_but_frets_stay_physical() {
+        use crate::input::{self, types::Modes};
+        use sdl2::keyboard::Keycode;
+        let key = |scan, symbol, keymod| {
+            translate(
+                Event::KeyDown {
+                    timestamp: 0,
+                    window_id: 0,
+                    keycode: Some(symbol),
+                    scancode: Some(scan),
+                    keymod,
+                    repeat: false,
+                },
+                0,
+            )
+        };
+        let mut router = input::router();
+        for (scan, symbol, mods, expected) in [
+            (
+                Scancode::Grave,
+                Keycode::ESCAPE,
+                Mod::NOMOD,
+                input::GENERIC_CANCEL,
+            ),
+            (
+                Scancode::Escape,
+                Keycode::BACKQUOTE,
+                Mod::NOMOD,
+                input::GENERIC_UNASSIGNED,
+            ),
+            (Scancode::R, Keycode::P, Mod::LCTRLMOD, input::GENERIC_PAUSE),
+        ] {
+            let raw = key(scan, symbol, mods);
+            let mut press = raw.key_press().unwrap();
+            press.shortcut = 0xc0;
+            assert_eq!(
+                router.key_event(press, Modes::default()).event.button,
+                expected
+            );
+            press.down = false;
+            assert_eq!(
+                router.key_event(press, Modes::default()).event.button,
+                expected
+            );
+        }
+        let reload = key(Scancode::P, Keycode::R, Mod::LCTRLMOD);
+        assert_eq!(reload.code, Scancode::R as u32);
+        router.enable_devices(true);
+        let fret = key(Scancode::Z, Keycode::Y, Mod::NOMOD);
+        let modes = Modes {
+            enabled: true,
+            guitar: true,
+            ..Modes::default()
+        };
+        assert_eq!(
+            router
+                .key_event(fret.key_press().unwrap(), modes)
+                .event
+                .button,
+            input::GUITAR_GREEN
+        );
+    }
 
     #[test]
     fn key_repeats_keep_modifiers_and_use_the_game_clock() {

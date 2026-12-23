@@ -17,13 +17,7 @@ impl Router {
         if !self.devices.enabled {
             modes = Modes::default();
         }
-        let key = self.keyboard.key(
-            press.scancode,
-            press.down,
-            press.modifiers,
-            press.shortcut,
-            modes,
-        );
+        let key = self.keyboard.resolve(press, modes);
         let mut event = InputEvent {
             source: Source {
                 kind: SourceType::KEYBOARD,
@@ -92,6 +86,29 @@ impl Keyboard {
         shortcut: u16,
         modes: Modes,
     ) -> Key {
+        self.resolve(
+            KeyPress {
+                scancode,
+                logical: None,
+                down,
+                modifiers,
+                shortcut,
+                time: 0,
+            },
+            modes,
+        )
+    }
+
+    fn resolve(&mut self, press: KeyPress, modes: Modes) -> Key {
+        let KeyPress {
+            scancode,
+            logical,
+            down,
+            modifiers,
+            shortcut,
+            ..
+        } = press;
+        let code = logical.unwrap_or(scancode);
         // Freeze both the modifiers and the layout across a chord, including
         // the final release, even if a screen switch disables instruments.
         let mut message = String::new();
@@ -103,12 +120,12 @@ impl Keyboard {
         let (device, button) = if self.modifiers == 0 {
             self.modes
                 .and_then(|m| m.instrument(scancode))
-                .unwrap_or_else(|| (DevType::GENERIC, navigation(scancode)))
+                .unwrap_or_else(|| (DevType::GENERIC, navigation(code)))
         } else if self.modifiers & !shortcut == 0 {
             // Either side of Ctrl (Command on macOS) is enough. Exclude Alt chords.
             (
                 DevType::GENERIC,
-                match scancode {
+                match code {
                     UP => GENERIC_VOLUME_UP,
                     DOWN => GENERIC_VOLUME_DOWN,
                     P => GENERIC_PAUSE,
