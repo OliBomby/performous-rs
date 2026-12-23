@@ -5,7 +5,6 @@ pub(crate) mod apple;
 #[cfg(all(windows, not(target_env = "gnu")))]
 pub(crate) mod msvc;
 pub(crate) mod paths;
-pub(crate) mod random;
 
 #[cfg(windows)]
 pub(crate) mod windows;

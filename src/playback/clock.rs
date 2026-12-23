@@ -17,6 +17,7 @@ struct Base {
     time: Instant,
     position: f64,
     skew: f64,
+    dither: fastrand::Rng,
 }
 
 pub fn audio_clock() -> AudioClock {
@@ -25,6 +26,7 @@ pub fn audio_clock() -> AudioClock {
             time: Instant::now(),
             position: 0.0,
             skew: 0.0,
+            dither: fastrand::Rng::new(),
         }),
         end: AtomicU64::new(0.0_f64.to_bits()),
     }
@@ -49,9 +51,8 @@ impl AudioClock {
     }
 
     pub fn sync(&self, audio: f64, length: f64) {
-        self.update(audio, length, Instant::now, |length| {
-            crate::platform::random::draw().dither(length)
-        });
+        // The audio callback never seeds a generator or shares one with rendering.
+        self.update(audio, length, Instant::now, |rng| length * 0.1 * rng.f64());
     }
 
     fn update(
@@ -59,7 +60,7 @@ impl AudioClock {
         audio: f64,
         length: f64,
         now: impl FnOnce() -> Instant,
-        dither: impl FnOnce(f64) -> f64,
+        dither: impl FnOnce(&mut fastrand::Rng) -> f64,
     ) {
         let end = audio + length;
         let mut base = match self.state.try_lock() {
@@ -79,7 +80,11 @@ impl AudioClock {
         base.time = now;
         if end > self.end() && diff.abs() < 0.1 {
             base.position = system;
-            let adjustment = if diff < dither(length) { -0.001 } else { 0.001 };
+            let adjustment = if diff < dither(&mut base.dither) {
+                -0.001
+            } else {
+                0.001
+            };
             base.skew = (base.skew + adjustment).clamp(-0.01, 0.01);
         } else {
             base.position = audio;
@@ -138,7 +143,7 @@ mod tests {
                 audio,
                 0.01,
                 || time,
-                |length| length * 0.1 * (i * 173 % 1024) as f64 / 1023.0,
+                |_| 0.01 * 0.1 * (i * 173 % 1024) as f64 / 1023.0,
             );
             let state = clock.state.lock().unwrap();
             for nanos in [0, 3_781_392, 10_252_678] {
@@ -146,8 +151,7 @@ mod tests {
                 hash = (hash ^ position.to_bits()).wrapping_mul(1099511628211);
             }
         }
-        // Audio clock with Clock::now and rand()/RAND_MAX
-        // supplied by the same timestamp and dither sequences.
+        // Fixed timestamps and dither make the clock trace reproducible.
         assert_eq!(hash, 0xd5f3fd716baa1d59);
     }
 }

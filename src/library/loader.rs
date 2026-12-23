@@ -156,7 +156,7 @@ impl Host for DesktopScan<'_> {
             }
             return Ok(true);
         }
-        let mut chart = fresh_chart(path, crate::platform::random::index())?;
+        let mut chart = fresh_chart(path, fastrand::i32(0..))?;
         let mut report = ParseReport::default();
         if let Err(error) = chart.update_chart(&Text, LoadPass::Header, &mut report) {
             if report.platform_error {
@@ -332,12 +332,7 @@ impl super::Reload {
             index,
             export,
         };
-        state.load(
-            &cache,
-            &folders,
-            &mut visitor,
-            crate::platform::random::index,
-        )
+        state.load(&cache, &folders, &mut visitor, || fastrand::i32(0..))
     }
 }
 

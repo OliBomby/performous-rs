@@ -216,7 +216,7 @@ impl StripBatch {
 }
 
 // A highlight must be painted immediately after its base. Freestyle
-// notes have individual UV offsets and consume the shared random stream.
+// notes have individual random UV offsets.
 fn same_run(a: &PaintedBar, b: &PaintedBar) -> bool {
     a.style == b.style && a.style != Style::Freestyle && a.power <= 0.
 }
@@ -290,10 +290,7 @@ impl StaffArt {
                 };
                 paint(&self.freestyle, strip.offset)?;
                 if item.power > 0. {
-                    paint(
-                        &self.freestyle_highlight,
-                        crate::platform::random::draw().unit() as f32,
-                    )?;
+                    paint(&self.freestyle_highlight, fastrand::f32())?;
                 }
                 continue;
             }

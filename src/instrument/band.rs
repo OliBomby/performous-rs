@@ -21,7 +21,7 @@ use crate::recording::{Recorder, recorder};
 use crate::sing::types::BandFrame;
 
 /// Sample pause, sound and translation state at the event that needs it.
-/// A miss with a specific pad must leave the shared random sequence alone.
+/// Only a pick miss needs a randomly chosen sample.
 pub(super) trait Feedback {
     fn paused(&self) -> bool;
     fn random_index(&self) -> u32;
@@ -34,7 +34,7 @@ impl Feedback for BandFrame<'_> {
         self.output.paused()
     }
     fn random_index(&self) -> u32 {
-        crate::platform::random::index() as u32
+        fastrand::u32(..)
     }
     fn sample(&self, name: &str) {
         self.output.trigger(name.into());
@@ -308,7 +308,7 @@ fn miss_audio(drums: bool, fret: Option<u32>, random: impl FnOnce() -> u32) -> &
 }
 
 #[test]
-fn only_pick_misses_consume_the_shared_random_sequence() {
+fn only_pick_misses_choose_a_random_sample() {
     let mut random = [11, 6].into_iter();
     let mut pick = || random.next().unwrap();
     assert_eq!(miss_audio(true, Some(2), &mut pick), "drum hi-hat");

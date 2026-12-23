@@ -37,12 +37,15 @@ impl Browser {
             .map(|live| &live.song)
     }
 
-    pub(crate) fn playlist_song(&self, draw: impl FnOnce() -> i32) -> Option<crate::library::Song> {
+    pub(crate) fn playlist_song(
+        &self,
+        draw: impl FnOnce(std::ops::Range<usize>) -> usize,
+    ) -> Option<crate::library::Song> {
         let count = self.visible.len();
         if count == 0 {
             return None;
         }
-        self.song_at(draw() as usize % count).cloned()
+        self.song_at(draw(0..count)).cloned()
     }
 
     pub fn selected(&self) -> crate::library::Song {
@@ -384,7 +387,7 @@ mod tests {
         let mut browser = new_browser(0);
         assert!(
             browser
-                .playlist_song(|| panic!("unexpected draw"))
+                .playlist_song(|_| panic!("unexpected draw"))
                 .is_none()
         );
         for index in 0..4 {
@@ -395,7 +398,10 @@ mod tests {
         browser.visible = vec![3, 0, 2];
         assert_eq!(
             browser
-                .playlist_song(|| 7)
+                .playlist_song(|range| {
+                    assert_eq!(range, 0..3);
+                    1
+                })
                 .unwrap()
                 .read()
                 .unwrap()
@@ -404,7 +410,7 @@ mod tests {
         );
         assert_eq!(
             browser
-                .playlist_song(|| 3)
+                .playlist_song(|_| 0)
                 .unwrap()
                 .read()
                 .unwrap()
@@ -413,7 +419,7 @@ mod tests {
         );
         assert_eq!(
             browser
-                .playlist_song(|| 5)
+                .playlist_song(|_| 2)
                 .unwrap()
                 .read()
                 .unwrap()

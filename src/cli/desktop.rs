@@ -184,7 +184,6 @@ pub fn desktop(build: DesktopBuild) -> ExitCode {
         logging::connect_console(crate::platform::windows::attach_parent());
         Console
     };
-    crate::platform::random::seed();
     let args = std::env::args_os().skip(1).map(native_argument).collect();
     let mut startup = Startup::new(Desktop {
         build: &build,

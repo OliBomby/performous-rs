@@ -361,7 +361,7 @@ impl BandSession {
                 pass.bind(image);
                 let now = frame.output.position();
                 tail(head, note.glow, now, note.whammy, strip);
-                shake(strip, || crate::platform::random::draw().centered());
+                shake(strip, || fastrand::f32() - 0.5);
                 tail_strip(x, strip, note.color, note.whammy, vertices);
                 pass.painter.depth_test(false, false);
                 pass.painter.bound_strip(vertices)?;
