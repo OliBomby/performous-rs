@@ -336,6 +336,42 @@ fn an_early_pick_earns_full_credit_from_the_start_of_the_sustain() {
 }
 
 #[test]
+fn sustain_release_credits_the_interval_since_the_last_frame() {
+    for previous in [1.95, 1.984, 2.] {
+        let track = make_track(&[(0, 1., 2.), (1, 3., 3.)]);
+        let mut p = Player::new(&track, false, EXPERT);
+        p.press(0.9, GUITAR_GREEN);
+        p.pick(1.);
+        p.frame(previous, &[]);
+        p.release(2., GUITAR_GREEN);
+        p.press(2.9, GUITAR_RED);
+        p.pick(3.);
+        assert_eq!(
+            p.session.displayed_score(),
+            10_000,
+            "previous frame {previous}"
+        );
+        assert!((p.session.game().state().meter - 150.).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn picking_a_hammered_sustain_does_not_repeat_its_first_ticks() {
+    let track = make_track(&[(0, 1., 1.), (1, 1.1, 2.1)]);
+    let mut p = Player::new(&track, false, EXPERT);
+    p.press(0.9, GUITAR_GREEN);
+    p.pick(1.);
+    p.press(1.1, GUITAR_RED);
+    p.frame(1.116, &[]);
+    p.pick(1.125);
+    p.frame(2.1, &[]);
+    let state = p.session.game().state();
+    assert_eq!(state.streak, 2);
+    assert!((state.score - 150.).abs() < 1e-9, "score {}", state.score);
+    assert!((state.meter - 150.).abs() < 1e-5);
+}
+
+#[test]
 fn holding_a_sustain_scores_over_time() {
     let track = make_track(&[(0, 1.0, 3.0), (1, 4.0, 4.0)]);
     let mut p = Player::new(&track, false, EXPERT);

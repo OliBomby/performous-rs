@@ -182,6 +182,7 @@ impl Chord {
 }
 
 struct Hit {
+    chord: usize,
     end: f64,
     held_until: f64,
     glow_until: f64,
@@ -336,6 +337,7 @@ impl Guitar {
         self.next = 0;
         self.first_visible = 0;
         self.next_solo = 0;
+        self.holds.fill(None);
         self.fill = None;
         usable
     }
@@ -483,15 +485,12 @@ impl Guitar {
         let Some(i) = self.holds[fret].take() else {
             return;
         };
-        self.hits[i].glow_until = self.frame_time.unwrap_or_default();
-        self.hits[i].whammy = 0.;
-        if time > 0.0
-            && let Some(chord) = self
-                .chart
-                .chords
-                .iter_mut()
-                .find(|c| time > c.begin + WINDOW && time < c.end - WINDOW)
-        {
+        self.advance_hold(i, time);
+        let hit = &mut self.hits[i];
+        hit.glow_until = self.frame_time.unwrap_or_default();
+        hit.whammy = 0.;
+        let chord = &mut self.chart.chords[hit.chord];
+        if time > 0. && time > chord.begin + WINDOW && time < hit.end - WINDOW {
             chord.releases[fret] = time;
             self.correctness = volume;
         }
@@ -523,6 +522,7 @@ impl Guitar {
             self.holds[fret] = Some(self.hits.len());
         }
         self.hits.push(Hit {
+            chord: self.next,
             end: chord.ends[fret],
             held_until: chord.begin,
             glow_until: self.frame_time.unwrap_or_default(),
@@ -717,44 +717,63 @@ impl Guitar {
         self.correctness_target = 1.;
         self.effects.push(Effect::ErrorMeter(error as f32));
         for (fret, hit) in played.into_iter().enumerate() {
-            if hit {
-                self.record_hit(fret);
-                if first {
-                    self.effects.push(Effect::Flame(fret as u32));
+            if !hit {
+                continue;
+            }
+            if first {
+                if let Some(previous) = self.holds[fret] {
+                    self.advance_hold(previous, time);
                 }
+                self.record_hit(fret);
+                self.effects.push(Effect::Flame(fret as u32));
+            } else if self.holds[fret].is_none() {
+                // A pick can replace the timing of a hammer-on. Resume a
+                // released sustain at the pick without crediting the gap.
+                let i = self.chart.chords[best].event[fret] - 1;
+                self.hits[i].held_until = self.hits[i].held_until.max(time);
+                self.holds[fret] = Some(i);
             }
         }
         self.finish_ending();
+    }
+
+    // Settle each interval exactly once, including a release between frames.
+    fn advance_hold(&mut self, i: usize, time: f64) {
+        if !time.is_finite() {
+            return;
+        }
+        let hit = &mut self.hits[i];
+        hit.glow_until = time;
+        let impulse = self.state.whammy;
+        if impulse > 0. {
+            hit.whammy += 0.5;
+        }
+        hit.whammy = advance(hit.whammy, impulse, 0.5, time - hit.held_until).min(1.);
+        let last = hit.end.min(time);
+        let elapsed = last - hit.held_until;
+        if elapsed <= 0. {
+            return;
+        }
+        self.state.score += elapsed * 50. * self.correctness;
+        let multiplier = if hit.whammy > f64::from(0.01_f32) {
+            2.
+        } else {
+            1.
+        };
+        self.state.meter += f64::from((elapsed * 50. * multiplier) as f32);
+        hit.held_until = last;
     }
 
     fn update_holds(&mut self, time: f64, volume: f64) {
         let mut count = 0;
         for (fret, index) in self.holds.into_iter().enumerate() {
             let Some(i) = index else { continue };
-            let hit = &mut self.hits[i];
-            hit.glow_until = time;
-            let impulse = self.state.whammy;
-            if impulse > 0. {
-                hit.whammy += 0.5;
-            }
-            hit.whammy = advance(hit.whammy, impulse, 0.5, time - hit.held_until).min(1.);
-            let last = if hit.end < time { hit.end } else { time };
-            let elapsed = last - hit.held_until;
-            // A correctly fretted early hit counts as held before it earns sustain points.
+            // An early hit counts as held before it earns sustain points.
             count += 1;
-            if elapsed < 0.0 {
-                continue;
-            }
-            self.state.score += elapsed * 50.0 * self.correctness;
-            let multiplier = if hit.whammy > f64::from(0.01_f32) {
-                2.0
-            } else {
-                1.0
-            };
-            self.state.meter += f64::from((elapsed * 50.0 * multiplier) as f32);
-            hit.held_until = time;
-            if time >= hit.end {
+            if time >= self.hits[i].end {
                 self.end_hold(fret, time, volume);
+            } else {
+                self.advance_hold(i, time);
             }
         }
         if count > 0

@@ -7,14 +7,14 @@ use std::fs;
 // File, frames, timed hash, frame-time hash.
 #[rustfmt::skip]
 const RECORDINGS: &[(&str, usize, u64, u64)] = &[
-    ("A-bass-medium-sloppy.json",             1498, 0xbab912fc484ef693, 0xb00f793982665047),
+    ("A-bass-medium-sloppy.json",             1498, 0xd547df25a8284c3d, 0xb5aa13464e8795ed),
     ("A-drums-expert-good.json",              1593, 0x202dbffa367afbda, 0x339948b234778bea),
     ("A-drums-hard-sloppy.json",              1601, 0x8d3244bb8506004f, 0x01343cf504fd1bee),
-    ("A-guitar-expert-good.json",             1601, 0x7b3cd06a2d75b500, 0xf080ca86c98cad47),
+    ("A-guitar-expert-good.json",             1601, 0x6ee7378e7da5ed58, 0xfd8b57d16cb7fed8),
     ("B-drums-easy-sloppy.json",              1695, 0x0c3deb0a16de5688, 0x08d9bd1afd15c6e4),
     ("B-drums-expert-good-lefty.json",        1544, 0xe24c755467f31ce8, 0x10b49242d06988eb),
-    ("B-guitar-hard-sloppy.json",             1322, 0xd19f3ffab2d0926c, 0xc8d36440f2d4f59c),
-    ("B-guitar-kids-sloppy.json",             1485, 0x65bc39c177097656, 0x1a362b548d70dfe1),
+    ("B-guitar-hard-sloppy.json",             1322, 0xb8cff3f4f5e37d6b, 0x71e8d30c34f2490d),
+    ("B-guitar-kids-sloppy.json",             1485, 0xbbfd9ae25329541d, 0x57938c75409dcb15),
     ("C-dance-double-medium-good.json",       2492, 0x762e6633f90a91d7, 0xfedb17ea0b7c3ec7),
     ("C-dance-single-challenge-sloppy.json",  1430, 0x2188bcb491c6ecf7, 0xb8eeb0023e427b22),
     ("C-dance-single-hard-good.json",         1393, 0xf70a08dd2d0ef5d6, 0xfb43985227704f8a),

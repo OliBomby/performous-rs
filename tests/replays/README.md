@@ -37,9 +37,10 @@ timestamps are optional for playback. New recordings omit draw markers. The test
 require identical frame hashes. Older reports include a random component
 in the recorded whammy impulse, which the replay uses directly.
 
-The four guitar and bass recordings have updated score fields for song-time
-sustains. Early hits earn full sustain credit starting at the charted onset.
-The inputs, timestamps and star meters are unchanged.
+The four guitar and bass recordings use song time for sustain points and
+star meter credit. Early hits start earning credit at the charted onset.
+A release settles the interval since the last frame, and picking a hammer-on
+keeps the existing hold progress. The inputs and timestamps are unchanged.
 
 In B-guitar-hard-sloppy the player skips chords at 55.50 and 67.25 seconds.
 Each following hit starts a new streak of one. The longest streak is 12.
