@@ -101,20 +101,18 @@ pub fn system_paths(
             home.join("Library/Caches/Performous"),
         ),
         Platform::Unix => {
-            let config = env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| home.join(".config"));
-            // Performous historically uses XDG_DATA_HOME for both data and
-            // cache when set, and two distinct paths when it is absent.
-            let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+            let directory = |key: &str, fallback: &str| {
+                env::var_os(key)
+                    .map(PathBuf::from)
+                    .filter(|path| path.is_absolute())
+                    .unwrap_or_else(|| home.join(fallback))
+                    .join("performous")
+            };
             (
                 PathBuf::from("/etc/xdg/performous"),
-                config.join("performous"),
-                data.clone()
-                    .unwrap_or_else(|| home.join(".local"))
-                    .join("performous"),
-                data.unwrap_or_else(|| home.join(".cache"))
-                    .join("performous"),
+                directory("XDG_CONFIG_HOME", ".config"),
+                directory("XDG_DATA_HOME", ".local"),
+                directory("XDG_CACHE_HOME", ".cache"),
             )
         }
     };
