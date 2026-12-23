@@ -171,50 +171,21 @@ pub fn place(monitors: &[Rect], requested: Rect) -> Result<Placement, &'static s
         right = right.max(i64::from(r.x) + i64::from(r.width));
         bottom = bottom.max(i64::from(r.y) + i64::from(r.height));
     }
-    let contains = |x, y| (left..right).contains(&x) && (top..bottom).contains(&y);
-    let (w, h) = (right - left, bottom - top);
-    let (mut x, mut y) = (i64::from(requested.x), i64::from(requested.y));
-    let (mut width, mut height) = (i64::from(requested.width), i64::from(requested.height));
-    let moved = !contains(x, y);
-    // Keep the original desktop-extent comparisons, including on monitors
-    // left of the primary display. The origin adjustment precedes resizing.
-    if moved {
-        if x < left {
-            x = left;
-        } else if x > w {
-            x = w - width;
-        }
-        if y < top {
-            y = top;
-        } else if y > h {
-            y = h - height;
-        }
-    }
     let coord = |n: i64| i32::try_from(n).map_err(|_| "Window coordinates out of range");
-    let (origin_x, origin_y) = (coord(x)?, coord(y)?);
-    let resized = !contains(x + width, y + height);
-    if resized {
-        if x + width > w {
-            width = w;
-            x = 0;
-        }
-        if y + height > h {
-            height = h;
-            y = top - height;
-        }
-    }
+    let width = i64::from(requested.width).min(right - left);
+    let height = i64::from(requested.height).min(bottom - top);
     let window = Rect {
-        x: coord(x)?,
-        y: coord(y)?,
+        x: coord(i64::from(requested.x).clamp(left, right - width))?,
+        y: coord(i64::from(requested.y).clamp(top, bottom - height))?,
         width: coord(width)?,
         height: coord(height)?,
     };
     Ok(Placement {
         window,
-        moved,
-        resized,
-        origin_x,
-        origin_y,
+        moved: window.x != requested.x || window.y != requested.y,
+        resized: window.width != requested.width || window.height != requested.height,
+        origin_x: window.x,
+        origin_y: window.y,
     })
 }
 

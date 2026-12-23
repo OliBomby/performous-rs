@@ -14,7 +14,7 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
 }
 
 #[test]
-fn placement_preserves_legacy_desktop_bounds_with_negative_origins() {
+fn placement_fits_windows_with_negative_desktop_origins() {
     let displays = [rect(-1920, 0, 1920, 1080), rect(0, 0, 1280, 720)];
     let window = rect(-1800, 40, 640, 360);
     let p = place(&displays, window).unwrap();
@@ -26,7 +26,11 @@ fn placement_preserves_legacy_desktop_bounds_with_negative_origins() {
     );
     let p = place(&displays[1..], rect(100, 50, 1600, 900)).unwrap();
     assert!(p.resized);
-    assert_eq!(p.window, rect(0, -720, 1280, 720));
+    assert_eq!(p.window, rect(0, 0, 1280, 720));
+    assert_eq!(
+        place(&displays, rect(1200, 0, 640, 360)).unwrap().window,
+        rect(640, 0, 640, 360)
+    );
     assert!(place(&[], window).is_err());
     assert!(place(&[Rect::default()], window).is_err());
 }
