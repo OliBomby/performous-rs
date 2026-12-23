@@ -20,6 +20,8 @@ pub mod types {
         pub id: u32,
         pub artist: String,
         pub title: String,
+        /// Full native chart path. Empty for databases predating per-file IDs.
+        pub filename: Vec<u8>,
         pub broken: bool,
     }
     #[derive(Debug, Default, PartialEq, Eq, Clone)]
@@ -51,6 +53,25 @@ fn unsigned(value: &str) -> Result<u32, String> {
     numeric_prefix(value, false)
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| format!("Invalid unsigned integer '{value}'"))
+}
+
+fn chart_filename(song: Node<'_, '_>) -> Result<Vec<u8>, String> {
+    let Some(hex) = song.attribute("pathhex") else {
+        return Ok(song
+            .attribute("path")
+            .unwrap_or_default()
+            .as_bytes()
+            .to_vec());
+    };
+    if !hex.is_ascii() || hex.len() % 2 != 0 {
+        return Err("Invalid chart path encoding".into());
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| {
+            u8::from_str_radix(&hex[i..i + 2], 16).map_err(|_| "Invalid chart path encoding".into())
+        })
+        .collect()
 }
 
 pub fn decode(text: &str) -> Result<Records, String> {
@@ -90,6 +111,7 @@ pub fn decode(text: &str) -> Result<Records, String> {
             id: integer(required(song, "id")?)? as u32,
             artist: required(song, "artist")?.into(),
             title: required(song, "title")?.into(),
+            filename: chart_filename(song)?,
             broken: song.attribute("broken") == Some("true"),
         });
     }
@@ -149,6 +171,21 @@ impl Records {
             escape(out, &s.artist, true)?;
             out.write_all(b"\" title=\"")?;
             escape(out, &s.title, true)?;
+            if !s.filename.is_empty() {
+                if let Ok(path) = std::str::from_utf8(&s.filename)
+                    && !path
+                        .contains(|c: char| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+                {
+                    out.write_all(b"\" path=\"")?;
+                    escape(out, path, true)?;
+                } else {
+                    // Unix filenames need not be representable as XML text.
+                    out.write_all(b"\" pathhex=\"")?;
+                    for byte in &s.filename {
+                        write!(out, "{byte:02x}")?;
+                    }
+                }
+            }
             writeln!(out, "\" broken=\"{}\"/>", s.broken)
         })?;
         section(out, "hiscores", &self.scores, |out, s| {

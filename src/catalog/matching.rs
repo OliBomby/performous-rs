@@ -14,18 +14,17 @@ pub(super) struct Group {
 
 #[derive(Default)]
 struct Index {
-    ascii: HashMap<Vec<u8>, u32>,
+    ascii: HashMap<Vec<u8>, smallvec::SmallVec<[usize; 1]>>,
     unicode: Vec<usize>,
 }
 
-fn ordered_insert(rows: &mut Vec<usize>, records: &[Record], row: usize) {
-    let pos = rows.partition_point(|&i| records[i].id < records[row].id);
-    rows.insert(pos, row);
+fn position(rows: &[usize], records: &[Record], row: usize) -> usize {
+    rows.partition_point(|&i| records[i].id < records[row].id)
 }
 
 impl Group {
     pub(super) fn insert(&mut self, records: &[Record], row: usize) {
-        ordered_insert(&mut self.rows, records, row);
+        self.rows.insert(position(&self.rows, records, row), row);
         if let Some(index) = self.index.as_mut() {
             index.add(records, row);
         } else if self.rows.len() == INDEX_AT {
@@ -39,11 +38,22 @@ impl Group {
 
     /// The optional ASCII match wins only after all lower Unicode IDs
     /// have been checked. A Unicode query can also match an ASCII row.
-    pub(super) fn lookup(&self, artist: &[u8], title: &[u8]) -> (&[usize], Option<u32>) {
+    pub(super) fn lookup(
+        &self,
+        records: &[Record],
+        artist: &[u8],
+        title: &[u8],
+    ) -> (&[usize], Option<u32>) {
         if let Some(index) = &self.index
             && let Some(key) = key(artist, title)
         {
-            return (&index.unicode, index.ascii.get(&key).copied());
+            let id = index.ascii.get(&key).and_then(|rows| {
+                rows.iter()
+                    .map(|&i| &records[i])
+                    .find(|r| r.filename.is_empty())
+                    .map(|r| r.id)
+            });
+            return (&index.unicode, id);
         }
         (&self.rows, None)
     }
@@ -53,12 +63,11 @@ impl Index {
     fn add(&mut self, records: &[Record], row: usize) {
         let record = &records[row];
         if let Some(pair) = key(record.artist.as_bytes(), record.title.as_bytes()) {
-            self.ascii
-                .entry(pair)
-                .and_modify(|id| *id = (*id).min(record.id))
-                .or_insert(record.id);
+            let rows = self.ascii.entry(pair).or_default();
+            rows.insert(position(rows, records, row), row);
         } else {
-            ordered_insert(&mut self.unicode, records, row);
+            self.unicode
+                .insert(position(&self.unicode, records, row), row);
         }
     }
 }

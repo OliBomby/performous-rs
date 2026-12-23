@@ -1,5 +1,5 @@
-//! Persistent song IDs. Collation and case comparisons use the same ICU
-//! routines as the browser. The scan and scorebook share the index, but
+//! Persistent song IDs. Chart paths identify versions and metadata matches
+//! legacy rows. The scan and scorebook share the index, but
 //! no catalog row can escape the read guard on a live index.
 mod date;
 mod matching;
@@ -44,6 +44,7 @@ pub struct Record {
     pub artist: String,
     pub title: String,
     pub broken: bool,
+    filename: Arc<[u8]>,
     pub song: Song,
 }
 
@@ -147,6 +148,7 @@ impl SongIndex {
 pub struct Catalog {
     records: Vec<Record>,
     by_id: BTreeMap<u32, usize>,
+    by_filename: HashMap<Arc<[u8]>, u32>,
     by_length: HashMap<(usize, usize), matching::Group>,
     // The catalog retains a shared owner for each address. These keys are
     // used for identity only and are removed before the owner is dropped.
@@ -183,7 +185,18 @@ impl Catalog {
     pub fn restore(&mut self, rows: &[types::SavedSong], text: &Text) -> Result<(), String> {
         self.records.reserve(rows.len());
         for row in rows {
-            self.add(&row.artist, &row.title, row.broken, true, row.id, text)?;
+            if row.filename.is_empty() {
+                self.add(&row.artist, &row.title, row.broken, true, row.id, text)?;
+            } else {
+                let id = self.insert(
+                    row.artist.clone(),
+                    row.title.clone(),
+                    row.broken,
+                    true,
+                    row.id,
+                )?;
+                self.assign_filename(id, &row.filename);
+            }
         }
         Ok(())
     }
@@ -216,6 +229,11 @@ impl Catalog {
         chart: &Chart,
         unicode_equal: impl Fn(&[u8], &str) -> Result<bool, String>,
     ) -> Result<Option<u32>, String> {
+        if let Some(&id) = self.by_filename.get(chart.filename.as_slice()) {
+            return Ok(Some(id));
+        }
+        // Only rows without a path are eligible for legacy matching. Once
+        // claimed, their scores must never appear on a second version.
         let keys = &chart.cache;
         let artist = keys
             .by_artist()
@@ -237,17 +255,28 @@ impl Catalog {
         let Some(group) = self.by_length.get(&(artist.len(), title.len())) else {
             return Ok(None);
         };
-        let (candidates, ascii) = group.lookup(artist, title);
+        let (candidates, ascii) = group.lookup(&self.records, artist, title);
         for &index in candidates {
             let record = &self.records[index];
             if ascii.is_some_and(|id| id < record.id) {
                 break;
             }
-            if equal(artist, &record.artist)? && equal(title, &record.title)? {
+            if record.filename.is_empty()
+                && equal(artist, &record.artist)?
+                && equal(title, &record.title)?
+            {
                 return Ok(Some(record.id));
             }
         }
         Ok(ascii)
+    }
+
+    fn assign_filename(&mut self, id: u32, filename: &[u8]) {
+        let row = &mut self.records[self.by_id[&id]];
+        if row.filename.is_empty() && !filename.is_empty() {
+            row.filename = Arc::from(filename);
+            self.by_filename.entry(row.filename.clone()).or_insert(id);
+        }
     }
 
     /// Attach the live chart and restore its flag under the same write lock.
@@ -255,8 +284,18 @@ impl Catalog {
         let chart = song.read().ok_or("Cannot link a null song")?;
         let id = match self.matching_id(&chart, |key, value| text.equal(key, value))? {
             Some(id) => id,
-            None => self.add(&chart.info.artist, &chart.info.title, false, false, 0, text)?,
+            None if chart.filename.is_empty() => {
+                self.add(&chart.info.artist, &chart.info.title, false, false, 0, text)?
+            }
+            None => self.insert(
+                chart.info.artist.clone(),
+                chart.info.title.clone(),
+                false,
+                false,
+                0,
+            )?,
         };
+        self.assign_filename(id, &chart.filename);
         drop(chart);
         if !self.attach(id, song) {
             return Err("Failed to link song".into());
@@ -295,6 +334,7 @@ impl Catalog {
             artist,
             title,
             broken,
+            filename: Arc::default(),
             song: Song::default(),
         });
         self.by_length
@@ -352,6 +392,7 @@ impl Catalog {
                     id: record.id,
                     artist: record.artist.clone(),
                     title: record.title.clone(),
+                    filename: record.filename.to_vec(),
                     broken: record.broken,
                 }
             })
@@ -505,4 +546,77 @@ mod tests {
         chart.cache.artist_len = usize::MAX;
         assert!(songs.matching_id(&chart, |_, _| unreachable!()).is_err());
     }
+}
+
+#[test]
+fn same_metadata_has_independent_scores_after_reverse_rescan() {
+    use crate::{
+        database::{
+            decode,
+            types::{Records, Score},
+        },
+        library::empty_chart,
+    };
+    let index = SongIndex::default();
+    let make = |file: &[u8]| {
+        let mut chart = empty_chart(0);
+        chart.filename = file.to_vec();
+        chart.info.artist = "Band".into();
+        chart.info.title = "Title".into();
+        chart.collate(b"Band", b"Title", file);
+        Song::new(chart)
+    };
+    // A legacy database has no way to distinguish the two paths. Only
+    // the first chart should inherit its ID, scores and broken flag.
+    let mut rows = index.write();
+    rows.insert("Band".into(), "Title".into(), true, true, 12)
+        .unwrap();
+    // Exercise the indexed metadata lookup as well as native filename bytes.
+    for i in 0..35 {
+        rows.insert("Band".into(), format!("T{i:04}"), false, false, 0)
+            .unwrap();
+    }
+    drop(rows);
+    let first = make(b"/one & two/song.ini");
+    let second = make(b"/other/\xff/song.ini");
+    for song in [&first, &second] {
+        index.link(song.clone(), &Text).unwrap();
+    }
+    let id = index.identify(&second).unwrap();
+    assert_ne!(id, 12);
+    assert_eq!(index.identify(&first), Ok(12));
+    assert!(first.read().unwrap().is_broken());
+    assert!(!second.read().unwrap().is_broken());
+    let saved = Records {
+        songs: index
+            .saved_songs()
+            .into_iter()
+            .filter(|row| row.id == 12 || row.id == id)
+            .collect(),
+        scores: vec![Score {
+            song: 12,
+            score: 8000,
+            track: "vocals".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let loaded = decode(&saved.xml().unwrap()).unwrap();
+    assert_eq!(loaded, saved);
+    let restored = SongIndex::default();
+    restored.restore(&loaded.songs, &Text).unwrap();
+    let mut history = crate::scores::history();
+    history.restore(loaded.scores).unwrap();
+    for (song, expected, score) in [(&second, id, 0), (&first, 12, 8000)] {
+        let reloaded = make(&song.read().unwrap().filename);
+        restored.link(reloaded.clone(), &Text).unwrap();
+        assert_eq!(restored.identify(&reloaded), Ok(expected));
+        let panel_id = restored
+            .lookup(&song.read().unwrap(), &Text)
+            .unwrap()
+            .unwrap();
+        assert_eq!(panel_id, expected);
+        assert_eq!(history.top(panel_id, 0), score);
+    }
+    assert_eq!(restored.count(), 2);
 }

@@ -234,7 +234,7 @@ fn invalid_song(chart: &Chart, reason: Option<&str>) {
 
 impl Book {
     // Browser rankings use object identity. Score entry and the panel also
-    // work for a reloaded chart with the same collated artist and title.
+    // work for a reloaded chart with the same filename.
     pub fn live_count(&self, song: &Song, level: u16) -> Result<usize, &'static str> {
         Ok(self.score_count(self.songs.identify(song)?, level))
     }

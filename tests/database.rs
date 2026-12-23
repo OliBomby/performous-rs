@@ -34,6 +34,7 @@ fn legacy_rows_keep_defaults_and_first_picture() {
     assert_eq!(db.players[0].picture, "one");
     assert!(!db.players[0].has_id);
     assert!(db.songs[0].broken);
+    assert!(db.songs[0].filename.is_empty());
     assert_eq!(
         db.scores[0],
         Score {
@@ -72,6 +73,7 @@ fn failed_write_preserves_existing_database_and_removes_temporary_file() {
         id: 7,
         artist: "A & B".into(),
         title: "One".into(),
+        filename: b"chart/song.ini".to_vec(),
         broken: true,
     });
     records.scores.push(Score {
