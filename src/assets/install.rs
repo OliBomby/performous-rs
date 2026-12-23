@@ -67,7 +67,7 @@ fn locale(platform: Platform, base: &Path, installed: &Path) -> PathBuf {
     if dir.exists() { dir } else { PathBuf::new() }
 }
 
-pub fn system_paths(
+pub(crate) fn system_paths(
     shared: &str,
     installed_locale: &str,
     roaming: &[u8],
@@ -126,14 +126,14 @@ pub fn system_paths(
         false
     };
     Ok(SystemPaths {
-        base: base.into(),
-        share: share.into(),
-        locale: locale.into(),
-        system: system.into(),
-        home: home.into(),
-        config: config.into(),
-        data: data.into(),
-        cache: cache.into(),
+        base,
+        share,
+        locale,
+        system,
+        home,
+        config,
+        data,
+        cache,
         migrated,
     })
 }

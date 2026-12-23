@@ -98,7 +98,7 @@ impl VocalViews {
         )
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -150,7 +150,7 @@ pub struct PlayerScore {
     art: VocalArt,
 }
 
-pub fn player_score(
+pub(crate) fn player_score(
     painter: &Painter,
     parts: &VocalParts,
     mode: u32,
@@ -162,7 +162,7 @@ pub fn player_score(
 }
 
 impl PlayerScore {
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

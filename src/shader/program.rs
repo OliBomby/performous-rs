@@ -69,12 +69,11 @@ pub struct Programs {
 struct Program {
     id: u32,
     stages: Vec<u32>,
-    uniforms: BTreeMap<String, i32>,
 }
 
 fn error(message: String) {
     if !message.is_empty() {
-        record(System::OPENGL, Level::Error, message.as_bytes());
+        record(System::OpenGl, Level::Error, message.as_bytes());
     }
 }
 
@@ -124,7 +123,7 @@ impl Source {
         let path = assets.theme_path(theme, self.file)?;
         let mut line = b"Compiling shader ".to_vec();
         line.extend(assets.label(&path)?);
-        record(System::OPENGL, Level::Info, &line);
+        record(System::OpenGl, Level::Info, &line);
         self.read(&path)
     }
 }
@@ -240,7 +239,7 @@ impl Programs {
         (uniforms, blocks)
     }
 
-    pub fn build(
+    pub(crate) fn build(
         &mut self,
         stereo: bool,
         assets: &Installation,
@@ -267,34 +266,6 @@ impl Programs {
             dance: self.entries["dancenote"].id,
             blocks,
         })
-    }
-
-    pub fn uniform(&mut self, program: &str, name: &str) -> Result<i32, String> {
-        let entry = self
-            .entries
-            .entry(Cow::Owned(program.to_owned()))
-            .or_default();
-        {
-            let _check = Check::enter(&self.driver, "Shader::bind");
-            self.driver.activate(entry.id);
-        }
-        if let Some(&id) = entry.uniforms.get(name) {
-            return Ok(id);
-        }
-        // Reuse the cache key allocation for the GL string. Keep the
-        // full key for diagnostics and cache hits even with an interior NUL.
-        let mut key = String::with_capacity(name.len() + 1);
-        key.push_str(name);
-        key.push('\0');
-        let id = self.driver.location(entry.id, key.as_bytes())?;
-        key.pop();
-        if id == -1 {
-            return Err(format!(
-                "GLSL shader '{program}' uniform variable '{name}' not found."
-            ));
-        }
-        entry.uniforms.insert(key, id);
-        Ok(id)
     }
 
     pub fn reset(&mut self) {

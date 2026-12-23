@@ -27,7 +27,7 @@ impl Timeline {
 
     /// Cache entries use single-precision BPM, no gap, and defer validation
     /// until the chart is opened. Preserve that order for old song caches.
-    pub fn cached_bpm(&mut self, bpm: f64) {
+    pub(crate) fn cached_bpm(&mut self, bpm: f64) {
         self.tempos.push(Tempo {
             tick: 0.0,
             begin: 0.0,
@@ -45,7 +45,7 @@ impl Timeline {
         Ok(())
     }
 
-    pub fn append_beats(&mut self, beats: Vec<f64>) {
+    pub(crate) fn append_beats(&mut self, beats: Vec<f64>) {
         // Preview analysis and later chart loads can both contribute beats.
         // Transfer the first allocation directly into the live song.
         if self.beats.is_empty() {

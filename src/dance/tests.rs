@@ -71,7 +71,7 @@ impl Player {
             ..Steps::default()
         };
         session.select_steps("dance-single", 0, ordered_steps(&notes));
-        let device = DevType::DANCEPAD;
+        let device = DevType::DancePad;
         let mut menu = panel();
         menu.nav.open = false;
         Self {
@@ -79,7 +79,7 @@ impl Player {
             menu,
             device: Claim {
                 source: Source {
-                    kind: SourceType::NONE,
+                    kind: SourceType::None,
                     device: 0,
                     channel: 0,
                 },

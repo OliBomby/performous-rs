@@ -31,7 +31,7 @@ pub struct Placement {
     pub origin_y: i32,
 }
 
-pub fn window_state() -> WindowState {
+pub(crate) fn window_state() -> WindowState {
     WindowState {
         fullscreen: false,
         pending: true,

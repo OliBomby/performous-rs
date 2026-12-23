@@ -18,7 +18,7 @@ pub(super) fn initialize() {
         let versions = crate::av::library_versions();
 
         let message = library_report(versions.built, versions.running);
-        record(System::FFMPEG, Level::Info, message.as_bytes());
+        record(System::Ffmpeg, Level::Info, message.as_bytes());
     });
 }
 

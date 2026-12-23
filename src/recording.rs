@@ -1,13 +1,13 @@
 //! Version-one game reports. Record raw engine calls in their original order.
 //! No names, paths, lyrics or audio are included in the exported data.
-use crate::{charts, guitar, library::path, output::numbered};
+use crate::{charts, guitar, output::numbered};
 use crate::{guitar::types::Settings, input::types::SourceType};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -124,7 +124,7 @@ impl Recorder {
 }
 
 impl Selection {
-    pub fn includes(&self, pitch: u32) -> bool {
+    pub(crate) fn includes(&self, pitch: u32) -> bool {
         let base = guitar::base_pitch(self.level);
         (base..base + 5).contains(&pitch) || matches!(pitch, 103 | 110..=112 | 124)
     }
@@ -218,9 +218,9 @@ impl Selection {
     ) -> io::Result<Chart<'a>> {
         use crate::input::types::DevType;
         let device = if steps.is_some() {
-            DevType::DANCEPAD
+            DevType::DancePad
         } else {
-            DevType::GUITAR
+            DevType::Guitar
         };
         let difficulty = crate::instrument::level_name(device, self.level as i32);
         if difficulty.is_empty() {
@@ -248,12 +248,12 @@ impl Selection {
 impl Recorder {
     pub fn save_band(
         &self,
-        root: &[u8],
-        notes: &[u8],
+        root: &Path,
+        notes: &Path,
         version: &str,
         options: Options,
         band: &guitar::types::Band,
-    ) -> io::Result<Vec<u8>> {
+    ) -> io::Result<PathBuf> {
         let charts = self
             .charts
             .iter()
@@ -269,12 +269,12 @@ impl Recorder {
 
     pub fn save_dance(
         &self,
-        root: &[u8],
-        notes: &[u8],
+        root: &Path,
+        notes: &Path,
         version: &str,
         options: Options,
         dance: &charts::types::DanceTracks,
-    ) -> io::Result<Vec<u8>> {
+    ) -> io::Result<PathBuf> {
         let charts = self
             .charts
             .iter()
@@ -292,19 +292,18 @@ impl Recorder {
 
     fn write_report(
         &self,
-        root: &[u8],
-        notes: &[u8],
+        root: &Path,
+        notes: &Path,
         version: &str,
         options: Options,
         charts: Vec<Chart<'_>>,
         stops: &[charts::types::Stop],
-    ) -> io::Result<Vec<u8>> {
-        let notes = path(notes)?;
+    ) -> io::Result<PathBuf> {
         let extension = notes
             .extension()
             .map(|e| format!(".{}", e.to_string_lossy()))
             .unwrap_or_default();
-        let mut song = json!({"fingerprint":fingerprint(&notes)?, "format":extension});
+        let mut song = json!({"fingerprint":fingerprint(notes)?, "format":extension});
         let mut settings = json!({
             "audio/controller_delay": options.delay,
             "game/instrument_miss_penalty": options.settings.miss_penalty,
@@ -325,9 +324,9 @@ impl Recorder {
         let player = Player {
             charts,
             device: match options.source {
-                SourceType::KEYBOARD => "keyboard",
-                SourceType::JOYSTICK => "joystick",
-                SourceType::MIDI => "midi",
+                SourceType::Keyboard => "keyboard",
+                SourceType::Joystick => "joystick",
+                SourceType::Midi => "midi",
                 _ => "other",
             },
             events: &self.events,
@@ -348,16 +347,15 @@ impl Recorder {
             players: [player],
             song,
         };
-        let dir = path(root)?.join("reports");
+        let dir = root.join("reports");
         fs::create_dir_all(&dir)?;
-        let filename = numbered(
+        numbered(
             &dir,
             |n| format!("performous-report-{n}.json"),
             |out| {
                 serde_json::to_writer(&mut *out, &report)?;
                 out.write_all(if cfg!(windows) { b"\r\n" } else { b"\n" })
             },
-        )?;
-        Ok(filename.into_os_string().into_encoded_bytes())
+        )
     }
 }

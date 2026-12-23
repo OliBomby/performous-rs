@@ -31,7 +31,7 @@ struct Pass {
 pub(crate) struct Tagger {
     worker: Option<JoinHandle<()>>,
     sender: Option<mpsc::Sender<Pass>>,
-    selected: Arc<Mutex<Song>>,
+    selected: Arc<Mutex<Option<Song>>>,
     stop: Option<Arc<DecoderStop>>,
     writing: bool,
 }
@@ -41,13 +41,13 @@ fn active(stop: &DecoderStop) -> bool {
 }
 
 fn warn(message: String) {
-    record_message(System::SONGS, Level::Warning, message);
+    record_message(System::Songs, Level::Warning, message);
 }
 
 impl Tagger {
     pub fn start(queue: Arc<Queue>) -> Option<Self> {
         let (sender, receiver) = mpsc::channel::<Pass>();
-        let selected = Arc::new(Mutex::new(Song::default()));
+        let selected = Arc::new(Mutex::new(None));
         let view = Arc::clone(&selected);
         let worker = thread::Builder::new()
             .name("ReplayGain".into())
@@ -72,7 +72,7 @@ impl Tagger {
         })
     }
 
-    pub fn update(&mut self, progress: &Progress, selected: Song, reloaded: bool) {
+    pub fn update(&mut self, progress: &Progress, selected: Option<Song>, reloaded: bool) {
         let enabled = crate::settings::normalize_songs() && progress.done();
         let writing = crate::settings::write_replaygain_tags();
         if (!enabled || reloaded || self.writing != writing)
@@ -113,7 +113,7 @@ impl Drop for Tagger {
 }
 
 impl Pass {
-    fn run(&self, queue: &Queue, view: &Mutex<Song>, cache: &cache::Cache) {
+    fn run(&self, queue: &Queue, view: &Mutex<Option<Song>>, cache: &cache::Cache) {
         // Each checkpoint rewrites the whole cache. Double the interval so
         // the total data written grows linearly with a fresh library.
         let mut interval = 32usize;
@@ -156,7 +156,12 @@ impl Pass {
             .then_some(path)
     }
 
-    fn for_each(&self, queue: &Queue, view: &Mutex<Song>, mut process: impl FnMut(&[PathBuf])) {
+    fn for_each(
+        &self,
+        queue: &Queue,
+        view: &Mutex<Option<Song>>,
+        mut process: impl FnMut(&[PathBuf]),
+    ) {
         let mut tried = HashSet::new();
         let mut visited = HashSet::new();
         let mut durations = HashMap::new();
@@ -183,10 +188,10 @@ impl Pass {
                 .items()
                 .iter()
                 .map(|row| &row.song)
-                .chain(std::iter::once(&selected))
+                .chain(selected.iter())
                 .map(|song| (song, true))
                 .chain(library.by_ref().map(|row| (&row.song, false)))
-                .find(|(song, _)| !song.is_null() && tried.insert(song.identity()))
+                .find(|(song, _)| tried.insert(song.identity()))
                 .map(|(song, priority)| (song.clone(), priority));
 
             let Some((song, priority)) = next else {
@@ -198,9 +203,7 @@ impl Pass {
             };
 
             // Release the chart lock before filesystem access or decoding.
-            let Some(music) = song.read().map(|chart| chart.music.clone()) else {
-                continue;
-            };
+            let music = song.read().music.clone();
             let mut backing = None;
             let mut stems = Vec::new();
             for stem in &music.stems {

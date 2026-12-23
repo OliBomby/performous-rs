@@ -26,7 +26,7 @@ impl Profile {
         self.active
     }
 
-    pub fn checkpoint(&mut self, tag: &str, now: i64) {
+    pub(crate) fn checkpoint(&mut self, tag: &str, now: i64) {
         let elapsed = now.saturating_sub(self.previous) as f64 / 1e9;
         self.previous = now;
         // A failed draw may produce a shorter report. Reuse the slots and

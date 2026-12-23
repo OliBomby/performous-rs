@@ -126,7 +126,7 @@ impl Raster {
 }
 
 /// Black RGB texel with the same four-byte row alignment as decoded JPEGs.
-pub fn placeholder() -> Raster {
+pub(crate) fn placeholder() -> Raster {
     Raster {
         format: Format::Rgb,
         width: 1,
@@ -137,7 +137,8 @@ pub fn placeholder() -> Raster {
     }
 }
 
-pub fn text_raster(width: f64, height: f64) -> Result<Raster, String> {
+#[cfg(test)]
+fn text_raster(width: f64, height: f64) -> Result<Raster, String> {
     let mut image = Raster::default();
     image.reset_text(width, height)?;
     Ok(image)
@@ -197,7 +198,7 @@ impl BlendState {
 impl Storage {
     /// Use the decoded dimensions for storage and the source aspect for
     /// drawing. A padded row must not stretch the image on screen.
-    pub fn transfer(
+    pub(crate) fn transfer(
         &mut self,
         frame: &Raster,
         premultiplied: bool,

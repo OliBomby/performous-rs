@@ -210,7 +210,7 @@ impl Records {
         String::from_utf8(bytes).map_err(io::Error::other)
     }
 
-    pub fn save(&self, filename: &[u8]) -> io::Result<()> {
-        crate::output::replace_file(&crate::library::path(filename)?, |out| self.write(out))
+    pub fn save(&self, filename: &std::path::Path) -> io::Result<()> {
+        crate::output::replace_file(filename, |out| self.write(out))
     }
 }

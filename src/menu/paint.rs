@@ -115,13 +115,13 @@ impl Intro {
         Ok(())
     }
 
-    pub fn reload(&mut self, painter: &Painter) -> Result<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter) -> Result<()> {
         self.theme = Some(Box::new(crate::graph::intro_theme(painter)?));
         Ok(())
     }
 
     #[cfg(feature = "webserver")]
-    pub fn draw_notice(
+    pub(crate) fn draw_notice(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -132,7 +132,7 @@ impl Intro {
         Ok(())
     }
 
-    pub fn paint(
+    pub(crate) fn paint(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -269,8 +269,9 @@ impl View for MenuView<'_> {
 
 #[test]
 fn previous_title_widths_and_disabled_settings() {
-    use super::types::{Menu, NavButton as B};
+    use super::types::NavButton as B;
     use crate::settings::Binding;
+    use crate::settings::types::Menu;
 
     #[derive(Default)]
     struct Capture {
@@ -337,11 +338,11 @@ fn previous_title_widths_and_disabled_settings() {
 
     let mut capture = Capture::default();
     intro.width = intro.visit(&mut capture).unwrap();
-    intro.handle(B::DOWN);
-    intro.handle(B::DOWN);
-    intro.handle(B::START);
+    intro.handle(B::Down);
+    intro.handle(B::Down);
+    intro.handle(B::Start);
     intro.width = intro.visit(&mut capture).unwrap();
-    intro.handle(B::START);
+    intro.handle(B::Start);
     intro.width = intro.visit(&mut capture).unwrap();
     assert_eq!(capture.widths, [0., 0.36, 0.16]);
     assert_eq!(

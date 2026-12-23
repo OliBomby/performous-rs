@@ -33,11 +33,11 @@ impl Session {
         &self.output
     }
 
-    pub fn toggle_pause(&self) {
+    pub(crate) fn toggle_pause(&self) {
         self.output.pause(!self.output.paused());
     }
 
-    pub fn menu_music(&self, settings: &Registry) -> crate::graph::AssetResult<()> {
+    pub(crate) fn menu_music(&self, settings: &Registry) -> crate::graph::AssetResult<()> {
         self.theme_music(settings, "menu.ogg", true)
     }
 
@@ -53,7 +53,7 @@ impl Session {
             .and_then(|path| self.output.play_file(&path, preview, suppress, 0.5, 0.0))
         {
             record(
-                System::AUDIO,
+                System::Audio,
                 Level::Warning,
                 format!("Skipping {file}: {error}").as_bytes(),
             );
@@ -62,20 +62,20 @@ impl Session {
         Ok(())
     }
 
-    pub fn fade_music(&self, settings: &Registry) -> crate::graph::AssetResult<()> {
+    pub(crate) fn fade_music(&self, settings: &Registry) -> crate::graph::AssetResult<()> {
         let suppress = settings.read("audio/suppress_center_channel", Item::flag)?;
         self.output.fade_to_silence(1.0, suppress)?;
         Ok(())
     }
 
-    pub fn load_theme_effects(&mut self, settings: &Registry) {
+    pub(crate) fn load_theme_effects(&mut self, settings: &Registry) {
         for sample in crate::game::samples() {
             if let Err(error) = settings
                 .theme_path(&sample.filename)
                 .and_then(|path| self.load_effect(&sample.name, &path))
             {
                 record(
-                    System::AUDIO,
+                    System::Audio,
                     Level::Warning,
                     format!("Skipping {}: {error}", sample.filename).as_bytes(),
                 );
@@ -83,7 +83,7 @@ impl Session {
         }
     }
 
-    pub fn restart_audio(
+    pub(crate) fn restart_audio(
         &mut self,
         host: &Discovery,
         settings: &Registry,
@@ -166,11 +166,11 @@ fn close_error(stream: usize, message: &[u8]) {
         format!("Stream id={stream:#x} failed to close. Exception=Pa_CloseStream failed: ")
             .into_bytes();
     error.extend_from_slice(message);
-    record(System::AUDIO, Level::Error, &error);
+    record(System::Audio, Level::Error, &error);
 }
 
 fn report(level: Level, message: String) {
-    record(System::AUDIO, level, message.as_bytes());
+    record(System::Audio, level, message.as_bytes());
 }
 
 fn assignment_report(device: &Device, routing: &Routing, outputs: i32) -> String {

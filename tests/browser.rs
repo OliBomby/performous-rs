@@ -197,26 +197,26 @@ fn cancel_unwinds_jukebox_menu_search_and_filter_before_leaving() {
         ..Default::default()
     };
     for _ in 0..3 {
-        picker.handle(NavButton::NONE, NavMenu::B_PREV, context);
+        picker.handle(NavButton::None, NavMenu::BPrev, context);
     }
     assert_eq!(picker.menu, 4);
-    picker.handle(NavButton::START, NavMenu::NONE, context);
+    picker.handle(NavButton::Start, NavMenu::None, context);
     assert!(picker.jukebox);
     assert_eq!(picker.menu, 1);
-    let seek = picker.handle(NavButton::NONE, NavMenu::B_NEXT, context);
+    let seek = picker.handle(NavButton::None, NavMenu::BNext, context);
     assert_eq!((seek.action, seek.amount), (Action::Seek, -5));
-    let page = picker.handle(NavButton::MOREUP, NavMenu::NONE, context);
+    let page = picker.handle(NavButton::MoreUp, NavMenu::None, context);
     assert_eq!((page.action, page.amount), (Action::Advance, -10));
-    picker.handle(NavButton::CANCEL, NavMenu::NONE, context);
+    picker.handle(NavButton::Cancel, NavMenu::None, context);
     assert!(!picker.jukebox);
-    picker.handle(NavButton::NONE, NavMenu::B_PREV, context);
+    picker.handle(NavButton::None, NavMenu::BPrev, context);
     assert_eq!(picker.menu, 2);
-    picker.handle(NavButton::CANCEL, NavMenu::NONE, context);
+    picker.handle(NavButton::Cancel, NavMenu::None, context);
     assert_eq!(picker.menu, 1);
     for expected in [Action::ClearSearch, Action::Filter, Action::Intro] {
         assert_eq!(
             picker
-                .handle(NavButton::CANCEL, NavMenu::NONE, context)
+                .handle(NavButton::Cancel, NavMenu::None, context)
                 .action,
             expected
         );
@@ -235,41 +235,41 @@ fn playlist_and_controller_input_priority() {
     };
     let mut picker = screen();
     let mut ctx = Context::default();
-    picker.handle(NavButton::NONE, NavMenu::B_NEXT, ctx);
+    picker.handle(NavButton::None, NavMenu::BNext, ctx);
     assert_eq!(picker.menu, 0);
     assert_eq!(
-        picker.handle(NavButton::START, NavMenu::NONE, ctx).action,
+        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
         Action::Idle
     );
     assert!(picker.popup_open());
     assert_eq!(
-        picker.handle(NavButton::START, NavMenu::A_NEXT, ctx).action,
+        picker.handle(NavButton::Start, NavMenu::ANext, ctx).action,
         Action::Idle
     );
     assert_eq!(picker.popup_index(), 1);
     assert_eq!(
-        picker.handle(NavButton::PAUSE, NavMenu::A_NEXT, ctx).action,
+        picker.handle(NavButton::Pause, NavMenu::ANext, ctx).action,
         Action::Pause
     );
     assert_eq!(
-        picker.handle(NavButton::START, NavMenu::NONE, ctx).action,
+        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
         Action::Shuffle
     );
     assert!(!picker.popup_open());
-    picker.handle(NavButton::NONE, NavMenu::B_NEXT, ctx);
+    picker.handle(NavButton::None, NavMenu::BNext, ctx);
     ctx.playlist_empty = true;
     assert_eq!(
-        picker.handle(NavButton::START, NavMenu::NONE, ctx).action,
+        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
         Action::Queue
     );
     assert_eq!(picker.menu, 1);
     assert_eq!(
-        picker.handle(NavButton::START, NavMenu::NONE, ctx).action,
+        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
         Action::Play
     );
     ctx.empty = true;
     assert_eq!(
-        picker.handle(NavButton::START, NavMenu::NONE, ctx).action,
+        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
         Action::Idle
     );
 }
@@ -509,22 +509,22 @@ fn playlist_popup_clamps_both_axes_and_keeps_browser_shortcuts() {
             playlist: ["Play", "Shuffle", "View", "Clear", "Back"].map(String::from),
             ..Default::default()
         });
-        picker.handle(NavButton::NONE, NavMenu::B_NEXT, ctx);
-        picker.handle(NavButton::START, NavMenu::NONE, ctx);
+        picker.handle(NavButton::None, NavMenu::BNext, ctx);
+        picker.handle(NavButton::Start, NavMenu::None, ctx);
         for _ in 0..7 {
-            picker.handle(NavButton::NONE, NavMenu::A_NEXT, ctx);
+            picker.handle(NavButton::None, NavMenu::ANext, ctx);
         }
         assert_eq!(picker.playlist_titles()[picker.popup_index()], "Back");
         for _ in index..4 {
-            picker.handle(NavButton::NONE, NavMenu::B_PREV, ctx);
+            picker.handle(NavButton::None, NavMenu::BPrev, ctx);
         }
         assert_eq!(
-            picker.handle(NavButton::END, NavMenu::NONE, ctx).action,
+            picker.handle(NavButton::End, NavMenu::None, ctx).action,
             Action::Select
         );
         assert!(picker.popup_open());
         assert_eq!(picker.popup_index(), index);
-        let selected = picker.handle(NavButton::START, NavMenu::NONE, ctx);
+        let selected = picker.handle(NavButton::Start, NavMenu::None, ctx);
         assert_eq!((selected.action, selected.amount), (action, index as i32));
         assert!(!picker.popup_open());
         assert_eq!(picker.menu, u32::from(action != Action::ViewQueue));

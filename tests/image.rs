@@ -246,12 +246,9 @@ fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
     assert_eq!(screenshot.size(), size);
     let pixels = screenshot.pixels();
     pixels.copy_from_slice(&[7, 8, 9, 10, 11, 12, 77, 88, 1, 2, 3, 4, 5, 6, 99, 111]);
-    assert!(save_screenshot(home.name(), size, &pixels[..15]).is_err());
+    assert!(save_screenshot(&home.0, size, &pixels[..15]).is_err());
     let second = home.0.join("Performous_2.png");
-    assert_eq!(
-        screenshot.save(home.name()).unwrap(),
-        second.as_os_str().as_encoded_bytes()
-    );
+    assert_eq!(screenshot.save(&home.0).unwrap(), second);
     assert_eq!(fs::read(first).unwrap(), b"saved");
     check_png(
         &second,

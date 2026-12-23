@@ -51,7 +51,7 @@ impl Overlay {
         self.width.get()
     }
 
-    pub fn neck_width(&self) -> f32 {
+    pub(crate) fn neck_width(&self) -> f32 {
         self.width().min(0.5) as f32
     }
 
@@ -69,7 +69,7 @@ impl Overlay {
         });
     }
 
-    pub fn countdown(&mut self, player: &mut Participation, time: f64, first_note: f64) {
+    pub(crate) fn countdown(&mut self, player: &mut Participation, time: f64, first_note: f64) {
         let text = player.count(time, first_note);
         if !text.is_empty() {
             self.push(text.into(), [0., 0., 1.], 2., String::new());

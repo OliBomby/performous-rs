@@ -32,7 +32,7 @@ impl Stage {
         self.ready
     }
 
-    pub fn controller_events(&self, chart: &Chart, results: bool) -> bool {
+    pub(crate) fn controller_events(&self, chart: &Chart, results: bool) -> bool {
         self.ready && chart.has_controllers() && !self.menu_open() && !results
     }
 }
@@ -64,7 +64,7 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
         && let Err(error) = host.update(stage, &StageUpdate::Movie)
     {
         record(
-            System::SINGING,
+            System::Singing,
             Level::Warning,
             format!("Skipping video: {error}").as_bytes(),
         );
@@ -75,7 +75,7 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
     let notes = host.load(LoadPass::Notes);
     if let Err(error) = &notes {
         record(
-            System::SINGING,
+            System::Singing,
             Level::Warning,
             format!("Aborting Song: {error}").as_bytes(),
         );

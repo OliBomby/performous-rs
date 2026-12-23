@@ -30,38 +30,28 @@ impl Default for Timers {
     }
 }
 
-pub fn poll_library(idle: f64) -> bool {
+pub(crate) fn poll_library(idle: f64) -> bool {
     idle >= 0.3
 }
 
-pub struct PreviewChange {
-    pub replace: bool,
-    pub notes: bool,
-    pub song: crate::library::Song,
-}
-
-impl PreviewChange {
-    fn unchanged() -> Self {
-        Self {
-            replace: false,
-            notes: false,
-            song: crate::library::Song::default(),
-        }
-    }
+pub(super) enum PreviewChange {
+    Keep,
+    Silence,
+    Play(crate::library::Song),
 }
 
 impl Browser {
     /// Wait for navigation to settle before refreshing the list. An exhausted
     /// decoder must restart even when wrapping to the same song. A timeout
     /// can keep the current decoder if the next entry shares all its stems.
-    pub fn preview(
+    pub(super) fn preview(
         &mut self,
         picker: &mut Screen,
         access: &SongAccess<'_>,
         output: &crate::playback::Output,
     ) -> Result<PreviewChange, String> {
         if !picker.ready() {
-            return Ok(PreviewChange::unchanged());
+            return Ok(PreviewChange::Keep);
         }
         self.update(access)?;
         let action = if picker.preview_due(output.paused()) {
@@ -73,18 +63,15 @@ impl Browser {
             self.navigate(1, true);
         }
         let selected = self.selection();
-        let selected_chart = selected.and_then(crate::library::Song::read);
+        let selected_chart = selected.map(crate::library::Song::read);
         let chart = selected_chart.as_deref();
         let silence = Music::default();
         if !picker.select_preview(action, chart.map_or(&silence, |chart| &chart.music)) {
-            return Ok(PreviewChange::unchanged());
+            return Ok(PreviewChange::Keep);
         }
-        Ok(PreviewChange {
-            replace: true,
-            notes: chart.is_some_and(Chart::has_controllers),
-            song: selected
-                .cloned()
-                .unwrap_or_else(crate::library::Song::default),
+        Ok(match selected {
+            Some(song) => PreviewChange::Play(song.clone()),
+            None => PreviewChange::Silence,
         })
     }
 }
@@ -92,7 +79,7 @@ impl Browser {
 impl Screen {
     /// Keep a snapshot of the header. Loading a controller chart to find
     /// its beats can discover extra tracks after the selection was made.
-    pub fn select_preview(&mut self, action: Preview, files: &Music) -> bool {
+    fn select_preview(&mut self, action: Preview, files: &Music) -> bool {
         if action != Preview::Restart && self.playing.same_files(files) {
             return false;
         }
@@ -105,16 +92,16 @@ impl Screen {
         &self.playing
     }
 
-    pub fn stop_preview(&mut self) {
+    pub(crate) fn stop_preview(&mut self) {
         self.cue = Cue::default();
         self.playing.stems.clear();
     }
 
-    pub fn requires_duration(&self, chart: &Chart) -> bool {
+    fn requires_duration(&self, chart: &Chart) -> bool {
         !self.jukebox && chart.needs_preview_duration()
     }
 
-    pub fn begin_preview(&mut self, chart: &mut Chart, duration: f64) {
+    fn begin_preview(&mut self, chart: &mut Chart, duration: f64) {
         self.cue = Cue::default();
         if self.jukebox {
             return;
@@ -140,13 +127,13 @@ impl Screen {
 
     /// The browser pins the original song until the next preview is selected.
     /// A late result from a replaced detector stays in its own queue.
-    pub fn collect_beats(&self, chart: &mut Chart) {
+    pub(crate) fn collect_beats(&self, chart: &mut Chart) {
         if let Some(beats) = &self.cue.beats {
             chart.timeline.append_beats(beats.take_beats());
         }
     }
 
-    pub fn play_preview(
+    pub(crate) fn play_preview(
         &mut self,
         chart: &mut Chart,
         output: &crate::playback::Output,
@@ -180,7 +167,7 @@ impl Screen {
 
     /// The audio clock is shared with the mixer. Read it only for the
     /// active cover when the chart supplies beat or instrument timing.
-    pub fn follow_beats(&self, chart: &Chart, layout: &mut Carousel) -> bool {
+    pub(crate) fn follow_beats(&self, chart: &Chart, layout: &mut Carousel) -> bool {
         layout.controllers = false;
         layout.quarter = 0.;
         if !self.playing.same_files(&chart.music) {
@@ -205,11 +192,11 @@ impl Screen {
     }
 
     // Avoid locking the transport while paused or during navigation.
-    pub fn preview_due(&self, paused: bool) -> bool {
+    fn preview_due(&self, paused: bool) -> bool {
         !paused && self.timers.idle.get() > 1.0
     }
 
-    pub fn step_preview(&mut self, ended: bool) -> Preview {
+    fn step_preview(&mut self, ended: bool) -> Preview {
         let idle = &mut self.timers.idle;
         let action = if ended && !self.cue.failed {
             Preview::Restart
@@ -324,7 +311,7 @@ mod tests {
         assert_eq!(covers.entries[0].brightness, 2.0);
         assert_eq!(covers.queue_brightness, 1.0);
         assert_eq!(picker.backdrop(512.0, 1.0).left, 0.15);
-        picker.handle(NavButton::NONE, NavMenu::B_NEXT, Default::default());
+        picker.handle(NavButton::None, NavMenu::BNext, Default::default());
         assert!(!picker.ready());
         assert_eq!(picker.carousel(layout(), &[]).queue_brightness, 1.0);
         WALL.set(4_000_000_000);

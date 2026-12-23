@@ -12,7 +12,7 @@ pub(super) fn field(bytes: &[u8]) -> &[u8] {
         let Ok(value) = fields.check(
             bytes,
             |raw| Ok::<_, std::convert::Infallible>(detector::detect(raw)),
-            |msg| record(System::I18N, Level::Info, msg),
+            |msg| record(System::I18n, Level::Info, msg),
         );
         value
     })

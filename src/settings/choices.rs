@@ -13,7 +13,7 @@ impl Item {
         Ok(())
     }
 
-    pub fn install_languages(&mut self, languages: &[Language]) -> Result<(), String> {
+    pub(crate) fn install_languages(&mut self, languages: &[Language]) -> Result<(), String> {
         for language in languages {
             self.add_enum(&language.name);
         }

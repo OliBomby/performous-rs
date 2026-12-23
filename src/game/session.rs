@@ -56,9 +56,9 @@ impl Live {
     pub(super) fn update_tagging(&mut self, reloaded: bool) {
         if let Some(tagger) = &mut self.tagger {
             let selected = if self.runtime.active.get() == Some(super::ScreenId::Songs) {
-                self.library.view.selected()
+                self.library.view.selection().cloned()
             } else {
-                crate::library::Song::default()
+                None
             };
             tagger.update(self.library.loader.progress(), selected, reloaded);
         }
@@ -98,15 +98,11 @@ pub(crate) fn open_game(
     let controllers = input::controllers(config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
-    let queue = std::sync::Arc::new(
-        crate::library::native_path(&crate::assets::locations().cache.bytes)
-            .map(playlist::Queue::cached)
-            .unwrap_or_default(),
-    );
+    let queue = std::sync::Arc::new(playlist::Queue::cached(&crate::assets::locations().cache));
     let art = super::banners::banner_art(system.painter)?;
     let banners = banners();
     crate::logging::record(
-        crate::logging::types::System::AUDIO,
+        crate::logging::types::System::Audio,
         crate::logging::types::Level::Notice,
         b"Starting the audio subsystem (errors printed on console may be ignored).",
     );

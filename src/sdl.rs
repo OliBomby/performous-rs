@@ -78,7 +78,7 @@ pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
 }
 
 impl System {
-    pub fn fullscreen(&self) -> bool {
+    pub(crate) fn fullscreen(&self) -> bool {
         self.events.window.fullscreen
     }
 
@@ -151,11 +151,11 @@ impl System {
         let mut frame = crate::image::Screenshot::new(width, height)?;
         self.surface.read_rgb(&mut frame);
         let paths = crate::assets::locations();
-        let path = frame.save(&paths.home.bytes)?;
+        let path = frame.save(&paths.home)?;
         let mut line = b"Screenshot taken, file=".to_vec();
-        line.extend(paths.label_bytes(&path)?);
+        line.extend(paths.label_bytes(path.as_os_str().as_encoded_bytes())?);
         line.extend(format!(" ({width}x{height}).").bytes());
-        record(Log::OPENGL, Level::Info, &line);
+        record(Log::OpenGl, Level::Info, &line);
         Ok(())
     }
 }
@@ -183,7 +183,7 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
                     )
                     .as_bytes(),
                 );
-                record(Log::CONTROLLERS, Level::Info, &message);
+                record(Log::Controllers, Level::Info, &message);
                 handles.push(joystick);
             }
             Err(error) => {
@@ -192,7 +192,7 @@ pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
                     other => other.to_string(),
                 };
                 record(
-                    Log::CONTROLLERS,
+                    Log::Controllers,
                     Level::Warning,
                     format!("Joystick {id} could not be opened: {reason}").as_bytes(),
                 );

@@ -81,14 +81,14 @@ impl Animation {
         self.target
     }
 
-    pub fn set_target(&mut self, target: f64) {
+    pub(crate) fn set_target(&mut self, target: f64) {
         if self.target != target {
             self.rebase();
             self.target = target;
         }
     }
 
-    pub fn set_rate(&mut self, rate: f64) {
+    pub(crate) fn set_rate(&mut self, rate: f64) {
         self.rebase();
         self.rate = rate;
     }

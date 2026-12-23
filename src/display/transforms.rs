@@ -42,7 +42,7 @@ impl Matrix {
     }
 }
 
-pub fn translation(x: f32, y: f32, z: f32) -> Matrix {
+pub(crate) fn translation(x: f32, y: f32, z: f32) -> Matrix {
     let mut matrix = Matrix::diagonal([1.; 4]);
     // Adding the identity column in the original translation clears negative zero.
     matrix.values[12..15].copy_from_slice(&[x + 0., y + 0., z + 0.]);
@@ -64,7 +64,7 @@ pub fn diagonal(r: f32, g: f32, b: f32, a: f32) -> Matrix {
     Matrix::diagonal([r, g, b, a])
 }
 
-pub fn positioned(x: f32, y: f32, z: f32, size: f32) -> Matrix {
+pub(crate) fn positioned(x: f32, y: f32, z: f32, size: f32) -> Matrix {
     translation(x, y, z).product(&scale(size, size, size))
 }
 
@@ -89,15 +89,15 @@ fn rotation(angle: f32, [x, y, z]: [f32; 3]) -> Matrix {
     matrix
 }
 
-pub fn cover_transform(x: f32, y: f32, z: f32, angle: f32) -> Matrix {
+pub(crate) fn cover_transform(x: f32, y: f32, z: f32, angle: f32) -> Matrix {
     translation(x, y, z).product(&rotation(angle, [0., 1., 0.]))
 }
 
-pub fn star_transform(x: f32, y: f32, angle: f32) -> Matrix {
+pub(crate) fn star_transform(x: f32, y: f32, angle: f32) -> Matrix {
     translation(x, y, 0.).product(&rotation(angle, [0., 0., 1.]))
 }
 
-pub fn hue_rotation(angle: f32) -> Matrix {
+pub(crate) fn hue_rotation(angle: f32) -> Matrix {
     // The menu normalized the RGB diagonal before passing it to GLM, which
     // normalized it again. The second rounding is visible in the shader.
     let component = 1. / 3_f32.sqrt();
@@ -106,7 +106,7 @@ pub fn hue_rotation(angle: f32) -> Matrix {
     rotation(angle, [unit; 3])
 }
 
-pub fn neck_transform(height: f32, angle: f32, width: f32, jump: f32) -> Matrix {
+pub(crate) fn neck_transform(height: f32, angle: f32, width: f32, jump: f32) -> Matrix {
     let s = width / 5.;
     let neck = translation(0., 0.5 * height, 0.)
         .product(&rotation(angle, [1., 0., 0.]))
@@ -118,7 +118,7 @@ pub fn neck_transform(height: f32, angle: f32, width: f32, jump: f32) -> Matrix 
     }
 }
 
-pub fn transforms() -> Transforms {
+pub(crate) fn transforms() -> Transforms {
     let identity = Matrix::diagonal([1.; 4]);
     Transforms {
         current: Matrices {
@@ -169,7 +169,8 @@ impl Transforms {
         }
     }
 
-    pub fn tint(&mut self, r: f32, g: f32, b: f32, a: f32) -> bool {
+    #[cfg(test)]
+    fn tint(&mut self, r: f32, g: f32, b: f32, a: f32) -> bool {
         self.push(Layer::Color, &Matrix::diagonal([a * r, a * g, a * b, a]))
     }
 

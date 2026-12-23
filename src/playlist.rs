@@ -5,7 +5,8 @@ mod art;
 pub use art::{Art, art};
 mod cache;
 mod queue;
-pub use queue::{Entry, NowPlaying, Queue, Snapshot, new_queue, now_playing};
+pub(crate) use queue::NowPlaying;
+pub use queue::{Entry, Queue, Snapshot};
 mod screen;
 mod view;
 pub use view::{List, list};
@@ -41,7 +42,7 @@ pub enum Choice {
     MoveDown,
     Back,
 }
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Update {
     Idle,
     Show,
@@ -49,14 +50,13 @@ pub enum Update {
     Browse,
     Shuffle,
     PlayNext,
-    Play,
+    Play(Song),
     Rebuild,
 }
 
 pub struct Selection {
     pub update: Update,
     pub changed: bool,
-    pub song: Song,
 }
 #[derive(Default)]
 pub struct Schedule {
@@ -95,12 +95,12 @@ impl Viewer {
         // Every navigation event cancels auto-advance, even an unmapped button.
         self.interrupted = true;
         match button {
-            NavButton::CANCEL if overlay => Action::Close,
-            NavButton::CANCEL => Action::Options,
-            NavButton::PAUSE => Action::Pause,
-            NavButton::START => Action::Activate,
-            _ if matches!(axis, NavMenu::A_PREV | NavMenu::B_PREV) => Action::Previous,
-            _ if matches!(axis, NavMenu::A_NEXT | NavMenu::B_NEXT) => Action::Next,
+            NavButton::Cancel if overlay => Action::Close,
+            NavButton::Cancel => Action::Options,
+            NavButton::Pause => Action::Pause,
+            NavButton::Start => Action::Activate,
+            _ if matches!(axis, NavMenu::APrev | NavMenu::BPrev) => Action::Previous,
+            _ if matches!(axis, NavMenu::ANext | NavMenu::BNext) => Action::Next,
             _ => Action::Idle,
         }
     }

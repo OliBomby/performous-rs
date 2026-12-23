@@ -25,17 +25,8 @@ pub enum PanelScreen {
 }
 
 impl PanelScreen {
-    pub fn enter(&mut self, host: &mut PanelHost<'_>, reload: bool) -> AssetResult<()> {
+    pub(crate) fn enter(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
         let painter = host.painter;
-        if reload {
-            match self {
-                Self::Songs(picker) => return picker.art.reload(painter),
-                Self::Playlist { art, .. } => return art.reload(painter),
-                Self::Intro(intro) => return intro.reload(painter),
-                Self::Practice(panel) => return panel.reload(painter),
-                _ => self.leave(host)?,
-            }
-        }
         match self {
             Self::Intro(intro) => {
                 host.banners.show_logo(true);
@@ -65,7 +56,7 @@ impl PanelScreen {
         }
     }
 
-    pub fn leave(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
+    pub(crate) fn leave(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
             Self::Intro(intro) => intro.unbind(),
             Self::Practice(panel) => panel.leave(host.performance.controllers.router()),
@@ -121,7 +112,7 @@ impl PanelScreen {
         Ok(())
     }
 
-    pub fn draw(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
+    pub(crate) fn draw(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
         let painter = host.painter;
         let labels = host.labels;
         let mut window = host.window()?;

@@ -95,7 +95,7 @@ impl From<&Chart> for Tracks {
 impl Stage {
     // The device registration attempt can change the instrument count.
     // Read it after processing the batch, using the original audio position.
-    pub fn after_join(
+    pub(crate) fn after_join(
         &self,
         control: &Control,
         state: Playback,
@@ -115,7 +115,7 @@ impl Stage {
         }
     }
 
-    pub fn band_action(
+    pub(crate) fn band_action(
         &self,
         time: f64,
         instruments: bool,
@@ -172,7 +172,7 @@ impl Stage {
     }
 }
 
-pub fn join_attempt(claim: &mut Claim) -> Join {
+pub(crate) fn join_attempt(claim: &mut Claim) -> Join {
     let mut result = Join::Ignore;
     while let Some(event) = claim.events.next_event() {
         if event.value != 0. {
@@ -189,7 +189,7 @@ mod tests {
         guitar::cached_band,
         input::{
             self,
-            types::{InputEvent, NavMenu, Source, SourceType},
+            types::{DevType, InputEvent, NavButton, NavMenu, Source, SourceType},
         },
         library::empty_chart,
     };
@@ -197,13 +197,13 @@ mod tests {
     fn guitar() -> Action {
         Action {
             source: Source {
-                kind: SourceType::JOYSTICK,
+                kind: SourceType::Joystick,
                 device: 42,
                 channel: 0,
             },
-            device: DevType::GUITAR,
-            button: NavButton::START,
-            menu: NavMenu::NONE,
+            device: DevType::Guitar,
+            button: NavButton::Start,
+            menu: NavMenu::None,
             time: 37,
             repeat: 0,
         }
@@ -215,9 +215,9 @@ mod tests {
         chart.dance = crate::charts::cached_dance();
         let tracks = Tracks::from(&chart);
         chart.dance.tracks.clear();
-        assert!(tracks.participates(DevType::DANCEPAD));
-        assert!(!tracks.participates(DevType::GUITAR));
-        assert!(!Tracks::from(&chart).participates(DevType::DANCEPAD));
+        assert!(tracks.participates(DevType::DancePad));
+        assert!(!tracks.participates(DevType::Guitar));
+        assert!(!Tracks::from(&chart).participates(DevType::DancePad));
     }
 
     #[test]
@@ -250,7 +250,7 @@ mod tests {
         let finish = stage.control(Tracks::from(&chart), state, &event, 5);
         assert_eq!(finish.command, Command::Fade);
         assert!(!finish.try_join);
-        event.button = NavButton::CANCEL;
+        event.button = NavButton::Cancel;
         state.time = -0.75;
         state.results = false;
         let cancel = stage.control(Tracks::from(&chart), state, &event, 5);
@@ -262,7 +262,7 @@ mod tests {
                 .control(Tracks::from(&chart), state, &event, 5)
                 .try_join
         );
-        event.button = NavButton::START;
+        event.button = NavButton::Start;
         assert!(
             stage
                 .control(Tracks::from(&chart), state, &event, 5)
@@ -284,7 +284,7 @@ mod tests {
             button,
             value,
             hw: 0,
-            nav: NavButton::NONE,
+            nav: NavButton::None,
             time: 0,
         };
         claim.events.push(press(input::GUITAR_RED, 0.));

@@ -11,7 +11,7 @@ pub struct View {
     hits: Vec<Animation>,
 }
 
-pub fn new_view() -> Box<View> {
+pub(crate) fn new_view() -> Box<View> {
     Box::new(View {
         pressed: std::array::from_fn(|_| Animation::new(0., 4.)),
         hits: Vec::new(),
@@ -83,7 +83,7 @@ impl View {
         });
     }
 
-    pub fn reset_hits(&mut self, count: usize) {
+    pub(crate) fn reset_hits(&mut self, count: usize) {
         self.hits.clear();
         self.hits.resize(count, Animation::new(0., 5.));
     }
@@ -199,7 +199,8 @@ pub fn tail(panel: i32, arrow: &Arrow) -> Tail {
     }
 }
 
-pub fn beat_strip(time: f64, times: &[f64], layout: &Layout, out: &mut Vec<Vertex>) {
+#[cfg(test)]
+fn beat_strip(time: f64, times: &[f64], layout: &Layout, out: &mut Vec<Vertex>) {
     strip_from(time, times, 0, layout, out);
 }
 

@@ -318,7 +318,7 @@ impl<T: AudioTarget> FrameSink for T {
                         format!("Audio gap. Expected sample {expected}, received {received}."),
                     ),
                 };
-                record_message(System::FFMPEG, level, message);
+                record_message(System::Ffmpeg, level, message);
             }
             break;
         }
@@ -448,7 +448,7 @@ fn duration_with(
                 types::{Level, System},
             };
             record(
-                System::SONGS,
+                System::Songs,
                 Level::Warning,
                 format!("Couldn't open file for calculating duration. FFMPEG error={error}")
                     .as_bytes(),
@@ -461,7 +461,7 @@ fn duration_with(
 }
 
 impl Chart {
-    pub fn duration_seconds(&self) -> f64 {
+    pub(crate) fn duration_seconds(&self) -> f64 {
         self.resolve_duration(None)
     }
 
@@ -537,7 +537,7 @@ impl<Q: Sink> Reader<Q> {
                     })) {
                         queue.stop();
                         record_message(
-                            System::FFMPEG,
+                            System::Ffmpeg,
                             Level::Error,
                             format!("{name} decoder stopped: {error}"),
                         );
@@ -631,7 +631,7 @@ impl VideoReader {
         &self.reader.queue
     }
 
-    pub fn finish_upload(&mut self, frame: Raster, uploaded: bool) {
+    pub(crate) fn finish_upload(&mut self, frame: Raster, uploaded: bool) {
         self.picture
             .finish_upload(&self.reader.queue, frame, uploaded);
     }
@@ -677,7 +677,7 @@ fn run<Q: Sink>(
         if !quit.stopped()
             && let Ok(bytes) = error_message(message, Q::VIDEO.then_some(filename))
         {
-            record_message(System::FFMPEG, Level::Error, bytes);
+            record_message(System::Ffmpeg, Level::Error, bytes);
         }
     };
     if quit.stopped() {
@@ -1050,8 +1050,8 @@ mod duration_tests {
     fn playlist_and_preview_share_the_probed_length_without_editing_the_chart() {
         let song = crate::library::Song::new(empty_chart(0));
         let queued = song.clone();
-        let song = song.read().unwrap();
-        let queued = queued.read().unwrap();
+        let song = song.read();
+        let queued = queued.read();
         let info = &song.info;
         assert!(song.needs_preview_duration());
         assert_eq!(duration_with(&queued, None, |_| Ok(78.25)), 78.25);

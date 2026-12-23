@@ -29,7 +29,7 @@ pub(super) fn track_gain(gain: Gain) -> Option<f32> {
         record,
         types::{Level, System},
     };
-    let log = |message: &str| record(System::FFMPEG, Level::Debug, message.as_bytes());
+    let log = |message: &str| record(System::Ffmpeg, Level::Debug, message.as_bytes());
     if gain.source != GainSource::R128 {
         log("No R128 Audio Gain in file");
     }
@@ -193,7 +193,7 @@ impl Timeline {
         !self.waiting
     }
 
-    pub fn has_audio(&self) -> bool {
+    pub(crate) fn has_audio(&self) -> bool {
         self.frames >= 0
     }
 

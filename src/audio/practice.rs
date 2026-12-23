@@ -22,7 +22,7 @@ pub struct PracticePanel {
     frame: Practice,
 }
 
-pub fn practice_panel() -> Box<PracticePanel> {
+pub(crate) fn practice_panel() -> Box<PracticePanel> {
     Box::default()
 }
 
@@ -42,7 +42,7 @@ impl PracticePanel {
         Ok(())
     }
 
-    pub fn reload(&mut self, painter: &Painter) -> crate::graph::AssetResult<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter) -> crate::graph::AssetResult<()> {
         self.theme = Some(Theme {
             bg: painter.image("practice_bg.svg")?,
             note: painter.image("practice_note.svg")?,
@@ -52,13 +52,13 @@ impl PracticePanel {
         Ok(())
     }
 
-    pub fn leave(&mut self, router: &mut Router) {
+    pub(crate) fn leave(&mut self, router: &mut Router) {
         router.enable_devices(false);
         self.meters.clear();
         self.theme = None;
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         inputs: &Inputs,
         window: &mut DrawState,

@@ -42,7 +42,7 @@ fn components<const N: usize>(fields: &mut std::str::SplitAsciiWhitespace<'_>) -
     Some(result)
 }
 
-pub fn load_obj(filename: &[u8], scale: f32, out: &mut Vec<Vertex>) -> io::Result<()> {
+pub(crate) fn load_obj(filename: &[u8], scale: f32, out: &mut Vec<Vertex>) -> io::Result<()> {
     let file = path(filename)?;
     if !file.is_file() {
         return Err(io::Error::new(

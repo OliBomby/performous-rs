@@ -9,7 +9,7 @@ impl Terminal {
         Self
     }
 
-    pub fn print(&self, error: bool, level: Level, line: &[u8], begin: usize, end: usize) {
+    pub(crate) fn print(&self, error: bool, level: Level, line: &[u8], begin: usize, end: usize) {
         let color = match level {
             Level::Trace => 11,
             Level::Debug => 1,
@@ -64,7 +64,7 @@ impl Terminal {
         }
     }
 
-    pub fn print(&self, error: bool, level: Level, line: &[u8], begin: usize, end: usize) {
+    pub(crate) fn print(&self, error: bool, level: Level, line: &[u8], begin: usize, end: usize) {
         use std::io::{self, Write};
         let emit = |out: &mut dyn Write, color: bool| -> io::Result<()> {
             if color {

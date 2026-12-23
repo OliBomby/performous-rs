@@ -176,7 +176,7 @@ mod tests {
         assert!(!view.expired());
         WALL.set(2_000_000_000);
         assert!(view.expired());
-        view.navigate(NavButton::NONE, NavMenu::NONE);
+        view.navigate(NavButton::None, NavMenu::None);
         assert!(!view.expired());
         WALL.set(10_000_000_000);
         assert!(view.enter(1, false, true));

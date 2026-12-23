@@ -87,7 +87,7 @@ pub fn fret_y(time: f32) -> f32 {
     -SCALE * (time - PAST) / (FUTURE - PAST)
 }
 
-pub fn fret_alpha(time: f32) -> f32 {
+pub(crate) fn fret_alpha(time: f32) -> f32 {
     let a = (1.0 - f64::from(time / FUTURE)).clamp(0.0, 1.0) as f32;
     a.powf(0.8)
 }

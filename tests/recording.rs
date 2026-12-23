@@ -16,8 +16,6 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
     fs::create_dir(&dir).unwrap();
     let notes = dir.join("private song.sm");
     fs::write(&notes, b"a").unwrap();
-    let root = dir.as_os_str().as_encoded_bytes();
-    let file = notes.as_os_str().as_encoded_bytes();
     let mut rec = recorder();
     rec.chart("dance-single", 4);
     rec.frame(-0.2);
@@ -30,7 +28,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
     rec.state(0.0, 0, 0, 0.);
     let options = || Options {
         instrument: Instrument::Dance,
-        source: SourceType::KEYBOARD,
+        source: SourceType::Keyboard,
         delay: 0.03,
         settings: Settings {
             miss_penalty: true,
@@ -45,7 +43,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
         duration: 0.5,
     }];
     assert!(
-        rec.save_dance(root, file, "test", options(), &Default::default())
+        rec.save_dance(&dir, &notes, "test", options(), &Default::default())
             .is_err()
     );
     let charts = dance_tracks(
@@ -73,10 +71,10 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
         stops,
     );
     let name = rec
-        .save_dance(root, file, "test", options(), &charts)
+        .save_dance(&dir, &notes, "test", options(), &charts)
         .unwrap();
     let report = dir.join("reports").join("performous-report-1.json");
-    assert_eq!(name, report.as_os_str().as_encoded_bytes());
+    assert_eq!(name, report);
     let data = fs::read_to_string(report).unwrap();
     assert!(!data.contains("private song"));
     let value: Value = serde_json::from_str(&data).unwrap();
@@ -140,18 +138,23 @@ fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
 
     let dir = std::env::temp_dir().join(format!("performous-band-report-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let root = dir.as_os_str().as_encoded_bytes();
     let options = || Options {
         instrument: Instrument::Guitar,
-        source: SourceType::JOYSTICK,
+        source: SourceType::Joystick,
         delay: 0.,
         settings: Settings::default(),
         lefty: false,
         pro: false,
         bre: true,
     };
-    rec.save_band(root, b"song.mid", "test", options(), &band)
-        .unwrap();
+    rec.save_band(
+        &dir,
+        std::path::Path::new("song.mid"),
+        "test",
+        options(),
+        &band,
+    )
+    .unwrap();
     let output = fs::read(dir.join("reports/performous-report-1.json")).unwrap();
     let value: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(
@@ -168,8 +171,14 @@ fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
     assert!(band.has("Guitar") && band.parts.iter().all(|p| p.frets.is_empty()));
     rec.chart("missing", 3);
     assert!(
-        rec.save_band(root, b"song.mid", "test", options(), &band)
-            .is_err()
+        rec.save_band(
+            &dir,
+            std::path::Path::new("song.mid"),
+            "test",
+            options(),
+            &band
+        )
+        .is_err()
     );
     fs::remove_dir_all(dir).unwrap();
 }
@@ -190,7 +199,7 @@ impl Reports {
     fn save(&self, rec: &Recorder, source: &std::path::Path, band: &Band) -> Value {
         let options = Options {
             instrument: Instrument::Guitar,
-            source: SourceType::NONE,
+            source: SourceType::None,
             delay: 0.,
             settings: Settings::default(),
             lefty: false,
@@ -198,15 +207,9 @@ impl Reports {
             bre: false,
         };
         let name = rec
-            .save_band(
-                self.0.as_os_str().as_encoded_bytes(),
-                source.as_os_str().as_encoded_bytes(),
-                "test",
-                options,
-                band,
-            )
+            .save_band(&self.0, source, "test", options, band)
             .unwrap();
-        let data = fs::read(std::str::from_utf8(&name).unwrap()).unwrap();
+        let data = fs::read(name).unwrap();
         serde_json::from_slice(&data).unwrap()
     }
 }

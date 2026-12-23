@@ -125,7 +125,7 @@ pub fn frequency_to_note(frequency: f64, base: f64) -> f64 {
     }
 }
 
-pub fn note_to_frequency(pitch: f64, base: f64) -> f64 {
+pub(crate) fn note_to_frequency(pitch: f64, base: f64) -> f64 {
     base * 2.0_f64.powf((pitch - 69.0) / 12.0)
 }
 
@@ -137,7 +137,7 @@ pub fn full(difficulty: u32) -> f64 {
     if difficulty == 2 { 0.2151 } else { 0.5 }
 }
 
-pub fn nonzero(difficulty: u32) -> f64 {
+pub(crate) fn nonzero(difficulty: u32) -> f64 {
     match difficulty {
         2 => 0.5,
         1 => 1.0,
@@ -344,7 +344,10 @@ fn tick_limit(end: f64) -> usize {
 impl Session {
     /// Build the complete microphone assignment before the worker starts.
     /// Only the score input is shared, and only within this performance.
-    pub fn for_parts(parts: &crate::charts::types::VocalParts, selected: &[u16]) -> Box<Self> {
+    pub(crate) fn for_parts(
+        parts: &crate::charts::types::VocalParts,
+        selected: &[u16],
+    ) -> Box<Self> {
         let mut voices: Vec<(Singer, usize)> = Vec::with_capacity(selected.len());
         for (i, &part) in selected.iter().enumerate() {
             let track = parts.track(usize::from(part));

@@ -157,8 +157,8 @@ impl Song {
 }
 
 #[cfg(feature = "webserver")]
-pub(crate) fn playlist_song(song: &crate::library::Song) -> Result<Song, &'static str> {
-    let chart = song.read().ok_or("Missing song")?;
+pub(crate) fn playlist_song(song: &crate::library::Song) -> Song {
+    let chart = song.read();
     let mut row = snapshot(
         &chart.info,
         chart.status == crate::library::types::LoadStatus::ParserError,
@@ -169,14 +169,14 @@ pub(crate) fn playlist_song(song: &crate::library::Song) -> Result<Song, &'stati
         let path = chart.music.backing_audio().to_vec();
         drop(chart);
         row.duration = crate::library::types::Chart::probe_duration(&path).unwrap_or_default();
-        if row.duration >= 1.
-            && let Some(chart) = song.read()
-            && chart.music.backing_audio() == path
-        {
-            chart.set_cached_duration(row.duration);
+        if row.duration >= 1. {
+            let chart = song.read();
+            if chart.music.backing_audio() == path {
+                chart.set_cached_duration(row.duration);
+            }
         }
     }
-    Ok(row)
+    row
 }
 
 impl Song {
@@ -337,7 +337,7 @@ pub(crate) fn browse<'a>(
     let mut row = Song::default();
     for live in rows {
         row.chart_id = Some(live.id);
-        let chart = live.song.read().ok_or("Missing song")?;
+        let chart = live.song.read();
         row.set_metadata(
             &chart.info,
             chart.status == crate::library::types::LoadStatus::ParserError,

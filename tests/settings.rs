@@ -162,7 +162,6 @@ fn changes_snap_to_step_clamp_and_wrap_without_overflow() {
 #[test]
 fn saved_settings_promote_the_selected_option_and_escape_values() {
     let path = std::env::temp_dir().join(format!("performous-settings-{}.xml", std::process::id()));
-    let file = path.to_str().unwrap().as_bytes();
     let entries = [
         Output {
             name: "game/list".into(),
@@ -183,12 +182,12 @@ fn saved_settings_promote_the_selected_option_and_escape_values() {
             ..Output::default()
         },
     ];
-    save(file, &entries).unwrap();
+    save(&path, &entries).unwrap();
     let xml = std::fs::read_to_string(&path).unwrap();
     assert!(xml.contains("<stringvalue>B &amp; C</stringvalue>\n    <stringvalue>A</stringvalue>"));
     assert_eq!(xml.matches("<stringvalue>").count(), 2);
     assert!(xml.contains("value=\"0.100000\""));
-    save(file, &[]).unwrap();
+    save(&path, &[]).unwrap();
     assert!(!path.exists());
 }
 

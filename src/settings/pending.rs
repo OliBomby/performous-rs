@@ -61,14 +61,14 @@ impl PendingSave {
         &self.values
     }
 
-    pub fn write(&self, path: &[u8]) -> std::io::Result<bool> {
+    pub fn write(&self, path: &std::path::Path) -> std::io::Result<bool> {
         save(path, self.entries())?;
         Ok(!self.values.is_empty())
     }
 
     // Only a successful system save promotes the live items. The desktop
     // must finish that pass before the old user file is removed.
-    pub fn commit(&self) -> Result<bool, String> {
+    pub(crate) fn commit(&self) -> Result<bool, String> {
         let paths = locations();
         self.persist(paths, |file| {
             paths.label_bytes(file).map_err(|e| e.to_string())
@@ -80,31 +80,31 @@ impl PendingSave {
         paths: &SystemPaths,
         display: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
     ) -> Result<bool, String> {
-        let file = config_file(paths, self.system).map_err(|e| e.to_string())?;
+        let file = config_file(paths, self.system);
         let path = file.as_os_str().as_encoded_bytes();
-        match self.write(path) {
+        match self.write(&file) {
             Ok(true) => {
                 record(
-                    System::CONFIG,
+                    System::Config,
                     Level::Notice,
                     b"Configuration saved to file.",
                 );
                 let label = display(path)?;
                 record(
-                    System::CONFIG,
+                    System::Config,
                     Level::Info,
                     &[b"Configuration file path=", label.as_slice(), b"."].concat(),
                 );
             }
             Ok(false) => record(
-                System::CONFIG,
+                System::Config,
                 Level::Notice,
                 b"Using default settings, no configuration file needed.",
             ),
             Err(_) => {
                 let label = display(path)?;
                 record(
-                    System::CONFIG,
+                    System::Config,
                     Level::Error,
                     &[b"Configuration failed to save to path=", label.as_slice()].concat(),
                 );
@@ -114,13 +114,13 @@ impl PendingSave {
         Ok(self.system)
     }
 
-    pub fn remove_override(&self) -> io::Result<()> {
+    pub(crate) fn remove_override(&self) -> io::Result<()> {
         self.remove_user_file(locations())
     }
 
     fn remove_user_file(&self, paths: &SystemPaths) -> io::Result<()> {
         if self.system {
-            let path = config_file(paths, false)?;
+            let path = config_file(paths, false);
             if path.try_exists()? {
                 if path.symlink_metadata()?.is_dir() {
                     std::fs::remove_dir(path)?;
@@ -144,8 +144,8 @@ mod tests {
         let user = dir.join("user");
         let system = dir.join("system");
         let paths = SystemPaths {
-            config: user.clone().into(),
-            system: system.clone().into(),
+            config: user.clone(),
+            system: system.clone(),
             ..Default::default()
         };
         let mut pending = pending_save(false);

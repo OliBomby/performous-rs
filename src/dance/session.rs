@@ -128,7 +128,7 @@ impl Session {
         self.recorder.rejoin();
     }
 
-    pub fn counters(&mut self, width: f32) -> &[Counter] {
+    pub(crate) fn counters(&mut self, width: f32) -> &[Counter] {
         let state = self.game.score();
         let value = self.displayed_score();
         let [score, streak] = &mut self.counters;
@@ -195,20 +195,20 @@ fn closing_the_dance_menu_yields_to_selection_before_the_next_release() {
     let mut player = participate(0.);
     let mut menu = panel();
     menu.nav.open = false;
-    let tracks = tracks(DevType::DANCEPAD);
+    let tracks = tracks(DevType::DancePad);
     let mut device = Claim {
-        device: DevType::DANCEPAD,
+        device: DevType::DancePad,
         source: Source {
-            kind: SourceType::KEYBOARD,
+            kind: SourceType::Keyboard,
             device: 0,
             channel: 0,
         },
         events: queue(),
     };
     for (nav, value) in [
-        (NavButton::START, 1.),
-        (NavButton::START, 1.),
-        (NavButton::NONE, 0.),
+        (NavButton::Start, 1.),
+        (NavButton::Start, 1.),
+        (NavButton::None, 0.),
     ] {
         device.events.push(InputEvent {
             source: device.source,
@@ -230,7 +230,7 @@ fn closing_the_dance_menu_yields_to_selection_before_the_next_release() {
 }
 
 impl Session {
-    pub fn draw_info(
+    pub(crate) fn draw_info(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -253,7 +253,7 @@ impl Session {
 }
 
 impl Feedback {
-    pub fn draw(
+    pub(crate) fn draw(
         &self,
         painter: &Painter,
         window: &mut DrawState,

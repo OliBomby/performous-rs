@@ -61,7 +61,7 @@ impl Art {
         self.media.webcam(painter, window)
     }
 
-    pub fn reload(&mut self, painter: &Painter) -> Result<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter) -> Result<()> {
         self.theme = Some(graph::playlist_screen_theme(painter)?);
         self.popup.reload(painter)?;
         self.cache.reload(painter)
@@ -110,12 +110,8 @@ impl Art {
         for (index, x) in positions.layers() {
             let matrix = display::cover_transform(x, 0.045, 0., -0.);
             let entry = songs.items().get(index).ok_or("Missing playlist song")?;
-            self.cache.queued(
-                painter,
-                window,
-                entry.song.read().as_deref().ok_or("Missing queued song")?,
-                &matrix,
-            )?;
+            self.cache
+                .queued(painter, window, &entry.song.read(), &matrix)?;
         }
         Ok(())
     }

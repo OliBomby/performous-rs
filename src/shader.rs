@@ -7,7 +7,7 @@ pub use program::Programs;
 use std::io;
 
 pub mod types {
-    pub use crate::display::types::Uniforms;
+    pub(crate) use crate::display::types::Uniforms;
     #[derive(Debug, Default)]
     pub struct Handles {
         pub color: u32,

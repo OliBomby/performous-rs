@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 pub use worker::{Microphone, Worker, microphone, worker};
 
 mod practice;
-pub use practice::{PracticePanel, practice_panel};
+pub use practice::PracticePanel;
+pub(crate) use practice::practice_panel;
 #[derive(Debug, Default)]
 pub struct Practice {
     text_db: f64,
@@ -349,7 +350,8 @@ impl Analyzer {
     pub fn tones(&self) -> &[Tone] {
         &self.tones
     }
-    pub fn fft(&self) -> &[Bin] {
+    #[cfg(test)]
+    fn fft(&self) -> &[Bin] {
         &self.bins
     }
 
@@ -543,7 +545,7 @@ impl Analyzer {
 
     /// The meter and staff are drawn per microphone. Only the loudest
     /// microphone supplies the shared caption, with ties going to the first.
-    pub fn practice(&mut self, input: &Samples, index: usize, frame: &mut Practice) {
+    pub(crate) fn practice(&mut self, input: &Samples, index: usize, frame: &mut Practice) {
         self.process(input);
         if index == 0 {
             frame.text_db = f64::NEG_INFINITY;
@@ -713,9 +715,9 @@ mod practice_tests {
     #[test]
     fn drum_button_number_wraps_and_releases_are_silent() {
         use crate::{game::practice_sample, input::types::DevType};
-        assert_eq!(practice_sample(DevType::DRUMS, 0x103, 1.0), "drum tom1");
-        assert_eq!(practice_sample(DevType::DRUMS, 0x105, -0.1), "drum bass");
-        assert_eq!(practice_sample(DevType::DRUMS, 2, 0.0), "");
-        assert_eq!(practice_sample(DevType::GUITAR, 1, 1.0), "");
+        assert_eq!(practice_sample(DevType::Drums, 0x103, 1.0), "drum tom1");
+        assert_eq!(practice_sample(DevType::Drums, 0x105, -0.1), "drum bass");
+        assert_eq!(practice_sample(DevType::Drums, 2, 0.0), "");
+        assert_eq!(practice_sample(DevType::Guitar, 1, 1.0), "");
     }
 }

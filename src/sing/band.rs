@@ -37,7 +37,7 @@ pub(crate) fn play_stage(
 }
 
 impl Stage {
-    pub fn add_player(
+    pub(crate) fn add_player(
         &mut self,
         painter: &Painter,
         output: &Output,
@@ -67,7 +67,7 @@ impl Band {
         self.views.iter().any(|view| !view.menu_open())
     }
 
-    pub fn draw_menus(&mut self, painter: &Painter, window: &mut DrawState) -> DrawResult {
+    pub(crate) fn draw_menus(&mut self, painter: &Painter, window: &mut DrawState) -> DrawResult {
         for view in &mut self.views {
             if view.menu_open() {
                 view.draw_menu(painter, window)?;
@@ -78,7 +78,7 @@ impl Band {
 }
 
 impl Stage {
-    pub fn prepare_band(&mut self, time: f64) {
+    pub(crate) fn prepare_band(&mut self, time: f64) {
         let mut open = self.menu_open();
         prepare_menus(
             &mut open,

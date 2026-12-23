@@ -6,9 +6,11 @@ mod neck;
 use crate::animation::advance;
 pub use band::cached_band;
 pub(crate) use effects::append_tail_strip;
-pub use effects::{Effects, bar, fret_color, fret_x, tail_strip};
+pub use effects::{Effects, bar};
+pub(crate) use effects::{fret_color, fret_x, tail_strip};
+pub(crate) use neck::fret_alpha;
 pub(crate) use neck::shake;
-pub use neck::{Fret, TailRow, fill_strip, fret_alpha, fret_y, head, neck_beats, tail};
+pub use neck::{Fret, TailRow, fill_strip, fret_y, head, neck_beats, tail};
 
 pub mod types {
     pub use crate::library::types::Band;
@@ -35,7 +37,7 @@ pub mod types {
         pub miss_volume_percent: [u32; 5],
     }
 
-    pub use crate::textures::types::Vertex;
+    pub(crate) use crate::textures::types::Vertex;
     #[derive(Default)]
     pub struct Chord {
         pub begin: f64,
@@ -131,7 +133,7 @@ const PICK_DOWN: u32 = 11;
 const GODMODE: u32 = 0xf00;
 const WHAMMY: u32 = 0xf01;
 
-pub fn base_pitch(level: u32) -> u32 {
+pub(crate) fn base_pitch(level: u32) -> u32 {
     [60, 60, 72, 84, 96]
         .get(level as usize)
         .copied()
@@ -337,13 +339,13 @@ impl Guitar {
     pub fn chords(&self) -> &[Chord] {
         &self.chart.chords
     }
-    pub fn fills(&self) -> &[Span] {
+    pub(crate) fn fills(&self) -> &[Span] {
         &self.chart.fills
     }
-    pub fn solos(&self) -> &[Span] {
+    pub(crate) fn solos(&self) -> &[Span] {
         &self.chart.solos
     }
-    pub fn fill_index(&self) -> usize {
+    fn fill_index(&self) -> usize {
         self.fill.unwrap_or(self.chart.fills.len())
     }
     pub(crate) fn fill_span(&self) -> Option<Span> {
@@ -354,7 +356,7 @@ impl Guitar {
             && (!self.mode.big_rock_ending || self.fill_index() + 1 != self.fills().len())
     }
 
-    pub fn pro_mode(&self) -> bool {
+    pub(crate) fn pro_mode(&self) -> bool {
         self.mode.pro
     }
 
@@ -366,13 +368,13 @@ impl Guitar {
         self.mode.drums
     }
 
-    pub fn can_activate(&self) -> bool {
+    pub(crate) fn can_activate(&self) -> bool {
         self.state.meter > 6000.0
     }
-    pub fn starpower(&self) -> f64 {
+    pub(crate) fn starpower(&self) -> f64 {
         self.power
     }
-    pub fn correctness(&self) -> f64 {
+    pub(crate) fn correctness(&self) -> f64 {
         self.correctness
     }
     pub fn glow(&self, event: usize) -> f64 {
@@ -393,7 +395,7 @@ impl Guitar {
     pub fn pressed(&self, button: u32) -> bool {
         self.pressed.get(button as usize).copied().unwrap_or(false)
     }
-    pub fn set_pressed(&mut self, button: u32, down: bool) {
+    pub(crate) fn set_pressed(&mut self, button: u32, down: bool) {
         if let Some(key) = self.pressed.get_mut(button as usize) {
             *key = down;
         }
@@ -407,7 +409,7 @@ impl Guitar {
         self.state.streak += 1;
         self.state.longest = self.state.longest.max(self.state.streak);
     }
-    pub fn reset_score(&mut self) {
+    pub(crate) fn reset_score(&mut self) {
         self.end_streak();
         self.state.longest = 0;
         self.state.score = 0.0;

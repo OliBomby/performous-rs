@@ -34,7 +34,6 @@ impl View {
 
 enum Request<'a> {
     Enter,
-    Reload,
     Leave,
     Prepare,
     Draw,
@@ -45,7 +44,7 @@ enum Request<'a> {
 impl Request<'_> {
     fn panel(self, screen: &mut PanelScreen, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
-            Self::Enter | Self::Reload => screen.enter(host, matches!(self, Self::Reload)),
+            Self::Enter => screen.enter(host),
             Self::Leave => screen.leave(host),
             Self::Prepare => screen.prepare(&host.performance.audio, host.painter),
             Self::Draw => screen.draw(host),
@@ -57,7 +56,6 @@ impl Request<'_> {
     fn stage(self, stage: &mut sing::Stage, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
             Self::Enter => sing::load_stage(stage, host, sing::Start::Enter),
-            Self::Reload => sing::Host::update(host, stage, &sing::StageUpdate::Graphics),
             Self::Leave => sing::leave_stage(stage, host),
             Self::Prepare => sing::prepare_stage(stage, host),
             Self::Draw => sing::render_stage(stage, host),
@@ -93,15 +91,11 @@ impl PanelHost<'_> {
         self.dispatch(self.desktop.active.get(), Request::Leave)
     }
 
-    pub fn reload_screen(&mut self) -> AssetResult<()> {
-        self.dispatch(self.desktop.active.get(), Request::Reload)
-    }
-
     pub(super) fn prepare(&mut self) -> AssetResult<()> {
         self.dispatch(self.desktop.active.get(), Request::Prepare)
     }
 
-    pub fn draw(&mut self) -> AssetResult<()> {
+    pub(crate) fn draw(&mut self) -> AssetResult<()> {
         self.dispatch(self.desktop.active.get(), Request::Draw)
     }
 

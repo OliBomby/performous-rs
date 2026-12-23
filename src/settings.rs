@@ -27,18 +27,21 @@ use crate::output::replace_file;
 use crate::xml::escape;
 pub use control::control;
 pub use item::{blank_item, item};
-pub use language::{
-    language_id, language_key, language_setting, language_value, languages, select_language,
-};
-pub use live::{
-    attenuate, difficulty, effect_volume, music_volume, normalize_songs, playlist_timeout, publish,
-    round_trip, svg_lod, write_replaygain_tags,
-};
+pub use language::language_id;
+#[cfg(test)]
+use language::languages;
+pub(crate) use language::{language_setting, language_value};
+#[cfg(feature = "webserver")]
+pub(crate) use live::playlist_timeout;
+pub(crate) use live::{attenuate, effect_volume, round_trip, svg_lod};
+pub use live::{difficulty, music_volume, normalize_songs, publish, write_replaygain_tags};
 pub use pending::{PendingSave, pending_save};
 
+pub use registry::Registry;
 pub(crate) use registry::load_desktop;
+#[cfg(test)]
+pub(crate) use registry::registry;
 pub(crate) use registry::{Binding, desktop_settings};
-pub use registry::{Registry, registry};
 use roxmltree::Node;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -167,7 +170,8 @@ pub mod types {
 
     pub use super::control::Change;
 
-    pub use super::labels::{Labels, config_labels};
+    pub use super::labels::Labels;
+    pub(crate) use super::labels::config_labels;
 }
 
 use types::*;
@@ -182,12 +186,9 @@ pub fn settings() -> Box<Settings> {
     Box::default()
 }
 
-fn config_file(
-    paths: &crate::assets::types::SystemPaths,
-    system: bool,
-) -> io::Result<std::path::PathBuf> {
+fn config_file(paths: &crate::assets::types::SystemPaths, system: bool) -> std::path::PathBuf {
     let dir = if system { &paths.system } else { &paths.config };
-    Ok(crate::library::native_path(&dir.bytes)?.join("config.xml"))
+    dir.join("config.xml")
 }
 
 fn load_settings() -> Result<Settings, String> {
@@ -197,20 +198,16 @@ fn load_settings() -> Result<Settings, String> {
     };
     let paths = crate::assets::locations();
     let mut loader = Settings::default();
-    for (file, layer) in [
-        (
-            crate::library::native_path(&paths.share.bytes).map(|p| p.join("config/schema.xml")),
-            Layer::Schema,
-        ),
+    for (path, layer) in [
+        (paths.share.join("config/schema.xml"), Layer::Schema),
         (config_file(paths, true), Layer::System),
         (config_file(paths, false), Layer::User),
     ] {
-        let path = file.map_err(|e| e.to_string())?;
         if let Some(warnings) =
-            crate::xml::load_layer(&path, System::CONFIG, |xml| loader.apply(xml, layer))?
+            crate::xml::load_layer(&path, System::Config, |xml| loader.apply(xml, layer))?
         {
             for warning in warnings {
-                record(System::CONFIG, Level::Warning, warning.as_bytes());
+                record(System::Config, Level::Warning, warning.as_bytes());
             }
         }
     }
@@ -535,15 +532,12 @@ fn write_entries(out: &mut impl Write, entries: &[Output]) -> io::Result<()> {
     writeln!(out, "</performous>")
 }
 
-pub fn save(path: &[u8], entries: &[Output]) -> io::Result<()> {
+pub fn save(path: &std::path::Path, entries: &[Output]) -> io::Result<()> {
     if entries.is_empty() {
-        let path = crate::library::path(path)?;
         if path.try_exists()? {
             std::fs::remove_file(path)?;
         }
         return Ok(());
     }
-    replace_file(&crate::library::path(path)?, |out| {
-        write_entries(out, entries)
-    })
+    replace_file(path, |out| write_entries(out, entries))
 }

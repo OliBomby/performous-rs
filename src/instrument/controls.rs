@@ -35,12 +35,12 @@ impl InputClock {
 
 fn navigation(nav: NavButton, dance: bool) -> Action {
     match nav {
-        NavButton::START if dance => Action::Close,
-        NavButton::START | NavButton::RIGHT => Action::Increase,
-        NavButton::CANCEL => Action::Close,
-        NavButton::UP => Action::Previous,
-        NavButton::DOWN => Action::Next,
-        NavButton::LEFT => Action::Decrease,
+        NavButton::Start if dance => Action::Close,
+        NavButton::Start | NavButton::Right => Action::Increase,
+        NavButton::Cancel => Action::Close,
+        NavButton::Up => Action::Previous,
+        NavButton::Down => Action::Next,
+        NavButton::Left => Action::Decrease,
         _ => Action::Idle,
     }
 }
@@ -75,7 +75,7 @@ impl Panel {
 }
 
 impl Participation {
-    pub fn unjoin(&mut self, menu: &mut Panel) {
+    pub(crate) fn unjoin(&mut self, menu: &mut Panel) {
         *self = super::participate(f64::NAN);
         menu.rejoin = false;
     }
@@ -88,7 +88,7 @@ impl Participation {
         let event = device.events.next_event()?;
         let control = Control {
             device: device.device,
-            keyboard: device.source.kind == SourceType::KEYBOARD,
+            keyboard: device.source.kind == SourceType::Keyboard,
             lefty: menu.lefty,
             menu: menu.nav.open,
             source: event.source.kind,
@@ -112,13 +112,13 @@ impl Participation {
             fret_action: 0,
             dispatch: Dispatch::Play,
         };
-        if event.device == DevType::DANCEPAD {
+        if event.device == DevType::DancePad {
             // Releases still finish holds while a menu is open.
             if event.menu && pressed {
                 route.action = navigation(event.nav, true);
                 route.dispatch = Dispatch::Adjust;
             } else {
-                if pressed && matches!(event.nav, NavButton::CANCEL | NavButton::START) {
+                if pressed && matches!(event.nav, NavButton::Cancel | NavButton::Start) {
                     route.action = Action::Open;
                 }
                 if route.button >= PANELS {
@@ -128,13 +128,13 @@ impl Participation {
             return route;
         }
 
-        let drums = event.device == DevType::DRUMS;
+        let drums = event.device == DevType::Drums;
         let layer = event.button >> 8;
         let number = event.button & 255;
         if drums {
             // The kick and green cymbal keep their positions. MIDI is already mapped.
             if event.lefty
-                && event.source != SourceType::MIDI
+                && event.source != SourceType::Midi
                 && matches!((layer, number), (0..=1, 1..=4) | (2, 2..=3))
             {
                 route.button = layer << 8 | (5 - number);
@@ -187,9 +187,9 @@ impl Participation {
 fn rejoining_clears_the_player_and_queues_a_wake_after_pending_input() {
     use crate::input::{self, types::Source};
     let mut device = Claim {
-        device: DevType::GUITAR,
+        device: DevType::Guitar,
         source: Source {
-            kind: SourceType::KEYBOARD,
+            kind: SourceType::Keyboard,
             device: 1,
             channel: 0,
         },
@@ -210,10 +210,10 @@ fn rejoining_clears_the_player_and_queues_a_wake_after_pending_input() {
     device.wake();
     assert_eq!(device.events.next_event().unwrap().button, GUITAR_RED);
     let wake = device.events.next_event().unwrap();
-    assert_eq!(wake.source.kind, SourceType::NONE);
-    assert_eq!(wake.device, DevType::GENERIC);
+    assert_eq!(wake.source.kind, SourceType::None);
+    assert_eq!(wake.device, DevType::Generic);
     assert_eq!(wake.button, input::GENERIC_UNASSIGNED);
-    assert_eq!(wake.nav, NavButton::NONE);
+    assert_eq!(wake.nav, NavButton::None);
     assert_eq!((wake.hw, wake.value, wake.time), (0, 0., 0));
     assert!(device.events.next_event().is_none());
 }

@@ -9,46 +9,46 @@ use std::sync::{
 /// The selection belongs to the desktop, independent of later queue edits.
 /// Keep the original chart for score entry until the next round is graded.
 #[derive(Default)]
-pub struct NowPlaying {
-    stage: Song,
-    scores: Song,
-}
-
-pub fn now_playing() -> Box<NowPlaying> {
-    Box::default()
+pub(crate) struct NowPlaying {
+    stage: Option<Song>,
+    scores: Option<Song>,
 }
 
 impl NowPlaying {
-    pub fn select_song(&mut self, song: Song) {
-        self.stage = song;
+    pub(crate) fn select_song(&mut self, song: Song) {
+        self.stage = Some(song);
     }
 
-    pub fn begin_entry(&mut self) {
+    pub(crate) fn begin_entry(&mut self) {
         self.scores = self.stage.clone();
     }
 
-    pub fn stage_song(&self) -> &Song {
-        &self.stage
+    pub(crate) fn stage_song(&self) -> Result<&Song, &'static str> {
+        self.stage.as_ref().ok_or("Missing song for gameplay")
     }
 
     pub(crate) fn stage_chart(&self) -> Result<ChartRead<'_>, &'static str> {
-        self.stage.read().ok_or("Missing song for gameplay")
+        Ok(self.stage_song()?.read())
     }
 
     pub(crate) fn edit_stage(
         &mut self,
     ) -> Result<std::sync::RwLockWriteGuard<'_, Chart>, &'static str> {
-        self.stage.edit().ok_or("Missing song for gameplay")
+        Ok(self
+            .stage
+            .as_mut()
+            .ok_or("Missing song for gameplay")?
+            .edit())
     }
 
     pub(crate) fn score_chart(&self) -> Result<ChartRead<'_>, &'static str> {
-        self.scores
-            .read()
-            .ok_or("Missing song for player selection")
+        Ok(self.score_song()?.read())
     }
 
-    pub fn score_song(&self) -> &Song {
-        &self.scores
+    pub(crate) fn score_song(&self) -> Result<&Song, &'static str> {
+        self.scores
+            .as_ref()
+            .ok_or("Missing song for player selection")
     }
 }
 
@@ -81,10 +81,6 @@ struct State {
     next_id: u64,
     pending: Arc<[cache::Filename]>,
     dirty: bool,
-}
-
-pub fn new_queue() -> Box<Queue> {
-    Box::default()
 }
 
 impl Queue {
@@ -180,12 +176,10 @@ impl Queue {
     }
 
     pub fn push(&self, song: Song) {
-        if !song.is_null() {
-            self.update(|state| state.push(song));
-        }
+        self.update(|state| state.push(song));
     }
 
-    pub fn take(&self, index: usize) -> Song {
+    pub fn take(&self, index: usize) -> Option<Song> {
         self.update(|state| state.take(index))
     }
 
@@ -193,7 +187,7 @@ impl Queue {
         self.remove_at(index, None)
     }
 
-    pub fn remove_at(&self, index: usize, expected: Option<u64>) -> bool {
+    pub(crate) fn remove_at(&self, index: usize, expected: Option<u64>) -> bool {
         self.update(|state| state.matches(index, expected) && state.remove(index))
     }
 
@@ -205,7 +199,7 @@ impl Queue {
         self.move_from(from, to, None);
     }
 
-    pub fn move_from(&self, from: usize, to: usize, expected: Option<u64>) -> bool {
+    pub(crate) fn move_from(&self, from: usize, to: usize, expected: Option<u64>) -> bool {
         self.update(|state| state.move_from(from, to, expected))
     }
 
@@ -245,7 +239,6 @@ impl State {
     /// its edit. The popup can still name an entry that has disappeared.
     fn dispatch(&mut self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
         let command = list.navigate(button, axis);
-        let mut song = Song::default();
         let mut changed = false;
         let update = match command {
             Effect::Idle => Update::Idle,
@@ -256,9 +249,8 @@ impl State {
             Effect::Browse => Update::Browse,
             Effect::Play(id) => {
                 if let Some(index) = self.position(id) {
-                    song = self.take(index);
                     changed = true;
-                    Update::Play
+                    Update::Play(self.edit().remove(index).song)
                 } else {
                     Update::Rebuild
                 }
@@ -293,11 +285,7 @@ impl State {
                 Update::Browse
             }
         };
-        Selection {
-            update,
-            changed,
-            song,
-        }
+        Selection { update, changed }
     }
 
     // Check and apply the edit under the same queue lock. Older web clients
@@ -328,19 +316,12 @@ impl State {
         }
     }
 
-    fn take(&mut self, index: usize) -> Song {
-        if index >= self.songs.len() {
-            return Song::default();
-        }
-        self.edit().remove(index).song
+    fn take(&mut self, index: usize) -> Option<Song> {
+        (index < self.songs.len()).then(|| self.edit().remove(index).song)
     }
 
     fn remove(&mut self, index: usize) -> bool {
-        if index >= self.songs.len() {
-            return false;
-        }
-        self.edit().remove(index);
-        true
+        self.take(index).is_some()
     }
 
     fn swap(&mut self, from: usize, to: usize) {

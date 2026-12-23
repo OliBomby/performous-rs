@@ -20,14 +20,14 @@ impl Router {
         let key = self.keyboard.resolve(press, modes);
         let mut event = InputEvent {
             source: Source {
-                kind: SourceType::KEYBOARD,
+                kind: SourceType::Keyboard,
                 device: 0,
                 channel: key.device as u32,
             },
             device: key.device,
             hw: press.scancode,
             button: key.button,
-            nav: NavButton::NONE,
+            nav: NavButton::None,
             value: f64::from(press.down),
             time: press.time,
         };
@@ -120,11 +120,11 @@ impl Keyboard {
         let (device, button) = if self.modifiers == 0 {
             self.modes
                 .and_then(|m| m.instrument(scancode))
-                .unwrap_or_else(|| (DevType::GENERIC, navigation(code)))
+                .unwrap_or_else(|| (DevType::Generic, navigation(code)))
         } else if self.modifiers & !shortcut == 0 {
             // Either side of Ctrl (Command on macOS) is enough. Exclude Alt chords.
             (
-                DevType::GENERIC,
+                DevType::Generic,
                 match code {
                     UP => GENERIC_VOLUME_UP,
                     DOWN => GENERIC_VOLUME_DOWN,
@@ -133,7 +133,7 @@ impl Keyboard {
                 },
             )
         } else {
-            (DevType::GENERIC, GENERIC_UNASSIGNED)
+            (DevType::Generic, GENERIC_UNASSIGNED)
         };
         if button != GENERIC_UNASSIGNED {
             // Different keys can alias the same numbered button.
@@ -179,12 +179,12 @@ impl Modes {
                 _ => GENERIC_UNASSIGNED,
             };
             if button != GENERIC_UNASSIGNED {
-                return Some((DevType::GUITAR, button));
+                return Some((DevType::Guitar, button));
             }
         }
         if self.keytar && (64..=69).contains(&code) {
             // F7..F12
-            return Some((DevType::KEYTAR, code - 64));
+            return Some((DevType::Keytar, code - 64));
         }
         if self.drumkit {
             let button = match code {
@@ -199,7 +199,7 @@ impl Modes {
                 _ => GENERIC_UNASSIGNED,
             };
             if button != GENERIC_UNASSIGNED {
-                return Some((DevType::DRUMS, button));
+                return Some((DevType::Drums, button));
             }
         }
         if self.dancepad {
@@ -214,7 +214,7 @@ impl Modes {
                 97 => DANCEPAD_UP_RIGHT,
                 _ => return None,
             };
-            return Some((DevType::DANCEPAD, button));
+            return Some((DevType::DancePad, button));
         }
         None
     }

@@ -86,7 +86,8 @@ pub mod types {
 use types::*;
 
 mod banners;
-pub use banners::{BannerArt, Banners, Notification, banners, notification};
+pub(crate) use banners::banners;
+pub use banners::{BannerArt, Banners, Notification, notification};
 
 /// Screen names are part of the settings schema. Only the intro menu
 /// reads them from text. All internal navigation uses these destinations.
@@ -156,15 +157,20 @@ pub fn desktop() -> Box<Desktop> {
 }
 
 impl Desktop {
-    pub fn has_stage(&self) -> bool {
+    pub(crate) fn has_stage(&self) -> bool {
         self.screens[ScreenId::Sing as usize].is_some()
     }
 
-    pub fn is_intro(&self) -> bool {
+    pub(crate) fn is_intro(&self) -> bool {
         self.active.get() == Some(ScreenId::Intro)
     }
 
-    pub fn practice(&self, router: &mut Router, output: &crate::playback::Output, event: &Action) {
+    pub(crate) fn practice(
+        &self,
+        router: &mut Router,
+        output: &crate::playback::Output,
+        event: &Action,
+    ) {
         use crate::menu::{practice_action, types::Action as MenuAction};
         match practice_action(event.button) {
             MenuAction::ReturnHome => self.activate(ScreenId::Intro),
@@ -275,14 +281,14 @@ impl Desktop {
         }
     }
 
-    pub fn take_screenshot(&self) -> bool {
+    pub(crate) fn take_screenshot(&self) -> bool {
         self.screenshot.take()
     }
 
     fn volume(&self, button: NavButton) -> Option<(&'static str, i32)> {
         let direction = match button {
-            NavButton::VOLUME_UP => 1,
-            NavButton::VOLUME_DOWN => -1,
+            NavButton::VolumeUp => 1,
+            NavButton::VolumeDown => -1,
             _ => return None,
         };
         let key = if matches!(self.active.get(), Some(ScreenId::Sing | ScreenId::Practice)) {
@@ -316,7 +322,7 @@ pub fn miss_sample(drums: bool, fret: u32) -> &'static str {
     names[fret as usize % names.len()]
 }
 
-pub fn next_practice_sample(claim: &mut crate::input::types::Claim) -> &'static str {
+fn next_practice_sample(claim: &mut crate::input::types::Claim) -> &'static str {
     while let Some(event) = claim.events.next_event() {
         let sample = practice_sample(claim.device, event.button, event.value);
         if !sample.is_empty() {
@@ -326,12 +332,12 @@ pub fn next_practice_sample(claim: &mut crate::input::types::Claim) -> &'static 
     ""
 }
 
-pub fn practice_sample(
+pub(crate) fn practice_sample(
     device: crate::input::types::DevType,
     button: u32,
     value: f64,
 ) -> &'static str {
-    if device == crate::input::types::DevType::DRUMS && value != 0.0 {
+    if device == crate::input::types::DevType::Drums && value != 0.0 {
         miss_sample(true, button & 0xff)
     } else {
         ""
@@ -376,13 +382,13 @@ mod tests {
         let output = crate::playback::output();
         output.pause(false);
         let mut hit = input::joystick_button(7, 0, true, 0);
-        hit.device = DevType::DRUMS;
+        hit.device = DevType::Drums;
         hit.button = 0x201;
         let mut event = Action {
             source: hit.source,
             device: hit.device,
-            button: NavButton::PAUSE,
-            menu: NavMenu::NONE,
+            button: NavButton::Pause,
+            menu: NavMenu::None,
             time: 0,
             repeat: 0,
         };
@@ -390,7 +396,7 @@ mod tests {
         game.practice(&mut router, &output, &event);
         assert!(output.paused());
         assert!(!router.can_claim(hit.source.key()));
-        event.button = NavButton::START;
+        event.button = NavButton::Start;
         hit.value = 0.;
         assert!(router.direct(&mut hit));
         game.practice(&mut router, &output, &event);
@@ -404,7 +410,7 @@ mod tests {
         let mut event = input::joystick_button(7, 0, true, 0);
         let mut claim = input::types::Claim {
             source: event.source,
-            device: DevType::DRUMS,
+            device: DevType::Drums,
             events: input::queue(),
         };
         for (button, value) in [(0, 1.), (0, 0.), (0x201, 0.25), (0x201, 0.)] {
@@ -416,7 +422,7 @@ mod tests {
         assert_eq!(next_practice_sample(&mut claim), "drum snare");
         assert_eq!(next_practice_sample(&mut claim), "");
         assert!(claim.events.next_event().is_none());
-        claim.device = DevType::GUITAR;
+        claim.device = DevType::Guitar;
         event.value = 1.;
         claim.events.push(event);
         assert_eq!(next_practice_sample(&mut claim), "");
@@ -495,12 +501,12 @@ mod tests {
         assert_eq!(game.active.get(), Some(Sing));
         game.activate(Songs);
         assert_eq!(
-            game.volume(NavButton::VOLUME_DOWN),
+            game.volume(NavButton::VolumeDown),
             Some(("audio/music_volume", -1))
         );
         game.update_screen().unwrap();
         assert_eq!(
-            game.volume(NavButton::VOLUME_UP),
+            game.volume(NavButton::VolumeUp),
             Some(("audio/preview_volume", 1))
         );
         assert!(game.pending.get().is_none());

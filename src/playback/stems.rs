@@ -62,7 +62,7 @@ pub(crate) fn read_music(
     if !preview {
         song.load_alternates(files, rate);
     }
-    logging::record(System::AUDIO, Level::Debug, &description(files, &song));
+    logging::record(System::Audio, Level::Debug, &description(files, &song));
     Ok(song)
 }
 
@@ -86,7 +86,7 @@ impl super::Output {
         Ok(())
     }
 
-    pub fn play_file(
+    pub(crate) fn play_file(
         &self,
         file: &[u8],
         preview: bool,
@@ -99,7 +99,7 @@ impl super::Output {
         self.play_files(&files, preview, suppress, fade, start)
     }
 
-    pub fn fade_to_silence(&self, fade: f64, suppress: bool) -> io::Result<()> {
+    pub(crate) fn fade_to_silence(&self, fade: f64, suppress: bool) -> io::Result<()> {
         self.play_files(&Files::default(), false, suppress, fade, 0.)?;
         self.stop_synth();
         Ok(())
@@ -107,7 +107,7 @@ impl super::Output {
 }
 
 impl crate::devices::Session {
-    pub fn load_effect(&mut self, name: &str, path: &[u8]) -> io::Result<()> {
+    pub(crate) fn load_effect(&mut self, name: &str, path: &[u8]) -> io::Result<()> {
         // Open first even for duplicates. In particular a bad replacement
         // still reports the decoder error without changing the existing bank.
         let reader = open_audio(path, super::MIX_RATE)?;

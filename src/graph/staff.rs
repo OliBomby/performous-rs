@@ -27,11 +27,12 @@ pub fn graph(vocal: &VocalPart, mode: u32) -> Graph {
 }
 
 impl Graph {
-    pub fn is_fixed(&self) -> bool {
+    #[cfg(test)]
+    fn is_fixed(&self) -> bool {
         self.fixed.is_some()
     }
 
-    pub fn range(&self, vocal: &VocalPart, time: f64) -> Range {
+    pub(crate) fn range(&self, vocal: &VocalPart, time: f64) -> Range {
         self.fixed.unwrap_or_else(|| {
             let notes = vocal.line.notes.get(self.staff.first..).unwrap_or_default();
             scale(notes, vocal.low, vocal.high, time, true)

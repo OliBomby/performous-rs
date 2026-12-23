@@ -13,13 +13,14 @@ use band::play_stage;
 mod controls;
 mod frame;
 mod pass;
-pub use frame::{Outcome, place_hud};
+pub use frame::Outcome;
+pub(crate) use frame::place_hud;
 pub(crate) use frame::{prepare_stage, render_stage, stage_event};
 use pass::StagePass;
 pub(crate) use pass::StageUpdate;
 mod load;
 mod screen;
-pub use controls::join_attempt;
+pub(crate) use controls::join_attempt;
 pub(crate) use controls::stage_input;
 pub(crate) use load::Start;
 pub(crate) use screen::{leave_stage, load_stage, run_stage};
@@ -37,26 +38,28 @@ use crate::input::{
     types::{DevType, NavButton},
 };
 use presentation::Timers;
-pub use presentation::{backdrop, singer_position, voice_menu, voices};
+pub(crate) use presentation::singer_position;
+pub use presentation::{backdrop, voice_menu, voices};
 use std::collections::HashMap;
-pub use views::{PlayerScore, VocalViews, player_score};
+pub(crate) use views::player_score;
+pub use views::{PlayerScore, VocalViews};
 
 pub mod types {
     pub(crate) use crate::menu::types::PanelHost;
-    pub use crate::{
+    pub(crate) use crate::{
         assets::Backgrounds,
         devices::Session,
         game::{Banners, Desktop, types::ScreenInput},
         graph::{DrawGuard, DrawState, types::Painter},
         input::{
             Router,
-            types::{Action, Claim, DevType, NavButton},
+            types::{Action, Claim},
         },
         library::types::Chart,
         menu::types::Caption as MenuCaption,
         playback::{Inputs, Output},
-        playlist::{NowPlaying, Queue},
-        scores::{Board, Store},
+        playlist::Queue,
+        scores::Board,
         settings::Registry,
     };
 
@@ -333,7 +336,7 @@ impl Stage {
     }
 
     // Drop views before releasing the background and the song's notes.
-    pub fn clear_views(&mut self) {
+    pub(crate) fn clear_views(&mut self) {
         self.results = None;
         self.instruments.clear();
         self.singers.clear();
@@ -389,7 +392,7 @@ impl Stage {
     pub fn navigation(&mut self, p: Playback, nav: NavButton, participant: bool) -> Command {
         use NavButton as B;
         if p.results {
-            if !matches!(nav, B::START | B::CANCEL) {
+            if !matches!(nav, B::Start | B::Cancel) {
                 return Command::Ignore;
             }
             if !self.fading && p.playing && !p.paused {
@@ -398,7 +401,7 @@ impl Stage {
             }
             return Command::Advance;
         }
-        if nav == B::CANCEL && p.time < 1.0 {
+        if nav == B::Cancel && p.time < 1.0 {
             return if p.menu {
                 self.move_menu(Command::Last);
                 Command::Last
@@ -408,22 +411,22 @@ impl Stage {
                 Command::Playlist
             };
         }
-        if !participant && matches!(nav, B::PAUSE | B::CANCEL) && !p.paused && !p.menu {
+        if !participant && matches!(nav, B::Pause | B::Cancel) && !p.paused && !p.menu {
             return Command::Open;
         }
         if p.menu {
             let command = match nav {
-                B::START => Command::Select,
-                B::LEFT if self.adjustable() => Command::Decrease,
-                B::RIGHT if self.adjustable() => Command::Select,
-                B::LEFT | B::UP => Command::Previous,
-                B::RIGHT | B::DOWN => Command::Next,
+                B::Start => Command::Select,
+                B::Left if self.adjustable() => Command::Decrease,
+                B::Right if self.adjustable() => Command::Select,
+                B::Left | B::Up => Command::Previous,
+                B::Right | B::Down => Command::Next,
                 _ => Command::Ignore,
             };
             self.move_menu(command);
             return command;
         }
-        if nav == B::START && !p.paused {
+        if nav == B::Start && !p.paused {
             Command::Start
         } else {
             Command::Ignore
@@ -492,9 +495,9 @@ impl Stage {
 impl Tracks {
     pub fn participates(&self, device: DevType) -> bool {
         match device {
-            DevType::DANCEPAD => self.dance,
-            DevType::GUITAR => self.guitars,
-            DevType::DRUMS => self.drums,
+            DevType::DancePad => self.dance,
+            DevType::Guitar => self.guitars,
+            DevType::Drums => self.drums,
             _ => false,
         }
     }
@@ -507,11 +510,11 @@ pub fn join(device: DevType, button: u32, previous: Join) -> Join {
         return previous;
     }
     match (device, button) {
-        (DevType::DANCEPAD, input::DANCEPAD_UP)
-        | (DevType::GUITAR, input::GUITAR_GREEN)
-        | (DevType::DRUMS, input::DRUMS_KICK) => Join::Accept,
-        (DevType::GUITAR, input::GUITAR_WHAMMY | input::GUITAR_GODMODE) => previous,
-        (DevType::GUITAR | DevType::DANCEPAD | DevType::DRUMS, _) => Join::Hint,
+        (DevType::DancePad, input::DANCEPAD_UP)
+        | (DevType::Guitar, input::GUITAR_GREEN)
+        | (DevType::Drums, input::DRUMS_KICK) => Join::Accept,
+        (DevType::Guitar, input::GUITAR_WHAMMY | input::GUITAR_GODMODE) => previous,
+        (DevType::Guitar | DevType::DancePad | DevType::Drums, _) => Join::Hint,
         _ => previous,
     }
 }
@@ -582,7 +585,7 @@ pub fn timer(time: f64, length: f64) -> Timer {
     }
 }
 
-pub fn lane(index: usize, count: usize) -> Lane {
+pub(crate) fn lane(index: usize, count: usize) -> Lane {
     let width = (1.0 / count as f64).min(0.5);
     let offset = 0.5 + index as f32 - 0.5 * count as f32;
     Lane {
@@ -591,6 +594,6 @@ pub fn lane(index: usize, count: usize) -> Lane {
     }
 }
 
-pub fn help_alpha(time: f64) -> f32 {
+pub(crate) fn help_alpha(time: f64) -> f32 {
     (-1.0 - 2.0 * time).clamp(0.0, 1.0) as f32
 }

@@ -59,7 +59,7 @@ impl Intro {
             .collect();
     }
 
-    pub fn unbind(&mut self) {
+    pub(crate) fn unbind(&mut self) {
         self.images = None;
         self.bindings.clear();
         self.theme = None;
@@ -229,32 +229,32 @@ mod tests {
         ];
         let keys = intro.configure(Default::default(), &sections);
         assert_eq!(keys, ["audio/backend", "game/language"]);
-        intro.handle(B::DOWN);
-        intro.handle(B::RIGHT);
-        assert_eq!(intro.handle(B::START).action, IntroAction::Enter);
-        intro.handle(B::DOWN);
-        intro.handle(B::START);
+        intro.handle(B::Down);
+        intro.handle(B::Right);
+        assert_eq!(intro.handle(B::Start).action, IntroAction::Enter);
+        intro.handle(B::Down);
+        intro.handle(B::Start);
         assert_eq!(intro.level(), 2);
-        intro.handle(B::DOWN);
-        let change = intro.handle(B::LEFT);
+        intro.handle(B::Down);
+        let change = intro.handle(B::Left);
         assert_eq!(change.action, IntroAction::Change);
         assert_eq!((change.binding, change.direction), (1, -1));
-        assert_eq!(intro.handle(B::RIGHT).direction, 1);
-        assert_eq!(intro.handle(B::START).direction, 1);
-        intro.handle(B::CANCEL);
+        assert_eq!(intro.handle(B::Right).direction, 1);
+        assert_eq!(intro.handle(B::Start).direction, 1);
+        intro.handle(B::Cancel);
         assert_eq!((intro.level(), intro.selected()), (1, 1));
-        intro.handle(B::CANCEL);
+        intro.handle(B::Cancel);
         assert_eq!((intro.level(), intro.selected()), (0, 2));
-        intro.handle(B::START);
-        let open = intro.handle(B::START);
+        intro.handle(B::Start);
+        let open = intro.handle(B::Start);
         assert_eq!(open.action, IntroAction::Activate);
         assert_eq!(open.name, "AudioDevices");
-        assert_eq!(intro.handle(B::START).action, IntroAction::Idle);
+        assert_eq!(intro.handle(B::Start).action, IntroAction::Idle);
         intro.start(true);
-        assert_eq!(intro.handle(B::START).name, "Songs");
+        assert_eq!(intro.handle(B::Start).name, "Songs");
         intro.start(true);
-        intro.handle(B::CANCEL);
-        assert_eq!(intro.handle(B::START).action, IntroAction::Quit);
+        intro.handle(B::Cancel);
+        assert_eq!(intro.handle(B::Start).action, IntroAction::Quit);
     }
 
     #[test]
@@ -267,13 +267,13 @@ mod tests {
                 ..Menu::default()
             }],
         );
-        intro.handle(B::DOWN);
-        intro.handle(B::DOWN);
-        intro.handle(B::START);
+        intro.handle(B::Down);
+        intro.handle(B::Down);
+        intro.handle(B::Start);
         let web = cfg!(feature = "webserver");
         assert_eq!(keys.len(), usize::from(web));
         assert_eq!(intro.items()[0].enabled, web);
-        assert_eq!(intro.handle(B::START).action, IntroAction::Enter);
+        assert_eq!(intro.handle(B::Start).action, IntroAction::Enter);
         assert_eq!(intro.level(), if web { 2 } else { 1 });
     }
 }

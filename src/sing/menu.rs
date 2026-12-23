@@ -141,7 +141,7 @@ impl Stage {
             })
     }
 
-    pub fn start_parts(&mut self, tracks: &VocalParts) -> Voices {
+    pub(crate) fn start_parts(&mut self, tracks: &VocalParts) -> Voices {
         let voices = self.selected_parts();
         // One timing track drives the skip prompt and grading, even when
         // several singers use separate lyric layouts.
@@ -159,7 +159,7 @@ impl Stage {
         voices
     }
 
-    pub fn pause_options(&mut self, skip: bool, labels: PauseLabels) {
+    pub(crate) fn pause_options(&mut self, skip: bool, labels: PauseLabels) {
         let items = &mut self.menu.rows;
         items.clear();
         items.push(row(labels.resume, MenuAction::Resume));
@@ -173,7 +173,7 @@ impl Stage {
         self.menu.nav.open = false;
     }
 
-    pub fn paint_menu(
+    pub(crate) fn paint_menu(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -204,10 +204,10 @@ impl Stage {
     pub fn cursor(&self) -> usize {
         self.menu.nav.selected as usize
     }
-    pub fn menu_open(&self) -> bool {
+    pub(crate) fn menu_open(&self) -> bool {
         self.menu.nav.open
     }
-    pub fn set_menu(&mut self, open: bool) {
+    pub(crate) fn set_menu(&mut self, open: bool) {
         self.menu.nav.open = open;
     }
 
@@ -237,7 +237,7 @@ impl Stage {
             return MenuAction::Idle;
         };
         // Changing tracks can rebuild the menu and replace the caption.
-        let debug = |line: String| logging::record(System::LOGGER, Level::Debug, line.as_bytes());
+        let debug = |line: String| logging::record(System::Logger, Level::Debug, line.as_bytes());
         match item.action {
             MenuAction::Mode | MenuAction::Track => debug(format!(
                 "Trying to change value for menu option={}",

@@ -1,6 +1,5 @@
 //! Shared XML input and libxml-compatible escaping.
 use crate::encoding::transcode;
-use crate::library::path;
 use crate::logging::{
     record,
     types::{Level, System},
@@ -42,15 +41,14 @@ pub fn xml_encoding(bytes: &[u8]) -> String {
     non_utf8_encoding(bytes).unwrap_or_default().into()
 }
 
-pub fn read_xml(filename: &[u8]) -> io::Result<Vec<u8>> {
-    let path = path(filename)?;
+pub fn read_xml(path: &Path) -> io::Result<Vec<u8>> {
     if !path.is_file() {
         return Err(io::Error::other("Expected a regular XML file"));
     }
     fs::read(path)
 }
 
-pub(crate) fn read_document(filename: &[u8]) -> Result<String, String> {
+pub(crate) fn read_document(filename: &Path) -> Result<String, String> {
     let bytes = read_xml(filename).map_err(|e| e.to_string())?;
     decode_xml(bytes)
 }
@@ -84,7 +82,7 @@ fn layer<T>(
     display: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
     parse: impl FnOnce(Vec<u8>) -> Result<T, String>,
 ) -> Result<Option<T>, String> {
-    let controllers = system == System::CONTROLLERS;
+    let controllers = system == System::Controllers;
     let found = match filename.metadata() {
         Ok(meta) => !controllers || meta.is_file(),
         Err(e)
@@ -113,7 +111,7 @@ fn layer<T>(
         Level::Info,
         &[b"Parsing file=", label.as_slice(), suffix.as_bytes()].concat(),
     );
-    read_xml(bytes)
+    read_xml(filename)
         .map_err(|e| e.to_string())
         .and_then(parse)
         .map(Some)
@@ -207,10 +205,10 @@ mod layers {
     #[test]
     fn controller_directories_are_skipped_but_settings_directories_are_errors() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
-        assert_eq!(read(&path, System::CONTROLLERS).unwrap(), None);
-        assert!(read(&path, System::CONFIG).is_err());
+        assert_eq!(read(&path, System::Controllers).unwrap(), None);
+        assert!(read(&path, System::Config).is_err());
         assert_eq!(
-            read(&path.join("missing.xml"), System::CONFIG).unwrap(),
+            read(&path.join("missing.xml"), System::Config).unwrap(),
             None
         );
     }
@@ -218,7 +216,7 @@ mod layers {
     #[test]
     fn controller_and_settings_parse_errors_identify_the_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/config/controllers.xml");
-        for system in [System::CONTROLLERS, System::CONFIG] {
+        for system in [System::Controllers, System::Config] {
             let error = layer(
                 &path,
                 system,

@@ -4,7 +4,7 @@ mod midi_files;
 use performous::library::{Cached, Event, read_cache, save_cache, scan, types::Header};
 use serde_json::Value;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Temp(PathBuf);
@@ -173,17 +173,14 @@ fn walk_recognizes_the_original_names_and_depth_limit() {
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join(format!("song{i}.txt")), "").unwrap();
     }
-    let mut scanner = scan(dir.0.as_os_str().as_encoded_bytes()).unwrap();
+    let scanner = scan(&dir.0).unwrap();
     let (mut charts, mut ignored, mut depth) = (0, 0, 0);
-    loop {
-        let entry = scanner.step();
-        match entry.event {
-            Event::File => charts += 1,
-            Event::Ignored => ignored += 1,
-            Event::DepthLimit => depth += 1,
+    for entry in scanner {
+        match entry.unwrap() {
+            Event::File(_) => charts += 1,
+            Event::Ignored(_) => ignored += 1,
+            Event::DepthLimit(_) => depth += 1,
             Event::Continue => (),
-            Event::Done => break,
-            _ => panic!("unexpected scan error: {}", entry.message),
         }
     }
     assert_eq!((charts, ignored, depth), (14, 2, 1));
@@ -195,13 +192,13 @@ fn directory_symlinks_preserve_duplicates_and_stop_at_ten() {
     let dir = Temp::new();
     fs::write(dir.0.join("song.ini"), "").unwrap();
     std::os::unix::fs::symlink(&dir.0, dir.0.join("same")).unwrap();
-    let mut scanner = scan(dir.0.as_os_str().as_encoded_bytes()).unwrap();
+    let mut scanner = scan(&dir.0).unwrap();
     let mut count = 0;
     for _ in 0..15 {
-        match scanner.step().event {
-            Event::File => count += 1,
-            Event::DepthLimit => (),
-            Event::Done => {
+        match scanner.next().transpose().unwrap() {
+            Some(Event::File(_)) => count += 1,
+            Some(Event::DepthLimit(_)) => (),
+            None => {
                 assert_eq!(count, 11);
                 return;
             }
@@ -218,18 +215,18 @@ fn folder_picker_follows_native_name_order_and_hidden_setting() {
         fs::create_dir(dir.0.join(name)).unwrap();
     }
     fs::write(dir.0.join("file.txt"), "").unwrap();
-    let root = dir.0.as_os_str().as_encoded_bytes();
+    let root = &dir.0;
     let names = |hidden| {
         performous::library::folders(root, hidden)
             .unwrap()
             .into_iter()
-            .map(|folder| String::from_utf8(folder.name).unwrap())
+            .map(|folder| folder.into_string().unwrap())
             .collect::<Vec<_>>()
     };
     assert_eq!(names(false), ["A", "Cø", "z", "z2", "日本語"]);
     assert_eq!(names(true), [".hidden", "A", "Cø", "z", "z2", "日本語"]);
     let missing = dir.0.join("missing");
-    assert!(performous::library::folders(missing.as_os_str().as_encoded_bytes(), true).is_err());
+    assert!(performous::library::folders(&missing, true).is_err());
 }
 
 #[cfg(unix)]
@@ -241,10 +238,10 @@ fn folder_picker_preserves_unix_bytes_and_skips_broken_links() {
     fs::create_dir(dir.0.join(name)).unwrap();
     symlink("missing", dir.0.join("broken")).unwrap();
     symlink(&dir.0, dir.0.join("loop")).unwrap();
-    let names = performous::library::folders(dir.0.as_os_str().as_bytes(), false).unwrap();
+    let names = performous::library::folders(&dir.0, false).unwrap();
     assert_eq!(names.len(), 2);
-    assert_eq!(names[0].name, b"loop");
-    assert_eq!(names[1].name, b"\xfe");
+    assert_eq!(names[0], "loop");
+    assert_eq!(names[1], name);
 }
 
 #[test]
@@ -347,7 +344,7 @@ fn chart_open_errors_have_no_line_number() {
     let dir = Temp::new();
     let file = dir.0.join("song.txt");
     let mut chart = empty_chart(0);
-    chart.filename = file.as_os_str().as_encoded_bytes().to_vec();
+    chart.filename = file.clone();
     let mut report = ParseReport::default();
     assert_eq!(
         chart.read_source(&mut report).err().as_deref(),
@@ -368,7 +365,7 @@ fn chart_read_size_and_format_precedence() {
     use performous::charts::{format, read_chart, types::Format};
     let dir = Temp::new();
     let file = dir.0.join("song.txt");
-    let path = file.as_os_str().as_encoded_bytes();
+    let path = file.as_path();
     for len in [0, 9, 10, 100000, 100001] {
         fs::write(&file, vec![b'a'; len]).unwrap();
         assert_eq!(read_chart(path).is_ok(), (10..=100000).contains(&len));
@@ -522,12 +519,12 @@ fn library_clear_invalidates_view_even_when_the_new_scan_is_empty() {
 fn folder_menu_keeps_parent_and_settings_when_the_directory_disappears() {
     use performous::library::{directory, types::FolderAction as A};
     let temp = Temp::new();
-    let base = temp.0.as_os_str().as_encoded_bytes();
+    let base = temp.0.as_path();
     let path = temp.0.join("Sub");
     fs::create_dir(&path).unwrap();
     fs::create_dir(path.join("Music")).unwrap();
     fs::create_dir(path.join(".Hidden")).unwrap();
-    let name = path.as_os_str().as_encoded_bytes();
+    let name = path.as_path();
     let menu = directory(name, base, false, false);
     assert!(menu.warning.is_empty());
     assert_eq!(
@@ -535,10 +532,7 @@ fn folder_menu_keeps_parent_and_settings_when_the_directory_disappears() {
         [A::Show, A::Add, A::Parent, A::Child]
     );
     assert_eq!(menu.rows[2].path, base);
-    assert_eq!(
-        menu.rows[3].path,
-        path.join("Music").as_os_str().as_encoded_bytes()
-    );
+    assert_eq!(menu.rows[3].path, path.join("Music"));
     assert_eq!(menu.activation(1, true), A::Refresh);
     assert_eq!(menu.activation(1, false), A::Add);
     let menu = directory(name, base, true, true);
@@ -551,7 +545,7 @@ fn folder_menu_keeps_parent_and_settings_when_the_directory_disappears() {
     assert!(!missing.warning.is_empty());
     assert_eq!(missing.rows.len(), 3);
     assert_eq!(missing.rows[2].path, base);
-    assert_eq!(directory(name, b"", false, false).rows.len(), 2);
+    assert_eq!(directory(name, Path::new(""), false, false).rows.len(), 2);
     assert_eq!(directory(name, name, false, false).rows.len(), 2);
 }
 
@@ -960,7 +954,7 @@ fn live_txt_preserves_duet_ids_and_discards_empty_singer_slots() {
 fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
     use performous::library::{progress, types::Cache};
     let temp = Temp::new();
-    let root = temp.0.as_os_str().as_encoded_bytes();
+    let root = temp.0.as_path();
     let filename = temp.0.join("notes.xml");
     fs::write(&filename, "").unwrap();
     fs::write(temp.0.join("._chart.txt"), "").unwrap();
@@ -986,8 +980,8 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
         let mut files = 0;
         let mut ignored = 0;
         scan.walk(root, &state, |entry, cached, rows| {
-            match entry.event {
-                Event::File => {
+            match entry {
+                Event::File(_) => {
                     files += 1;
                     let Some(Cached::Saved {
                         header,
@@ -1003,7 +997,7 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
                         ..Default::default()
                     });
                 }
-                Event::Ignored => {
+                Event::Ignored(_) => {
                     ignored += 1;
                     assert!(cached.is_none());
                 }
@@ -1036,14 +1030,14 @@ fn folder_picker_updates_live_paths_without_duplicating_or_removing_stale_rows()
     let mut list = Control::default();
     let mut hidden = false;
     let path = b"native-\xff";
-    let add = directory(b"", b"", false, false);
+    let add = directory(Path::new(""), Path::new(""), false, false);
     add.choose(0, path, &mut list, &mut hidden);
     assert!(hidden);
     add.choose(1, path, &mut list, &mut hidden);
     add.choose(1, path, &mut list, &mut hidden);
     assert_eq!(list.text.len(), 1);
     assert!(list.contains(path));
-    let remove = directory(b"", b"", true, true);
+    let remove = directory(Path::new(""), Path::new(""), true, true);
     remove.choose(0, path, &mut list, &mut hidden);
     assert!(!hidden);
     list.append(b"other");

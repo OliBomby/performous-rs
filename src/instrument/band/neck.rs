@@ -99,11 +99,11 @@ impl Neck {
         Ok(())
     }
 
-    pub fn has_skin(&self) -> bool {
+    pub(crate) fn has_skin(&self) -> bool {
         !self.board.is_null()
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         window: &mut DrawState,
         session: &mut BandSession,

@@ -10,7 +10,7 @@ pub(crate) fn shader_stereo(flag: &mut Item, supported: bool) -> Result<bool, St
         return Ok(true);
     }
     crate::logging::record(
-        crate::logging::types::System::OPENGL,
+        crate::logging::types::System::OpenGl,
         crate::logging::types::Level::Warning,
         b"Stereo3D was enabled but the 'GL_ARB_viewport_array' extension is unsupported; will now disable Stereo3D.",
     );
@@ -18,7 +18,7 @@ pub(crate) fn shader_stereo(flag: &mut Item, supported: bool) -> Result<bool, St
     Ok(false)
 }
 
-pub fn configured_background(settings: &Registry) -> Result<Matrix, String> {
+pub(crate) fn configured_background(settings: &Registry) -> Result<Matrix, String> {
     let (enabled, percent) = settings.stereo_settings()?;
     Ok(super::background(super::separation(enabled, percent)))
 }

@@ -6,10 +6,26 @@ use super::types::{DevType, NavButton};
 // label. Match the device before generic names so e.g. dance directions
 // stay playable notes even when they share names with navigation keys.
 macro_rules! buttons {
-    (@device GENERIC) => { _ };
+    // These names also appear in controller diagnostics.
+    (@nav CANCEL) => { NavButton::Cancel };
+    (@nav DOWN) => { NavButton::Down };
+    (@nav END) => { NavButton::End };
+    (@nav HOME) => { NavButton::Home };
+    (@nav LEFT) => { NavButton::Left };
+    (@nav MOREDOWN) => { NavButton::MoreDown };
+    (@nav MOREUP) => { NavButton::MoreUp };
+    (@nav NONE) => { NavButton::None };
+    (@nav PAUSE) => { NavButton::Pause };
+    (@nav RIGHT) => { NavButton::Right };
+    (@nav SOME) => { NavButton::Instrument };
+    (@nav START) => { NavButton::Start };
+    (@nav UP) => { NavButton::Up };
+    (@nav VOLUME_DOWN) => { NavButton::VolumeDown };
+    (@nav VOLUME_UP) => { NavButton::VolumeUp };
+    (@device Generic) => { _ };
     (@device $kind:ident) => { DevType::$kind };
     ($lookup:ident, $binding:ident; $(
-        $kind:ident { $(
+        $kind:ident $label:literal { $(
             $(#[$attr:meta])* $vis:vis const $id:ident = $value:literal, $name:ident => $nav:ident;
         )+ }
     )+) => {
@@ -25,10 +41,10 @@ macro_rules! buttons {
         pub(super) fn $binding(device: DevType, id: u32) -> (NavButton, &'static str) {
             match (device, id) {
                 $($( (buttons!(@device $kind), $id) => (
-                    NavButton::$nav,
-                    concat!(stringify!($kind), " ", stringify!($name), " (NavButton::", stringify!($nav), ")"),
+                    buttons!(@nav $nav),
+                    concat!($label, " ", stringify!($name), " (NavButton::", stringify!($nav), ")"),
                 ), )+)+
-                _ => (NavButton::NONE, ""),
+                _ => (NavButton::None, ""),
             }
         }
     };
@@ -36,7 +52,7 @@ macro_rules! buttons {
 
 buttons! {
     button_id, binding;
-    GUITAR {
+    Guitar "GUITAR" {
         pub const GUITAR_GREEN = 0, GREEN => SOME;
         pub const GUITAR_RED = 1, RED => SOME;
         pub const GUITAR_YELLOW = 2, YELLOW => SOME;
@@ -47,7 +63,7 @@ buttons! {
         pub const GUITAR_GODMODE = 0xF00, GODMODE => NONE;
         pub const GUITAR_WHAMMY = 0xF01, WHAMMY => NONE;
     }
-    DRUMS {
+    Drums "DRUMS" {
         pub const DRUMS_KICK = 0x000, KICK => START;
         pub const DRUMS_RED = 0x001, RED => LEFT;  // Snare
         pub const DRUMS_YELLOW = 0x002, YELLOW => UP;
@@ -60,7 +76,7 @@ buttons! {
         pub const DRUMS_BLUE_CYMBAL = 0x203, BLUE_CYMBAL => SOME;  // Ride
         pub const DRUMS_GREEN_CYMBAL = 0x204, GREEN_CYMBAL => SOME;  // Crash
     }
-    KEYTAR {
+    Keytar "KEYTAR" {
         pub const KEYTAR_C = 0, C => SOME;
         pub const KEYTAR_D = 1, D => SOME;
         pub const KEYTAR_E = 2, E => SOME;
@@ -69,7 +85,7 @@ buttons! {
         pub const KEYTAR_GODMODE = 5, GODMODE => NONE;
         pub const KEYTAR_WHAMMY = 6, WHAMMY => NONE;
     }
-    DANCEPAD {
+    DancePad "DANCEPAD" {
         pub const DANCEPAD_LEFT = 0, LEFT => LEFT;
         pub const DANCEPAD_DOWN = 1, DOWN => DOWN;
         pub const DANCEPAD_UP = 2, UP => UP;
@@ -79,7 +95,7 @@ buttons! {
         pub const DANCEPAD_UP_LEFT = 6, UP_LEFT => MOREDOWN;
         pub const DANCEPAD_UP_RIGHT = 7, UP_RIGHT => SOME;
     }
-    GENERIC {
+    Generic "GENERIC" {
         pub const GENERIC_UNASSIGNED = 0x10000, UNASSIGNED => NONE;
         pub const GENERIC_START = 0x10001, START => START;
         pub const GENERIC_CANCEL = 0x10002, CANCEL => CANCEL;
@@ -99,18 +115,21 @@ buttons! {
 
 #[test]
 fn shared_names_prefer_instrument_buttons_and_generic_ids_work_on_every_device() {
-    assert_eq!(button_id(DevType::GENERIC, "LEFT"), Some(GENERIC_LEFT));
-    assert_eq!(button_id(DevType::DANCEPAD, "LEFT"), Some(DANCEPAD_LEFT));
+    assert_eq!(button_id(DevType::Generic, "LEFT"), Some(GENERIC_LEFT));
+    assert_eq!(button_id(DevType::DancePad, "LEFT"), Some(DANCEPAD_LEFT));
     assert_eq!(
-        binding(DevType::GUITAR, GENERIC_LEFT),
-        (NavButton::LEFT, "GENERIC LEFT (NavButton::LEFT)")
+        binding(DevType::Guitar, GENERIC_LEFT),
+        (NavButton::Left, "GENERIC LEFT (NavButton::LEFT)")
     );
     assert_eq!(
-        binding(DevType::DRUMS, DRUMS_GREEN_CYMBAL),
-        (NavButton::SOME, "DRUMS GREEN_CYMBAL (NavButton::SOME)")
+        binding(DevType::Drums, DRUMS_GREEN_CYMBAL),
+        (
+            NavButton::Instrument,
+            "DRUMS GREEN_CYMBAL (NavButton::SOME)"
+        )
     );
     assert_eq!(
-        binding(DevType::PIANO, DRUMS_GREEN_CYMBAL),
-        (NavButton::NONE, "")
+        binding(DevType::Piano, DRUMS_GREEN_CYMBAL),
+        (NavButton::None, "")
     );
 }

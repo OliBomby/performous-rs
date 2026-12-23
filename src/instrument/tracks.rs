@@ -17,7 +17,7 @@ pub fn tracks(device: DevType) -> Box<Tracks> {
 }
 
 pub fn level_name(device: DevType, level: i32) -> &'static str {
-    let labels = if device == DevType::DANCEPAD {
+    let labels = if device == DevType::DancePad {
         ["Beginner", "Easy", "Medium", "Hard", "Challenge"]
     } else {
         ["Kids", "Easy", "Medium", "Hard", "Expert"]
@@ -28,7 +28,7 @@ pub fn level_name(device: DevType, level: i32) -> &'static str {
 impl Tracks {
     pub fn add_band(&mut self, band: &crate::guitar::types::Band) {
         for part in &band.parts {
-            let accepts = if self.device == DevType::DRUMS {
+            let accepts = if self.device == DevType::Drums {
                 part.is_drum()
             } else {
                 part.is_guitar()
@@ -62,7 +62,7 @@ impl Tracks {
         if self.entries.is_empty() {
             return false;
         }
-        self.index = if self.device == DevType::DANCEPAD {
+        self.index = if self.device == DevType::DancePad {
             self.entries
                 .iter()
                 .position(|t| t.name == "dance-single")
@@ -78,7 +78,7 @@ impl Tracks {
         if len == 0 {
             return;
         }
-        if delta == 0 && self.device == DevType::DANCEPAD {
+        if delta == 0 && self.device == DevType::DancePad {
             self.start(0);
         } else if delta < 0 {
             self.index = self.index.checked_sub(1).unwrap_or(len - 1);
@@ -150,7 +150,7 @@ impl Tracks {
                     offer(level);
                 }
             }
-            Search::Step if self.device == DevType::DANCEPAD => {
+            Search::Step if self.device == DevType::DancePad => {
                 let first = current.saturating_add(delta);
                 if delta < 0 {
                     for &level in levels.iter().rev().filter(|&&level| level <= first) {
@@ -181,7 +181,7 @@ impl Tracks {
             choice: Choice::Keep,
             level: current,
         };
-        if self.device != DevType::DRUMS && track != self.index && track < self.entries.len() {
+        if self.device != DevType::Drums && track != self.index && track < self.entries.len() {
             update.choice = Choice::Track;
         } else if let Some(&level) = self.levels().get(difficulty).filter(|&&l| l != current) {
             update.choice = Choice::Level;
@@ -212,7 +212,7 @@ impl Tracks {
     }
 
     pub fn mode_name(&self, level: i32, keyboard: bool) -> String {
-        let suffix = if keyboard && self.device == DevType::DANCEPAD {
+        let suffix = if keyboard && self.device == DevType::DancePad {
             " (kbd)"
         } else {
             ""

@@ -12,24 +12,20 @@ use crate::logging::{
 };
 use crate::profiles::Profiles;
 use crate::{profiles::ScoreEntry, settings::Registry};
-use std::io;
+use std::{io, path::PathBuf};
 
 pub struct Book {
-    pub(super) filename: Vec<u8>,
+    pub(super) filename: PathBuf,
     failed: bool,
     players: Profiles,
     history: History,
     pub(super) songs: SongIndex,
 }
 
-pub fn book(filename: &[u8]) -> Box<Book> {
-    Box::new(Book::new(filename))
-}
-
 impl Book {
-    pub(super) fn new(filename: &[u8]) -> Self {
+    pub fn new(filename: impl Into<PathBuf>) -> Self {
         Self {
-            filename: filename.to_vec(),
+            filename: filename.into(),
             failed: false,
             players: Profiles::default(),
             history: History::default(),
@@ -37,8 +33,9 @@ impl Book {
         }
     }
 
-    pub fn song_index(&self) -> Box<SongIndex> {
-        Box::new(self.songs.clone())
+    #[cfg(test)]
+    pub(crate) fn song_index(&self) -> SongIndex {
+        self.songs.clone()
     }
 
     pub fn load(&mut self, text: &Text) -> Result<bool, String> {
@@ -50,8 +47,7 @@ impl Book {
     }
 
     fn read(&mut self, text: &Text) -> Result<bool, String> {
-        let path = crate::library::native_path(&self.filename).map_err(|e| e.to_string())?;
-        if !path.try_exists().map_err(|e| e.to_string())? {
+        if !self.filename.try_exists().map_err(|e| e.to_string())? {
             return Ok(false);
         }
         let document = crate::xml::read_document(&self.filename)?;
@@ -92,7 +88,7 @@ impl Book {
         self.players.entries().len()
     }
 
-    pub fn total_scores(&self) -> usize {
+    pub(crate) fn total_scores(&self) -> usize {
         self.history.entries().len()
     }
 
@@ -154,7 +150,7 @@ impl Book {
         };
         if self.credit(board, song, level, minimum)? {
             record(
-                System::DATABASE,
+                System::Database,
                 Level::Info,
                 format!(
                     "Added new hiscore. Score={} on track={} for song id={song}, on level={level}",
@@ -229,29 +225,24 @@ fn invalid_song(chart: &Chart, reason: Option<&str>) {
         message.push_str(", error=");
         message.push_str(reason);
     }
-    record(System::DATABASE, Level::Error, message.as_bytes());
+    record(System::Database, Level::Error, message.as_bytes());
 }
 
 impl Book {
     // Browser rankings use object identity. Score entry and the panel also
     // work for a reloaded chart with the same filename.
-    pub fn live_count(&self, song: &Song, level: u16) -> Result<usize, &'static str> {
+    pub(crate) fn live_count(&self, song: &Song, level: u16) -> Result<usize, &'static str> {
         Ok(self.score_count(self.songs.identify(song)?, level))
     }
 
-    pub fn live_top(&self, song: &Song, level: u16) -> Result<u32, &'static str> {
-        if song.is_null() {
-            return Ok(0);
-        }
+    pub(crate) fn live_top(&self, song: &Song, level: u16) -> Result<u32, &'static str> {
         let id = self.songs.identify(song).inspect_err(|reason| {
-            if let Some(chart) = song.read() {
-                invalid_song(&chart, Some(reason));
-            }
+            invalid_song(&song.read(), Some(reason));
         })?;
         Ok(self.top(id, level))
     }
 
-    pub fn prepare_entry(
+    pub(crate) fn prepare_entry(
         &self,
         board: &mut Board,
         song: &Song,
@@ -259,9 +250,7 @@ impl Book {
         settings: &Registry,
     ) -> Result<bool, String> {
         let (level, minimum) = rules(settings)?;
-        let Some(chart) = song.read() else {
-            return Ok(false);
-        };
+        let chart = song.read();
         if board.rows().is_empty() {
             return Ok(false);
         }
@@ -272,7 +261,7 @@ impl Book {
         self.seek_eligible(board, id, level, minimum)
     }
 
-    pub fn award(
+    pub(crate) fn award(
         &mut self,
         board: &mut Board,
         entry: &mut ScoreEntry,
@@ -284,10 +273,7 @@ impl Book {
         if board.rows().is_empty() {
             return Ok(false);
         }
-        let Some(chart) = song.read() else {
-            board.advance();
-            return Ok(false);
-        };
+        let chart = song.read();
         if let Some(id) = self.songs.lookup(&chart, text)? {
             return self.submit(board, entry, id, level, minimum);
         }
@@ -302,7 +288,7 @@ impl Book {
 
     fn missing_player(&self) {
         record(
-            System::DATABASE,
+            System::Database,
             Level::Error,
             format!(
                 "Cannot find player id for player={}",

@@ -1,25 +1,15 @@
+use std::ffi::OsString;
 use std::fs::{self, ReadDir};
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub struct Folder {
-    pub name: Vec<u8>,
-}
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Event {
-    File,
-    Ignored,
-    DepthLimit,
-    Error,
-    Done,
+    File(PathBuf),
+    Ignored(PathBuf),
+    DepthLimit(PathBuf),
+    /// Yield periodically so a large tree without charts can still be cancelled.
     Continue,
-}
-
-pub struct Entry {
-    pub event: Event,
-    pub path: Vec<u8>,
-    pub message: String,
 }
 
 pub struct Scan {
@@ -43,17 +33,17 @@ pub(crate) fn path(bytes: &[u8]) -> io::Result<PathBuf> {
     native_path(bytes).map(Path::to_path_buf)
 }
 
-pub fn scan(root: &[u8]) -> io::Result<Box<Scan>> {
-    Ok(Box::new(Scan {
-        stack: vec![fs::read_dir(path(root)?)?],
-    }))
+pub fn scan(root: &Path) -> io::Result<Scan> {
+    Ok(Scan {
+        stack: vec![fs::read_dir(root)?],
+    })
 }
 
 /// The path picker lists one level, following directory symlinks. Keep
 /// names in native filesystem order, including non-UTF-8 names on Unix.
-pub fn folders(root: &[u8], hidden: bool) -> io::Result<Vec<Folder>> {
+pub fn folders(root: &Path, hidden: bool) -> io::Result<Vec<OsString>> {
     let mut names = Vec::new();
-    for entry in fs::read_dir(path(root)?)? {
+    for entry in fs::read_dir(root)? {
         let entry = entry?;
         let name = entry.file_name();
         if !hidden && name.as_encoded_bytes().starts_with(b".") {
@@ -74,12 +64,7 @@ pub fn folders(root: &[u8], hidden: bool) -> io::Result<Vec<Folder>> {
     }
     #[cfg(not(windows))]
     names.sort_unstable();
-    Ok(names
-        .into_iter()
-        .map(|name| Folder {
-            name: name.into_encoded_bytes(),
-        })
-        .collect())
+    Ok(names)
 }
 
 fn candidate(name: &[u8]) -> bool {
@@ -93,33 +78,20 @@ fn candidate(name: &[u8]) -> bool {
             .is_some_and(|s| s.eq_ignore_ascii_case(b".sm"))
 }
 
-fn event(kind: Event, file: PathBuf) -> Entry {
-    Entry {
-        event: kind,
-        path: file.into_os_string().into_encoded_bytes(),
-        message: String::new(),
+impl Iterator for Scan {
+    type Item = io::Result<Event>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.walk().transpose()
     }
 }
 
 impl Scan {
-    /// Yield to the caller periodically even in trees without any charts so
-    /// that shutdown can cancel the walk. Keep native directory iteration
-    /// order, including repeated paths through directory symlinks.
-    pub fn step(&mut self) -> Entry {
-        match self.walk() {
-            Ok(entry) => entry,
-            Err(e) => Entry {
-                event: Event::Error,
-                path: Vec::new(),
-                message: e.to_string(),
-            },
-        }
-    }
-
-    fn walk(&mut self) -> io::Result<Entry> {
+    // Keep native iteration order, including repeated paths through directory symlinks.
+    fn walk(&mut self) -> io::Result<Option<Event>> {
         for _ in 0..64 {
             let Some(current) = self.stack.last_mut() else {
-                return Ok(event(Event::Done, PathBuf::new()));
+                return Ok(None);
             };
             let Some(item) = current.next() else {
                 self.stack.pop();
@@ -129,7 +101,7 @@ impl Scan {
             let ty = item.file_type()?;
             if ty.is_dir() || (ty.is_symlink() && item.path().is_dir()) {
                 if self.stack.len() > 10 {
-                    return Ok(event(Event::DepthLimit, item.path()));
+                    return Ok(Some(Event::DepthLimit(item.path())));
                 }
                 self.stack.push(fs::read_dir(item.path())?);
                 continue;
@@ -138,12 +110,13 @@ impl Scan {
             let bytes = name.as_encoded_bytes();
             if candidate(bytes) {
                 let ignored = bytes.starts_with(b"._") || bytes.starts_with(b".#");
-                return Ok(event(
-                    if ignored { Event::Ignored } else { Event::File },
-                    item.path(),
-                ));
+                return Ok(Some(if ignored {
+                    Event::Ignored(item.path())
+                } else {
+                    Event::File(item.path())
+                }));
             }
         }
-        Ok(event(Event::Continue, PathBuf::new()))
+        Ok(Some(Event::Continue))
     }
 }

@@ -15,6 +15,7 @@ use crate::{
     },
 };
 use std::io;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 struct FolderLabels {
@@ -27,39 +28,37 @@ struct FolderLabels {
 }
 
 struct Location {
-    root: Vec<u8>,
-    parent: Vec<u8>,
+    root: PathBuf,
+    parent: PathBuf,
     native: Vec<u8>,
 }
 
-fn native(path: &[u8]) -> io::Result<Vec<u8>> {
-    assets::narrow(assets::types::Name {
-        bytes: path.to_vec(),
-    })
+fn native(path: &Path) -> io::Result<Vec<u8>> {
+    Ok(assets::narrow_bytes(path.as_os_str().as_encoded_bytes())?.into_owned())
 }
 
 impl Location {
-    fn new(path: &[u8]) -> io::Result<Self> {
+    fn new(path: &Path) -> io::Result<Self> {
         let native = native(path)?;
         let parent = crate::platform::paths::folder_parent(path)?;
         Ok(Self {
-            root: path.to_vec(),
-            parent,
+            root: path.to_owned(),
+            parent: parent.to_owned(),
             native,
         })
     }
 
     fn warn(&self, action: &str, message: &str) -> io::Result<()> {
         let mut line = format!("Cannot {action} folders in ").into_bytes();
-        line.extend(assets::locations().label_bytes(&self.root)?);
+        line.extend(assets::locations().label_bytes(self.root.as_os_str().as_encoded_bytes())?);
         line.extend_from_slice(b": ");
         line.extend_from_slice(message.as_bytes());
-        record(System::FILESYSTEM, Level::Warning, &line);
+        record(System::Filesystem, Level::Warning, &line);
         Ok(())
     }
 }
 
-fn display_name(path: &[u8]) -> io::Result<String> {
+fn display_name(path: &Path) -> io::Result<String> {
     String::from_utf8(native(path)?)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid UTF-8 string"))
 }
@@ -72,7 +71,7 @@ pub struct FolderPicker {
     captions: Vec<Caption>,
 }
 
-pub fn folder_picker() -> Box<FolderPicker> {
+pub(crate) fn folder_picker() -> Box<FolderPicker> {
     Box::new(FolderPicker {
         theme: None,
         nav: super::state(),
@@ -110,7 +109,7 @@ impl FolderPicker {
             parent: painter.caption("..", "Go to parent folder")?,
             child: painter.translate("Open folder")?,
         };
-        let home = Location::new(&assets::locations().home.bytes)?;
+        let home = Location::new(&assets::locations().home)?;
         self.theme = Some(graph::audio_devices_theme(painter)?);
         self.labels = labels;
         self.populate(host, home)?;
@@ -135,7 +134,7 @@ impl FolderPicker {
                 .listing
                 .rows
                 .first()
-                .is_some_and(|row| row.path != location.root)
+                .is_some_and(|row| row.path.as_os_str() != location.root.as_os_str())
         {
             return Ok(());
         }
@@ -180,7 +179,7 @@ impl FolderPicker {
             Action::Decrease | Action::Activate if !self.captions.is_empty() => {
                 let index = self.nav.selected as usize;
                 record(
-                    System::LOGGER,
+                    System::Logger,
                     Level::Debug,
                     format!("Selected menu option={}", self.captions[index].name).as_bytes(),
                 );
@@ -212,7 +211,7 @@ impl FolderPicker {
         self.listing = Directory::default();
     }
 
-    pub fn paint(
+    pub(crate) fn paint(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -265,8 +264,8 @@ fn failed_navigation_keeps_the_previous_folder_and_selection() {
     let path = dir.path();
     let child = path.join("child");
     std::fs::create_dir(&child).unwrap();
-    let home = Location::new(path.as_os_str().as_encoded_bytes()).unwrap();
-    let target = Location::new(child.as_os_str().as_encoded_bytes()).unwrap();
+    let home = Location::new(path).unwrap();
+    let target = Location::new(&child).unwrap();
     let mut picker = folder_picker();
     let read = |loc: &Location| directory(&loc.root, &loc.parent, false, false);
     picker.show_listing(&home, read(&home)).unwrap();

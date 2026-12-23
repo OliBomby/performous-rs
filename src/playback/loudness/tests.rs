@@ -29,7 +29,7 @@ fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
     let songs = paths.iter().map(|p| song(p)).collect::<Vec<_>>();
     let queue = Queue::default();
     queue.push(songs[0].clone());
-    let selected = Mutex::new(songs[2].clone());
+    let selected = Mutex::new(Some(songs[2].clone()));
     let pass = Pass {
         roots: vec![root],
         songs: Arc::new(vec![
@@ -55,7 +55,7 @@ fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
             queue.push(songs[1].clone());
         }
         if seen.len() == 3 {
-            *selected.lock().unwrap() = songs[3].clone();
+            *selected.lock().unwrap() = Some(songs[3].clone());
         }
     });
     assert_eq!(seen, paths);
@@ -93,7 +93,7 @@ fn queued_and_selected_alternates_get_independent_gain_before_library_tracks() {
         stop: Arc::default(),
     };
     let mut groups = Vec::new();
-    pass.for_each(&queue, &Mutex::new(song(&selected)), |files| {
+    pass.for_each(&queue, &Mutex::new(Some(song(&selected))), |files| {
         groups.push(files.to_vec());
     });
     assert_eq!(
@@ -114,7 +114,6 @@ fn ordinary_charts_keep_their_stems_even_when_another_backing_has_the_same_lengt
     }
     let mut band = song(&second);
     band.edit()
-        .unwrap()
         .music
         .set_track("drums", stem.as_os_str().as_encoded_bytes());
     let pass = Pass {
@@ -252,10 +251,10 @@ fn background_worker_caches_unindexed_files_and_leaves_sources_alone() {
     progress.song_roots().push(root);
     assert!(progress.start());
     let mut tagger = Tagger::start(Arc::default()).unwrap();
-    tagger.update(&progress, Song::default(), false);
+    tagger.update(&progress, None, false);
     assert!(tagger.stop.is_none());
     progress.finish();
-    tagger.update(&progress, Song::default(), true);
+    tagger.update(&progress, None, true);
     let start = Instant::now();
     while cache::shared().factor(&file).is_none() {
         assert!(

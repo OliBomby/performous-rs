@@ -9,24 +9,19 @@ use crate::logging::{
 use crate::playback::Singers;
 use crate::profiles::ScoreEntry;
 
-pub struct Store {
+pub(crate) struct Store {
     book: Book,
     board: Board,
     singers: Singers,
 }
 
-pub fn open_history(text: &Text) -> std::io::Result<Box<Store>> {
-    let path =
-        crate::library::native_path(&crate::assets::locations().config.bytes)?.join("database.xml");
-    Ok(open_store(path.as_os_str().as_encoded_bytes(), text))
-}
-
-pub fn open_store(filename: &[u8], text: &Text) -> Box<Store> {
-    let mut store = Box::new(Store {
-        book: Book::new(filename),
+pub(crate) fn open_history(text: &Text) -> Store {
+    let path = crate::assets::locations().config.join("database.xml");
+    let mut store = Store {
+        book: Book::new(path),
         board: Board::default(),
         singers: Singers::default(),
-    });
+    };
     match store.book.load(text) {
         Ok(true) => store.summary("Loaded", "from"),
         Ok(false) => (),
@@ -37,11 +32,11 @@ pub fn open_store(filename: &[u8], text: &Text) -> Box<Store> {
 
 impl Store {
     fn log(&self, level: Level, prefix: &str, suffix: &str) {
-        let path = &self.book.filename;
+        let path = self.book.filename.as_os_str().as_encoded_bytes();
         let label = crate::assets::locations().label_bytes(path);
         let path = label.as_deref().unwrap_or(path);
         record(
-            System::DATABASE,
+            System::Database,
             level,
             &[prefix.as_bytes(), path, suffix.as_bytes()].concat(),
         );
@@ -86,23 +81,23 @@ impl Store {
 }
 
 impl crate::profiles::types::SongScores<'_> {
-    pub fn mark_broken(&self, broken: bool) {
-        self.store
-            .index()
-            .set_broken(self.playing.stage_song(), broken);
+    pub(crate) fn mark_broken(&self, broken: bool) {
+        if let Ok(song) = self.playing.stage_song() {
+            self.store.index().set_broken(song, broken);
+        }
     }
 
-    pub fn link_song(&self) -> Result<(), String> {
+    pub(crate) fn link_song(&self) -> Result<(), String> {
         self.store
             .index()
-            .link(self.playing.stage_song().clone(), self.text)
+            .link(self.playing.stage_song()?.clone(), self.text)
             .map(|_| ())
     }
 
-    pub fn prepare_entry(&mut self) -> Result<bool, String> {
+    pub(crate) fn prepare_entry(&mut self) -> Result<bool, String> {
         self.store.book.prepare_entry(
             &mut self.store.board,
-            self.playing.score_song(),
+            self.playing.score_song()?,
             self.text,
             self.text.settings(),
         )
@@ -112,7 +107,7 @@ impl crate::profiles::types::SongScores<'_> {
         self.store.book.award(
             &mut self.store.board,
             entry,
-            self.playing.score_song(),
+            self.playing.score_song()?,
             self.text,
             self.text.settings(),
         )

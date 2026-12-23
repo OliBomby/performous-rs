@@ -6,7 +6,7 @@ use crate::fields::substitute_count;
 
 pub struct Labels;
 
-pub fn config_labels() -> std::io::Result<&'static Labels> {
+pub(crate) fn config_labels() -> std::io::Result<&'static Labels> {
     Ok(&Labels)
 }
 

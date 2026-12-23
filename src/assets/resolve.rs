@@ -122,14 +122,13 @@ pub(crate) fn relative_name(path: &Path, base: &Path) -> io::Result<PathBuf> {
 
 /// Filenames appear as supplied in diagnostics. Inside the installation
 /// show the top-level directory too, but leave the base itself absolute.
-pub fn display_path(input: &[u8], base: &[u8]) -> io::Result<Name> {
+pub fn display_path(input: &[u8], base: &Path) -> io::Result<Name> {
     if input.is_empty() {
         return Ok(Name {
             bytes: b"<blank>".to_vec(),
         });
     }
     let path_name = path(input)?;
-    let base = path(base)?;
     let has_parent = path_name
         .parent()
         .is_some_and(|p| !p.as_os_str().is_empty())
@@ -143,7 +142,7 @@ pub fn display_path(input: &[u8], base: &[u8]) -> io::Result<Name> {
     };
     let result = if !base.as_os_str().is_empty()
         && target.as_os_str() != base.as_os_str()
-        && target.starts_with(&base)
+        && target.starts_with(base)
     {
         // A missing component followed by ".." can leave a newly
         // resolvable file. Native relative() resolves that path again.

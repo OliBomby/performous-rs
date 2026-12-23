@@ -18,7 +18,7 @@ pub struct Installation {
 
 static INSTALLATION: OnceLock<Installation> = OnceLock::new();
 
-pub fn bootstrap(shared: &str, locale: &str, roaming: &[u8]) -> io::Result<bool> {
+pub(crate) fn bootstrap(shared: &str, locale: &str, roaming: &[u8]) -> io::Result<bool> {
     if INSTALLATION.get().is_some() {
         return Ok(false);
     }
@@ -26,20 +26,20 @@ pub fn bootstrap(shared: &str, locale: &str, roaming: &[u8]) -> io::Result<bool>
     Ok(INSTALLATION.set(app).is_ok())
 }
 
-pub fn open_installation(paths: SystemPaths) -> io::Result<Installation> {
+pub(crate) fn open_installation(paths: SystemPaths) -> io::Result<Installation> {
     let app = Installation::new(paths)?;
     app.refresh(Vec::new())?;
     Ok(app)
 }
 
-pub fn installation() -> io::Result<&'static Installation> {
+pub(crate) fn installation() -> io::Result<&'static Installation> {
     INSTALLATION
         .get()
         .ok_or_else(|| io::Error::other("Performous data paths have not been initialized."))
 }
 
 // Early diagnostics can format paths before bootstrap.
-pub fn locations() -> &'static SystemPaths {
+pub(crate) fn locations() -> &'static SystemPaths {
     static EMPTY: OnceLock<SystemPaths> = OnceLock::new();
     INSTALLATION
         .get()
@@ -54,7 +54,7 @@ impl SystemPaths {
     }
 
     pub(crate) fn label_bytes(&self, path: &[u8]) -> io::Result<Vec<u8>> {
-        super::narrow(super::display_path(path, &self.base.bytes)?)
+        super::narrow(super::display_path(path, &self.base)?)
     }
 
     fn report(&self) -> io::Result<Vec<u8>> {
@@ -71,7 +71,7 @@ impl SystemPaths {
         ] {
             lines.extend_from_slice(BRANCH);
             lines.extend_from_slice(prefix.as_bytes());
-            lines.extend(self.label(dir)?);
+            lines.extend(self.label_bytes(dir.as_os_str().as_encoded_bytes())?);
         }
         Ok(lines)
     }
@@ -82,7 +82,7 @@ impl Installation {
         &self,
         settings: &crate::settings::Registry,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let info = |message: &[u8]| record(System::FILESYSTEM, Level::Info, message);
+        let info = |message: &[u8]| record(System::Filesystem, Level::Info, message);
         info(&self.paths.report()?);
         let mut blank = b"Testing a blank path: ".to_vec();
         blank.extend(self.paths.label(&Name::default())?);
@@ -90,7 +90,10 @@ impl Installation {
         if self.paths.migrated {
             let mut message =
                 b"Successfully moved configuration files to their new location, path=".to_vec();
-            message.extend(self.paths.label(&self.paths.config)?);
+            message.extend(
+                self.paths
+                    .label_bytes(self.paths.config.as_os_str().as_encoded_bytes())?,
+            );
             info(&message);
         }
         let extra = settings.read("paths/system", |list| {
@@ -128,7 +131,7 @@ impl Installation {
         Ok(file.bytes)
     }
 
-    pub fn resource(&self, theme: &str, file: &[u8]) -> io::Result<Name> {
+    pub(crate) fn resource(&self, theme: &str, file: &[u8]) -> io::Result<Name> {
         let result = self.lookup(theme, file)?;
         if result.found.bytes.is_empty() {
             let mut message = b"Unable to locate data file, tried:".to_vec();
@@ -136,13 +139,13 @@ impl Installation {
                 message.push(b'\n');
                 message.extend(self.paths.label(dir)?);
             }
-            record(System::FILESYSTEM, Level::Error, &message);
+            record(System::Filesystem, Level::Error, &message);
         }
         Ok(result.found)
     }
 
     fn new(paths: SystemPaths) -> io::Result<Self> {
-        let initial = roots(&paths.home.bytes, Vec::new())?;
+        let initial = roots(&paths.home, Vec::new())?;
         Ok(Self {
             paths,
             active: RwLock::new(Arc::new(initial)),
@@ -155,7 +158,7 @@ impl Installation {
 
     pub fn candidates(&self, extra: Vec<Name>) -> io::Result<Vec<Name>> {
         self.snapshot()
-            .directories(&self.paths.data.bytes, &self.paths.share.bytes, extra)
+            .directories(&self.paths.data, &self.paths.share, extra)
     }
 
     pub fn refresh(&self, extra: Vec<Name>) -> io::Result<Vec<Name>> {
@@ -165,7 +168,7 @@ impl Installation {
     }
 
     pub fn publish(&self, directories: impl AsRef<[Name]>) -> io::Result<()> {
-        let next = roots(&self.paths.home.bytes, directories)?;
+        let next = roots(&self.paths.home, directories)?;
         *self.active.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(next);
         Ok(())
     }
@@ -202,9 +205,9 @@ mod tests {
     #[test]
     fn path_diagnostics_preserve_blank_values_spacing_and_order() {
         let paths = SystemPaths {
-            base: name("base"),
-            share: name("share"),
-            config: name("config"),
+            base: "base".into(),
+            share: "share".into(),
+            config: "config".into(),
             ..Default::default()
         };
         let report = String::from_utf8(paths.report().unwrap()).unwrap();
@@ -246,9 +249,9 @@ mod tests {
     #[test]
     fn held_snapshot_stays_valid_while_new_paths_are_published() {
         let search = Installation::new(SystemPaths {
-            home: name("home"),
-            data: name("data"),
-            share: name("share"),
+            home: "home".into(),
+            data: "data".into(),
+            share: "share".into(),
             ..Default::default()
         })
         .unwrap();

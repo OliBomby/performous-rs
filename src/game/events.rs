@@ -231,7 +231,7 @@ mod tests {
                 Ok(())
             }
             fn navigate(&mut self, action: &Action) -> AssetResult<()> {
-                assert_eq!(action.button, NavButton::START);
+                assert_eq!(action.button, NavButton::Start);
                 assert_eq!(action.time, 123);
                 self.calls.push("start");
                 Ok(())
@@ -347,7 +347,7 @@ fn the_controller_sees_releases_and_the_platform_timestamp_before_screen_filteri
         router.dispatch_key(key, Default::default()).unwrap();
     }
     let nav = router.pop_action().unwrap();
-    assert_eq!(nav.button, crate::input::types::NavButton::VOLUME_DOWN);
+    assert_eq!(nav.button, crate::input::types::NavButton::VolumeDown);
     assert_eq!(nav.time, event.time);
     assert!(router.pop_action().is_none());
     event.kind = 0x303;

@@ -11,9 +11,8 @@ use std::cell::RefCell;
 
 struct Driver {
     events: RefCell<Vec<String>>,
-    song: Chart,
     sound: Box<Output>,
-    current: Box<NowPlaying>,
+    current: playlist::NowPlaying,
     config: Box<Registry>,
     devices: Router,
     broken: bool,
@@ -59,11 +58,12 @@ impl Default for Driver {
         for key in ["graphic/video", "graphic/webcam"] {
             config.setting(key).edit().set_flag(true).unwrap();
         }
+        let mut current = playlist::NowPlaying::default();
+        current.select_song(crate::library::Song::new(empty_chart(0)));
         Self {
             events: RefCell::default(),
-            song: empty_chart(0),
             sound: playback::output(),
-            current: playlist::now_playing(),
+            current,
             config,
             devices: input::router(),
             broken: false,
@@ -94,7 +94,7 @@ impl Host for Driver {
         &self.config
     }
     fn chart(&self) -> StageResult<crate::library::ChartRead<'_>> {
-        Ok(crate::library::ChartRead::fixture(&self.song))
+        Ok(self.current.stage_chart()?)
     }
     fn output(&self) -> &Output {
         &self.sound
@@ -156,24 +156,22 @@ impl Host for Driver {
     }
     fn load(&mut self, _: LoadPass) -> Result<(), String> {
         self.event("notes");
+        let mut chart = self.current.edit_stage()?;
         if self.broken {
-            self.song.warnings = "Could not open song file".into();
-            return Err(self.song.warnings.clone());
+            chart.warnings = "Could not open song file".into();
+            return Err(chart.warnings.clone());
         }
-        self.song.status = crate::library::types::LoadStatus::Full;
-        self.song.warnings.clear();
-        self.song.dance = charts::cached_dance();
-        if self.song.music.stems.is_empty() {
-            self.song.music.set_track("Guitar", &[]);
+        chart.status = crate::library::types::LoadStatus::Full;
+        chart.warnings.clear();
+        chart.dance = charts::cached_dance();
+        if chart.music.stems.is_empty() {
+            chart.music.set_track("Guitar", &[]);
         }
         Ok(())
     }
     fn activate(&mut self, screen: ScreenId) {
         if screen == ScreenId::Players {
-            assert_eq!(
-                self.current.score_song().identity(),
-                self.current.stage_song().identity()
-            );
+            assert_eq!(self.current.score_song(), self.current.stage_song());
         }
         self.event(screen.name());
     }
@@ -191,7 +189,8 @@ impl Host for Driver {
             host.sound.pause(false);
         }
         host.event("mix");
-        host.sound.mix_stage(stage, &host.song, mute);
+        host.sound
+            .mix_stage(stage, &*host.current.stage_chart()?, mute);
         Ok(())
     }
     fn router(&mut self) -> &mut Router {
@@ -240,7 +239,7 @@ fn aborts_with_warning_then_loads_instruments_after_camera_and_video_failures() 
         ..Default::default()
     };
     let mut stage = stage();
-    host.song.video.bytes.push(b'v');
+    host.current.edit_stage()?.video.bytes.push(b'v');
     host.enter(&mut stage)?;
     assert!(!stage.ready());
     host.check(&[
@@ -286,13 +285,13 @@ fn controller_input_requires_a_ready_stage_and_a_playable_chart() -> StageResult
     assert!(!scene.ready());
     host.enter(&mut scene)?;
     scene.set_menu(false);
-    assert!(scene.controller_events(&host.song, false));
-    assert!(!scene.controller_events(&host.song, true));
+    assert!(scene.controller_events(&*host.current.stage_chart()?, false));
+    assert!(!scene.controller_events(&*host.current.stage_chart()?, true));
     scene.set_menu(true);
-    assert!(!scene.controller_events(&host.song, false));
+    assert!(!scene.controller_events(&*host.current.stage_chart()?, false));
     scene.set_menu(false);
-    host.song.dance.tracks.clear();
-    assert!(!scene.controller_events(&host.song, false));
+    host.current.edit_stage()?.dance.tracks.clear();
+    assert!(!scene.controller_events(&*host.current.stage_chart()?, false));
     scene.reset();
     assert!(!scene.ready());
     Ok(())
@@ -316,7 +315,8 @@ fn cycle_audio_selects_one_mix_per_press_and_wraps_to_the_chart() -> StageResult
         let path = dir.path().join(file);
         std::fs::copy("tests/replays/channel-change.aac", &path)?;
         if !name.is_empty() {
-            host.song
+            host.current
+                .edit_stage()?
                 .music
                 .set_track(name, path.as_os_str().as_encoded_bytes());
         }
@@ -348,7 +348,7 @@ fn cycle_audio_selects_one_mix_per_press_and_wraps_to_the_chart() -> StageResult
     assert!(host.sound.paused());
     assert!(!host.option("audio/mute_vocals_track")?);
     host.sound
-        .play_files(&host.song.music, true, false, 0., 0.)?;
+        .play_files(&host.current.stage_chart()?.music, true, false, 0., 0.)?;
     assert_eq!(host.sound.cycle_audio(), None);
     Ok(())
 }
@@ -376,7 +376,7 @@ fn shortcuts_wait_for_entry_and_edit_before_flash_and_restart() -> StageResult {
     stage_input(&mut stage, &mut host, &key(4))?;
     assert!(host.option("graphic/webcam")?);
     stage_input(&mut stage, &mut host, &key(74))?;
-    host.song.dance.tracks.clear();
+    host.current.edit_stage()?.dance.tracks.clear();
     stage_input(&mut stage, &mut host, &key(74))?;
     stage_input(&mut stage, &mut host, &key(21))?;
     assert!(stage.ready());
@@ -407,13 +407,13 @@ fn start() -> Action {
     use input::types::{NavMenu, Source, SourceType};
     Action {
         source: Source {
-            kind: SourceType::NONE,
+            kind: SourceType::None,
             device: 0,
             channel: 0,
         },
-        device: DevType::GENERIC,
-        button: NavButton::START,
-        menu: NavMenu::NONE,
+        device: DevType::Generic,
+        button: NavButton::Start,
+        menu: NavMenu::None,
         time: 0,
         repeat: 0,
     }
@@ -448,7 +448,7 @@ fn pause_selection_marks_only_aborted_songs_as_broken() -> StageResult {
 fn results_keep_the_graded_song_for_player_entry() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
-    assert!(host.current.stage_chart().is_err());
+    assert!(playlist::NowPlaying::default().stage_chart().is_err());
     let graded = crate::library::Song::new(empty_chart(42));
     host.current.select_song(graded.clone());
     let state = Playback {
@@ -458,10 +458,10 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
     };
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&[]);
-    assert!(host.current.score_song().is_null());
+    assert!(host.current.score_song().is_err());
     assert!(host.current.score_chart().is_err());
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
-    assert_eq!(host.current.score_song().identity(), graded.identity());
+    assert_eq!(host.current.score_song()?, &graded);
     host.check(&["scores", "player song", "Players"]);
     host.current
         .select_song(crate::library::Song::new(empty_chart(77)));
@@ -472,11 +472,11 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
         .unwrap();
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     host.check(&["scores", "Playlist"]);
-    assert_eq!(host.current.score_song().identity(), graded.identity());
+    assert_eq!(host.current.score_song()?, &graded);
     assert_eq!(host.current.stage_chart()?.random_index, 77);
     assert!(std::ptr::eq(
         &host.current.score_chart()?.vocals,
-        &graded.read().unwrap().vocals
+        &graded.read().vocals
     ));
     Ok(())
 }
@@ -485,9 +485,9 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
 fn join_and_pause_use_the_original_button_and_playback_state() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
-    host.song.dance = charts::cached_dance();
+    host.current.edit_stage()?.dance = charts::cached_dance();
     let mut event = Action {
-        device: DevType::DANCEPAD,
+        device: DevType::DancePad,
         ..start()
     };
     let state = Playback {
@@ -499,7 +499,7 @@ fn join_and_pause_use_the_original_button_and_playback_state() -> StageResult {
     stage_action(&mut stage, &mut host, state, &event, 5)?;
     host.check(&["join"]);
     event = Action {
-        button: NavButton::PAUSE,
+        button: NavButton::Pause,
         ..start()
     };
     host.sound.pause(false);
@@ -518,7 +518,7 @@ fn results_precede_menus_and_exit_skips_overlays() -> StageResult {
     let mut stage = stage();
     let mut scene = Scene::default();
     let draw = |stage: &mut Stage, host: &mut Driver, scene: Scene| {
-        let hud = stage.hud(&host.song, scene);
+        let hud = stage.hud(&*host.current.stage_chart()?, scene);
         frame::finish_stage(stage, host, &hud)
     };
     stage.set_menu(true);
@@ -596,8 +596,8 @@ fn instrument_help_precedes_mixing_only_on_controller_charts() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
     play_stage(&mut stage, &mut host, -1.)?;
-    assert!(host.song.music.stems.is_empty());
-    host.song.dance = charts::cached_dance();
+    assert!(host.current.stage_chart()?.music.stems.is_empty());
+    host.current.edit_stage()?.dance = charts::cached_dance();
     play_stage(&mut stage, &mut host, -1.)?;
     play_stage(&mut stage, &mut host, -0.5)?;
     host.check(&["mix", "help", "mix", "mix"]);
@@ -608,7 +608,10 @@ fn instrument_help_precedes_mixing_only_on_controller_charts() -> StageResult {
 fn failed_music_open_returns_to_songs_and_allows_the_next_song() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
-    host.song.music.set_track("MAIN", b"missing\0audio.ogg");
+    host.current
+        .edit_stage()?
+        .music
+        .set_track("MAIN", b"missing\0audio.ogg");
     host.enter(&mut stage)?;
     assert!(!stage.ready());
     assert!(!host.output().paused());
@@ -617,7 +620,7 @@ fn failed_music_open_returns_to_songs_and_allows_the_next_song() -> StageResult 
     assert!(!events.iter().any(|e| e == "voices"));
     assert_eq!(events.last().unwrap(), "Song contains broken tracks!");
     leave_stage(&mut stage, &mut host)?;
-    host.song.music.stems.clear();
+    host.current.edit_stage()?.music.stems.clear();
     host.enter(&mut stage)?;
     assert!(stage.ready());
     Ok(())
@@ -632,7 +635,10 @@ fn failure_after_leaving_for_reload_cannot_strand_the_stage() -> StageResult {
         stage.set_menu(false);
         host.events.take();
         host.broken = broken_chart;
-        host.song.music.set_track("MAIN", b"missing\0audio.ogg");
+        host.current
+            .edit_stage()?
+            .music
+            .set_track("MAIN", b"missing\0audio.ogg");
         let desktop = crate::game::desktop();
         let reload = desktop.screen_input(0x300, 21, 0x40, 0xc0, &[]);
         stage_input(&mut stage, &mut host, &reload)?;

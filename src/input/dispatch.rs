@@ -9,7 +9,7 @@ use crate::logging::{
 };
 
 pub(super) fn report(level: Level, message: impl Into<Vec<u8>>) {
-    record_message(System::CONTROLLERS, level, message);
+    record_message(System::Controllers, level, message);
 }
 
 fn processed(event: &InputEvent) -> Result<(), &'static str> {
@@ -37,11 +37,9 @@ pub(crate) fn controllers(settings: &crate::settings::Registry) -> Result<Contro
         (&paths.share, "config/controllers.xml"),
         (&paths.config, "controllers.xml"),
     ] {
-        let path = crate::library::native_path(&root.bytes)
-            .map_err(|e| e.to_string())?
-            .join(name);
+        let path = root.join(name);
         if let Some(profiles) =
-            crate::xml::load_layer(&path, System::CONTROLLERS, super::parse_profiles)?
+            crate::xml::load_layer(&path, System::Controllers, super::parse_profiles)?
         {
             state.bindings.install(profiles)?;
         }
@@ -73,7 +71,7 @@ impl ControllerState {
     fn hardware(&mut self, input: InputEvent) -> Result<(), String> {
         if !self.router.dispatch_device(input, &self.bindings)? {
             let id = input.source.device as i32;
-            let name = if input.source.kind == SourceType::MIDI {
+            let name = if input.source.kind == SourceType::Midi {
                 self.midi.as_ref().ok_or("Missing MIDI host")?.label(id)
             } else {
                 self.joystick_label(id)?
@@ -102,7 +100,11 @@ impl ControllerState {
 }
 
 impl Router {
-    pub fn dispatch_key(&mut self, press: KeyPress, modes: Modes) -> Result<bool, &'static str> {
+    pub(crate) fn dispatch_key(
+        &mut self,
+        press: KeyPress,
+        modes: Modes,
+    ) -> Result<bool, &'static str> {
         let key = self.key_event(press, modes);
         if !key.message.is_empty() {
             report(
@@ -116,7 +118,7 @@ impl Router {
         Ok(key.event.button != GENERIC_UNASSIGNED)
     }
 
-    pub fn dispatch_device(
+    fn dispatch_device(
         &mut self,
         input: InputEvent,
         bindings: &Bindings,
@@ -144,7 +146,7 @@ impl Router {
         Ok(true)
     }
 
-    pub fn identify_device(
+    fn identify_device(
         &mut self,
         input: InputEvent,
         bindings: &mut Bindings,

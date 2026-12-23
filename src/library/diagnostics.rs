@@ -74,11 +74,11 @@ impl Diagnostics {
             chart,
             || {
                 assets::locations()
-                    .label_bytes(&chart.filename)
-                    .unwrap_or_else(|_| chart.filename.clone())
+                    .label_bytes(chart.filename_bytes())
+                    .unwrap_or_else(|_| chart.filename_bytes().to_vec())
             },
             |path, basename| asset_label(assets::locations(), path, basename),
-            |level, bytes| logging::record(System::SONGPARSER, level, bytes),
+            |level, bytes| logging::record(System::SongParser, level, bytes),
         );
     }
 
@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn asset_labels_preserve_lexical_filenames_and_empty_components() {
         let paths = assets::types::SystemPaths {
-            base: std::env::current_dir().unwrap().into(),
+            base: std::env::current_dir().unwrap(),
             ..Default::default()
         };
         let asset_label = |path: &[u8], basename| asset_label(&paths, path, basename);

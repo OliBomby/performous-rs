@@ -1,7 +1,7 @@
 //! Only the loading thread owns the cache index. The UI can retain live songs
 //! from an earlier scan until it is ready to switch to the new snapshot.
 use super::{
-    Cached, Entry, Event, Progress, native_path,
+    Cached, Event, Progress, native_path,
     types::{Chart, Header, LoadPass, ParseReport, Text},
 };
 use crate::{
@@ -14,12 +14,12 @@ use crate::{
 };
 use std::{io, path::Path, time::Instant};
 
-fn fresh_chart(path: &[u8], random_index: i32) -> io::Result<Chart> {
+fn fresh_chart(path: &Path, random_index: i32) -> io::Result<Chart> {
     // The folder is stored in the cache and used as a media base. A
     // configured trailing dot must survive the directory scan.
     let mut chart = super::empty_chart(random_index);
-    chart.folder = crate::platform::paths::folder_parent(path)?;
-    chart.filename = path.to_vec();
+    chart.folder = crate::platform::paths::folder_parent(path)?.to_owned();
+    chart.filename = path.to_owned();
     Ok(chart)
 }
 
@@ -28,7 +28,7 @@ impl Chart {
     // repeated root calls this again under the browser lock with the live
     // chart, so preview edits are included. Invalid JSON text must never
     // prevent the song itself from becoming playable.
-    pub fn cache_for_scan(&self, headers: &mut Vec<Header>) {
+    fn cache_for_scan(&self, headers: &mut Vec<Header>) {
         self.capture_header(headers, cache_warning);
     }
 
@@ -39,7 +39,7 @@ impl Chart {
     ) {
         match self.cache_header() {
             Ok(header) => headers.push(header),
-            Err(error) => warn(&self.filename, error),
+            Err(error) => warn(self.filename_bytes(), error),
         }
     }
 }
@@ -47,7 +47,7 @@ impl Chart {
 fn cache_warning(filename: &[u8], message: std::str::Utf8Error) {
     let path = crate::assets::locations().label_bytes(filename);
     report(
-        System::SONGCACHE,
+        System::SongCache,
         Level::Warning,
         "Skipping cache entry for ",
         path.as_deref().unwrap_or(filename),
@@ -74,10 +74,10 @@ fn parse_warning(path: &[u8], line: u32, reason: &str) -> Vec<u8> {
 
 trait Host {
     fn display_path(&self, path: &[u8]) -> io::Result<Vec<u8>>;
-    fn write_time(&self, path: &[u8]) -> io::Result<i64>;
+    fn write_time(&self, path: &Path) -> io::Result<i64>;
     fn publish_file(
         &mut self,
-        path: &[u8],
+        path: &Path,
         cached: Option<&mut Cached>,
         headers: &mut Vec<Header>,
     ) -> io::Result<bool>;
@@ -106,13 +106,13 @@ impl Host for DesktopScan<'_> {
         crate::assets::locations().label_bytes(path)
     }
 
-    fn write_time(&self, path: &[u8]) -> io::Result<i64> {
+    fn write_time(&self, path: &Path) -> io::Result<i64> {
         super::file_clock::write_time(path)
     }
 
     fn publish_file(
         &mut self,
-        path: &[u8],
+        path: &Path,
         cached: Option<&mut Cached>,
         headers: &mut Vec<Header>,
     ) -> io::Result<bool> {
@@ -122,10 +122,7 @@ impl Host for DesktopScan<'_> {
                 Cached::Live { chart, .. } => {
                     // Preview edits on an earlier visit belong in this copy.
                     let _guard = self.progress.lock_browser();
-                    chart
-                        .read()
-                        .ok_or_else(|| io::Error::other("Missing cached song"))?
-                        .cache_for_scan(headers);
+                    chart.read().cache_for_scan(headers);
                     self.publish(chart)?;
                 }
                 Cached::Saved {
@@ -138,7 +135,7 @@ impl Host for DesktopScan<'_> {
                     let mtime = header.mtime;
                     let update = chart
                         .cache_update()
-                        .map_err(|error| cache_warning(&chart.filename, error));
+                        .map_err(|error| cache_warning(chart.filename_bytes(), error));
                     let live = crate::library::Song::new(chart);
                     let result = self.publish(&live);
                     if let Ok(update) = update {
@@ -163,9 +160,9 @@ impl Host for DesktopScan<'_> {
             if report.platform_error {
                 return Err(io::Error::other(error));
             }
-            let label = Host::display_path(self, path)?;
+            let label = Host::display_path(self, path.as_os_str().as_encoded_bytes())?;
             record(
-                System::SONGS,
+                System::Songs,
                 Level::Warning,
                 &parse_warning(&label, report.line, &error),
             );
@@ -188,13 +185,7 @@ impl Host for DesktopScan<'_> {
             let collator = crate::collation::copy_collator().map_err(io::Error::other)?;
             let metadata = rows
                 .iter()
-                .map(|row| {
-                    row.song
-                        .read()
-                        .ok_or_else(|| io::Error::other("Missing song"))?
-                        .export_row()
-                        .map_err(io::Error::other)
-                })
+                .map(|row| row.song.read().export_row().map_err(io::Error::other))
                 .collect::<io::Result<Vec<_>>>()?;
             (collator, metadata)
         };
@@ -205,18 +196,15 @@ impl Host for DesktopScan<'_> {
         })?;
         for error in super::export_ordered(self.export, &metadata, &order)? {
             let _guard = self.progress.lock_browser();
-            let chart = rows[error.index]
-                .song
-                .read()
-                .ok_or_else(|| io::Error::other("Missing song"))?;
+            let chart = rows[error.index].song.read();
             report(
-                System::SONGS,
+                System::Songs,
                 Level::Error,
                 &format!(
                     "Error setting cover image for song={}(",
                     chart.info.description()
                 ),
-                &self.display_path(&chart.folder)?,
+                &self.display_path(chart.folder_bytes())?,
                 &format!("). Exception={}", error.message),
             );
         }
@@ -237,26 +225,25 @@ fn report(system: System, level: Level, prefix: &str, path: &[u8], suffix: &str)
 // original timestamp. Only an unchanged chart may reuse a live song.
 fn visit(
     host: &mut impl Host,
-    entry: &Entry,
+    entry: &Event,
     cached: Option<&mut Cached>,
     headers: &mut Vec<Header>,
 ) -> io::Result<bool> {
-    let path = &entry.path;
-    match entry.event {
-        Event::DepthLimit => {
+    let path = match entry {
+        Event::DepthLimit(path) => {
             report(
-                System::SONGS,
+                System::Songs,
                 Level::Info,
                 ">>> Not scanning for songs on ",
-                &host.display_path(path)?,
+                &host.display_path(path.as_os_str().as_encoded_bytes())?,
                 ", maximum depth reached (possibly due to cyclic symlinks.)",
             );
             return Ok(false);
         }
-        Event::Ignored => {
-            let name = native_path(path)?.file_name().unwrap_or_default();
+        Event::Ignored(path) => {
+            let name = path.file_name().unwrap_or_default();
             report(
-                System::SONGS,
+                System::Songs,
                 Level::Debug,
                 "Ignoring metadata/backup file ",
                 &host.display_path(name.as_encoded_bytes())?,
@@ -264,34 +251,35 @@ fn visit(
             );
             return Ok(false);
         }
-        Event::File => match cached {
-            Some(row) => {
-                // Even a zero timestamp requires a stat. A file may have
-                // disappeared between directory enumeration and this visit.
-                let current = host.write_time(path)?;
-                if current != 0 && current == row.mtime() {
-                    return host.publish_file(path, Some(row), headers);
-                }
-                report(
-                    System::SONGS,
-                    Level::Info,
-                    "Song=",
-                    &host.display_path(path)?,
-                    " has been modified on disk, re-reading.",
-                );
-            }
-            None => {
-                report(
-                    System::SONGS,
-                    Level::Info,
-                    "Found song=",
-                    &host.display_path(path)?,
-                    ", which was not present in the cache.",
-                );
-            }
-        },
-        Event::Error | Event::Continue | Event::Done => return Ok(false),
+        Event::File(path) => path,
+        Event::Continue => return Ok(false),
     };
+    match cached {
+        Some(row) => {
+            // Even a zero timestamp requires a stat. A file may have
+            // disappeared between directory enumeration and this visit.
+            let current = host.write_time(path)?;
+            if current != 0 && current == row.mtime() {
+                return host.publish_file(path, Some(row), headers);
+            }
+            report(
+                System::Songs,
+                Level::Info,
+                "Song=",
+                &host.display_path(path.as_os_str().as_encoded_bytes())?,
+                " has been modified on disk, re-reading.",
+            );
+        }
+        None => {
+            report(
+                System::Songs,
+                Level::Info,
+                "Found song=",
+                &host.display_path(path.as_os_str().as_encoded_bytes())?,
+                ", which was not present in the cache.",
+            );
+        }
+    }
     host.publish_file(path, None, headers)
 }
 
@@ -302,7 +290,7 @@ pub(super) fn run_scan(
 ) {
     if let Err(error) = request.scan(index, export) {
         record(
-            System::SONGS,
+            System::Songs,
             Level::Error,
             format!("Song loader error: {error}").as_bytes(),
         );
@@ -327,7 +315,7 @@ impl super::Reload {
             .iter()
             .filter_map(|root| dunce::canonicalize(native_path(&root.bytes).ok()?).ok())
             .collect();
-        let cache = native_path(&crate::assets::locations().cache.bytes)?.join("songs.json");
+        let cache = crate::assets::locations().cache.join("songs.json");
         let mut visitor = DesktopScan {
             progress: state,
             index,
@@ -347,7 +335,7 @@ impl Progress {
     ) -> io::Result<()> {
         const NEXT_LINE: &str = "\n             └---";
         record(
-            System::SONGCACHE,
+            System::SongCache,
             Level::Notice,
             b"Reading song cache file...",
         );
@@ -359,7 +347,7 @@ impl Progress {
             Ok((rows, skipped)) => {
                 if skipped != 0 {
                     report(
-                        System::SONGCACHE,
+                        System::SongCache,
                         Level::Warning,
                         &format!("Ignoring {skipped} invalid entries in "),
                         &cache_name()?,
@@ -370,7 +358,7 @@ impl Progress {
             }
             Err(error) => {
                 report(
-                    System::SONGCACHE,
+                    System::SongCache,
                     Level::Warning,
                     "Cannot read ",
                     &cache_name()?,
@@ -381,7 +369,7 @@ impl Progress {
         };
         let mut index = self.index_rows(rows.into_iter(), random);
         profile.checkpoint("load-cache", start.elapsed().as_nanos() as i64);
-        record(System::SONGCACHE, Level::Notice, b"Finished reading the song cache. Will now check songs on disk to update it if necessary.");
+        record(System::SongCache, Level::Notice, b"Finished reading the song cache. Will now check songs on disk to update it if necessary.");
 
         let mut total = 0usize;
         for folder in folders {
@@ -391,19 +379,17 @@ impl Progress {
             let root = &folder.bytes;
             let name = host.display_path(root)?;
             let mut count = 0usize;
-            let result = match native_path(root)?.metadata() {
+            let root = native_path(root)?;
+            let result = match root.metadata() {
                 Ok(meta) if meta.is_dir() => {
                     // A platform error ends only this root. Malformed charts
                     // are handled by publish_file and leave the walk running.
                     if let Err(error) = index.walk(root, self, |entry, cached, rows| {
-                        if entry.event == Event::Error {
-                            return Err(io::Error::other(entry.message.clone()));
-                        }
                         count += usize::from(visit(host, entry, cached, rows)?);
                         Ok(())
                     }) {
                         report(
-                            System::SONGS,
+                            System::Songs,
                             Level::Error,
                             "Error accessing ",
                             &name,
@@ -422,7 +408,7 @@ impl Progress {
                 }
                 _ => {
                     report(
-                        System::SONGS,
+                        System::Songs,
                         Level::Info,
                         "Not scanning directory=",
                         &name,
@@ -434,7 +420,7 @@ impl Progress {
             total += count;
             if let Err(error) = result {
                 report(
-                    System::SONGS,
+                    System::Songs,
                     Level::Error,
                     "Scanning directory=",
                     &name,
@@ -442,7 +428,7 @@ impl Progress {
                 );
             } else if count > 0 && self.running() {
                 report(
-                    System::SONGS,
+                    System::Songs,
                     Level::Info,
                     "Scanning directory=",
                     &name,
@@ -456,13 +442,13 @@ impl Progress {
         let result = if self.running() {
             host.export_list().and_then(|()| {
                 record(
-                    System::SONGS,
+                    System::Songs,
                     Level::Notice,
                     format!("Done. Loaded {total} songs.").as_bytes(),
                 );
                 index.save(cache, self)?;
                 if self.running() {
-                    record(System::SONGS, Level::Notice, b"Done updating cache.");
+                    record(System::Songs, Level::Notice, b"Done updating cache.");
                 }
                 Ok(())
             })
@@ -470,7 +456,7 @@ impl Progress {
             Ok(())
         };
         crate::logging::record_message(
-            System::PROFILER,
+            System::Profiler,
             Level::Debug,
             profile.report("songloader"),
         );
@@ -499,8 +485,8 @@ mod tests {
             Ok(root.to_vec())
         }
 
-        fn write_time(&self, path: &[u8]) -> io::Result<i64> {
-            if path == b"removed.txt" {
+        fn write_time(&self, path: &Path) -> io::Result<i64> {
+            if path == Path::new("removed.txt") {
                 return Err(io::ErrorKind::NotFound.into());
             }
             Ok(42)
@@ -508,7 +494,7 @@ mod tests {
 
         fn publish_file(
             &mut self,
-            path: &[u8],
+            path: &Path,
             cached: Option<&mut Cached>,
             headers: &mut Vec<Header>,
         ) -> io::Result<bool> {
@@ -526,7 +512,7 @@ mod tests {
                 assert!(cached.is_none());
             }
             headers.push(Header {
-                filename: String::from_utf8(path.to_vec()).unwrap(),
+                filename: path.to_str().unwrap().into(),
                 mtime: 42,
                 ..Header::default()
             });
@@ -579,17 +565,20 @@ mod tests {
     #[test]
     fn cache_tracks_live_changes_and_skips_only_the_unrepresentable_row() {
         let mut rows = Vec::new();
-        let mut chart = fresh_chart(b"songs/artist/song.txt", 18).unwrap();
+        let mut chart = fresh_chart(Path::new("songs/artist/song.txt"), 18).unwrap();
         chart.info.title = "Original".into();
         chart.capture_header(&mut rows, |_, _| panic!("valid chart"));
         chart.info.title = "Updated".into();
         chart.capture_header(&mut rows, |_, _| panic!("valid update"));
-        chart.filename = b"songs/artist/\xff.txt".to_vec();
-        let mut warning = None;
-        chart.capture_header(&mut rows, |name, error| {
-            warning = Some((name.to_owned(), error.valid_up_to()));
-        });
-        assert_eq!(warning, Some((chart.filename.clone(), 13)));
+        #[cfg(unix)]
+        {
+            chart.filename = crate::library::path(b"songs/artist/\xff.txt").unwrap();
+            let mut warning = None;
+            chart.capture_header(&mut rows, |name, error| {
+                warning = Some((name.to_owned(), error.valid_up_to()));
+            });
+            assert_eq!(warning, Some((chart.filename_bytes().to_vec(), 13)));
+        }
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].info.title, "Original");
         assert_eq!(rows[1].info.title, "Updated");
@@ -599,19 +588,19 @@ mod tests {
     #[test]
     fn header_load_keeps_the_native_path_and_takes_one_random_index() {
         let path = b"Music/Zo\xc3\xab/song.txt";
-        let chart = fresh_chart(path, -78).unwrap();
+        let chart = fresh_chart(native_path(path).unwrap(), -78).unwrap();
         assert_eq!(chart.random_index, -78);
-        assert_eq!(chart.folder, b"Music/Zo\xc3\xab");
-        assert_eq!(chart.filename, path);
-        let dotted = fresh_chart(b"Music/Album/./song.txt", 12).unwrap();
-        assert_eq!(dotted.folder, b"Music/Album/.");
-        assert_eq!(dotted.filename, b"Music/Album/./song.txt");
+        assert_eq!(chart.folder_bytes(), b"Music/Zo\xc3\xab");
+        assert_eq!(chart.filename_bytes(), path);
+        let dotted = fresh_chart(Path::new("Music/Album/./song.txt"), 12).unwrap();
+        assert_eq!(dotted.folder_bytes(), b"Music/Album/.");
+        assert_eq!(dotted.filename_bytes(), b"Music/Album/./song.txt");
         assert_eq!(dotted.cache_header().unwrap().folder, "Music/Album/.");
         #[cfg(unix)]
         {
-            let chart = fresh_chart(b"/a/\xff/song.ini", 15).unwrap();
-            assert_eq!(chart.folder, b"/a/\xff");
-            assert_eq!(chart.filename, b"/a/\xff/song.ini");
+            let chart = fresh_chart(native_path(b"/a/\xff/song.ini").unwrap(), 15).unwrap();
+            assert_eq!(chart.folder_bytes(), b"/a/\xff");
+            assert_eq!(chart.filename_bytes(), b"/a/\xff/song.ini");
         }
     }
 
@@ -666,11 +655,7 @@ mod tests {
             rows: 0,
             exported: false,
         };
-        let file = Entry {
-            event: Event::File,
-            path: b"removed.txt".to_vec(),
-            message: String::new(),
-        };
+        let file = Event::File("removed.txt".into());
         let mut headers = Vec::new();
         for mtime in [0, 41, 42] {
             let mut cached = Cached::Saved {
@@ -696,11 +681,7 @@ mod tests {
             rows: 0,
             exported: false,
         };
-        let file = Entry {
-            event: Event::File,
-            path: b"chart.txt".to_vec(),
-            message: String::new(),
-        };
+        let file = Event::File("chart.txt".into());
         let mut headers = Vec::new();
         for mtime in [0, 41, 42] {
             let mut cached = Cached::Saved {
@@ -716,11 +697,7 @@ mod tests {
         }
         assert_eq!(headers.len(), 3);
         for event in [Event::DepthLimit, Event::Ignored] {
-            let item = Entry {
-                event,
-                path: b"folder/._backup.txt".to_vec(),
-                message: String::new(),
-            };
+            let item = event("folder/._backup.txt".into());
             assert!(!visit(&mut reader, &item, None, &mut headers).unwrap());
         }
         assert_eq!(reader.rows, 3);
@@ -741,11 +718,7 @@ mod tests {
         fs::write(root.join("song.txt"), "").unwrap();
         let cache = root.join("songs.json");
         fs::write(&cache, "[invalid").unwrap();
-        let paths = roots(
-            root.as_os_str().as_encoded_bytes(),
-            vec![root.clone().into()],
-        )
-        .unwrap();
+        let paths = roots(&root, vec![root.clone().into()]).unwrap();
         let folders = paths
             .song_folders(
                 &[root.join("missing").into(), PathBuf::from("DATADIR").into()],

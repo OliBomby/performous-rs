@@ -33,7 +33,7 @@ const LANGUAGES: [(&str, &str); 18] = [
     ("zh_CN.UTF-8", "Chinese"),
 ];
 
-pub fn languages() -> Vec<Language> {
+pub(crate) fn languages() -> Vec<Language> {
     LANGUAGES
         .iter()
         .map(|&(key, name)| Language {
@@ -51,7 +51,7 @@ pub fn language_id(name: &str) -> u16 {
         .map_or(AUTO, |id| id as u16)
 }
 
-pub fn language_value(name: &str) -> &str {
+pub(crate) fn language_value(name: &str) -> &str {
     if language_id(name) == AUTO {
         "Auto"
     } else {
@@ -59,7 +59,7 @@ pub fn language_value(name: &str) -> &str {
     }
 }
 
-pub fn language_key(name: &str, system: &str) -> String {
+pub(crate) fn language_key(name: &str, system: &str) -> String {
     if name == "Auto" {
         return system.into();
     }
@@ -70,7 +70,7 @@ pub fn language_key(name: &str, system: &str) -> String {
         .into()
 }
 
-pub fn select_language(value: &str, from_settings: bool, system: &str) -> Language {
+pub(crate) fn select_language(value: &str, from_settings: bool, system: &str) -> Language {
     if from_settings {
         return Language {
             key: language_key(value, system),
@@ -91,7 +91,11 @@ pub fn select_language(value: &str, from_settings: bool, system: &str) -> Langua
     }
 }
 
-pub fn language_setting(current: &str, selected: &str, initialized: bool) -> LanguageSetting {
+pub(crate) fn language_setting(
+    current: &str,
+    selected: &str,
+    initialized: bool,
+) -> LanguageSetting {
     let current = language_id(current);
     let next = language_id(selected);
     let apply = initialized && (selected == "Auto" || current != next);
@@ -133,7 +137,12 @@ fn catalog_paths<E>(
 }
 
 pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std::error::Error>> {
-    let locale = crate::assets::narrow_bytes(&crate::assets::locations().locale.bytes)?;
+    let locale = crate::assets::narrow_bytes(
+        crate::assets::locations()
+            .locale
+            .as_os_str()
+            .as_encoded_bytes(),
+    )?;
     // An explicitly empty root adds both the empty path and /lang.
     let root = std::env::var_os("PERFORMOUS_ROOT").map(std::ffi::OsString::into_encoded_bytes);
     let root = root
@@ -144,7 +153,7 @@ pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std
     let mut paths = Vec::new();
     catalog_paths(root.as_deref(), &locale, |path| {
         record(
-            System::I18N,
+            System::I18n,
             Level::Debug,
             &[b"Add locale path=".as_slice(), path].concat(),
         );
@@ -175,7 +184,7 @@ pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std
         language_key(pref, "")
     };
     record(
-        System::I18N,
+        System::I18n,
         Level::Debug,
         format!("Checking if language is set in config... Language={key}").as_bytes(),
     );
@@ -237,7 +246,7 @@ pub(crate) fn set_language(
     from_settings: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     record(
-        System::I18N,
+        System::I18n,
         Level::Notice,
         format!("Setting language to: {value}.").as_bytes(),
     );
@@ -255,12 +264,12 @@ pub(crate) fn set_language(
     let mut orders = Orders::default();
     match orders.configure(&chosen.key) {
         Ok(()) => record(
-            System::I18N,
+            System::I18n,
             Level::Notice,
             format!("Current language: {}.", chosen.name).as_bytes(),
         ),
         Err(error) => {
-            record(System::I18N, Level::Warning, format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}").as_bytes());
+            record(System::I18n, Level::Warning, format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}").as_bytes());
             messages::select("en_US.UTF-8")?;
         }
     }

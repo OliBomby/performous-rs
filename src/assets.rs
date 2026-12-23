@@ -6,11 +6,14 @@ mod log_paths;
 mod resolve;
 mod search;
 pub use backgrounds::{Backgrounds, backgrounds};
-pub use install::system_paths;
-pub use log_paths::{LogPaths, log_paths};
+pub(crate) use install::system_paths;
+pub use log_paths::LogPaths;
 pub(crate) use resolve::relative_name;
 pub use resolve::{display_path, resolve_roots};
-pub use search::{Installation, bootstrap, installation, locations, open_installation};
+pub use search::Installation;
+#[cfg(test)]
+pub(crate) use search::open_installation;
+pub(crate) use search::{bootstrap, installation, locations};
 
 use crate::library::path;
 use std::borrow::Cow;
@@ -21,20 +24,22 @@ use std::path::{Path, PathBuf};
 use types::{Lookup, Name};
 
 pub mod types {
+    use std::path::PathBuf;
+
     #[derive(Debug, Default, PartialEq, Eq)]
     pub struct Name {
         pub bytes: Vec<u8>,
     }
     #[derive(Default)]
     pub struct SystemPaths {
-        pub base: Name,
-        pub share: Name,
-        pub locale: Name,
-        pub system: Name,
-        pub home: Name,
-        pub config: Name,
-        pub data: Name,
-        pub cache: Name,
+        pub base: PathBuf,
+        pub share: PathBuf,
+        pub locale: PathBuf,
+        pub system: PathBuf,
+        pub home: PathBuf,
+        pub config: PathBuf,
+        pub data: PathBuf,
+        pub cache: PathBuf,
         pub migrated: bool,
     }
 
@@ -108,9 +113,9 @@ pub struct Roots {
     directories: Vec<PathBuf>,
 }
 
-pub fn roots(home: &[u8], directories: impl AsRef<[Name]>) -> io::Result<Roots> {
+pub fn roots(home: &Path, directories: impl AsRef<[Name]>) -> io::Result<Roots> {
     Ok(Roots {
-        home: path(home)?,
+        home: home.to_owned(),
         directories: directories
             .as_ref()
             .iter()
@@ -154,11 +159,11 @@ impl Roots {
     /// DATADIR expands against the previous set before resolving the next one.
     pub fn directories(
         &self,
-        data: &[u8],
-        share: &[u8],
+        data: &Path,
+        share: &Path,
         extra: Vec<Name>,
     ) -> io::Result<Vec<Name>> {
-        let mut dirs = vec![path(data)?.into(), path(share)?.into()];
+        let mut dirs = vec![data.to_owned().into(), share.to_owned().into()];
         #[cfg(not(windows))]
         {
             let paths = std::env::var_os("XDG_DATA_DIRS")

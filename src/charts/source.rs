@@ -1,8 +1,8 @@
 //! Read through a bounded stream even if a chart grows while being scanned.
 use super::{is_ini, types::Format};
-use crate::library::path;
 use std::fs::File;
 use std::io::{self, Read};
+use std::path::Path;
 use std::{error::Error, fmt};
 
 #[derive(Debug)]
@@ -41,9 +41,8 @@ impl Error for ReadError {
 ///
 /// Returns [`ReadError::Io`] for unreadable or non-regular files and
 /// [`ReadError::WrongSize`] for charts outside 10 to 100,000 bytes.
-pub fn read_chart(filename: &[u8]) -> Result<Vec<u8>, ReadError> {
+pub fn read_chart(name: &Path) -> Result<Vec<u8>, ReadError> {
     const MAX: u64 = 100_000;
-    let name = path(filename)?;
     // A named pipe with a .txt suffix must not stall the scanner.
     if !name.metadata()?.is_file() {
         return Err(io::Error::other("Expected a regular file").into());

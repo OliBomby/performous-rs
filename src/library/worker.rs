@@ -30,7 +30,7 @@ impl Loader {
         &self.progress
     }
 
-    pub fn reload_configured(
+    pub(crate) fn reload_configured(
         &mut self,
         settings: &crate::settings::Registry,
     ) -> Result<(), Box<dyn std::error::Error>> {

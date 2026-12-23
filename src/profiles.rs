@@ -5,24 +5,24 @@ use types::{Action, Profile, Prompt};
 mod screen;
 use screen::EntryView;
 pub(crate) use screen::PlayerScreen;
-pub use screen::{Avatar, Avatars, PlayerArt, player_art};
+pub use screen::{Avatar, Avatars, PlayerArt};
 use std::collections::BTreeMap;
 
 pub mod types {
-    pub use crate::{
+    pub(crate) use crate::{
         catalog::types::Text, database::types::Player, playlist::NowPlaying, scores::Store,
         settings::Registry,
     };
 
     // The live chart and the chart retained for player entry can differ.
-    pub struct SongScores<'a> {
+    pub(crate) struct SongScores<'a> {
         pub store: &'a mut Store,
         pub playing: &'a NowPlaying,
         pub text: &'a Text,
     }
 
-    pub use crate::graph::types::{DrawState, Painter};
-    pub use crate::textures::types::{Layout, Uv};
+    pub(crate) use crate::graph::types::{DrawState, Painter};
+    pub(crate) use crate::textures::types::{Layout, Uv};
 
     pub struct Profile {
         pub id: u32,
@@ -102,7 +102,7 @@ impl Profile {
             .into_bytes();
             line.extend(assets::narrow(name.into())?);
             line.extend_from_slice(b"\" in Performous theme or data folders.");
-            record(System::DATABASE, Level::Error, &line);
+            record(System::Database, Level::Error, &line);
         }
         Ok(file.bytes)
     }
@@ -339,7 +339,7 @@ pub fn score_entry() -> ScoreEntry {
 }
 
 impl ScoreEntry {
-    pub fn localize(&mut self, labels: types::Labels) {
+    pub(crate) fn localize(&mut self, labels: types::Labels) {
         self.labels = labels;
         self.dirty = true;
     }
@@ -414,7 +414,7 @@ impl ScoreEntry {
         &self.search
     }
 
-    pub fn type_name(&mut self, players: &mut Profiles, text: &[u8], backspace: bool) {
+    pub(crate) fn type_name(&mut self, players: &mut Profiles, text: &[u8], backspace: bool) {
         if self.edit(text, backspace) {
             players.filter(&self.search);
         }
@@ -456,31 +456,31 @@ impl ScoreEntry {
         self.interacted = true;
         let empty = players.count() == 0;
         let delta = match button {
-            B::CANCEL if self.search.is_empty() => return Action::Songs,
-            B::CANCEL => {
+            B::Cancel if self.search.is_empty() => return Action::Songs,
+            B::Cancel => {
                 self.clear_filter(players);
                 return Action::Idle;
             }
             // Events may still arrive after the last score was committed.
-            B::START if !score => return Action::Idle,
-            B::START if empty => {
+            B::Start if !score => return Action::Idle,
+            B::Start if empty => {
                 players.add(self.search.clone(), String::new(), false, 0);
                 return Action::Create;
             }
-            B::START => return Action::Save,
+            B::Start => return Action::Save,
             _ if empty => return Action::Idle,
-            B::PAUSE => return Action::Pause,
-            B::LEFT | B::UP => -1,
-            B::RIGHT | B::DOWN => 1,
-            B::MOREUP => -10,
-            B::MOREDOWN => 10,
+            B::Pause => return Action::Pause,
+            B::Left | B::Up => -1,
+            B::Right | B::Down => 1,
+            B::MoreUp => -10,
+            B::MoreDown => 10,
             _ => return Action::Idle,
         };
         players.advance(delta);
         Action::Idle
     }
 
-    pub fn next_score(&mut self, qualifies: bool, players: &mut Profiles) -> bool {
+    pub(crate) fn next_score(&mut self, qualifies: bool, players: &mut Profiles) -> bool {
         self.dirty = true;
         if qualifies {
             self.clear_filter(players);
@@ -554,10 +554,10 @@ mod tests {
             type_hint: "Type".into(),
             query: "Search:".into(),
         });
-        let mut board = crate::scores::board();
+        let mut board = crate::scores::Board::default();
         board.instrument(
             4500,
-            crate::input::types::DevType::GUITAR,
+            crate::input::types::DevType::Guitar,
             "Bass Hard".into(),
             "Bass",
         );
@@ -571,7 +571,7 @@ mod tests {
         entry.edit("Zoë".as_bytes(), false);
         let view = entry.view(&players, row, points).unwrap();
         assert_eq!((&*view.song, &*view.order), ("Create", "Zoë\n"));
-        assert_eq!(entry.navigate(B::START, &mut players, true), Action::Create);
+        assert_eq!(entry.navigate(B::Start, &mut players, true), Action::Create);
         players.show_all();
         assert!(entry.view(&players, row, |_| Err(())).is_err());
         let view = entry.view(&players, row, points).unwrap();
@@ -601,17 +601,17 @@ mod tests {
         assert!(!entry.edit(&[0x80], false));
         assert_eq!(entry.search(), "Zoë");
         assert_eq!(entry.prompt(true, true), Prompt::NewPlayer);
-        assert_eq!(entry.navigate(B::START, &mut players, true), Action::Create);
+        assert_eq!(entry.navigate(B::Start, &mut players, true), Action::Create);
         assert!(entry.next_score(true, &mut players));
         assert_eq!(players.current_name(), "Zoë");
         assert_eq!(entry.search(), "");
         assert_eq!(entry.prompt(false, true), Prompt::Player);
-        assert_eq!(entry.navigate(B::START, &mut players, true), Action::Save);
+        assert_eq!(entry.navigate(B::Start, &mut players, true), Action::Save);
         assert!(!entry.next_score(false, &mut players));
         assert_eq!(entry.prompt(false, false), Prompt::NoScore);
-        assert_eq!(entry.navigate(B::START, &mut players, false), Action::Idle);
+        assert_eq!(entry.navigate(B::Start, &mut players, false), Action::Idle);
         players.apply_filter(&[]);
-        assert_eq!(entry.navigate(B::START, &mut players, false), Action::Idle);
+        assert_eq!(entry.navigate(B::Start, &mut players, false), Action::Idle);
     }
 
     #[test]
@@ -628,11 +628,11 @@ mod tests {
         assert!(!entry.edit(&[], false));
         assert!(!entry.expired());
         entry.start(0, &mut players);
-        assert_eq!(entry.navigate(B::PAUSE, &mut players, true), Action::Idle);
+        assert_eq!(entry.navigate(B::Pause, &mut players, true), Action::Idle);
         assert!(!entry.expired());
         entry.edit(b"ab", false);
-        assert_eq!(entry.navigate(B::CANCEL, &mut players, true), Action::Idle);
-        assert_eq!(entry.navigate(B::CANCEL, &mut players, true), Action::Songs);
+        assert_eq!(entry.navigate(B::Cancel, &mut players, true), Action::Idle);
+        assert_eq!(entry.navigate(B::Cancel, &mut players, true), Action::Songs);
     }
 
     #[test]
@@ -644,19 +644,19 @@ mod tests {
         }
         players.show_all();
         for (button, id) in [
-            (B::LEFT, 12),
-            (B::MOREDOWN, 10),
-            (B::DOWN, 11),
-            (B::MOREUP, 1),
-            (B::RIGHT, 2),
-            (B::UP, 1),
+            (B::Left, 12),
+            (B::MoreDown, 10),
+            (B::Down, 11),
+            (B::MoreUp, 1),
+            (B::Right, 2),
+            (B::Up, 1),
         ] {
             assert_eq!(entry.navigate(button, &mut players, true), Action::Idle);
             assert_eq!(players.selected_id(), Some(id));
         }
         entry.edit(b"2", false);
         players.apply_filter(&[1, 11]);
-        assert_eq!(entry.navigate(B::CANCEL, &mut players, true), Action::Idle);
+        assert_eq!(entry.navigate(B::Cancel, &mut players, true), Action::Idle);
         assert_eq!(players.count(), 12);
         assert_eq!(players.selected_id(), Some(2));
     }
@@ -698,8 +698,8 @@ mod matching {
             std::fs::write(image(theme), b"").unwrap();
         }
         let search = open_installation(SystemPaths {
-            base: root.clone().into(),
-            share: root.clone().into(),
+            base: root.clone(),
+            share: root.clone(),
             ..Default::default()
         })
         .unwrap();

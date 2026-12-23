@@ -55,8 +55,7 @@ fn start_queue(host: &mut impl Controls) {
     if !host.has_stage() {
         return;
     }
-    let next = host.queue().take(0);
-    if !next.is_null() {
+    if let Some(next) = host.queue().take(0) {
         host.select(next);
         host.activate(ScreenId::Sing);
     }
@@ -67,7 +66,7 @@ impl Screen {
         &self,
         host: &mut impl Controls,
         command: Command,
-        selected: Song,
+        selected: Option<Song>,
     ) -> AssetResult<()> {
         match command.action {
             Action::Pause => {
@@ -77,14 +76,14 @@ impl Screen {
             Action::Seek => host.output().skip_by(f64::from(command.amount)),
             Action::Sort => host.save()?,
             Action::ViewQueue => {
-                record(System::LOGGER, Level::Debug, b"Entering screen=Playlist...");
+                record(System::Logger, Level::Debug, b"Entering screen=Playlist...");
                 host.activate(ScreenId::Playlist);
             }
             Action::Intro => host.activate(ScreenId::Intro),
             Action::Shuffle | Action::ClearQueue | Action::Back => {
                 let label = &self.playlist_titles()[command.amount as usize];
                 record(
-                    System::LOGGER,
+                    System::Logger,
                     Level::Debug,
                     format!("Selected menu option={label}").as_bytes(),
                 );
@@ -95,10 +94,10 @@ impl Screen {
                 }
             }
             Action::Play | Action::Queue | Action::PlayQueue => {
-                let Some(status) = selected.read().map(|song| song.status) else {
+                let Some(selected) = selected else {
                     return Ok(());
                 };
-                if status == LoadStatus::ParserError {
+                if selected.read().status == LoadStatus::ParserError {
                     return host
                         .notice("Song load status is error. Please check what's wrong with it.");
                 }
@@ -117,43 +116,38 @@ impl Screen {
 
 impl Browser {
     /// Returns true only when the new preview needs its artwork loaded.
-    pub fn update_player(
+    pub(crate) fn update_player(
         &mut self,
         picker: &mut Screen,
         access: &SongAccess<'_>,
         output: &Output,
         art: &mut super::BrowserArt,
     ) -> AssetResult<bool> {
+        use super::preview::PreviewChange;
         if picker.has_pending_beats()
-            && let Some(mut chart) = art.preview.edit()
+            && let Some(song) = &mut art.preview
         {
-            picker.collect_beats(&mut chart);
+            picker.collect_beats(&mut song.edit());
         }
-        let mut change = self.preview(picker, access, output)?;
-        if !change.replace {
+        let change = self.preview(picker, access, output)?;
+        if matches!(change, PreviewChange::Keep) {
             return Ok(false);
         }
-        if change.notes {
-            change
-                .song
-                .edit()
-                .ok_or("No active song preview")?
-                .load_song(access.charts, crate::library::types::LoadPass::Notes, true)?;
-        }
-        let silent = change.song.is_null();
-        art.replace_preview(change.song);
         let suppress = access.charts.settings().read(
             "audio/suppress_center_channel",
             crate::settings::types::Item::flag,
         )?;
-        if silent {
+        let PreviewChange::Play(mut song) = change else {
+            art.clear_preview();
             output.play_files(&Music::default(), true, suppress, 1., 0.)?;
             return Ok(false);
+        };
+        if song.read().has_controllers() {
+            song.edit()
+                .load_song(access.charts, crate::library::types::LoadPass::Notes, true)?;
         }
-
-        // Loading notes may discover different paths. Read them only after
-        // the pinned chart has been updated and playback has started.
-        let mut chart = art.preview.edit().ok_or("No active song preview")?;
+        art.clear_preview();
+        let mut chart = art.preview.insert(song).edit();
         if let Err(error) = picker.play_preview(&mut chart, output, suppress) {
             use crate::logging::{
                 record,
@@ -161,7 +155,7 @@ impl Browser {
             };
             drop(chart);
             record(
-                System::AUDIO,
+                System::Audio,
                 Level::Warning,
                 format!("Skipping song preview: {error}").as_bytes(),
             );
@@ -173,11 +167,12 @@ impl Browser {
 
 #[test]
 fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
-    use super::types::{Context, Labels, NavButton as B, NavMenu as M};
+    use super::types::{Context, Labels};
+    use crate::input::types::{NavButton as B, NavMenu as M};
 
     struct Harness {
-        queued: Box<Queue>,
-        selected: Box<crate::playlist::NowPlaying>,
+        queued: Queue,
+        selected: crate::playlist::NowPlaying,
         output: Box<Output>,
         screen: Option<ScreenId>,
         starts: usize,
@@ -218,8 +213,8 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
     }
 
     let mut h = Harness {
-        queued: crate::playlist::new_queue(),
-        selected: crate::playlist::now_playing(),
+        queued: crate::playlist::Queue::default(),
+        selected: crate::playlist::NowPlaying::default(),
         output: crate::playback::output(),
         screen: None,
         starts: 0,
@@ -244,14 +239,14 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
                 ..Context::default()
             },
         );
-        picker.apply(host, command, selected.clone())
+        picker.apply(host, command, Some(selected.clone()))
     };
-    press(&mut h, &song, B::PAUSE, M::NONE)?;
+    press(&mut h, &song, B::Pause, M::None)?;
     assert!(h.output.paused());
-    press(&mut h, &song, B::PAUSE, M::NONE)?;
+    press(&mut h, &song, B::Pause, M::None)?;
     assert!(!h.output.paused());
-    press(&mut h, &song, B::NONE, M::B_NEXT)?;
-    press(&mut h, &song, B::START, M::NONE)?;
+    press(&mut h, &song, B::None, M::BNext)?;
+    press(&mut h, &song, B::Start, M::None)?;
     assert_eq!(h.queued.size(), 1);
     assert_eq!(
         h.queued.snapshot().items()[0].song.identity(),
@@ -259,29 +254,29 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
     );
     assert_eq!(h.starts, 0);
 
-    press(&mut h, &broken, B::START, M::NONE)?;
+    press(&mut h, &broken, B::Start, M::None)?;
     assert_eq!((h.errors, h.starts), (1, 0));
     assert_eq!(h.queued.size(), 1);
-    press(&mut h, &broken, B::NONE, M::B_NEXT)?;
-    press(&mut h, &broken, B::START, M::NONE)?;
-    press(&mut h, &broken, B::START, M::NONE)?;
+    press(&mut h, &broken, B::None, M::BNext)?;
+    press(&mut h, &broken, B::Start, M::None)?;
+    press(&mut h, &broken, B::Start, M::None)?;
     assert_eq!((h.errors, h.starts), (2, 0));
     assert_eq!(h.queued.size(), 1);
 
     let next = Song::new(crate::library::empty_chart(2));
-    press(&mut h, &next, B::NONE, M::B_NEXT)?;
-    press(&mut h, &next, B::START, M::NONE)?;
-    press(&mut h, &next, B::START, M::NONE)?;
+    press(&mut h, &next, B::None, M::BNext)?;
+    press(&mut h, &next, B::Start, M::None)?;
+    press(&mut h, &next, B::Start, M::None)?;
     assert_eq!(h.screen, Some(ScreenId::Sing));
-    assert_eq!(h.selected.stage_song().identity(), song.identity());
+    assert_eq!(h.selected.stage_song()?, &song);
     assert_eq!(h.queued.size(), 1);
     assert_eq!(
         h.queued.snapshot().items()[0].song.identity(),
         next.identity()
     );
 
-    press(&mut h, &broken, B::NONE, M::B_PREV)?;
-    press(&mut h, &broken, B::NONE, M::A_NEXT)?;
+    press(&mut h, &broken, B::None, M::BPrev)?;
+    press(&mut h, &broken, B::None, M::ANext)?;
     assert_eq!(h.saves, 1);
     h.ready = false;
     start_queue(&mut h);

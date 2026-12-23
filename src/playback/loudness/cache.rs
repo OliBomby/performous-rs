@@ -18,14 +18,14 @@ mod filename {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     use std::path::{Path, PathBuf};
 
-    pub fn serialize<S: Serializer>(path: &Path, out: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(path: &Path, out: S) -> Result<S::Ok, S::Error> {
         match path.to_str() {
             Some(text) => out.serialize_str(text),
             None => out.serialize_bytes(path.as_os_str().as_bytes()),
         }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<PathBuf, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<PathBuf, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Name {
@@ -48,7 +48,7 @@ pub(super) struct Stem {
 }
 
 impl Stem {
-    pub fn untagged(path: &Path, stop: &DecoderStop) -> io::Result<Option<Self>> {
+    pub(crate) fn untagged(path: &Path, stop: &DecoderStop) -> io::Result<Option<Self>> {
         let stamp = Self::read(path)?;
         let tagged = reader::has_gain(path.as_os_str().as_encoded_bytes(), stop)?;
         Ok((!tagged).then_some(stamp))
@@ -96,10 +96,8 @@ static CACHE: OnceLock<Cache> = OnceLock::new();
 
 pub(super) fn shared() -> &'static Cache {
     CACHE.get_or_init(|| {
-        let path = &crate::assets::locations().cache.bytes;
-        if !path.is_empty()
-            && let Ok(dir) = crate::library::native_path(path)
-        {
+        let dir = &crate::assets::locations().cache;
+        if !dir.as_os_str().is_empty() {
             return Cache::load(&dir.join("loudness.json"));
         }
         Cache::default()
@@ -186,7 +184,7 @@ impl Cache {
         (gain.source != GainSource::NoneFound).then_some(gain.factor as f32)
     }
 
-    pub fn matching(&self, paths: &[PathBuf]) -> Option<Arc<Measurement>> {
+    pub(crate) fn matching(&self, paths: &[PathBuf]) -> Option<Arc<Measurement>> {
         let m = self.get(paths.first()?)?;
         m.stems.iter().map(|s| &s.path).eq(paths).then_some(m)
     }

@@ -1,7 +1,7 @@
 //! Song list navigation, filtering and ordering. The browser owns a snapshot of
 //! the live songs. The host supplies ICU matching.
 mod art;
-pub use art::{BrowserArt, CoverCache, browser_art};
+pub(crate) use art::{BrowserArt, CoverCache};
 mod controls;
 mod cycle;
 mod input;
@@ -15,8 +15,9 @@ mod prompts;
 mod view;
 use crate::{animation::Animation, library::Loader};
 use cycle::Cycle;
-pub use layout::{covers, icons, jukebox_cover, jukebox_title, pulse, queued_cover};
-pub use preview::{Artwork, artwork, background, cover_art, poll_library};
+pub use layout::{covers, icons, jukebox_title, pulse};
+pub(crate) use layout::{jukebox_cover, queued_cover};
+pub use preview::{Artwork, artwork, background, cover_art};
 pub use prompts::{Screen, screen};
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -97,25 +98,24 @@ pub mod types {
     }
 
     pub use super::presentation::*;
-    pub use crate::input::types::{NavButton, NavMenu};
 
-    pub use crate::library::types::{Chart, ChartText, Music};
+    pub(crate) use crate::library::types::{Chart, ChartText};
 
-    pub use crate::{
+    pub(crate) use crate::{
         catalog::{SongIndex, types::Text},
         game::types::ScreenInput,
-        library::{Live, Song, Store},
+        library::{Live, Store},
         playback::Output,
         scores::Book,
         settings::Registry,
     };
-    pub struct SongAccess<'a> {
+    pub(crate) struct SongAccess<'a> {
         pub store: &'a Store,
         pub book: &'a Book,
         pub charts: &'a ChartText,
     }
     pub(crate) use crate::menu::types::PanelHost;
-    pub use crate::{
+    pub(crate) use crate::{
         display::types::Matrix,
         graph::types::{DrawState, Painter},
         textures::types::Layout,
@@ -197,7 +197,7 @@ impl<'a> CatalogView<'a> {
 pub(crate) struct Library {
     pub loader: Loader,
     pub view: Box<Browser>,
-    pub history: Box<crate::scores::Store>,
+    pub history: crate::scores::Store,
     #[cfg(feature = "webserver")]
     pub notice: Arc<std::sync::Mutex<String>>,
     pub backgrounds: crate::assets::Backgrounds,
@@ -210,7 +210,7 @@ pub(crate) fn open_library(
 ) -> Result<Box<Library>, Box<dyn std::error::Error>> {
     let artwork = crate::textures::display_loader()?;
     let backgrounds = crate::assets::installation()?.backgrounds()?;
-    let history = crate::scores::open_history(text)?;
+    let history = crate::scores::open_history(text);
     let Collection { view, loader } = collection(text.settings(), history.index(), directory)?;
     Ok(Box::new(Library {
         loader,
@@ -256,15 +256,15 @@ pub fn new_browser(order: u16) -> Box<Browser> {
 }
 
 impl Browser {
-    pub fn refresh_due(&self, changed: bool) -> bool {
+    pub(crate) fn refresh_due(&self, changed: bool) -> bool {
         changed && self.refresh.get() > 0.5
     }
 
-    pub fn begin_filter(&mut self) {
+    pub(crate) fn begin_filter(&mut self) {
         self.refresh.restart(0.0);
     }
 
-    pub fn first_update(&mut self) -> bool {
+    pub(crate) fn first_update(&mut self) -> bool {
         std::mem::take(&mut self.first)
     }
 
@@ -282,10 +282,6 @@ impl Browser {
 
     pub fn order(&self) -> Order {
         ORDERS[usize::from(self.order.get())]
-    }
-
-    pub fn set_order(&mut self, order: u16) {
-        self.order.select(order);
     }
 
     pub fn change_order(&mut self, direction: i32) {

@@ -67,7 +67,7 @@ pub(super) struct Overlay {
     dialog: Animation,
 }
 
-pub fn banners() -> Box<Banners> {
+pub(crate) fn banners() -> Box<Banners> {
     Box::new(Banners {
         panel: RefCell::new(None),
         overlay: RefCell::new(Overlay::new()),
@@ -112,15 +112,15 @@ impl Overlay {
         self.flash(fade_in, hold, fade_out);
     }
 
-    pub fn load_message(&mut self, message: &str, progress: f32) {
+    pub(crate) fn load_message(&mut self, message: &str, progress: f32) {
         self.text = self.loading(message, progress).into_bytes();
         self.flash(0., 0.5, 0.2);
     }
 
-    pub fn show_logo(&mut self, show: bool) {
+    pub(crate) fn show_logo(&mut self, show: bool) {
         self.logo.set_target(f64::from(show));
     }
-    pub fn logo_y(&self) -> f32 {
+    pub(crate) fn logo_y(&self) -> f32 {
         let x = self.logo.get().clamp(0.0, 1.0);
         -0.1 + 0.11 * (x * x * (3.0 - 2.0 * x)) as f32
     }
@@ -137,15 +137,15 @@ impl Overlay {
         format!("{message} {}%", (progress * 100.0).round() as i32)
     }
 
-    pub fn loading_vertices(&self) -> &[Vertex] {
+    pub(crate) fn loading_vertices(&self) -> &[Vertex] {
         &self.markers
     }
 
-    pub fn loading_alpha(&self) -> f32 {
+    fn loading_alpha(&self) -> f32 {
         (self.progress + 1.) * 0.5
     }
 
-    pub fn loading_bar(&self) -> Loading {
+    pub(crate) fn loading_bar(&self) -> Loading {
         const WIDTH: f32 = 0.3;
         const SPACING: f32 = 0.01;
         const SIZE: f32 = (2.0 * WIDTH - 19.0 * SPACING) / 20.0;
@@ -197,16 +197,16 @@ impl Overlay {
         }
     }
 
-    pub fn dialog(&mut self) {
+    pub(crate) fn dialog(&mut self) {
         self.dialog.restart(10.0);
     }
-    pub fn dialog_expired(&self) -> bool {
+    pub(crate) fn dialog_expired(&self) -> bool {
         self.dialog.get() == 0.0
     }
 }
 
 impl Banners {
-    pub fn flash_option(
+    pub(crate) fn flash_option(
         &self,
         settings: &crate::settings::Registry,
         name: &str,
@@ -228,23 +228,27 @@ impl Banners {
         self.overlay.borrow_mut().notice(text);
     }
 
-    pub fn notice_text(&self, text: &str) {
+    pub(crate) fn notice_text(&self, text: &str) {
         self.notice(text.as_bytes());
     }
 
-    pub fn join_hint(&self, text: &str) {
+    pub(crate) fn join_hint(&self, text: &str) {
         self.overlay.borrow_mut().join_hint(text);
     }
 
-    pub fn load_message(&self, message: &str, progress: f32) {
+    pub(crate) fn load_message(&self, message: &str, progress: f32) {
         self.overlay.borrow_mut().load_message(message, progress);
     }
 
-    pub fn show_logo(&self, show: bool) {
+    pub(crate) fn show_logo(&self, show: bool) {
         self.overlay.borrow_mut().show_logo(show);
     }
 
-    pub fn open_dialog(&self, painter: &Painter, text: &[u8]) -> crate::graph::AssetResult<()> {
+    pub(crate) fn open_dialog(
+        &self,
+        painter: &Painter,
+        text: &[u8],
+    ) -> crate::graph::AssetResult<()> {
         self.overlay.borrow_mut().dialog();
         *self.panel.borrow_mut() = Some(Dialog {
             text: text.to_vec(),
@@ -255,11 +259,11 @@ impl Banners {
         Ok(())
     }
 
-    pub fn close_dialog(&self) -> bool {
+    pub(crate) fn close_dialog(&self) -> bool {
         self.panel.take().is_some()
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &self,
         art: &BannerArt,
         painter: &Painter,

@@ -9,24 +9,24 @@ const MODES: Modes = Modes {
 };
 
 const SOURCE: Source = Source {
-    kind: SourceType::JOYSTICK,
+    kind: SourceType::Joystick,
     device: 42,
     channel: 0,
 };
 const RAW: InputEvent = InputEvent {
     source: SOURCE,
-    device: DevType::GENERIC,
+    device: DevType::Generic,
     hw: 0,
     button: GENERIC_UNASSIGNED,
-    nav: NavButton::NONE,
+    nav: NavButton::None,
     value: 1.0,
     time: 1_000_000_000,
 };
 const EMPTY: Action = Action {
     source: SOURCE,
-    device: DevType::GENERIC,
-    button: NavButton::NONE,
-    menu: NavMenu::NONE,
+    device: DevType::Generic,
+    button: NavButton::None,
+    menu: NavMenu::None,
     time: 0,
     repeat: 0,
 };
@@ -67,7 +67,7 @@ fn keyboard_keeps_chords_stable_through_screen_and_modifier_changes() {
     };
     let shortcut = 0xc0;
     let fret = keys.key(29, true, 0, shortcut, MODES);
-    assert_eq!((fret.device, fret.button), (DevType::GUITAR, GUITAR_GREEN));
+    assert_eq!((fret.device, fret.button), (DevType::Guitar, GUITAR_GREEN));
     assert!(!keys.idle());
     for (code, down, button) in [
         (40, true, GUITAR_PICK_DOWN),
@@ -76,7 +76,7 @@ fn keyboard_keeps_chords_stable_through_screen_and_modifier_changes() {
     ] {
         let key = keys.key(code, down, shortcut, shortcut, disabled);
         assert!(key.message.is_empty());
-        assert_eq!((key.device, key.button), (DevType::GUITAR, button));
+        assert_eq!((key.device, key.button), (DevType::Guitar, button));
     }
     assert!(keys.idle());
     let up = keys.key(82, true, shortcut, shortcut, disabled);
@@ -163,7 +163,7 @@ fn profiles_apply_inclusive_filters_override_mappings_and_prefer_device_buttons(
         ..SOURCE
     }));
     assert!(!def.matches(Source {
-        kind: SourceType::MIDI,
+        kind: SourceType::Midi,
         ..SOURCE
     }));
     let mut router = router();
@@ -214,14 +214,14 @@ fn guitar_axis_routes_in_order_and_repeats_once_per_frame_after_a_stall() {
     };
     let batch = router.route(axis, def);
     assert_eq!(batch.count, 3);
-    assert_eq!(batch.events[0].nav, NavButton::NONE);
+    assert_eq!(batch.events[0].nav, NavButton::None);
     assert_eq!(batch.events[1].value, 0.0);
     assert_eq!(batch.events[2].value, 0.75);
     let mut nav = EMPTY;
     assert!(router.next_action(&mut nav));
     assert_eq!(
         (nav.menu, nav.button, nav.repeat),
-        (NavMenu::A_PREV, NavButton::UP, 0)
+        (NavMenu::APrev, NavButton::Up, 0)
     );
     for ms in [50, 100, 150, 201, 251, 301, 351, 400] {
         router.process(RAW.time + ms * 1_000_000);
@@ -252,14 +252,14 @@ fn instrument_claim_keeps_join_events_and_releases_abandoned_input() {
     let mut router = router();
     let mut event = RAW;
     assert!(router.direct(&mut InputEvent {
-        device: DevType::GUITAR,
+        device: DevType::Guitar,
         button: GUITAR_RED,
         ..RAW
     }));
     assert!(!router.can_claim(SOURCE.key()));
     router.enable_devices(true);
     let mut first = InputEvent {
-        device: DevType::GUITAR,
+        device: DevType::Guitar,
         button: GUITAR_GREEN,
         ..RAW
     };
@@ -271,7 +271,7 @@ fn instrument_claim_keeps_join_events_and_releases_abandoned_input() {
     assert!(router.direct(&mut first));
     assert!(router.direct(&mut second));
     let mut player = router.claim(SOURCE).unwrap();
-    assert_eq!(player.device, DevType::GUITAR);
+    assert_eq!(player.device, DevType::Guitar);
     assert_eq!(player.source, SOURCE);
     assert!(!router.can_claim(SOURCE.key()));
     assert!(router.claim(SOURCE).is_err());
@@ -299,7 +299,7 @@ fn disabling_devices_preserves_claims_and_queued_events_on_distinct_channels() {
         ..SOURCE
     };
     let mut press = InputEvent {
-        device: DevType::GUITAR,
+        device: DevType::Guitar,
         button: GUITAR_WHAMMY,
         ..RAW
     };
@@ -395,7 +395,7 @@ fn profile_overrides_retain_filter_priority_and_cache_even_misses() {
     let batch = router.route_device(RAW, &bindings);
     assert_eq!(batch.state, SourceState::Assigned);
     assert_eq!(batch.count, 1);
-    assert_eq!(batch.events[0].device, DevType::DANCEPAD);
+    assert_eq!(batch.events[0].device, DevType::DancePad);
     assert_eq!(batch.events[0].button, DANCEPAD_UP);
     let outside = Source {
         device: 41,
@@ -441,8 +441,8 @@ fn keyboard_delivery_consumes_repeats_and_preserves_a_chord_until_release() {
     assert!(router.needs_modes());
     let fret = router.key_event(press, MODES);
     assert!(fret.changed);
-    assert_eq!(fret.event.source.kind, SourceType::KEYBOARD);
-    assert_eq!(fret.event.source.channel, DevType::GUITAR as u32);
+    assert_eq!(fret.event.source.kind, SourceType::Keyboard);
+    assert_eq!(fret.event.source.channel, DevType::Guitar as u32);
     assert!(!router.needs_modes());
     let repeated = router.key_event(press, Modes::default());
     assert!(!repeated.changed);
@@ -499,7 +499,7 @@ fn raw_devices_keep_instance_channel_time_and_log_labels() {
     assert_eq!(button.source, SOURCE);
     assert_eq!(button.button, GENERIC_UNASSIGNED);
     button.button = GUITAR_PICK_UP;
-    button.device = DevType::GUITAR;
+    button.device = DevType::Guitar;
     assert_eq!(
         button.describe().unwrap(),
         "(Joystick 42) GUITAR PICK_UP (NavButton::UP) value=0"

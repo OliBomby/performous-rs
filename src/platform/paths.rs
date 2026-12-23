@@ -1,19 +1,24 @@
 //! Folder menu navigation and Windows browser sorting. The native
 //! filesystem exposes trailing separators and "." as separate steps.
 
-pub(crate) fn folder_parent(path: &[u8]) -> std::io::Result<Vec<u8>> {
+use std::path::Path;
+
+pub(crate) fn folder_parent(path: &Path) -> std::io::Result<&Path> {
+    let path = path.as_os_str().as_encoded_bytes();
     #[cfg(unix)]
-    return Ok(parent(path, 0, |b| b == b'/').to_vec());
+    let bytes = parent(path, 0, |b| b == b'/');
     #[cfg(windows)]
-    {
+    let bytes = {
         let path = std::str::from_utf8(path).map_err(std::io::Error::other)?;
         #[cfg(performous_libcxx)]
-        return Ok(libcxx_parent(path).to_vec());
+        let result = libcxx_parent(path);
         #[cfg(all(target_env = "gnu", not(performous_libcxx)))]
-        return Ok(mingw_parent(path).to_vec());
-        #[cfg(not(target_env = "gnu"))]
-        Ok(msvc_parent(path).to_vec())
-    }
+        let result = mingw_parent(path);
+        #[cfg(all(not(target_env = "gnu"), not(performous_libcxx)))]
+        let result = msvc_parent(path);
+        result
+    };
+    crate::library::native_path(bytes)
 }
 
 #[cfg(any(test, unix, all(windows, target_env = "gnu", not(performous_libcxx))))]
@@ -359,12 +364,21 @@ fn folder_parent_keeps_the_lexical_directory_and_root() {
         ("./dir", "."),
     ] {
         assert_eq!(
-            folder_parent(input.as_bytes()).unwrap(),
+            folder_parent(Path::new(input))
+                .unwrap()
+                .as_os_str()
+                .as_encoded_bytes(),
             expected.as_bytes(),
             "{input}"
         );
     }
-    assert_eq!(folder_parent(b"/songs/\xff/set").unwrap(), b"/songs/\xff");
+    assert_eq!(
+        folder_parent(crate::library::native_path(b"/songs/\xff/set").unwrap())
+            .unwrap()
+            .as_os_str()
+            .as_encoded_bytes(),
+        b"/songs/\xff"
+    );
 }
 
 #[test]
@@ -385,7 +399,10 @@ fn mingw_folder_steps_and_sorting_use_the_same_drive_boundary() {
         assert_eq!(mingw_parent(input), expected.as_bytes(), "{input}");
         #[cfg(all(windows, target_env = "gnu", not(performous_libcxx)))]
         assert_eq!(
-            folder_parent(input.as_bytes()).unwrap(),
+            folder_parent(Path::new(input))
+                .unwrap()
+                .as_os_str()
+                .as_encoded_bytes(),
             expected.as_bytes()
         );
     }
@@ -474,7 +491,13 @@ fn libcxx_windows_folders_keep_network_and_drive_roots() {
     ] {
         assert_eq!(libcxx_parent(path), expected.as_bytes(), "{path:?}");
         #[cfg(all(windows, performous_libcxx))]
-        assert_eq!(folder_parent(path.as_bytes()).unwrap(), expected.as_bytes());
+        assert_eq!(
+            folder_parent(Path::new(path))
+                .unwrap()
+                .as_os_str()
+                .as_encoded_bytes(),
+            expected.as_bytes()
+        );
     }
     let names = ["C:a", "C:/a", "/:/a", "/a", "//share", "Å:a", "🎶:a"];
     let indices = order_by(names.iter().map(|name| Some(name.as_bytes())), libcxx_root).unwrap();

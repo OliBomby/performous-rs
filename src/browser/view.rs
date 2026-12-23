@@ -22,7 +22,7 @@ impl Order {
             for field in fields {
                 sort.append(&mut bytes, field);
             }
-            bytes.extend_from_slice(&chart.filename);
+            bytes.extend_from_slice(chart.filename_bytes());
         } else {
             sort.append(&mut bytes, self.tag(chart));
         }
@@ -47,7 +47,7 @@ impl Browser {
         &self.rows
     }
 
-    pub(super) fn selection(&self) -> Option<&crate::library::Song> {
+    pub(crate) fn selection(&self) -> Option<&crate::library::Song> {
         self.song_at(self.target)
     }
 
@@ -69,13 +69,7 @@ impl Browser {
         self.song_at(draw(0..count)).cloned()
     }
 
-    pub fn selected(&self) -> crate::library::Song {
-        self.selection()
-            .cloned()
-            .unwrap_or_else(crate::library::Song::default)
-    }
-
-    pub fn update(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
+    pub(crate) fn update(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
         if self.refresh_due(access.store.changed()) {
             self.refresh(access)?;
         }
@@ -85,7 +79,7 @@ impl Browser {
         Ok(())
     }
 
-    pub fn refresh(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
+    pub(crate) fn refresh(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
         self.begin_filter();
         let rows = access.store.read_changes();
         let rows = if self.filter.is_empty() && self.kind() == 0 {
@@ -104,15 +98,18 @@ impl Browser {
         };
         // Keep the previous rows alive until the new order is committed.
         // Selection follows the same live song even across duplicate roots.
-        self.sort_rows(&rows, &self.selected(), access, true, false)?;
+        self.sort_rows(&rows, access, true, false)?;
         self.rows = rows;
         Ok(())
     }
 
-    pub fn sort_view(&mut self, access: &SongAccess<'_>, descending: bool) -> Result<(), String> {
-        let selected = self.selected();
+    pub(crate) fn sort_view(
+        &mut self,
+        access: &SongAccess<'_>,
+        descending: bool,
+    ) -> Result<(), String> {
         let rows = Arc::clone(&self.rows);
-        self.sort_rows(&rows, &selected, access, false, descending)
+        self.sort_rows(&rows, access, false, descending)
     }
 
     fn keys<'a>(
@@ -131,7 +128,6 @@ impl Browser {
     fn sort_rows(
         &mut self,
         rows: &[Live],
-        selected: &crate::library::Song,
         access: &SongAccess<'_>,
         refresh: bool,
         descending: bool,
@@ -139,6 +135,7 @@ impl Browser {
         if !refresh && rows.len() != self.visible.len() {
             return Err("Song list changed during sorting".into());
         }
+        let selected = self.selection();
         let mode = self.order();
         if matches!(
             mode,
@@ -157,16 +154,11 @@ impl Browser {
             let mut sort = crate::collation::SortKeys::new();
             let mut keys = self.keys(rows.len(), refresh, |index| Key {
                 index,
-                selected: selected.same(&rows[index].song),
+                selected: selected == Some(&rows[index].song),
                 number: 0,
                 text: &[],
             });
-            keys.sort_by_cached_key(|key| {
-                rows[key.index]
-                    .song
-                    .read()
-                    .map(|song| mode.sort_key(&song, &mut sort))
-            });
+            keys.sort_by_cached_key(|key| mode.sort_key(&rows[key.index].song.read(), &mut sort));
             self.store(keys.iter(), descending);
             return Ok(());
         }
@@ -183,17 +175,12 @@ impl Browser {
                 text: &[],
             };
             let handle = &rows[index].song;
-            key.selected = !selected.is_null() && selected.same(handle);
+            key.selected = selected == Some(handle);
             match mode {
-                Order::Random => {
-                    key.number = handle.read().map_or(0, |song| i64::from(song.random_index))
-                }
+                Order::Random => key.number = i64::from(handle.read().random_index),
                 Order::FileTime | Order::MostSung | Order::Score => (),
                 Order::Path => {
-                    if let Some(song) = charts[index].as_deref() {
-                        key.number = 1;
-                        key.text = &song.folder
-                    }
+                    key.text = charts[index].folder_bytes();
                 }
                 _ => unreachable!("text fields were sorted above"),
             }
@@ -220,19 +207,15 @@ impl Browser {
             }
             Order::FileTime => {
                 for key in &mut keys {
-                    if let Some(song) = rows[key.index].song.read() {
-                        key.number =
-                            crate::library::sort_time(&song.folder).map_err(|e| e.to_string())?;
-                    }
+                    key.number = crate::library::sort_time(&rows[key.index].song.read().folder)
+                        .map_err(|e| e.to_string())?;
                 }
                 // Capture all timestamps before waking the asynchronous logger.
                 log_times(rows, &keys).map_err(|e| e.to_string())?;
             }
             #[cfg(windows)]
             Order::Path => {
-                let ranks = crate::platform::paths::order(
-                    keys.iter().map(|key| (key.number != 0).then_some(key.text)),
-                )?;
+                let ranks = crate::platform::paths::order(keys.iter().map(|key| Some(key.text)))?;
                 self.store(ranks.into_iter().map(|i| &keys[i]), descending);
                 return Ok(());
             }
@@ -254,7 +237,7 @@ fn matching_rows<T>(
     } else {
         Some((
             crate::encoding::Matcher::new(query)?,
-            crate::assets::log_paths(&crate::assets::locations().base.bytes)?,
+            crate::assets::LogPaths::new(&crate::assets::locations().base),
         ))
     };
     let mut text = Vec::new();
@@ -266,14 +249,13 @@ fn matching_rows<T>(
             return Ok(true);
         };
         song.info
-            .search_text_into(&paths.label(&song.folder)?, &mut text);
+            .search_text_into(&paths.label(song.folder_bytes())?, &mut text);
         Ok(search.matches(&text)?)
     };
     let mut selected = Vec::new();
     for (i, row) in rows.iter().enumerate() {
-        if let Some(song) = row.song.read()
-            && matches(&song)?
-        {
+        let song = row.song.read();
+        if matches(&song)? {
             selected.push(project(i, &song));
         }
     }
@@ -354,19 +336,17 @@ fn log_times(rows: &[Live], keys: &[Key<'_>]) -> Result<(), Box<dyn std::error::
         },
     };
     use std::io::Write;
-    let base = &assets::locations().base.bytes;
-    let mut names = assets::log_paths(base)?;
+    let base = &assets::locations().base;
+    let mut names = assets::LogPaths::new(base);
     let mut message = Vec::new();
     for key in keys {
-        let Some(song) = rows[key.index].song.read() else {
-            continue;
-        };
-        let name = names.label(&song.folder)?;
+        let song = rows[key.index].song.read();
+        let name = names.label(song.folder_bytes())?;
         message.clear();
         message.extend_from_slice(b"Song file=");
         message.extend_from_slice(&name);
         write!(message, ", time since last write={}", key.number)?;
-        record(System::SONGS, Level::Debug, &message);
+        record(System::Songs, Level::Debug, &message);
     }
     Ok(())
 }
@@ -436,28 +416,11 @@ mod tests {
                 })
                 .unwrap()
                 .read()
-                .unwrap()
                 .random_index,
             0
         );
-        assert_eq!(
-            browser
-                .playlist_song(|_| 0)
-                .unwrap()
-                .read()
-                .unwrap()
-                .random_index,
-            3
-        );
-        assert_eq!(
-            browser
-                .playlist_song(|_| 2)
-                .unwrap()
-                .read()
-                .unwrap()
-                .random_index,
-            2
-        );
+        assert_eq!(browser.playlist_song(|_| 0).unwrap().read().random_index, 3);
+        assert_eq!(browser.playlist_song(|_| 2).unwrap().read().random_index, 2);
     }
 
     #[test]

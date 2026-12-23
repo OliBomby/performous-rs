@@ -41,7 +41,7 @@ fn bytes(path: &Path) -> &[u8] {
 fn expands_only_leading_components_in_the_order_of_the_previous_search_path() {
     let a = PathBuf::from("a");
     let b = PathBuf::from("b");
-    let search = roots(b"user", vec![a.clone().into(), b.clone().into()]).unwrap();
+    let search = roots(Path::new("user"), vec![a.clone().into(), b.clone().into()]).unwrap();
     assert_eq!(
         search.expand(b"~/songs").unwrap(),
         [Name::from(Path::new("user").join("songs"))]
@@ -57,8 +57,8 @@ fn expands_only_leading_components_in_the_order_of_the_previous_search_path() {
     assert_eq!(search.expand(b"~name").unwrap()[0].bytes, b"~name");
     let dirs = search
         .directories(
-            b"home",
-            b"share",
+            Path::new("home"),
+            Path::new("share"),
             vec![PathBuf::from("DATADIR/demo").into()],
         )
         .unwrap();
@@ -74,7 +74,7 @@ fn expands_only_leading_components_in_the_order_of_the_previous_search_path() {
 fn selected_theme_beats_default_and_web_assets_follow_the_theme_root() {
     let a = Temp::new();
     let b = Temp::new();
-    let search = roots(b"", vec![a.0.clone().into(), b.0.clone().into()]).unwrap();
+    let search = roots(Path::new(""), vec![a.0.clone().into(), b.0.clone().into()]).unwrap();
     let default = a.put("themes/default/card.svg");
     a.put("themes/Été/www/card.svg");
     let selected = b.put("themes/Été/card.svg");
@@ -117,7 +117,7 @@ fn font_discovery_is_recursive_and_takes_the_first_file_per_basename() {
     let first = a.put("themes/default/fonts/nested/face.ttf");
     b.put("themes/default/fonts/face.ttf");
     let last = b.put("fonts/last.ttf");
-    let search = roots(b"", vec![a.0.clone().into(), b.0.clone().into()]).unwrap();
+    let search = roots(Path::new(""), vec![a.0.clone().into(), b.0.clone().into()]).unwrap();
     assert_eq!(
         search.files("default", b"fonts").unwrap(),
         [
@@ -131,7 +131,7 @@ fn font_discovery_is_recursive_and_takes_the_first_file_per_basename() {
 #[test]
 fn background_worker_hands_off_once_then_preincrements_and_wraps() {
     let dir = Temp::new();
-    let search = roots(b"", vec![dir.0.clone().into()]).unwrap();
+    let search = roots(Path::new(""), vec![dir.0.clone().into()]).unwrap();
     let mut empty = backgrounds(&search).unwrap();
     assert!(empty.collect_ready().is_empty());
     assert!(empty.advance().is_empty());
@@ -175,7 +175,7 @@ fn unix_resource_names_retain_non_utf8_bytes() {
     let name = b"\xff.png";
     let file = dir.0.join(std::ffi::OsStr::from_bytes(name));
     fs::write(&file, b"data").unwrap();
-    let search = roots(b"", vec![dir.0.clone().into()]).unwrap();
+    let search = roots(Path::new(""), vec![dir.0.clone().into()]).unwrap();
     assert_eq!(
         search.lookup("default", name).unwrap().found.bytes,
         bytes(&file)
@@ -206,7 +206,7 @@ fn file_time_labels_keep_the_install_folder_and_respect_component_boundaries() {
     let child = tmp.put("game/music/first/song.txt");
     let next = tmp.put("game/music/second/song.txt");
     let outside = tmp.put("game-extra/music/song.txt");
-    let mut names = performous::assets::log_paths(bytes(&base)).unwrap();
+    let mut names = performous::assets::LogPaths::new(&base);
     assert_eq!(names.folder(bytes(&base)), Name::from(base.clone()));
     for (file, name) in [(child, "first"), (next, "second")] {
         assert_eq!(
@@ -234,7 +234,7 @@ fn file_time_labels_recheck_links_on_each_sort_and_keep_native_bytes() {
     for parent in ["one", "two"] {
         fs::create_dir_all(base.join(parent).join(leaf)).unwrap();
         symlink(parent, &link).unwrap();
-        let mut names = performous::assets::log_paths(bytes(&base)).unwrap();
+        let mut names = performous::assets::LogPaths::new(&base);
         let relative = Path::new(base.file_name().unwrap()).join(parent).join(leaf);
         assert_eq!(names.folder(bytes(&link.join(leaf))), Name::from(relative));
         assert_eq!(names.folder(bytes(&link)), Name::default());
@@ -245,7 +245,7 @@ fn file_time_labels_recheck_links_on_each_sort_and_keep_native_bytes() {
 #[test]
 fn song_folders_keep_system_priority_and_repeated_roots() {
     let name = |path: &str| Name::from(PathBuf::from(path));
-    let search = roots(b"user", vec![name("first"), name("second")]).unwrap();
+    let search = roots(Path::new("user"), vec![name("first"), name("second")]).unwrap();
     let mut system = vec![name("DATADIR/songs"), name("local")];
     let mut user = vec![name("~/songs"), name("local")];
     let folders = search.song_folders(&system, &user).unwrap();
@@ -390,8 +390,7 @@ fn displayed_paths_keep_basenames_and_shorten_installed_files() {
     let temp = Temp::new();
     let base = dunce::canonicalize(&temp.0).unwrap();
     let base_bytes = base.as_os_str().as_encoded_bytes();
-    let label =
-        |input: &Path| display_path(input.as_os_str().as_encoded_bytes(), base_bytes).unwrap();
+    let label = |input: &Path| display_path(input.as_os_str().as_encoded_bytes(), &base).unwrap();
     assert_eq!(label(Path::new("")).bytes, b"<blank>");
     assert_eq!(label(Path::new("file.txt")).bytes, b"file.txt");
     assert_eq!(label(Path::new(".")).bytes, b".");

@@ -41,14 +41,14 @@ pub(crate) fn load_stage(
 fn return_to_browser(host: &mut impl super::Host, reason: &str) -> Result<()> {
     // An incomplete stage ignores input. Queue its exit before trying to
     // display the warning, even if the warning artwork is unavailable.
-    record(System::SINGING, Level::Warning, reason.as_bytes());
+    record(System::Singing, Level::Warning, reason.as_bytes());
     host.output().pause(false);
     host.activate(ScreenId::Songs);
     let key = "Song contains broken tracks!";
     let message = host.label(key).unwrap_or_else(|_| key.into());
     if let Err(warning) = host.warning(&message) {
         record(
-            System::SINGING,
+            System::Singing,
             Level::Warning,
             warning.to_string().as_bytes(),
         );
@@ -63,7 +63,7 @@ pub(crate) fn leave_stage(stage: &mut Stage, host: &mut impl super::Host) -> Res
 }
 
 impl Stage {
-    pub fn reload_screen(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
+    pub(crate) fn reload_screen(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
         self.reload(
             painter,
             Prompts {
@@ -89,7 +89,7 @@ impl Stage {
         self.media.load_picture(painter, &chart.background.bytes)
     }
 
-    pub fn open_vocals(
+    pub(crate) fn open_vocals(
         &mut self,
         painter: &Painter,
         audio: &Session,
@@ -132,7 +132,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn grade_song(
+    pub(crate) fn grade_song(
         &mut self,
         painter: &Painter,
         store: &mut scores::Store,
@@ -147,15 +147,15 @@ impl Stage {
         Ok(())
     }
 
-    pub fn has_results(&self) -> bool {
+    pub(crate) fn has_results(&self) -> bool {
         self.results.is_some()
     }
 
-    pub fn empty_results(&self, board: &Board) -> bool {
+    pub(crate) fn empty_results(&self, board: &Board) -> bool {
         !self.has_results() || board.rows().is_empty()
     }
 
-    pub fn draw_results(
+    pub(crate) fn draw_results(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -167,7 +167,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn leave_song(
+    pub(crate) fn leave_song(
         &mut self,
         painter: &Painter,
         singers: &mut Singers,

@@ -279,7 +279,7 @@ mod tests {
         });
         panel.opened.clear();
         panel.calls.clear();
-        view.dispatch(&mut panel, NavButton::START).unwrap();
+        view.dispatch(&mut panel, NavButton::Start).unwrap();
         assert_eq!(
             panel.calls,
             ["write", "restart", "music", "routes", "failed"]
@@ -304,7 +304,7 @@ mod tests {
             );
         }
         panel.calls.clear();
-        view.dispatch(&mut panel, NavButton::START).unwrap();
+        view.dispatch(&mut panel, NavButton::Start).unwrap();
         assert_eq!(
             panel.calls,
             ["write", "restart", "music", "routes", "intro"]
@@ -315,7 +315,7 @@ mod tests {
     fn restart_error_skips_music_route_lookup_and_exit() {
         let mut panel = mixer();
         panel.fail_restart = true;
-        let err = usb().dispatch(&mut panel, NavButton::START).unwrap_err();
+        let err = usb().dispatch(&mut panel, NavButton::Start).unwrap_err();
         assert_eq!(err.to_string(), "unavailable");
         assert_eq!(panel.calls, ["write", "restart"]);
     }

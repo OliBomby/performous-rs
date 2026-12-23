@@ -94,7 +94,7 @@ impl Panel {
         geometry
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -197,7 +197,7 @@ impl Panel {
     }
 
     fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> std::io::Result<String> {
-        if tracks.device() == DevType::DANCEPAD {
+        if tracks.device() == DevType::DancePad {
             return Ok(String::new());
         }
         let title = painter.translate("Toggle lefty-mode")?;
@@ -205,7 +205,7 @@ impl Panel {
         Ok(format!("{title}\n ({state})"))
     }
 
-    pub fn setup_join(
+    pub(crate) fn setup_join(
         &mut self,
         painter: &Painter,
         tracks: &Tracks,
@@ -227,7 +227,7 @@ impl Panel {
         Ok(self.join(tracks, level, labels))
     }
 
-    pub fn refresh_join(
+    pub(crate) fn refresh_join(
         &mut self,
         painter: &Painter,
         tracks: &Tracks,
@@ -241,7 +241,7 @@ impl Panel {
         Ok(())
     }
 
-    pub fn setup_pause(&mut self, painter: &Painter, report: bool) -> std::io::Result<()> {
+    pub(crate) fn setup_pause(&mut self, painter: &Painter, report: bool) -> std::io::Result<()> {
         self.pause(
             report,
             PauseLabels {
@@ -267,11 +267,11 @@ impl Panel {
         self.track = tracks.index() as u16;
         self.difficulty = levels.iter().rposition(|&n| n == level).unwrap_or(0) as u16;
         self.push(Item::Close, labels.ready, true);
-        if tracks.device() != DevType::DRUMS {
+        if tracks.device() != DevType::Drums {
             self.push(Item::Track, labels.track, tracks.entries().len() > 1);
         }
         self.push(Item::Difficulty, labels.level, levels.len() > 1);
-        if tracks.device() != DevType::DANCEPAD {
+        if tracks.device() != DevType::DancePad {
             self.push(Item::Lefty, labels.lefty, true);
         }
         self.push(Item::Quit, labels.quit, true);
@@ -372,7 +372,7 @@ impl EventBatch {
             self,
             types::{Level, System},
         };
-        let debug = |line: String| logging::record(System::LOGGER, Level::Debug, line.as_bytes());
+        let debug = |line: String| logging::record(System::Logger, Level::Debug, line.as_bytes());
         for response in &self.responses {
             match response.effect {
                 PanelEffect::Changed => debug(format!(

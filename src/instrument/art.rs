@@ -53,7 +53,7 @@ pub struct Artwork {
     pub(super) arrows: [Image; 4],
 }
 
-pub fn controls(painter: &Painter, output: &Output) -> crate::graph::AssetResult<Controls> {
+pub(crate) fn controls(painter: &Painter, output: &Output) -> crate::graph::AssetResult<Controls> {
     let button = painter.image("button.svg")?;
     let arrows = [
         painter.image("arrow_button_up.svg")?,
@@ -81,7 +81,7 @@ pub fn controls(painter: &Painter, output: &Output) -> crate::graph::AssetResult
 }
 
 impl Artwork {
-    pub fn band_info(
+    pub(crate) fn band_info(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

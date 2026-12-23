@@ -328,7 +328,7 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
         },
     };
     let mut db = Config::load().ok_or("Could not build font database.")?;
-    let info = |text: &[u8]| record(System::TEXT, Level::Info, text);
+    let info = |text: &[u8]| record(System::Text, Level::Info, text);
     let theme = settings.setting("game/theme");
     let theme = theme.get();
     for font in assets::installation()?.files(theme.enum_name(), b"fonts")? {

@@ -55,7 +55,7 @@ impl Chart {
 
     /// Browsing tolerates failed note loads. Entering the stage reports
     /// the same failure to the caller, with the warning already on the song.
-    pub fn load_song(
+    pub(crate) fn load_song(
         &mut self,
         host: &ChartText,
         pass: LoadPass,
@@ -93,7 +93,7 @@ impl Chart {
         }
     }
 
-    pub fn load_chart(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
+    fn load_chart(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
         let source = self.read_source(report)?;
         self.parse_song(host, source.format, &source.bytes, report)
     }
@@ -111,7 +111,7 @@ impl Chart {
             }
             error.to_string()
         })?;
-        let text = encoding::decode(&bytes, filename)?;
+        let text = encoding::decode(&bytes, filename.as_os_str().as_encoded_bytes())?;
         let format = self.detect(&bytes, &text)?;
         // XML declares its own encoding. Preserve the original bytes until
         // we have inspected the declaration, including on the notes pass.
@@ -129,7 +129,7 @@ impl Chart {
         Ok(Source { format, bytes })
     }
 
-    pub fn parse_song(
+    fn parse_song(
         &mut self,
         host: &ChartText,
         format: Format,
@@ -141,7 +141,13 @@ impl Chart {
         // directory. Put the bytes back before emitting even failed diagnostics.
         let root = std::mem::take(&mut self.folder);
         let result = crate::cli::catch_task(std::panic::AssertUnwindSafe(|| {
-            self.parse_pass(host, &root, format, bytes, &mut details)
+            self.parse_pass(
+                host,
+                root.as_os_str().as_encoded_bytes(),
+                format,
+                bytes,
+                &mut details,
+            )
         }));
         self.folder = root;
         let result = result.map_err(|error| {
@@ -324,21 +330,22 @@ mod reload_tests {
     #[test]
     fn header_commit_is_the_boundary_for_reload_failures() {
         let mut song = empty_chart(11);
-        song.set_source(b"folder", b"folder/entry.txt");
-        let file = song.filename.as_ptr();
+        song.folder = "folder".into();
+        song.filename = "folder/entry.txt".into();
+        let file = song.filename_bytes().as_ptr();
         song.status = LoadStatus::Full;
         song.set_broken(true);
         song.info.title = "Original".into();
         song.warnings = "previous".into();
         song.timeline.beats.push(1.);
         let failure = song.replace_header(12, |chart| {
-            assert_eq!(chart.filename, b"folder/entry.txt");
+            assert_eq!(chart.filename_bytes(), b"folder/entry.txt");
             chart.info.title = "partial".into();
             chart.add_warning("aborted");
             Err("invalid header".into())
         });
         assert_eq!(failure.unwrap_err(), "invalid header");
-        assert_eq!(song.filename.as_ptr(), file);
+        assert_eq!(song.filename_bytes().as_ptr(), file);
         assert_eq!(song.info.title, "Original");
         assert_eq!(song.warnings, "previous");
         assert_eq!(song.timeline.beats, [1.]);
@@ -346,14 +353,14 @@ mod reload_tests {
         assert_eq!(song.random_index, 11);
         assert!(song.is_broken());
         song.replace_header(13, |chart| {
-            assert_eq!(chart.folder, b"folder");
-            assert_eq!(chart.filename.as_ptr(), file);
+            assert_eq!(chart.folder_bytes(), b"folder");
+            assert_eq!(chart.filename_bytes().as_ptr(), file);
             chart.info.title = "Replacement".into();
             chart.finish_header();
             Ok(())
         })
         .unwrap();
-        assert_eq!(song.filename.as_ptr(), file);
+        assert_eq!(song.filename_bytes().as_ptr(), file);
         assert_eq!(song.status, LoadStatus::Header);
         assert_eq!(song.info.title, "Replacement");
         assert!(song.warnings.is_empty());

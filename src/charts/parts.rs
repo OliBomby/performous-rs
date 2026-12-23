@@ -36,7 +36,7 @@ pub fn vocal_parts(count: usize) -> VocalParts {
 }
 
 impl VocalPart {
-    pub fn import_voice(
+    pub(crate) fn import_voice(
         &mut self,
         voice: &mut Voice,
         tempos: &[Tempo],
@@ -53,7 +53,7 @@ impl VocalPart {
 }
 
 impl VocalParts {
-    pub fn txt_singers(&mut self, meta: &Metadata, full: bool) {
+    pub(crate) fn txt_singers(&mut self, meta: &Metadata, full: bool) {
         if full {
             self.tracks.clear();
         }
@@ -69,7 +69,7 @@ impl VocalParts {
         self.insert(vocal_part(BOTH, &name));
     }
 
-    pub fn xml_singers(&mut self, singers: Vec<Singer>) {
+    pub(crate) fn xml_singers(&mut self, singers: Vec<Singer>) {
         self.tracks.clear();
         for singer in singers {
             self.insert(vocal_part(&singer.id, &singer.name));

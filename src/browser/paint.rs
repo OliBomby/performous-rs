@@ -50,7 +50,7 @@ impl BrowserArt {
         Ok(output.position() - f64::from(self.bindings(painter).delay.get().decimal()?))
     }
 
-    pub fn prepare_media(&mut self, output: &Output, painter: &Painter) -> Result<()> {
+    pub(crate) fn prepare_media(&mut self, output: &Output, painter: &Painter) -> Result<()> {
         self.media.prepare(painter, self.delayed(output, painter)?)
     }
 }
@@ -122,7 +122,7 @@ impl Screen {
             height,
             ..Carousel::default()
         };
-        let selection = frame.songs.selection().and_then(crate::library::Song::read);
+        let selection = frame.songs.selection().map(crate::library::Song::read);
         let beats = if let Some(song) = selection.as_deref()
             && self.follow_beats(song, &mut layout)
         {
@@ -140,7 +140,7 @@ impl Screen {
                 frame
                     .songs
                     .song_at(cover.index)
-                    .and_then(crate::library::Song::read)
+                    .map(crate::library::Song::read)
                     .as_deref()
                     .ok_or("Missing carousel song")?,
                 &transform(cover),
@@ -154,18 +154,14 @@ impl Screen {
             let count = playlist.items().len();
             for (index, entry) in playlist.items().iter().enumerate().rev() {
                 let item = queued_cover(index, count);
-                art.covers.queued(
-                    painter,
-                    window,
-                    entry.song.read().as_deref().ok_or("Missing queued song")?,
-                    &transform(&item),
-                )?;
+                art.covers
+                    .queued(painter, window, &entry.song.read(), &transform(&item))?;
             }
             Ok(())
         })
     }
 
-    pub fn paint(
+    pub(crate) fn paint(
         &mut self,
         frame: &Frame<'_>,
         painter: &Painter,
@@ -174,7 +170,7 @@ impl Screen {
     ) -> Result<()> {
         let height = painter.screen_height();
         self.media(frame, height, painter, window, art)?;
-        let selected_chart = frame.songs.selection().and_then(crate::library::Song::read);
+        let selected_chart = frame.songs.selection().map(crate::library::Song::read);
         let selected = selected_chart.as_deref();
         if let Some(song) = selected {
             if let Some(label) = self.present_song(song) {

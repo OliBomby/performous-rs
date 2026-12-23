@@ -26,7 +26,7 @@ pub struct DisplayLoader {
     _owner: MutexGuard<'static, ()>,
 }
 
-pub fn display_loader() -> Result<Box<DisplayLoader>, String> {
+pub(crate) fn display_loader() -> Result<Box<DisplayLoader>, String> {
     let owner = OWNER
         .try_lock()
         .map_err(|_| "Texture Loader initialized twice. There can be only one.")?;
@@ -75,7 +75,7 @@ impl Ticket {
     }
 }
 
-pub fn upload_frame() -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn upload_frame() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(loader) = current() {
         loader.apply()?;
     }
@@ -100,7 +100,7 @@ pub(crate) fn prefetch_skin(settings: &Registry, file: &str) -> Option<Box<Prefe
     };
     reserve().unwrap_or_else(|error| {
         record(
-            System::IMAGE,
+            System::Image,
             Level::Debug,
             format!("Texture prefetch skipped: {error}").as_bytes(),
         );

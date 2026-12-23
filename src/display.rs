@@ -14,20 +14,22 @@ pub(crate) use viewport::{Pass, draw_view};
 
 mod surface;
 pub use context::{composite_eye, context, window_placement};
-pub use viewport::configured_background;
+pub(crate) use viewport::configured_background;
 
 pub(crate) use viewport::shader_stereo;
 mod window;
-pub use window::window_state;
+pub(crate) use window::window_state;
 mod transforms;
-pub use transforms::{
-    cover_transform, diagonal, hue_rotation, neck_transform, positioned, scale, star_transform,
-    transforms, translation,
+pub(crate) use transforms::{
+    cover_transform, hue_rotation, neck_transform, positioned, star_transform, transforms,
+    translation,
 };
+pub use transforms::{diagonal, scale};
 mod uniforms;
+pub use uniforms::diagnostic;
 pub(crate) use uniforms::{Marker, report_marker, report_operation, report_step};
-pub use uniforms::{
-    dance_note, diagnostic, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
+pub(crate) use uniforms::{
+    dance_note, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
 };
 
 use types::{Extent, Matrix, Placement, Rect};
@@ -151,8 +153,8 @@ pub mod types {
         uniforms::{Attribute, Diagnostic, VertexLayout},
         window::{Placement, Resize, WindowAction, WindowState},
     };
-    pub use crate::game::types::Layer as SceneLayer;
-    pub use crate::settings::{Registry, types::Item};
+    pub(crate) use crate::game::types::Layer as SceneLayer;
+    pub(crate) use crate::settings::{Registry, types::Item};
 }
 
 pub use transforms::{Layer, Transforms};
@@ -282,7 +284,7 @@ const NEAR: f32 = 0.1;
 const FAR: f32 = 110.0;
 const Z0: f32 = 1.5;
 
-pub fn stereo_depth() -> f32 {
+pub(crate) fn stereo_depth() -> f32 {
     Z0 - 2.0 * NEAR
 }
 

@@ -21,7 +21,7 @@ pub mod types {
 
     /// A single screen action borrows the session. Release chart and
     /// drawing guards before calling another screen.
-    pub struct PanelHost<'a> {
+    pub(crate) struct PanelHost<'a> {
         pub(crate) painter: &'a Painter,
         pub(crate) performance: &'a mut super::Performance,
         pub(crate) library: &'a mut crate::browser::Library,
@@ -36,11 +36,10 @@ pub mod types {
         pub(crate) art: &'a crate::game::BannerArt,
     }
 
-    pub use crate::devices::Session;
-    pub use crate::game::types::ScreenInput;
+    pub(crate) use crate::game::types::ScreenInput;
     pub(crate) use crate::graph::DrawState;
-    pub use crate::input::types::{Action as Navigation, NavButton};
-    pub use crate::settings::types::{Item, Menu};
+    pub(crate) use crate::input::types::{Action as Navigation, NavButton};
+    pub(crate) use crate::settings::types::Item;
 }
 
 use crate::{animation::Animation, input::types::NavButton};
@@ -111,10 +110,10 @@ pub fn rotation(ticks: u32) -> f32 {
     (std::f64::consts::TAU * f64::from(fraction)) as f32
 }
 
-pub fn practice_action(button: NavButton) -> Action {
+pub(crate) fn practice_action(button: NavButton) -> Action {
     match button {
-        NavButton::CANCEL | NavButton::START => Action::ReturnHome,
-        NavButton::PAUSE => Action::Pause,
+        NavButton::Cancel | NavButton::Start => Action::ReturnHome,
+        NavButton::Pause => Action::Pause,
         _ => Action::Idle,
     }
 }
@@ -151,18 +150,18 @@ impl State {
         let intro = style == Style::Intro;
         let editing = intro && self.parents.len() >= 2;
         match button {
-            B::CANCEL if !intro => return Action::ReturnHome,
-            B::CANCEL if self.parents.is_empty() => self.last(count),
-            B::CANCEL => self.back(),
-            B::PAUSE => return Action::Pause,
-            B::START => return Action::Activate,
-            B::LEFT if editing => return Action::Decrease,
-            B::RIGHT if editing => return Action::Activate,
-            B::LEFT if intro => self.step(-1, count),
-            B::RIGHT if intro => self.step(1, count),
+            B::Cancel if !intro => return Action::ReturnHome,
+            B::Cancel if self.parents.is_empty() => self.last(count),
+            B::Cancel => self.back(),
+            B::Pause => return Action::Pause,
+            B::Start => return Action::Activate,
+            B::Left if editing => return Action::Decrease,
+            B::Right if editing => return Action::Activate,
+            B::Left if intro => self.step(-1, count),
+            B::Right if intro => self.step(1, count),
             // Menu::move only used the sign, even for the folder picker's +/-5.
-            B::UP | B::MOREUP => self.step(-1, count),
-            B::DOWN | B::MOREDOWN => self.step(1, count),
+            B::Up | B::MoreUp => self.step(-1, count),
+            B::Down | B::MoreDown => self.step(1, count),
             _ => {}
         }
         Action::Idle
@@ -300,19 +299,19 @@ mod tests {
     fn configuration_arrows_change_only_values_at_depth_two() {
         let mut menu = state();
         let style = Style::Intro;
-        menu.navigate(style, B::CANCEL, 4);
+        menu.navigate(style, B::Cancel, 4);
         assert_eq!(menu.selected, 3);
-        menu.navigate(style, B::LEFT, 4);
+        menu.navigate(style, B::Left, 4);
         assert_eq!(menu.selected, 2);
         menu.enter(8);
-        menu.navigate(style, B::RIGHT, 8);
+        menu.navigate(style, B::Right, 8);
         menu.enter(6);
-        assert_eq!(menu.navigate(style, B::LEFT, 6), Action::Decrease);
-        assert_eq!(menu.navigate(style, B::RIGHT, 6), Action::Activate);
+        assert_eq!(menu.navigate(style, B::Left, 6), Action::Decrease);
+        assert_eq!(menu.navigate(style, B::Right, 6), Action::Activate);
         assert_eq!(menu.selected, 0);
-        menu.navigate(style, B::CANCEL, 6);
+        menu.navigate(style, B::Cancel, 6);
         assert_eq!(menu.selected, 1);
-        menu.navigate(style, B::CANCEL, 8);
+        menu.navigate(style, B::Cancel, 8);
         assert_eq!(menu.selected, 2);
         assert!(menu.open);
     }
@@ -321,15 +320,15 @@ mod tests {
     fn path_and_practice_actions() {
         let mut menu = state();
         let style = Style::Paths;
-        menu.navigate(style, B::MOREDOWN, 10);
-        menu.navigate(style, B::RIGHT, 10);
+        menu.navigate(style, B::MoreDown, 10);
+        menu.navigate(style, B::Right, 10);
         assert_eq!(menu.selected, 1);
-        assert_eq!(menu.navigate(style, B::START, 10), Action::Activate);
-        assert_eq!(menu.navigate(style, B::CANCEL, 10), Action::ReturnHome);
-        assert_eq!(practice_action(B::START), Action::ReturnHome);
-        assert_eq!(practice_action(B::CANCEL), Action::ReturnHome);
-        assert_eq!(practice_action(B::PAUSE), Action::Pause);
-        assert_eq!(practice_action(B::UP), Action::Idle);
+        assert_eq!(menu.navigate(style, B::Start, 10), Action::Activate);
+        assert_eq!(menu.navigate(style, B::Cancel, 10), Action::ReturnHome);
+        assert_eq!(practice_action(B::Start), Action::ReturnHome);
+        assert_eq!(practice_action(B::Cancel), Action::ReturnHome);
+        assert_eq!(practice_action(B::Pause), Action::Pause);
+        assert_eq!(practice_action(B::Up), Action::Idle);
     }
 
     #[test]

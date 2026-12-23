@@ -82,41 +82,41 @@ fn unassigned_row_wraps_and_the_selected_column_controls_dimming() {
     assert_eq!(grid.rows[2].alpha, 1.0);
     assert!(grid.channels[0].selected);
     assert_eq!(grid.channels[0].y, 0.18);
-    ui.navigate(B::UP);
+    ui.navigate(B::Up);
     assert_eq!(ui.grid().channels[0].y, ui.grid().rows[2].y);
-    ui.navigate(B::DOWN);
+    ui.navigate(B::Down);
     assert!(ui.config().is_empty());
-    ui.navigate(B::DOWN);
+    ui.navigate(B::Down);
     assert_eq!(ui.grid().channels[0].y, ui.grid().rows[0].y);
-    ui.navigate(B::RIGHT);
-    ui.navigate(B::RIGHT);
+    ui.navigate(B::Right);
+    ui.navigate(B::Right);
     assert!(ui.grid().channels[1].selected);
     assert_eq!(ui.grid().rows[1].alpha, 1.0);
     assert_eq!(ui.grid().rows[2].alpha, 0.5);
-    assert_eq!(ui.navigate(B::START), Action::Save);
+    assert_eq!(ui.navigate(B::Start), Action::Save);
 }
 
 #[test]
 fn every_device_is_selectable_with_a_single_channel() {
     let mut ui = assignment(devices(), vec![]);
-    ui.navigate(B::UP);
+    ui.navigate(B::Up);
     assert_eq!(ui.config(), ["dev=\"Output\" out=2"]);
-    ui.navigate(B::DOWN);
+    ui.navigate(B::Down);
     assert!(ui.config().is_empty());
-    ui.navigate(B::DOWN);
-    ui.navigate(B::DOWN);
+    ui.navigate(B::Down);
+    ui.navigate(B::Down);
     assert_eq!(ui.config(), ["dev=\"Input\" out=2"]);
-    ui.navigate(B::DOWN);
+    ui.navigate(B::Down);
     assert_eq!(ui.config(), ["dev=\"Output\" out=2"]);
 }
 
 #[test]
 fn no_devices_and_reset_shortcuts() {
     let mut ui = assignment(Vec::new(), vec![]);
-    assert_eq!(ui.navigate(B::UP), Action::Idle);
-    assert_eq!(ui.navigate(B::START), Action::Idle);
-    assert_eq!(ui.navigate(B::CANCEL), Action::Cancel);
-    assert_eq!(ui.navigate(B::PAUSE), Action::Pause);
+    assert_eq!(ui.navigate(B::Up), Action::Idle);
+    assert_eq!(ui.navigate(B::Start), Action::Idle);
+    assert_eq!(ui.navigate(B::Cancel), Action::Cancel);
+    assert_eq!(ui.navigate(B::Pause), Action::Pause);
     let game = performous::game::desktop();
     let key = |code, mods| {
         settings_key(

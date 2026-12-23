@@ -133,7 +133,7 @@ pub fn layout(aspect: f32) -> Layout {
 }
 
 /// A fresh, centered strip for one lyric fragment or staff element.
-pub fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Layout {
+pub(crate) fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Layout {
     Layout {
         x,
         y,
@@ -231,7 +231,7 @@ impl Layout {
         self
     }
 
-    pub fn right_edge(&self) -> f32 {
+    pub(crate) fn right_edge(&self) -> f32 {
         self.left() + self.width
     }
 
@@ -239,7 +239,7 @@ impl Layout {
         self.left() + 0.5 * self.width
     }
 
-    pub fn bottom_edge(&self, virtual_height: f32) -> f32 {
+    pub(crate) fn bottom_edge(&self, virtual_height: f32) -> f32 {
         self.top(virtual_height) + self.height
     }
 

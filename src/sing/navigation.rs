@@ -56,7 +56,7 @@ pub(crate) fn select_menu(
     };
     let mut enter = |screen: ScreenId| {
         let line = format!("Entering screen={}...", screen.name());
-        logging::record(System::LOGGER, Level::Debug, line.as_bytes());
+        logging::record(System::Logger, Level::Debug, line.as_bytes());
         host.activate(screen);
     };
     match stage.activate(decrease) {
@@ -91,7 +91,7 @@ fn try_join(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> s
     };
     match super::join_attempt(&mut claim) {
         Join::Hint => {
-            let keys = event.source.kind == SourceType::KEYBOARD;
+            let keys = event.source.kind == SourceType::Keyboard;
             host.join_hint(stage.prompts.join_hint(claim.device, keys));
         }
         Join::Accept => stage.add_player(host.painter()?, host.output(), &*host.chart()?, claim)?,
@@ -103,8 +103,8 @@ fn try_join(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> s
 impl Prompts {
     fn join_hint(&self, device: DevType, keys: bool) -> &str {
         let hints = match device {
-            DevType::DANCEPAD => &self.dance_join,
-            DevType::GUITAR => &self.guitar_join,
+            DevType::DancePad => &self.dance_join,
+            DevType::Guitar => &self.guitar_join,
             _ => &self.drum_join,
         };
         &hints[usize::from(!keys)]
@@ -121,9 +121,9 @@ fn join_hints_distinguish_keyboard_and_instrument_buttons() {
         ..Default::default()
     };
     for (device, keyboard, instrument) in [
-        (DevType::DANCEPAD, "UP", "step"),
-        (DevType::GUITAR, "1", "green"),
-        (DevType::DRUMS, "space", "kick"),
+        (DevType::DancePad, "UP", "step"),
+        (DevType::Guitar, "1", "green"),
+        (DevType::Drums, "space", "kick"),
     ] {
         assert_eq!(labels.join_hint(device, true), keyboard);
         assert_eq!(labels.join_hint(device, false), instrument);

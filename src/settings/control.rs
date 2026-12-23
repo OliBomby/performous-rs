@@ -160,7 +160,7 @@ impl Control {
         })
     }
 
-    pub fn add_label(&mut self, label: &str) -> u16 {
+    pub(crate) fn add_label(&mut self, label: &str) -> u16 {
         if !self.labels.iter().any(|name| name == label) {
             self.labels.push(label.to_owned());
         }

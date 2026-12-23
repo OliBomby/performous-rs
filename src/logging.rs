@@ -10,7 +10,7 @@ use redirect::DesktopCapture;
 #[cfg(windows)]
 pub(crate) use windows::crt::connect_console;
 
-pub use redirect::{Redirect, redirect};
+pub use redirect::Redirect;
 use std::sync::Mutex;
 pub(crate) use worker::record_message;
 pub use worker::{active, fatal, finish, level, profile, record, start, stop, writing_file};
@@ -39,45 +39,44 @@ pub enum ProfileAction {
 // Use one ordered list for trace startup and each record's label.
 // System names are part of the Performous log format.
 macro_rules! log_systems {
-    ($($name:ident),+ $(,)?) => {
+    ($($name:ident => $label:literal),+ $(,)?) => {
         #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-        #[allow(clippy::upper_case_acronyms)]
         pub enum System { $($name),+ }
 
         impl System {
             const ALL: &'static [Self] = &[$(Self::$name),+];
             fn name(self) -> &'static str {
-                match self { $(Self::$name => stringify!($name)),+ }
+                match self { $(Self::$name => $label),+ }
             }
         }
     };
 }
 
 log_systems!(
-    AUDIO,
-    CONFIG,
-    CONTROLLERS,
-    DANCING,
-    DATABASE,
-    ENGINE,
-    FFMPEG,
-    FILESYSTEM,
-    I18N,
-    IMAGE,
-    INSTRUMENTS,
-    JSON,
-    LOGGER,
-    MIDI,
-    OPENGL,
-    PROFILER,
-    SINGING,
-    SONGCACHE,
-    SONGPARSER,
-    SONGS,
-    STDERR,
-    TEXT,
-    WEBCAM,
-    WEBSERVER,
+    Audio => "AUDIO",
+    Config => "CONFIG",
+    Controllers => "CONTROLLERS",
+    Dancing => "DANCING",
+    Database => "DATABASE",
+    Engine => "ENGINE",
+    Ffmpeg => "FFMPEG",
+    Filesystem => "FILESYSTEM",
+    I18n => "I18N",
+    Image => "IMAGE",
+    Instruments => "INSTRUMENTS",
+    Json => "JSON",
+    Logger => "LOGGER",
+    Midi => "MIDI",
+    OpenGl => "OPENGL",
+    Profiler => "PROFILER",
+    Singing => "SINGING",
+    SongCache => "SONGCACHE",
+    SongParser => "SONGPARSER",
+    Songs => "SONGS",
+    Stderr => "STDERR",
+    Text => "TEXT",
+    Webcam => "WEBCAM",
+    WebServer => "WEBSERVER",
 );
 
 pub mod types {
@@ -94,12 +93,12 @@ pub mod types {
     }
 
     pub use super::System;
-    pub use super::local_clock;
+    pub(crate) use super::local_clock;
 }
 
 /// Write the cached desktop timestamp and its trailing NUL. The file and
 /// profiler sinks reuse different portions of these same 19 ASCII bytes.
-pub fn local_clock(seconds: i64, text: &mut [u8]) {
+pub(crate) fn local_clock(seconds: i64, text: &mut [u8]) {
     use std::io::Write;
     if text.len() < 20 {
         return;
@@ -141,7 +140,7 @@ pub(crate) fn start_desktop(
         .unwrap_or_default();
     let mut clock = [0; 20];
     types::local_clock(now.as_secs() as i64, &mut clock);
-    let cache = crate::library::path(&crate::assets::locations().cache.bytes)?;
+    let cache = &crate::assets::locations().cache;
     start(
         cache.join("infolog.txt").as_os_str().as_encoded_bytes(),
         cache.join("profiler.txt").as_os_str().as_encoded_bytes(),
@@ -188,7 +187,7 @@ fn end_desktop(unexpected: bool) -> bool {
     drop(stderr);
     if unexpected {
         record(
-            types::System::STDERR,
+            types::System::Stderr,
             types::Level::Error,
             b"A library ended Performous, see the messages above.",
         );
@@ -202,12 +201,12 @@ pub(crate) fn toggle_profile(enabled: bool) -> std::io::Result<()> {
     match profile(enabled) {
         ProfileAction::Start => {
             let paths = crate::assets::locations();
-            let name = crate::library::path(&paths.cache.bytes)?.join("profiler.txt");
+            let name = paths.cache.join("profiler.txt");
             let mut message = b"Starting profiler... saving log at=".to_vec();
             message.extend(paths.label(&name.into())?);
-            record(System::LOGGER, Level::Notice, &message);
+            record(System::Logger, Level::Notice, &message);
         }
-        ProfileAction::Stop => record(System::LOGGER, Level::Notice, b"Stopping profiler..."),
+        ProfileAction::Stop => record(System::Logger, Level::Notice, b"Stopping profiler..."),
         ProfileAction::Unavailable => {}
     }
     Ok(())

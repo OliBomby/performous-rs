@@ -55,7 +55,7 @@ impl Player {
         let menu = panel();
         let mut tracks = tracks(device.device);
         let ui = controls(painter, output)?;
-        let dance = device.device == DevType::DANCEPAD;
+        let dance = device.device == DevType::DancePad;
         let performance = if dance {
             Performance::Dance {
                 session: dance::session(&chart.dance),
@@ -63,7 +63,7 @@ impl Player {
                 penalty: painter.settings().setting("game/instrument_miss_penalty"),
             }
         } else {
-            let drums = device.device == DevType::DRUMS;
+            let drums = device.device == DevType::Drums;
             Performance::Band {
                 neck: neck(painter, &mut tracks, &chart.band, slot, drums)?,
                 session: band_session(Mode {
@@ -98,7 +98,7 @@ impl Player {
         self.device.device
     }
     fn keyboard(&self) -> bool {
-        self.device.source.kind == SourceType::KEYBOARD
+        self.device.source.kind == SourceType::Keyboard
     }
     pub fn dead(&self) -> bool {
         self.ui.player.dead()
@@ -106,7 +106,7 @@ impl Player {
     pub fn joining(&self, time: f64) -> bool {
         self.ui.player.joining(time)
     }
-    pub fn menu_open(&self) -> bool {
+    pub(crate) fn menu_open(&self) -> bool {
         self.menu.nav.open
     }
     pub fn close_menu(&mut self) {
@@ -115,7 +115,7 @@ impl Player {
     pub fn track(&self) -> &str {
         self.tracks.current()
     }
-    pub fn mix_track(&mut self, painter: &Painter) -> Result<&str> {
+    pub(crate) fn mix_track(&mut self, painter: &Painter) -> Result<&str> {
         Ok(self.mix_label.translate(painter, self.tracks.current())?)
     }
     pub fn mode_name(&self) -> String {
@@ -229,7 +229,7 @@ impl Player {
 
     fn write_report(&self, frame: &mut BandFrame) -> Result<()> {
         let chart = &frame.chart;
-        let root = &assets::locations().data.bytes;
+        let root = &assets::locations().data;
         let settings = frame.painter.settings();
         let mut options = Options {
             instrument: Instrument::Dance,
@@ -266,7 +266,7 @@ impl Player {
                 let notes = if chart.midi.bytes.is_empty() {
                     &chart.filename
                 } else {
-                    &chart.midi.bytes
+                    crate::library::native_path(&chart.midi.bytes)?
                 };
                 session
                     .report()
@@ -274,14 +274,14 @@ impl Player {
             }
         };
         let mut line = b"Game report saved, path=".to_vec();
-        line.extend(assets::locations().label_bytes(&file)?);
-        record(System::INSTRUMENTS, Level::Notice, &line);
+        line.extend(assets::locations().label_bytes(file.as_os_str().as_encoded_bytes())?);
+        record(System::Instruments, Level::Notice, &line);
         let mut message = frame
             .painter
             .translate("Saved for a bug report:")?
             .into_bytes();
         message.push(b'\n');
-        if let Some(name) = crate::library::native_path(&file)?.file_name() {
+        if let Some(name) = file.file_name() {
             message.extend(assets::narrow(std::path::PathBuf::from(name).into())?);
         }
         frame.banners.notice(&message);
@@ -294,7 +294,7 @@ impl Player {
                 Command::Report => {
                     if let Err(error) = self.write_report(frame) {
                         record(
-                            System::INSTRUMENTS,
+                            System::Instruments,
                             Level::Error,
                             format!("Cannot save the game report: {error}").as_bytes(),
                         );
@@ -312,7 +312,7 @@ impl Player {
         })
     }
 
-    pub fn engine(&mut self, frame: &mut BandFrame) -> Result<()> {
+    pub(crate) fn engine(&mut self, frame: &mut BandFrame) -> Result<()> {
         let settings = frame.painter.settings();
         let time = frame.output.position() - f64::from(self.controller_delay.get().decimal()?);
         if self.ui.player.show_pause_menu(self.menu.nav.open) {
@@ -380,7 +380,7 @@ impl Player {
         Ok(())
     }
 
-    pub fn draw_menu(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
+    pub(crate) fn draw_menu(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         let keyboard = self.keyboard();
         self.menu.draw(
             painter,
@@ -396,7 +396,12 @@ impl Player {
         self.overlay.position(center, width);
     }
 
-    pub fn draw(&mut self, frame: &BandFrame, window: &mut DrawState, time: f64) -> Result<()> {
+    pub(crate) fn draw(
+        &mut self,
+        frame: &BandFrame,
+        window: &mut DrawState,
+        time: f64,
+    ) -> Result<()> {
         let beats = &frame.chart.timeline.beats;
         let menu = self.menu_open();
         match &mut self.performance {

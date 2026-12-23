@@ -238,7 +238,7 @@ fn variable(terms: &[String], alphabet: &Alphabet) -> Option<regex::bytes::Regex
         .ok()
 }
 
-pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
+pub(crate) fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
     // The native builder compares by value with the first and last term
     // when adding delimiters. Repeated endpoints can change the expression.
     let repeated = terms.iter().enumerate().any(|(i, term)| {
@@ -282,7 +282,7 @@ pub fn prefixes(terms: Vec<String>, alphabet: Alphabet) -> Box<Prefixes> {
 
 impl Prefixes {
     /// Nonempty for settings that need the full ordered matcher.
-    pub fn pattern(&self) -> &str {
+    pub(crate) fn pattern(&self) -> &str {
         match &self.matcher {
             Matcher::Custom(pattern) => pattern,
             _ => "",
@@ -290,7 +290,7 @@ impl Prefixes {
     }
 
     /// An empty result means the existing bytes can be retained as-is.
-    pub fn reorder(&self, value: &[u8]) -> Vec<u8> {
+    pub(crate) fn reorder(&self, value: &[u8]) -> Vec<u8> {
         let (article, title) = match &self.matcher {
             Matcher::Custom(_) => return Vec::new(),
             Matcher::Variable(pattern) => {

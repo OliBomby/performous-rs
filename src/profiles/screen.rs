@@ -139,7 +139,11 @@ pub struct PlayerArt {
     theme: SongsTheme,
 }
 
-pub fn player_art(painter: &Painter, parts: &VocalParts, mode: u32) -> DrawResult<PlayerArt> {
+pub(crate) fn player_art(
+    painter: &Painter,
+    parts: &VocalParts,
+    mode: u32,
+) -> DrawResult<PlayerArt> {
     let score = sing::player_score(painter, parts, mode)?;
     let theme = graph::songs_theme(painter)?;
     let empty = painter.image("no_player_image.svg")?;
@@ -153,7 +157,7 @@ pub fn player_art(painter: &Painter, parts: &VocalParts, mode: u32) -> DrawResul
 
 impl PlayerArt {
     /// Return true when the timeout takes the player back to the playlist.
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

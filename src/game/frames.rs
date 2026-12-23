@@ -45,7 +45,7 @@ fn begin_frame(
                 types::{Level, System},
             };
             record(
-                System::IMAGE,
+                System::Image,
                 Level::Error,
                 format!("Screenshot failed, exception={error}").as_bytes(),
             );
@@ -186,7 +186,7 @@ impl Live {
         let progress = self.ready();
         let start = steady_ticks();
         logging::record(
-            System::LOGGER,
+            System::Logger,
             Level::Info,
             b"Assets loaded, entering main loop.",
         );
@@ -212,7 +212,7 @@ fn report_error(host: &Live, error: &dyn std::error::Error) {
         types::{Level, System},
     };
     record(
-        System::LOGGER,
+        System::Logger,
         Level::Error,
         format!("Caught error, exception={error}").as_bytes(),
     );
@@ -261,7 +261,7 @@ fn run_frames(host: &mut Live, start: i64, progress: &Progress) -> AssetResult<(
                 record_message,
                 types::{Level, System},
             };
-            record_message(System::PROFILER, Level::Debug, profile.report("mainloop"));
+            record_message(System::Profiler, Level::Debug, profile.report("mainloop"));
         }
     }
     Ok(())

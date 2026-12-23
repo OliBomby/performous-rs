@@ -57,7 +57,7 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    pub fn prefetch(&self, path: &[u8]) -> Result<Box<super::Prefetch>, &'static str> {
+    pub(crate) fn prefetch(&self, path: &[u8]) -> Result<Box<super::Prefetch>, &'static str> {
         self.jobs.prefetch(path)
     }
 }
@@ -99,7 +99,7 @@ impl Loader {
         self.targets.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn prefetch(&self, path: &[u8]) -> Result<Box<Prefetch>, &'static str> {
+    pub(crate) fn prefetch(&self, path: &[u8]) -> Result<Box<Prefetch>, &'static str> {
         self.worker.prefetch(path)
     }
 

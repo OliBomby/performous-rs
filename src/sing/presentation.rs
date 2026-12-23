@@ -42,7 +42,7 @@ pub fn voices(choices: &[u16], duet: bool, tracks: usize) -> Voices {
     result
 }
 
-pub fn singer_position(index: usize, count: usize, instruments: bool) -> SingerPosition {
+pub(crate) fn singer_position(index: usize, count: usize, instruments: bool) -> SingerPosition {
     if !instruments && count <= 1 {
         SingerPosition::Full
     } else if index == 0 {
@@ -100,19 +100,19 @@ impl Stage {
         self.timers.duet.restart(10.0);
     }
 
-    pub fn interact(&mut self) {
+    pub(crate) fn interact(&mut self) {
         self.interacted = true;
     }
 
-    pub fn start_default(&self) -> bool {
+    pub(crate) fn start_default(&self) -> bool {
         !self.interacted && self.timers.duet.get() == 0.0
     }
 
-    pub fn arm_results(&mut self, seconds: u32) {
+    pub(crate) fn arm_results(&mut self, seconds: u32) {
         self.timers.results.restart(f64::from(seconds));
     }
 
-    pub fn results_expired(&self) -> bool {
+    pub(crate) fn results_expired(&self) -> bool {
         self.timers.results.get() == 0.0
     }
 

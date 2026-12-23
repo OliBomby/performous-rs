@@ -65,7 +65,7 @@ pub(super) fn downmix(stereo: &[i16], out: &mut [f32], volume: f32) {
 
 fn report(error: impl std::fmt::Display) {
     logging::record(
-        System::AUDIO,
+        System::Audio,
         Level::Warning,
         format!("Preview analysis failed: {error}").as_bytes(),
     );

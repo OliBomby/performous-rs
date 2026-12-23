@@ -48,7 +48,7 @@ impl Band {
             part.frets.clear();
         }
     }
-    pub fn has_guitars(&self) -> bool {
+    pub(crate) fn has_guitars(&self) -> bool {
         self.parts.iter().any(Part::is_guitar)
     }
 }
@@ -79,7 +79,7 @@ impl Part {
             });
         &mut self.frets[index]
     }
-    pub fn supports(&self, level: u32) -> bool {
+    pub(crate) fn supports(&self, level: u32) -> bool {
         let base = base_pitch(level);
         base != 0
             && self

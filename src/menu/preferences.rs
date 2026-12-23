@@ -110,7 +110,7 @@ fn change(
         item.get().short_desc.clone()
     };
     record(
-        System::LOGGER,
+        System::Logger,
         Level::Debug,
         format!("Trying to change value for menu option={title}").as_bytes(),
     );
@@ -127,13 +127,13 @@ fn change(
         }
         Effect::Shaders => {
             record(
-                System::OPENGL,
+                System::OpenGl,
                 Level::Info,
                 b"Stereo 3D configuration changed, will reset shaders.",
             );
             if let Err(error) = host.rebuild_shaders() {
                 record(
-                    System::OPENGL,
+                    System::OpenGl,
                     Level::Error,
                     format!("Stereo 3D disabled because shader creation failed. Exception={error}")
                         .as_bytes(),
@@ -171,7 +171,7 @@ impl Intro {
         match cmd.action {
             IntroAction::Pause => host.pause(),
             IntroAction::Enter => record(
-                System::LOGGER,
+                System::Logger,
                 Level::Debug,
                 format!("Selected menu option={}", cmd.name).as_bytes(),
             ),
@@ -182,7 +182,7 @@ impl Intro {
             }
             IntroAction::Activate | IntroAction::Quit => {
                 record(
-                    System::LOGGER,
+                    System::Logger,
                     Level::Debug,
                     format!("Entering screen={}...", cmd.name).as_bytes(),
                 );
@@ -266,11 +266,11 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
     };
     intro.bind(super::intro::root_captions(), &[section], &host.config);
     use NavButton as B;
-    for button in [B::DOWN, B::DOWN, B::START, B::START] {
+    for button in [B::Down, B::Down, B::Start, B::Start] {
         intro.dispatch(&mut host, button)?;
     }
     assert_eq!(
-        intro.dispatch(&mut host, B::START).unwrap_err().to_string(),
+        intro.dispatch(&mut host, B::Start).unwrap_err().to_string(),
         "shader failed"
     );
     let stereo = host.config.setting(STEREO);

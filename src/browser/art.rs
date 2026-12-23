@@ -15,9 +15,9 @@ use crate::{
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
-pub struct BrowserArt {
+pub(crate) struct BrowserArt {
     pub(super) settings: std::cell::OnceCell<super::paint::FrameSettings>,
-    pub(super) preview: Song,
+    pub(super) preview: Option<Song>,
     pub(super) media: graph::Media,
     pub(super) theme: Option<SongsTheme>,
     pub(super) popup: Popup,
@@ -27,12 +27,8 @@ pub struct BrowserArt {
     pub(super) instruments: Image,
 }
 
-pub fn browser_art() -> Box<BrowserArt> {
-    Box::default()
-}
-
 impl BrowserArt {
-    pub fn reload(&mut self, painter: &Painter) -> Result<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter) -> Result<()> {
         self.theme = Some(graph::songs_theme(painter)?);
         self.popup.reload(painter)?;
         self.default = painter.image("songs_bg_default.svg")?;
@@ -42,13 +38,13 @@ impl BrowserArt {
         Ok(())
     }
 
-    pub fn replace_preview(&mut self, song: Song) {
+    pub(super) fn clear_preview(&mut self) {
         self.media.clear();
-        self.preview = song;
+        self.preview = None;
     }
 
     pub(super) fn show_preview(&mut self, painter: &Painter) -> Result<()> {
-        let Some(chart) = self.preview.read() else {
+        let Some(chart) = self.preview.as_ref().map(Song::read) else {
             return Ok(());
         };
 
@@ -71,16 +67,15 @@ impl BrowserArt {
         self.instruments = Image::default();
         self.theme = None;
         self.settings.take();
-        self.media.clear();
+        self.clear_preview();
         self.default = Image::default();
         self.ground = Image::default();
         picker.stop_preview();
-        self.preview = Song::default();
     }
 }
 
 #[derive(Default)]
-pub struct CoverCache {
+pub(crate) struct CoverCache {
     files: Artwork,
     loaded: Vec<Image>,
     singing: Image,
@@ -103,7 +98,7 @@ fn queue_area(mut area: Layout) -> Layout {
 }
 
 impl CoverCache {
-    pub fn reload(&mut self, painter: &Painter) -> Result<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter) -> Result<()> {
         self.singing = painter.image("no_cover.svg")?;
         self.instrument = painter.image("instrument_cover.svg")?;
         self.band = painter.image("band_cover.svg")?;

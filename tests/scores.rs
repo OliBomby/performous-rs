@@ -17,7 +17,7 @@ fn entry(score: u32, player: u32) -> Entry {
 
 #[test]
 fn top_sixteen_controls_admission_without_discarding_history() {
-    let mut scores = scores::history();
+    let mut scores = scores::History::default();
     for player in 0..16 {
         scores.insert(entry(5000, player), 2000).unwrap();
     }
@@ -32,7 +32,7 @@ fn top_sixteen_controls_admission_without_discarding_history() {
     assert_eq!(scores.for_song(0, 1)[16], 15);
     assert_eq!(scores.top(0, 1), 5001);
     assert_eq!(scores.top(0, 2), 0);
-    let mut loaded = scores::history();
+    let mut loaded = scores::History::default();
     loaded.restore(scores.saved_scores()).unwrap();
     assert_eq!(loaded.saved_scores(), scores.saved_scores());
     assert!(scores.insert(entry(u32::MAX, 0), 0).is_err());
@@ -40,7 +40,7 @@ fn top_sixteen_controls_admission_without_discarding_history() {
 
 #[test]
 fn global_order_and_optional_query_fields() {
-    let mut history = scores::history();
+    let mut history = scores::History::default();
     for (song, player, score) in [(0, 1, 5000), (1, 0, 7000), (1, 1, 5000), (2, 1, 9000)] {
         history
             .insert(
@@ -87,22 +87,22 @@ fn awards_use_strict_thresholds_and_the_first_winner_of_a_tie() {
         (Category::Dancing, 8001, Award::Maniac),
         (Category::Band, 10000, Award::Virtuoso),
     ] {
-        let mut board = scores::board();
+        let mut board = scores::Board::default();
         match category {
             Category::Singing => board.singer(score, BLUE),
             Category::Dancing => {
-                board.instrument(score, DevType::DANCEPAD, "Dance".into(), "Dance")
+                board.instrument(score, DevType::DancePad, "Dance".into(), "Dance")
             }
-            Category::Band => board.instrument(score, DevType::GUITAR, "Guitar".into(), "Guitar"),
+            Category::Band => board.instrument(score, DevType::Guitar, "Guitar".into(), "Guitar"),
         }
         assert_eq!(board.rank(), expected);
     }
-    let mut board = scores::board();
+    let mut board = scores::Board::default();
     assert_eq!(board.rank(), Award::NoPlayer);
-    board.instrument(4000, DevType::DANCEPAD, "Dance".into(), "Dance");
+    board.instrument(4000, DevType::DancePad, "Dance".into(), "Dance");
     board.singer(8100, BLUE);
-    board.instrument(8100, DevType::GUITAR, "Bass Hard".into(), "Bass");
-    board.instrument(0, DevType::DRUMS, "Drums".into(), "Drums");
+    board.instrument(8100, DevType::Guitar, "Bass Hard".into(), "Bass");
+    board.instrument(0, DevType::Drums, "Drums".into(), "Drums");
     assert_eq!(board.rank(), Award::HitSinger);
     let rows = board.rows();
     assert_eq!(rows.len(), 3);
@@ -116,7 +116,7 @@ fn awards_use_strict_thresholds_and_the_first_winner_of_a_tie() {
 
 #[test]
 fn browser_reuses_track_groups_until_a_score_for_that_chart_changes() {
-    let mut history = scores::history();
+    let mut history = scores::History::default();
     history.insert(entry(7000, 3), 0).unwrap();
     {
         let first = history.panel(0, 1);
@@ -134,7 +134,7 @@ fn browser_reuses_track_groups_until_a_score_for_that_chart_changes() {
 
 #[test]
 fn browser_groups_eight_tracks_without_limiting_players_or_reordering_ties() {
-    let mut history = scores::history();
+    let mut history = scores::History::default();
     for (track, score, player) in [
         ("Vocals", 5000, 3),
         ("Bass", 3000, 4),
@@ -194,11 +194,11 @@ const BLUE: StarColor = StarColor {
 
 #[test]
 fn results_keep_the_visible_track_and_the_difficulty_until_player_entry() {
-    let mut board = scores::board();
+    let mut board = scores::Board::default();
     board.singer(5000, BLUE);
-    board.instrument(5000, DevType::GUITAR, "Bass Expert".into(), "Bass");
-    board.instrument(700, DevType::DRUMS, "Drums Easy".into(), "Drums");
-    board.instrument(600, DevType::GUITAR, "Guitar Easy".into(), "Guitar");
+    board.instrument(5000, DevType::Guitar, "Bass Expert".into(), "Bass");
+    board.instrument(700, DevType::Drums, "Drums Easy".into(), "Drums");
+    board.instrument(600, DevType::Guitar, "Guitar Easy".into(), "Guitar");
     assert_eq!(board.rank(), Award::RisingStar);
     let rows = board.rows();
     assert_eq!(rows.len(), 4);
@@ -251,7 +251,7 @@ fn results_keep_the_visible_track_and_the_difficulty_until_player_entry() {
 
 #[test]
 fn score_history_preserves_join_order_with_a_query_limit() {
-    let mut scores = scores::history();
+    let mut scores = scores::History::default();
     for (score, player, level, track) in [
         (5000, 1, 0, "Vocals"),
         (6000, 3, 0, "Bass"),
@@ -311,7 +311,7 @@ fn score_history_preserves_join_order_with_a_query_limit() {
 #[test]
 fn stored_score_fields_survive_xml_round_trip() {
     use performous::database::{decode, types::Records};
-    let mut scores = scores::history();
+    let mut scores = scores::History::default();
     scores
         .insert(
             Entry {
@@ -340,7 +340,7 @@ fn stored_score_fields_survive_xml_round_trip() {
         ..Default::default()
     };
     let decoded = decode(&records.xml().unwrap()).unwrap();
-    let mut loaded = scores::history();
+    let mut loaded = scores::History::default();
     loaded.restore(decoded.scores).unwrap();
     assert_eq!(loaded.for_song(12, 0), [0, 1]);
     assert_eq!(loaded.entries(), records.scores);
@@ -348,7 +348,7 @@ fn stored_score_fields_survive_xml_round_trip() {
 
 #[test]
 fn invalid_and_below_minimum_results_are_not_stored() {
-    let mut scores = scores::history();
+    let mut scores = scores::History::default();
     assert!(scores.insert(entry(10001, 1), 2000).is_err());
     assert!(
         scores
@@ -367,10 +367,10 @@ fn invalid_and_below_minimum_results_are_not_stored() {
 
 #[test]
 fn ranking_and_saving_use_the_same_difficulty_and_player() {
-    let mut history = scores::history();
-    let mut board = scores::board();
-    board.instrument(5000, DevType::GUITAR, "Bass Hard".into(), "Bass");
-    board.instrument(5000, DevType::GUITAR, "Bass Easy".into(), "Bass");
+    let mut history = scores::History::default();
+    let mut board = scores::Board::default();
+    board.instrument(5000, DevType::Guitar, "Bass Hard".into(), "Bass");
+    board.instrument(5000, DevType::Guitar, "Bass Easy".into(), "Bass");
     board.rank();
     let hard = &board.rows()[0];
     assert!(!hard.eligible(&history, 12, 1, 5001).unwrap());
@@ -396,8 +396,8 @@ fn ranking_and_saving_use_the_same_difficulty_and_player() {
 
 #[test]
 fn scorebook_keeps_the_first_profile_and_rechecks_after_each_award() {
-    let mut book = scores::book(b"unused");
-    let mut board = scores::board();
+    let mut book = scores::Book::new("unused");
+    let mut board = scores::Board::default();
     assert!(!book.seek_eligible(&mut board, 0, 1, 2000).unwrap());
     board.singer(5000, BLUE);
     board.rank();
@@ -430,7 +430,7 @@ fn starting_vocals_preserves_results_until_a_microphone_has_a_track() {
     };
     let mut scene = stage();
     let mut singers = singers();
-    let mut board = scores::board();
+    let mut board = scores::Board::default();
     board.singer(5000, BLUE);
     let mut inputs = inputs();
     let output = output();
@@ -516,8 +516,8 @@ fn score_rows_keep_the_bar_and_both_labels_on_the_same_axis() {
 
 #[test]
 fn submitting_without_a_player_keeps_the_score_for_retry() {
-    let mut book = scores::book(&[]);
-    let mut board = scores::board();
+    let mut book = scores::Book::new("unused");
+    let mut board = scores::Board::default();
     let mut entry = performous::profiles::score_entry();
     board.singer(9995, BLUE);
     board.rank();
@@ -532,8 +532,8 @@ fn submitting_without_a_player_keeps_the_score_for_retry() {
 
 #[test]
 fn submitting_rechecks_the_next_score_after_the_last_slot_is_taken() {
-    let mut book = scores::book(&[]);
-    let mut board = scores::board();
+    let mut book = scores::Book::new("unused");
+    let mut board = scores::Board::default();
     let mut entry = performous::profiles::score_entry();
     book.players().add("Mika".into(), String::new(), true, 7);
     book.players().show_all();
@@ -553,8 +553,8 @@ fn submitting_rechecks_the_next_score_after_the_last_slot_is_taken() {
 
 #[test]
 fn submitting_clears_the_filter_only_for_another_qualifying_result() {
-    let mut book = scores::book(&[]);
-    let mut board = scores::board();
+    let mut book = scores::Book::new("unused");
+    let mut board = scores::Board::default();
     let mut entry = performous::profiles::score_entry();
     assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
     for (id, name) in [(7, "Mika"), (9, "Ben")] {
@@ -564,7 +564,7 @@ fn submitting_clears_the_filter_only_for_another_qualifying_result() {
     assert_eq!(book.player_count(), 2);
     entry.edit(b"Ben", false);
     board.singer(9000, BLUE);
-    board.instrument(4000, DevType::GUITAR, "Bass Hard".into(), "Bass");
+    board.instrument(4000, DevType::Guitar, "Bass Hard".into(), "Bass");
     board.rank();
     assert!(book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
     assert_eq!(entry.search(), "");
@@ -579,8 +579,8 @@ fn submitting_clears_the_filter_only_for_another_qualifying_result() {
 #[test]
 fn a_full_vocal_leaderboard_cannot_block_a_bass_score() {
     for previous_scores in [15, 16] {
-        let mut book = scores::book(&[]);
-        let mut board = scores::board();
+        let mut book = scores::Book::new("unused");
+        let mut board = scores::Board::default();
         let mut entry = performous::profiles::score_entry();
         book.players().add("Mika".into(), String::new(), true, 7);
         book.players().show_all();
@@ -591,7 +591,7 @@ fn a_full_vocal_leaderboard_cannot_block_a_bass_score() {
         board.clear();
         board.singer(9000, BLUE);
         board.singer(8500, BLUE);
-        board.instrument(7000, DevType::GUITAR, "Bass Hard".into(), "Bass");
+        board.instrument(7000, DevType::Guitar, "Bass Hard".into(), "Bass");
         board.rank();
 
         assert!(book.seek_eligible(&mut board, 12, 1, 2000).unwrap());

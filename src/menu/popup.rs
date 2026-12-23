@@ -17,7 +17,7 @@ pub struct Popup {
 }
 
 impl Popup {
-    pub fn reload(&mut self, painter: &Painter) -> Result<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter) -> Result<()> {
         self.theme = Some(graph::instrument_menu_theme(painter)?);
         Ok(())
     }
@@ -38,7 +38,7 @@ impl Popup {
         self.draw(painter, window, None, labels, selected, ("", -0.12))
     }
 
-    pub fn captions(
+    pub(crate) fn captions(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

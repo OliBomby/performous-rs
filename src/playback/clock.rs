@@ -20,7 +20,7 @@ struct Base {
     dither: fastrand::Rng,
 }
 
-pub fn audio_clock() -> AudioClock {
+pub(crate) fn audio_clock() -> AudioClock {
     AudioClock {
         state: Mutex::new(Base {
             time: Instant::now(),

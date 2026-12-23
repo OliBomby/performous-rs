@@ -85,12 +85,12 @@ impl Painter {
             types::{Level, System},
         };
         let path = self.theme_path(name)?;
-        let style = crate::xml::read_document(&path)
+        let style = crate::xml::read_document(crate::library::native_path(&path)?)
             .and_then(super::theme::label_style)
             .map_err(|error| format!("{error} in {}", String::from_utf8_lossy(&path)))?;
         for color in &style.unknown_colors {
             record(
-                System::IMAGE,
+                System::Image,
                 Level::Warning,
                 format!("Unknown color: {color}; using magenta to highlight.").as_bytes(),
             );
@@ -224,7 +224,7 @@ pub(crate) fn result_text(painter: &Painter) -> AssetResult<Box<Text>> {
 }
 
 impl Label {
-    pub fn draw_bytes(
+    pub(crate) fn draw_bytes(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

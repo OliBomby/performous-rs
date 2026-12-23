@@ -4,21 +4,23 @@ mod board;
 mod book;
 mod panel;
 mod store;
-pub use board::{Board, board};
-pub use book::{Book, book};
-pub use panel::{ScorePanel, score_panel};
+pub use board::Board;
+pub use book::Book;
+pub use panel::ScorePanel;
+pub(crate) use panel::score_panel;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-pub use store::{Store, open_history, open_store};
+pub(crate) use store::Store;
+pub(crate) use store::open_history;
 
 /// Score queries and results are local to the game.
 pub mod types {
-    pub use crate::vocals::types::StarColor;
-    pub use crate::{
+    pub use crate::database::types::Score as Entry;
+    pub(crate) use crate::vocals::types::StarColor;
+    pub(crate) use crate::{
         catalog::{SongIndex, types::Text},
-        database::types::Score as Entry,
-        library::{Song, types::Chart},
+        library::types::Chart,
     };
     #[derive(Copy, Clone, Default)]
     pub struct Filter {
@@ -89,10 +91,6 @@ struct SongScores {
     // The browser draws this grouping every frame. Keep dates, players
     // and localized numbers out of it so those edits are visible at once.
     panel: OnceLock<Box<[types::PanelRow]>>,
-}
-
-pub fn history() -> Box<History> {
-    Box::default()
 }
 
 impl History {

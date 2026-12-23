@@ -12,7 +12,7 @@ use crate::{
 };
 
 fn log(level: Level, message: &str) {
-    logging::record(System::WEBSERVER, level, message.as_bytes());
+    logging::record(System::WebServer, level, message.as_bytes());
 }
 
 impl Listener {
@@ -74,7 +74,7 @@ impl Event {
             }
             Get::Playlist => self
                 .reply
-                .json(web::songs(List::Playlist, &host.playlist()?)?),
+                .json(web::songs(List::Playlist, &host.playlist())?),
             Get::Language => self.reply.json(web::translations(host.language()?)?),
             Get::Timeout => self
                 .reply
@@ -98,7 +98,7 @@ impl Event {
                 return Ok(());
             }
             Operation::Add => {
-                if !self.reply.added(&cmd.song, host.add(&cmd.song)?) {
+                if !self.reply.added(&cmd.song, host.add(&cmd.song)) {
                     return Ok(());
                 }
             }

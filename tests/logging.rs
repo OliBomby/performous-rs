@@ -33,22 +33,22 @@ fn shutdown_drains_both_files_and_preserves_binary_messages_across_profiler_togg
     .unwrap();
     assert!(logging::active());
     assert_eq!(profile(false), ProfileAction::Stop);
-    record(System::PROFILER, Level::Debug, b"clock");
-    record(System::SONGS, Level::Debug, b"test\xff\0song");
-    record(System::SONGS, Level::Trace, b"filtered");
+    record(System::Profiler, Level::Debug, b"clock");
+    record(System::Songs, Level::Debug, b"test\xff\0song");
+    record(System::Songs, Level::Trace, b"filtered");
     assert_eq!(profile(true), ProfileAction::Start);
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
                 for _ in 0..900 {
-                    record(System::IMAGE, Level::Info, b"painting");
+                    record(System::Image, Level::Info, b"painting");
                 }
             });
         }
     });
     assert_eq!(profile(true), ProfileAction::Stop);
-    record(System::PROFILER, Level::Debug, b"after");
-    record(System::AUDIO, Level::Info, b"closed");
+    record(System::Profiler, Level::Debug, b"after");
+    record(System::Audio, Level::Info, b"closed");
     assert!(logging::writing_file());
     stop();
     assert!(!logging::active());

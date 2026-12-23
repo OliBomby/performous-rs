@@ -2,7 +2,7 @@
 //! Only the loader accesses Refresh. Store synchronizes publication of
 //! song handles. Each published song guards edits to its own chart.
 use super::{
-    Entry, Event, Live,
+    Event, Live,
     cache::save_while,
     types::{Cache, Header},
 };
@@ -55,7 +55,7 @@ pub fn progress() -> Box<Progress> {
 }
 
 impl Progress {
-    pub fn lock_browser(&self) -> MutexGuard<'_, ()> {
+    pub(crate) fn lock_browser(&self) -> MutexGuard<'_, ()> {
         self.0.browser.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -287,9 +287,6 @@ impl Store {
     }
 
     pub(crate) fn publish(&self, id: u32, song: Song) {
-        if song.is_null() {
-            return;
-        }
         loop {
             let previous = {
                 let mut rows = self.songs.write().unwrap_or_else(|e| e.into_inner());
@@ -367,17 +364,18 @@ impl Refresh {
     /// sees the same cached object but still contributes a row to the output.
     pub fn walk(
         &mut self,
-        root: &[u8],
+        root: &std::path::Path,
         progress: &Progress,
-        mut visit: impl FnMut(&Entry, Option<&mut Cached>, &mut Vec<Header>) -> io::Result<()>,
+        mut visit: impl FnMut(&Event, Option<&mut Cached>, &mut Vec<Header>) -> io::Result<()>,
     ) -> io::Result<()> {
         let mut files = super::scan(root)?;
-        while progress.running() {
-            let entry = files.step();
-            let cached = match entry.event {
-                Event::Done => break,
+        while progress.running()
+            && let Some(entry) = files.next()
+        {
+            let entry = entry?;
+            let cached = match &entry {
                 Event::Continue => continue,
-                Event::File => self.previous.get_mut(&entry.path),
+                Event::File(path) => self.previous.get_mut(path.as_os_str().as_encoded_bytes()),
                 _ => None,
             };
             visit(&entry, cached, &mut self.headers)?;
@@ -436,7 +434,7 @@ mod snapshot_tests {
                 songs.publish(1, chart(2));
                 songs.publish(2, chart(3));
             });
-            assert_eq!(previous[0].song.read().unwrap().random_index, 1);
+            assert_eq!(previous[0].song.read().random_index, 1);
             loader.join().unwrap();
         });
         // A fallback or export reads without acknowledging a browser update.
@@ -444,7 +442,7 @@ mod snapshot_tests {
         assert!(progress.done());
         assert_eq!(export.len(), 2);
         assert!(store.changed());
-        assert_eq!(store.read_changes()[1].song.read().unwrap().random_index, 3);
+        assert_eq!(store.read_changes()[1].song.read().random_index, 3);
         assert!(!store.changed());
     }
 
@@ -463,7 +461,7 @@ mod snapshot_tests {
         let refreshed = store.read_changes();
         assert_ne!(browser.as_ptr(), refreshed.as_ptr());
         assert_eq!(refreshed[0].song.identity(), browser[0].song.identity());
-        assert_eq!(refreshed[1].song.read().unwrap().random_index, 2);
+        assert_eq!(refreshed[1].song.read().random_index, 2);
         store.clear();
         assert!(store.snapshot().is_empty());
         assert_eq!(refreshed.len(), 2);
@@ -493,11 +491,11 @@ mod snapshot_tests {
         });
         assert!(store.changed());
         assert_eq!(original.len(), 1);
-        assert!(original[0].song.same(&first));
+        assert_eq!(original[0].song, first);
         let current = store.read_changes();
         let mut counts = [0; 3];
         for row in current.iter() {
-            counts[row.song.read().unwrap().random_index as usize] += 1;
+            counts[row.song.read().random_index as usize] += 1;
         }
         assert_eq!(counts, [1, 64, 64]);
     }
@@ -511,7 +509,7 @@ mod snapshot_tests {
         let rows = store.read_changes();
         store.clear();
         assert_eq!(rows.len(), 2);
-        assert!(rows[0].song.same(&rows[1].song));
-        assert_eq!(rows[0].song.read().unwrap().random_index, 42);
+        assert_eq!(rows[0].song, rows[1].song);
+        assert_eq!(rows[0].song.read().random_index, 42);
     }
 }

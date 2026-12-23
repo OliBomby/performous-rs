@@ -15,7 +15,7 @@ use std::{
 pub(crate) fn camera_available(result: Result<bool, impl std::fmt::Display>) -> bool {
     result.unwrap_or_else(|error| {
         logging::record(
-            System::WEBCAM,
+            System::Webcam,
             Level::Error,
             format!("Exception={error}").as_bytes(),
         );
@@ -100,7 +100,7 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
 }
 
 fn warn(message: impl Into<Vec<u8>>) {
-    logging::record_message(System::WEBCAM, Level::Warning, message);
+    logging::record_message(System::Webcam, Level::Warning, message);
 }
 
 type ResultOf<T> = Result<T, Box<dyn std::error::Error>>;
@@ -150,12 +150,12 @@ impl<'a> Device<'a> {
         let height = f64::from(mode.height);
         let rate = mode.record.then_some(mode.fps);
         logging::record_message(
-            System::WEBCAM,
+            System::Webcam,
             Level::Info,
             format!("Frame dimensions={width}x{height}"),
         );
         let Some(fps) = rate else { return Ok(()) };
-        let options = recording(&crate::assets::locations().home.bytes, fps, width, height)?;
+        let options = recording(&crate::assets::locations().home, fps, width, height);
         if !self.writer.open(&options) {
             warn("Could not initialize saving of webcam video.");
         }
@@ -207,26 +207,26 @@ fn mpeg_rate(fps: f32) -> [i32; 2] {
         .unwrap()
 }
 
-fn recording(home: &[u8], rate: f64, width: f64, height: f64) -> std::io::Result<types::Recording> {
-    let path = crate::library::native_path(home)?.join("performous-webcam_out.mpg");
+fn recording(home: &std::path::Path, rate: f64, width: f64, height: f64) -> types::Recording {
+    let path = home.join("performous-webcam_out.mpg");
     // The original writer narrowed the driver rate before testing it.
     let fps = rate as f32;
     let fps = if fps > 0. { fps } else { 30. };
-    Ok(types::Recording {
+    types::Recording {
         file: path.into_os_string().into_encoded_bytes(),
         codec: *b"PIM1",
         fps,
         rate: mpeg_rate(fps),
         width: width as i32,
         height: height as i32,
-    })
+    }
 }
 
 #[test]
 fn webcam_recording_preserves_the_home_path_and_narrows_before_the_fallback() {
-    let home = "Música".as_bytes();
+    let home = std::path::Path::new("Música");
     for rate in [f64::NAN, -1., 0., f64::MIN_POSITIVE] {
-        let options = recording(home, rate, 640.5, 479.9).unwrap();
+        let options = recording(home, rate, 640.5, 479.9);
         assert_eq!(options.fps, 30.);
         assert_eq!(options.codec, *b"PIM1");
         assert_eq!((options.width, options.height), (640, 479));

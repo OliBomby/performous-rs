@@ -17,7 +17,7 @@ pub struct DeviceScreen {
     assignment: Assignment,
 }
 
-pub fn device_screen(painter: &Painter) -> Result<Box<DeviceScreen>> {
+pub(crate) fn device_screen(painter: &Painter) -> Result<Box<DeviceScreen>> {
     Ok(Box::new(DeviceScreen {
         selector: painter.image("device_selector.svg")?,
         mic: painter.image("sing_pbox.svg")?,
@@ -28,7 +28,7 @@ pub fn device_screen(painter: &Painter) -> Result<Box<DeviceScreen>> {
 }
 
 impl DeviceScreen {
-    pub fn open(
+    pub(crate) fn open(
         &mut self,
         painter: &Painter,
         panel: &mut crate::menu::types::PanelHost<'_>,
@@ -41,7 +41,7 @@ impl DeviceScreen {
         let setting = painter.settings().setting("audio/backend");
         let backend = super::backend(setting.get().enum_name())?;
         record(
-            System::AUDIO,
+            System::Audio,
             Level::Debug,
             format!("Entering Audio Devices... detected backend={backend}").as_bytes(),
         );
@@ -72,7 +72,7 @@ impl DeviceScreen {
         }
     }
 
-    pub fn paint(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
+    pub(crate) fn paint(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing device theme")?;
         let height = painter.screen_height();
         painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;

@@ -102,20 +102,16 @@ fn play_next(host: &mut impl Host) -> ScreenResult<bool> {
     if !host.has_stage() {
         return Ok(false);
     }
-    let mut next = host.queue().take(0);
-    if next.is_null() {
-        // A remote edit can empty the queue during the countdown.
-        let fallback = if host.flag("game/autoplay")? {
-            host.fallback_song()?
-        } else {
-            None
-        };
-        let Some(song) = fallback else {
-            host.activate(ScreenId::Songs);
-            return Ok(false);
-        };
-        next = song;
-    }
+    // A remote edit can empty the queue during the countdown.
+    let next = match host.queue().take(0) {
+        Some(song) => Some(song),
+        None if host.flag("game/autoplay")? => host.fallback_song()?,
+        None => None,
+    };
+    let Some(next) = next else {
+        host.activate(ScreenId::Songs);
+        return Ok(false);
+    };
     host.select(next);
     host.activate(ScreenId::Sing);
     Ok(true)
@@ -176,8 +172,8 @@ impl List {
             Update::PlayNext => {
                 play_next(host)?;
             }
-            Update::Play => {
-                host.select(selection.song);
+            Update::Play(song) => {
+                host.select(song);
                 host.activate(ScreenId::Sing);
             }
             Update::Shuffle | Update::Rebuild => {
@@ -192,7 +188,7 @@ impl List {
         Ok(())
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         host: &mut PanelHost<'_>,
         art: &mut super::Art,
@@ -241,7 +237,7 @@ fn titles(
     let mut schedule = Schedule::default();
     let mut titles = Vec::with_capacity(songs.items().len() + 1);
     for (i, entry) in songs.items().iter().enumerate() {
-        let song = entry.song.read().ok_or("Missing queued song")?;
+        let song = entry.song.read();
         let duration = song.duration_seconds();
         let info = &song.info;
         let caption = schedule.caption(i as u32 + 1, &info.artist, &info.title, duration, timeout);
@@ -322,7 +318,7 @@ fn cover_stack_only_draws_the_front_nine_in_back_to_front_order() {
 #[test]
 fn edits_refresh_titles_and_covers_together() {
     struct Frame {
-        queue: Box<super::Queue>,
+        queue: super::Queue,
         log: Vec<String>,
     }
     impl Frame {
@@ -364,7 +360,7 @@ fn edits_refresh_titles_and_covers_together() {
         }
     }
     let mut scene = Frame {
-        queue: super::new_queue(),
+        queue: super::Queue::default(),
         log: Vec::new(),
     };
     let mut viewer = super::list();
@@ -415,7 +411,7 @@ mod lifecycle {
 
     struct Viewer {
         log: Vec<String>,
-        songs: Box<Queue>,
+        songs: Queue,
         camera: bool,
         autoplay: bool,
         webcam: bool,
@@ -428,7 +424,7 @@ mod lifecycle {
         fn default() -> Self {
             Self {
                 log: vec![],
-                songs: playlist::new_queue(),
+                songs: playlist::Queue::default(),
                 camera: true,
                 autoplay: false,
                 webcam: true,
@@ -577,7 +573,7 @@ mod lifecycle {
         );
         host.log.clear();
         for _ in 0..2 {
-            list.dispatch(&mut host, NavButton::START, NavMenu::NONE)?;
+            list.dispatch(&mut host, NavButton::Start, NavMenu::None)?;
         }
         assert_eq!(host.log, ["clear", "Songs"]);
         list.leave(&mut host, &mut art)
@@ -615,15 +611,9 @@ mod lifecycle {
         assert_eq!(host.songs.size(), 1);
         host.stage = true;
         assert!(play_next(&mut host)?);
-        assert_eq!(
-            host.selected.take().unwrap().read().unwrap().info.title,
-            "queued"
-        );
+        assert_eq!(host.selected.take().unwrap().read().info.title, "queued");
         assert!(play_next(&mut host)?);
-        assert_eq!(
-            host.selected.take().unwrap().read().unwrap().info.title,
-            "random"
-        );
+        assert_eq!(host.selected.take().unwrap().read().info.title, "random");
         assert_eq!(host.log, ["song", "Sing", "clear", "song", "Sing"]);
         Ok(())
     }

@@ -18,7 +18,7 @@ pub struct MenuLabels {
     labels: BTreeMap<Vec<u8>, Box<Text>>,
 }
 
-pub fn menu_labels(instrument: bool) -> Box<MenuLabels> {
+pub(crate) fn menu_labels(instrument: bool) -> Box<MenuLabels> {
     Box::new(MenuLabels {
         instrument,
         labels: BTreeMap::new(),
@@ -37,7 +37,7 @@ impl MenuLabels {
         Ok(self.labels.get_mut(bytes).expect("label was inserted"))
     }
 
-    pub fn draw_option(
+    pub(crate) fn draw_option(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -292,7 +292,7 @@ impl Text {
     pub fn area(&mut self) -> &mut Layout {
         &mut self.area
     }
-    pub fn set_align(&mut self, align: Align) {
+    pub(crate) fn set_align(&mut self, align: Align) {
         self.align = align;
     }
     pub fn highlight(&mut self, style: &TextTheme) {
@@ -392,7 +392,11 @@ impl Text {
         Ok(())
     }
 
-    pub fn draw_simple(&self, painter: &Painter, window: &mut DrawState) -> std::io::Result<()> {
+    pub(crate) fn draw_simple(
+        &self,
+        painter: &Painter,
+        window: &mut DrawState,
+    ) -> std::io::Result<()> {
         self.draw_label(painter, window, &self.area)
     }
 

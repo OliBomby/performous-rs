@@ -18,10 +18,6 @@ pub struct Board {
     next: usize,
 }
 
-pub fn board() -> Box<Board> {
-    Box::default()
-}
-
 impl super::types::Bar {
     pub fn place_bar(&self, target: &mut Layout) {
         target.fixed_width(0.09).middle(self.x).bottom_at(0.20);
@@ -66,7 +62,7 @@ impl Board {
         self.slide_in();
     }
 
-    pub fn slide_in(&mut self) {
+    fn slide_in(&mut self) {
         let mut slide = Animation::new(f64::from(0.8f32), 2.);
         slide.set_target(0.);
         self.slide = Some(slide);
@@ -100,7 +96,7 @@ impl Board {
         }
     }
 
-    pub fn collect_band(
+    pub(crate) fn collect_band(
         &mut self,
         painter: &crate::graph::types::Painter,
         band: &mut crate::sing::Band,
@@ -123,8 +119,8 @@ impl Board {
 
     pub fn instrument(&mut self, score: u32, device: DevType, track: String, label: &str) {
         let category = match device {
-            DevType::VOCALS => Category::Singing,
-            DevType::DANCEPAD => Category::Dancing,
+            DevType::Vocals => Category::Singing,
+            DevType::DancePad => Category::Dancing,
             _ => Category::Band,
         };
         if !active(score, category) {
@@ -225,7 +221,7 @@ mod tests {
 
     #[test]
     fn score_slide_restarts_on_open_and_survives_collecting_the_rows() {
-        let mut board = board();
+        let mut board = Board::default();
         WALL.set(0);
         board.slide_in();
         assert_eq!(board.offset(), 0.8);

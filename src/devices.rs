@@ -6,7 +6,8 @@ mod panel;
 
 mod portaudio;
 
-pub use art::{DeviceScreen, device_screen};
+pub use art::DeviceScreen;
+pub(crate) use art::device_screen;
 pub(crate) use backends::discover_report;
 use backends::{detect, discover_names};
 
@@ -73,8 +74,8 @@ pub mod types {
 
     pub use super::portaudio::Discovery;
 
-    pub use crate::settings::types::Field;
-    pub use crate::{input::types::NavButton, textures::types::Layout};
+    pub(crate) use crate::settings::types::Field;
+    pub(crate) use crate::{input::types::NavButton, textures::types::Layout};
 
     #[derive(Debug, PartialEq, Eq)]
     pub enum Action {
@@ -281,15 +282,15 @@ impl Assignment {
         let old = self.column;
         let rows = self.devices.len();
         match button {
-            B::CANCEL => return Action::Cancel,
-            B::PAUSE => return Action::Pause,
+            B::Cancel => return Action::Cancel,
+            B::Pause => return Action::Pause,
             _ if rows == 0 => return Action::Idle,
-            B::START => return Action::Save,
-            B::LEFT => self.column = old.saturating_sub(1),
-            B::RIGHT => self.column = (old + 1).min(self.positions.len() - 1),
-            B::UP | B::DOWN => {
+            B::Start => return Action::Save,
+            B::Left => self.column = old.saturating_sub(1),
+            B::Right => self.column = (old + 1).min(self.positions.len() - 1),
+            B::Up | B::Down => {
                 let row = self.positions[old].unwrap_or(rows);
-                let next = if button == B::UP {
+                let next = if button == B::Up {
                     (row + rows) % (rows + 1)
                 } else {
                     (row + 1) % (rows + 1)

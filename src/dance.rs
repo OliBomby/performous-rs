@@ -2,11 +2,15 @@
 #[cfg(test)]
 mod tests;
 mod track;
-pub use track::{Lane, lane, ordered_steps};
+pub use track::Lane;
+pub(crate) use track::lane;
+#[cfg(test)]
+use track::ordered_steps;
 mod session;
 pub use session::{Session, session};
 mod view;
-pub use view::{View, beat_strip, icon, new_view, tail};
+use view::new_view;
+pub use view::{View, icon, tail};
 
 pub mod types {
     #[derive(Clone, Copy, Default)]
@@ -22,16 +26,11 @@ pub mod types {
         pub score: i32,
     }
 
-    pub use crate::{
+    pub(crate) use crate::{
         charts::types::{DanceTracks, Steps},
         display::types::{DanceNote, Matrix},
         graph::types::{DrawState, Painter, Texture},
-        input::types::Claim,
-        instrument::{
-            Artwork, Overlay, Tracks,
-            types::{EventBatch, Panel, Participation},
-        },
-        recording::Recorder,
+        instrument::{Artwork, Overlay, Tracks},
         textures::types::Vertex,
     };
     #[derive(Clone, Copy, Default)]
@@ -133,7 +132,7 @@ use types::{Arrow, Beat, Frame, Layout, Score, Step, Stop};
 const WINDOW: f64 = 0.15;
 const PANELS: usize = 10;
 
-pub fn accuracy(error: f64) -> f64 {
+fn accuracy(error: f64) -> f64 {
     1.0 - error.abs() / WINDOW
 }
 
@@ -219,7 +218,7 @@ impl Dance {
         self.active.fill(None);
     }
 
-    pub fn reset_score(&mut self) {
+    pub(crate) fn reset_score(&mut self) {
         self.score = Score::default();
     }
 

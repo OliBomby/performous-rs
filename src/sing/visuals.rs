@@ -45,7 +45,7 @@ impl Visuals {
 }
 
 impl Stage {
-    pub fn reload(&mut self, painter: &Painter, prompts: Prompts) -> Result<()> {
+    pub(crate) fn reload(&mut self, painter: &Painter, prompts: Prompts) -> Result<()> {
         let theme = Box::new(graph::sing_theme(painter)?);
         if !self.singers.empty() && self.visuals.lyrics.is_none() {
             // The first reload detaches the original theme. A second reload
@@ -62,7 +62,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn setup_vocals(
+    pub(crate) fn setup_vocals(
         &mut self,
         painter: &Painter,
         parts: &VocalParts,
@@ -76,7 +76,7 @@ impl Stage {
             self.visuals.lyrics = None;
             self.singers.load(painter, parts, &voices, mode)?;
             logging::record(
-                System::SINGING,
+                System::Singing,
                 Level::Debug,
                 format!("Vocal layout order={} (top-to-bottom)", voices.layout_names).as_bytes(),
             );
@@ -85,11 +85,16 @@ impl Stage {
         Ok(())
     }
 
-    pub fn reset_lyrics(&mut self) {
+    pub(crate) fn reset_lyrics(&mut self) {
         self.singers.reset();
     }
 
-    pub fn borders(&self, painter: &Painter, window: &mut DrawState, offset: f32) -> Result<()> {
+    pub(crate) fn borders(
+        &self,
+        painter: &Painter,
+        window: &mut DrawState,
+        offset: f32,
+    ) -> Result<()> {
         let Some(theme) = &self.visuals.theme else {
             return Ok(());
         };
@@ -102,7 +107,12 @@ impl Stage {
         Ok(())
     }
 
-    pub fn draw_help(&self, painter: &Painter, window: &mut DrawState, alpha: f32) -> Result<()> {
+    pub(crate) fn draw_help(
+        &self,
+        painter: &Painter,
+        window: &mut DrawState,
+        alpha: f32,
+    ) -> Result<()> {
         if let Some(help) = self.visuals.help.as_ref() {
             painter.alpha(window, alpha, |window| {
                 painter.image_at(window, help, &painter.area(help))
@@ -111,7 +121,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn draw_voices(
+    pub(crate) fn draw_voices(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -131,7 +141,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn draw_clock(
+    pub(crate) fn draw_clock(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -157,7 +167,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn draw_title(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
+    pub(crate) fn draw_title(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if let Some(theme) = &mut self.visuals.theme {
             theme
                 .songinfo

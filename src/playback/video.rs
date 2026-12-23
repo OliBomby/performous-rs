@@ -314,7 +314,7 @@ impl Picture {
         }
     }
 
-    pub fn finish_upload(&mut self, frames: &Video, frame: Raster, uploaded: bool) {
+    pub(crate) fn finish_upload(&mut self, frames: &Video, frame: Raster, uploaded: bool) {
         if uploaded {
             self.timestamp = frame.timestamp;
         }

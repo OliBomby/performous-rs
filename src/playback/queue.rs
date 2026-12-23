@@ -60,7 +60,7 @@ impl Music {
         self.time.seek(seconds);
     }
 
-    pub fn analyze_preview(&mut self, preview: &Preview, rate: u32) {
+    pub(crate) fn analyze_preview(&mut self, preview: &Preview, rate: u32) {
         if let Some(track) = self.tracks.iter().find(|t| t.name == "background") {
             let size = track.reader.samples().lock().data.len() / 2;
             self.detector = Detector::for_preview(preview, rate, size);
@@ -105,7 +105,7 @@ impl Queue {
         let label = std::ptr::from_ref(&*song).addr();
         if let Some(Preload { label: old, .. }) = self.pending.take() {
             logging::record(
-                System::AUDIO,
+                System::Audio,
                 Level::Debug,
                 format!("earlier music still preloading, disposing {old:#x}").as_bytes(),
             );
@@ -156,7 +156,7 @@ impl Queue {
         if output.update(ready)
             && let Some(preload) = self.pending.take()
         {
-            logging::record_message(System::AUDIO, Level::Debug, preload.started);
+            logging::record_message(System::Audio, Level::Debug, preload.started);
         }
     }
 }

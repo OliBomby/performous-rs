@@ -1,6 +1,7 @@
 //! Song folder picker. Keep actions usable even when the filesystem
 //! changes after an entry has appeared in the menu.
-use super::{folders, path};
+use super::folders;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -15,7 +16,7 @@ pub enum Action {
 
 pub struct FolderRow {
     pub action: Action,
-    pub path: Vec<u8>,
+    pub path: PathBuf,
 }
 
 #[derive(Default)]
@@ -24,11 +25,11 @@ pub struct Directory {
     pub warning: String,
 }
 
-pub fn directory(root: &[u8], parent: &[u8], hidden: bool, configured: bool) -> Directory {
+pub fn directory(root: &Path, parent: &Path, hidden: bool, configured: bool) -> Directory {
     let mut menu = Directory::default();
     menu.rows.push(FolderRow {
         action: if hidden { Action::Hide } else { Action::Show },
-        path: root.to_vec(),
+        path: root.to_owned(),
     });
     menu.rows.push(FolderRow {
         action: if configured {
@@ -36,13 +37,13 @@ pub fn directory(root: &[u8], parent: &[u8], hidden: bool, configured: bool) -> 
         } else {
             Action::Add
         },
-        path: root.to_vec(),
+        path: root.to_owned(),
     });
     // A drive root or UNC share may be its own parent.
-    if !parent.is_empty() && parent != root {
+    if !parent.as_os_str().is_empty() && parent.as_os_str() != root.as_os_str() {
         menu.rows.push(FolderRow {
             action: Action::Parent,
-            path: parent.to_vec(),
+            path: parent.to_owned(),
         });
     }
     if let Err(error) = menu.children(root, hidden) {
@@ -52,15 +53,13 @@ pub fn directory(root: &[u8], parent: &[u8], hidden: bool, configured: bool) -> 
 }
 
 impl Directory {
-    fn children(&mut self, root: &[u8], hidden: bool) -> std::io::Result<()> {
+    fn children(&mut self, root: &Path, hidden: bool) -> std::io::Result<()> {
         let children = folders(root, hidden)?;
         self.rows.reserve(children.len());
-        let root = path(root)?;
         for child in children {
-            let folder = root.join(path(&child.name)?);
             self.rows.push(FolderRow {
                 action: Action::Child,
-                path: folder.into_os_string().into_encoded_bytes(),
+                path: root.join(child),
             });
         }
         Ok(())
@@ -109,7 +108,7 @@ fn folder_selection_uses_native_spelling_and_rechecks_after_reset() {
     let mut menu = Directory::default();
     menu.rows.push(FolderRow {
         action: Action::Add,
-        path: "music-ÿ".as_bytes().to_vec(),
+        path: "music-ÿ".into(),
     });
     menu.choose(0, native, &mut folders, &mut hidden);
     assert_eq!(folders.text[0].bytes, native);

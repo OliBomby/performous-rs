@@ -22,7 +22,7 @@ pub struct ScorePanel {
     caption: String,
 }
 
-pub fn score_panel(painter: &Painter) -> crate::graph::AssetResult<Box<ScorePanel>> {
+pub(crate) fn score_panel(painter: &Painter) -> crate::graph::AssetResult<Box<ScorePanel>> {
     let background = painter.image("score_window.svg")?;
     let bar = graph::score_progress(painter)?;
     let text = graph::result_text(painter)?;
@@ -37,7 +37,7 @@ pub fn score_panel(painter: &Painter) -> crate::graph::AssetResult<Box<ScorePane
 }
 
 impl ScorePanel {
-    pub fn grade(
+    pub(crate) fn grade(
         &mut self,
         painter: &Painter,
         board: &mut Board,
@@ -50,7 +50,7 @@ impl ScorePanel {
         Ok(())
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

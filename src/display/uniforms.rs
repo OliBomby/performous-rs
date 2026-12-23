@@ -17,7 +17,7 @@ pub struct VertexLayout {
 }
 
 // Array indices are the explicit attribute locations in the vertex shaders.
-pub fn vertex_layout() -> VertexLayout {
+pub(crate) fn vertex_layout() -> VertexLayout {
     let v = Vertex::default();
     let field = |width: usize, offset| Attribute {
         components: width as i32,
@@ -34,7 +34,7 @@ pub fn vertex_layout() -> VertexLayout {
     }
 }
 
-pub fn uniforms(alignment: u32) -> Uniforms {
+pub(crate) fn uniforms(alignment: u32) -> Uniforms {
     let alignment = alignment.max(1) as usize;
     let align = |end: usize| end.div_ceil(alignment) * alignment;
     let stereo = align(size_of::<Matrices>());
@@ -50,7 +50,7 @@ pub fn uniforms(alignment: u32) -> Uniforms {
 }
 
 impl LyricColors {
-    pub fn premultiply(&mut self) {
+    pub(crate) fn premultiply(&mut self) {
         for color in [
             &mut self.fill,
             &mut self.stroke,
@@ -64,7 +64,7 @@ impl LyricColors {
 }
 
 /// A negative fill alpha selects ordinary texture rendering in core.frag.
-pub fn no_highlight() -> LyricColors {
+pub(crate) fn no_highlight() -> LyricColors {
     LyricColors {
         fill: [-1.; 4],
         stroke: [-1.; 4],
@@ -80,7 +80,7 @@ impl StereoParams {
     }
 }
 
-pub fn stereo_params(separation: f32) -> StereoParams {
+pub(crate) fn stereo_params(separation: f32) -> StereoParams {
     StereoParams {
         separation,
         depth: super::stereo_depth(),
@@ -88,7 +88,7 @@ pub fn stereo_params(separation: f32) -> StereoParams {
     }
 }
 
-pub fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote {
+pub(crate) fn dance_note(kind: i32, glow: f32, time: f64, scale: f32, x: f32, y: f32) -> DanceNote {
     DanceNote {
         kind,
         glow,
@@ -255,7 +255,7 @@ pub(crate) fn report_marker(marker: Marker, error: u32) {
     }
 }
 
-pub fn report_gl(action: Diagnostic, label: &'static str, error: u32) {
+pub(crate) fn report_gl(action: Diagnostic, label: &'static str, error: u32) {
     log_error(diagnostic(action, label, error));
 }
 
@@ -287,7 +287,7 @@ fn log_error(message: String) {
         types::{Level, System},
     };
     if !message.is_empty() {
-        record(System::OPENGL, Level::Error, message.as_bytes());
+        record(System::OpenGl, Level::Error, message.as_bytes());
     }
 }
 

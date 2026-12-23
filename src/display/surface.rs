@@ -30,7 +30,7 @@ impl Registry {
 }
 
 fn log(level: Level, message: String) {
-    record(System::OPENGL, level, message.as_bytes());
+    record(System::OpenGl, level, message.as_bytes());
 }
 
 fn with_attributes<T>(
@@ -204,11 +204,11 @@ impl crate::sdl::System {
             info.extend_from_slice(surface.info(context, field));
             info.push(b'.');
         }
-        record(System::OPENGL, Level::Info, &info);
+        record(System::OpenGl, Level::Info, &info);
         Ok(())
     }
 
-    pub fn apply_mode(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+    pub(crate) fn apply_mode(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let settings = crate::settings::desktop_settings();
         let fullscreen = self.settings.fullscreen.get().flag()?;
         let plan = self.events.window.resize(fullscreen);

@@ -182,7 +182,7 @@ impl Media {
         *self = Self::default();
     }
 
-    pub fn open_movie(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
+    pub(crate) fn open_movie(&mut self, painter: &Painter, chart: &Chart) -> Result<()> {
         let reader = VideoReader::from_chart(chart)?;
         self.movie = Some(Movie {
             image: painter.blank_texture(),
@@ -194,7 +194,7 @@ impl Media {
         Ok(())
     }
 
-    pub fn has_movie(&self) -> bool {
+    pub(crate) fn has_movie(&self) -> bool {
         self.movie.is_some()
     }
 
@@ -299,7 +299,7 @@ impl Media {
         Ok(())
     }
 
-    pub fn has_camera(&self) -> bool {
+    pub(crate) fn has_camera(&self) -> bool {
         self.camera.is_some()
     }
 
@@ -313,7 +313,7 @@ impl Media {
         Ok(())
     }
 
-    pub fn pause_camera(&self, paused: bool) {
+    pub(crate) fn pause_camera(&self, paused: bool) {
         if let Some(camera) = &self.camera {
             camera.capture.frames().pause(paused);
         }
@@ -345,17 +345,17 @@ impl Media {
         Ok(())
     }
 
-    pub fn has_picture(&self) -> bool {
+    pub(crate) fn has_picture(&self) -> bool {
         !self.picture.is_null()
     }
 
-    pub fn picture_aspect(&self, painter: &Painter) -> f32 {
+    pub(crate) fn picture_aspect(&self, painter: &Painter) -> f32 {
         self.picture
             .as_ref()
             .map_or(0., |image| painter.area(image).aspect)
     }
 
-    pub fn load_picture(&mut self, painter: &Painter, file: &[u8]) -> Result<()> {
+    pub(crate) fn load_picture(&mut self, painter: &Painter, file: &[u8]) -> Result<()> {
         if !file.is_empty() {
             self.picture = painter.open_image(file)?;
         }
@@ -369,7 +369,7 @@ impl Media {
         Ok(())
     }
 
-    pub fn draw_picture(&self, painter: &Painter, window: &mut DrawState) -> Result<()> {
+    pub(crate) fn draw_picture(&self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if let Some(image) = self.picture.as_ref() {
             painter.image_at(window, image, &painter.area(image))?;
         }

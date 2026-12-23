@@ -125,7 +125,7 @@ pub fn argument(value: &[u8]) -> Argument {
     }
 }
 
-pub fn usage() -> &'static str {
+pub(crate) fn usage() -> &'static str {
     concat!(
         "Usage: performous [options] [song-folder ...]\n",
         "\n",
@@ -148,7 +148,7 @@ pub fn usage() -> &'static str {
     )
 }
 
-pub fn audio_usage() -> &'static str {
+pub(crate) fn audio_usage() -> &'static str {
     concat!(
         "Example --audio parameters\n",
         "  --audio \"out=2\"         # Pick first working two-channel playback device\n",

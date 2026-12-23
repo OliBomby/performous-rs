@@ -33,12 +33,12 @@ impl Default for Effects {
     }
 }
 
-pub fn fret_x(fret: u32, drums: bool, lefty: bool) -> f32 {
+pub(crate) fn fret_x(fret: u32, drums: bool, lefty: bool) -> f32 {
     let x = -2. + fret as f32 - if drums { 0.5 } else { 0. };
     if lefty { -x } else { x }
 }
 
-pub fn fret_color(fret: u32, drums: bool) -> Tint {
+pub(crate) fn fret_color(fret: u32, drums: bool) -> Tint {
     let index = match (drums, fret) {
         (true, 0) => 4,
         (true, 4) => 0,
@@ -75,11 +75,12 @@ impl Guitar {
         c
     }
 
-    pub fn fret_tint(&self, fret: u32, time: f64) -> Tint {
+    pub(crate) fn fret_tint(&self, fret: u32, time: f64) -> Tint {
         self.colorize(fret_color(fret, self.mode.drums), time)
     }
 
-    pub fn neck_strip(&self, time: f64, beats: &[f64], out: &mut Vec<Vertex>) {
+    #[cfg(test)]
+    fn neck_strip(&self, time: f64, beats: &[f64], out: &mut Vec<Vertex>) {
         self.neck_strip_from(time, beats, 0, out);
     }
 
@@ -114,13 +115,13 @@ impl Guitar {
 }
 
 impl Effects {
-    pub fn flash_button(&mut self, button: u32) {
+    pub(crate) fn flash_button(&mut self, button: u32) {
         if let Some(light) = self.pressed.get_mut(button as usize) {
             light.restart(1.);
         }
     }
 
-    pub fn hold_buttons(&mut self, engine: &Guitar) {
+    pub(crate) fn hold_buttons(&mut self, engine: &Guitar) {
         for (i, light) in self.pressed.iter_mut().enumerate() {
             light.set_target(f64::from(engine.pressed(i as u32)));
         }
@@ -136,7 +137,7 @@ impl Effects {
         self.jump.set_target(1.);
     }
 
-    pub fn jump(&mut self) -> f32 {
+    pub(crate) fn jump(&mut self) -> f32 {
         let v = self.jump.get() as f32;
         if v == 1. {
             self.jump.set_target(0.);
@@ -144,7 +145,7 @@ impl Effects {
         -v * 0.01
     }
 
-    pub fn ignite(&mut self, fret: u32) {
+    pub(crate) fn ignite(&mut self, fret: u32) {
         if let Some(lane) = self.flames.get_mut(fret as usize) {
             let mut flame = Animation::new(0., 6.);
             flame.set_target(1.);
@@ -159,7 +160,8 @@ impl Effects {
         }
     }
 
-    pub fn flames(&mut self, fret: u32, drums: bool, lefty: bool, out: &mut Vec<Vertex>) {
+    #[cfg(test)]
+    fn flames(&mut self, fret: u32, drums: bool, lefty: bool, out: &mut Vec<Vertex>) {
         out.clear();
         self.append_flames(fret, drums, lefty, out);
     }
@@ -207,7 +209,7 @@ impl Effects {
         }
     }
 
-    pub fn meter(&mut self, out: &mut Vec<Vertex>) {
+    pub(crate) fn meter(&mut self, out: &mut Vec<Vertex>) {
         out.clear();
         let alpha = self.fade.get() as f32;
         let bg = self.flash.get() as f32;
@@ -243,7 +245,7 @@ impl Effects {
         }
     }
 
-    pub fn reset_hits(&mut self, count: usize) {
+    pub(crate) fn reset_hits(&mut self, count: usize) {
         self.hits.clear();
         let animation = Animation::new(0., 1.5);
         self.hits
@@ -252,7 +254,7 @@ impl Effects {
 
     /// The fill is drawn first, then its bonus pad and the visible chords.
     /// The caller reuses the same output allocation across frames.
-    pub fn prepare_notes(
+    pub(crate) fn prepare_notes(
         &mut self,
         engine: &Guitar,
         time: f64,
@@ -384,7 +386,7 @@ impl Effects {
         self.sum = [0.; 4];
     }
 
-    pub fn neck_glow(&self) -> Tint {
+    pub(crate) fn neck_glow(&self) -> Tint {
         Tint {
             channels: self.glow,
         }
@@ -406,7 +408,13 @@ pub fn bar(time: f64, half: f32, out: &mut Vec<Vertex>) {
     }
 }
 
-pub fn tail_strip(x: f32, rows: &[TailRow], color: Tint, whammy: f32, out: &mut Vec<Vertex>) {
+pub(crate) fn tail_strip(
+    x: f32,
+    rows: &[TailRow],
+    color: Tint,
+    whammy: f32,
+    out: &mut Vec<Vertex>,
+) {
     out.clear();
     append_tail_strip(x, rows, color, whammy, out);
 }

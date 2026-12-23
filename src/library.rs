@@ -24,7 +24,7 @@ mod scan;
 mod store;
 pub use cache::{read_cache, save_cache};
 pub use media::discover;
-pub use scan::{Entry, Event, Scan, folders, scan};
+pub use scan::{Event, Scan, folders, scan};
 pub(crate) use scan::{native_path, path};
 pub use store::{Cached, Progress, Refresh, Reload, Store, progress, refresh, store};
 
@@ -83,8 +83,8 @@ pub mod types {
     }
 
     pub struct Chart {
-        pub folder: Vec<u8>,
-        pub filename: Vec<u8>,
+        pub folder: std::path::PathBuf,
+        pub filename: std::path::PathBuf,
         pub cache: Box<ChartCache>,
         pub status: LoadStatus,
         pub format: Format,
@@ -155,7 +155,6 @@ pub mod types {
         directory::Action as FolderAction,
         export::{CoverError, ExportSong},
         media::{Asset, Discovery, MediaPath},
-        scan::Folder,
     };
 
     pub use crate::catalog::types::{ChartText, Text};

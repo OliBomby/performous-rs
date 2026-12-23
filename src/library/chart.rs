@@ -45,8 +45,8 @@ impl Chart {
 
 pub fn empty_chart(random_index: i32) -> Chart {
     Chart {
-        folder: Vec::new(),
-        filename: Vec::new(),
+        folder: Default::default(),
+        filename: Default::default(),
         cache: Box::default(),
         status: LoadStatus::Unloaded,
         format: Format::Unknown,
@@ -68,7 +68,7 @@ pub fn empty_chart(random_index: i32) -> Chart {
 }
 
 impl Header {
-    pub fn restore_chart(
+    pub(crate) fn restore_chart(
         &self,
         random_index: i32,
         locale: &super::types::ChartText,
@@ -86,8 +86,8 @@ impl Header {
             timeline.cached_bpm(self.bpm);
         }
         Chart {
-            folder: self.folder.as_bytes().into(),
-            filename: self.filename.as_bytes().into(),
+            folder: self.folder.as_str().into(),
+            filename: self.filename.as_str().into(),
             cache: Box::new(ChartCache {
                 duration: AtomicU64::new(self.duration.to_bits()),
                 ..Default::default()
@@ -125,16 +125,17 @@ impl Header {
 }
 
 impl Chart {
-    /// Unix paths are native bytes. Windows supplies UTF-8. Never normalize
-    /// either spelling, since path sorting and old cache keys depend on it.
-    pub fn set_source(&mut self, folder: &[u8], filename: &[u8]) {
-        self.folder.clear();
-        self.folder.extend_from_slice(folder);
-        self.filename.clear();
-        self.filename.extend_from_slice(filename);
+    // Use the exact native spelling at byte-oriented cache and collation boundaries.
+    // Path equality alone would collapse spellings such as "a/./b" and "a/b".
+    pub(crate) fn filename_bytes(&self) -> &[u8] {
+        self.filename.as_os_str().as_encoded_bytes()
     }
 
-    pub fn has_controllers(&self) -> bool {
+    pub(crate) fn folder_bytes(&self) -> &[u8] {
+        self.folder.as_os_str().as_encoded_bytes()
+    }
+
+    pub(crate) fn has_controllers(&self) -> bool {
         !self.dance.tracks.is_empty() || !self.band.parts.is_empty()
     }
 
@@ -158,7 +159,8 @@ impl Chart {
 
     pub(super) fn refresh_keys(&mut self, host: &super::types::ChartText) -> Result<(), String> {
         let keys = host.keys(&self.info.artist, &self.info.title)?;
-        let filename = crate::assets::narrow_bytes(&self.filename).map_err(|e| e.to_string())?;
+        let filename = crate::assets::narrow_bytes(self.filename.as_os_str().as_encoded_bytes())
+            .map_err(|e| e.to_string())?;
         self.cache.rebuild(&keys.artist, &keys.title, &filename);
         Ok(())
     }
@@ -209,8 +211,8 @@ impl Chart {
     pub fn cache_header(&self) -> Result<Header, Utf8Error> {
         let update = self.cache_update()?;
         Ok(update(Header {
-            folder: str::from_utf8(&self.folder)?.into(),
-            filename: str::from_utf8(&self.filename)?.into(),
+            folder: str::from_utf8(self.folder_bytes())?.into(),
+            filename: str::from_utf8(self.filename_bytes())?.into(),
             info: self.info.clone(),
             music: self.music.cache_slots()?,
             cover: str::from_utf8(&self.cover.bytes)?.into(),
@@ -282,10 +284,11 @@ mod sources {
         let mut chart = empty_chart(12);
         let folder = "Música/星/../星".as_bytes();
         let file = "Música/星/../星/歌.txt".as_bytes();
-        chart.set_source(folder, file);
+        chart.folder = crate::library::path(folder).unwrap();
+        chart.filename = crate::library::path(file).unwrap();
         let restored = chart.cache_header().unwrap().restore(19);
-        assert_eq!(restored.folder, folder);
-        assert_eq!(restored.filename, file);
+        assert_eq!(restored.folder_bytes(), folder);
+        assert_eq!(restored.filename_bytes(), file);
         assert_eq!(restored.random_index, 19);
     }
 
@@ -293,10 +296,12 @@ mod sources {
     #[test]
     fn non_utf8_sources_are_playable_but_omitted_from_json() {
         let mut chart = empty_chart(0);
-        chart.set_source(b"root", b"root/\xff.txt");
+        chart.folder = "root".into();
+        chart.filename = crate::library::path(b"root/\xff.txt").unwrap();
         assert!(chart.cache_header().is_err());
-        assert_eq!(chart.filename, b"root/\xff.txt");
-        chart.set_source(b"\xfe", b"root.txt");
+        assert_eq!(chart.filename_bytes(), b"root/\xff.txt");
+        chart.folder = crate::library::path(b"\xfe").unwrap();
+        chart.filename = "root.txt".into();
         assert!(chart.cache_header().is_err());
     }
 }

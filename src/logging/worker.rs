@@ -139,7 +139,7 @@ fn shutdown(reason: Shutdown<'_>) -> bool {
     let send = |level, prefix: &[u8], suffix: &[u8]| {
         let _ = worker.sender.send(Message::Record {
             at: SystemTime::now(),
-            system: System::LOGGER,
+            system: System::Logger,
             level,
             bytes: [prefix, suffix].concat(),
         });
@@ -191,7 +191,7 @@ pub fn start(
     );
     if level == Level::Trace {
         for &system in System::ALL {
-            if !matches!(system, System::PROFILER | System::LOGGER) {
+            if !matches!(system, System::Profiler | System::Logger) {
                 let name = system.name();
                 let text = format!("Logger subsystem initialized, system: {name}");
                 output.line(
@@ -292,8 +292,8 @@ impl Output {
                         level,
                         bytes,
                     } => {
-                        controllers |= system == System::CONTROLLERS;
-                        let dest = if system == System::PROFILER {
+                        controllers |= system == System::Controllers;
+                        let dest = if system == System::Profiler {
                             Destination::Profiler
                         } else {
                             Destination::Normal

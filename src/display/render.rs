@@ -367,7 +367,7 @@ impl Target for PanelHost<'_> {
 }
 
 impl Extent {
-    pub fn stereo_buffer(&self) -> Self {
+    pub(crate) fn stereo_buffer(&self) -> Self {
         Self {
             width: self.width,
             height: 2. * self.height,
@@ -462,7 +462,7 @@ fn render_scene(
     WARNED.set(warned);
     if pass.warn {
         crate::logging::record(
-            crate::logging::types::System::OPENGL,
+            crate::logging::types::System::OpenGl,
             crate::logging::types::Level::Warning,
             b"Your GPU does not support Stereo3D mode (OpenGL extension ARB_viewport_array is required)",
         );

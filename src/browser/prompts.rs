@@ -32,7 +32,7 @@ impl Screen {
         }
     }
 
-    pub fn open(
+    pub(crate) fn open(
         &mut self,
         audio: &crate::devices::Session,
         painter: &super::types::Painter,
@@ -133,7 +133,7 @@ impl Screen {
         self.popup = None;
         self.menu = 1;
     }
-    pub fn leave_jukebox(&mut self) {
+    pub(crate) fn leave_jukebox(&mut self) {
         self.jukebox = false;
     }
 
@@ -165,7 +165,7 @@ impl Screen {
         (!self.jukebox).then_some(&mut self.scores)
     }
 
-    pub fn present_empty(&mut self, kind: u16) {
+    pub(crate) fn present_empty(&mut self, kind: u16) {
         let mut title = std::mem::take(&mut self.title);
         title.clear();
         title.push_str(self.empty_message(kind));
@@ -177,11 +177,17 @@ impl Screen {
         self.title.as_bytes()
     }
 
-    pub fn score_text(&self) -> &[u8] {
+    pub(crate) fn score_text(&self) -> &[u8] {
         self.scores.as_bytes()
     }
 
-    pub fn order_text(&self, empty: bool, kind: u16, order: u16, playlist_empty: bool) -> &[u8] {
+    pub(crate) fn order_text(
+        &self,
+        empty: bool,
+        kind: u16,
+        order: u16,
+        playlist_empty: bool,
+    ) -> &[u8] {
         self.prompt(empty, kind, order, playlist_empty).as_bytes()
     }
 

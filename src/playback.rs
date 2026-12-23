@@ -36,7 +36,8 @@ pub(crate) use stems::read_music;
 pub(crate) const MIX_RATE: u32 = 48_000;
 mod video;
 use crate::vocals::note_to_frequency;
-pub use clock::{AudioClock, audio_clock};
+pub use clock::AudioClock;
+pub(crate) use clock::audio_clock;
 pub use decoder::{
     Gain, GainSource, Timeline, TimestampMode, gain, seek_timestamp, timeline, timestamp_mode,
 };
@@ -123,7 +124,7 @@ pub mod types {
         pub track_gain: &'a [u8],
         pub track_peak: &'a [u8],
     }
-    pub use crate::library::types::{Chart, Music as SongFiles};
+    pub use crate::library::types::Music as SongFiles;
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Action {

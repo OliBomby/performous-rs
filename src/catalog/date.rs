@@ -299,7 +299,8 @@ impl<'a> DateColumn<'a> {
     }
 }
 
-pub fn format_date(timestamp: i64, pattern: &str, utc: bool) -> Result<String, String> {
+#[cfg(test)]
+fn format_date(timestamp: i64, pattern: &str, utc: bool) -> Result<String, String> {
     let mut column = DateColumn::new(pattern);
     column.display(timestamp, utc)?;
     Ok(column.text)

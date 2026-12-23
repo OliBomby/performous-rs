@@ -1,6 +1,7 @@
 //! Shared participation, countdown and menu presentation for dance and band players.
 mod art;
-pub use art::{Artwork, controls};
+pub use art::Artwork;
+pub(crate) use art::controls;
 mod band;
 pub use band::{BandSession, Neck, band_session, neck};
 mod controls;
@@ -37,7 +38,7 @@ pub(crate) fn beat_texture(first: usize, step: f32) -> f32 {
 /// Player state and drawing parameters shared across the instrument views.
 pub mod types {
     pub use super::Artwork;
-    pub use crate::{
+    pub(crate) use crate::{
         graph::types::{DrawState, Painter, Texture},
         guitar::types::{Band, Tint},
         input::types::{Claim, DevType, NavButton, SourceType},
@@ -332,9 +333,9 @@ pub fn menu(
     text_height: f32,
     count: usize,
 ) -> Menu {
-    let hints = keyboard && device != DevType::DANCEPAD;
-    let drums = device == DevType::DRUMS;
-    let guitar = device == DevType::GUITAR;
+    let hints = keyboard && device != DevType::DancePad;
+    let drums = device == DevType::Drums;
+    let guitar = device == DevType::Guitar;
     let (left_key, right_key) = match (hints, guitar, lefty) {
         (false, _, _) => (0, 0),
         (true, true, true) => (b'Z', b'X'),

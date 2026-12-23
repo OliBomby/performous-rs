@@ -1,6 +1,6 @@
 //! Share parent directory resolution across a single search or file-time
 //! sort. Never cache resolved paths across changes to the library.
-use super::{Name, path};
+use super::Name;
 use crate::library::native_path;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -13,22 +13,21 @@ pub struct LogPaths {
     target: PathBuf,
 }
 
-pub fn log_paths(base: &[u8]) -> io::Result<Box<LogPaths>> {
-    Ok(Box::new(LogPaths {
-        base: path(base)?,
-        parents: HashMap::new(),
-        target: PathBuf::new(),
-    }))
-}
-
 impl LogPaths {
+    pub fn new(base: &Path) -> Self {
+        Self {
+            base: base.to_owned(),
+            parents: HashMap::new(),
+            target: PathBuf::new(),
+        }
+    }
+
     /// Reuse the resolved folder spelling when no conversion is needed.
     pub(crate) fn label(&mut self, directory: &[u8]) -> io::Result<Cow<'_, [u8]>> {
         match self.resolve(native_path(directory)?) {
             Some(()) => super::narrow_bytes(self.target.as_os_str().as_encoded_bytes()),
             None => {
-                let name =
-                    super::display_path(directory, self.base.as_os_str().as_encoded_bytes())?;
+                let name = super::display_path(directory, &self.base)?;
                 super::narrow(name).map(Cow::Owned)
             }
         }
@@ -87,7 +86,7 @@ fn labels_borrow_reusable_storage_only_for_resolved_folders() -> io::Result<()> 
     use std::os::unix::ffi::OsStrExt;
     let base = dunce::canonicalize(env!("CARGO_MANIFEST_DIR"))?.join("src");
     let bytes = base.as_os_str().as_bytes();
-    let mut names = log_paths(bytes)?;
+    let mut names = LogPaths::new(&base);
     let first = base.join("library");
     let second = base.join("graph");
     let label = names.label(first.as_os_str().as_bytes())?;

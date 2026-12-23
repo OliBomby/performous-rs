@@ -145,7 +145,7 @@ pub(crate) fn prepare_stage(stage: &mut Stage, host: &mut impl super::Host) -> s
 }
 
 impl Stage {
-    pub fn draw_backdrop(
+    pub(crate) fn draw_backdrop(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,
@@ -266,14 +266,14 @@ pub(crate) fn finish_stage(
     host.paint(stage, &StagePass::Title)
 }
 
-pub fn place_hud(progress: &mut Layout, timer: &mut Layout, song: &mut Layout) {
+pub(crate) fn place_hud(progress: &mut Layout, timer: &mut Layout, song: &mut Layout) {
     progress.fixed_width(0.4).left_at(-0.5).screen_top(0.);
     timer.screen_top(0.5 * progress.height);
     song.screen_bottom(-0.01);
 }
 
 impl Stage {
-    pub fn hud(&self, chart: &Chart, scene: Scene) -> Hud {
+    pub(crate) fn hud(&self, chart: &Chart, scene: Scene) -> Hud {
         let playback = scene.playback;
         Hud {
             phase: self.phase(playback.time, playback.menu),
@@ -283,19 +283,21 @@ impl Stage {
         }
     }
 
-    pub fn set_prompts(&mut self, prompts: Prompts) {
+    pub(crate) fn set_prompts(&mut self, prompts: Prompts) {
         self.prompts = prompts;
     }
 
-    pub fn song_label(&self) -> &[u8] {
+    #[cfg(test)]
+    fn song_label(&self) -> &[u8] {
         self.song_info.as_bytes()
     }
 
-    pub fn timer_label(&self) -> &[u8] {
+    #[cfg(test)]
+    fn timer_label(&self) -> &[u8] {
         self.clock.as_bytes()
     }
 
-    pub fn prepare_labels(&mut self, chart: &Chart, hud: &Hud) {
+    pub(crate) fn prepare_labels(&mut self, chart: &Chart, hud: &Hud) {
         let scene = hud.scene;
         chart
             .timeline
@@ -324,7 +326,7 @@ impl Stage {
         self.song_info.push_str(&chart.info.title);
     }
 
-    pub fn finish_frame(&mut self, hud: &Hud, empty: bool) -> Outcome {
+    fn finish_frame(&mut self, hud: &Hud, empty: bool) -> Outcome {
         let scene = hud.scene;
         let grading = Grading {
             karaoke: scene.karaoke,

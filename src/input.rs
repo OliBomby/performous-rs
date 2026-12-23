@@ -24,56 +24,59 @@ use std::collections::{BTreeMap, VecDeque};
 pub mod types {
     pub use super::ports::{DeviceName, MidiRead, PortInfo};
     #[repr(i32)]
-    #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
     pub enum NavButton {
-        NONE,
-        SOME,
-        START,
-        CANCEL,
-        PAUSE,
-        REPEAT = 0x80,
-        UP,
-        DOWN,
-        LEFT,
-        RIGHT,
-        MOREUP,
-        MOREDOWN,
-        VOLUME_UP,
-        VOLUME_DOWN,
-        HOME,
-        END,
+        None,
+        Instrument,
+        Start,
+        Cancel,
+        Pause,
+        Up = 0x81,
+        Down,
+        Left,
+        Right,
+        MoreUp,
+        MoreDown,
+        VolumeUp,
+        VolumeDown,
+        Home,
+        End,
     }
-    #[repr(i32)]
-    #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+    impl NavButton {
+        pub(super) fn repeats(self) -> bool {
+            !matches!(
+                self,
+                Self::None | Self::Instrument | Self::Start | Self::Cancel | Self::Pause
+            )
+        }
+    }
+
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
     pub enum NavMenu {
-        NONE,
-        A_PREV,
-        A_NEXT,
-        B_PREV,
-        B_NEXT,
+        None,
+        APrev,
+        ANext,
+        BPrev,
+        BNext,
     }
     #[repr(i32)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
     pub enum SourceType {
-        NONE,
-        JOYSTICK,
-        MIDI,
-        KEYBOARD,
-        N,
+        None,
+        Joystick,
+        Midi,
+        Keyboard,
     }
     #[repr(u32)]
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
     pub enum DevType {
-        GENERIC,
-        VOCALS,
-        GUITAR,
-        DRUMS,
-        KEYTAR,
-        PIANO,
-        DANCEPAD,
-        N,
+        Generic,
+        Vocals,
+        Guitar,
+        Drums,
+        Keytar,
+        Piano,
+        DancePad,
     }
     #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
     pub struct Source {
@@ -208,7 +211,7 @@ pub use buttons::*;
 pub const AXIS: u32 = 0x1000_0000;
 pub const HAT: u32 = 0x1100_0000;
 
-pub fn button_debug(device: DevType, id: u32) -> &'static str {
+pub(crate) fn button_debug(device: DevType, id: u32) -> &'static str {
     binding(device, id).1
 }
 
@@ -235,12 +238,12 @@ pub fn midi_note(message: u32) -> MidiNote {
 
 fn menu(device: DevType, nav: NavButton) -> NavMenu {
     use NavButton as N;
-    match (device == DevType::GUITAR, nav) {
-        (true, N::UP) | (false, N::LEFT) => NavMenu::A_PREV,
-        (true, N::DOWN) | (false, N::RIGHT) => NavMenu::A_NEXT,
-        (false, N::UP) | (true, N::LEFT) => NavMenu::B_PREV,
-        (false, N::DOWN) | (true, N::RIGHT) => NavMenu::B_NEXT,
-        _ => NavMenu::NONE,
+    match (device == DevType::Guitar, nav) {
+        (true, N::Up) | (false, N::Left) => NavMenu::APrev,
+        (true, N::Down) | (false, N::Right) => NavMenu::ANext,
+        (false, N::Up) | (true, N::Left) => NavMenu::BPrev,
+        (false, N::Down) | (true, N::Right) => NavMenu::BNext,
+        _ => NavMenu::None,
     }
 }
 
@@ -322,7 +325,7 @@ impl Router {
         *value = event.value;
         event.nav = binding(event.device, event.button).0;
         self.dispatch(*event);
-        if event.nav == NavButton::NONE {
+        if event.nav == NavButton::None {
             return true;
         }
         if event.value != 0.0 {
@@ -335,7 +338,7 @@ impl Router {
                 repeat: 0,
             };
             self.actions.push_back(action);
-            if event.nav >= NavButton::REPEAT {
+            if event.nav.repeats() {
                 self.held.entry(event.nav).or_insert(action);
             }
         } else {
@@ -364,7 +367,7 @@ impl Router {
         }
     }
 
-    pub fn pop_action(&mut self) -> Option<Action> {
+    pub(crate) fn pop_action(&mut self) -> Option<Action> {
         self.actions.pop_front()
     }
 

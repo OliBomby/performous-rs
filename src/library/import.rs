@@ -19,7 +19,12 @@ impl Chart {
         }
     }
 
-    pub fn read_ini(&mut self, text: &str, root: &[u8], line: &mut u32) -> Result<(), String> {
+    pub(crate) fn read_ini(
+        &mut self,
+        text: &str,
+        root: &[u8],
+        line: &mut u32,
+    ) -> Result<(), String> {
         self.vocals.tracks.clear();
         self.band.parts.clear();
         let mut meta = charts::ini_header(text, line)?;

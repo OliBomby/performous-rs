@@ -15,45 +15,35 @@ impl Source {
     pub(crate) fn raw(self, hw: u32, value: f64, time: i64) -> InputEvent {
         InputEvent {
             source: self,
-            device: DevType::GENERIC,
+            device: DevType::Generic,
             hw,
             value,
             time,
             button: GENERIC_UNASSIGNED,
-            nav: NavButton::NONE,
+            nav: NavButton::None,
         }
     }
 
-    pub fn describe(&self) -> Result<String, &'static str> {
-        let mut text = String::new();
-        self.write_description(&mut text)?;
-        Ok(text)
-    }
-
-    fn write_description(&self, text: &mut String) -> Result<(), &'static str> {
+    fn write_description(&self, text: &mut String) {
         let Self {
             kind,
             device,
             channel,
         } = *self;
         match kind {
-            SourceType::NONE => text.push_str("(None)"),
-            SourceType::KEYBOARD => {
+            SourceType::None => text.push_str("(None)"),
+            SourceType::Keyboard => {
                 write!(text, "(Keyboard {device}, instrument {channel})").unwrap()
             }
-            SourceType::JOYSTICK => write!(text, "(Joystick {device})").unwrap(),
-            SourceType::MIDI => write!(text, "(MIDI device {device}, channel {channel})").unwrap(),
-            SourceType::N => {
-                return Err("Unknown input source type");
-            }
+            SourceType::Joystick => write!(text, "(Joystick {device})").unwrap(),
+            SourceType::Midi => write!(text, "(MIDI device {device}, channel {channel})").unwrap(),
         }
-        Ok(())
     }
 }
 
 fn joystick(instance: i32) -> Source {
     Source {
-        kind: SourceType::JOYSTICK,
+        kind: SourceType::Joystick,
         device: instance as u32,
         channel: 0,
     }
@@ -309,7 +299,7 @@ fn next_midi(
 impl MidiNote {
     pub fn event(&self, device: u32, time: i64) -> InputEvent {
         Source {
-            kind: SourceType::MIDI,
+            kind: SourceType::Midi,
             device,
             channel: self.channel,
         }
@@ -327,7 +317,7 @@ impl InputEvent {
     pub(super) fn message(&self, prefix: &str, suffix: &str) -> Result<String, &'static str> {
         let mut text = String::with_capacity(prefix.len() + 96 + suffix.len());
         text.push_str(prefix);
-        self.source.write_description(&mut text)?;
+        self.source.write_description(&mut text);
         let Self {
             button,
             device,
@@ -560,9 +550,9 @@ mod midi_selection {
 
 impl Claim {
     /// Queue the same neutral input as a freshly opened instrument.
-    pub fn wake(&mut self) {
+    pub(crate) fn wake(&mut self) {
         let source = Source {
-            kind: SourceType::NONE,
+            kind: SourceType::None,
             device: 0,
             channel: 0,
         };

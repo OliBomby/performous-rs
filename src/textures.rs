@@ -12,11 +12,13 @@ pub(crate) use capture::camera_available;
 pub use capture::{Capture, open_camera};
 pub(crate) use display::prefetch_skin;
 
-pub use display::{DisplayLoader, Ticket, display_loader, upload_frame};
+pub use display::{DisplayLoader, Ticket};
+pub(crate) use display::{display_loader, upload_frame};
 mod geometry;
 
 pub(crate) use geometry::append_quad;
-pub use geometry::{layout, rectangle, solid, song_icon};
+pub(crate) use geometry::rectangle;
+pub use geometry::{layout, solid, song_icon};
 mod mesh;
 mod resident;
 
@@ -26,14 +28,15 @@ mod upload;
 
 mod worker;
 pub use camera::{Camera, camera};
-pub use mesh::load_obj;
+pub(crate) use mesh::load_obj;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use types::{Format, Load, Raster};
 
+pub(crate) use upload::placeholder;
 pub(crate) use upload::set_anisotropy;
-pub use upload::{placeholder, text_raster, video_levels};
+pub use upload::video_levels;
 
 pub use worker::{Loader, Worker, worker};
 

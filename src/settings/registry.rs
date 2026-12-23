@@ -57,7 +57,8 @@ pub(crate) fn desktop_settings() -> &'static Registry {
         .expect("Desktop settings must be loaded before opening devices or screens")
 }
 
-pub fn registry() -> Box<Registry> {
+#[cfg(test)]
+pub(crate) fn registry() -> Box<Registry> {
     Box::default()
 }
 
@@ -239,7 +240,8 @@ impl Registry {
     }
 
     /// Set up an item before handing out shared bindings.
-    pub fn setup_item(&mut self, name: String) -> &mut Item {
+    #[cfg(test)]
+    pub(crate) fn setup_item(&mut self, name: String) -> &mut Item {
         self.clear_bindings();
         let existing = self
             .late
@@ -297,7 +299,7 @@ impl Registry {
             match effect {
                 Effect::Restart => {
                     record(
-                        System::AUDIO,
+                        System::Audio,
                         Level::Info,
                         b"Audio backend changed; will now restart audio subsystem.",
                     );

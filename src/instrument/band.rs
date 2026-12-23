@@ -138,7 +138,7 @@ impl BandSession {
             if drums && value != 0. && layer < 8 && fret < 5 {
                 let time = crate::number::Decimal(time);
                 record(
-                    System::INSTRUMENTS,
+                    System::Instruments,
                     Level::Debug,
                     format!("DrumHit={time}, Layer={layer}, Fret={fret}.").as_bytes(),
                 );
@@ -252,7 +252,7 @@ impl BandSession {
         displayed_score(score.score, score.factor)
     }
 
-    pub fn counters(&mut self, width: f32) -> &[Counter] {
+    pub(crate) fn counters(&mut self, width: f32) -> &[Counter] {
         let state = self.game.state();
         let value = self.displayed_score();
         let [score, streak] = &mut self.counters;

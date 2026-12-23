@@ -24,7 +24,7 @@ pub(super) fn select_font_map() {
         types::{Level, System},
     };
     let map = FontMap::default();
-    let info = |text: String| record(System::TEXT, Level::Info, text.as_bytes());
+    let info = |text: String| record(System::Text, Level::Info, text.as_bytes());
     info(format!("PangoCairo using font map={}.", map.type_().name()));
     let freetype = FontType::FontTypeFt;
     if map
@@ -43,7 +43,7 @@ pub(super) fn select_font_map() {
         ));
     } else {
         record(
-            System::TEXT,
+            System::Text,
             Level::Error,
             b"Can't switch to FreeType; fonts will be unavailable!",
         );

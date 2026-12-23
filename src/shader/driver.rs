@@ -55,7 +55,6 @@ unsafe extern "C" {
     safe fn performous_glGetUniformBlockIndex() -> extern "system" fn(u32, CStrPtr<'_>) -> u32;
     safe fn performous_glBindBufferRange() -> extern "system" fn(u32, u32, u32, isize, isize);
     safe fn performous_glUniformBlockBinding() -> extern "system" fn(u32, u32, u32);
-    safe fn performous_glGetUniformLocation() -> extern "system" fn(u32, CStrPtr<'_>) -> i32;
     safe fn performous_glDeleteShader() -> extern "system" fn(u32);
     safe fn performous_glDeleteProgram() -> extern "system" fn(u32);
 }
@@ -213,12 +212,6 @@ impl Driver {
     }
     pub(super) fn bind_block(&self, program: u32, index: u32, slot: u32) {
         performous_glUniformBlockBinding()(program, index, slot);
-    }
-    pub(super) fn location(&self, program: u32, name: &[u8]) -> Result<i32, String> {
-        Ok(performous_glGetUniformLocation()(
-            program,
-            terminated(name, "name")?,
-        ))
     }
     pub(super) fn delete_stage(&self, id: u32) {
         performous_glDeleteShader()(id);

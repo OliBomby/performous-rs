@@ -15,10 +15,7 @@ pub struct Defaults {
     pub backend: i32,
 }
 
-pub mod types {
-    pub use super::{Bundle, Defaults};
-}
-
+#[cfg(any(test, target_os = "macos"))]
 pub struct Bundle {
     pub language: String,
     pub fonts: String,
@@ -66,7 +63,8 @@ pub(crate) fn desktop_bundle(
     Ok(bundle(resources, &preferred()))
 }
 
-pub fn bundle(resources: &str, preferred: &str) -> Bundle {
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn bundle(resources: &str, preferred: &str) -> Bundle {
     let root = resources.trim_end_matches('/');
     let language = if preferred.is_empty() {
         "en_US.UTF-8".into()

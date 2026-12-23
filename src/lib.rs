@@ -16,7 +16,7 @@
 //! ```
 #![deny(unsafe_code)]
 
-pub mod animation;
+mod animation;
 pub mod assets;
 pub mod audio;
 
@@ -52,7 +52,7 @@ pub mod menu;
 pub mod midi;
 mod number;
 mod output;
-pub mod platform;
+mod platform;
 pub mod playback;
 pub mod playlist;
 pub mod profiler;

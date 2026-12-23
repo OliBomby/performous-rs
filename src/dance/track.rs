@@ -16,7 +16,11 @@ pub struct Lane {
     beat: Image,
 }
 
-pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Result<Box<Lane>> {
+pub(crate) fn lane(
+    painter: &Painter,
+    charts: &DanceTracks,
+    tracks: &mut Tracks,
+) -> Result<Box<Lane>> {
     let lane = Lane {
         layout: layout(""),
         batch: SpriteBatch::default(),
@@ -33,14 +37,14 @@ pub fn lane(painter: &Painter, charts: &DanceTracks, tracks: &mut Tracks) -> Res
     Ok(Box::new(lane))
 }
 
-pub fn ordered_steps(chart: &Steps) -> Vec<Step> {
+pub(crate) fn ordered_steps(chart: &Steps) -> Vec<Step> {
     let mut notes = playable(chart);
     notes.sort_by(|a, b| a.end.total_cmp(&b.end));
     notes
 }
 
 impl Session {
-    pub fn select_level(&mut self, charts: &DanceTracks, track: &str, level: i32) -> bool {
+    pub(crate) fn select_level(&mut self, charts: &DanceTracks, track: &str, level: i32) -> bool {
         let Ok(level) = u32::try_from(level) else {
             return false;
         };
@@ -92,7 +96,7 @@ fn same_run(a: &RenderedArrow, b: &RenderedArrow) -> bool {
 }
 
 impl Lane {
-    pub fn set_mode(&mut self, mode: &str) -> Result<()> {
+    pub(crate) fn set_mode(&mut self, mode: &str) -> Result<()> {
         self.layout = layout(mode);
         if self.layout.panels == 0 {
             return Err(format!("Unknown track {mode}").into());
@@ -100,7 +104,7 @@ impl Lane {
         Ok(())
     }
 
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

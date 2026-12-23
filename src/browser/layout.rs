@@ -35,7 +35,11 @@ pub fn pulse(idle: f64, seconds: f64, beats: &[f64], controllers: bool, quarter:
     (1.0 + (PI * phase).cos().abs().powf(10.0)) as f32
 }
 
-pub fn jukebox_cover(cover: &mut super::types::Layout, label: &super::types::Layout, height: f32) {
+pub(crate) fn jukebox_cover(
+    cover: &mut super::types::Layout,
+    label: &super::types::Layout,
+    height: f32,
+) {
     cover
         .left_at(label.left())
         .top_at(label.bottom_edge(height) + 0.05)
@@ -43,7 +47,7 @@ pub fn jukebox_cover(cover: &mut super::types::Layout, label: &super::types::Lay
 }
 
 impl Screen {
-    pub fn prepare_instruments(&mut self, chart: &Chart, height: f32) {
+    pub(crate) fn prepare_instruments(&mut self, chart: &Chart, height: f32) {
         let mut area = crate::textures::layout(1.);
         area.fixed_height(0.09).right_at(0.45).screen_top(0.02);
         self.prepare_icons(
@@ -69,7 +73,7 @@ impl Screen {
         &self.sprites
     }
 
-    pub fn carousel(&self, layout: Carousel, beats: &[f64]) -> Covers {
+    pub(crate) fn carousel(&self, layout: Carousel, beats: &[f64]) -> Covers {
         let beat = pulse(
             self.timers.idle.get(),
             layout.seconds,
@@ -132,7 +136,7 @@ pub fn covers(
     out
 }
 
-pub fn queued_cover(index: usize, count: usize) -> Cover {
+pub(crate) fn queued_cover(index: usize, count: usize) -> Cover {
     let pos = index as f32 / (count as f32).max(5.0);
     Cover {
         index,

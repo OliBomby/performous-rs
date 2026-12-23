@@ -69,8 +69,8 @@ impl Picker {
         let selected = match command.action {
             super::types::Action::Play
             | super::types::Action::Queue
-            | super::types::Action::PlayQueue => frame.list.songs.selected(),
-            _ => crate::library::Song::default(),
+            | super::types::Action::PlayQueue => frame.list.songs.selection().cloned(),
+            _ => None,
         };
         // Release the browser before a settings save or screen callback.
         self.screen.apply(host, command, selected)

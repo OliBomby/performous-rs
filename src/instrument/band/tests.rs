@@ -72,9 +72,9 @@ impl Player {
         });
         assert!(session.select_part(track, level));
         let device = if drums {
-            DevType::DRUMS
+            DevType::Drums
         } else {
-            DevType::GUITAR
+            DevType::Guitar
         };
         let mut menu = panel();
         menu.nav.open = false;
@@ -83,7 +83,7 @@ impl Player {
             menu,
             device: Claim {
                 source: Source {
-                    kind: SourceType::NONE,
+                    kind: SourceType::None,
                     device: 0,
                     channel: 0,
                 },

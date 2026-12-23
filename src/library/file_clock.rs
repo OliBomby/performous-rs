@@ -1,7 +1,7 @@
 //! Match the desktop standard library's filesystem clock. Cached headers
 //! contain raw ticks. Date sorting truncates the signed duration to seconds.
-use super::native_path;
 use std::io;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NANOS: i128 = 1_000_000_000;
@@ -51,8 +51,8 @@ impl FileClock {
     }
 }
 
-fn modified(path: &[u8]) -> io::Result<SystemTime> {
-    native_path(path)?.metadata()?.modified()
+fn modified(path: &Path) -> io::Result<SystemTime> {
+    path.metadata()?.modified()
 }
 
 fn reason(error: &io::Error) -> String {
@@ -65,7 +65,7 @@ fn reason(error: &io::Error) -> String {
     text
 }
 
-pub(super) fn write_time(path: &[u8]) -> io::Result<i64> {
+pub(super) fn write_time(path: &Path) -> io::Result<i64> {
     modified(path)
         .map(|time| CLOCK.ticks(time) as i64)
         .map_err(|error| {
@@ -74,7 +74,7 @@ pub(super) fn write_time(path: &[u8]) -> io::Result<i64> {
                 format!(
                     "filesystem error: cannot get file time: {} [{}]",
                     reason(&error),
-                    String::from_utf8_lossy(path)
+                    path.display()
                 ),
             )
         })
@@ -82,8 +82,8 @@ pub(super) fn write_time(path: &[u8]) -> io::Result<i64> {
 
 // Only regular files in the folder slot supply a header timestamp. Use
 // the same stat for the type and timestamp if a file is being replaced.
-pub(super) fn folder_time(folder: &[u8]) -> io::Result<i64> {
-    match native_path(folder)?.metadata() {
+pub(super) fn folder_time(folder: &Path) -> io::Result<i64> {
+    match folder.metadata() {
         Ok(meta) if meta.is_file() => Ok(CLOCK.ticks(meta.modified()?) as i64),
         Ok(_) => Ok(0),
         Err(error)
@@ -98,7 +98,7 @@ pub(super) fn folder_time(folder: &[u8]) -> io::Result<i64> {
     }
 }
 
-pub(crate) fn sort_time(folder: &[u8]) -> io::Result<i64> {
+pub(crate) fn sort_time(folder: &Path) -> io::Result<i64> {
     use crate::logging::{
         record,
         types::{Level, System},
@@ -106,7 +106,8 @@ pub(crate) fn sort_time(folder: &[u8]) -> io::Result<i64> {
     match modified(folder) {
         Ok(time) => Ok(CLOCK.seconds(time)),
         Err(error) => {
-            let path = crate::assets::locations().label_bytes(folder)?;
+            let path =
+                crate::assets::locations().label_bytes(folder.as_os_str().as_encoded_bytes())?;
             let message = [
                 b"Cannot read file time for ".as_slice(),
                 &path,
@@ -114,7 +115,7 @@ pub(crate) fn sort_time(folder: &[u8]) -> io::Result<i64> {
                 reason(&error).as_bytes(),
             ]
             .concat();
-            record(System::SONGS, Level::Warning, &message);
+            record(System::Songs, Level::Warning, &message);
             Ok(0)
         }
     }
@@ -162,11 +163,11 @@ mod tests {
     fn header_only_caches_regular_files_but_scan_reports_disappearance() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let file = root.join("Cargo.toml");
-        let bytes = file.as_os_str().as_encoded_bytes();
+        let bytes = file.as_path();
         assert_eq!(folder_time(bytes).unwrap(), write_time(bytes).unwrap());
-        assert_eq!(folder_time(root.as_os_str().as_encoded_bytes()).unwrap(), 0);
+        assert_eq!(folder_time(root).unwrap(), 0);
         let absent = root.join("nonexistent-clock-fixture");
-        let bytes = absent.as_os_str().as_encoded_bytes();
+        let bytes = absent.as_path();
         assert_eq!(folder_time(bytes).unwrap(), 0);
         let error = write_time(bytes).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotFound);

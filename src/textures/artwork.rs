@@ -19,13 +19,13 @@ use std::fs::File;
 use std::io::{self, BufReader, Read};
 
 fn label(path: &[u8]) -> String {
-    let name = assets::display_path(path, &assets::locations().base.bytes);
+    let name = assets::display_path(path, &assets::locations().base);
     let bytes = name.as_ref().map_or(path, |name| &name.bytes);
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 fn log(level: Level, message: String) {
-    record(System::IMAGE, level, message.as_bytes());
+    record(System::Image, level, message.as_bytes());
 }
 
 fn png(path: &[u8], open: impl FnOnce() -> io::Result<Box<image::Png>>) -> Result<Raster, String> {
@@ -49,9 +49,9 @@ fn cache_name(source: &[u8], factor: f32) -> io::Result<Vec<u8>> {
     let parent = native_path(source)?
         .parent()
         .unwrap_or(std::path::Path::new(""));
-    let relative = assets::relative_name(parent, native_path(&locations.share.bytes)?)?;
+    let relative = assets::relative_name(parent, &locations.share)?;
     image::svg_cache_path(
-        &locations.cache.bytes,
+        locations.cache.as_os_str().as_encoded_bytes(),
         relative.as_os_str().as_encoded_bytes(),
         source,
         factor,

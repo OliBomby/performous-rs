@@ -95,7 +95,7 @@ impl DesktopCapture {
             Ok(capture) if capture.installed.is_some() => {
                 log._stderr = Some(capture);
                 record(
-                    System::STDERR,
+                    System::Stderr,
                     Level::Info,
                     b"Standard error output redirected here.",
                 );
@@ -103,7 +103,7 @@ impl DesktopCapture {
             Ok(_) => {}
             Err(error) => {
                 let message = format!("`pipe` returned an error: {error}");
-                record(System::STDERR, Level::Notice, message.as_bytes());
+                record(System::Stderr, Level::Notice, message.as_bytes());
             }
         }
         log
@@ -128,13 +128,13 @@ fn consume(mut reader: PipeReader) -> u32 {
             } else {
                 Level::Info
             };
-            record(System::STDERR, level, &message);
+            record(System::Stderr, level, &message);
         }
     }
     let count = lines.count();
     if count > 0 {
         let message = format!("{count} messages redirected to log.");
-        record(System::STDERR, Level::Notice, message.as_bytes());
+        record(System::Stderr, Level::Notice, message.as_bytes());
     }
     count
 }
@@ -149,13 +149,14 @@ pub struct Redirect {
     count: u32,
 }
 
-pub fn redirect() -> Box<Redirect> {
+#[cfg(test)]
+fn redirect() -> Box<Redirect> {
     Box::default()
 }
 
 impl Redirect {
     /// Discard consumed lines and keep a partial line across reads.
-    pub fn feed(&mut self, data: &[u8]) {
+    pub(crate) fn feed(&mut self, data: &[u8]) {
         self.bytes.drain(..self.end);
         self.searched -= self.end;
         self.start = 0;

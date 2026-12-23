@@ -66,7 +66,7 @@ fn invalid_xml_or_missing_mandatory_fields_are_rejected() {
 fn failed_write_preserves_existing_database_and_removes_temporary_file() {
     let dir = std::env::temp_dir().join(format!("performous-db-{}", std::process::id()));
     let file = dir.join("歌.xml");
-    let path = file.to_str().unwrap().as_bytes();
+    let path = file.as_path();
     let mut records = Records::default();
     records.save(path).unwrap();
     records.songs.push(Song {
@@ -100,7 +100,7 @@ fn failed_write_preserves_existing_database_and_removes_temporary_file() {
 #[test]
 fn live_stores_move_legacy_profiles_and_scores_into_the_saved_order() {
     use performous::database::types::{Player, Score};
-    use performous::{profiles::new_profiles, scores::history};
+    use performous::{profiles::new_profiles, scores::History};
     let mut profiles = new_profiles();
     profiles.add("Existing".into(), "".into(), true, 1);
     let admitted = profiles.restore(vec![
@@ -126,7 +126,7 @@ fn live_stores_move_legacy_profiles_and_scores_into_the_saved_order() {
     let rows = profiles.saved_players();
     assert_eq!(rows.iter().map(|p| p.id).collect::<Vec<_>>(), [1, 5, 6, 7]);
     assert!(rows.iter().all(|p| p.has_id));
-    let mut scores = history();
+    let mut scores = History::default();
     let row = |player, score| Score {
         player,
         score,

@@ -272,7 +272,7 @@ impl Output {
         self.apply_mix(stage.plan_mix(chart, mute));
     }
 
-    pub fn apply_mix(&self, streams: &[crate::sing::Stream]) {
+    pub(crate) fn apply_mix(&self, streams: &[crate::sing::Stream]) {
         if !streams.is_empty() {
             self.pending_controls()
                 .commands
@@ -364,7 +364,7 @@ impl Output {
                     Seek::Section(section) => {
                         self.seek_to(section.begin);
                         logging::record(
-                            System::DANCING,
+                            System::Dancing,
                             Level::Info,
                             format!("Section={}", section.name).as_bytes(),
                         );

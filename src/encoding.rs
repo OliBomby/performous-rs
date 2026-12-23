@@ -52,7 +52,7 @@ fn detect(
     }
     let (charset, reliable) = guess(bytes);
     if !reliable {
-        record(System::I18N, Level::Info, &uncertain(bytes, charset));
+        record(System::I18n, Level::Info, &uncertain(bytes, charset));
     }
     (bytes, charset)
 }
@@ -113,7 +113,7 @@ fn log_charset(filename: &[u8], charset: &str) {
         msg.extend_from_slice(
             format!(" does not seem to be UTF-8. Detected encoding={charset}").as_bytes(),
         );
-        record(System::I18N, Level::Info, &msg);
+        record(System::I18n, Level::Info, &msg);
     }
 }
 

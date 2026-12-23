@@ -65,7 +65,7 @@ impl ProgressBar {
         })
     }
 
-    pub fn paint(
+    pub(crate) fn paint(
         &mut self,
         painter: &Painter,
         window: &mut DrawState,

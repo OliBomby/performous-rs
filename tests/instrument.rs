@@ -60,10 +60,10 @@ fn countdown_and_popup_boundaries_preserve_the_original_frame_order() {
 #[test]
 fn menu_key_hints_and_arrow_placement_follow_the_instrument() {
     let panel = |device, keyboard, lefty| menu(device, keyboard, lefty, 1.0, 0.6, 0.1, 5);
-    let right = panel(DevType::GUITAR, true, false);
-    let left = panel(DevType::GUITAR, true, true);
-    let drums = panel(DevType::DRUMS, true, false);
-    let pad = panel(DevType::DANCEPAD, true, false);
+    let right = panel(DevType::Guitar, true, false);
+    let left = panel(DevType::Guitar, true, true);
+    let drums = panel(DevType::Drums, true, false);
+    let pad = panel(DevType::DancePad, true, false);
     assert_eq!((right.left_key, right.right_key), (b'1', b'2'));
     assert_eq!((left.left_key, left.right_key), (b'Z', b'X'));
     assert_eq!((drums.left_key, drums.right_key), (b'U', b'P'));
@@ -71,7 +71,7 @@ fn menu_key_hints_and_arrow_placement_follow_the_instrument() {
     assert_eq!((drums.left, drums.right), (right.right, right.left));
     assert!(pad.up_down && !pad.drum_keys);
     assert_eq!((pad.left_key, pad.right_key), (0, 0));
-    assert_eq!(panel(DevType::DRUMS, false, true).left_key, 0);
+    assert_eq!(panel(DevType::Drums, false, true).left_key, 0);
     assert_eq!(right.scale, 0.5);
 }
 
@@ -90,8 +90,8 @@ fn press(device: DevType, button: u32) -> Control {
         keyboard: false,
         lefty: false,
         menu: false,
-        source: SourceType::JOYSTICK,
-        nav: NavButton::NONE,
+        source: SourceType::Joystick,
+        nav: NavButton::None,
         button,
         value: 1.0,
     }
@@ -100,9 +100,9 @@ fn press(device: DevType, button: u32) -> Control {
 #[test]
 fn dance_releases_finish_holds_in_the_menu_and_menu_presses_never_hit_mines() {
     let mut player = participate(-5.);
-    let mut event = press(DevType::DANCEPAD, 3);
+    let mut event = press(DevType::DancePad, 3);
     event.menu = true;
-    event.nav = NavButton::START;
+    event.nav = NavButton::Start;
     let close = player.route(event, 0.);
     assert_eq!(
         (close.action, close.dispatch),
@@ -132,10 +132,10 @@ fn drum_layers_mirror_only_specific_pads_and_keep_the_original_navigation() {
     for layer in 0..=8 {
         for pad in 0..=10 {
             let code = layer << 8 | pad;
-            let mut event = press(DevType::DRUMS, code);
+            let mut event = press(DevType::Drums, code);
             event.lefty = true;
             event.menu = true;
-            event.nav = NavButton::LEFT;
+            event.nav = NavButton::Left;
             let route = player.route(event, 0.);
             let expected = match layer {
                 0 | 1 if (1..=4).contains(&pad) => 5 - pad,
@@ -148,7 +148,7 @@ fn drum_layers_mirror_only_specific_pads_and_keep_the_original_navigation() {
             assert!(!route.hold);
             assert_eq!(route.action, Action::Decrease);
             assert_eq!(route.fret_action, 0);
-            event.source = SourceType::MIDI;
+            event.source = SourceType::Midi;
             assert_eq!(player.route(event, 0.).button, code);
         }
     }
@@ -158,7 +158,7 @@ fn drum_layers_mirror_only_specific_pads_and_keep_the_original_navigation() {
 fn guitar_animations_and_menu_actions_precede_gameplay() {
     let mut player = participate(0.);
     player.passed = 20;
-    let mut event = press(DevType::GUITAR, GUITAR_PICK_UP);
+    let mut event = press(DevType::Guitar, GUITAR_PICK_UP);
     let pick = player.route(event, -2.01);
     assert!(!player.dead());
     assert_eq!(pick.dispatch, Dispatch::Reopen);
@@ -170,7 +170,7 @@ fn guitar_animations_and_menu_actions_precede_gameplay() {
         assert!(!special.flash && !special.hold);
     }
     event.menu = true;
-    event.nav = NavButton::DOWN;
+    event.nav = NavButton::Down;
     event.button = GUITAR_GREEN;
     let green = player.route(event, 0.);
     assert_eq!((green.action, green.fret_action), (Action::Next, -1));
@@ -184,8 +184,8 @@ fn guitar_animations_and_menu_actions_precede_gameplay() {
     assert_eq!((release.action, release.fret_action), (Action::Idle, 0));
     event.menu = false;
     event.button = GENERIC_START;
-    event.nav = NavButton::START;
-    for device in [DevType::GUITAR, DevType::DRUMS] {
+    event.nav = NavButton::Start;
+    for device in [DevType::Guitar, DevType::Drums] {
         let start = Control {
             device,
             value: 1.,
@@ -226,8 +226,8 @@ fn song_band(names: &[&str], pitches: &[u32]) -> performous::guitar::types::Band
 
 #[test]
 fn band_track_filter_and_default_difficulty_respect_song_order() {
-    let mut guitar = tracks(DevType::GUITAR);
-    let mut drums = tracks(DevType::DRUMS);
+    let mut guitar = tracks(DevType::Guitar);
+    let mut drums = tracks(DevType::Drums);
     for list in [&mut guitar, &mut drums] {
         assert!(!list.start(0));
         list.cycle(-1);
@@ -273,7 +273,7 @@ fn band_track_filter_and_default_difficulty_respect_song_order() {
 
 #[test]
 fn backwards_band_search_wraps_at_zero_and_skips_missing_levels() {
-    let mut guitar = tracks(DevType::GUITAR);
+    let mut guitar = tracks(DevType::Guitar);
     guitar.add_band(&song_band(&["Bass"], &[60, 65, 77, 85, 96]));
     assert!(guitar.start(0));
     assert_eq!(guitar.levels(), [0, 1, 3, 4]);
@@ -281,13 +281,13 @@ fn backwards_band_search_wraps_at_zero_and_skips_missing_levels() {
     assert_eq!(guitar.candidates(Search::Step, 3, 1), [4, 0, 1]);
     assert!(guitar.candidates(Search::Step, 3, 0).is_empty());
     assert_eq!(guitar.candidates(Search::Step, 1, 2), [3, 0, 4]);
-    assert_eq!(level_name(DevType::GUITAR, -1), "");
-    assert_eq!(level_name(DevType::DRUMS, 0), "Kids");
+    assert_eq!(level_name(DevType::Guitar, -1), "");
+    assert_eq!(level_name(DevType::Drums, 0), "Kids");
 }
 
 #[test]
 fn dance_levels_do_not_wrap_and_track_changes_precede_level_changes() {
-    let mut dance = tracks(DevType::DANCEPAD);
+    let mut dance = tracks(DevType::DancePad);
     use performous::charts::{dance_tracks, types::Steps};
     let charts = dance_tracks(
         [
@@ -337,7 +337,7 @@ fn join_panel_applies_frets_after_navigation_and_keeps_lefty_between_menus() {
         panel,
         types::{Item, JoinLabels, PanelEffect, PauseLabels},
     };
-    let mut list = tracks(DevType::GUITAR);
+    let mut list = tracks(DevType::Guitar);
     let mut options = panel();
     assert!(!options.join(&list, 1, JoinLabels::default()));
     list.add_band(&song_band(&["Guitar", "Bass"], &[60, 65, 77, 85, 96]));
@@ -351,31 +351,31 @@ fn join_panel_applies_frets_after_navigation_and_keeps_lefty_between_menus() {
             Control {
                 menu: true,
                 nav,
-                ..press(DevType::GUITAR, button)
+                ..press(DevType::Guitar, button)
             },
             0.,
         )
     };
-    let effects = options.apply(&hit(GUITAR_GREEN, NavButton::DOWN), &list);
+    let effects = options.apply(&hit(GUITAR_GREEN, NavButton::Down), &list);
     assert_eq!(effects[1].effect, PanelEffect::Changed);
     assert_eq!(effects[1].name, "Lead");
     assert_eq!(list.adjust(&options, 1).choice, Choice::Track);
     assert_eq!(list.current(), "Bass");
     assert!(options.join(&list, 1, JoinLabels::default()));
     options.nav.select(1, options.rows.len());
-    options.apply(&hit(GUITAR_RED, NavButton::DOWN), &list);
+    options.apply(&hit(GUITAR_RED, NavButton::Down), &list);
     assert_eq!(list.adjust(&options, 1).level, 3);
-    options.apply(&hit(GUITAR_RED, NavButton::DOWN), &list);
+    options.apply(&hit(GUITAR_RED, NavButton::Down), &list);
     assert!(options.lefty);
-    options.apply(&hit(GUITAR_PICK_UP, NavButton::CANCEL), &list);
+    options.apply(&hit(GUITAR_PICK_UP, NavButton::Cancel), &list);
     options.pause(true, PauseLabels::default());
     assert!(options.lefty && !options.nav.open);
     assert_eq!(options.rows[1].item, Item::Report);
-    let report = options.apply(&hit(GUITAR_RED, NavButton::DOWN), &list);
+    let report = options.apply(&hit(GUITAR_RED, NavButton::Down), &list);
     assert_eq!(report[1].effect, PanelEffect::Report);
-    options.apply(&hit(GUITAR_RED, NavButton::DOWN), &list);
+    options.apply(&hit(GUITAR_RED, NavButton::Down), &list);
     assert_eq!(list.adjust(&options, 3).choice, Choice::Rejoin);
-    let restart = options.apply(&hit(GUITAR_RED, NavButton::DOWN), &list);
+    let restart = options.apply(&hit(GUITAR_RED, NavButton::Down), &list);
     assert_eq!(restart[1].effect, PanelEffect::Restart);
     assert!(options.rows.is_empty());
     options.pause(false, PauseLabels::default());
@@ -389,14 +389,14 @@ fn join_panel_hides_unavailable_options_and_dims_fixed_choices() {
         types::{Item, JoinLabels},
     };
     let mut options = panel();
-    for device in [DevType::DRUMS, DevType::GUITAR] {
+    for device in [DevType::Drums, DevType::Guitar] {
         let mut list = tracks(device);
         list.add_band(&song_band(&["Guitar", "Drums"], &[85]));
         assert!(list.start(0));
         assert!(options.join(&list, 0, JoinLabels::default()));
         let mut rows = options.rows.iter();
         assert_eq!(rows.next().unwrap().item, Item::Close);
-        if device == DevType::GUITAR {
+        if device == DevType::Guitar {
             let track = rows.next().unwrap();
             assert!(!track.enabled);
             assert_eq!(track.item, Item::Track);
@@ -515,7 +515,7 @@ fn instrument_menu_positions_only_visible_arrows_and_keyboard_hints() {
     panel.pause(true, PauseLabels::default());
     panel.nav.selected = 2;
     panel.rows[1].enabled = false;
-    let first = panel.arrange(DevType::DRUMS, true, 0.6, 0.1);
+    let first = panel.arrange(DevType::Drums, true, 0.6, 0.1);
     assert_eq!(first.scale, 0.);
     assert_eq!(panel.rows[1].alpha, 0.5);
     assert!(panel.rows[2].selected);
@@ -548,16 +548,16 @@ fn instrument_menu_positions_only_visible_arrows_and_keyboard_hints() {
     panel.measure(&first, 0.31);
     assert_eq!(panel.width, 0.31 + 2. * first.step + 0.2);
     panel.nav.selected = 0;
-    let next = panel.arrange(DevType::DRUMS, true, 0.6, 0.1);
+    let next = panel.arrange(DevType::Drums, true, 0.6, 0.1);
     assert!(next.scale > 0.);
     assert_eq!(panel.marks.len(), 6);
     assert_eq!(panel.marks[2].kind, K::Down);
     panel.nav.selected = 4;
-    panel.arrange(DevType::DANCEPAD, true, 0.6, 0.1);
+    panel.arrange(DevType::DancePad, true, 0.6, 0.1);
     assert_eq!(panel.marks.len(), 3);
     assert_eq!(panel.marks[2].kind, K::Up);
     panel.lefty = true;
-    panel.arrange(DevType::GUITAR, true, 0.6, 0.1);
+    panel.arrange(DevType::Guitar, true, 0.6, 0.1);
     assert_eq!(panel.marks.len(), 4);
     assert_eq!(panel.marks[2].key, b'Z');
     assert_eq!(panel.marks[3].key, b'X');

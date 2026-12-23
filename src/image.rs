@@ -2,6 +2,7 @@
 use crate::library::path;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
 use types::{Area, Kind, Size};
 
 pub mod types {
@@ -296,18 +297,17 @@ impl Screenshot {
         &mut self.pixels
     }
 
-    pub fn save(&self, home: &[u8]) -> io::Result<Vec<u8>> {
+    pub fn save(&self, home: &Path) -> io::Result<PathBuf> {
         save_screenshot(home, self.size, &self.pixels)
     }
 }
 
-pub fn save_screenshot(home: &[u8], size: Size, pixels: &[u8]) -> io::Result<Vec<u8>> {
-    let home = path(home)?;
+pub fn save_screenshot(home: &Path, size: Size, pixels: &[u8]) -> io::Result<PathBuf> {
     checked_size(size.width, size.height)?;
     let stride = size.rgb_stride();
     size.validate(pixels, stride)?;
-    let filename = crate::output::numbered(
-        &home,
+    crate::output::numbered(
+        home,
         |n| format!("Performous_{n}.png"),
         |out| {
             let mut png = size.encoder(out, png::ColorType::Rgb)?;
@@ -319,8 +319,7 @@ pub fn save_screenshot(home: &[u8], size: Size, pixels: &[u8]) -> io::Result<Vec
             png.finish()?;
             Ok(())
         },
-    )?;
-    Ok(filename.into_os_string().into_encoded_bytes())
+    )
 }
 
 pub fn cache_current(source: &[u8], cache: &[u8]) -> bool {

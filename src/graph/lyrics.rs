@@ -49,7 +49,7 @@ impl Lyrics {
         self.count = 0;
     }
 
-    pub fn next_begin(&self, notes: &[Note]) -> f64 {
+    pub(crate) fn next_begin(&self, notes: &[Note]) -> f64 {
         notes.get(self.next).map_or(f64::NAN, |note| note.begin)
     }
 
@@ -130,7 +130,8 @@ impl Lyrics {
         }
     }
 
-    pub fn prepare_lines(
+    #[cfg(test)]
+    fn prepare_lines(
         &mut self,
         notes: &[Note],
         time: f64,

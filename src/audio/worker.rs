@@ -48,7 +48,7 @@ impl Microphone {
         self.analyzer().process(&self.0.signal);
     }
 
-    pub fn practice(&self, index: usize, frame: &mut Practice) {
+    pub(crate) fn practice(&self, index: usize, frame: &mut Practice) {
         self.analyzer().practice(&self.0.signal, index, frame);
     }
 
@@ -83,7 +83,7 @@ pub fn worker() -> Box<Worker> {
 }
 
 impl Worker {
-    pub fn listen(&mut self, mic: &Microphone, tuning: f64) {
+    pub(crate) fn listen(&mut self, mic: &Microphone, tuning: f64) {
         self.voices.push((mic.clone(), tuning));
     }
 

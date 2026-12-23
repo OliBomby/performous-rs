@@ -442,7 +442,7 @@ impl super::types::Chart {
         Ok(result)
     }
 
-    pub fn preview_background(&self) -> &[u8] {
+    pub(crate) fn preview_background(&self) -> &[u8] {
         if self.background.bytes.is_empty() {
             &self.cover.bytes
         } else {

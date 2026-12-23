@@ -53,7 +53,7 @@ impl Live {
                 types::{Level, System},
             };
             record(
-                System::SINGING,
+                System::Singing,
                 Level::Error,
                 b"Singing engine stopped unexpectedly",
             );
@@ -129,7 +129,7 @@ impl Singers {
         voices
     }
 
-    pub fn start_scoring(
+    pub(crate) fn start_scoring(
         &mut self,
         inputs: &super::Inputs,
         vocals: &VocalParts,
@@ -159,7 +159,7 @@ impl Singers {
 
     /// The render thread owns every pitch history, highlight and wave.
     /// On the last frame join the worker before draining the final ticks.
-    pub fn update_scoring(&mut self, finish: bool) {
+    pub(crate) fn update_scoring(&mut self, finish: bool) {
         let Some(live) = &mut self.live else {
             return;
         };
@@ -233,11 +233,6 @@ impl Singers {
         self.highlights
             .get(part)
             .map_or(&[], |lights| &lights.notes)
-    }
-
-    pub fn present(&mut self, session: &Session) {
-        session.receive(&mut self.updates);
-        self.apply_updates();
     }
 
     fn apply_updates(&mut self) {
@@ -430,7 +425,8 @@ mod tests {
         for _ in 0..2 {
             session.record(&[hit, miss, hit], 0);
         }
-        players.present(&session);
+        session.receive(&mut players.updates);
+        players.apply_updates();
         assert_eq!(players.wave_order(), [1, 0, 2]);
         assert_eq!(players.highlights(0)[0].stars, [red, blue]);
         assert_eq!(players.wave(1).pitch[1].frequency, 329.63);

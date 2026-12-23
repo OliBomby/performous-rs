@@ -157,11 +157,11 @@ pub(super) fn run(
         features.webcam,
         features.server,
     );
-    logging::record(System::LOGGER, Level::Notice, report.as_bytes());
+    logging::record(System::Logger, Level::Notice, report.as_bytes());
     app.configure()?;
     if options.audiohelp {
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
-        logging::record(System::LOGGER, Level::Notice, message);
+        logging::record(System::Logger, Level::Notice, message);
         // Keep the probed streams open until stdout has flushed.
         let probe = app.audio_probe()?;
         let _session = crate::devices::open_audio(probe.devices, probe.settings())?;
@@ -193,22 +193,22 @@ pub(super) fn run(
             "Joystick utility - Touch your joystick to see buttons here\n",
             "Hit ESC (window focused) to quit",
         );
-        logging::record(System::CONTROLLERS, Level::Info, message.as_bytes());
+        logging::record(System::Controllers, Level::Info, message.as_bytes());
         if let Err(error) = super::joystick::run(app, &title) {
             logging::record(
-                System::CONTROLLERS,
+                System::Controllers,
                 Level::Error,
                 format!("Caught error, exception={error}").as_bytes(),
             );
         }
     } else {
-        logging::record(System::LOGGER, Level::Info, b"Loading assets...");
+        logging::record(System::Logger, Level::Info, b"Loading assets...");
         app.load_catalog()?;
         let game = app.open_game(&options.songlist.bytes, &title)?;
         startup.game.insert(game).run(features.webcam)?;
         startup.game = None;
     }
-    logging::record(System::LOGGER, Level::Info, b"Exiting normally.");
+    logging::record(System::Logger, Level::Info, b"Exiting normally.");
     Ok(true)
 }
 

@@ -39,7 +39,7 @@ pub fn write_replaygain_tags() -> bool {
     WRITE_REPLAYGAIN_TAGS.load(Relaxed)
 }
 
-pub fn svg_lod() -> f32 {
+pub(crate) fn svg_lod() -> f32 {
     f32::from_bits(SVG_LOD.load(Relaxed))
 }
 
@@ -51,20 +51,21 @@ pub fn music_volume(preview: bool) -> u32 {
     }
 }
 
-pub fn effect_volume() -> u32 {
+pub(crate) fn effect_volume() -> u32 {
     EFFECT.load(Relaxed)
 }
 pub fn difficulty() -> u32 {
     DIFFICULTY.load(Relaxed)
 }
-pub fn round_trip() -> f32 {
+pub(crate) fn round_trip() -> f32 {
     f32::from_bits(ROUND_TRIP.load(Relaxed))
 }
-pub fn playlist_timeout() -> u32 {
+#[cfg(any(test, feature = "webserver"))]
+pub(crate) fn playlist_timeout() -> u32 {
     PLAYLIST_TIMEOUT.load(Relaxed)
 }
 
-pub fn attenuate(output: &mut [f32]) -> bool {
+pub(crate) fn attenuate(output: &mut [f32]) -> bool {
     if !MONITOR.load(Relaxed) {
         return false;
     }

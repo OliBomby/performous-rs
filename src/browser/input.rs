@@ -21,11 +21,11 @@ impl Screen {
     pub fn handle(&mut self, button: NavButton, axis: NavMenu, context: Context) -> Command {
         self.timers.idle.restart(0.0);
         let idle = command(Action::Idle, 0);
-        if button == NavButton::PAUSE {
+        if button == NavButton::Pause {
             return command(Action::Pause, 0);
         }
-        if matches!(axis, NavMenu::A_PREV | NavMenu::A_NEXT) {
-            let dir = if axis == NavMenu::A_PREV { -1 } else { 1 };
+        if matches!(axis, NavMenu::APrev | NavMenu::ANext) {
+            let dir = if axis == NavMenu::APrev { -1 } else { 1 };
             if let Some(popup) = &mut self.popup {
                 popup.step(dir, PLAYLIST.len());
                 return idle;
@@ -43,25 +43,25 @@ impl Screen {
         }
         // These shortcuts precede jukebox controls in the original handler.
         match button {
-            NavButton::HOME => return command(Action::Select, 0),
-            NavButton::END => return command(Action::Select, -1),
-            NavButton::MOREUP => return command(Action::Advance, -10),
-            NavButton::MOREDOWN => return command(Action::Advance, 10),
+            NavButton::Home => return command(Action::Select, 0),
+            NavButton::End => return command(Action::Select, -1),
+            NavButton::MoreUp => return command(Action::Advance, -10),
+            NavButton::MoreDown => return command(Action::Advance, 10),
             _ => (),
         }
         if self.jukebox {
             return match (button, axis) {
-                (NavButton::CANCEL, _) => {
+                (NavButton::Cancel, _) => {
                     self.jukebox = false;
                     idle
                 }
-                (NavButton::START, _) => command(Action::Play, 0),
-                (_, NavMenu::B_NEXT) => command(Action::Seek, -5),
-                (_, NavMenu::B_PREV) => command(Action::Seek, 5),
+                (NavButton::Start, _) => command(Action::Play, 0),
+                (_, NavMenu::BNext) => command(Action::Seek, -5),
+                (_, NavMenu::BPrev) => command(Action::Seek, 5),
                 _ => idle,
             };
         }
-        if button == NavButton::CANCEL {
+        if button == NavButton::Cancel {
             if self.menu != 1 {
                 self.menu = 1;
                 return idle;
@@ -78,7 +78,7 @@ impl Screen {
         if context.empty {
             return idle;
         }
-        if button == NavButton::START {
+        if button == NavButton::Start {
             if let Some(popup) = self.popup.take() {
                 let action = PLAYLIST[popup.selected as usize];
                 // View activates another screen. Its return resets the picker.
@@ -105,8 +105,8 @@ impl Screen {
                 _ => idle,
             };
         }
-        if matches!(axis, NavMenu::B_PREV | NavMenu::B_NEXT) {
-            let dir = if axis == NavMenu::B_PREV { -1 } else { 1 };
+        if matches!(axis, NavMenu::BPrev | NavMenu::BNext) {
+            let dir = if axis == NavMenu::BPrev { -1 } else { 1 };
             if let Some(popup) = &mut self.popup {
                 popup.step(dir, PLAYLIST.len());
                 return idle;
@@ -118,7 +118,7 @@ impl Screen {
 }
 
 impl Screen {
-    pub fn key_action(&mut self, event: &ScreenInput<'_>) -> Shortcut {
+    pub(crate) fn key_action(&mut self, event: &ScreenInput<'_>) -> Shortcut {
         if event.typed {
             self.edit(event.text);
             Shortcut::Search
@@ -152,14 +152,14 @@ impl Screen {
 }
 
 impl Browser {
-    pub fn search(&mut self, access: &SongAccess<'_>, query: &str) -> Result<(), String> {
+    pub(crate) fn search(&mut self, access: &SongAccess<'_>, query: &str) -> Result<(), String> {
         if self.set_filter(query) {
             self.refresh(access)?;
         }
         Ok(())
     }
 
-    pub fn filter_kind(&mut self, access: &SongAccess<'_>, direction: i32) -> Result<(), String> {
+    fn filter_kind(&mut self, access: &SongAccess<'_>, direction: i32) -> Result<(), String> {
         self.change_kind(direction);
         self.refresh(access)
     }
@@ -175,19 +175,9 @@ impl Browser {
         self.sort_view(access, descending)
     }
 
-    pub fn sort_specific(
-        &mut self,
-        access: &SongAccess<'_>,
-        order: u16,
-        descending: bool,
-    ) -> Result<(), String> {
-        self.set_order(order);
-        self.reorder(access, descending)
-    }
-
     /// Apply list operations against the same snapshot used for the menu
     /// decision. Apply audio and queue changes after releasing the view.
-    pub fn control(
+    pub(crate) fn control(
         &mut self,
         picker: &mut Screen,
         access: &SongAccess<'_>,
@@ -221,7 +211,7 @@ impl Browser {
     }
 
     /// Returns true if the screen must write the updated sort order.
-    pub fn key_input(
+    pub(crate) fn key_input(
         &mut self,
         picker: &mut Screen,
         access: &SongAccess<'_>,

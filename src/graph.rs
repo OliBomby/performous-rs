@@ -20,7 +20,8 @@ mod glyphs;
 mod lyrics;
 mod skins;
 mod wrap;
-pub use glyphs::{MenuLabels, Text, menu_labels, text};
+pub(crate) use glyphs::menu_labels;
+pub use glyphs::{MenuLabels, Text, text};
 mod run;
 mod staff;
 mod voice;
@@ -65,15 +66,15 @@ pub mod types {
         model::*,
         painter::{Painter, SpriteDraw},
     };
-    pub use crate::assets::Backgrounds;
-    pub use crate::charts::types::{SungNote, VocalLine, VocalPart};
-    pub use crate::display::types::{DanceNote, LyricColors, Matrices, Matrix};
-    pub use crate::library::types::Chart;
-    pub use crate::textures::types::Raster;
-    pub use crate::textures::types::{BlendState, Vertex};
-    pub use crate::textures::{
+    pub(crate) use crate::assets::Backgrounds;
+    pub(crate) use crate::charts::types::VocalLine;
+    pub(crate) use crate::display::types::LyricColors;
+    pub(crate) use crate::library::types::Chart;
+    pub(crate) use crate::textures::types::Raster;
+    pub(crate) use crate::textures::types::Vertex;
+    pub(crate) use crate::textures::{
         Texture,
-        types::{Gauge, Layout, Quad},
+        types::{Layout, Quad},
     };
 }
 
@@ -84,7 +85,7 @@ use types::{Bar, Pitch, Range, Star, View, WaveMesh};
 const PIXELS: f32 = 0.2;
 const STEP: f64 = 0.01;
 
-pub fn fixed(mode: u32, span: f32) -> bool {
+pub(crate) fn fixed(mode: u32, span: f32) -> bool {
     match mode {
         1 => true,
         2..=5 => span <= (mode * 6) as f32,

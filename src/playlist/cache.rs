@@ -29,7 +29,7 @@ impl Filename {
 
 fn warn(action: &str, error: impl std::fmt::Display) {
     record_message(
-        System::SONGCACHE,
+        System::SongCache,
         Level::Warning,
         format!("Could not {action} playlist cache: {error}"),
     );
@@ -51,9 +51,9 @@ pub(super) fn resolve(paths: &[Filename], library: &Store) -> Vec<Song> {
     let mut wanted: HashMap<_, _> = paths.iter().map(|path| (path.bytes(), None)).collect();
     let rows = library.snapshot();
     for row in rows.iter() {
-        if let Some(chart) = row.song.read()
-            && chart.status != LoadStatus::ParserError
-            && let Some(slot) = wanted.get_mut(chart.filename.as_slice())
+        let chart = row.song.read();
+        if chart.status != LoadStatus::ParserError
+            && let Some(slot) = wanted.get_mut(chart.filename_bytes())
         {
             *slot = Some(&row.song);
         }
@@ -71,12 +71,12 @@ pub(super) fn save(path: &Path, pending: &[Filename], songs: &[Entry]) {
     }
     let mut paths = Vec::with_capacity(pending.len() + songs.len());
     paths.extend_from_slice(pending);
-    paths.extend(songs.iter().filter_map(|row| {
-        let bytes = row.song.read()?.filename.clone();
-        Some(match String::from_utf8(bytes) {
+    paths.extend(songs.iter().map(|row| {
+        let bytes = row.song.read().filename_bytes().to_vec();
+        match String::from_utf8(bytes) {
             Ok(text) => Filename::Text(text),
             Err(error) => Filename::Bytes(error.into_bytes()),
-        })
+        }
     }));
     if let Err(error) = crate::output::replace_cache(path, |out| {
         serde_json::to_writer(out, &paths)?;
@@ -101,7 +101,7 @@ mod tests {
 
     fn song(filename: &[u8]) -> Song {
         let mut chart = empty_chart(0);
-        chart.filename = filename.to_vec();
+        chart.filename = crate::library::path(filename).unwrap();
         Song::new(chart)
     }
 
@@ -110,7 +110,7 @@ mod tests {
             .snapshot()
             .items()
             .iter()
-            .map(|row| row.song.read().unwrap().filename.clone())
+            .map(|row| row.song.read().filename_bytes().to_vec())
             .collect()
     }
 
@@ -119,7 +119,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Playlist.json");
         let a = b"one/chart.txt";
+        #[cfg(unix)]
         let b = b"two/\xff.txt";
+        #[cfg(not(unix))]
+        let b = b"two/b.txt";
         {
             let queue = Queue::cached(dir.path());
             for name in [a.as_slice(), b, a, b, b] {
@@ -139,7 +142,7 @@ mod tests {
         queue.restore(&library);
         assert_eq!(order(&queue), [a.as_slice(), a, b]);
         let rows = queue.snapshot();
-        assert!(rows.items()[0].song.same(&first));
+        assert_eq!(rows.items()[0].song, first);
         assert_ne!(rows.items()[0].id, rows.items()[1].id);
         assert!(file.exists());
         queue.discard_cache();
@@ -167,8 +170,8 @@ mod tests {
             vec!["B".into(), "A".into(), "More".into()],
             queue.snapshot(),
         );
-        queue.dispatch(&mut list, NavButton::START, NavMenu::NONE);
-        queue.dispatch(&mut list, NavButton::START, NavMenu::NONE);
+        queue.dispatch(&mut list, NavButton::Start, NavMenu::None);
+        queue.dispatch(&mut list, NavButton::Start, NavMenu::None);
         assert_eq!(saved(), ["a"]);
     }
 
@@ -179,7 +182,7 @@ mod tests {
         fs::write(&file, r#"["missing","a","broken"]"#).unwrap();
         let library = Store::default();
         let mut broken = song(b"broken");
-        broken.edit().unwrap().status = LoadStatus::ParserError;
+        broken.edit().status = LoadStatus::ParserError;
         library.publish(2, broken);
         library.publish(3, song(b"a"));
         library.publish(4, song(b"b"));

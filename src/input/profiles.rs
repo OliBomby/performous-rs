@@ -39,7 +39,7 @@ fn button(device: DevType, name: &str, warnings: &mut Vec<String>) -> u32 {
         return GENERIC_UNASSIGNED;
     }
     let name = name.to_uppercase().replace('-', "_");
-    for kind in [device, DevType::GENERIC] {
+    for kind in [device, DevType::Generic] {
         if let Some(id) = buttons::button_id(kind, &name) {
             return id;
         }
@@ -80,8 +80,8 @@ pub fn parse_profiles(text: &str) -> Result<Profiles, String> {
         return Ok(profiles);
     }
     for (section, source) in [
-        ("joystick", SourceType::JOYSTICK),
-        ("midi", SourceType::MIDI),
+        ("joystick", SourceType::Joystick),
+        ("midi", SourceType::Midi),
     ] {
         for node in root
             .children()
@@ -91,11 +91,11 @@ pub fn parse_profiles(text: &str) -> Result<Profiles, String> {
         {
             let name = attribute(node, "name")?.to_owned();
             let device = match attribute(node, "type")? {
-                "guitar" => DevType::GUITAR,
-                "drumkit" => DevType::DRUMS,
-                "keytar" => DevType::KEYTAR,
-                "piano" => DevType::PIANO,
-                "dancepad" => DevType::DANCEPAD,
+                "guitar" => DevType::Guitar,
+                "drumkit" => DevType::Drums,
+                "keytar" => DevType::Keytar,
+                "piano" => DevType::Piano,
+                "dancepad" => DevType::DancePad,
                 other => {
                     profiles.warnings.push(format!(
                         "Skipping controller in controllers.xml Unknown controller type={other}"
