@@ -277,3 +277,21 @@ fn midi_instrument_arrangement_obeys_header_threshold_and_end_time() {
     assert_eq!(instrument.frets[0].notes[3].end, 1.125);
     assert!(file.arrangement(-0.2).instruments.is_empty());
 }
+
+#[test]
+fn ini_finds_song_after_unrelated_sections_and_long_comments() {
+    for prefix in [
+        "[other]\nname=Wrong\n".to_string(),
+        format!(";{}\n", "x".repeat(1500)),
+    ] {
+        let text =
+            format!("{prefix}[sONg] ; chart\nname=Right\nartist=Band\n[extra]\nartist=Wrong");
+        assert_eq!(
+            charts::format(text.as_bytes(), &text),
+            Ok(charts::types::Format::Ini)
+        );
+        let header = charts::ini_header(&text, &mut 0).unwrap();
+        assert_eq!(header.title, "Right");
+        assert_eq!(header.artist, "Band");
+    }
+}

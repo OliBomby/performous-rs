@@ -248,16 +248,19 @@ pub mod types {
 }
 use types::{Arrow, Field, Steps, Tempo};
 
+fn song_section(line: &str) -> bool {
+    let Some((header, tail)) = line.trim_ascii_start().split_at_checked(6) else {
+        return false;
+    };
+    header.eq_ignore_ascii_case("[song]")
+        && matches!(
+            tail.trim_ascii_start().as_bytes().first(),
+            None | Some(b';' | b'#')
+        )
+}
+
 pub fn is_ini(input: &str) -> bool {
-    input.as_bytes()[..input.len().min(1024)]
-        .split(|c| matches!(c, b'\r' | b'\n'))
-        .any(|s| {
-            let Some((header, tail)) = s.trim_ascii_start().split_at_checked(6) else {
-                return false;
-            };
-            header.eq_ignore_ascii_case(b"[song]")
-                && matches!(tail.trim_ascii_start().first(), None | Some(b';' | b'#'))
-        })
+    input.lines().any(song_section)
 }
 
 fn strip_tags(value: &str) -> String {
@@ -278,14 +281,22 @@ fn strip_tags(value: &str) -> String {
 
 pub fn ini_fields(input: &str, line: &mut u32) -> Vec<Field> {
     let mut fields = Vec::new();
-    for raw in input.split_terminator('\n') {
+    // Also accept bare key/value fragments for callers parsing just the body.
+    let mut in_song = !input
+        .lines()
+        .any(|row| row.trim_ascii_start().starts_with('['));
+    for raw in input.lines() {
         *line += 1;
         let s = raw.trim_ascii();
         if s.starts_with('[') {
-            if s.to_ascii_lowercase().contains("[song]") {
-                continue;
+            if in_song {
+                return fields;
             }
-            return fields;
+            in_song = song_section(s);
+            continue;
+        }
+        if !in_song {
+            continue;
         }
         let Some((key, value)) = s.split_once('=') else {
             continue;
