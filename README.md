@@ -19,26 +19,6 @@ as some dance pads.
 [Upstream wiki](https://github.com/performous/performous/wiki) ·
 [Performous Discord](https://discord.gg/NS3m3ad)
 
-## Webserver QR code
-
-Enable **Webserver access** in the game settings. With **All connections**,
-the main menu shows a QR code for the detected address and listening port
-alongside the webserver notice.
-
-To advertise an event address, close Performous and add this entry inside
-`<performous>` in your `config.xml` (usually `~/.config/performous/config.xml`
-on Linux). Replace the example with the full URL guests should open.
-
-```xml
-<entry name="game/webserver_url" type="string">
-  <stringvalue>https://karaoke.example.org</stringvalue>
-</entry>
-```
-
-The override changes the displayed address and QR code only. It also works
-with **Localhost** access when a reverse proxy forwards requests to Performous.
-Remove the entry to restore automatic detection.
-
 ## Build from source
 
 ### Windows 11 x64

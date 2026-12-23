@@ -164,6 +164,28 @@ fills the space around a video while preserving its aspect ratio.
 The default is \fBBlurred video\fR. Other choices are \fBBlack\fR,
 \fBBackground\fR and \fBDarkened background\fR.
 
+[webserver QR code]
+Under \fBConfigure\fR, open \fBGame\fR and set \fBWebserver access\fR
+to \fBAll connections\fR. The main menu shows a QR code alongside
+the webserver notice. By default, the code uses the detected address
+and the port the server is listening on.
+.PP
+To show an event URL, close Performous and add the following entry
+inside \fB<performous>\fR in your \fBconfig.xml\fR file, usually
+\fB~/.config/performous/config.xml\fR on Linux. Replace the example
+with the full HTTP or HTTPS URL guests should open.
+.PP
+.nf
+<entry name="game/webserver_url" type="string">
+  <stringvalue>https://karaoke.example.org</stringvalue>
+</entry>
+.fi
+.PP
+This setting changes only the displayed address and QR code.
+If a reverse proxy forwards requests to Performous on the same
+computer, you can use the event URL with \fBLocalhost\fR access.
+Remove the entry to restore automatic detection.
+
 [song loudness]
 In \fBConfigure\fR, open \fBAudio\fR to adjust both loudness settings.
 \fBNormalize loudness of songs\fR is on by default.
