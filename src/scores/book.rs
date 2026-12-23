@@ -5,7 +5,7 @@ use super::{
     types::{Chart, SongIndex, Text},
 };
 use crate::database::{decode, types::Records};
-use crate::library::Song;
+use crate::library::{Live, Song};
 use crate::logging::{
     record,
     types::{Level, System},
@@ -216,30 +216,26 @@ fn rules(settings: &Registry) -> Result<(u16, u32), String> {
     ))
 }
 
-fn invalid_song(chart: &Chart, reason: Option<&str>) {
-    let mut message = format!(
-        "Invalid song ID for song: artist={}, title={}",
-        chart.info.artist, chart.info.title
+fn invalid_song(chart: &Chart) {
+    record(
+        System::Database,
+        Level::Error,
+        format!(
+            "Invalid song ID for song: artist={}, title={}",
+            chart.info.artist, chart.info.title
+        )
+        .as_bytes(),
     );
-    if let Some(reason) = reason {
-        message.push_str(", error=");
-        message.push_str(reason);
-    }
-    record(System::Database, Level::Error, message.as_bytes());
 }
 
 impl Book {
-    // Browser rankings use object identity. Score entry and the panel also
-    // work for a reloaded chart with the same filename.
-    pub(crate) fn live_count(&self, song: &Song, level: u16) -> Result<usize, &'static str> {
-        Ok(self.score_count(self.songs.identify(song)?, level))
+    // A row retains its persistent ID even after the scanner replaces its chart.
+    pub(crate) fn live_count(&self, row: &Live, level: u16) -> usize {
+        self.score_count(row.id, level)
     }
 
-    pub(crate) fn live_top(&self, song: &Song, level: u16) -> Result<u32, &'static str> {
-        let id = self.songs.identify(song).inspect_err(|reason| {
-            invalid_song(&song.read(), Some(reason));
-        })?;
-        Ok(self.top(id, level))
+    pub(crate) fn live_top(&self, row: &Live, level: u16) -> u32 {
+        self.top(row.id, level)
     }
 
     pub(crate) fn prepare_entry(
@@ -255,7 +251,7 @@ impl Book {
             return Ok(false);
         }
         let Some(id) = self.songs.lookup(&chart, text)? else {
-            invalid_song(&chart, None);
+            invalid_song(&chart);
             return Ok(false);
         };
         self.seek_eligible(board, id, level, minimum)
@@ -278,7 +274,7 @@ impl Book {
             return self.submit(board, entry, id, level, minimum);
         }
         if self.players.selected_id().is_some() {
-            invalid_song(&chart, None);
+            invalid_song(&chart);
         } else {
             self.missing_player();
         }
@@ -297,4 +293,49 @@ impl Book {
             .as_bytes(),
         );
     }
+}
+
+#[test]
+fn rankings_survive_playing_an_older_copy_of_a_rescanned_chart() {
+    use crate::library::empty_chart;
+    let mut book = Book::new("unused");
+    let load = |name: &str| {
+        let mut chart = empty_chart(0);
+        chart.filename = name.into();
+        let song = Song::new(chart);
+        let id = book.songs.link(song.clone(), &Text).unwrap();
+        Live { id, song }
+    };
+    let queued = load("first/song.txt");
+    let current = load("first/song.txt");
+    let other = load("second/song.txt");
+    assert_eq!(current.id, queued.id);
+    assert_ne!(current.song, queued.song);
+    assert_ne!(current.id, other.id);
+
+    // Score entry still sees the queued chart. A rescan can replace either
+    // object in the catalog while the browser is holding its snapshot.
+    let id = book
+        .songs
+        .lookup(&queued.song.read(), &Text)
+        .unwrap()
+        .unwrap();
+    book.history
+        .insert(
+            crate::database::types::Score {
+                song: id,
+                track: "vocals".into(),
+                level: 1,
+                score: 9750,
+                ..Default::default()
+            },
+            0,
+        )
+        .unwrap();
+    for row in [&queued, &current] {
+        assert_eq!(book.live_top(row, 1), 9750);
+        assert_eq!(book.live_count(row, 1), 1);
+    }
+    assert_eq!(book.live_top(&other, 1), 0);
+    assert_eq!(book.live_count(&current, 0), 0);
 }

@@ -75,7 +75,8 @@ pub(crate) fn select_menu(
 }
 
 pub(crate) fn advance(host: &mut impl super::Host) -> super::StageResult {
-    host.link_song()?;
+    // The scanner owns the live catalog link. This performance may still be
+    // using a queued chart from before the latest rescan.
     if host.karaoke()? {
         host.activate(ScreenId::Playlist);
     } else {

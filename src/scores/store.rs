@@ -87,13 +87,6 @@ impl crate::profiles::types::SongScores<'_> {
         }
     }
 
-    pub(crate) fn link_song(&self) -> Result<(), String> {
-        self.store
-            .index()
-            .link(self.playing.stage_song()?.clone(), self.text)
-            .map(|_| ())
-    }
-
     pub(crate) fn prepare_entry(&mut self) -> Result<bool, String> {
         self.store.book.prepare_entry(
             &mut self.store.board,

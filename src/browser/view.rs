@@ -192,17 +192,14 @@ impl Browser {
                 let level = access
                     .charts
                     .settings()
-                    .read("game/difficulty", Item::count)
-                    .ok();
+                    .read("game/difficulty", Item::count)?;
                 for key in &mut keys {
-                    let song = &rows[key.index].song;
-                    if let Some(level) = level {
-                        key.number = if mode == Order::Score {
-                            i64::from(book.live_top(song, level).unwrap_or_default())
-                        } else {
-                            book.live_count(song, level).unwrap_or_default() as i64
-                        };
-                    }
+                    let row = &rows[key.index];
+                    key.number = if mode == Order::Score {
+                        i64::from(book.live_top(row, level))
+                    } else {
+                        book.live_count(row, level) as i64
+                    };
                 }
             }
             Order::FileTime => {

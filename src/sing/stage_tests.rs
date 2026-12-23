@@ -212,10 +212,6 @@ impl Host for Driver {
     fn mark_broken(&mut self, broken: bool) {
         self.event(if broken { "broken" } else { "restored" });
     }
-    fn link_song(&mut self) -> Result<(), String> {
-        self.event("scores");
-        Ok(())
-    }
     fn begin_entry(&mut self) {
         self.event("player song");
         self.current.begin_entry();
@@ -462,7 +458,7 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
     assert!(host.current.score_chart().is_err());
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     assert_eq!(host.current.score_song()?, &graded);
-    host.check(&["scores", "player song", "Players"]);
+    host.check(&["player song", "Players"]);
     host.current
         .select_song(crate::library::Song::new(empty_chart(77)));
     host.config
@@ -471,7 +467,7 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
         .set_count(1)
         .unwrap();
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
-    host.check(&["scores", "Playlist"]);
+    host.check(&["Playlist"]);
     assert_eq!(host.current.score_song()?, &graded);
     assert_eq!(host.current.stage_chart()?.random_index, 77);
     assert!(std::ptr::eq(
@@ -535,7 +531,7 @@ fn results_precede_menus_and_exit_skips_overlays() -> StageResult {
     host.check(&["instruments", "title"]);
     scene.playback.playing = false;
     draw(&mut stage, &mut host, scene)?;
-    host.check(&["scores", "player song", "Players"]);
+    host.check(&["player song", "Players"]);
     scene.playback.results = false;
     scene.karaoke = true;
     draw(&mut stage, &mut host, scene)?;
