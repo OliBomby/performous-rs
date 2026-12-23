@@ -200,7 +200,11 @@ impl Screen {
         let idle = &mut self.timers.idle;
         let action = if ended && !self.cue.failed {
             Preview::Restart
-        } else if !self.jukebox && idle.get() > 35.0 {
+        } else if (self.jukebox && self.cue.failed && idle.get() > 3.0)
+            || (!self.jukebox && idle.get() > 35.0)
+        {
+            // Advance respects the file cache, even when a broken song
+            // wraps around to itself. Restart would reopen it every time.
             Preview::Advance
         } else {
             return Preview::Keep;
@@ -294,6 +298,28 @@ mod tests {
         assert!(picker.play_preview(&mut chart, &output, false).is_err());
         assert_ne!(picker.step_preview(true), Preview::Restart);
         picker.stop_preview();
+        assert_eq!(picker.step_preview(true), Preview::Restart);
+    }
+
+    #[test]
+    fn jukebox_moves_past_a_failed_preview_without_reopening_the_same_files() {
+        WALL.set(0);
+        let mut picker = screen();
+        picker.jukebox = true;
+        let mut chart = crate::library::empty_chart(0);
+        chart.music.set_track("MAIN", b"bad\0path.ogg");
+        assert!(picker.select_preview(Preview::Keep, &chart.music));
+        let output = crate::playback::output();
+        assert!(picker.play_preview(&mut chart, &output, false).is_err());
+        assert_eq!(picker.step_preview(true), Preview::Keep);
+        WALL.set(4_000_000_000);
+        assert!(picker.preview_due(false));
+        let action = picker.step_preview(true);
+        assert_eq!(action, Preview::Advance);
+        assert!(!picker.preview_due(false));
+        assert!(!picker.select_preview(action, &chart.music));
+        chart.music.set_track("MAIN", b"next.ogg");
+        assert!(picker.select_preview(action, &chart.music));
         assert_eq!(picker.step_preview(true), Preview::Restart);
     }
 
