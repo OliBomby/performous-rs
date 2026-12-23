@@ -3,4 +3,7 @@
 
 mod driver;
 
-pub(crate) use driver::{Search, copy_collator, publish, set_strength};
+pub(crate) use driver::{Search, SortKeys, copy_collator, publish, set_strength};
+
+#[cfg(feature = "webserver")]
+pub(crate) use driver::revision;

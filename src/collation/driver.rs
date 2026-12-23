@@ -3,7 +3,7 @@ use abistr::CStrPtr;
 use std::{ffi::c_void, marker::PhantomData, ptr::NonNull, sync::RwLock};
 
 #[repr(i32)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Strength {
     Primary = 0,
     Secondary = 1,
@@ -15,6 +15,13 @@ struct Orders {
     sort: String,
     strength: Strength,
 }
+static REVISION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(feature = "webserver")]
+pub(crate) fn revision() -> usize {
+    REVISION.load(std::sync::atomic::Ordering::Acquire)
+}
+
 static ORDERS: RwLock<Option<Orders>> = RwLock::new(None);
 
 pub(crate) fn publish(search: &str, sort: &str) -> Result<(), String> {
@@ -26,16 +33,21 @@ pub(crate) fn publish(search: &str, sort: &str) -> Result<(), String> {
         sort: sort.into(),
         strength: Strength::Secondary,
     });
+    REVISION.fetch_add(1, std::sync::atomic::Ordering::Release);
     Ok(())
 }
 
 pub(crate) fn set_strength(sensitive: bool) {
     if let Some(orders) = ORDERS.write().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        orders.strength = if sensitive {
+        let strength = if sensitive {
             Strength::Tertiary
         } else {
             Strength::Secondary
         };
+        if strength != orders.strength {
+            orders.strength = strength;
+            REVISION.fetch_add(1, std::sync::atomic::Ordering::Release);
+        }
     }
 }
 
@@ -96,8 +108,12 @@ pub(crate) struct ArtistCollator(Collator);
 pub(crate) fn copy_collator() -> Result<ArtistCollator, String> {
     const ERROR: &str = "unicode/error: Cannot copy song list collator";
     let orders = ORDERS.read().unwrap_or_else(|e| e.into_inner());
-    let current = orders.as_ref().ok_or(ERROR)?;
-    Collator::open(&current.sort, current.strength)
+    let (locale, strength) = orders
+        .as_ref()
+        .map_or(("root", Strength::Secondary), |order| {
+            (order.sort.as_str(), order.strength)
+        });
+    Collator::open(locale, strength)
         .map(ArtistCollator)
         .map_err(|_| ERROR.into())
 }
@@ -109,6 +125,48 @@ impl ArtistCollator {
             })
         })
         .map_err(|_| "unicode/error: Sorting comparison error in CmpByField<std::string> ".into())
+    }
+}
+
+/// One ICU handle and UTF-16 scratch buffer per sort. ICU terminates each
+/// field with zero, so a secondary field cannot outweigh accents in the first.
+pub(crate) struct SortKeys {
+    collator: Option<ArtistCollator>,
+    text: Vec<u16>,
+}
+
+impl SortKeys {
+    pub(crate) fn new() -> Self {
+        Self {
+            collator: copy_collator().ok(),
+            text: Vec::new(),
+        }
+    }
+
+    pub(crate) fn append(&mut self, out: &mut Vec<u8>, field: &[u8]) {
+        let start = out.len();
+        if let Some(collator) = &self.collator
+            && let Ok(text) = std::str::from_utf8(field)
+        {
+            self.text.clear();
+            self.text.extend(text.encode_utf16());
+            out.resize(start + field.len() + 16, 0);
+            while let Ok(size) = collator.artist_key(&self.text, &mut out[start..]) {
+                if size <= 0 {
+                    break;
+                }
+                let end = start + size as usize;
+                if end <= out.len() {
+                    out.truncate(end);
+                    return;
+                }
+                out.resize(end, 0);
+            }
+            out.truncate(start);
+        }
+        // Keep arbitrary native bytes sortable even if ICU cannot encode them.
+        out.extend_from_slice(field);
+        out.push(0);
     }
 }
 

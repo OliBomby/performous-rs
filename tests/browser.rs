@@ -29,10 +29,12 @@ fn orders_preserve_ties_until_the_final_reversal() {
         browser.arrange(&mut keys, false);
         let mut expected = match browser.order() {
             Order::Random => [3, 1, 2, 0],
+            #[cfg(unix)]
+            Order::Path => [1, 0, 2, 3],
             #[cfg(not(unix))]
             Order::Path => [0, 1, 2, 3],
             Order::Score | Order::MostSung | Order::FileTime => [0, 1, 2, 3],
-            _ => [1, 0, 2, 3],
+            _ => [1, 3, 0, 2],
         };
         assert_eq!(browser.visible(), expected);
         assert_eq!(browser.visible()[browser.target()], 2);
@@ -556,4 +558,32 @@ fn cached_drum_subtracks_are_excluded_from_guitar_search() {
     let icons = performous::browser::icons(&chart, 0.4, 0.1);
     assert_eq!(icons.count, 1);
     assert_eq!(icons.entries[0].sprite, 4);
+}
+
+#[test]
+fn accented_names_sort_with_their_base_letter() {
+    let names = ["Z", "Á", "P", "B", "A", "Ö", "O"];
+    for mode in [
+        Order::Title,
+        Order::Artist,
+        Order::Creator,
+        Order::Genre,
+        Order::Edition,
+        Order::Language,
+    ] {
+        let mut browser = new_browser(mode as u16);
+        let mut keys: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(index, text)| Key {
+                index,
+                selected: index == 1,
+                number: 0,
+                text: text.as_bytes(),
+            })
+            .collect();
+        browser.arrange(&mut keys, false);
+        assert_eq!(browser.visible(), [4, 1, 3, 6, 5, 2, 0]);
+        assert_eq!(browser.target(), 1);
+    }
 }

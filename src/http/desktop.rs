@@ -285,6 +285,19 @@ mod tests {
     }
 
     #[test]
+    fn web_order_compares_accents_before_secondary_fields() {
+        let mut host = host();
+        for (artist, title) in [("Á", "A"), ("A", "Z"), ("B", "B")] {
+            host.progress.songs().publish(song(artist, title));
+        }
+        let rows = browse(&mut host, "", &web_order("sort=artist&order=ascending")).unwrap();
+        assert_eq!(
+            rows.iter().map(|s| s.artist.as_str()).collect::<Vec<_>>(),
+            ["A", "Á", "B"]
+        );
+    }
+
+    #[test]
     fn individual_reload_invalidates_cached_order() {
         let mut host = host();
         let mut first = song("One", "A");

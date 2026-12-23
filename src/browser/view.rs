@@ -8,6 +8,27 @@ use crate::settings::types::Item;
 use std::sync::Arc;
 
 impl Order {
+    fn sort_key(self, chart: &Chart, sort: &mut crate::collation::SortKeys) -> Vec<u8> {
+        let cache = &chart.cache;
+        let mut bytes = Vec::new();
+        if matches!(self, Self::Title | Self::Artist) {
+            let artist = &cache.by_artist()[..cache.artist_len];
+            let title = &cache.by_title()[..cache.title_len];
+            let fields = if self == Self::Title {
+                [title, artist]
+            } else {
+                [artist, title]
+            };
+            for field in fields {
+                sort.append(&mut bytes, field);
+            }
+            bytes.extend_from_slice(&chart.filename);
+        } else {
+            sort.append(&mut bytes, self.tag(chart));
+        }
+        bytes
+    }
+
     fn tag(self, chart: &Chart) -> &[u8] {
         match self {
             Self::Title => chart.cache.by_title(),
@@ -132,18 +153,27 @@ impl Browser {
                 .charts
                 .settings()
                 .read("game/case-sorting", Item::flag)?;
-
             crate::collation::set_strength(sensitive);
+            let mut sort = crate::collation::SortKeys::new();
+            let mut keys = self.keys(rows.len(), refresh, |index| Key {
+                index,
+                selected: selected.same(&rows[index].song),
+                number: 0,
+                text: &[],
+            });
+            keys.sort_by_cached_key(|key| {
+                rows[key.index]
+                    .song
+                    .read()
+                    .map(|song| mode.sort_key(&song, &mut sort))
+            });
+            self.store(keys.iter(), descending);
+            return Ok(());
         }
-        // Text keys borrow the chart until sorting finishes. Numeric sorts
-        // take short reads only when they actually need chart fields.
-        let charts: Vec<_> = if matches!(
-            mode,
-            Order::Score | Order::MostSung | Order::Random | Order::FileTime
-        ) {
-            Vec::new()
-        } else {
+        let charts: Vec<_> = if mode == Order::Path {
             rows.iter().map(|row| row.song.read()).collect()
+        } else {
+            Vec::new()
         };
         let mut keys = self.keys(rows.len(), refresh, |index| {
             let mut key = Key {
@@ -165,11 +195,7 @@ impl Browser {
                         key.text = &song.folder
                     }
                 }
-                _ => {
-                    if let Some(song) = charts[index].as_deref() {
-                        key.text = mode.tag(song)
-                    }
-                }
+                _ => unreachable!("text fields were sorted above"),
             }
             key
         });
@@ -221,7 +247,7 @@ fn matching_rows<T>(
     rows: &[Live],
     query: &str,
     accepts: impl Fn(&Chart) -> bool,
-    project: impl Fn(usize, &Chart) -> T,
+    mut project: impl FnMut(usize, &Chart) -> T,
 ) -> crate::graph::AssetResult<Vec<T>> {
     let mut filter = if query.is_empty() {
         None
@@ -260,6 +286,7 @@ fn matching_rows<T>(
 #[derive(Default)]
 pub(crate) struct WebView {
     source: std::sync::Weak<Vec<Live>>,
+    revision: usize,
     filter: String,
     order: Option<Order>,
     descending: bool,
@@ -284,7 +311,9 @@ impl WebView {
             (self.order.unwrap_or(Order::Title), self.descending)
         };
         let source = Arc::downgrade(rows);
-        if self.source.ptr_eq(&source)
+        let revision = crate::collation::revision();
+        if self.revision == revision
+            && self.source.ptr_eq(&source)
             && self.filter == query
             && self.order == Some(order)
             && self.descending == descending
@@ -294,11 +323,12 @@ impl WebView {
 
         // Copy just the matching sort keys. Never keep chart read guards
         // through a sort, since gameplay can load or unload their notes.
+        let mut sort = crate::collation::SortKeys::new();
         let mut keys = matching_rows(
             rows,
             query,
             |_| true,
-            |i, song| (i, order.tag(song).to_vec()),
+            |i, song| (i, order.sort_key(song, &mut sort)),
         )?;
         keys.sort_by(|a, b| a.1.cmp(&b.1));
         if descending {
@@ -306,6 +336,7 @@ impl WebView {
         }
         self.visible.clear();
         self.visible.extend(keys.into_iter().map(|(i, _)| i));
+        self.revision = revision;
         self.source = source;
         query.clone_into(&mut self.filter);
         self.order = Some(order);

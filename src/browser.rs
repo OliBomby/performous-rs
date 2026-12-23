@@ -327,42 +327,7 @@ impl Browser {
     }
 
     pub fn arrange(&mut self, keys: &mut [Key<'_>], descending: bool) {
-        // The text comparators use std::string byte order. ICU is used for
-        // search and XML export.
         match self.order() {
-            Order::Title | Order::Artist | Order::Creator => {
-                // Artist and title lists have long runs of equal prefixes.
-                // Group those using compact keys first, then compare full
-                // strings only within runs. Both passes preserve tie order.
-                let mut short = self.order() == Order::Creator;
-                let mut ranks: Vec<_> = keys
-                    .iter()
-                    .enumerate()
-                    .map(|(i, key)| {
-                        short = short && key.text.len() <= 8 && key.text.last() != Some(&0);
-                        let bytes = match key.text.first_chunk::<8>() {
-                            Some(prefix) => *prefix,
-                            None => {
-                                let mut bytes = [0; 8];
-                                bytes[..key.text.len()].copy_from_slice(key.text);
-                                bytes
-                            }
-                        };
-                        (u64::from_be_bytes(bytes), i)
-                    })
-                    .collect();
-                ranks.sort_by_key(|&(prefix, _)| prefix);
-                if !short {
-                    // Zero padding can also tie distinct short binary keys.
-                    for run in ranks.chunk_by_mut(|a, b| a.0 == b.0) {
-                        if run.len() > 1 {
-                            run.sort_by_key(|&(_, i)| keys[i].text);
-                        }
-                    }
-                }
-                self.store(ranks.iter().map(|&(_, i)| &keys[i]), descending);
-                return;
-            }
             #[cfg(unix)]
             Order::Path => {
                 // Pack the component keys once so comparisons never rescan
@@ -385,7 +350,18 @@ impl Browser {
             Order::Score | Order::MostSung | Order::FileTime => {
                 keys.sort_by_key(|key| Reverse(key.number))
             }
-            _ => keys.sort_by_key(|key| key.text),
+            _ => {
+                let mut sort = crate::collation::SortKeys::new();
+                keys.sort_by_cached_key(|key| {
+                    let mut bytes = Vec::new();
+                    sort.append(&mut bytes, key.text);
+                    // ICU ignores NULs. Retain their order in binary keys.
+                    if key.text.contains(&0) {
+                        bytes.extend_from_slice(key.text);
+                    }
+                    bytes
+                });
+            }
         }
         self.store(keys.iter(), descending);
     }
