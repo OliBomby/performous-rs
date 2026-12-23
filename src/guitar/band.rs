@@ -49,14 +49,20 @@ impl Band {
         }
     }
     pub fn has_guitars(&self) -> bool {
-        // Historical header count excludes only the main drum and keyboard tracks.
-        self.parts
-            .iter()
-            .any(|part| !matches!(part.name.as_str(), "Drums" | "Keyboard"))
+        self.parts.iter().any(Part::is_guitar)
     }
 }
 
 impl Part {
+    pub(crate) fn is_drum(&self) -> bool {
+        matches!(
+            self.name.as_str(),
+            "Drums" | "Drums snare" | "Drums cymbals" | "Drums toms"
+        )
+    }
+    pub(crate) fn is_guitar(&self) -> bool {
+        self.name != "Keyboard" && !self.is_drum()
+    }
     pub fn lane_mut(&mut self, pitch: u32) -> &mut Lane {
         let index = self
             .frets

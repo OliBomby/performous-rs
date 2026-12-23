@@ -545,14 +545,14 @@ fn artwork_slots_are_shared_by_native_path_and_reset_per_screen() {
 }
 
 #[test]
-fn cached_drum_subtracks_count_as_guitars_for_search_but_have_no_guitar_sprite() {
+fn cached_drum_subtracks_are_excluded_from_guitar_search() {
     let mut chart = empty_chart(0);
     chart.band = performous::guitar::cached_band(false, true, false);
     let mut browser = new_browser(0);
     for _ in 0..4 {
         browser.change_kind(1);
     }
-    assert!(browser.accepts(&chart));
+    assert!(!browser.accepts(&chart));
     let icons = performous::browser::icons(&chart, 0.4, 0.1);
     assert_eq!(icons.count, 1);
     assert_eq!(icons.entries[0].sprite, 4);

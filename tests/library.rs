@@ -616,8 +616,7 @@ fn dropping_live_notes_keeps_the_header_and_tempo_for_the_next_take() {
     assert_eq!(header.mtime, -185);
     assert_eq!(header.status, 1);
     assert_eq!(header.vocals, 2);
-    // The historical instrument count includes the separate drum stems.
-    assert!(header.keyboard && header.drums && header.guitars && header.dance);
+    assert!(header.keyboard && header.drums && !header.guitars && header.dance);
     assert!(header.has_bpm);
     assert_eq!(header.bpm, 15. / (15. / f64::from(source.bpm as f32)));
     assert_eq!(header.preview_start, source.preview_start);

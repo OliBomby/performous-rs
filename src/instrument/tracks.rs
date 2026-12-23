@@ -28,7 +28,12 @@ pub fn level_name(device: DevType, level: i32) -> &'static str {
 impl Tracks {
     pub fn add_band(&mut self, band: &crate::guitar::types::Band) {
         for part in &band.parts {
-            if !self.accepts(&part.name) {
+            let accepts = if self.device == DevType::DRUMS {
+                part.is_drum()
+            } else {
+                part.is_guitar()
+            };
+            if !accepts {
                 continue;
             }
             self.entries.push(Track {
@@ -38,14 +43,6 @@ impl Tracks {
                     .collect(),
             });
         }
-    }
-
-    fn accepts(&self, name: &str) -> bool {
-        let drum = matches!(
-            name,
-            "Drums" | "Drums snare" | "Drums cymbals" | "Drums toms"
-        );
-        name != "Keyboard" && drum == (self.device == DevType::DRUMS)
     }
 
     pub fn add_dance(&mut self, charts: &crate::charts::types::DanceTracks) {
