@@ -385,10 +385,17 @@ impl Session {
     }
 
     pub fn record(&self, readings: &[Reading], difficulty: u32) {
+        self.record_from(readings, difficulty, 0.);
+    }
+
+    // Keep pitch history aligned with the chart across a forward seek. A
+    // backward seek leaves completed ticks intact, so they cannot score twice.
+    pub(crate) fn record_from(&self, readings: &[Reading], difficulty: u32, start: f64) {
         let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let tick = state.tick;
         let begin = tick as f64 * TIMESTEP;
         let end = (tick + 1) as f64 * TIMESTEP;
+        let scoring_begin = start.clamp(begin, end);
         let Scoring {
             voices, pending, ..
         } = &mut *state;
@@ -398,7 +405,23 @@ impl Session {
             if !limit.is_finite() || begin >= *limit {
                 continue;
             }
-            let feedback = *voice.advance(begin, end, reading.detected, reading.pitch, difficulty);
+            let reading = if end <= start {
+                Reading {
+                    detected: false,
+                    pitch: f64::NAN,
+                    frequency: f64::NAN,
+                    db: f64::NEG_INFINITY,
+                }
+            } else {
+                *reading
+            };
+            let feedback = *voice.advance(
+                scoring_begin,
+                end,
+                reading.detected,
+                reading.pitch,
+                difficulty,
+            );
             pending.lights.extend_from_slice(voice.lights());
             pending.frames.push(Frame {
                 player,

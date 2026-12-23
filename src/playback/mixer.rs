@@ -7,6 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 
 pub struct Transport {
     cursor: AtomicI64,
+    // The cursor advances with each audio block. Keep the last seek destination
+    // separately so late scoring ticks can distinguish a jump from normal lag.
+    seek_start: AtomicU64,
     clock: AudioClock,
     rate: f64,
     durations: Vec<Arc<AtomicU64>>,
@@ -18,6 +21,7 @@ pub struct Transport {
 pub fn transport(rate: u32, preview: bool, suppress: bool) -> Transport {
     Transport {
         cursor: AtomicI64::new(0),
+        seek_start: AtomicU64::new(0),
         clock: audio_clock(),
         rate: f64::from(rate),
         durations: Vec::new(),
@@ -31,6 +35,7 @@ impl Transport {
     pub fn seek(&self, time: f64) {
         let position = time * self.rate * 2.0;
         if position.abs() < 9223372036854775808.0 {
+            self.seek_start.store(time.to_bits(), Ordering::Release);
             self.cursor.store(position as i64, Ordering::Release);
         }
     }
@@ -42,6 +47,13 @@ impl Transport {
     pub fn position(&self) -> f64 {
         self.clock.position()
     }
+    pub(super) fn scoring_position(&self) -> (f64, f64) {
+        (
+            self.position(),
+            f64::from_bits(self.seek_start.load(Ordering::Acquire)),
+        )
+    }
+
     pub fn duration(&self) -> f64 {
         self.durations.iter().fold(0.0_f64, |end, duration| {
             end.max(f64::from_bits(duration.load(Ordering::Relaxed)))

@@ -94,7 +94,7 @@ impl Worker {
     fn run(
         &mut self,
         session: Session,
-        mut position: impl FnMut() -> f64 + Send + 'static,
+        mut position: impl FnMut() -> (f64, f64) + Send + 'static,
     ) -> std::io::Result<()> {
         if self.thread.is_some() {
             return Err(std::io::Error::other("Singing engine already running"));
@@ -111,14 +111,15 @@ impl Worker {
                         for (mic, _) in &voices {
                             mic.process();
                         }
-                        let delay = session.delay(position() - f64::from(settings::round_trip()));
+                        let (now, start) = position();
+                        let delay = session.delay(now - f64::from(settings::round_trip()));
                         if delay > 0.0 {
                             thread::park_timeout(Duration::from_secs_f64(delay));
                             continue;
                         }
                         readings.clear();
                         readings.extend(voices.iter().map(|(mic, tuning)| mic.reading(*tuning)));
-                        session.record(&readings, settings::difficulty());
+                        session.record_from(&readings, settings::difficulty(), start);
                     }
                 })?,
         );
@@ -198,22 +199,24 @@ mod tests {
             .run(session.clone(), move || {
                 if remaining > 0 {
                     remaining -= 1;
-                    return 1.0;
+                    // The first tick precedes the playback start.
+                    return (1.0, 0.01);
                 }
                 if let Some(tx) = signal.take() {
                     tx.send(()).unwrap();
                 }
-                f64::NAN
+                (f64::NAN, 0.)
             })
             .unwrap();
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(worker.run(Session::default(), || 0.0).is_err());
+        assert!(worker.run(Session::default(), || (0., 0.)).is_err());
         assert!(worker.stop());
         assert!(worker.stop());
         let mut updates = Updates::default();
         session.receive(&mut updates);
         assert_eq!(updates.frames.len(), 6);
-        for pair in updates.frames.as_chunks::<2>().0 {
+        assert!(updates.frames[..2].iter().all(|f| f.frequency.is_nan()));
+        for pair in updates.frames[2..].as_chunks::<2>().0 {
             assert_eq!((pair[0].player, pair[1].player), (0, 1));
             assert!((pair[0].frequency - 440.0).abs() < 1.0);
             assert!(pair[1].frequency.is_nan());

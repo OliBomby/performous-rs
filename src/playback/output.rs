@@ -184,16 +184,16 @@ impl Output {
         Ticket(time)
     }
 
-    pub(crate) fn position_reader(&self) -> impl Fn() -> f64 + Send + use<> {
+    pub(crate) fn position_reader(&self) -> impl Fn() -> (f64, f64) + Send + use<> {
         let controls = Arc::clone(&self.controls);
-        move || current(&controls, Transport::position)
+        move || current(&controls, Transport::scoring_position).unwrap_or((f64::NAN, 0.))
     }
 
     pub fn position(&self) -> f64 {
-        current(&self.controls, Transport::position)
+        current(&self.controls, Transport::position).unwrap_or(f64::NAN)
     }
     pub fn duration(&self) -> f64 {
-        current(&self.controls, Transport::duration)
+        current(&self.controls, Transport::duration).unwrap_or(f64::NAN)
     }
     pub fn playing(&self) -> bool {
         let controls = self.controls();
@@ -523,12 +523,12 @@ impl Output {
     }
 }
 
-fn current(controls: &Mutex<Controls>, read: fn(&Transport) -> f64) -> f64 {
+fn current<T>(controls: &Mutex<Controls>, read: fn(&Transport) -> T) -> Option<T> {
     let controls = controls.lock().unwrap_or_else(|e| e.into_inner());
     if controls.pending.is_some() {
-        return f64::NAN;
+        return None;
     }
-    controls.playing.first().map_or(f64::NAN, |time| read(time))
+    controls.playing.first().map(|time| read(time))
 }
 
 #[cfg(test)]
@@ -543,6 +543,59 @@ mod tests {
         library::empty_chart,
         sing::types::Shortcut,
     };
+
+    #[test]
+    fn forward_seek_leaves_skipped_vocals_silent_and_resumes_scoring_at_the_target() {
+        use crate::playback::{mixer, stream, transport};
+        use crate::vocals::{
+            Session,
+            types::{Note, Reading, Updates},
+        };
+
+        let bus = output();
+        let mut clock = transport(48000, false, false);
+        let mut mix = mixer(48000, 0.);
+        let mut samples = stream(64, 48000);
+        samples.configure(10., 1.);
+        mix.attach(&mut clock, "background".into(), &samples);
+        let _song = bus.enqueue(clock, mix);
+        assert!(bus.update(true));
+        let position = bus.position_reader();
+        let mut session = Session::default();
+        let note = |begin, end| Note {
+            begin,
+            end,
+            pitch: 69.,
+            kind: b':',
+        };
+        session.add(vec![note(0., 5.), note(5., 6.)], 1. / 6., 6.);
+        let hit = Reading {
+            detected: true,
+            pitch: 69.,
+            frequency: 440.,
+            db: -10.,
+        };
+
+        bus.playback_shortcut(&empty_chart(0), Shortcut::Forward, 48000.);
+        bus.music(&mut [0.; 16]);
+        let (now, start) = position();
+        assert!((5.0..5.01).contains(&now));
+        for _ in 0..600 {
+            session.record_from(&[hit], 1, start);
+        }
+        let mut updates = Updates::default();
+        session.receive(&mut updates);
+        assert_eq!(updates.frames[499].feedback.score, 0.);
+        assert!(updates.frames[..500].iter().all(|f| f.frequency.is_nan()));
+        assert!((updates.frames[599].feedback.score - 1. / 6.).abs() < 1e-12);
+        let stars: Vec<_> = updates
+            .lights
+            .iter()
+            .filter(|l| l.star)
+            .map(|l| l.index)
+            .collect();
+        assert_eq!(stars, [1]);
+    }
 
     #[test]
     fn busy_effects_defer_an_entire_trigger_batch_until_retry_or_song_change() {
