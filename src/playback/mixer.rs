@@ -87,12 +87,14 @@ struct Track {
     stream: Stream,
     level: f64,
     pitch: f64,
+    bend: super::bend::Bend,
 }
 
 pub struct Mixer {
     tracks: Vec<Track>,
     source: Mix,
     samples: Vec<f32>,
+    scratch: Vec<f32>,
     level: f64,
     speed: f64,
 }
@@ -102,6 +104,7 @@ pub fn mixer(rate: u32, fade_time: f64) -> Mixer {
         tracks: Vec::new(),
         source: Mix::Chart,
         samples: Vec::new(),
+        scratch: Vec::new(),
         level: 0.0,
         speed: 1.0 / f64::from(rate) / fade_time,
     }
@@ -110,6 +113,7 @@ pub fn mixer(rate: u32, fade_time: f64) -> Mixer {
 impl Mixer {
     pub(super) fn prepare_buffer(&mut self, samples: usize) {
         self.samples.resize(samples, 0.);
+        self.scratch.resize(samples, 0.);
     }
 
     #[cfg(test)]
@@ -125,6 +129,7 @@ impl Mixer {
             stream: stream.clone(),
             level: 1.0,
             pitch: 0.0,
+            bend: super::bend::Bend::new(stream.rate),
         });
     }
 
@@ -144,7 +149,6 @@ impl Mixer {
 
     pub fn pitch_bend(&mut self, name: &str, pitch: f64) {
         if let Some(track) = self.tracks.iter_mut().find(|t| t.name == name) {
-            // The original stores the bend but does not resample the track.
             track.pitch = pitch;
         }
     }
@@ -166,6 +170,7 @@ impl Mixer {
         // A countdown block may start before zero. Keep the original
         // buffer clearing and offset rules until playback has started.
         if let [track] = self.tracks.as_slice()
+            && !track.bend.active(track.pitch)
             && matches!(self.source, Mix::Chart)
             && position >= 0
             && self.level == 1.
@@ -185,10 +190,20 @@ impl Mixer {
         if let Mix::File(other) = &self.source {
             other.read(&mut self.samples, position, 1.);
         }
-        for (index, track) in self.tracks.iter().enumerate() {
+        for (index, track) in self.tracks.iter_mut().enumerate() {
             // Advance every chart stem against the same cursor. Only these
             // original tracks determine when playback ends.
             playing |= match self.source {
+                Mix::Chart if track.bend.active(track.pitch) && position >= 0 => {
+                    self.scratch.resize(output.len(), 0.);
+                    self.scratch.fill(0.);
+                    let live = track.stream.read(&mut self.scratch, position, 1.);
+                    if live {
+                        track.bend.apply(&mut self.scratch, position, track.pitch);
+                        super::add(&mut self.samples, &self.scratch, track.level as f32);
+                    }
+                    live
+                }
                 Mix::Chart => track
                     .stream
                     .read(&mut self.samples, position, track.level as f32),
@@ -294,6 +309,30 @@ mod tests {
         let mut block = [0.; 2];
         assert!(mix.render(&time, &mut block, 100));
         assert_eq!(block, [0., 1.]);
+    }
+
+    #[test]
+    fn whammy_bends_stereo_without_moving_the_song_clock() {
+        let mut time = transport(1000, false, false);
+        let mut mix = mixer(1000, 0.);
+        let source = stream(2048, 1000);
+        let pcm: Vec<i16> = (0..500).flat_map(|i| [50 * i, -50 * i]).collect();
+        source.write(&pcm, 0);
+        mix.attach(&mut time, "guitar".into(), &source);
+        mix.render(&time, &mut [0.; 20], 100);
+        mix.mix_track("guitar", 1., Some(1.));
+        let mut block = [0.; 200];
+        mix.render(&time, &mut block, 100);
+        // Full deflection lowers pitch a whole tone. Measure the ramp slope
+        // away from the crossfade between read heads.
+        let ratio = (block[180] - block[120]) * 32767. / (30. * 50.);
+        assert!((ratio - 0.891).abs() < 0.001, "pitch ratio {ratio}");
+        assert!(block.as_chunks::<2>().0.iter().all(|[l, r]| *l == -*r));
+        mix.pitch_bend("guitar", 0.);
+        mix.render(&time, &mut [0.; 40], 100);
+        let mut dry = [0.; 2];
+        mix.render(&time, &mut dry, 100);
+        assert_eq!(dry, [6500. / 32767., -6500. / 32767.]);
     }
 
     #[test]

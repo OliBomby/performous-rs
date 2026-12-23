@@ -52,6 +52,7 @@ pub struct BandSession {
     buffers: neck::Buffers,
     time: f64,
     settings: Settings,
+    bend: f64,
 }
 
 pub fn band_session(mode: Mode) -> Box<BandSession> {
@@ -63,6 +64,7 @@ pub fn band_session(mode: Mode) -> Box<BandSession> {
         buffers: neck::Buffers::default(),
         time: 0.,
         settings: Settings::default(),
+        bend: 0.,
     })
 }
 
@@ -78,6 +80,10 @@ impl BandSession {
             self.recorder.chart(&part.name, level);
         }
         selected
+    }
+
+    pub(super) fn mix(&self) -> (f64, f64) {
+        (self.game.correctness(), self.bend)
     }
 
     pub fn game(&self) -> &Guitar {
@@ -151,6 +157,11 @@ impl BandSession {
     }
 
     pub fn buttons(&mut self, route: &Route, value: f64) {
+        // The scoring impulse includes noise and lasts one frame. Audio
+        // follows the physical control, including releases during a pause.
+        if route.button == crate::input::GUITAR_WHAMMY {
+            self.bend = value.clamp(0., 1.);
+        }
         if route.hold {
             self.game.set_pressed(route.panel, value != 0.);
             self.recorder
@@ -239,6 +250,7 @@ impl BandSession {
     }
 
     pub fn rejoin(&mut self) {
+        self.bend = 0.;
         self.game.reset_score();
         self.recorder.rejoin();
     }

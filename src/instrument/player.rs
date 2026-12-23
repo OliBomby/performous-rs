@@ -132,9 +132,7 @@ impl Player {
     pub fn mix(&self) -> (f64, f64) {
         match &self.performance {
             Performance::Dance { .. } => (1., 0.),
-            Performance::Band { session, .. } => {
-                (session.game().correctness(), session.game().state().whammy)
-            }
+            Performance::Band { session, .. } => session.mix(),
         }
     }
 

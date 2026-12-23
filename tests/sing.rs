@@ -233,7 +233,7 @@ fn missing_stems_do_not_change_single_track_volume_between_frames() {
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].name.as_ref(), "background");
     assert_eq!(first[0].volume, 0.333);
-    assert_eq!(first[0].bend, Some(0.8));
+    assert_eq!(first[0].bend, 0.8);
     assert_eq!(music.stems.len(), 1);
     let second = scene.band_mix(&music, false);
     assert_eq!(second.len(), 1);
@@ -264,7 +264,7 @@ fn instrument_mix_reuses_names_and_commands_across_steady_frames() {
     assert_eq!(first[0].volume, 0.333);
     scene.begin_mix();
     let second = scene.band_mix(&music, false);
-    assert_eq!((second[0].volume, second[0].bend), (1., None));
+    assert_eq!((second[0].volume, second[0].bend), (1., 0.));
     assert_eq!(second.as_ptr(), pointer);
     assert_eq!(second[0].name.as_ptr(), name);
 }

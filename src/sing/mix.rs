@@ -16,7 +16,7 @@ struct Mix {
 pub struct Stream {
     pub name: Arc<str>,
     pub volume: f64,
-    pub bend: Option<f64>,
+    pub bend: f64,
 }
 
 #[derive(Default)]
@@ -71,7 +71,7 @@ impl Stage {
             self.streams.push(Stream {
                 name: name.into(),
                 volume: 1.,
-                bend: None,
+                bend: 0.,
             });
         }
         let stream = &mut self.streams[index];
@@ -128,13 +128,13 @@ impl Stage {
 impl Stream {
     fn update(&mut self, mix: Mix, level: Option<&Level>) {
         self.volume = 1.;
-        self.bend = None;
+        self.bend = 0.;
         if let Some(level) = level.filter(|level| level.count > 0) {
             self.volume = level.volume / f64::from(level.count);
             if mix.single {
                 self.volume = self.volume.max(0.333);
             }
-            self.bend = Some(level.bend);
+            self.bend = level.bend;
         }
         let background = !mix.vocals && !mix.mute;
         match self.name.as_ref() {
@@ -159,12 +159,12 @@ fn stream_mix_averages_correctness_sums_bends_and_selects_stems() {
     scene.instrument("Gitarre", 0.125, 0.5);
     scene.instrument("Gitarre", 0.375, 0.75);
     let s = scene.set_stream(0, mix, "Guitar", true);
-    assert_eq!((s.volume, s.bend), (0.25, Some(1.25)));
+    assert_eq!((s.volume, s.bend), (0.25, 1.25));
     mix.single = true;
     assert_eq!(scene.set_stream(0, mix, "Guitar", true).volume, 0.333);
     scene.begin_mix();
     let s = scene.set_stream(0, mix, "Guitar", true);
-    assert_eq!((s.volume, s.bend), (1.0, None));
+    assert_eq!((s.volume, s.bend), (1.0, 0.));
     let mut volume = |mix, name| scene.set_stream(0, mix, name, false).volume;
     for (vocals, mute, expected) in [
         (false, false, [1., 0., 1.]),

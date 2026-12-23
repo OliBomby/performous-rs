@@ -454,7 +454,7 @@ impl Output {
                 }
                 (Command::Mix(stream), Some(song)) => {
                     song.mixer
-                        .mix_track(&stream.name, stream.volume, stream.bend);
+                        .mix_track(&stream.name, stream.volume, Some(stream.bend));
                 }
                 (Command::Fade(track, level), Some(song)) => song.mixer.track_level(track, *level),
                 (Command::Bend(track, pitch), Some(song)) => song.mixer.pitch_bend(track, *pitch),
@@ -606,7 +606,7 @@ mod tests {
         bus.apply_mix(&[crate::sing::Stream {
             name: Arc::clone(&name),
             volume: 0.7,
-            bend: None,
+            bend: 0.,
         }]);
         bus.update(false);
         bus.update(false);

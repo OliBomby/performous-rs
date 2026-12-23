@@ -142,6 +142,17 @@ impl Player {
 }
 
 #[test]
+fn whammy_audio_follows_the_held_control_until_release() {
+    let track = make_track(&[(0, 1., 2.), (1, 3., 3.)]);
+    let mut p = Player::new(&track, false, EXPERT);
+    p.frame(1., &[(input::GUITAR_WHAMMY, 0.75)]);
+    p.frame(1.1, &[]);
+    assert_eq!(p.session.mix().1, 0.75);
+    p.release(1.2, input::GUITAR_WHAMMY);
+    assert_eq!(p.session.mix().1, 0.);
+}
+
+#[test]
 fn builds_chords_from_simultaneous_notes() {
     let track = make_track(&[(0, 1.0, 1.0), (1, 1.0, 1.0), (2, 2.0, 2.0)]);
     let p = Player::new(&track, false, EXPERT);
