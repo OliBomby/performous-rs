@@ -29,10 +29,7 @@ fn timestamps_truncate_at_display_time_and_wrap_at_midnight() {
         time.caption(3, "A", "BC", 86400.0, 0),
         "#3: A - BC +00:02:15"
     );
-    assert_eq!(
-        time.caption(4, "A", "Bé", 0.0, 0),
-        "#4: A - Bé +00:02:15                           >"
-    );
+    assert_eq!(time.caption(4, "A", "Bé", 0.0, 0), "#4: A - Bé +00:02:15");
     assert_eq!(time.caption(5, "A", "B", 0.0, 0), "#5: A - B +00:02:15");
 }
 

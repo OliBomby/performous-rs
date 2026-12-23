@@ -123,18 +123,13 @@ impl Schedule {
         duration: f64,
         timeout: u32,
     ) -> String {
-        // fmt's %T truncates fractions and wraps at midnight. The extra spaces
-        // are part of the text measured by the theme for long captions.
         let start = self.seconds as u32;
-        let mut label = format!(
+        let label = format!(
             "#{number}: {artist} - {title} +{:02}:{:02}:{:02}",
             start / 3600 % 24,
             start / 60 % 60,
             start % 60
         );
-        if label.len() > 20 {
-            label.push_str("                           >");
-        }
         // Keep the host's two single-precision additions and prevent bad
         // media durations from poisoning every later timestamp.
         let length = duration as f32;
