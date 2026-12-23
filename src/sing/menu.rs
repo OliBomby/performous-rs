@@ -20,28 +20,36 @@ impl Parts {
     fn new(players: usize, tracks: &VocalParts, labels: VoiceLabels) -> Self {
         let track_count = tracks.tracks.len();
         let together = tracks.find(TOGETHER);
-        let (names, defaults) = if together < track_count {
-            // XML singer IDs are chart-defined. Keep each slot even when
-            // both performers have the same display name.
+        let defaults = if together < track_count {
+            // XML singer IDs are chart-defined.
             let mut solo = (0..track_count).filter(|&i| i != together);
             let first = solo.next().unwrap_or_default();
             let second = solo.next().unwrap_or(first);
-            let names = tracks.tracks.iter().map(|t| t.name.clone()).collect();
-            (names, [first as u16, second as u16, together as u16])
+            [first as u16, second as u16, together as u16]
         } else {
-            // ConfigItem::addEnum retained the first instance of a display name.
-            let mut unique = Vec::new();
-            for track in &tracks.tracks {
-                if !unique.contains(&track.name) {
-                    unique.push(track.name.clone());
-                }
-            }
-            let defaults = [LEAD, SECOND, BOTH].map(|id| {
-                let name = &tracks.named(id).name;
-                unique.iter().position(|v| v == name).unwrap_or_default() as u16
-            });
-            (unique, defaults)
+            [LEAD, SECOND, BOTH].map(|id| tracks.resolve(id) as u16)
         };
+        // Choices index the original track list. Disambiguate labels
+        // without merging distinct parts that share a performer name.
+        let mut counts = std::collections::HashMap::new();
+        for track in &tracks.tracks {
+            *counts.entry(&track.name).or_insert(0usize) += 1;
+        }
+        let names = tracks
+            .tracks
+            .iter()
+            .map(|track| {
+                if counts[&track.name] == 1 {
+                    return track.name.clone();
+                }
+                let part = match track.id.as_str() {
+                    LEAD => "P1",
+                    SECOND => "P2",
+                    id => id,
+                };
+                format!("{} ({part})", track.name)
+            })
+            .collect();
         Self {
             labels,
             names,
@@ -415,6 +423,32 @@ mod tests {
     }
 
     #[test]
+    fn matching_ultrastar_singer_names_keep_both_lyrics_selectable() {
+        let mut chart = crate::library::empty_chart(0);
+        let text = "#TITLE:T\n#ARTIST:A\n#P1:Alex\n#P2:Alex\n#BPM:120\nP 1\n: 0 4 3 hey\nP 2\n: 8 4 4 hi\nE\n";
+        chart.read_txt_header(text, b".", &mut 0, false).unwrap();
+        chart.finish_header();
+        let meta = chart.read_txt_header(text, b".", &mut 0, false).unwrap();
+        let lyrics = chart.read_txt_notes(text, &meta, &mut 0).unwrap();
+        chart.install_lyrics(lyrics, &mut Vec::new()).unwrap();
+
+        let mut stage = stage();
+        let tracks = &chart.vocals;
+        stage.choose_parts(2, tracks, VoiceLabels::default());
+        let first = tracks.find(LEAD) as u16;
+        let second = tracks.find(SECOND) as u16;
+        assert_eq!(stage.selected_parts().selected, [first, second]);
+        assert_eq!(stage.rows()[2].caption.name, "Alex (P1)");
+        assert_eq!(stage.rows()[3].caption.name, "Alex (P2)");
+        stage.move_menu(Command::Next);
+        stage.move_menu(Command::Next);
+        stage.activate(true);
+        assert_eq!(stage.selected_parts().selected, [second, second]);
+        stage.activate(false);
+        assert_eq!(stage.selected_parts().selected, [first, second]);
+    }
+
+    #[test]
     fn no_mic_duets_and_duplicate_display_names_keep_the_original_indices() {
         let mut stage = stage();
         let mut tracks = vocal_parts(0);
@@ -424,7 +458,7 @@ mod tests {
         tracks.insert(vocal_part("Extra", "Moon"));
         assert!(!stage.choose_parts(0, &tracks, VoiceLabels::default()));
         assert_eq!(stage.rows().len(), 3);
-        assert_eq!(stage.selected_parts().selected, [2]);
+        assert_eq!(stage.selected_parts().selected, [tracks.find(LEAD) as u16]);
         stage.reset();
         assert!(stage.choose_parts(1, &vocal_parts(0), VoiceLabels::default()));
         assert!(stage.selected_parts().selected.is_empty());
