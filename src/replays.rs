@@ -19,7 +19,7 @@ const RECORDINGS: &[(&str, usize, u64, u64)] = &[
     ("C-dance-single-challenge-sloppy.json",  1430, 0x2188bcb491c6ecf7, 0xb8eeb0023e427b22),
     ("C-dance-single-hard-good.json",         1393, 0xf70a08dd2d0ef5d6, 0xfb43985227704f8a),
     ("D-dance-single-beginner-sloppy.json",   1060, 0xdd296f3c3a2cf8b1, 0xfc73b8bbab96986b),
-    ("D-dance-single-hard-fast.json",          908, 0x3d16bcf0710b00cd, 0x6ba1a505d1f8c41b),
+    ("D-dance-single-hard-fast.json",          908, 0xf2e13d6cac517030, 0x6821cb09fa278973),
     ("D-dance-solo-medium-sloppy.json",       1317, 0x59302a6e1576e082, 0x9431b18d84a02121),
 ];
 

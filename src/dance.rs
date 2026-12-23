@@ -203,6 +203,15 @@ pub fn new_dance(stops: Vec<Stop>) -> Box<Dance> {
     })
 }
 
+impl Score {
+    fn hit_mine(&mut self, penalty: bool) {
+        if penalty {
+            self.points -= 50.;
+        }
+        self.streak = 0;
+    }
+}
+
 impl Dance {
     pub fn set_steps(&mut self, mut steps: Vec<Step>) {
         // Keep equal-end notes in the order supplied by the renderer.
@@ -340,10 +349,7 @@ impl Dance {
         };
         step.hit = true;
         if step.mine {
-            if penalty {
-                self.score.points -= 50.0;
-            }
-            self.score.streak = 0;
+            self.score.hit_mine(penalty);
         } else {
             step.error = step.begin - time;
             step.score = points(step.error);
@@ -359,18 +365,16 @@ impl Dance {
             .steps
             .iter_mut()
             .skip(self.next)
-            .take_while(|s| s.end <= time + WINDOW && time <= s.begin + WINDOW)
+            // Only end times are ordered. An old hold can precede a mine.
+            .take_while(|s| s.end <= time + WINDOW)
         {
             if !step.hit
                 && step.mine
                 && self.pressed.get(step.panel as usize) == Some(&true)
                 && step.begin >= time - WINDOW
-                && step.end <= time + WINDOW
             {
                 step.hit = true;
-                if penalty {
-                    self.score.points -= 50.0;
-                }
+                self.score.hit_mine(penalty);
             }
         }
         if self.score.streak >= self.score.milestone + 10 {

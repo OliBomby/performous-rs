@@ -305,6 +305,26 @@ fn standing_on_a_panel_when_its_mine_comes_costs_points() {
 }
 
 #[test]
+fn standing_on_a_mine_matches_a_fresh_press_even_beside_a_hold_tail() {
+    for end in [2., 3.] {
+        for standing in [true, false] {
+            for penalty in [true, false] {
+                let mut p = Player::new(vec![hold(0, 1., end), mine(1, 3.)]);
+                p.penalty = penalty;
+                p.press(1., 0, true);
+                p.press(if standing { 2.5 } else { 3. }, 1, true);
+                p.frame(3.);
+                p.frame(3.2);
+                let game = p.session.game();
+                assert!(game.steps()[1].hit, "end {end}, standing {standing}");
+                assert_eq!(game.score().points, if penalty { 0. } else { 50. });
+                assert_eq!(game.score().streak, 0, "end {end}, standing {standing}");
+            }
+        }
+    }
+}
+
+#[test]
 fn mines_cost_nothing_without_the_miss_penalty() {
     let mut p = Player::new(vec![mine(1, 1.5)]);
     p.penalty = false;

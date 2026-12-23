@@ -83,6 +83,9 @@ lifts. Song C plays at 120 BPM and uses the miss penalty and an input delay of 8
 | D-dance-single-hard-fast | up to 80 ms off, so that presses fall in the window of a neighbouring note |
 | D-dance-solo-medium-sloppy | 6 panels, sloppy |
 
+In D-dance-single-hard-fast the press near the tap at 34 seconds also
+triggers the mine at 33.8 seconds. That mine breaks the 97-step streak.
+
 The dance rules have no randomness and no animated values: the replay must match exactly.
 
 ## Audio format transition
