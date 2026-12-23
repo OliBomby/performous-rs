@@ -223,14 +223,33 @@ impl Profiles {
         });
     }
 
-    fn filter(&mut self, text: &str) {
+    fn filter(&mut self, text: &str) -> NameChoice {
         if text.is_empty() {
-            return self.show_all();
+            self.show_all();
+            return NameChoice::Existing;
         }
-        let Ok(mut search) = crate::encoding::Matcher::new(text) else {
-            return self.show_all();
-        };
-        self.filter_by(|name| search.matches(name.as_bytes()));
+        if let Ok(mut search) = crate::encoding::Matcher::new(text) {
+            self.filter_by(|name| {
+                if name == text {
+                    Ok(true)
+                } else {
+                    search.matches(name.as_bytes())
+                }
+            });
+        } else {
+            self.show_all();
+        }
+        // Prefer an exact name even if a longer name was highlighted before typing.
+        if let Some(position) = self
+            .visible
+            .iter()
+            .position(|&i| self.entries[i].name == text)
+        {
+            self.selection = position;
+            NameChoice::Existing
+        } else {
+            NameChoice::Create
+        }
     }
 
     pub fn show_all(&mut self) {
@@ -316,6 +335,35 @@ impl Profiles {
     }
 }
 
+// Only partial matches add a create option to the player carousel.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NameChoice {
+    Existing,
+    Create,
+    PartialMatch,
+}
+
+impl NameChoice {
+    fn advance(&mut self, players: &mut Profiles, delta: isize) {
+        // Slot zero creates the typed name. The other slots are saved profiles.
+        let slot = match self {
+            Self::Existing => {
+                players.advance(delta);
+                return;
+            }
+            Self::Create => 0,
+            Self::PartialMatch => players.selection() + 1,
+        };
+        let next = (slot as isize + delta).rem_euclid(players.count() as isize + 1);
+        if next == 0 {
+            *self = Self::Create;
+        } else {
+            players.selection = next as usize - 1;
+            *self = Self::PartialMatch;
+        }
+    }
+}
+
 /// Entering a score starts one countdown. Any event, even one that does
 /// not edit the text, cancels automatic dismissal for the rest of the screen.
 pub struct ScoreEntry {
@@ -323,6 +371,7 @@ pub struct ScoreEntry {
     view: EntryView,
     dirty: bool,
     search: String,
+    choice: NameChoice,
     timeout: Animation,
     interacted: bool,
 }
@@ -333,6 +382,7 @@ pub fn score_entry() -> ScoreEntry {
         view: EntryView::default(),
         dirty: true,
         search: String::new(),
+        choice: NameChoice::Existing,
         timeout: Animation::new(0.0, 1.0),
         interacted: false,
     }
@@ -366,6 +416,9 @@ impl ScoreEntry {
             (Prompt::NewPlayer, _) => {
                 view.song.clone_from(&labels.create);
                 view.order = format!("{}\n", self.search);
+                if players.count() > 0 {
+                    view.order.push_str(&labels.change);
+                }
             }
             (Prompt::Player, Some(score)) => {
                 view.song = format!("{}\n{}", score.track, points(score.score)?);
@@ -395,6 +448,7 @@ impl ScoreEntry {
     fn clear_filter(&mut self, players: &mut Profiles) {
         if !self.search.is_empty() {
             self.search.clear();
+            self.choice = NameChoice::Existing;
             players.show_all();
         }
     }
@@ -416,14 +470,14 @@ impl ScoreEntry {
 
     pub(crate) fn type_name(&mut self, players: &mut Profiles, text: &[u8], backspace: bool) {
         if self.edit(text, backspace) {
-            players.filter(&self.search);
+            self.choice = players.filter(&self.search);
         }
     }
 
     pub fn control(&mut self, button: NavButton, players: &mut Profiles, score: bool) -> Action {
         let action = self.navigate(button, players, score);
         if action == Action::Create {
-            players.filter(&self.search);
+            self.choice = players.filter(&self.search);
         }
         action
     }
@@ -442,11 +496,14 @@ impl ScoreEntry {
     }
 
     pub fn prompt(&self, empty: bool, score: bool) -> Prompt {
-        match (empty, self.search.is_empty(), score) {
-            (true, true, _) => Prompt::Empty,
-            (true, false, _) => Prompt::NewPlayer,
-            (_, _, false) => Prompt::NoScore,
-            _ => Prompt::Player,
+        if !score {
+            Prompt::NoScore
+        } else if !empty && self.choice != NameChoice::Create {
+            Prompt::Player
+        } else if self.search.trim().is_empty() {
+            Prompt::Empty
+        } else {
+            Prompt::NewPlayer
         }
     }
 
@@ -462,12 +519,16 @@ impl ScoreEntry {
                 return Action::Idle;
             }
             // Events may still arrive after the last score was committed.
-            B::Start if !score => return Action::Idle,
-            B::Start if empty => {
-                players.add(self.search.clone(), String::new(), false, 0);
-                return Action::Create;
+            B::Start => {
+                return match self.prompt(empty, score) {
+                    Prompt::Empty | Prompt::NoScore => Action::Idle,
+                    Prompt::NewPlayer => {
+                        players.add(self.search.clone(), String::new(), false, 0);
+                        Action::Create
+                    }
+                    Prompt::Player => Action::Save,
+                };
             }
-            B::Start => return Action::Save,
             _ if empty => return Action::Idle,
             B::Pause => return Action::Pause,
             B::Left | B::Up => -1,
@@ -476,7 +537,7 @@ impl ScoreEntry {
             B::MoreDown => 10,
             _ => return Action::Idle,
         };
-        players.advance(delta);
+        self.choice.advance(players, delta);
         Action::Idle
     }
 
@@ -612,6 +673,56 @@ mod tests {
         assert_eq!(entry.navigate(B::Start, &mut players, false), Action::Idle);
         players.apply_filter(&[]);
         assert_eq!(entry.navigate(B::Start, &mut players, false), Action::Idle);
+    }
+
+    #[test]
+    fn a_partial_name_can_be_created_or_switched_to_an_existing_player() {
+        crate::collation::publish("en", "en").unwrap();
+        let mut book = crate::scores::Book::new("unused");
+        let mut board = crate::scores::Board::default();
+        board.instrument(
+            4500,
+            crate::input::types::DevType::Guitar,
+            "Bass Hard".into(),
+            "Bass",
+        );
+        board.rank();
+        let mut entry = score_entry();
+        let players = book.players();
+        players.add("Alexandra".into(), String::new(), true, 7);
+        players.show_all();
+        entry.type_name(players, b"Alex", false);
+        assert_eq!(entry.prompt(false, true), Prompt::NewPlayer);
+        entry.control(B::Right, players, true);
+        assert_eq!(entry.prompt(false, true), Prompt::Player);
+        assert_eq!(players.current_name(), "Alexandra");
+        assert_eq!(entry.control(B::Start, players, true), Action::Save);
+        entry.control(B::Left, players, true);
+        assert_eq!(entry.control(B::Start, players, true), Action::Create);
+        assert_eq!(players.current_name(), "Alex");
+        assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
+        assert_eq!(book.snapshot().scores[0].player, 8);
+
+        let players = book.players();
+        entry.start(10, players);
+        players.advance(1);
+        assert_eq!(players.current_name(), "Alexandra");
+        entry.type_name(players, b"Alex", false);
+        assert_eq!(entry.control(B::Start, players, true), Action::Save);
+        assert_eq!(players.selected_id(), Some(8));
+        assert_eq!(players.entries().len(), 2);
+    }
+
+    #[test]
+    fn score_entry_refuses_empty_and_whitespace_only_names() {
+        let mut players = new_profiles();
+        let mut entry = score_entry();
+        for text in ["", "  ", "　"] {
+            entry.type_name(&mut players, text.as_bytes(), false);
+            assert_eq!(entry.control(B::Start, &mut players, true), Action::Idle);
+            assert_eq!(entry.prompt(true, true), Prompt::Empty);
+            assert!(players.entries().is_empty());
+        }
     }
 
     #[test]
