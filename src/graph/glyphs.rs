@@ -158,7 +158,7 @@ fn shadow_quad<'a>(rows: impl IntoIterator<Item = (&'a [TextPart], f32, f32)>) -
     // Each row has its own rectangle. Half the widest row spacing is
     // 0.03, so even duet rectangles overlap before the edges soften.
     const HALF_HEIGHT: f32 = 0.031;
-    const PAD_X: f32 = 0.035;
+    const PAD_X: f32 = 0.018;
     const BLUR_X: f32 = 0.042;
     const BLUR_Y: f32 = 0.027;
     let mut rows = rows.into_iter().filter_map(|(parts, y, alpha)| {
