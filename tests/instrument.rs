@@ -184,8 +184,22 @@ fn guitar_animations_and_menu_actions_precede_gameplay() {
     assert_eq!((release.action, release.fret_action), (Action::Idle, 0));
     event.menu = false;
     event.button = GENERIC_START;
-    let open = player.route(event, 0.);
-    assert_eq!((open.action, open.dispatch), (Action::Open, Dispatch::Skip));
+    event.nav = NavButton::START;
+    for device in [DevType::GUITAR, DevType::DRUMS] {
+        let start = Control {
+            device,
+            value: 1.,
+            ..event
+        };
+        let open = player.route(start, 0.);
+        assert_eq!((open.action, open.dispatch), (Action::Open, Dispatch::Skip));
+        // Closing the menu on press must survive the subsequent release.
+        let release = player.route(Control { value: 0., ..start }, 0.);
+        assert_eq!(
+            (release.action, release.dispatch),
+            (Action::Idle, Dispatch::Skip)
+        );
+    }
     event.button = GENERIC_CANCEL;
     assert_eq!(player.route(event, 0.).button, GUITAR_GODMODE);
     event.keyboard = true;

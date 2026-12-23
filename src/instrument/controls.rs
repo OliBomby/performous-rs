@@ -171,7 +171,9 @@ impl Participation {
             match route.button {
                 GENERIC_CANCEL => route.button = GUITAR_GODMODE,
                 GENERIC_START => {
-                    route.action = Action::Open;
+                    if pressed {
+                        route.action = Action::Open;
+                    }
                     route.dispatch = Dispatch::Skip;
                 }
                 _ => (),
