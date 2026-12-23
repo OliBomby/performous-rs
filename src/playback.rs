@@ -21,10 +21,7 @@ pub(crate) use reader::VideoReader;
 
 mod mixer;
 
-mod order;
-
 mod output;
-pub(crate) use order::{Effects, microphone_columns};
 mod preview;
 mod queue;
 mod singers;

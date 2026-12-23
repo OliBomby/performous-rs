@@ -1,5 +1,4 @@
-//! Decoder creation follows the file map. The mixer adds floats in the
-//! platform's native hash iteration order, which can differ from file order.
+//! Open and mix nonempty stems in chart order.
 use super::{AudioReader, Music, music};
 use crate::{
     library::{native_path, types::Music as Files},
@@ -16,31 +15,15 @@ pub(super) fn open_audio(path: &[u8], rate: u32) -> io::Result<AudioReader> {
     AudioReader::open(path, CAPACITY, rate)
 }
 
-fn open_stems<'a, T>(
-    files: &'a Files,
-    order: &[usize],
+fn open_stems<T>(
+    files: &Files,
     mut open: impl FnMut(&[u8]) -> io::Result<T>,
-) -> io::Result<Vec<(&'a str, T)>> {
-    let bad_order = || io::Error::new(io::ErrorKind::InvalidInput, "Invalid stem order");
-    if files.stems.iter().filter(|s| !s.file.is_empty()).count() != order.len() {
-        return Err(bad_order());
-    }
-    let mut tracks = Vec::with_capacity(files.stems.len());
-    for stem in &files.stems {
-        tracks.push(if stem.file.is_empty() {
-            None
-        } else {
-            Some((stem.name.as_str(), open(&stem.file)?))
-        });
-    }
-    order
+) -> io::Result<Vec<(&str, T)>> {
+    files
+        .stems
         .iter()
-        .map(|&index| {
-            tracks
-                .get_mut(index)
-                .and_then(Option::take)
-                .ok_or_else(bad_order)
-        })
+        .filter(|s| !s.file.is_empty())
+        .map(|s| Ok((s.name.as_str(), open(&s.file)?)))
         .collect()
 }
 
@@ -72,9 +55,8 @@ pub(crate) fn read_music(
     fade: f64,
     start: f64,
 ) -> io::Result<Box<Music>> {
-    let order = super::order::stems(files);
     let mut song = music(rate, preview, suppress, fade, start);
-    for (name, reader) in open_stems(files, &order, |file| open_audio(file, rate))? {
+    for (name, reader) in open_stems(files, |file| open_audio(file, rate))? {
         song.attach_file(name.to_owned(), reader);
     }
     if !preview {
@@ -129,9 +111,7 @@ impl crate::devices::Session {
         // Open first even for duplicates. In particular a bad replacement
         // still reports the decoder error without changing the existing bank.
         let reader = open_audio(path, super::MIX_RATE)?;
-        if let Some(order) = self.sample_order.insert(name) {
-            self.output.insert_effect(name.into(), reader, order);
-        }
+        self.output.insert_effect(name.into(), reader);
         Ok(())
     }
 }
@@ -150,19 +130,16 @@ mod tests {
     }
 
     #[test]
-    fn decoder_open_order_and_mix_order_are_independent() {
+    fn mixing_follows_file_order_and_skips_empty_stems() {
         let files = files();
         let mut paths = Vec::new();
-        let tracks = open_stems(&files, &[3, 0, 2], |file| {
+        let tracks = open_stems(&files, |file| {
             paths.push(file.to_vec());
             Ok(paths.len())
         })
         .unwrap();
         assert_eq!(paths, ["台北.ogg".as_bytes(), b"\xff.ogg", b"v.ogg"]);
-        assert_eq!(tracks, [("vocals", 3), ("background", 1), ("guitar", 2)]);
-        for invalid in [&[0, 1, 2][..], &[0, 2], &[0, 2, 4], &[0, 2, 2]] {
-            assert!(open_stems(&files, invalid, |_| Ok(())).is_err());
-        }
+        assert_eq!(tracks, [("background", 1), ("guitar", 2), ("vocals", 3)]);
     }
 
     #[test]
@@ -170,7 +147,7 @@ mod tests {
         use std::rc::Rc;
         let reader = Rc::new(());
         let mut opens = 0;
-        let result = open_stems(&files(), &[3, 0, 2], |_| {
+        let result = open_stems(&files(), |_| {
             opens += 1;
             if opens == 2 {
                 return Err(io::Error::other("unreadable song"));
@@ -181,31 +158,5 @@ mod tests {
         assert_eq!(result.to_string(), "unreadable song");
         assert_eq!(opens, 2);
         assert_eq!(Rc::strong_count(&reader), 1);
-    }
-
-    #[test]
-    fn empty_files_do_not_change_the_order_of_mixed_stems() {
-        let mut files = Files::default();
-        for name in ["drums", "guitar", "vocals", "bass", "keyboard"] {
-            files.set_track(name, name.as_bytes());
-        }
-        let before = super::super::order::stems(&files);
-        let names = |files: &Files, indices: &[usize]| {
-            indices
-                .iter()
-                .map(|&i| files.stems[i].name.clone())
-                .collect::<Vec<_>>()
-        };
-        let original = names(&files, &before);
-        assert_eq!(original.len(), 5);
-        files.stems.insert(
-            1,
-            crate::library::types::Stem {
-                name: "blank".into(),
-                file: Vec::new(),
-            },
-        );
-        let after = super::super::order::stems(&files);
-        assert_eq!(names(&files, &after), original);
     }
 }

@@ -118,7 +118,6 @@ fn main() {
                     .contains("clang64")));
     configure("clang", clang);
     configure("libcxx", libcxx);
-    configure("msvc", msvc);
     windows::configure(&version, os == "windows", msvc);
 
     let mut native = cc::Build::new();

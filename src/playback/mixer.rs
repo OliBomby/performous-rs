@@ -117,7 +117,6 @@ impl Mixer {
         self.samples.capacity()
     }
 
-    /// Preserve the reference track order for floating point summation.
     /// The decoder and this track share the same PCM ring and wakeups.
     pub fn attach(&mut self, time: &mut Transport, name: String, stream: &Stream) {
         time.durations.push(Arc::clone(&stream.duration));

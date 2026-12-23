@@ -301,15 +301,15 @@ impl Output {
         controls.has_triggers = true;
     }
 
-    pub fn add_sample(&self, name: String, stream: &Stream, order: Vec<String>) {
-        self.insert_sample(name, Source::Buffered(stream.clone()), &order);
+    pub fn add_sample(&self, name: String, stream: &Stream) {
+        self.insert_sample(name, Source::Buffered(stream.clone()));
     }
 
-    pub(super) fn insert_effect(&self, name: String, reader: AudioReader, order: &[String]) {
-        self.insert_sample(name, Source::File(reader), order);
+    pub(super) fn insert_effect(&self, name: String, reader: AudioReader) {
+        self.insert_sample(name, Source::File(reader));
     }
 
-    fn insert_sample(&self, name: String, source: Source, order: &[String]) {
+    fn insert_sample(&self, name: String, source: Source) {
         let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
         if samples.iter().any(|s| s.name == name) {
             return;
@@ -319,8 +319,6 @@ impl Output {
             source,
             effect: Effect::default(),
         });
-        // Preserve the host's summation order, including a possible rehash.
-        samples.sort_by_key(|s| order.iter().position(|name| name == &s.name));
     }
 
     pub fn remove_sample(&self, name: &str) {
@@ -699,11 +697,11 @@ mod tests {
         let mut hit = crate::playback::stream(64, 4);
         hit.configure(1., 1.);
         hit.write(&[1200; 8], 0);
-        bus.add_sample("short".into(), &hit, vec!["short".into()]);
+        bus.add_sample("short".into(), &hit);
         let mut longer = crate::playback::stream(64, 4);
         longer.configure(2., 1.);
         longer.write(&[1200; 16], 0);
-        bus.add_sample("long".into(), &longer, vec!["short".into(), "long".into()]);
+        bus.add_sample("long".into(), &longer);
         for name in ["long", "short"] {
             bus.trigger(name.into());
         }

@@ -37,7 +37,7 @@ impl DeviceScreen {
             record,
             types::{Level, System},
         };
-        use crate::playback::{mic_names, microphone_columns};
+        use crate::playback::mic_names;
         let setting = painter.settings().setting("audio/backend");
         let backend = super::backend(setting.get().enum_name())?;
         record(
@@ -47,9 +47,7 @@ impl DeviceScreen {
         );
         self.theme = Some(graph::audio_devices_theme(painter)?);
         let devices = super::detect(panel.discovery, backend)?;
-        // Native hash iteration order determines the microphone columns.
-        let colors = microphone_columns(mic_names());
-        self.assignment = super::assignment(devices, colors);
+        self.assignment = super::assignment(devices, mic_names());
         self.assignment.enter(panel)?;
         self.size_icons(painter);
         Ok(())

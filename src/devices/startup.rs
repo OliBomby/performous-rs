@@ -22,7 +22,6 @@ pub struct Session {
     devices: Vec<(i32, Stream)>,
     pub(crate) inputs: Inputs,
     pub(crate) output: Arc<Output>,
-    pub(crate) sample_order: crate::playback::Effects,
 }
 
 impl Session {

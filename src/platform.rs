@@ -2,7 +2,6 @@
 #[cfg(target_os = "macos")]
 pub(crate) mod apple;
 
-pub(crate) mod buckets;
 #[cfg(all(windows, not(target_env = "gnu")))]
 pub(crate) mod msvc;
 pub(crate) mod paths;

@@ -99,7 +99,7 @@ fn samples_restart_after_pause_and_synth_follows_the_effects() {
     queue(&bus, [0, 0], 0.);
     let hit = stream(64, 4);
     hit.write(&[32767, -32767, 0, 0, 0, 0], 0);
-    bus.add_sample("kick".into(), &hit, vec!["kick".into()]);
+    bus.add_sample("kick".into(), &hit);
     bus.trigger("kick".into());
     bus.pause(true);
     assert!(bus.update(true));
