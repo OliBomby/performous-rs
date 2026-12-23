@@ -234,7 +234,7 @@ fn engine_calls_keep_their_order_and_monotonic_wall_clock() {
     rec.pressed(1, true);
     rec.input(11, 1., 0.);
     rec.state(50., 1, 1, 50.);
-    rec.draw(1.52);
+    rec.frame(1.52);
     let e = events(&rec);
     assert_eq!(e.len(), 6);
     assert_eq!(e[0], json!(["c", 0]));
@@ -243,7 +243,7 @@ fn engine_calls_keep_their_order_and_monotonic_wall_clock() {
     assert_eq!(e[2], json!(["p", 1, true]));
     assert_eq!(e[3], json!(["i", 11, 1., 0.]));
     assert_eq!(e[4], json!(["s", 50., 1, 1, 50.]));
-    assert_eq!(e[5][0], "d");
+    assert_eq!(e[5][0], "f");
     assert_eq!(e[5][1], 1.52);
     assert!(e[5][2].as_f64().unwrap() >= e[1][2].as_f64().unwrap());
 }

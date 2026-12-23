@@ -34,7 +34,6 @@ pub struct Selection {
 
 enum Event {
     Frame(f64, f64),
-    Draw(f64, f64),
     Pressed(u32, bool),
     Input(u32, f64, f64, f64),
     State(f64, u32, f64),
@@ -47,7 +46,6 @@ impl Serialize for Event {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match *self {
             Self::Frame(time, wall) => ("f", time, wall).serialize(serializer),
-            Self::Draw(time, wall) => ("d", time, wall).serialize(serializer),
             Self::Pressed(num, down) => ("p", num, down).serialize(serializer),
             Self::Input(button, value, whammy, time) if time.is_finite() => {
                 ("i", button, value, whammy, time).serialize(serializer)
@@ -81,15 +79,9 @@ pub fn recorder() -> Recorder {
 }
 
 impl Recorder {
-    fn elapsed(&self) -> f64 {
-        // Match duration<double>(Clock::now() - start) at nanosecond resolution.
-        self.start.elapsed().as_nanos() as f64 / 1e9
-    }
     pub fn frame(&mut self, time: f64) {
-        self.events.push(Event::Frame(time, self.elapsed()));
-    }
-    pub fn draw(&mut self, time: f64) {
-        self.events.push(Event::Draw(time, self.elapsed()));
+        self.events
+            .push(Event::Frame(time, self.start.elapsed().as_secs_f64()));
     }
     pub fn pressed(&mut self, num: u32, down: bool) {
         self.events.push(Event::Pressed(num, down));

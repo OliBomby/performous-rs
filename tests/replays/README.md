@@ -33,7 +33,7 @@ JSON `null` for the unavailable song time. The replay restores that value
 to NaN and still processes every input during the frame.
 
 Band scoring advances on song time. The old `d` draw markers and wall
-timestamps are optional for playback. The tests also strip both and
+timestamps are optional for playback. New recordings omit draw markers. The tests also strip both and
 require identical frame hashes. Older reports include a random component
 in the recorded whammy impulse, which the replay uses directly.
 

@@ -126,7 +126,6 @@ impl Artwork {
             Ok(())
         })?;
         overlay.paint_popups(painter, window, self)?;
-        session.record_draw(frame.time);
         Ok(())
     }
 }

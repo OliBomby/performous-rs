@@ -385,27 +385,22 @@ impl BandSession {
         pass.painter.depth_test(false, false);
         pass.depth = false;
 
-        self.effects.draw_flames(
-            drums,
-            lefty,
-            vertices,
-            || self.game.starpower() > f64::from(0.01_f32),
-            |powered, batch| {
-                let image = if powered {
-                    &skin.power_flame
-                } else {
-                    &skin.flame
-                };
-                pass.painter.triangles(pass.window, image, batch)
-            },
-        )?;
+        self.effects.flame_batch(drums, lefty, vertices);
+        if !vertices.is_empty() {
+            let image = if self.game.starpower() > 0.01 {
+                &skin.power_flame
+            } else {
+                &skin.flame
+            };
+            pass.painter.triangles(pass.window, image, vertices)?;
+        }
         self.effects.meter(vertices);
         pass.painter.solid_triangles(pass.window, vertices)
     }
 }
 
 #[test]
-fn flame_batches_keep_fret_order_and_split_when_power_expires() {
+fn flame_batch_keeps_fret_order_and_skips_expired_flames() {
     use crate::{animation::WALL, guitar::Effects};
     WALL.set(0);
     let mut effects = Effects::default();
@@ -414,47 +409,15 @@ fn flame_batches_keep_fret_order_and_split_when_power_expires() {
         for fret in 0..5 {
             effects.ignite(fret);
         }
-        let mut draws = Vec::new();
-        let mut power_reads = 0;
-        effects
-            .draw_flames(
-                drums,
-                true,
-                &mut vertices,
-                || {
-                    power_reads += 1;
-                    power_reads <= 2
-                },
-                |power, batch| {
-                    draws.push((
-                        power,
-                        batch
-                            .as_chunks::<6>()
-                            .0
-                            .iter()
-                            .map(|quad| quad[0].position[0])
-                            .collect::<Vec<_>>(),
-                    ));
-                    Ok::<_, ()>(())
-                },
-            )
-            .unwrap();
-        assert_eq!(power_reads, pads(drums).len());
-        assert_eq!(draws.len(), 2);
+        effects.flame_batch(drums, true, &mut vertices);
         let x: Vec<_> = pads(drums).map(|f| fret_x(f, drums, true) - 0.5).collect();
-        assert_eq!(draws[0], (true, x[..2].to_vec()));
-        assert_eq!(draws[1], (false, x[2..].to_vec()));
-
+        assert_eq!(vertices.len(), x.len() * 6);
+        for (quad, expected) in vertices.as_chunks::<6>().0.iter().zip(x) {
+            assert_eq!(quad[0].position[0], expected);
+        }
         WALL.set(WALL.get() + 500_000_000);
-        effects
-            .draw_flames(
-                drums,
-                false,
-                &mut vertices,
-                || false,
-                |_, _| Err("expired flames"),
-            )
-            .unwrap();
+        effects.flame_batch(drums, false, &mut vertices);
+        assert!(vertices.is_empty());
     }
 }
 

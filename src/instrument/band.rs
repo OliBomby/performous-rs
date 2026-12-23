@@ -252,10 +252,6 @@ impl BandSession {
         displayed_score(score.score, score.factor)
     }
 
-    pub fn record_draw(&mut self, time: f64) {
-        self.recorder.draw(time);
-    }
-
     pub fn counters(&mut self, width: f32) -> &[Counter] {
         let state = self.game.state();
         let value = self.displayed_score();
