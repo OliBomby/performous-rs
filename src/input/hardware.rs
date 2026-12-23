@@ -218,25 +218,6 @@ impl PortInfo {
     }
 }
 
-// If two ports post notes together, this is the order in which the
-// controller sees them. Both libraries hash an unsigned device ID as itself.
-#[cfg(performous_portmidi)]
-fn order_ports<S>(streams: &mut [MidiStream<S>]) {
-    use crate::platform::order;
-    if streams.len() < 2 {
-        return;
-    }
-
-    let table = crate::platform::buckets::host();
-
-    let indices = table.arrange(
-        0..streams.len(),
-        |&i| table.port(streams[i].device),
-        |&a, &b| streams[a].device == streams[b].device,
-    );
-    order::apply(streams, indices);
-}
-
 #[cfg(performous_portmidi)]
 impl MidiSession {
     pub(super) fn open(settings: &Registry) -> Result<Option<Self>, String> {
@@ -244,8 +225,7 @@ impl MidiSession {
         let input = settings.setting("game/midi_input");
         let input = input.get();
         let expression = std::str::from_utf8(input.text()?).map_err(|error| error.to_string())?;
-        let mut streams = connect_midi(&mut library, expression)?;
-        order_ports(&mut streams);
+        let streams = connect_midi(&mut library, expression)?;
         Ok(Some(Self { streams, library }))
     }
 

@@ -2,25 +2,6 @@
 //! decides which panel is visited first, even when every end time is equal.
 //! A stable sort and Rust's unstable sort both give different permutations.
 
-/// Move owned values into the requested order without allocating a second
-/// set of handles. Each index must occur exactly once.
-#[cfg(performous_portmidi)]
-pub(crate) fn apply<T>(values: &mut [T], mut order: Vec<usize>) {
-    assert_eq!(values.len(), order.len());
-    // order[destination] gives its source. Follow each cycle while
-    // marking its completed destinations, without cloning entries.
-    for start in 0..values.len() {
-        let mut slot = start;
-        while order[slot] != start {
-            let from = std::mem::replace(&mut order[slot], slot);
-            assert_ne!(from, slot, "duplicate source in permutation");
-            values.swap(slot, from);
-            slot = from;
-        }
-        order[slot] = slot;
-    }
-}
-
 pub(crate) enum Sort {
     Gnu,
     Libcxx,

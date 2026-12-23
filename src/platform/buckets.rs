@@ -29,14 +29,6 @@ pub(crate) fn msvc_hash(bytes: &[u8]) -> u64 {
 }
 
 impl Table {
-    #[cfg(any(test, performous_portmidi))]
-    pub(crate) fn port(self, id: u32) -> u64 {
-        match self {
-            Self::Msvc => msvc_hash(&id.to_le_bytes()),
-            _ => u64::from(id),
-        }
-    }
-
     pub(crate) fn new_bucket(self, len: usize) -> usize {
         if self == Self::Msvc { len } else { 0 }
     }
@@ -326,47 +318,4 @@ impl Table {
 fn desktop_tables_grow_past_the_previous_fallback() {
     assert_eq!(Table::Gnu.next(10273), Some(20753));
     assert_eq!(Table::Libcxx.next(12853), Some(25717));
-}
-
-#[test]
-fn libcxx_port_collisions_keep_the_first_run_during_growth() {
-    // 19 and 8 stay in order across an intervening collision.
-    let keys = [15u64, 8, 19, 13, 2, 4, 15, 2, 18, 7];
-    assert_eq!(
-        Table::Libcxx.arrange(keys.into_iter(), |&key| key, u64::eq),
-        [7, 18, 13, 2, 19, 8, 4, 15]
-    );
-
-    // Includes nonadjacent collisions, contiguous runs and a duplicate.
-    let keys = [
-        10u64, 12, 16, 6, 9, 2, 11, 7, 3, 33, 1, 44, 13, 22, 18, 17, 5, 4, 0, 9, 19, 21, 23, 55, 49,
-    ];
-    assert_eq!(
-        Table::Libcxx.arrange(keys.into_iter(), |&key| key, u64::eq),
-        [
-            19, 23, 0, 4, 5, 17, 18, 22, 13, 21, 44, 3, 7, 10, 33, 11, 49, 2, 55, 9, 6, 16, 1, 12
-        ]
-    );
-}
-
-#[test]
-fn msvc_midi_order_after_collisions_growth_and_duplicates() {
-    let table = Table::Msvc;
-    let arrange =
-        |ports: &[u32]| table.arrange(ports.iter().copied(), |&id| table.port(id), u32::eq);
-    assert_eq!(arrange(&[1, 9, 2, 17, 3, 4, 0]), [17, 9, 1, 2, 3, 4, 0]);
-    let expected = if cfg!(target_pointer_width = "32") {
-        [1, 65, 17, 9, 2, 3, 4, 64, 128, 0, 257, 260, 261, 8, 16, 513]
-    } else {
-        [1, 65, 17, 9, 2, 260, 3, 4, 64, 128, 0, 257, 261, 8, 16, 513]
-    };
-    assert_eq!(
-        arrange(&[
-            1, 9, 2, 17, 3, 4, 0, 65, 257, 260, 261, 8, 2, 1, 16, 513, 128, 64
-        ]),
-        expected,
-    );
-    assert_eq!(table.next(8), Some(64));
-    assert_eq!(table.next(64), Some(512));
-    assert_eq!(table.next(512), Some(1024));
 }
