@@ -98,8 +98,7 @@ impl Screen {
                 }
                 1 => command(Action::Play, 0),
                 4 => {
-                    self.menu = 1;
-                    self.jukebox = true;
+                    self.enter_jukebox();
                     idle
                 }
                 _ => idle,
@@ -132,8 +131,11 @@ impl Screen {
     pub fn shortcut(&mut self, scancode: u32, modifier: bool) -> Shortcut {
         match scancode {
             61 => {
-                self.close_menu();
-                self.jukebox = !self.jukebox;
+                if self.jukebox {
+                    self.leave_jukebox();
+                } else {
+                    self.enter_jukebox();
+                }
                 Shortcut::Ignore
             }
             42 => {

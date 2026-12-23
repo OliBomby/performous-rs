@@ -92,6 +92,15 @@ impl Screen {
         &self.playing
     }
 
+    pub(super) fn enter_jukebox(&mut self) {
+        self.close_menu();
+        self.jukebox = true;
+        // Reopen the current selection at zero even if its files match.
+        // Reset the timer so EOF from the old preview cannot skip the song.
+        self.timers.idle.restart(0.);
+        self.stop_preview();
+    }
+
     pub(crate) fn stop_preview(&mut self) {
         self.cue = Cue::default();
         self.playing.stems.clear();
@@ -428,6 +437,22 @@ mod selection_tests {
         picker.stop_preview();
         assert!(picker.cue.beats.is_none());
         assert_eq!(picker.cue.seconds, 0.);
+    }
+
+    #[test]
+    fn jukebox_restarts_the_current_preview_once_from_the_beginning() {
+        let mut picker = screen();
+        let mut chart = empty_chart(0);
+        chart.music.set_track("MAIN", b"song.ogg");
+        chart.timeline.preview = 30.;
+        assert!(picker.select_preview(Preview::Keep, &chart.music));
+        picker.begin_preview(&mut chart, 180.);
+        assert_eq!(picker.cue.seconds, 30.);
+        picker.shortcut(61, false);
+        assert!(picker.select_preview(Preview::Keep, &chart.music));
+        picker.begin_preview(&mut chart, 180.);
+        assert_eq!(picker.cue.seconds, 0.);
+        assert!(!picker.select_preview(Preview::Keep, &chart.music));
     }
 
     #[test]
