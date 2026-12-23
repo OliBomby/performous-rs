@@ -81,7 +81,7 @@ impl Screen {
                 host.activate(ScreenId::Playlist);
             }
             Action::Intro => host.activate(ScreenId::Intro),
-            Action::PlayQueue | Action::Shuffle | Action::ClearQueue | Action::Back => {
+            Action::Shuffle | Action::ClearQueue | Action::Back => {
                 let label = &self.playlist_titles()[command.amount as usize];
                 record(
                     System::LOGGER,
@@ -89,29 +89,23 @@ impl Screen {
                     format!("Selected menu option={label}").as_bytes(),
                 );
                 match command.action {
-                    Action::PlayQueue => {
-                        // This popup appends the selection directly. Only
-                        // normal Play and Queue check for a parse error.
-                        host.queue().push(selected);
-                        start_queue(host);
-                    }
                     Action::Shuffle => host.queue().shuffle()?,
                     Action::ClearQueue => host.queue().clear(),
                     _ => (),
                 }
             }
-            Action::Play | Action::Queue => {
+            Action::Play | Action::Queue | Action::PlayQueue => {
                 let Some(status) = selected.read().map(|song| song.status) else {
                     return Ok(());
                 };
                 if status == LoadStatus::ParserError {
-                    host.notice("Song load status is error. Please check what's wrong with it.")?;
-                } else {
-                    host.queue().push(selected);
+                    return host
+                        .notice("Song load status is error. Please check what's wrong with it.");
                 }
-                // The original checks the size even after showing an error:
-                // a single previously queued song can still be started.
-                if host.queue().size() == 1 && command.action == Action::Play {
+                host.queue().push(selected);
+                if command.action == Action::PlayQueue
+                    || (command.action == Action::Play && host.queue().size() == 1)
+                {
                     start_queue(host);
                 }
             }
@@ -178,7 +172,7 @@ impl Browser {
 }
 
 #[test]
-fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResult<()> {
+fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
     use super::types::{Context, Labels, NavButton as B, NavMenu as M};
 
     struct Harness {
@@ -266,27 +260,24 @@ fn checks_normal_play_but_appends_directly_from_the_playlist_menu() -> AssetResu
     assert_eq!(h.starts, 0);
 
     press(&mut h, &broken, B::START, M::NONE)?;
-    assert_eq!((h.errors, h.starts), (1, 1));
-    assert_eq!(h.selected.stage_song().identity(), song.identity());
-    assert!(h.selected.score_song().is_null());
-    h.selected.begin_entry();
-    assert_eq!(h.screen, Some(ScreenId::Sing));
-    assert!(h.queued.empty());
-
-    h.screen = None;
-    let earlier = Song::new(crate::library::empty_chart(2));
-    h.queued.push(earlier.clone());
+    assert_eq!((h.errors, h.starts), (1, 0));
+    assert_eq!(h.queued.size(), 1);
     press(&mut h, &broken, B::NONE, M::B_NEXT)?;
     press(&mut h, &broken, B::START, M::NONE)?;
     press(&mut h, &broken, B::START, M::NONE)?;
-    assert_eq!((h.errors, h.starts), (1, 2));
+    assert_eq!((h.errors, h.starts), (2, 0));
+    assert_eq!(h.queued.size(), 1);
+
+    let next = Song::new(crate::library::empty_chart(2));
+    press(&mut h, &next, B::NONE, M::B_NEXT)?;
+    press(&mut h, &next, B::START, M::NONE)?;
+    press(&mut h, &next, B::START, M::NONE)?;
     assert_eq!(h.screen, Some(ScreenId::Sing));
-    assert_eq!(h.selected.stage_song().identity(), earlier.identity());
-    assert_eq!(h.selected.score_song().identity(), song.identity());
+    assert_eq!(h.selected.stage_song().identity(), song.identity());
     assert_eq!(h.queued.size(), 1);
     assert_eq!(
         h.queued.snapshot().items()[0].song.identity(),
-        broken.identity()
+        next.identity()
     );
 
     press(&mut h, &broken, B::NONE, M::B_PREV)?;
