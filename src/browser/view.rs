@@ -62,11 +62,16 @@ impl Browser {
         &self,
         draw: impl FnOnce(std::ops::Range<usize>) -> usize,
     ) -> Option<crate::library::Song> {
-        let count = self.visible.len();
-        if count == 0 {
+        let playable: Vec<_> = self
+            .visible
+            .iter()
+            .filter_map(|&row| self.rows.get(row).map(|entry| &entry.song))
+            .filter(|song| song.read().status != crate::library::types::LoadStatus::ParserError)
+            .collect();
+        if playable.is_empty() {
             return None;
         }
-        self.song_at(draw(0..count)).cloned()
+        playable.get(draw(0..playable.len())).copied().cloned()
     }
 
     pub(crate) fn update(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
@@ -418,6 +423,38 @@ mod tests {
         );
         assert_eq!(browser.playlist_song(|_| 0).unwrap().read().random_index, 3);
         assert_eq!(browser.playlist_song(|_| 2).unwrap().read().random_index, 2);
+    }
+
+    #[test]
+    fn autoplay_draws_only_from_visible_playable_songs() {
+        use crate::library::types::LoadStatus;
+        let mut browser = new_browser(0);
+        for index in 0..4 {
+            let mut chart = empty_chart(index);
+            if index == 0 {
+                chart.status = LoadStatus::ParserError;
+            }
+            Arc::make_mut(&mut browser.rows).push(Live {
+                id: 0,
+                song: crate::library::Song::new(chart),
+            });
+        }
+        browser.visible = vec![0, 3, 1];
+        for (draw, expected) in [(0, 3), (1, 1)] {
+            let song = browser
+                .playlist_song(|range| {
+                    assert_eq!(range, 0..2);
+                    draw
+                })
+                .unwrap();
+            assert_eq!(song.read().random_index, expected);
+        }
+        browser.visible = vec![0];
+        assert!(
+            browser
+                .playlist_song(|_| panic!("nothing playable"))
+                .is_none()
+        );
     }
 
     #[test]
