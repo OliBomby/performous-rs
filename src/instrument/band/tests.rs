@@ -280,6 +280,22 @@ fn no_hammer_on_after_a_miss() {
 }
 
 #[test]
+fn an_early_pick_earns_full_credit_from_the_start_of_the_sustain() {
+    let track = make_track(&[(0, 1., 2.), (1, 3., 3.)]);
+    let mut p = Player::new(&track, false, EXPERT);
+    p.press(0.9, GUITAR_GREEN);
+    p.pick(0.98);
+    p.frame(0.99, &[]);
+    assert_eq!(p.session.game().state().score, 50.);
+    p.frame(1.05, &[]);
+    assert_eq!(p.session.game().state().score, 52.5);
+    p.frame(1.05, &[]);
+    assert_eq!(p.session.game().state().score, 52.5);
+    p.frame(2., &[]);
+    assert_eq!(p.session.game().state().score, 100.);
+}
+
+#[test]
 fn holding_a_sustain_scores_over_time() {
     let track = make_track(&[(0, 1.0, 3.0), (1, 4.0, 4.0)]);
     let mut p = Player::new(&track, false, EXPERT);

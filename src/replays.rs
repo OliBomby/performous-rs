@@ -1,20 +1,20 @@
-//! Recorded gameplay using the Linux replay clock. Every entry
+//! Recorded gameplay using only song and input times. Every entry
 //! hashes all frames, including frames whose state did not change.
-use crate::{animation::WALL, dance, guitar};
+use crate::{dance, guitar};
 use serde_json::Value;
 use std::fs;
 
-// File, frames, timed hash, original frame-time hash.
+// File, frames, timed hash, frame-time hash.
 #[rustfmt::skip]
 const RECORDINGS: &[(&str, usize, u64, u64)] = &[
-    ("A-bass-medium-sloppy.json",             1498, 0x88f65ae75d5f76d1, 0x09d31d612b8c8229),
+    ("A-bass-medium-sloppy.json",             1498, 0xbab912fc484ef693, 0xb00f793982665047),
     ("A-drums-expert-good.json",              1593, 0x202dbffa367afbda, 0x339948b234778bea),
     ("A-drums-hard-sloppy.json",              1601, 0x8d3244bb8506004f, 0x01343cf504fd1bee),
-    ("A-guitar-expert-good.json",             1601, 0x86b6adbc5d5f497d, 0x445401c194b35f57),
+    ("A-guitar-expert-good.json",             1601, 0x7b3cd06a2d75b500, 0xf080ca86c98cad47),
     ("B-drums-easy-sloppy.json",              1695, 0x0c3deb0a16de5688, 0x08d9bd1afd15c6e4),
     ("B-drums-expert-good-lefty.json",        1544, 0xe24c755467f31ce8, 0x10b49242d06988eb),
-    ("B-guitar-hard-sloppy.json",             1322, 0x337dbbf14f1a99ef, 0xcf7962662c601e90),
-    ("B-guitar-kids-sloppy.json",             1485, 0x3fbd88866c567532, 0x50ce5fbb8b392b86),
+    ("B-guitar-hard-sloppy.json",             1322, 0xe5e8e4a7e97906ac, 0x2f22741e9fead670),
+    ("B-guitar-kids-sloppy.json",             1485, 0x65bc39c177097656, 0x1a362b548d70dfe1),
     ("C-dance-double-medium-good.json",       2492, 0x762e6633f90a91d7, 0xfedb17ea0b7c3ec7),
     ("C-dance-single-challenge-sloppy.json",  1430, 0x2188bcb491c6ecf7, 0xb8eeb0023e427b22),
     ("C-dance-single-hard-good.json",         1393, 0xf70a08dd2d0ef5d6, 0xfb43985227704f8a),
@@ -80,7 +80,7 @@ impl Trace {
         self.frames += 1;
     }
 
-    fn compare(&mut self, expected: State, dancing: bool, entry: usize, time: f64) {
+    fn compare(&mut self, expected: State, entry: usize, time: f64) {
         self.checks += 1;
         let actual = self.actual;
         let scale = expected.score.abs().max(1.);
@@ -89,15 +89,14 @@ impl Trace {
         let meter = (actual.meter - expected.meter).abs();
         self.max_score_diff = self.max_score_diff.max(score / scale);
         self.max_meter_diff = self.max_meter_diff.max(meter / meter_scale);
-        // Held fret scores depend on the precise instant correctness was read.
-        let tolerance = if dancing { 1e-12 } else { 1e-5 };
-        if score <= tolerance * scale
+        if score <= 1e-12 * scale
             && meter <= 1e-12 * meter_scale
             && actual.streak == expected.streak
             && actual.longest == expected.longest
         {
             return;
         }
+
         self.mismatches += 1;
         if self.details.len() < 5 {
             self.details.push(format!(
@@ -112,7 +111,6 @@ fn check_player(report: &Value, player: &Value) -> Trace {
     let config = &player["settings"];
     let penalty = config["game/instrument_miss_penalty"].as_bool().unwrap();
     let dancing = player["instrument"] == "dance";
-    WALL.set(0);
     let mut guitar = guitar::Guitar::new(guitar::Mode {
         drums: player["instrument"] == "drums",
         pro: player["proMode"].as_bool().unwrap_or(false),
@@ -171,7 +169,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             // Only state changes are written. A frame without an explicit
             // state must still match the previously recorded result.
             if kind != "s" {
-                trace.compare(expected, dancing, entry, time);
+                trace.compare(expected, entry, time);
             }
         }
         match kind {
@@ -219,7 +217,6 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             }
             "f" if dancing => frame = Some(dance.queued_frame(song_time(&event[1])).time),
             "f" => {
-                WALL.set((number(&event[2]) * 1e9) as i64);
                 let t = song_time(&event[1]);
                 guitar.begin_frame(t);
                 frame = Some(t);
@@ -248,10 +245,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                     settings,
                 );
             }
-            "d" => {
-                WALL.set((number(&event[2]) * 1e9) as i64);
-                guitar.correctness();
-            }
+            "d" => {}
             "j" if dancing => dance.reset_score(),
             "j" => guitar.reset_score(),
             "s" => {
@@ -261,7 +255,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                     longest: i32::try_from(event[3].as_i64().unwrap()).unwrap(),
                     meter: if dancing { 0. } else { number(&event[4]) },
                 };
-                trace.compare(expected, dancing, entry, frame_time);
+                trace.compare(expected, entry, frame_time);
             }
             "end" => {}
             _ => panic!("unexpected event {event}"),
@@ -310,6 +304,26 @@ fn matches_recorded_frame_hashes() {
             (frames, legacy_hash),
             "{name}"
         );
+    }
+}
+
+#[test]
+fn band_replays_need_neither_draw_events_nor_wall_clocks() {
+    for &(name, frames, hash, _) in RECORDINGS {
+        let mut report = report_file(format!("tests/replays/{name}"));
+        let player = &mut report["players"][0];
+        if player["instrument"] == "dance" {
+            continue;
+        }
+        let events = player["events"].as_array_mut().unwrap();
+        events.retain(|event| event[0] != "d");
+        for event in events {
+            if event[0] == "f" {
+                event.as_array_mut().unwrap().truncate(2);
+            }
+        }
+        let trace = check_player(&report, &report["players"][0]);
+        assert_eq!((trace.frames, trace.hash), (frames, hash), "{name}");
     }
 }
 

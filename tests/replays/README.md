@@ -6,7 +6,7 @@ band or dance engine. Each frame must match the recorded score, streak,
 longest streak and star meter. Frames without a state change must retain
 the previous result. For each of the 14 recordings the tests check two
 hashes across all frames. The first uses the scripted input times. The
-second drops them and must reproduce the original frame-time results.
+second drops them and scores each input at its enclosing frame time.
 
 The input times come from the deterministic player scripts in `generate/`.
 Each button and value was matched in order to the original recording
@@ -32,11 +32,14 @@ When a song starts before the audio clock is ready, the recorder writes a
 JSON `null` for the unavailable song time. The replay restores that value
 to NaN and still processes every input during the frame.
 
-For guitar and drums, the `d` event marks the end of drawing. The replay
-samples correctness at that time, as the live game does for audio mixing.
-In C++ and Rust, drawing notes also advances animations used by scoring.
-Replays omit those intermediate reads. Run `cargo test --lib drawing_a_sustain`
-to check the live drawing path.
+Band scoring advances on song time. The old `d` draw markers and wall
+timestamps are optional for playback. The tests also strip both and
+require identical frame hashes. Older reports include a random component
+in the recorded whammy impulse, which the replay uses directly.
+
+The four guitar and bass recordings have updated score fields for song-time
+sustains. Early hits earn full sustain credit starting at the charted onset.
+The inputs, timestamps, streaks and star meters are unchanged.
 
 ## What they play
 

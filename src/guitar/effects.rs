@@ -1,9 +1,11 @@
 //! Instrument renderer state. Reads advance animations in draw order, including
 //! the second read when a kick or a timing marker reaches its target.
 use super::{
-    Animation, Guitar, TailRow, WINDOW, fret_alpha, fret_y, head,
+    Guitar, TailRow, WINDOW, fret_alpha, fret_y, head,
     types::{DrumFill, RenderedFret, Tint, Vertex},
 };
+
+use crate::animation::Animation;
 
 pub struct Effects {
     hits: Vec<[Animation; 5]>,
@@ -471,27 +473,42 @@ mod tests {
     use crate::{animation::WALL, guitar::Mode};
 
     #[test]
-    fn drawing_a_sustain_advances_shared_animations_like_cpp() {
-        WALL.set(0);
-        let mut game = Guitar::new(Mode::default());
-        game.chart.chords.push(crate::guitar::types::Chord {
-            end: 2.,
-            fret: [true, false, false, false, false],
-            tappable: true,
-            ..Default::default()
-        });
-        game.record_hit(0);
-        game.correctness.target = 0.;
-        game.power.value.set(1.);
-        game.hits[0].whammy.target = 1.;
-        WALL.set(100_000_000);
-        let mut notes = Vec::new();
-        Effects::default().prepare_notes(&game, 0., false, &mut notes);
-        assert_eq!(notes[0].cap, 0.5);
-        assert_eq!(notes[0].whammy, 0.05);
-        assert_eq!(game.correctness.value.get(), 0.5);
-        assert_eq!(game.power.value.get(), 0.99);
-        assert_eq!(game.hits[0].whammy.value.get(), 0.05);
+    fn rendering_and_mixing_cannot_advance_sustain_scoring() {
+        use crate::guitar::types::{Chord, Settings};
+        let run = |draws| {
+            WALL.set(0);
+            let mut game = Guitar::new(Mode::default());
+            game.chart.chords.push(Chord {
+                end: 2.,
+                ends: [2.; 5],
+                polyphony: 1,
+                fret: [true, false, false, false, false],
+                tappable: true,
+                ..Default::default()
+            });
+            game.begin_frame(0.);
+            game.record_hit(0);
+            game.correctness_target = 0.;
+            game.power = 1.;
+            game.hits[0].whammy = 0.04;
+            let mut notes = Vec::new();
+            let mut fx = Effects::default();
+            for draw in 1..=draws {
+                WALL.set(draw * 100_000_000);
+                fx.prepare_notes(&game, 0., false, &mut notes);
+                assert_eq!(notes[0].cap, 1.);
+                assert_eq!(notes[0].whammy, 0.04);
+                assert_eq!(game.correctness(), 1.);
+                assert_eq!(game.starpower(), 1.);
+            }
+            game.begin_frame(0.1);
+            assert_eq!(game.correctness(), 0.5);
+            assert_eq!(game.starpower(), 0.99);
+            game.update(0.1, Settings::default());
+            (game.state.score, game.state.meter)
+        };
+        assert_eq!(run(0), (2.5, 5.));
+        assert_eq!(run(20), run(0));
     }
 
     #[test]
@@ -517,6 +534,7 @@ mod tests {
         assert!(notes[0].kick);
         assert_eq!(notes[0].begin, 0.5);
         assert_eq!(notes[1].color.channels[..3], [0.5; 3]);
+        engine.begin_frame(2.);
         engine.input(2., 0, 1., Settings::default());
         engine.input(2., 1, 1., Settings::default());
         fx.prepare_notes(&engine, 2., false, &mut notes);
@@ -524,6 +542,7 @@ mod tests {
         assert!(notes[0].glow);
         assert_eq!(notes[0].head.scale, 1.);
         WALL.set(100_000_000);
+        engine.begin_frame(2.1);
         fx.prepare_notes(&engine, 2.1, false, &mut notes);
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].head.scale, 0.85);
@@ -634,7 +653,7 @@ mod tests {
                 drums,
                 ..Default::default()
             });
-            engine.power.step(0.25);
+            engine.power = 0.25;
             engine.chart.solos.push(crate::guitar::types::Span {
                 begin: 987.,
                 end: 990.,
@@ -661,7 +680,7 @@ mod tests {
         });
         assert_eq!(engine.fret_tint(0, 0.), fret_color(4, false));
         assert_eq!(engine.fret_tint(4, 0.), fret_color(0, false));
-        engine.power.step(1.);
+        engine.power = 1.;
         assert_eq!(engine.fret_tint(1, 0.).channels, [0.5, 0.5, 1., 1.]);
         let mut vertices = Vec::new();
         engine.neck_strip(0., &[0., 100.], &mut vertices);

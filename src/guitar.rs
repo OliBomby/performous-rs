@@ -3,7 +3,7 @@
 mod band;
 mod effects;
 mod neck;
-use crate::animation::Animation;
+use crate::animation::advance;
 pub use band::cached_band;
 pub(crate) use effects::append_tail_strip;
 pub use effects::{Effects, bar, fret_color, fret_x, tail_strip};
@@ -174,8 +174,8 @@ impl Chord {
 struct Hit {
     end: f64,
     held_until: f64,
-    glow: Animation,
-    whammy: Animation,
+    glow_until: f64,
+    whammy: f64,
 }
 
 #[derive(Default)]
@@ -280,8 +280,10 @@ pub struct Guitar {
     hits: Vec<Hit>,
     holds: [Option<usize>; 5],
     pressed: [bool; 10],
-    correctness: Animation,
-    power: Animation,
+    frame_time: Option<f64>,
+    correctness: f64,
+    correctness_target: f64,
+    power: f64,
     effects: Vec<Effect>,
 }
 
@@ -301,8 +303,10 @@ impl Guitar {
             hits: Vec::new(),
             holds: [None; 5],
             pressed: [false; 10],
-            correctness: Animation::new(1.0, 5.0),
-            power: Animation::new(0.0, 0.1),
+            frame_time: None,
+            correctness: 1.0,
+            correctness_target: 1.0,
+            power: 0.0,
             effects: Vec::with_capacity(8),
         }
     }
@@ -366,20 +370,25 @@ impl Guitar {
         self.state.meter > 6000.0
     }
     pub fn starpower(&self) -> f64 {
-        self.power.get()
+        self.power
     }
     pub fn correctness(&self) -> f64 {
-        self.correctness.get()
+        self.correctness
     }
     pub fn glow(&self, event: usize) -> f64 {
-        self.hits
-            .get(event.wrapping_sub(1))
-            .map_or(0.0, |h| h.glow.get())
+        self.hits.get(event.wrapping_sub(1)).map_or(0.0, |h| {
+            advance(
+                1.,
+                0.,
+                5.,
+                self.frame_time.unwrap_or_default() - h.glow_until,
+            )
+        })
     }
     pub fn whammy(&self, event: usize) -> f64 {
         self.hits
             .get(event.wrapping_sub(1))
-            .map_or(0.0, |h| h.whammy.get())
+            .map_or(0.0, |h| h.whammy)
     }
     pub fn pressed(&self, button: u32) -> bool {
         self.pressed.get(button as usize).copied().unwrap_or(false)
@@ -407,12 +416,21 @@ impl Guitar {
     fn activate(&mut self) {
         if self.can_activate() {
             self.state.meter = 0.0;
-            self.power.value.set(1.0);
+            self.power = 1.0;
             self.effects.push(Effect::Power);
         }
     }
 
+    /// Only the song clock advances gameplay. A paused or unavailable clock
+    /// leaves the score, power and sustain multipliers frozen.
     pub fn begin_frame(&mut self, time: f64) {
+        if time.is_finite()
+            && let Some(last) = self.frame_time.replace(time)
+        {
+            let elapsed = (time - last).max(0.);
+            self.correctness = advance(self.correctness, self.correctness_target, 5., elapsed);
+            self.power = (self.power - 0.1 * elapsed).max(0.);
+        }
         self.state.whammy = 0.0;
         let fills = &self.chart.fills;
         let Some(last) = fills.len().checked_sub(1) else {
@@ -456,8 +474,8 @@ impl Guitar {
         let Some(i) = self.holds[fret].take() else {
             return;
         };
-        self.hits[i].glow.target = 0.0;
-        self.hits[i].whammy.step(0.0);
+        self.hits[i].glow_until = self.frame_time.unwrap_or_default();
+        self.hits[i].whammy = 0.;
         if time > 0.0
             && let Some(chord) = self
                 .chart
@@ -466,7 +484,7 @@ impl Guitar {
                 .find(|c| time > c.begin + WINDOW && time < c.end - WINDOW)
         {
             chord.releases[fret] = time;
-            self.correctness.value.set(f64::from(volume as f32));
+            self.correctness = volume;
         }
     }
 
@@ -481,7 +499,8 @@ impl Guitar {
             if penalty {
                 self.state.score -= if self.state.level == KIDS { 25.0 } else { 50.0 };
             }
-            self.correctness.step(volume);
+            self.correctness = volume;
+            self.correctness_target = volume;
         }
         self.end_streak();
     }
@@ -491,16 +510,14 @@ impl Guitar {
         if !chord.fret[fret] {
             return;
         } // Kids can hit an absent pad.
-        let glow = Animation::new(0.0, 5.0);
-        glow.value.set(1.0);
         if !self.mode.drums {
             self.holds[fret] = Some(self.hits.len());
         }
         self.hits.push(Hit {
             end: chord.ends[fret],
             held_until: chord.begin,
-            glow,
-            whammy: Animation::new(0.0, 0.5),
+            glow_until: self.frame_time.unwrap_or_default(),
+            whammy: 0.,
         });
         chord.event[fret] = self.hits.len();
     }
@@ -598,8 +615,8 @@ impl Guitar {
         self.next = best;
         let chord = &mut self.chart.chords[best];
         chord.status += 1;
-        self.correctness.step(1.0);
-        self.correctness.target = f64::from(chord.status) / f64::from(chord.polyphony);
+        self.correctness = 1.;
+        self.correctness_target = f64::from(chord.status) / f64::from(chord.polyphony);
         let score = points(if kids { error.abs() / 2.0 } else { error.abs() });
         chord.score += score;
         let complete = chord.status == chord.polyphony;
@@ -681,7 +698,8 @@ impl Guitar {
         if first {
             self.count_hit();
         }
-        self.correctness.step(1.0);
+        self.correctness = 1.;
+        self.correctness_target = 1.;
         self.effects.push(Effect::ErrorMeter(error as f32));
         for (fret, hit) in played.into_iter().enumerate() {
             if hit {
@@ -696,27 +714,24 @@ impl Guitar {
 
     fn update_holds(&mut self, time: f64, volume: f64) {
         let mut count = 0;
-        let mut holding = false;
         for (fret, index) in self.holds.into_iter().enumerate() {
             let Some(i) = index else { continue };
-            holding = true;
             let hit = &mut self.hits[i];
-            hit.glow.step(1.0);
-            hit.whammy.target = self.state.whammy;
-            if self.state.whammy > 0.0 {
-                hit.whammy.value.set(hit.whammy.value.get() + 0.5);
-                if hit.whammy.get() > 1.0 {
-                    hit.whammy.value.set(1.0);
-                }
+            hit.glow_until = time;
+            let impulse = self.state.whammy;
+            if impulse > 0. {
+                hit.whammy += 0.5;
             }
+            hit.whammy = advance(hit.whammy, impulse, 0.5, time - hit.held_until).min(1.);
             let last = if hit.end < time { hit.end } else { time };
             let elapsed = last - hit.held_until;
+            // A correctly fretted early hit counts as held before it earns sustain points.
+            count += 1;
             if elapsed < 0.0 {
                 continue;
             }
-            count += 1;
-            self.state.score += elapsed * 50.0 * self.correctness.get();
-            let multiplier = if hit.whammy.get() > f64::from(0.01_f32) {
+            self.state.score += elapsed * 50.0 * self.correctness;
+            let multiplier = if hit.whammy > f64::from(0.01_f32) {
                 2.0
             } else {
                 1.0
@@ -727,8 +742,10 @@ impl Guitar {
                 self.end_hold(fret, time, volume);
             }
         }
-        if holding && let Some(chord) = self.chart.chords.get(self.next) {
-            self.correctness.target =
+        if count > 0
+            && let Some(chord) = self.chart.chords.get(self.next)
+        {
+            self.correctness_target =
                 (f64::from(count) / f64::from(chord.polyphony)).clamp(0.0, 1.0);
         }
     }
@@ -767,9 +784,9 @@ impl Guitar {
             .get(self.next)
             .is_some_and(|c| c.begin < time && c.status == 0)
         {
-            self.correctness.target = volume;
+            self.correctness_target = volume;
         }
-        if !self.mode.drums {
+        if !self.mode.drums && time.is_finite() {
             self.update_holds(time, volume);
         }
         self.state.solo = self
@@ -783,7 +800,8 @@ impl Guitar {
             self.effects.push(Effect::Streak(self.milestone as u32));
         }
         if self.starpower() > 0.01 {
-            self.correctness.step(1.0);
+            self.correctness = 1.;
+            self.correctness_target = 1.;
         }
         if !time.is_nan() {
             self.lookahead(time);
