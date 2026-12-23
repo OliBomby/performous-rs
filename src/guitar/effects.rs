@@ -517,8 +517,8 @@ mod tests {
         assert!(notes[0].kick);
         assert_eq!(notes[0].begin, 0.5);
         assert_eq!(notes[1].color.channels[..3], [0.5; 3]);
-        engine.input(2., 0, 1., 0., Settings::default());
-        engine.input(2., 1, 1., 0., Settings::default());
+        engine.input(2., 0, 1., Settings::default());
+        engine.input(2., 1, 1., Settings::default());
         fx.prepare_notes(&engine, 2., false, &mut notes);
         assert_eq!(notes.len(), 1);
         assert!(notes[0].glow);

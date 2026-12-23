@@ -397,7 +397,7 @@ fn join_panel_hides_unavailable_options_and_dims_fixed_choices() {
 }
 
 #[test]
-fn band_session_keeps_press_order_noise_and_track_changes_in_the_report() {
+fn band_session_keeps_press_order_whammy_and_track_changes_in_the_report() {
     use performous::{
         guitar::types::{Part, Settings, Span},
         instrument::{
@@ -431,13 +431,13 @@ fn band_session_keeps_press_order_noise_and_track_changes_in_the_report() {
         1.,
     );
     assert!(band.game().pressed(1));
-    band.play(0, 1., 0., &mut player);
-    band.play(11, 1., 0., &mut player);
-    band.play(11, 0., 0., &mut player);
-    band.play(0xf01, 0.5, 0.75, &mut player);
+    band.play(0, 1., &mut player);
+    band.play(11, 1., &mut player);
+    band.play(11, 0., &mut player);
+    band.play(0xf01, 0.5, &mut player);
     band.end_frame(&mut player);
     assert_eq!(band.game().state().streak, 1);
-    assert_eq!(band.game().state().whammy, 0.75);
+    assert_eq!(band.game().state().whammy, 0.5);
     assert_eq!(band.displayed_score(), 5000);
     band.start_frame(1.2, Settings::default());
     band.end_frame(&mut player);
@@ -484,8 +484,8 @@ fn drum_releases_do_not_repeat_the_last_strike() {
     track.lane_mut(97).notes = vec![Span { begin: 1., end: 1. }, Span { begin: 2., end: 2. }];
     assert!(drum.select_part(&track, 4));
     drum.start_frame(1., Settings::default());
-    assert!(!drum.play(1, 1., 0., &mut player));
-    assert!(!drum.play(1, 0., 0., &mut player));
+    assert!(!drum.play(1, 1., &mut player));
+    assert!(!drum.play(1, 0., &mut player));
     drum.end_frame(&mut player);
     assert_eq!(drum.displayed_score(), 5000);
     assert_eq!(drum.game().state().streak, 1);

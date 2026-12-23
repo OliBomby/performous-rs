@@ -1,6 +1,5 @@
 //! Draw in the same order as the animated reads. In particular, sustain
-//! tails sample the live audio clock individually and use the platform
-//! random sequence shared with whammy and miss sounds.
+//! tails sample the live audio clock individually for their visual effects.
 use super::BandSession;
 use crate::graph::Image;
 use crate::guitar::{

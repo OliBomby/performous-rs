@@ -234,13 +234,17 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                 penalty,
             ),
             "i" => {
-                let value = number(&event[2]);
-                let noise = (4.0 * number(&event[3]) - 1.0 - value) / 2.0;
+                let button = index(&event[1]) as u32;
+                // Old reports also include the random component in the recorded impulse.
+                let value = if button == crate::input::GUITAR_WHAMMY {
+                    number(&event[3])
+                } else {
+                    number(&event[2])
+                };
                 guitar.input(
                     event[4].as_f64().unwrap_or_else(|| frame.unwrap()),
-                    index(&event[1]) as u32,
+                    button,
                     value,
-                    noise,
                     settings,
                 );
             }

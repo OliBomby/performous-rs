@@ -510,14 +510,7 @@ impl Guitar {
         f64::from(volume.min(100)) / 100.0
     }
 
-    pub fn input(
-        &mut self,
-        time: f64,
-        button: u32,
-        value: f64,
-        noise: f64,
-        settings: Settings,
-    ) -> &[Effect] {
+    pub fn input(&mut self, time: f64, button: u32, value: f64, settings: Settings) -> &[Effect] {
         self.effects.clear();
         let down = value != 0.0;
         let penalty = settings.miss_penalty;
@@ -536,7 +529,7 @@ impl Guitar {
                 self.activate();
             }
             if button == WHAMMY {
-                self.state.whammy = (1.0 + value + 2.0 * noise) / 4.0;
+                self.state.whammy = value.clamp(0.0, 1.0);
             }
             if button < 5 && !down {
                 self.end_hold(button as usize, time, volume);

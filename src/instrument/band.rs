@@ -110,8 +110,7 @@ impl BandSession {
     }
 
     /// Return to the graph for a menu adjustment that could replace this
-    /// session. Miss samples and whammy share the platform RNG, so play
-    /// sounds before reading the next input.
+    /// session. Emit feedback before reading the next input.
     pub(super) fn events(
         &mut self,
         device: &mut Claim,
@@ -134,11 +133,6 @@ impl BandSession {
             }
 
             let drums = self.game.drums();
-            let noise = if !drums && route.button == crate::input::GUITAR_WHAMMY {
-                crate::platform::random::draw().unit()
-            } else {
-                0.
-            };
             let layer = route.button >> 8;
             let fret = route.button & 255;
             if drums && value != 0. && layer < 8 && fret < 5 {
@@ -149,7 +143,7 @@ impl BandSession {
                     format!("DrumHit={time}, Layer={layer}, Fret={fret}.").as_bytes(),
                 );
             }
-            if self.play_at(time, route.button, value, noise, player) {
+            if self.play_at(time, route.button, value, player) {
                 self.notify(overlay, signals)?;
             }
         }
@@ -157,7 +151,7 @@ impl BandSession {
     }
 
     pub fn buttons(&mut self, route: &Route, value: f64) {
-        // The scoring impulse includes noise and lasts one frame. Audio
+        // The scoring impulse lasts one frame. Audio
         // follows the physical control, including releases during a pause.
         if route.button == crate::input::GUITAR_WHAMMY {
             self.bend = value.clamp(0., 1.);
@@ -172,27 +166,14 @@ impl BandSession {
         }
     }
 
-    pub fn play(
-        &mut self,
-        button: u32,
-        value: f64,
-        noise: f64,
-        player: &mut Participation,
-    ) -> bool {
-        self.play_at(self.clock.song, button, value, noise, player)
+    pub fn play(&mut self, button: u32, value: f64, player: &mut Participation) -> bool {
+        self.play_at(self.clock.song, button, value, player)
     }
 
-    fn play_at(
-        &mut self,
-        time: f64,
-        button: u32,
-        value: f64,
-        noise: f64,
-        player: &mut Participation,
-    ) -> bool {
+    fn play_at(&mut self, time: f64, button: u32, value: f64, player: &mut Participation) -> bool {
         // The recorder keeps drum releases even though only strikes reach
         // the scoring engine. A release must never replay the previous hit.
-        self.game.input(time, button, value, noise, self.settings);
+        self.game.input(time, button, value, self.settings);
         self.recorder
             .input_at(time, button, value, self.game.state().whammy);
         self.feedback(player)
