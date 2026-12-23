@@ -78,7 +78,10 @@ fn shortcut(
         }
         Shortcut::Reset => {
             if let Some(binding) = binding {
-                host.settings().setting(binding).edit().restore(edit.system);
+                let item = host.settings().setting(binding);
+                change(host, &item, |item, previous| {
+                    item.menu_reset(edit.system, previous)
+                })?;
             }
         }
         Shortcut::Save => {
@@ -100,8 +103,8 @@ pub(super) fn paths_key(host: &mut impl Preferences, event: &ScreenInput<'_>) ->
 
 fn change(
     host: &mut impl Preferences,
-    item: &crate::settings::Binding,
-    direction: i32,
+    item: &Binding,
+    edit: impl FnOnce(&mut crate::settings::types::Item, &str) -> Effect,
 ) -> AssetResult<()> {
     // Read through the bound handle only outside the mutable edit.
     let title = if item.get().short_desc.is_empty() {
@@ -119,7 +122,7 @@ fn change(
     } else {
         String::new()
     };
-    let effect = item.edit().menu_change(direction, &previous);
+    let effect = edit(&mut item.edit(), &previous);
     match effect {
         Effect::Language => {
             let name = host.display(item)?;
@@ -177,7 +180,9 @@ impl Intro {
             ),
             IntroAction::Change => {
                 if let Some((_, item)) = self.bindings.get(cmd.binding) {
-                    change(host, item, cmd.direction)?;
+                    change(host, item, |item, previous| {
+                        item.menu_change(cmd.direction, previous)
+                    })?;
                 }
             }
             IntroAction::Activate | IntroAction::Quit => {
@@ -219,13 +224,16 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
                     .localized(|s| Ok(s.to_vec()), |_| unreachable!())?,
             )?)
         }
-        fn language(&mut self, _: &str) -> AssetResult<()> {
-            panic!("unexpected locale change")
+        fn language(&mut self, name: &str) -> AssetResult<()> {
+            self.calls.push(name.into());
+            Ok(())
         }
         fn rebuild_shaders(&mut self) -> AssetResult<()> {
-            assert!(self.config.setting(STEREO).get().flag().unwrap());
             self.calls.push("shaders".into());
-            Err("shader failed".into())
+            if self.config.setting(STEREO).get().flag().unwrap() {
+                return Err("shader failed".into());
+            }
+            Ok(())
         }
         fn save(&mut self, system: bool) -> AssetResult<()> {
             self.calls
@@ -253,6 +261,13 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
     let stereo = host.config.setup_item(STEREO.into());
     *stereo = settings::blank_item("bool");
     stereo.name = STEREO.into();
+    const LANGUAGE: &str = "game/language";
+    let language = host.config.setup_item(LANGUAGE.into());
+    *language = settings::blank_item("uint");
+    language.name = LANGUAGE.into();
+    language.add_enum("Auto");
+    language.add_enum("Dutch");
+    language.set_count(1)?;
     let paths = ["paths/songs", "paths/system"];
     for path in paths {
         let item = host.config.setup_item(path.into());
@@ -278,6 +293,20 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
     assert_eq!(stereo.get().previous, "Disabled");
     let desktop = crate::game::desktop();
     let key = |kind, code, mods| desktop.screen_input(kind, code, mods, 0xc0, &[]);
+    stereo.edit().set_flag(true)?;
+    intro.key(&mut host, &key(0x300, 21, 0x40))?;
+    assert!(!stereo.get().flag()?);
+    shortcut(
+        &mut host,
+        &key(0x300, 21, 0x140),
+        Style::Intro,
+        1,
+        Some(LANGUAGE),
+    )?;
+    assert_eq!(host.config.setting(LANGUAGE).get().enum_name(), "Auto");
+    assert_eq!(host.calls, ["shaders", "shaders", "Auto"]);
+    assert_eq!(stereo.get().previous, "Enabled");
+    host.calls.clear();
     paths_key(&mut host, &key(0x301, 21, 0x140))?;
     paths_key(&mut host, &key(0x300, 21, 0x140))?;
     intro.key(&mut host, &key(0x300, 22, 0x140))?;
@@ -285,7 +314,6 @@ fn restores_stereo_after_shader_failure_and_honors_system_shortcuts() -> AssetRe
     assert_eq!(
         host.calls,
         [
-            "shaders",
             "save-system",
             "Settings saved as system defaults.",
             "save",

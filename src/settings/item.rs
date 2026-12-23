@@ -71,11 +71,20 @@ impl Item {
     }
 
     pub fn menu_change(&mut self, direction: i32, previous: &str) -> Effect {
-        if self.needs_previous_label() {
-            previous.clone_into(&mut self.previous);
-        }
         if direction != 0 {
             self.change(direction.signum());
+        }
+        self.menu_effect(previous)
+    }
+
+    pub(crate) fn menu_reset(&mut self, factory: bool, previous: &str) -> Effect {
+        self.restore(factory);
+        self.menu_effect(previous)
+    }
+
+    fn menu_effect(&mut self, previous: &str) -> Effect {
+        if self.needs_previous_label() {
+            previous.clone_into(&mut self.previous);
         }
         match self.name.as_str() {
             "game/language" => Effect::Language,
