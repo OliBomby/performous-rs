@@ -244,6 +244,32 @@ fn picking_past_a_missed_chord_breaks_the_streak_even_in_overlapping_windows() {
 }
 
 #[test]
+fn solo_counts_fast_chords_and_reports_once_without_a_following_note() {
+    for second in [1.1, 1.4] {
+        let mut track = make_track(&[(0, 1., 1.), (0, second, second), (0, 2., 2.)]);
+        track.lane_mut(103).notes.push(Span {
+            begin: 0.5,
+            end: 7.,
+        });
+        let mut p = Player::new(&track, false, EXPERT);
+        p.press(0.9, GUITAR_GREEN);
+        p.pick(1.);
+        p.pick(second);
+        p.frame(2.2, &[]);
+        p.frame(7.2, &[]);
+        assert!(
+            matches!(
+                p.session.game().notifications(),
+                [crate::guitar::Effect::SoloEnded(66)]
+            ),
+            "second chord at {second}"
+        );
+        p.frame(8., &[]);
+        assert!(p.session.game().notifications().is_empty());
+    }
+}
+
+#[test]
 fn lower_frets_may_be_held_for_single_notes() {
     // A single note allows the player to hold lower frets.
     let track = make_track(&[(2, 1.0, 1.0), (1, 2.0, 2.0)]);

@@ -283,8 +283,7 @@ pub struct Guitar {
     first_visible: usize,
     fill: Option<usize>,
     fill_score: f32,
-    solo_score: f32,
-    solo_total: f32,
+    next_solo: usize,
     milestone: i32,
     state: State,
     hits: Vec<Hit>,
@@ -306,8 +305,7 @@ impl Guitar {
             first_visible: 0,
             fill: None,
             fill_score: 0.0,
-            solo_score: 0.0,
-            solo_total: 0.0,
+            next_solo: 0,
             milestone: 0,
             state: State::default(),
             hits: Vec::new(),
@@ -337,6 +335,7 @@ impl Guitar {
         self.chart = chart;
         self.next = 0;
         self.first_visible = 0;
+        self.next_solo = 0;
         self.fill = None;
         usable
     }
@@ -766,6 +765,28 @@ impl Guitar {
         }
     }
 
+    fn finish_solos(&mut self, time: f64) {
+        // Wait for the last possible hit, then count the charted chords once.
+        // Fast hits can move the input cursor before a chord times out.
+        while let Some(solo) = self.chart.solos.get(self.next_solo)
+            && time > solo.end + WINDOW
+        {
+            self.next_solo += 1;
+            let chords = &self.chart.chords;
+            let first = chords.partition_point(|c| c.begin < solo.begin);
+            let mut score = 0.;
+            let mut total = 0.;
+            for chord in chords[first..].iter().take_while(|c| c.begin <= solo.end) {
+                score += chord.score;
+                total += chord.polyphony as f32 * 50.;
+            }
+            if total > 0. {
+                self.effects
+                    .push(Effect::SoloEnded((score / total * 100.) as u32));
+            }
+        }
+    }
+
     pub fn update(&mut self, time: f64, settings: Settings) -> &[Effect] {
         self.effects.clear();
         let volume = self.miss_volume(settings);
@@ -774,16 +795,6 @@ impl Guitar {
                 break;
             }
             let missed = c.missed(self.mode.drums);
-            if self.state.solo {
-                self.solo_score += c.score;
-                self.solo_total += c.polyphony as f32 * 50.0;
-            } else if self.solo_total > 0.0 {
-                self.effects.push(Effect::SoloEnded(
-                    (self.solo_score / self.solo_total * 100.0) as u32,
-                ));
-                self.solo_score = 0.0;
-                self.solo_total = 0.0;
-            }
             if missed {
                 self.end_streak();
             }
@@ -801,6 +812,7 @@ impl Guitar {
         if !self.mode.drums && time.is_finite() {
             self.update_holds(time, volume);
         }
+        self.finish_solos(time);
         self.state.solo = self
             .chart
             .solos
