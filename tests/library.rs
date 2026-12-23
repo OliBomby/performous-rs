@@ -743,6 +743,33 @@ fn music_cache_preserves_slots_and_sorted_empty_tracks() {
 }
 
 #[test]
+fn discovery_reserves_explicit_audio_before_matching_stem_names() {
+    for (tag, name, file) in [
+        ("MP3", "background", "vocals.ogg"),
+        ("INSTRUMENTAL", "Instrumental", "guitar.ogg"),
+        ("VOCALS", "Vocals", "bass.ogg"),
+    ] {
+        let dir = Temp::new();
+        let root = dir.0.as_os_str().as_encoded_bytes();
+        fs::write(dir.0.join(file), "").unwrap();
+        let mut chart = performous::library::empty_chart(0);
+        let text = format!("#TITLE:T\n#ARTIST:A\n#BPM:120\n#{tag}:{file}\n: 0 1 4 hi\nE");
+        chart.read_txt_header(&text, root, &mut 0, false).unwrap();
+        for _ in 0..2 {
+            chart.discover_media(root).unwrap();
+            let active: Vec<_> = chart
+                .music
+                .stems
+                .iter()
+                .filter(|s| !s.file.is_empty())
+                .map(|s| s.name.as_str())
+                .collect();
+            assert_eq!(active, [name], "{file}");
+        }
+    }
+}
+
+#[test]
 fn scanned_music_keeps_explicit_stems_and_retires_preview() {
     use performous::library::types::{MediaPath, Music};
     let dir = Temp::new();

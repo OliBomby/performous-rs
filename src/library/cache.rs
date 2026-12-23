@@ -117,8 +117,16 @@ impl Fields {
             None => f64::NAN,
         };
         let mut mtime = self.take(Key::Mtime)?;
-        if self.take::<u32>(Key::CacheVersion)? < CACHE_VERSION && preview_start == 0. {
-            mtime = 0;
+        if self.take::<u32>(Key::CacheVersion)? < CACHE_VERSION {
+            // Earlier discovery could also assign an explicit file to a
+            // second stem. Only the chart tells us which slot was intended.
+            let duplicate = music
+                .iter()
+                .enumerate()
+                .any(|(i, file)| !file.is_empty() && music[..i].contains(file));
+            if preview_start == 0. || duplicate {
+                mtime = 0;
+            }
         }
         Some(Header {
             info: crate::charts::types::SongInfo {
@@ -410,6 +418,14 @@ pub(super) fn save_while(
     crate::output::replace_while(path, false, running, |out, running| {
         write_headers(out, headers, running)
     })
+}
+
+#[test]
+fn legacy_duplicate_audio_assignments_trigger_rediscovery() {
+    let bytes =
+        br#"[{"txtFile":"a.txt","mtime":42,"vocals":"vocals.ogg","songFile":"vocals.ogg"}]"#;
+    let (rows, _) = parse_rows::<Header>(bytes, || true).unwrap();
+    assert_eq!(rows[0].mtime, 0);
 }
 
 #[test]

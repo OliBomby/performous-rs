@@ -30,7 +30,7 @@ const MOVIES: &[&str] = &[
 ];
 
 // Repeated fields are deliberate. A more specific rule gets first pick of
-// the available files, and explicit paths are retired at their own turn.
+// the available files after all explicit paths have been reserved.
 enum Pattern {
     Image(&'static [&'static str]),
     Audio(&'static [&'static str]),
@@ -125,6 +125,14 @@ impl Candidate {
 }
 
 pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> {
+    discover_with_instrumental(root, fields, &[])
+}
+
+fn discover_with_instrumental(
+    root: &[u8],
+    fields: &[MediaPath<'_>],
+    instrumental: &[u8],
+) -> io::Result<Discovery> {
     if fields.len() != 17 {
         return Err(io::Error::other("Invalid media field count"));
     }
@@ -155,11 +163,26 @@ pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> 
         }
     }
 
+    // Instrumental has no automatic rule, but its file is still taken.
+    // Metadata resolves paths against an absolute base even on relative scans.
+    let instrumental = native_path(instrumental)?;
+    let reserved = |path: &std::path::Path| path == instrumental || explicit.contains(&Some(path));
+    let folder = native_path(root)?;
+    let base = folder.is_relative().then(|| media_base(root)).transpose()?;
     let mut files = Vec::new();
-    for entry in fs::read_dir(native_path(root)?)? {
-        if let Some(file) = Candidate::from_entry(entry?) {
-            files.push(file);
+    for entry in fs::read_dir(folder)? {
+        let Some(file) = Candidate::from_entry(entry?) else {
+            continue;
+        };
+        if reserved(&file.file) {
+            continue;
         }
+        if let (Some(dir), Some(name)) = (&base, file.file.file_name())
+            && reserved(&dir.join(name))
+        {
+            continue;
+        }
+        files.push(file);
     }
     #[cfg(windows)]
     {
@@ -178,30 +201,24 @@ pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> 
         if files.is_empty() {
             break;
         }
-        if assigned[slot] {
+        if assigned[slot] || explicit[slot].is_some() {
             continue;
         }
-        if let Some(path) = explicit[slot] {
-            if let Some(i) = files.iter().position(|f| f.file == path) {
-                files.remove(i);
-            }
-        } else {
-            let Some(i) = files.iter().rposition(|file| file.matches(rule)) else {
-                continue;
-            };
-            // Earlier candidates appear in the diagnostic and remain
-            // available to the following rules, including generic covers.
-            for file in files[..i].iter().filter(|file| file.matches(rule)) {
-                result.earlier.push(Asset {
-                    slot,
-                    file: file.file.as_os_str().as_encoded_bytes().to_vec(),
-                });
-            }
-            result.found.push(Asset {
+        let Some(i) = files.iter().rposition(|file| file.matches(rule)) else {
+            continue;
+        };
+        // Earlier candidates appear in the diagnostic and remain
+        // available to the following rules, including generic covers.
+        for file in files[..i].iter().filter(|file| file.matches(rule)) {
+            result.earlier.push(Asset {
                 slot,
-                file: files.remove(i).file.into_os_string().into_encoded_bytes(),
+                file: file.file.as_os_str().as_encoded_bytes().to_vec(),
             });
         }
+        result.found.push(Asset {
+            slot,
+            file: files.remove(i).file.into_os_string().into_encoded_bytes(),
+        });
         assigned[slot] = true;
     }
     Ok(result)
@@ -338,7 +355,7 @@ impl Music {
                 self.track(SCANNED[slot - 4])
             },
         });
-        let result = discover(root, &fields)?;
+        let result = discover_with_instrumental(root, &fields, self.track("Instrumental"))?;
         if result.scanned {
             for asset in &result.found {
                 if asset.slot >= 4 {
