@@ -1,3 +1,5 @@
+@import url("requester.css");
+
 html {
     min-height: 100%
 }
@@ -180,4 +182,28 @@ a {
 }
 a.list-group-item{
     color:#eee;
+}
+
+@media (max-width: 767px) {
+    .header .text-center {
+        text-align: left;
+    }
+    .header img {
+        max-width: 39%;
+    }
+    .header .requester {
+        top: 15px;
+        width: 52%;
+        max-width: 250px;
+        right: 12px;
+    }
+}
+
+@media (max-width: 375px) {
+    .requester .glyphicon {
+        display: none;
+    }
+    .header .requester {
+        padding: 0 6px;
+    }
 }

@@ -107,6 +107,7 @@ impl Host {
             .map(|row| {
                 let mut song = web::playlist_song(&row.song);
                 song.entry_id = Some(row.id);
+                song.requested_by.clone_from(&row.requested_by);
                 song
             })
             .collect()
@@ -146,7 +147,8 @@ impl Host {
             .as_bytes(),
         );
         drop(chart);
-        self.queue.push(row.song.clone());
+        self.queue
+            .push_request(row.song.clone(), wanted.requested_by.clone());
         Added::Queued
     }
 }
@@ -422,6 +424,28 @@ mod tests {
         store.publish(0, replacement.clone());
         assert_eq!(host.add(&stale), Added::Queued);
         assert_eq!(host.queue.take(0).as_ref(), Some(&replacement));
+    }
+
+    #[test]
+    fn duplicate_requests_keep_their_own_names_after_a_move() {
+        let mut host = host();
+        host.progress.songs().publish(0, song("Artist", "Track"));
+        let mut request = browse(&mut host, "", &web_order("")).unwrap().remove(0);
+        for name in ["Maya", "Jules"] {
+            request.requested_by = Some(name.into());
+            assert_eq!(host.add(&request), Added::Queued);
+        }
+        host.queue.move_song(0, 1);
+        let json = web::songs(List::Playlist, &host.playlist()).unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(rows[0]["RequestedBy"], "Jules");
+        assert_eq!(rows[1]["RequestedBy"], "Maya");
+        assert!(
+            !host
+                .browse(List::Library, "", &web_order(""))
+                .unwrap()
+                .contains("RequestedBy")
+        );
     }
 
     #[test]

@@ -1,7 +1,9 @@
+@import url("requester.css");
+
 .header {
     background: #393939;
     color: #FFFFFF;
-    height: 35px;
+    min-height: 35px;
     line-height: 35px;
     font-weight: bold;
 }
@@ -88,4 +90,18 @@ td {
 
 .btn-secondary:hover {
     background-color: #61A0CD;
+}
+
+/* The collapsed navigation leaves room beside the menu button. */
+@media (max-width: 767px) {
+    .header .requester {
+        top: 100%;
+        left: 15px;
+        margin-top: 9px;
+        max-width: calc(100% - 85px);
+        z-index: 1;
+    }
+    #requester-error {
+        text-align: left;
+    }
 }

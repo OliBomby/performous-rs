@@ -27,6 +27,25 @@ impl Filename {
     }
 }
 
+// Keep reading and writing bare filenames for anonymous requests.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub(super) enum CachedEntry {
+    Anonymous(Filename),
+    Named {
+        filename: Filename,
+        requested_by: String,
+    },
+}
+
+impl CachedEntry {
+    fn filename(&self) -> &[u8] {
+        match self {
+            Self::Anonymous(file) | Self::Named { filename: file, .. } => file.bytes(),
+        }
+    }
+}
+
 fn warn(action: &str, error: impl std::fmt::Display) {
     record_message(
         System::SongCache,
@@ -35,7 +54,7 @@ fn warn(action: &str, error: impl std::fmt::Display) {
     );
 }
 
-pub(super) fn load(path: &Path) -> Vec<Filename> {
+pub(super) fn load(path: &Path) -> Vec<CachedEntry> {
     match fs::read(path) {
         Ok(data) => match serde_json::from_slice(&data) {
             Ok(paths) => return paths,
@@ -47,8 +66,8 @@ pub(super) fn load(path: &Path) -> Vec<Filename> {
     Vec::new()
 }
 
-pub(super) fn resolve(paths: &[Filename], library: &Store) -> Vec<Song> {
-    let mut wanted: HashMap<_, _> = paths.iter().map(|path| (path.bytes(), None)).collect();
+pub(super) fn resolve(paths: &[CachedEntry], library: &Store) -> Vec<(Song, Option<String>)> {
+    let mut wanted: HashMap<_, _> = paths.iter().map(|path| (path.filename(), None)).collect();
     let rows = library.snapshot();
     for row in rows.iter() {
         let chart = row.song.read();
@@ -60,11 +79,18 @@ pub(super) fn resolve(paths: &[Filename], library: &Store) -> Vec<Song> {
     }
     paths
         .iter()
-        .filter_map(|path| wanted[path.bytes()].cloned())
+        .filter_map(|entry| {
+            let song = wanted[entry.filename()]?;
+            let name = match entry {
+                CachedEntry::Anonymous(_) => None,
+                CachedEntry::Named { requested_by, .. } => Some(requested_by.clone()),
+            };
+            Some((song.clone(), name))
+        })
         .collect()
 }
 
-pub(super) fn save(path: &Path, pending: &[Filename], songs: &[Entry]) {
+pub(super) fn save(path: &Path, pending: &[CachedEntry], songs: &[Entry]) {
     if pending.is_empty() && songs.is_empty() {
         remove(path);
         return;
@@ -73,9 +99,16 @@ pub(super) fn save(path: &Path, pending: &[Filename], songs: &[Entry]) {
     paths.extend_from_slice(pending);
     paths.extend(songs.iter().map(|row| {
         let bytes = row.song.read().filename_bytes().to_vec();
-        match String::from_utf8(bytes) {
+        let filename = match String::from_utf8(bytes) {
             Ok(text) => Filename::Text(text),
             Err(error) => Filename::Bytes(error.into_bytes()),
+        };
+        match &row.requested_by {
+            Some(name) => CachedEntry::Named {
+                filename,
+                requested_by: name.clone(),
+            },
+            None => CachedEntry::Anonymous(filename),
         }
     }));
     if let Err(error) = crate::output::replace_cache(path, |out| {
@@ -125,9 +158,11 @@ mod tests {
         let b = b"two/b.txt";
         {
             let queue = Queue::cached(dir.path());
-            for name in [a.as_slice(), b, a, b, b] {
-                queue.push(song(name));
-            }
+            queue.push_request(song(a), Some("Maya".into()));
+            queue.push(song(b));
+            queue.push_request(song(a), Some("Jules".into()));
+            queue.push(song(b));
+            queue.push(song(b));
             let rows = queue.snapshot();
             assert!(queue.move_from(2, 1, Some(rows.items()[2].id)));
             assert!(queue.remove_at(4, Some(rows.items()[4].id)));
@@ -144,6 +179,9 @@ mod tests {
         assert_eq!(order(&queue), [a.as_slice(), a, b]);
         let rows = queue.snapshot();
         assert_eq!(rows.items()[0].song, first);
+        assert_eq!(rows.items()[0].requested_by.as_deref(), Some("Maya"));
+        assert_eq!(rows.items()[1].requested_by.as_deref(), Some("Jules"));
+        assert_eq!(rows.items()[2].requested_by, None);
         assert_ne!(rows.items()[0].id, rows.items()[1].id);
         assert!(file.exists());
         queue.discard_cache();

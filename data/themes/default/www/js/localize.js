@@ -24,30 +24,19 @@ function localizeInternal(selector, key, value) {
     });
 }
 
-/*
-    Decide wether to use localstorage or retrieve all translations from API.
-    Then run 'localizeInternal' to actually translate the found strings.
-*/
-function localize(selector, fromCache = true) {
-    if (fromCache) {
-        $.each(localStorage, function (key, value) {
-            localizeInternal(selector, key, value);
-        });
-    } else {
-        $.get("api/language", function (data) {
-            var localizer = data;
-            $.each(localizer, function (key, value) {
-                localizeInternal(selector, key, value);
-                localStorage.setItem(key, value);
-            });
-        });
-    }
+// Keep translations separate from guest preferences and available without storage.
+var translations = {};
+
+function localize(selector) {
+    $.each(translations, function (key, value) {
+        localizeInternal(selector, key, value);
+    });
 }
 
-/*
-    At the start of the application once every HTML is loaded translate the whole body tag.
-*/
 $(function () {
-    localize("head", false);
-    localize("body", false);
+    $.get("api/language", function (data) {
+        translations = data;
+        localize("head");
+        localize("body");
+    });
 });

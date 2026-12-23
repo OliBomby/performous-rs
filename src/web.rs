@@ -9,6 +9,10 @@ pub(crate) const LABELS: &[&str] = &[
     "View database",
     "View playlist",
     "Search and add",
+    "Request as",
+    "Your name (optional)",
+    "Requested by",
+    "Name must be 24 characters or fewer.",
     "Sort by",
     "Artist",
     "Title",
@@ -84,6 +88,8 @@ pub mod types {
         pub duration: f64,
         #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
         pub entry_id: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub requested_by: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub chart_id: Option<u32>,
     }
@@ -233,9 +239,21 @@ pub fn post(path: &str, body: &[u8], count: usize) -> Post {
     let mut command = Post::reply(200, "success");
     command.operation = match path {
         "/api/add" => {
-            let Ok(song) = serde_json::from_value(data) else {
+            let Ok(mut song) = serde_json::from_value::<Song>(data) else {
                 return Post::malformed();
             };
+            if let Some(name) = song.requested_by.as_deref() {
+                let name = name.trim();
+                // HTML maxlength counts UTF-16 code units.
+                if name.encode_utf16().count() > 24
+                    || name
+                        .chars()
+                        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                {
+                    return Post::reply(400, "Invalid requester name.");
+                }
+                song.requested_by = (!name.is_empty()).then(|| name.to_owned());
+            }
             command.song = song;
             Operation::Add
         }

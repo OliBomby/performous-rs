@@ -3,6 +3,41 @@
 */
 "use strict";
 
+function requesterName() {
+    var field = $("#requester-name");
+    var name = (field.val() || "").trim();
+    var tooLong = name.length > field.data("max-length");
+    field.attr("aria-invalid", String(tooLong));
+    $("#requester-error").prop("hidden", !tooLong);
+    return tooLong ? null : name;
+}
+
+$(function () {
+    var field = $("#requester-name");
+    var key = "performous.requesterName";
+    try {
+        field.val(localStorage.getItem(key) || "");
+    } catch (error) {
+        // The field still remembers the name across tabs when storage is disabled.
+    }
+    requesterName();
+    field.on("input", function () {
+        var name = requesterName();
+        if (name === null) {
+            return;
+        }
+        try {
+            if (name) {
+                localStorage.setItem(key, name);
+            } else {
+                localStorage.removeItem(key);
+            }
+        } catch (error) {
+            // Storage can be blocked or full.
+        }
+    });
+});
+
 /*
     Adds a song to the current playlist.
     This function is used within 'search.js' and 'database.js'.
@@ -10,10 +45,19 @@
     Upon success the player will be moved to the playlist tab.
 */
 function addSong(songObjectToSend) {
+    var name = requesterName();
+    if (name === null) {
+        $("#requester-name").focus();
+        return false;
+    }
+    var song = JSON.parse(songObjectToSend);
+    if (name) {
+        song.RequestedBy = name;
+    }
     $.ajax({
         url: "api/add",
         type: "POST",
-        data: songObjectToSend,
+        data: JSON.stringify(song),
         contentType: "application/json; charset=utf-8",
         success: function(data, textStatus, jqXHR) {
             buildAlertMessage("successfully_added_song_to_the_playlist.", "success");
@@ -23,4 +67,5 @@ function addSong(songObjectToSend) {
             buildAlertMessage("failed_adding_song_to_the_playlist!", "danger");
         }
     });
+    return true;
 }

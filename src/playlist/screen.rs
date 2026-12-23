@@ -240,7 +240,17 @@ fn titles(
         let song = entry.song.read();
         let duration = song.duration_seconds();
         let info = &song.info;
-        let caption = schedule.caption(i as u32 + 1, &info.artist, &info.title, duration, timeout);
+        let requested = entry
+            .requested_by
+            .as_ref()
+            .map(|name| format!("[{name}] {}", info.artist));
+        let caption = schedule.caption(
+            i as u32 + 1,
+            requested.as_deref().unwrap_or(&info.artist),
+            &info.title,
+            duration,
+            timeout,
+        );
         titles.push(translate(&caption)?);
     }
     titles.push(translate("View more options")?);
@@ -505,6 +515,18 @@ mod lifecycle {
         chart.info.title = title.into();
         chart.set_cached_duration(3.75);
         Song::new(chart)
+    }
+
+    #[test]
+    fn playlist_titles_identify_each_request_without_changing_the_song() -> ScreenResult {
+        let queue = playlist::Queue::default();
+        let track = song("Track");
+        queue.push_request(track.clone(), Some("Nina & Leo".into()));
+        queue.push(track);
+        let labels = super::titles(&queue.snapshot(), 5, |s| Ok(s.to_owned()))?;
+        assert_eq!(labels[0], "#1: [Nina & Leo] artist - Track +00:00:00");
+        assert_eq!(labels[1], "#2: artist - Track +00:00:08");
+        Ok(())
     }
 
     #[test]

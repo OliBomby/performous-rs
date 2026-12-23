@@ -1,0 +1,103 @@
+.requester {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 14px;
+    margin: 0;
+    line-height: 20px;
+    font-weight: normal;
+    background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.3);
+    border-radius: 5px;
+}
+
+.requester:focus-within {
+    border-color: #9ad4ff;
+    box-shadow: 0 0 0 1px #9ad4ff;
+}
+
+#requester-name {
+    min-width: 0;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+}
+
+#requester-name::placeholder {
+    color: #ddd;
+}
+
+#requester-error {
+    color: #ffb8ae;
+    font-weight: normal;
+    line-height: 1.5;
+    text-align: right;
+    padding-top: 6px;
+}
+
+@media (min-width: 768px) {
+    .header {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: center;
+        padding: 12px 15px;
+    }
+
+    /* Bootstrap's row clearfix would occupy the first grid cell. */
+    .header::before, .header::after {
+        display: none;
+    }
+
+    .header .text-center {
+        grid-column: 2;
+        line-height: 1.4;
+    }
+
+    /* Put the warning on its own row so it can't shift the title or field. */
+    .requester-controls {
+        display: contents;
+    }
+
+    .requester {
+        justify-self: end;
+        width: 100%;
+        max-width: 288px;
+    }
+
+    #requester-error {
+        grid-column: 3;
+    }
+}
+
+@media (max-width: 767px) {
+    .header {
+        position: relative;
+    }
+
+    .requester {
+        position: absolute;
+        gap: 8px;
+        width: 250px;
+        padding: 0 10px;
+        line-height: 28px;
+    }
+
+    #requester-error {
+        clear: both;
+        padding: 1px 15px 5px;
+    }
+}
+
+#playlist-songs a, #playlist-songs-sortable a {
+    overflow-wrap: anywhere;
+    padding-right: 40px;
+}
+
+#playlist .list-group-item .glyphicon-info-sign {
+    position: absolute;
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%);
+}

@@ -136,3 +136,29 @@ fn routes_and_language_keys_preserve_case_and_sorted_output() {
     .unwrap();
     assert_eq!(dict, r#"{"artist":"Künstler","view_playlist":"Liste"}"#);
 }
+
+#[test]
+fn requests_accept_optional_names_and_enforce_the_browser_limit() {
+    let request = |name: serde_json::Value| {
+        let mut data = serde_json::to_value(song()).unwrap();
+        data["RequestedBy"] = name;
+        post("/api/add", data.to_string().as_bytes(), 0)
+    };
+    for name in ["  Ada  ", "🎤🎤", &"é".repeat(24)] {
+        let cmd = request(name.into());
+        assert_eq!(cmd.operation, Operation::Add);
+        assert_eq!(cmd.song.requested_by.as_deref(), Some(name.trim()));
+    }
+    let blank = request("  ".into());
+    assert_eq!(blank.operation, Operation::Add);
+    assert_eq!(blank.song.requested_by, None);
+    for invalid in [
+        serde_json::json!(42),
+        "a".repeat(25).into(),
+        "🎤".repeat(13).into(),
+        "A\nB".into(),
+        "A\u{2028}B".into(),
+    ] {
+        assert_eq!(request(invalid).status, 400);
+    }
+}

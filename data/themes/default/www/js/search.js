@@ -24,8 +24,9 @@ $("#search-tab").click(function (){
             select: function (e) {
                 var val = this.$menu.find(".active").data("value");
                 if(val) {
-                    addSong(JSON.stringify(val));
-                    $("#search-field").val("");
+                    if (addSong(JSON.stringify(val))) {
+                        $("#search-field").val("");
+                    }
                 } else {
                     $("#search-database").click();
                     $(".typeahead.dropdown-menu").hide();

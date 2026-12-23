@@ -64,6 +64,7 @@ pub struct Queue {
 pub struct Entry {
     pub id: u64,
     pub song: Song,
+    pub requested_by: Option<String>,
 }
 
 #[derive(Default)]
@@ -81,7 +82,7 @@ const ENTRY_ID_SPACE: u64 = 1 << 53;
 struct State {
     songs: Arc<Vec<Entry>>,
     next_id: u64,
-    pending: Arc<[cache::Filename]>,
+    pending: Arc<[cache::CachedEntry]>,
     dirty: bool,
 }
 
@@ -125,8 +126,8 @@ impl Queue {
             }
             state.pending = Arc::default();
             let count = songs.len();
-            for song in songs {
-                state.push(song);
+            for (song, requested_by) in songs {
+                state.push(song, requested_by);
             }
             state.edit().rotate_right(count);
             if count > 0 {
@@ -191,7 +192,11 @@ impl Queue {
     }
 
     pub fn push(&self, song: Song) {
-        self.update(|state| state.push(song));
+        self.push_request(song, None);
+    }
+
+    pub(crate) fn push_request(&self, song: Song, requested_by: Option<String>) {
+        self.update(|state| state.push(song, requested_by));
     }
 
     pub fn take(&self, index: usize) -> Option<Song> {
@@ -228,10 +233,14 @@ impl Queue {
 }
 
 impl State {
-    fn push(&mut self, song: Song) {
+    fn push(&mut self, song: Song, requested_by: Option<String>) {
         let id = self.next_id;
         self.next_id = (id + 1) % ENTRY_ID_SPACE;
-        self.edit().push(Entry { id, song });
+        self.edit().push(Entry {
+            id,
+            song,
+            requested_by,
+        });
     }
 
     fn move_from(&mut self, from: usize, to: usize, expected: Option<u64>) -> bool {

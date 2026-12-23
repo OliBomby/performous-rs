@@ -100,7 +100,13 @@ $(function () {
         Localize our complete modal.
         Under the hood this uses the 'localize' function listed in 'site.js'.
     */
-    localize("#dynamic-modal", true);
+    localize("#dynamic-modal");
+    if (songObject.RequestedBy) {
+        $("<div class='col-sm-4'>")
+            .append($("<label class='control-label'>").text(translations.requested_by))
+            .append($("<div>").css("overflow-wrap", "anywhere").text(songObject.RequestedBy))
+            .insertBefore("#modal-language-div");
+    }
 
     /*
         If our song contains a language show it.

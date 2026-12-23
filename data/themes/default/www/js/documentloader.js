@@ -162,7 +162,9 @@ function loadMenuHtml() {
     Continues to loadMenuHtml().
 */
 function loadHeaderHtml() {
-    $(".header").load("header.html", loadMenuHtml);
+    $(".header").load("header.html", function () {
+        $("<div class='requester-controls'>").appendTo(".header").load("requester.html", loadMenuHtml);
+    });
 }
 
 /*

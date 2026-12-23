@@ -23,18 +23,27 @@ $("#refresh-playlist").click(function () {
             $.each(database, function (iterator, songObject) {
                 totalTime += songObject.Duration + timeout;
                 var songMeta = "";
-                songMeta += songObject.Language.length > 0 ? " | " + escapeHtml(songObject.Language) : "";
-                songMeta += songObject.Edition.length > 0 ? " | " + escapeHtml(songObject.Edition) : "";
-                songMeta += songObject.ProvidedBy.length > 0 ? " | " + escapeHtml(songObject.ProvidedBy) : "";
-                songMeta += songObject.Comment.length > 0 ? " | " + escapeHtml(songObject.Comment) : "";
+                songMeta += songObject.Language.length > 0 ? " | " + songObject.Language : "";
+                songMeta += songObject.Edition.length > 0 ? " | " + songObject.Edition : "";
+                songMeta += songObject.ProvidedBy.length > 0 ? " | " + songObject.ProvidedBy : "";
+                songMeta += songObject.Comment.length > 0 ? " | " + songObject.Comment : "";
                 var position = String(iterator + 1).padStart(2, '0') + ".";
                 var errorMeta = songObject.HasError ? "⚠️" : "";
-                $("#playlist-songs").append("<a id=\"playlist-songs-" + iterator + "\" href=\"#\" class=\"list-group-item\" data-toggle=\"modal\" data-target=\"#dynamic-modal\">" + errorMeta + position + " " + escapeHtml(songObject.Artist) + " - " + escapeHtml(songObject.Title) + songMeta + " - " + secondsToDate(totalTime) + "<span class=\"glyphicon glyphicon-info-sign\"></span></a>");
-                $("#playlist-songs-sortable").append("<a id=\"playlist-songs-sortable-" + iterator + "\" href=\"#\" class=\"list-group-item\" data-toggle=\"modal\" data-target=\"#dynamic-modal\">" + errorMeta + position + " " + escapeHtml(songObject.Artist) + " - " + escapeHtml(songObject.Title) + songMeta + " - " + secondsToDate(totalTime) + "<span class=\"glyphicon glyphicon-info-sign\"></span></a>");
+                var row = $("<a>", {
+                    href: "#",
+                    "class": "list-group-item",
+                    "data-toggle": "modal",
+                    "data-target": "#dynamic-modal"
+                });
+                var requester = songObject.RequestedBy ? "[" + songObject.RequestedBy + "] " : "";
+                row.text(errorMeta + position + " " + requester + songObject.Artist + " - " +
+                    songObject.Title + songMeta + " - " + secondsToDate(totalTime));
+                row.append('<span class="glyphicon glyphicon-info-sign"></span>');
                 songObject.Position = iterator;
                 songObject.PositionStr = position;
-                $("#playlist-songs-" + iterator).data("modal-songObject", JSON.stringify(songObject));
-                $("#playlist-songs-sortable-" + iterator).data("modal-songObject", JSON.stringify(songObject));
+                row.data("modal-songObject", JSON.stringify(songObject));
+                row.clone(true).attr("id", "playlist-songs-" + iterator).appendTo("#playlist-songs");
+                row.attr("id", "playlist-songs-sortable-" + iterator).appendTo("#playlist-songs-sortable");
             });
         });
     });
