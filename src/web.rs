@@ -226,15 +226,7 @@ impl Post {
 }
 
 fn index(value: &Value, key: &str) -> Option<u32> {
-    let n = value.get(key)?.as_number()?;
-    // cpprest truncates fractions and uses the low 32 bits for integers.
-    if let Some(i) = n.as_u64() {
-        Some(i as u32)
-    } else if let Some(i) = n.as_i64() {
-        Some(i as u32)
-    } else {
-        Some(n.as_f64()? as i64 as u32)
-    }
+    u32::try_from(value.get(key)?.as_u64()?).ok()
 }
 
 pub fn post(path: &str, body: &[u8], count: usize) -> Post {
@@ -264,39 +256,21 @@ pub fn post(path: &str, body: &[u8], count: usize) -> Post {
             if count == 0 {
                 return Post::reply(400, "Playlist is empty.");
             }
-            if !data.is_object() {
-                return Post::reply(400, "JSON Exception: not an object");
-            }
             let Some(id) = index(&data, "songId") else {
-                return Post::reply(400, "JSON Exception: not a number");
+                return Post::reply(400, "songId must be a non-negative integer.");
             };
+            if id as usize >= count {
+                return Post::reply(400, "Unknown song id.");
+            }
             command.index = id;
             if path == "/api/remove" {
-                if id as usize >= count {
-                    return Post::reply(400, "Unknown song id.");
-                }
                 Operation::Remove
             } else {
                 let Some(pos) = index(&data, "position") else {
-                    return Post::reply(400, "JSON Exception: not a number");
+                    return Post::reply(400, "position must be a non-negative integer.");
                 };
-                if id as usize >= count {
-                    return Post::reply(
-                        400,
-                        format!(
-                            "Not gonna move the unknown song you've provided \"{}\". Please make a valid request.",
-                            id.wrapping_add(1)
-                        ),
-                    );
-                }
                 if pos as usize >= count {
-                    return Post::reply(
-                        400,
-                        format!(
-                            "Not gonna move the song to \"{}\" since the list ain't that long. Please make a valid request.",
-                            pos.wrapping_add(1)
-                        ),
-                    );
+                    return Post::reply(400, "Position is outside the playlist.");
                 }
                 command.position = pos;
                 Operation::Move

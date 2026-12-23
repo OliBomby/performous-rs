@@ -14,13 +14,10 @@ $(function () {
         if (newPosition || newPosition === 0) {
             position = newPosition;
         } else {
-            position = Math.floor($("#modal-set-position-input").val() - 1);
+            position = Number($("#modal-set-position-input").val()) - 1;
         }
 
-        songId = parseInt(songId);
-        position = parseInt(position);
-
-        if(isNaN(songId) || isNaN(position)) {
+        if (!Number.isSafeInteger(songId) || !Number.isSafeInteger(position) || position < 0) {
             return buildAlertMessage(failureMessage, "danger");
         }
 
@@ -67,8 +64,7 @@ $(function () {
         The function 'buildAlertMessage' can be found within 'site.js'.
     */
     function removeSongFromPlaylist(songId) {
-        songId = parseInt(songId);
-        if(isNaN(songId)) {
+        if (!Number.isSafeInteger(songId) || songId < 0) {
             return buildAlertMessage("failed_removing_song_from_playlist!", "danger");
         }
         var data = {

@@ -52,32 +52,38 @@ fn songs_have_distinct_library_search_and_playlist_shapes() {
 }
 
 #[test]
-fn playlist_commands_preserve_indices_and_response_messages() {
+fn playlist_commands_require_in_range_integer_indices() {
     let move_song = |bytes: &[u8]| post("/api/setposition", bytes, 3);
     let command = move_song(br#"{"songId":2,"position":1}"#);
     assert_eq!(command.operation, Operation::Move);
     assert_eq!((command.index, command.position), (2, 1));
-    let invalid = move_song(br#"{"songId":-1,"position":1}"#);
-    assert_eq!(invalid.status, 400);
+    for invalid in [
+        "-1",
+        "-0.1",
+        "1.5",
+        "1.0",
+        "3",
+        "4294967296",
+        "18446744073709551616",
+        "null",
+        r#""0""#,
+    ] {
+        let source = format!(r#"{{"songId":{invalid},"position":0}}"#);
+        let target = format!(r#"{{"songId":0,"position":{invalid}}}"#);
+        for result in [
+            post("/api/remove", source.as_bytes(), 3),
+            move_song(source.as_bytes()),
+            move_song(target.as_bytes()),
+        ] {
+            assert_eq!(result.status, 400, "{invalid}");
+            assert_eq!(result.operation, Operation::Reply);
+        }
+    }
     assert_eq!(
-        invalid.message,
-        "Not gonna move the unknown song you've provided \"0\". Please make a valid request."
-    );
-    let out = move_song(br#"{"songId":1,"position":3}"#);
-    assert_eq!(
-        out.message,
-        "Not gonna move the song to \"4\" since the list ain't that long. Please make a valid request."
+        post("/api/remove", br#"{"songId":0}"#, 1).operation,
+        Operation::Remove
     );
     assert_eq!(post("/api/remove", b"{}", 0).message, "Playlist is empty.");
-    assert_eq!(
-        post("/api/remove", b"{}", 2).message,
-        "JSON Exception: not a number"
-    );
-    assert_eq!(
-        post("/api/remove", br#"{"songId":2}"#, 2).message,
-        "Unknown song id."
-    );
-    assert_eq!(post("/api/remove", br#"{"songId":1.5}"#, 2).index, 1);
 }
 
 #[test]
