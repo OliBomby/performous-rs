@@ -1,5 +1,5 @@
 //! Between-song screen. Menu labels describe a single queue snapshot.
-//! Deferred edits take effect after drawing the old menu and before covers.
+//! Titles, menu actions and covers use the same snapshot.
 use super::{Choice, List, MenuFrame, Schedule, Snapshot, Update, art::ArtUpdate, covers};
 use crate::game::ScreenId;
 use crate::library::Song;
@@ -152,7 +152,8 @@ impl List {
     }
 
     fn refresh(&mut self, host: &impl Host) -> ScreenResult {
-        self.rebuild(screen_titles(host)?);
+        let songs = host.queue().snapshot();
+        self.rebuild(screen_titles(host, &songs)?, songs);
         Ok(())
     }
 
@@ -215,6 +216,10 @@ impl List {
         if self.expired() && !scene.advance()? {
             return Ok(());
         }
+        if scene.queue().take_edit() {
+            let songs = scene.queue().snapshot();
+            self.rebuild(scene.titles(&songs)?, songs);
+        }
         scene.paint(Layer::Camera)?;
         scene.paint(Layer::Menu(&MenuFrame {
             layout: self.layout(),
@@ -226,20 +231,16 @@ impl List {
             },
             selected: self.selected() as usize,
         }))?;
-        if scene.queue().take_edit() {
-            self.rebuild(scene.titles()?);
-        }
-        let songs = scene.queue().snapshot();
-        scene.paint(Layer::Covers(&songs, covers(songs.items().len())))
+        let songs = self.displayed();
+        scene.paint(Layer::Covers(songs, covers(songs.items().len())))
     }
 }
 
 fn titles(
-    queue: &super::Queue,
+    songs: &Snapshot,
     timeout: u32,
     translate: impl Fn(&str) -> std::io::Result<String>,
 ) -> ScreenResult<Vec<String>> {
-    let songs = queue.snapshot();
     let mut schedule = Schedule::default();
     let mut titles = Vec::with_capacity(songs.items().len() + 1);
     for (i, entry) in songs.items().iter().enumerate() {
@@ -253,8 +254,8 @@ fn titles(
     Ok(titles)
 }
 
-fn screen_titles(host: &impl Host) -> ScreenResult<Vec<String>> {
-    titles(host.queue(), host.timeout()?, |s| host.translate(s))
+fn screen_titles(host: &impl Host, songs: &Snapshot) -> ScreenResult<Vec<String>> {
+    titles(songs, host.timeout()?, |s| host.translate(s))
 }
 
 enum Layer<'a> {
@@ -267,7 +268,7 @@ enum Layer<'a> {
 trait Presentation {
     fn queue(&self) -> &super::Queue;
     fn advance(&mut self) -> ScreenResult<bool>;
-    fn titles(&self) -> ScreenResult<Vec<String>>;
+    fn titles(&self, songs: &Snapshot) -> ScreenResult<Vec<String>>;
     fn paint(&mut self, layer: Layer<'_>) -> ScreenResult;
 }
 
@@ -285,8 +286,8 @@ impl Presentation for Canvas<'_, '_> {
     fn advance(&mut self) -> ScreenResult<bool> {
         play_next(self.host)
     }
-    fn titles(&self) -> ScreenResult<Vec<String>> {
-        screen_titles(self.host)
+    fn titles(&self, songs: &Snapshot) -> ScreenResult<Vec<String>> {
+        screen_titles(self.host, songs)
     }
 
     fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
@@ -322,7 +323,7 @@ fn cover_stack_only_draws_the_front_nine_in_back_to_front_order() {
 }
 
 #[test]
-fn edits_change_covers_one_frame_before_the_titles() {
+fn edits_refresh_titles_and_covers_together() {
     struct Frame {
         queue: Box<super::Queue>,
         log: Vec<String>,
@@ -344,8 +345,8 @@ fn edits_change_covers_one_frame_before_the_titles() {
             self.log.push("advance".into());
             Ok(false)
         }
-        fn titles(&self) -> ScreenResult<Vec<String>> {
-            titles(self.queue(), 5, |label| Ok(label.to_owned()))
+        fn titles(&self, songs: &Snapshot) -> ScreenResult<Vec<String>> {
+            titles(songs, 5, |label| Ok(label.to_owned()))
         }
         fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
             match layer {
@@ -373,7 +374,8 @@ fn edits_change_covers_one_frame_before_the_titles() {
     scene.add("first");
     scene.add("second");
     viewer.enter(5, false, false);
-    viewer.rebuild(scene.titles().unwrap());
+    let songs = scene.queue.snapshot();
+    viewer.rebuild(scene.titles(&songs).unwrap(), songs);
     scene.add("third");
     scene.queue.notify_edit();
     viewer.present(&mut scene).unwrap();
@@ -384,6 +386,7 @@ fn edits_change_covers_one_frame_before_the_titles() {
             "camera",
             "#1: artist - first +00:00:00",
             "#2: artist - second +00:00:08",
+            "#3: artist - third +00:00:17",
             "View more options",
             "covers 3"
         ]

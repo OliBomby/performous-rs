@@ -1,6 +1,5 @@
-//! Navigation and countdown for the screen between songs. A remote edit
-//! resets the list underneath an open popup, but the popup keeps its index.
-use super::{Action, Choice, Command, Effect, Viewer};
+//! Popups keep the selected queue entry across refreshes of the displayed list.
+use super::{Action, Choice, Effect, Snapshot, Viewer};
 use crate::{
     animation::Animation,
     input::types::{NavButton, NavMenu},
@@ -18,7 +17,8 @@ pub struct List {
     choices: Vec<Choice>,
     pub(super) captions: Vec<crate::menu::types::Caption>,
     popup: State,
-    song: u32,
+    displayed: Snapshot,
+    target: Option<u64>,
 }
 
 pub fn list() -> Box<List> {
@@ -30,7 +30,8 @@ pub fn list() -> Box<List> {
         choices: Vec::with_capacity(5),
         captions: Vec::with_capacity(5),
         popup: menu::state(),
-        song: 0,
+        displayed: Snapshot::default(),
+        target: None,
     })
 }
 
@@ -45,6 +46,8 @@ impl List {
     pub fn clear(&mut self) {
         self.captions.clear();
         self.titles.clear();
+        self.displayed = Snapshot::default();
+        self.target = None;
         self.list.reset();
         self.choices.clear();
         self.popup.reset();
@@ -55,9 +58,14 @@ impl List {
     }
 
     /// The final title is the general playlist settings entry.
-    pub fn rebuild(&mut self, titles: Vec<String>) {
+    pub fn rebuild(&mut self, titles: Vec<String>, songs: Snapshot) {
+        self.displayed = songs;
         self.titles = titles;
         self.list.reset();
+    }
+
+    pub(super) fn displayed(&self) -> &Snapshot {
+        &self.displayed
     }
 
     pub fn titles(&self) -> &[String] {
@@ -79,10 +87,17 @@ impl List {
             .layout(Style::Playlist, self.titles.len(), false, 0.0, 0.0)
     }
 
-    fn open(&mut self, general: bool, count: usize) {
+    fn open(&mut self, general: bool) {
         self.popup.reset();
         self.choices.clear();
-        if general {
+        let index = self.list.selected as usize;
+        let entries = self.displayed.items();
+        self.target = if general {
+            None
+        } else {
+            entries.get(index).map(|row| row.id)
+        };
+        if self.target.is_none() {
             self.choices.extend([
                 Choice::Continue,
                 Choice::Add,
@@ -90,57 +105,39 @@ impl List {
                 Choice::Clear,
             ]);
         } else {
-            self.song = self.list.selected;
-            self.choices.push(if self.song == 0 {
+            self.choices.push(if index == 0 {
                 Choice::Start
             } else {
                 Choice::PlayFirst
             });
             self.choices.push(Choice::Remove);
-            if self.song > 0 {
+            if index > 0 {
                 self.choices.push(Choice::MoveUp);
             }
-            if self.song as usize + 1 < count {
+            if index + 1 < entries.len() {
                 self.choices.push(Choice::MoveDown);
             }
         }
         self.choices.push(Choice::Back);
     }
 
-    fn activate(&mut self) -> Command {
+    fn activate(&mut self) -> Effect {
         let choice = self.choices[self.popup.selected as usize];
-        let index = self.song;
-        let mut other = index;
-        let effect = match choice {
+        self.choices.clear();
+        match choice {
             Choice::Continue => Effect::PlayNext,
             Choice::Add => Effect::Browse,
             Choice::Shuffle => Effect::Shuffle,
             Choice::Clear => Effect::Clear,
-            Choice::Start | Choice::PlayFirst => Effect::Play,
-            Choice::Remove => Effect::Remove,
-            Choice::MoveUp => {
-                other -= 1;
-                Effect::Swap
-            }
-            Choice::MoveDown => {
-                other += 1;
-                Effect::Swap
-            }
+            Choice::Start | Choice::PlayFirst => self.target.map_or(Effect::Idle, Effect::Play),
+            Choice::Remove => self.target.map_or(Effect::Idle, Effect::Remove),
+            Choice::MoveUp => self.target.map_or(Effect::Idle, Effect::MoveUp),
+            Choice::MoveDown => self.target.map_or(Effect::Idle, Effect::MoveDown),
             Choice::Back => Effect::Idle,
-        };
-        // A stale play request can fail if a remote client removed the
-        // entry. Leave the menu open in that case, as the desktop did.
-        if !matches!(effect, Effect::Play | Effect::PlayNext) {
-            self.choices.clear();
-        }
-        Command {
-            effect,
-            index,
-            other,
         }
     }
 
-    pub fn navigate(&mut self, button: NavButton, axis: NavMenu, count: usize) -> Command {
+    pub fn navigate(&mut self, button: NavButton, axis: NavMenu) -> Effect {
         let overlay = !self.choices.is_empty();
         let action = self.viewer.handle(button, axis, overlay);
         let mut effect = Effect::Idle;
@@ -149,9 +146,7 @@ impl List {
             Action::Close => self.choices.clear(),
             Action::Activate if overlay => return self.activate(),
             Action::Options | Action::Activate => {
-                let general = action == Action::Options
-                    || self.list.selected as usize + 1 >= self.titles.len();
-                self.open(general, count);
+                self.open(action == Action::Options);
                 effect = Effect::Show;
             }
             Action::Previous | Action::Next => {
@@ -164,11 +159,7 @@ impl List {
             }
             Action::Idle => (),
         }
-        Command {
-            effect,
-            index: 0,
-            other: 0,
-        }
+        effect
     }
 }
 
@@ -185,7 +176,7 @@ mod tests {
         assert!(!view.expired());
         WALL.set(4_000_000_000);
         assert!(view.expired());
-        view.navigate(NavButton::NONE, NavMenu::NONE, 0);
+        view.navigate(NavButton::NONE, NavMenu::NONE);
         assert!(!view.expired());
         WALL.set(10_000_000_000);
         assert!(view.enter(1, false, true));

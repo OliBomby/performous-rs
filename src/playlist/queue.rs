@@ -1,5 +1,5 @@
 use super::{Effect, List, NavButton, NavMenu, Selection, Update};
-use crate::library::{ChartRead, Live as Entry, Song, types::Chart};
+use crate::library::{ChartRead, Song, types::Chart};
 use std::sync::{
     Arc, Mutex, MutexGuard,
     atomic::{AtomicBool, Ordering},
@@ -57,6 +57,14 @@ pub struct Queue {
     edited: AtomicBool,
 }
 
+/// Two requests for the same chart are distinct entries, even after a shuffle.
+#[derive(Clone)]
+pub struct Entry {
+    pub id: u64,
+    pub song: Song,
+}
+
+#[derive(Default)]
 pub struct Snapshot(Arc<Vec<Entry>>);
 
 impl Snapshot {
@@ -68,7 +76,7 @@ impl Snapshot {
 #[derive(Default)]
 struct State {
     songs: Arc<Vec<Entry>>,
-    current: Song,
+    next_id: u64,
 }
 
 pub fn new_queue() -> Box<Queue> {
@@ -108,7 +116,10 @@ impl Queue {
 
     pub fn push(&self, song: Song) {
         if !song.is_null() {
-            self.lock().edit().push(Entry { song });
+            let mut state = self.lock();
+            let id = state.next_id;
+            state.next_id += 1;
+            state.edit().push(Entry { id, song });
         }
     }
 
@@ -150,29 +161,43 @@ impl State {
     /// Resolve a popup against the current queue under the same lock as
     /// its edit. The popup can still name an entry that has disappeared.
     fn dispatch(&mut self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
-        let command = list.navigate(button, axis, self.songs.len());
-        let index = command.index as usize;
+        let command = list.navigate(button, axis);
         let mut song = Song::default();
         let mut changed = false;
-        let update = match command.effect {
+        let update = match command {
             Effect::Idle => Update::Idle,
             Effect::Pause => Update::Pause,
             Effect::Show => Update::Show,
             Effect::PlayNext => Update::PlayNext,
             Effect::Shuffle => Update::Shuffle,
             Effect::Browse => Update::Browse,
-            Effect::Play => {
-                song = self.take(index);
-                changed = !song.is_null();
-                if changed { Update::Play } else { Update::Idle }
+            Effect::Play(id) => {
+                if let Some(index) = self.position(id) {
+                    song = self.take(index);
+                    changed = true;
+                    Update::Play
+                } else {
+                    Update::Rebuild
+                }
             }
-            Effect::Swap => {
-                self.swap(index, command.other as usize);
-                changed = true;
+            Effect::MoveUp(id) | Effect::MoveDown(id) => {
+                if let Some(index) = self.position(id) {
+                    let other = if matches!(command, Effect::MoveUp(_)) {
+                        index.checked_sub(1)
+                    } else {
+                        Some(index + 1).filter(|&i| i < self.songs.len())
+                    };
+                    if let Some(other) = other {
+                        self.edit().swap(index, other);
+                        changed = true;
+                    }
+                }
                 Update::Rebuild
             }
-            Effect::Remove => {
-                changed = self.remove(index);
+            Effect::Remove(id) => {
+                if let Some(index) = self.position(id) {
+                    changed = self.remove(index);
+                }
                 if self.songs.is_empty() {
                     Update::Browse
                 } else {
@@ -192,6 +217,10 @@ impl State {
         }
     }
 
+    fn position(&self, id: u64) -> Option<usize> {
+        self.songs.iter().position(|row| row.id == id)
+    }
+
     // Only copy chart handles if a frame still observes the old order.
     fn edit(&mut self) -> &mut Vec<Entry> {
         Arc::make_mut(&mut self.songs)
@@ -209,8 +238,7 @@ impl State {
         if index >= self.songs.len() {
             return Song::default();
         }
-        self.current = self.edit().remove(index).song;
-        self.current.clone()
+        self.edit().remove(index).song
     }
 
     fn remove(&mut self, index: usize) -> bool {

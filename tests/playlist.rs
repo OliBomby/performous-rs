@@ -70,46 +70,35 @@ fn playlist_popup_choices_and_move_targets_follow_the_displayed_row() {
     ] {
         for (i, &item) in choices.iter().enumerate() {
             let mut view = list();
-            view.rebuild(vec![
-                "One".into(),
-                "Two".into(),
-                "Three".into(),
-                "More".into(),
-            ]);
+            let songs = queue::filled(3).snapshot();
+            let id = songs.items().get(row as usize).map(|row| row.id);
+            view.rebuild(
+                vec!["One".into(), "Two".into(), "Three".into(), "More".into()],
+                songs,
+            );
             for _ in 0..row {
-                view.navigate(B::NONE, M::B_NEXT, 3);
+                view.navigate(B::NONE, M::B_NEXT);
             }
             assert_eq!(view.selected(), row);
-            assert_eq!(view.navigate(B::START, M::NONE, 3).effect, E::Show);
+            assert_eq!(view.navigate(B::START, M::NONE), E::Show);
             assert_eq!(view.choices(), choices);
             for _ in 0..i {
-                view.navigate(B::NONE, M::A_NEXT, 3);
+                view.navigate(B::NONE, M::A_NEXT);
             }
-            let action = view.navigate(B::START, M::NONE, 3);
+            let action = view.navigate(B::START, M::NONE);
             let expected = match item {
-                C::Start | C::PlayFirst => E::Play,
+                C::Start | C::PlayFirst => E::Play(id.unwrap()),
                 C::Continue => E::PlayNext,
-                C::Remove => E::Remove,
-                C::MoveUp | C::MoveDown => E::Swap,
+                C::Remove => E::Remove(id.unwrap()),
+                C::MoveUp => E::MoveUp(id.unwrap()),
+                C::MoveDown => E::MoveDown(id.unwrap()),
                 C::Add => E::Browse,
                 C::Shuffle => E::Shuffle,
                 C::Clear => E::Clear,
                 C::Back => E::Idle,
             };
-            assert_eq!(action.effect, expected);
-            if row != 3 {
-                assert_eq!(action.index, row);
-            }
-            if item == C::MoveUp {
-                assert_eq!(action.other, row - 1);
-            }
-            if item == C::MoveDown {
-                assert_eq!(action.other, row + 1);
-            }
-            assert_eq!(
-                view.choices().is_empty(),
-                !matches!(expected, E::Play | E::PlayNext)
-            );
+            assert_eq!(action, expected);
+            assert!(view.choices().is_empty());
         }
     }
 }
@@ -121,51 +110,47 @@ fn playlist_rebuild_resets_underlying_selection_only() {
         playlist::{Choice as C, Effect as E, list},
     };
     let mut view = list();
-    view.rebuild((0..12).map(|i| i.to_string()).collect());
+    let songs = queue::filled(11).snapshot();
+    let target = songs.items()[9].id;
+    view.rebuild((0..12).map(|i| i.to_string()).collect(), songs);
     for _ in 0..9 {
-        view.navigate(B::NONE, M::A_NEXT, 11);
+        view.navigate(B::NONE, M::A_NEXT);
     }
     let layout = view.layout();
     assert_eq!(layout.count, 7);
     assert_eq!(layout.rows[0].index, 5);
     assert!(layout.rows[4].selected);
-    view.navigate(B::START, M::NONE, 11);
-    view.navigate(B::NONE, M::A_NEXT, 11);
-    view.rebuild(vec!["More".into()]);
+    view.navigate(B::START, M::NONE);
+    view.navigate(B::NONE, M::A_NEXT);
+    view.rebuild(vec!["More".into()], Default::default());
     assert_eq!(view.layout().count, 1);
     assert_eq!(view.choices()[view.selected() as usize], C::Remove);
-    let stale = view.navigate(B::START, M::NONE, 0);
-    assert_eq!((stale.effect, stale.index), (E::Remove, 9));
+    let stale = view.navigate(B::START, M::NONE);
+    assert_eq!(stale, E::Remove(target));
     assert_eq!(view.selected(), 0);
-    view.navigate(B::CANCEL, M::NONE, 0);
+    view.navigate(B::CANCEL, M::NONE);
     assert_eq!(view.choices().first(), Some(&C::Continue));
-    view.navigate(B::CANCEL, M::NONE, 0);
+    view.navigate(B::CANCEL, M::NONE);
     assert!(view.choices().is_empty());
 }
 
 #[test]
-fn stale_play_requests_keep_the_popup_until_the_player_backs_out() {
+fn replacing_a_request_with_the_same_song_does_not_redirect_a_popup() {
     use performous::{
         input::types::{NavButton as B, NavMenu as M},
-        playlist::{Update, list, new_queue},
+        playlist::{Update, list},
     };
     let mut list = list();
-    let queue = new_queue();
-    list.rebuild(vec!["First".into(), "Options".into()]);
-    assert_eq!(
-        queue.dispatch(&mut list, B::START, M::NONE).update,
-        Update::Show
-    );
+    let queue = queue::filled(1);
+    list.rebuild(vec!["First".into(), "Options".into()], queue.snapshot());
+    queue.dispatch(&mut list, B::START, M::NONE);
+    queue.push(queue.take(0));
     let stale = queue.dispatch(&mut list, B::START, M::NONE);
-    assert_eq!(stale.update, Update::Idle);
+    assert_eq!(stale.update, Update::Rebuild);
     assert!(stale.song.is_null());
     assert!(!stale.changed);
-    assert!(!list.choices().is_empty());
-    assert_eq!(
-        queue.dispatch(&mut list, B::CANCEL, M::NONE).update,
-        Update::Idle
-    );
     assert!(list.choices().is_empty());
+    assert_eq!(queue.size(), 1);
 }
 
 mod queue {
@@ -176,12 +161,46 @@ mod queue {
         playlist::{Queue, Update, list, new_queue},
     };
 
-    fn filled(size: i32) -> Box<Queue> {
+    pub(super) fn filled(size: i32) -> Box<Queue> {
         let queue = new_queue();
         for index in 0..size {
             queue.push(Song::new(empty_chart(index)));
         }
         queue
+    }
+
+    #[test]
+    fn popup_targets_follow_the_request_after_a_remote_removal() {
+        for choice in 0..=3 {
+            let queue = filled(3);
+            let mut view = list();
+            let original = queue.snapshot();
+            view.rebuild(
+                ["A", "B", "C", "More"].map(String::from).to_vec(),
+                queue.snapshot(),
+            );
+            queue.dispatch(&mut view, B::NONE, M::B_NEXT);
+            queue.dispatch(&mut view, B::START, M::NONE);
+            for _ in 0..choice {
+                queue.dispatch(&mut view, B::NONE, M::A_NEXT);
+            }
+            assert!(queue.remove(0));
+            view.rebuild(
+                ["B", "C", "More"].map(String::from).to_vec(),
+                queue.snapshot(),
+            );
+            let result = queue.dispatch(&mut view, B::START, M::NONE);
+            let b = &original.items()[1].song;
+            let c = &original.items()[2].song;
+            assert_eq!(result.changed, choice != 2);
+            match choice {
+                0 => assert!(result.song.same(b)),
+                1 => assert_eq!(queue.size(), 1),
+                2 => assert!(queue.take(0).same(b)), // Already at the top.
+                _ => assert!(queue.take(1).same(b)),
+            }
+            assert!(queue.take(0).same(c));
+        }
     }
 
     #[test]
@@ -248,7 +267,7 @@ mod queue {
                 .map(|row| row.song.read().unwrap().info.title.clone())
                 .collect();
             rows.push("More".into());
-            viewer.rebuild(rows);
+            viewer.rebuild(rows, frame);
         };
         let original = queue.snapshot();
         rebuild(&mut viewer);

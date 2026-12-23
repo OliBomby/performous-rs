@@ -4,7 +4,7 @@
 mod art;
 pub use art::{Art, art};
 mod queue;
-pub use queue::{NowPlaying, Queue, Snapshot, new_queue, now_playing};
+pub use queue::{Entry, NowPlaying, Queue, Snapshot, new_queue, now_playing};
 mod screen;
 mod view;
 pub use view::{List, list};
@@ -83,15 +83,10 @@ pub enum Effect {
     Shuffle,
     Clear,
     PlayNext,
-    Play,
-    Remove,
-    Swap,
-}
-#[derive(Debug)]
-pub struct Command {
-    pub effect: Effect,
-    pub index: u32,
-    pub other: u32,
+    Play(u64),
+    Remove(u64),
+    MoveUp(u64),
+    MoveDown(u64),
 }
 
 impl Viewer {
