@@ -100,6 +100,32 @@ fn queued_and_selected_alternates_get_independent_gain_before_library_tracks() {
 }
 
 #[test]
+fn ordinary_charts_keep_their_stems_even_when_another_backing_has_the_same_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let [first, second, stem, loose] =
+        ["first.wav", "second.wav", "drums.wav", "alternate.wav"].map(|name| root.join(name));
+    for file in [&first, &second, &stem, &loose] {
+        tone(file, 0.1, 1);
+    }
+    let mut band = song(&second);
+    band.edit()
+        .unwrap()
+        .music
+        .set_track("drums", stem.as_os_str().as_encoded_bytes());
+    let pass = Pass {
+        roots: vec![root],
+        songs: Arc::new(vec![Live { song: song(&first) }, Live { song: band }]),
+        stop: Arc::default(),
+    };
+    let mut groups = Vec::new();
+    pass.for_each(&Queue::default(), &Mutex::default(), |files| {
+        groups.push(files.to_vec())
+    });
+    assert_eq!(groups, [vec![first], vec![second, stem], vec![loose]]);
+}
+
+#[test]
 fn chart_stems_stay_together_and_are_not_repeated_by_the_directory_scan() {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();

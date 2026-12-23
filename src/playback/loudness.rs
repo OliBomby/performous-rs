@@ -1,13 +1,13 @@
 //! Background loudness measurement, with optional ReplayGain tag export.
 //! A reader keeps the gain it found when it opened the file.
-use super::{DecoderStop, alternates};
+use super::{DecoderStop, alternates, reader};
 use crate::library::{self, Live, Progress, Song};
 use crate::logging::{
     record_message,
     types::{Level, System},
 };
 use crate::playlist::Queue;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
@@ -114,7 +114,9 @@ impl Drop for Tagger {
 
 impl Pass {
     fn run(&self, queue: &Queue, view: &Mutex<Song>, cache: &cache::Cache) {
-        // Checkpoint long scans and keep completed measurements on cancellation.
+        // Each checkpoint rewrites the whole cache. Double the interval so
+        // the total data written grows linearly with a fresh library.
+        let mut interval = 32usize;
         let mut pending = 0;
         self.for_each(queue, view, |paths| {
             match crate::cli::catch_task(|| {
@@ -127,9 +129,10 @@ impl Pass {
             }) {
                 Ok(true) => {
                     pending += 1;
-                    if pending == 32 {
+                    if pending == interval {
                         cache.save();
                         pending = 0;
+                        interval = interval.saturating_mul(2);
                     }
                 }
                 Ok(false) => (),
@@ -156,6 +159,7 @@ impl Pass {
     fn for_each(&self, queue: &Queue, view: &Mutex<Song>, mut process: impl FnMut(&[PathBuf])) {
         let mut tried = HashSet::new();
         let mut visited = HashSet::new();
+        let mut durations = HashMap::new();
         let mut visit = |file: &Path| {
             let path = self.in_library(file)?;
             visited.insert(path.clone()).then_some(path)
@@ -180,11 +184,12 @@ impl Pass {
                 .iter()
                 .map(|row| &row.song)
                 .chain(std::iter::once(&selected))
-                .chain(library.by_ref().map(|row| &row.song))
-                .find(|song| !song.is_null() && tried.insert(song.identity()))
-                .cloned();
+                .map(|song| (song, true))
+                .chain(library.by_ref().map(|row| (&row.song, false)))
+                .find(|(song, _)| !song.is_null() && tried.insert(song.identity()))
+                .map(|(song, priority)| (song.clone(), priority));
 
-            let Some(song) = next else {
+            let Some((song, priority)) = next else {
                 let Some(file) = loose.next() else { break };
                 if let Some(path) = visit(file.path()) {
                     process(&[path]);
@@ -206,7 +211,9 @@ impl Pass {
                     continue;
                 };
                 if stem.name == "background" {
-                    backing = Some(path.clone());
+                    if priority {
+                        backing = Some(path.clone());
+                    }
                     // With a declared instrumental, the full mix never plays
                     // alongside the instrumental and vocal stems.
                     if !music.track("Instrumental").is_empty() {
@@ -220,11 +227,18 @@ impl Pass {
                 process(&stems);
             }
 
-            // Alternate mixes inherit this song's priority, not its gain.
+            // Only queued and selected songs need their alternates early.
+            // The folder walk picks up all other mixes after chart stems
+            // have been grouped. Share probes across requests in one pass.
             if let Some(backing) = backing
                 && active(&self.stop)
             {
-                for file in alternates::find(&music, &backing, None, &self.stop) {
+                let mixes = alternates::find(&music, &backing, &self.stop, |file| {
+                    *durations.entry(file.to_owned()).or_insert_with(|| {
+                        reader::probe_duration(file.as_os_str().as_encoded_bytes(), &self.stop).ok()
+                    })
+                });
+                for file in mixes {
                     if !active(&self.stop) {
                         return;
                     }

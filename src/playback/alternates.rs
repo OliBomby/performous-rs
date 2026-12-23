@@ -27,8 +27,8 @@ pub(super) fn matches_duration(reference: f64, duration: f64) -> bool {
 pub(super) fn find(
     files: &Music,
     backing: &Path,
-    opened: Option<f64>,
     stop: &DecoderStop,
+    mut probe: impl FnMut(&Path) -> Option<f64>,
 ) -> Vec<PathBuf> {
     let Some(folder) = backing.parent() else {
         return Vec::new();
@@ -54,12 +54,10 @@ pub(super) fn find(
             candidates.retain(|file| file != &path);
         }
     }
-    let probe =
-        |file: &Path| reader::probe_duration(file.as_os_str().as_encoded_bytes(), stop).ok();
     if candidates.is_empty() || stop.stopped() {
         return Vec::new();
     }
-    let Some(duration) = opened.or_else(|| probe(backing)) else {
+    let Some(duration) = probe(backing) else {
         return Vec::new();
     };
     if !duration.is_finite() || duration <= 0. {
@@ -116,12 +114,18 @@ fn discover(
         });
     }
     choices.extend(
-        find(files, &backing, Some(duration), stop)
-            .into_iter()
-            .map(|path| Choice {
-                path,
-                source: Source::File(None),
-            }),
+        find(files, &backing, stop, |file| {
+            if file == backing {
+                Some(duration)
+            } else {
+                reader::probe_duration(file.as_os_str().as_encoded_bytes(), stop).ok()
+            }
+        })
+        .into_iter()
+        .map(|path| Choice {
+            path,
+            source: Source::File(None),
+        }),
     );
     Ok(choices)
 }

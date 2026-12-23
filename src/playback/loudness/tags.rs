@@ -21,6 +21,30 @@ use tempfile::NamedTempFile;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+// Most tagged files need only a metadata read. Leave missing, malformed
+// and unsupported tags to FFmpeg, which also sees stream side data and R128.
+fn has_track_gain(path: &Path) -> Result<bool> {
+    let options = ParseOptions::new()
+        .read_properties(false)
+        .read_cover_art(false);
+    let file = Probe::open(path)?
+        .options(options)
+        .guess_file_type()?
+        .read()?;
+    Ok(file.tags().iter().any(|tag| {
+        let Some(gain) = tag.get_string(ItemKey::ReplayGainTrackGain) else {
+            return false;
+        };
+        let tags = crate::playback::types::GainTags {
+            track_gain: gain.as_bytes(),
+            track_peak: &[],
+            r128: &[],
+            replay: &[],
+        };
+        tags.gain().source != crate::playback::GainSource::NoneFound
+    }))
+}
+
 // A conversion to a generic Tag discards unknown Vorbis fields. Edit
 // these containers in their original format, including FLAC picture blocks.
 enum MetadataTag {
@@ -206,7 +230,6 @@ fn verify_tags(copy: &mut File, gain: &str, peak: &str) -> Result<()> {
 }
 
 // Keep each writable file open during analysis to detect replacement.
-// In the default mode we never need to open a file with the tag editor.
 pub(super) fn process(
     paths: &[PathBuf],
     stop: &DecoderStop,
@@ -221,6 +244,9 @@ pub(super) fn process(
     for path in paths {
         if !active(stop) {
             return false;
+        }
+        if !writing() && has_track_gain(path).unwrap_or(false) {
+            continue;
         }
         // Acquire the source handle before probing or trusting cached values.
         let target = if writing() {
@@ -272,6 +298,20 @@ pub(super) fn process(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_usable_track_gain_can_skip_the_decoder_probe() {
+        use lofty::tag::TagType;
+
+        let (_dir, path) = test_song();
+        assert!(!has_track_gain(&path).unwrap());
+        for (text, valid) in [("invalid", false), ("NaN", false), ("+0.00 dB", true)] {
+            let mut tag = Tag::new(TagType::Id3v2);
+            assert!(tag.insert_text(ItemKey::ReplayGainTrackGain, text.into()));
+            tag.save_to_path(&path, WriteOptions::default()).unwrap();
+            assert_eq!(has_track_gain(&path).unwrap(), valid, "{text}");
+        }
+    }
 
     fn test_song() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
