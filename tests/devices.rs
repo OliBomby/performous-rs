@@ -97,15 +97,17 @@ fn unassigned_row_wraps_and_the_selected_column_controls_dimming() {
 }
 
 #[test]
-fn device_index_boundary_matches_the_original_column_count_check() {
+fn every_device_is_selectable_with_a_single_channel() {
     let mut ui = assignment(devices(), vec![]);
     ui.navigate(B::UP);
+    assert_eq!(ui.config(), ["dev=\"Output\" out=2"]);
+    ui.navigate(B::DOWN);
     assert!(ui.config().is_empty());
     ui.navigate(B::DOWN);
     ui.navigate(B::DOWN);
     assert_eq!(ui.config(), ["dev=\"Input\" out=2"]);
     ui.navigate(B::DOWN);
-    assert!(ui.config().is_empty());
+    assert_eq!(ui.config(), ["dev=\"Output\" out=2"]);
 }
 
 #[test]

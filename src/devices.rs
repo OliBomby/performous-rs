@@ -298,11 +298,6 @@ impl Assignment {
             }
             _ => {}
         }
-        // The original checks the previous column against the number of
-        // channels even when the device list is longer than that.
-        if self.positions[old].is_some_and(|i| i > self.positions.len()) {
-            self.positions[old] = None;
-        }
         self.update_grid();
         Action::Idle
     }
