@@ -171,6 +171,37 @@ fn pitch_scoring_thresholds_and_stars() {
 }
 
 #[test]
+fn perfect_vocals_finish_on_the_last_overlapping_tick() {
+    let hit = Reading {
+        detected: true,
+        pitch: 69.,
+        frequency: 440.,
+        db: -20.,
+    };
+    for (end, ticks) in [(1., 100), (1.005, 101), (1.15, 115)] {
+        let note = Note {
+            begin: 0.,
+            end,
+            pitch: 69.,
+            kind: b':',
+        };
+        let mut session = vocals::new_session();
+        session.add(vec![note], 1. / end, end);
+        for _ in 0..=ticks {
+            session.record(&[hit], 1);
+        }
+        let mut updates = Updates::default();
+        session.receive(&mut updates);
+        assert_eq!(updates.frames.len(), ticks, "end {end}");
+        let feedback = updates.frames.last().unwrap().feedback;
+        assert!((feedback.score - 1.).abs() < 1e-12, "end {end}");
+        assert!((feedback.previous_line - 1.).abs() < 1e-12, "end {end}");
+        let light = updates.lights.last().unwrap();
+        assert!(light.finished && light.star, "end {end}");
+    }
+}
+
+#[test]
 fn render_updates_are_delivered_once_in_tick_order() {
     let mut session = vocals::new_session();
     let n = Note {

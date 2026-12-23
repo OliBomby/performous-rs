@@ -308,7 +308,7 @@ pub struct Session(Arc<Mutex<Scoring>>);
 
 #[derive(Default)]
 struct Scoring {
-    voices: Vec<(Singer, usize)>,
+    voices: Vec<(Singer, f64)>,
     tick: usize,
     time: f64,
     pending: Updates,
@@ -332,15 +332,6 @@ fn scoring_notes(syllables: &[crate::charts::types::SungNote]) -> Arc<[Note]> {
         .collect()
 }
 
-fn tick_limit(end: f64) -> usize {
-    // A sparse or malformed chart must not preallocate the entire pitch history.
-    if end.is_finite() {
-        (end / TIMESTEP) as usize
-    } else {
-        0
-    }
-}
-
 impl Session {
     /// Build the complete microphone assignment before the worker starts.
     /// Only the score input is shared, and only within this performance.
@@ -348,14 +339,14 @@ impl Session {
         parts: &crate::charts::types::VocalParts,
         selected: &[u16],
     ) -> Box<Self> {
-        let mut voices: Vec<(Singer, usize)> = Vec::with_capacity(selected.len());
+        let mut voices: Vec<(Singer, f64)> = Vec::with_capacity(selected.len());
         for (i, &part) in selected.iter().enumerate() {
             let track = parts.track(usize::from(part));
             let notes = match selected[..i].iter().position(|&previous| previous == part) {
                 Some(first) => Arc::clone(&voices[first].0.notes),
                 None => scoring_notes(&track.line.notes),
             };
-            voices.push((Singer::new(notes, track.factor), tick_limit(track.end)));
+            voices.push((Singer::new(notes, track.factor), track.end));
         }
         Box::new(Self(Arc::new(Mutex::new(Scoring {
             voices,
@@ -381,7 +372,7 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .voices
-            .push((Singer::new(notes, factor), tick_limit(end)));
+            .push((Singer::new(notes, factor), end));
     }
 
     pub fn delay(&self, position: f64) -> f64 {
@@ -402,7 +393,9 @@ impl Session {
             voices, pending, ..
         } = &mut *state;
         for (player, ((voice, limit), reading)) in voices.iter_mut().zip(readings).enumerate() {
-            if tick >= *limit {
+            // Compare against the same boundary used to score the previous tick.
+            // Note::overlap clips the final tick to the remaining syllable.
+            if !limit.is_finite() || begin >= *limit {
                 continue;
             }
             let feedback = *voice.advance(begin, end, reading.detected, reading.pitch, difficulty);
