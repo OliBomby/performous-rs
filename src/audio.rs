@@ -567,10 +567,8 @@ impl Analyzer {
                 continue;
             }
             let note = pitch.round() as i32;
-            let key = (note % 12) as usize;
-            // Keep the original unsigned staff index, including its
-            // off-screen positions for notes below middle C.
-            let staff = ((note / 12 - 5) * 7 + NOTE_LINES[key]) as u32;
+            let key = note.rem_euclid(12) as usize;
+            let staff = (note.div_euclid(12) - 5) * 7 + NOTE_LINES[key];
             let line = f64::from(staff) + 0.4 * (pitch - pitch.round());
             frame.notes.push(PracticeNote {
                 x: (-0.25 + 0.2 * index as f64 + 0.002 * t.stabledb) as f32,
@@ -678,10 +676,7 @@ mod practice_tests {
         assert_eq!(frame.level, 1.0);
         assert_eq!(frame.meter_left, -0.4);
         assert_eq!(frame.notes.len(), 4);
-        assert_eq!(
-            frame.notes[0].y,
-            (-0.03 - f64::from(u32::MAX - 1) * 0.015) as f32
-        );
+        assert_eq!(frame.notes[0].y, 0.);
         assert_eq!(frame.notes[1].x, -0.30);
         assert_eq!(frame.notes[1].y, -0.105);
         assert!(!frame.notes[1].sharp);
