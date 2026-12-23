@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::BTreeSet;
 
 #[derive(Debug)]
 pub struct Key {
@@ -18,6 +17,14 @@ impl Router {
             modes = Modes::default();
         }
         let key = self.keyboard.resolve(press, modes);
+        // The router publishes the state of the logical button. Releasing
+        // one alias leaves it down while any other physical key holds it.
+        let held = press.down
+            || self
+                .keyboard
+                .pressed
+                .values()
+                .any(|&binding| binding == (key.device, key.button));
         let mut event = InputEvent {
             source: Source {
                 kind: SourceType::Keyboard,
@@ -28,7 +35,7 @@ impl Router {
             hw: press.scancode,
             button: key.button,
             nav: NavButton::None,
-            value: f64::from(press.down),
+            value: f64::from(held),
             time: press.time,
         };
         // A held SDL key is still consumed even if no value changed.
@@ -43,7 +50,7 @@ impl Router {
 
 #[derive(Default)]
 pub struct Keyboard {
-    pressed: BTreeSet<u32>,
+    pressed: BTreeMap<u32, (DevType, u32)>,
     modes: Option<Modes>,
     modifiers: u16,
 }
@@ -135,14 +142,14 @@ impl Keyboard {
         } else {
             (DevType::Generic, GENERIC_UNASSIGNED)
         };
-        if button != GENERIC_UNASSIGNED {
-            // Different keys can alias the same numbered button.
-            if down {
-                self.pressed.insert(button);
-            } else {
-                self.pressed.remove(&button);
+        let (device, button) = if down {
+            if button != GENERIC_UNASSIGNED {
+                self.pressed.insert(scancode, (device, button));
             }
-        }
+            (device, button)
+        } else {
+            self.pressed.remove(&scancode).unwrap_or((device, button))
+        };
         Key {
             device,
             button,

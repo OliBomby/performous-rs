@@ -423,6 +423,36 @@ fn profile_overrides_retain_filter_priority_and_cache_even_misses() {
 }
 
 #[test]
+fn keyboard_aliases_release_only_after_the_last_physical_key() {
+    for (first, second, button) in [(81, 90, DANCEPAD_DOWN), (29, 58, GUITAR_GREEN)] {
+        let mut router = router();
+        router.enable_devices(true);
+        for (scancode, down, changed) in [
+            (first, true, true),
+            (second, true, false),
+            (second, true, false),
+            (second, false, false),
+            (first, false, true),
+        ] {
+            let key = router.key_event(
+                KeyPress {
+                    scancode,
+                    logical: None,
+                    down,
+                    modifiers: 0,
+                    shortcut: 192,
+                    time: 0,
+                },
+                MODES,
+            );
+            assert_eq!(key.event.button, button);
+            assert_eq!(key.changed, changed, "key {scancode} down={down}");
+            assert_eq!(router.needs_modes(), !down && scancode == first);
+        }
+    }
+}
+
+#[test]
 fn keyboard_delivery_consumes_repeats_and_preserves_a_chord_until_release() {
     let mut router = router();
     let press = KeyPress {
