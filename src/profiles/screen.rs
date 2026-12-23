@@ -63,9 +63,9 @@ impl PlayerScreen {
             query: painter.translate("Search Text:")?,
         });
         let timeout = settings.read("game/highscore_timeout", Item::count)?;
-        let scores = host.song_scores();
+        let mut scores = host.song_scores();
         self.entry.start(timeout.into(), scores.store.players());
-        if !scores.qualifies()? {
+        if !scores.prepare_entry()? {
             host.desktop.activate(ScreenId::Playlist);
         }
         Ok(())

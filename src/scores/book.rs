@@ -104,17 +104,22 @@ impl Book {
         self.history.top(song, level)
     }
 
-    pub fn reached(
+    /// Rankings mix tracks, but each track has its own high-score cutoff.
+    /// Check again after each award because it may have filled the last slot.
+    pub fn seek_eligible(
         &self,
-        board: &Board,
+        board: &mut Board,
         song: u32,
         level: u16,
         minimum: u32,
     ) -> Result<bool, String> {
-        let Some(row) = board.rows().first() else {
-            return Ok(false);
-        };
-        row.eligible(&self.history, song, level, minimum)
+        while let Some(row) = board.rows().first() {
+            if row.eligible(&self.history, song, level, minimum)? {
+                return Ok(true);
+            }
+            board.advance();
+        }
+        Ok(false)
     }
 
     pub fn credit(
@@ -164,7 +169,7 @@ impl Book {
         }
 
         board.advance();
-        let qualifies = self.reached(board, song, level, minimum)?;
+        let qualifies = self.seek_eligible(board, song, level, minimum)?;
         Ok(entry.next_score(qualifies, &mut self.players))
     }
 
@@ -246,25 +251,14 @@ impl Book {
         Ok(self.top(id, level))
     }
 
-    pub fn qualifies(
+    pub fn prepare_entry(
         &self,
-        board: &Board,
+        board: &mut Board,
         song: &Song,
         text: &Text,
         settings: &Registry,
     ) -> Result<bool, String> {
         let (level, minimum) = rules(settings)?;
-        self.check_result(board, song, text, level, minimum)
-    }
-
-    fn check_result(
-        &self,
-        board: &Board,
-        song: &Song,
-        text: &Text,
-        level: u16,
-        minimum: u32,
-    ) -> Result<bool, String> {
         let Some(chart) = song.read() else {
             return Ok(false);
         };
@@ -275,7 +269,7 @@ impl Book {
             invalid_song(&chart, None);
             return Ok(false);
         };
-        self.reached(board, id, level, minimum)
+        self.seek_eligible(board, id, level, minimum)
     }
 
     pub fn award(
@@ -303,7 +297,7 @@ impl Book {
             self.missing_player();
         }
         board.advance();
-        self.check_result(board, song, text, level, minimum)
+        Ok(false)
     }
 
     fn missing_player(&self) {

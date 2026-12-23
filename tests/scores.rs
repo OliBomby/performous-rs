@@ -398,10 +398,10 @@ fn ranking_and_saving_use_the_same_difficulty_and_player() {
 fn scorebook_keeps_the_first_profile_and_rechecks_after_each_award() {
     let mut book = scores::book(b"unused");
     let mut board = scores::board();
-    assert!(!book.reached(&board, 0, 1, 2000).unwrap());
+    assert!(!book.seek_eligible(&mut board, 0, 1, 2000).unwrap());
     board.singer(5000, BLUE);
     board.rank();
-    assert!(book.reached(&board, 0, 1, 2000).unwrap());
+    assert!(book.seek_eligible(&mut board, 0, 1, 2000).unwrap());
     assert!(!book.credit(&board, 0, 1, 2000).unwrap());
     let profiles = book.players();
     profiles.add("Singer".into(), String::new(), true, 12);
@@ -414,8 +414,8 @@ fn scorebook_keeps_the_first_profile_and_rechecks_after_each_award() {
     assert_eq!(book.top(0, 1), 5000);
     assert_eq!(book.score_count(0, 1), 16);
     assert_eq!(book.score_count(0, 2), 0);
-    assert!(!book.reached(&board, 0, 1, 2000).unwrap());
-    assert!(book.reached(&board, 0, 2, 2000).unwrap());
+    assert!(book.seek_eligible(&mut board, 0, 2, 2000).unwrap());
+    assert!(!book.seek_eligible(&mut board, 0, 1, 2000).unwrap());
     let rows = book.snapshot();
     assert!(rows.scores.iter().all(|row| row.player == 2));
 }
@@ -547,7 +547,7 @@ fn submitting_rechecks_the_next_score_after_the_last_slot_is_taken() {
     entry.edit(b"Mi", false);
     assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
     assert_eq!(book.score_count(12, 1), 16);
-    assert_eq!(board.rows().len(), 2);
+    assert!(board.rows().is_empty());
     assert_eq!(entry.search(), "Mi");
 }
 
@@ -574,4 +574,39 @@ fn submitting_clears_the_filter_only_for_another_qualifying_result() {
     assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
     assert!(board.rows().is_empty());
     assert_eq!(book.score_count(12, 1), 2);
+}
+
+#[test]
+fn a_full_vocal_leaderboard_cannot_block_a_bass_score() {
+    for previous_scores in [15, 16] {
+        let mut book = scores::book(&[]);
+        let mut board = scores::board();
+        let mut entry = performous::profiles::score_entry();
+        book.players().add("Mika".into(), String::new(), true, 7);
+        book.players().show_all();
+        board.singer(9500, BLUE);
+        for _ in 0..previous_scores {
+            assert!(book.credit(&board, 12, 1, 2000).unwrap());
+        }
+        board.clear();
+        board.singer(9000, BLUE);
+        board.singer(8500, BLUE);
+        board.instrument(7000, DevType::GUITAR, "Bass Hard".into(), "Bass");
+        board.rank();
+
+        assert!(book.seek_eligible(&mut board, 12, 1, 2000).unwrap());
+        if previous_scores == 15 {
+            assert_eq!(board.rows()[0].score, 9000);
+            assert!(book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
+        }
+        assert_eq!(board.rows()[0].track, "Bass Hard");
+        assert!(!book.submit(&mut board, &mut entry, 12, 1, 2000).unwrap());
+        assert_eq!(book.score_count(12, 1), 17);
+        assert!(
+            book.snapshot()
+                .scores
+                .iter()
+                .any(|row| row.track == "Bass Hard" && row.score == 7000)
+        );
+    }
 }

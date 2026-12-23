@@ -92,17 +92,15 @@ impl crate::profiles::types::SongScores<'_> {
             .set_broken(self.playing.stage_song(), broken);
     }
 
-    pub fn post_scores(&self) -> Result<bool, String> {
-        let song = self.playing.stage_song();
-        self.store.index().link(song.clone(), self.text)?;
+    pub fn link_song(&self) -> Result<(), String> {
         self.store
-            .book
-            .qualifies(&self.store.board, song, self.text, self.text.settings())
+            .index()
+            .link(self.playing.stage_song().clone(), self.text)
     }
 
-    pub fn qualifies(&self) -> Result<bool, String> {
-        self.store.book.qualifies(
-            &self.store.board,
+    pub fn prepare_entry(&mut self) -> Result<bool, String> {
+        self.store.book.prepare_entry(
+            &mut self.store.board,
             self.playing.score_song(),
             self.text,
             self.text.settings(),

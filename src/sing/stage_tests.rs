@@ -17,7 +17,6 @@ struct Driver {
     config: Box<Registry>,
     devices: Router,
     broken: bool,
-    highscore: bool,
     empty: bool,
     resume_during_mix: bool,
     trace_settings: bool,
@@ -68,7 +67,6 @@ impl Default for Driver {
             config,
             devices: input::router(),
             broken: false,
-            highscore: false,
             empty: false,
             resume_during_mix: false,
             trace_settings: false,
@@ -215,9 +213,9 @@ impl Host for Driver {
     fn mark_broken(&mut self, broken: bool) {
         self.event(if broken { "broken" } else { "restored" });
     }
-    fn post_scores(&mut self) -> Result<bool, String> {
+    fn link_song(&mut self) -> Result<(), String> {
         self.event("scores");
-        Ok(self.highscore)
+        Ok(())
     }
     fn begin_entry(&mut self) {
         self.event("player song");
@@ -447,7 +445,7 @@ fn pause_selection_marks_only_aborted_songs_as_broken() -> StageResult {
 }
 
 #[test]
-fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
+fn results_keep_the_graded_song_for_player_entry() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
     assert!(host.current.stage_chart().is_err());
@@ -464,8 +462,7 @@ fn results_preserve_pending_playlist_and_graded_song() -> StageResult {
     assert!(host.current.score_chart().is_err());
     stage_action(&mut stage, &mut host, state, &start(), 5)?;
     assert_eq!(host.current.score_song().identity(), graded.identity());
-    host.check(&["scores", "Playlist", "player song", "Players"]);
-    host.highscore = true;
+    host.check(&["scores", "player song", "Players"]);
     host.current
         .select_song(crate::library::Song::new(empty_chart(77)));
     host.config
@@ -538,7 +535,7 @@ fn results_precede_menus_and_exit_skips_overlays() -> StageResult {
     host.check(&["instruments", "title"]);
     scene.playback.playing = false;
     draw(&mut stage, &mut host, scene)?;
-    host.check(&["scores", "Playlist", "player song", "Players"]);
+    host.check(&["scores", "player song", "Players"]);
     scene.playback.results = false;
     scene.karaoke = true;
     draw(&mut stage, &mut host, scene)?;

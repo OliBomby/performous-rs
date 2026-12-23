@@ -75,11 +75,7 @@ pub(crate) fn select_menu(
 }
 
 pub(crate) fn advance(host: &mut impl super::Host) -> super::StageResult {
-    // The original queues a playlist fallback first. In regular mode
-    // Players supersedes that pending request even without a high score.
-    if !host.post_scores()? {
-        host.activate(ScreenId::Playlist);
-    }
+    host.link_song()?;
     if host.karaoke()? {
         host.activate(ScreenId::Playlist);
     } else {
