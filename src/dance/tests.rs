@@ -134,6 +134,24 @@ impl Player {
 }
 
 #[test]
+fn countdown_targets_the_opening_hold_even_when_a_later_tap_ends_first() {
+    let mut p = Player::new(vec![hold(0, 1., 8.), tap(1, 5.)]);
+    let first = p.session.notes_begin();
+    assert_eq!(first, 1.);
+    for (time, cue) in [
+        (-3., "- 3 -"),
+        (-2., "- 2 -"),
+        (-1., "- 1 -"),
+        (0., "Rock On!"),
+    ] {
+        assert_eq!(p.participant.count(time, first), cue);
+    }
+
+    p.session.select_steps("dance-single", 1, Vec::new());
+    assert!(p.session.notes_begin().is_infinite());
+}
+
+#[test]
 fn points_depend_on_the_timing_error() {
     assert_eq!(points(0.0), 50);
     assert_eq!(points(0.014), 50);

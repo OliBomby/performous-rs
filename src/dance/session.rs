@@ -55,7 +55,8 @@ impl Session {
     }
 
     pub fn notes_begin(&self) -> f64 {
-        self.game.steps().first().map_or(f64::INFINITY, |s| s.begin)
+        // Steps are ordered by end time. The first suffix minimum covers the entire chart.
+        self.game.earliest.first().copied().unwrap_or(f64::INFINITY)
     }
 
     pub fn game(&self) -> &Dance {
