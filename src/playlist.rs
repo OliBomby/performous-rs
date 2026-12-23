@@ -59,7 +59,7 @@ pub struct Selection {
 }
 #[derive(Default)]
 pub struct Schedule {
-    seconds: f32,
+    seconds: f64,
 }
 #[derive(Default)]
 pub struct Covers {
@@ -123,21 +123,17 @@ impl Schedule {
         duration: f64,
         timeout: u32,
     ) -> String {
-        let start = self.seconds as u32;
-        let label = format!(
+        let start = self.seconds as u64;
+        if duration.is_finite() && duration > 0. {
+            self.seconds += duration;
+        }
+        self.seconds += f64::from(timeout);
+        format!(
             "#{number}: {artist} - {title} +{:02}:{:02}:{:02}",
-            start / 3600 % 24,
+            start / 3600,
             start / 60 % 60,
             start % 60
-        );
-        // Keep the host's two single-precision additions and prevent bad
-        // media durations from poisoning every later timestamp.
-        let length = duration as f32;
-        if length.is_finite() && length >= 0.0 {
-            self.seconds += length;
-        }
-        self.seconds += timeout as f32;
-        label
+        )
     }
 }
 

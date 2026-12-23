@@ -21,7 +21,7 @@ fn navigation_cancels_the_countdown_and_button_takes_precedence() {
 }
 
 #[test]
-fn timestamps_truncate_at_display_time_and_wrap_at_midnight() {
+fn elapsed_time_keeps_complete_days() {
     let mut time = Schedule::default();
     assert_eq!(time.caption(1, "", "", 45.5, 15), "#1:  -  +00:00:00");
     assert_eq!(time.caption(2, "A", "B", 59.5, 15), "#2: A - B +00:01:00");
@@ -29,8 +29,8 @@ fn timestamps_truncate_at_display_time_and_wrap_at_midnight() {
         time.caption(3, "A", "BC", 86400.0, 0),
         "#3: A - BC +00:02:15"
     );
-    assert_eq!(time.caption(4, "A", "Bé", 0.0, 0), "#4: A - Bé +00:02:15");
-    assert_eq!(time.caption(5, "A", "B", 0.0, 0), "#5: A - B +00:02:15");
+    assert_eq!(time.caption(4, "A", "Bé", 0.0, 0), "#4: A - Bé +24:02:15");
+    assert_eq!(time.caption(5, "A", "B", 0.0, 0), "#5: A - B +24:02:15");
 }
 
 #[test]
