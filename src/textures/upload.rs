@@ -93,9 +93,7 @@ impl Raster {
         *super::layout(self.aspect).fixed_width(1.)
     }
 
-    /// Repack the decoder's contiguous rows using the same GL_RGB pitch
-    /// as the original scanline destinations. CMYK output used four bytes
-    /// per pixel even though its next row also started at the RGB pitch.
+    /// Pad decoded RGB rows to the four-byte OpenGL unpack alignment.
     pub(super) fn align_jpeg(&mut self, row: usize) {
         let pitch = crate::image::types::Size {
             width: self.width,
@@ -110,11 +108,6 @@ impl Raster {
                 self.pixels.copy_within(y * row..(y + 1) * row, y * pitch);
                 self.pixels[y * pitch + row..(y + 1) * pitch].fill(0);
             }
-        } else if row > pitch && height > 0 {
-            for y in 1..height {
-                self.pixels.copy_within(y * row..(y + 1) * row, y * pitch);
-            }
-            self.pixels[(height - 1) * pitch + row..].fill(0);
         }
     }
 

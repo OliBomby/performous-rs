@@ -217,11 +217,7 @@ fn jpeg(path: &[u8], mut data: Vec<u8>) -> Result<Raster, String> {
     };
     let header = decoder.header();
     let (width, height) = header.dimensions();
-    let format = match header.components.len() {
-        1 | 3 => PixelFormat::Rgb,
-        4 => PixelFormat::Cmyk,
-        _ => return failed(),
-    };
+    let format = PixelFormat::Rgb;
     let mut frame = Raster::default();
     frame.resize(width as u32, height as u32)?;
     decoder.set_output_format(format);
@@ -353,17 +349,14 @@ mod tests {
     }
 
     #[test]
-    fn four_component_jpeg_preserves_the_original_row_overlap() {
-        let mut frame = Raster::default();
-        frame.resize(4, 3).unwrap();
-        frame
-            .pixels
-            .copy_from_slice(&std::array::from_fn::<_, 48, _>(|i| i as u8));
-        frame.align_jpeg(16);
-        assert_eq!(&frame.pixels[..12], &(0..12).collect::<Vec<_>>());
-        assert_eq!(&frame.pixels[12..24], &(16..28).collect::<Vec<_>>());
-        assert_eq!(&frame.pixels[24..40], &(32..48).collect::<Vec<_>>());
-        assert_eq!(frame.pixels[40..], [0; 8]);
+    fn cmyk_artwork_decodes_to_rgb_across_rows() {
+        use libjpeg_turbo_rs::{PixelFormat, Subsampling, compress, decompress_to};
+        let pixels = [255, 0, 0, 255].repeat(4 * 3);
+        let encoded = compress(&pixels, 4, 3, PixelFormat::Cmyk, 100, Subsampling::S444).unwrap();
+        let rgb = decompress_to(&encoded, PixelFormat::Rgb).unwrap();
+        let frame = jpeg(b"cover.jpg", encoded).unwrap();
+        assert_eq!(frame.format, Format::Rgb);
+        assert_eq!(frame.pixels[..36], rgb.data);
     }
 
     #[test]
