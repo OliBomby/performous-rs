@@ -62,8 +62,8 @@ impl Screen {
             };
         }
         if button == NavButton::Cancel {
-            if self.menu != 1 {
-                self.menu = 1;
+            if self.popup_open() || self.menu != 1 {
+                self.close_menu();
                 return idle;
             }
             if !self.search.is_empty() {

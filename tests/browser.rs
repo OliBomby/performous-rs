@@ -228,6 +228,31 @@ fn cancel_unwinds_jukebox_menu_search_and_filter_before_leaving() {
 }
 
 #[test]
+fn cancelling_clear_playlist_returns_control_to_the_song_row() {
+    use performous::browser::{
+        screen,
+        types::{Action, Context},
+    };
+    let mut picker = screen();
+    let ctx = Context::default();
+    picker.edit(b"query");
+    picker.handle(NavButton::Down, NavMenu::BNext, ctx);
+    picker.handle(NavButton::Start, NavMenu::None, ctx);
+    for _ in 0..3 {
+        picker.handle(NavButton::Down, NavMenu::BNext, ctx);
+    }
+    assert_eq!(picker.popup_index(), 3); // Clear playlist
+    let cancel = picker.handle(NavButton::Cancel, NavMenu::None, ctx);
+    assert_eq!(cancel.action, Action::Idle);
+    assert!(!picker.popup_open());
+    assert_eq!(picker.search(), "query");
+    assert_eq!(
+        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
+        Action::Play
+    );
+}
+
+#[test]
 fn playlist_and_controller_input_priority() {
     use performous::browser::{
         screen,
