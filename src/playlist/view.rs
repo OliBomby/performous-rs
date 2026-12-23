@@ -62,6 +62,16 @@ impl List {
         self.displayed = songs;
         self.titles = titles;
         self.list.reset();
+        if !self.choices.is_empty()
+            && let Some(target) = self.target
+            && let Some(index) = self
+                .displayed
+                .items()
+                .iter()
+                .position(|row| row.id == target)
+        {
+            self.list.select(index as u32, self.titles.len());
+        }
     }
 
     pub(super) fn displayed(&self) -> &Snapshot {

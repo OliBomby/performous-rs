@@ -169,6 +169,33 @@ mod queue {
     }
 
     #[test]
+    fn remote_edits_keep_the_highlight_on_the_popup_target() {
+        let queue = filled(2);
+        let mut view = list();
+        view.rebuild(
+            ["A", "B", "More"].map(String::from).to_vec(),
+            queue.snapshot(),
+        );
+        queue.dispatch(&mut view, B::None, M::ANext);
+        queue.dispatch(&mut view, B::Start, M::None);
+        queue.dispatch(&mut view, B::None, M::ANext);
+        queue.push(Song::new(empty_chart(2)));
+        for (index, titles) in [(1, ["A", "B", "C", "More"]), (2, ["A", "C", "B", "More"])] {
+            queue.move_song(1, index);
+            view.rebuild(titles.map(String::from).to_vec(), queue.snapshot());
+            let layout = view.layout();
+            let selected = layout.rows[..layout.count]
+                .iter()
+                .find(|r| r.selected)
+                .unwrap();
+            assert_eq!(view.titles()[selected.index], "B");
+        }
+        queue.dispatch(&mut view, B::Start, M::None);
+        assert_eq!(queue.size(), 2);
+        assert_eq!(queue.take(1).unwrap().read().random_index, 2);
+    }
+
+    #[test]
     fn popup_targets_follow_the_request_after_a_remote_removal() {
         for choice in 0..=3 {
             let queue = filled(3);
