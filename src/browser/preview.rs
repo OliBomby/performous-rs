@@ -209,8 +209,8 @@ impl Screen {
         !paused && self.timers.idle.get() > 1.0
     }
 
-    pub fn step_preview(&self, ended: bool) -> Preview {
-        let idle = &self.timers.idle;
+    pub fn step_preview(&mut self, ended: bool) -> Preview {
+        let idle = &mut self.timers.idle;
         let action = if ended && !self.cue.failed {
             Preview::Restart
         } else if !self.jukebox && idle.get() > 35.0 {
@@ -218,7 +218,7 @@ impl Screen {
         } else {
             return Preview::Keep;
         };
-        idle.value.set(0.0);
+        idle.restart(0.0);
         action
     }
 }
@@ -323,13 +323,13 @@ mod tests {
         let covers = picker.carousel(layout(), &[]);
         assert_eq!(covers.entries[0].brightness, 2.0);
         assert_eq!(covers.queue_brightness, 1.0);
-        assert_eq!(picker.backdrop(512.0, 1.0).left, 0.05);
+        assert_eq!(picker.backdrop(512.0, 1.0).left, 0.15);
         picker.handle(NavButton::NONE, NavMenu::B_NEXT, Default::default());
         assert!(!picker.ready());
         assert_eq!(picker.carousel(layout(), &[]).queue_brightness, 1.0);
         WALL.set(4_000_000_000);
         assert_eq!(picker.carousel(layout(), &[]).queue_brightness, 2.0);
-        assert_eq!(picker.backdrop(512.0, 1.0).left, 0.1);
+        assert_eq!(picker.backdrop(512.0, 1.0).left, 0.2);
     }
 }
 

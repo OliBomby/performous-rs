@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn dialog_enters_holds_leaves_and_restarts_at_the_top() {
         WALL.set(0);
-        let mut panel = notification();
+        let panel = notification();
         let top = -0.10_f32 + 0.11;
         assert_eq!(panel.layout().top, top - 1.0);
         WALL.set(250_000_000);

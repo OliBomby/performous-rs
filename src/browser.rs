@@ -260,9 +260,8 @@ impl Browser {
         changed && self.refresh.get() > 0.5
     }
 
-    pub fn begin_filter(&self) {
-        // Reset the value only. The original timer measures from its last read.
-        self.refresh.value.set(0.0);
+    pub fn begin_filter(&mut self) {
+        self.refresh.restart(0.0);
     }
 
     pub fn first_update(&mut self) -> bool {
@@ -478,7 +477,7 @@ mod tests {
     use crate::animation::WALL;
 
     #[test]
-    fn refresh_clock_advances_only_when_changes_are_pending() {
+    fn refresh_waits_half_a_second_from_the_latest_filter_change() {
         WALL.set(0);
         let mut browser = new_browser(0);
         assert!(browser.first_update());
@@ -492,6 +491,8 @@ mod tests {
         assert!(!browser.refresh_due(false));
         browser.begin_filter();
         WALL.set(1_100_000_000);
+        assert!(!browser.refresh_due(true));
+        WALL.set(1_400_000_001);
         assert!(browser.refresh_due(true));
     }
 }

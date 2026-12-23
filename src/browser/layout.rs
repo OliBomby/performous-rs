@@ -70,13 +70,8 @@ impl Screen {
     }
 
     pub fn carousel(&self, layout: Carousel, beats: &[f64]) -> Covers {
-        // The BPM fallback reads the clock again after computing the default pulse.
-        let mut idle = self.timers.idle.get();
-        if !layout.controllers && beats.is_empty() && layout.quarter > 0.0 {
-            idle = self.timers.idle.get();
-        }
         let beat = pulse(
-            idle,
+            self.timers.idle.get(),
             layout.seconds,
             beats,
             layout.controllers,

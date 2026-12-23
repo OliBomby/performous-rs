@@ -87,8 +87,8 @@ impl Intro {
     }
 
     pub fn target(&mut self, selection: u32, depth: u32) {
-        self.selection.target = f64::from(selection);
-        self.depth.target = f64::from(depth);
+        self.selection.set_target(f64::from(selection));
+        self.depth.set_target(f64::from(depth));
     }
 
     pub fn selection(&self) -> f64 {
@@ -102,7 +102,7 @@ impl Intro {
         // This timeout survives leaving the intro, including while disabled.
         if self.timeout.get() == 0.0 {
             self.showing = !self.showing;
-            self.timeout.value.set(5.0);
+            self.timeout.restart(5.0);
         }
         matches!(access, 1 | 2) && self.showing
     }

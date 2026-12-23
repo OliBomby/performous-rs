@@ -108,8 +108,6 @@ impl Panel {
             if self.rows.is_empty() {
                 return Ok(());
             }
-            // Each read advances the width animation. Preserve both samples.
-            overlay.width();
             let menu = self.arrange(
                 device,
                 keyboard,

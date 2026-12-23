@@ -250,7 +250,7 @@ impl Singers {
             });
             player.feedback = frame.feedback;
             if frame.feedback.flash {
-                player.flash.value.set(1.);
+                player.flash.restart(1.);
             }
             self.highlights[player.part].apply(
                 &self.updates.lights[begin..frame.light_end],

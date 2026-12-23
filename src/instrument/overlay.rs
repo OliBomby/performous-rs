@@ -1,5 +1,4 @@
-//! Keep each animation on the desktop clock. Read the next clock only
-//! after the host has drawn the preceding popup, including its text upload.
+//! Lane placement and timed instrument messages.
 use super::{
     Artwork,
     art::DrawResult,
@@ -40,8 +39,8 @@ pub fn overlay() -> Box<Overlay> {
 
 impl Overlay {
     pub fn position(&mut self, center: f32, width: f32) {
-        self.center.target = f64::from(center);
-        self.width.target = f64::from(width);
+        self.center.set_target(f64::from(center));
+        self.width.set_target(f64::from(width));
     }
 
     pub fn center(&self) -> f32 {
@@ -58,7 +57,7 @@ impl Overlay {
 
     fn push(&mut self, message: String, color: [f32; 3], speed: f32, info: String) {
         let mut clock = Animation::new(0., f64::from(speed));
-        clock.target = 1.;
+        clock.set_target(1.);
         self.messages.push(Entry {
             clock,
             notice: Notice {
@@ -93,7 +92,6 @@ impl Overlay {
         self.push(message, [0.3, 0., 1.], 0.666, info);
     }
 
-    /// Advance each clock only after finishing the previous text upload.
     pub(crate) fn paint_popups(
         &mut self,
         painter: &Painter,
@@ -222,7 +220,7 @@ mod tests {
 }
 
 #[test]
-fn lane_center_and_width_move_independently_on_read() {
+fn lane_changes_direction_without_jumping() {
     use crate::animation::WALL;
     WALL.set(0);
     let mut lane = overlay();
@@ -233,9 +231,12 @@ fn lane_center_and_width_move_independently_on_read() {
     assert_eq!(lane.neck_width(), 0.5);
     WALL.set(1_500_000_000);
     lane.position(0.4, 0.25);
-    assert_eq!(lane.center(), 0.1);
-    assert_eq!(lane.width(), 0.7 - 0.4);
+    assert_eq!(lane.center(), -0.3);
+    assert_eq!(lane.width() as f32, 0.8);
     WALL.set(1_750_000_000);
+    assert_eq!(lane.center(), -0.25);
+    assert_eq!(lane.width() as f32, 0.7);
+    WALL.set(3_000_000_000);
     assert_eq!(lane.neck_width(), 0.25);
 }
 

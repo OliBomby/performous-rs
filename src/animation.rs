@@ -1,4 +1,6 @@
-//! Animation values advance on reads, including reads made while drawing.
+//! Linear transitions measured from the last change. Sampling is read-only.
+
+#[cfg(test)]
 use std::cell::Cell;
 
 /// One monotonic origin for every frame deadline, input timestamp and
@@ -24,7 +26,7 @@ fn queued_events_keep_their_age_across_clock_wrap() {
 
 pub fn advance(value: f64, target: f64, rate: f64, duration: f64) -> f64 {
     let diff = value - target;
-    let adjustment = (rate * duration.clamp(0.0, 1.0)).min(diff.abs());
+    let adjustment = (rate * duration.max(0.0)).min(diff.abs());
     if diff > 0.0 {
         value - adjustment
     } else {
@@ -43,28 +45,7 @@ thread_local! {
     pub(crate) static WALL: Cell<i64> = const { Cell::new(0) };
 }
 
-#[cfg(test)]
-thread_local! {
-    static REPLAY: Cell<Option<i64>> = const { Cell::new(None) };
-}
-
-/// Only animation reads on the replay thread observe scripted time.
-/// Frame pacing and input polling always use the running clock.
-#[cfg(test)]
-pub(crate) fn replay_time(nanoseconds: i64) {
-    REPLAY.set(Some(nanoseconds));
-}
-
-#[cfg(test)]
-pub(crate) fn resume_time() {
-    REPLAY.set(None);
-}
-
 pub(crate) fn ticks() -> i64 {
-    #[cfg(test)]
-    if let Some(time) = REPLAY.get() {
-        return time;
-    }
     #[cfg(test)]
     return WALL.get();
     #[cfg(not(test))]
@@ -73,59 +54,89 @@ pub(crate) fn ticks() -> i64 {
 
 #[derive(Clone)]
 pub(crate) struct Animation {
-    pub value: Cell<f64>,
-    pub target: f64,
+    start: f64,
+    target: f64,
     rate: f64,
-    last: Cell<i64>,
+    since: i64,
 }
 
 impl Animation {
     pub fn new(value: f64, rate: f64) -> Self {
         Self {
-            value: Cell::new(value),
+            start: value,
             target: value,
             rate,
-            last: Cell::new(ticks()),
+            since: ticks(),
         }
     }
 
-    /// Counts elapsed seconds with the same one-second cap per read as AnimValue.
     pub fn timer() -> Self {
-        let mut clock = Self::new(0.0, 1.0);
-        clock.target = f64::INFINITY;
-        clock
+        Self {
+            target: f64::INFINITY,
+            ..Self::new(0., 1.)
+        }
+    }
+
+    pub fn target(&self) -> f64 {
+        self.target
+    }
+
+    pub fn set_target(&mut self, target: f64) {
+        if self.target != target {
+            self.rebase();
+            self.target = target;
+        }
     }
 
     pub fn set_rate(&mut self, rate: f64) {
+        self.rebase();
         self.rate = rate;
+    }
+
+    fn rebase(&mut self) {
+        let now = ticks();
+        self.start = self.at(now);
+        self.since = now;
+    }
+
+    /// Restart at a new value while keeping the current destination.
+    pub fn restart(&mut self, value: f64) {
+        self.start = value;
+        self.since = ticks();
     }
 
     pub fn step(&mut self, value: f64) {
         self.target = value;
-        self.value.set(value);
+        self.restart(value);
+    }
+
+    fn at(&self, now: i64) -> f64 {
+        let elapsed = now.saturating_sub(self.since) as f64 / 1e9;
+        advance(self.start, self.target, self.rate, elapsed)
     }
 
     pub fn get(&self) -> f64 {
-        let now = ticks();
-        let elapsed = now.saturating_sub(self.last.replace(now)) as f64 / 1e9;
-        let next = advance(self.value.get(), self.target, self.rate, elapsed);
-        self.value.set(next);
-        next
+        self.at(ticks())
     }
 }
 
 #[test]
-fn replay_time_is_local_to_its_thread_and_independent_of_frame_deadlines() {
-    let before = steady_ticks();
-    WALL.set(17);
-    replay_time(5_000_000_000);
-    let elapsed = Animation::timer();
-    replay_time(5_299_000_000);
-    assert_eq!(elapsed.get(), 0.299);
-    assert_eq!(std::thread::spawn(ticks).join().unwrap(), 0);
-    replay_time(-1);
-    assert_eq!(elapsed.get(), 0.299);
-    resume_time();
-    assert_eq!(ticks(), 17);
-    assert!(steady_ticks() >= before);
+fn sampling_frequency_cannot_change_elapsed_time_or_retargeting() {
+    WALL.set(0);
+    let mut timer = Animation::timer();
+    let mut motion = Animation::new(0., 2.);
+    motion.set_target(10.);
+    let mut unseen = motion.clone();
+    for i in 1..=30 {
+        WALL.set(i * 100_000_000);
+        assert_eq!(motion.get(), 2. * timer.get());
+    }
+    assert_eq!(unseen.get(), 6.);
+    unseen.set_target(0.);
+    motion.set_target(0.);
+    timer.restart(0.);
+    WALL.set(3_250_000_000);
+    assert_eq!(timer.get(), 0.25);
+    assert_eq!(motion.get(), 5.5);
+    assert_eq!(unseen.get(), motion.get());
 }

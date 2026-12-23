@@ -403,7 +403,7 @@ impl ScoreEntry {
         self.dirty = true;
         self.clear_filter(players);
         self.interacted = false;
-        self.timeout.value.set(f64::from(timeout));
+        self.timeout.restart(f64::from(timeout));
     }
 
     pub fn expired(&self) -> bool {

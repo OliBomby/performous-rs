@@ -1,10 +1,8 @@
-//! Instrument renderer state. Reads advance animations in draw order, including
-//! the second read when a kick or a timing marker reaches its target.
+//! Instrument visuals sample the frame without changing gameplay.
 use super::{
     Guitar, TailRow, WINDOW, fret_alpha, fret_y, head,
     types::{DrumFill, RenderedFret, Tint, Vertex},
 };
-
 use crate::animation::Animation;
 
 pub struct Effects {
@@ -116,15 +114,15 @@ impl Guitar {
 }
 
 impl Effects {
-    pub fn flash_button(&self, button: u32) {
-        if let Some(light) = self.pressed.get(button as usize) {
-            light.value.set(1.);
+    pub fn flash_button(&mut self, button: u32) {
+        if let Some(light) = self.pressed.get_mut(button as usize) {
+            light.restart(1.);
         }
     }
 
     pub fn hold_buttons(&mut self, engine: &Guitar) {
         for (i, light) in self.pressed.iter_mut().enumerate() {
-            light.target = f64::from(engine.pressed(i as u32));
+            light.set_target(f64::from(engine.pressed(i as u32)));
         }
     }
 
@@ -135,25 +133,21 @@ impl Effects {
     }
 
     pub fn kick(&mut self) {
-        self.jump.target = 1.;
+        self.jump.set_target(1.);
     }
 
     pub fn jump(&mut self) -> f32 {
         let v = self.jump.get() as f32;
         if v == 1. {
-            self.jump.target = 0.;
+            self.jump.set_target(0.);
         }
-        if v > 0. {
-            (-self.jump.get() * f64::from(0.01f32)) as f32
-        } else {
-            0.
-        }
+        -v * 0.01
     }
 
     pub fn ignite(&mut self, fret: u32) {
         if let Some(lane) = self.flames.get_mut(fret as usize) {
             let mut flame = Animation::new(0., 6.);
-            flame.target = 1.;
+            flame.set_target(1.);
             lane.push(flame);
         }
     }
@@ -207,9 +201,9 @@ impl Effects {
     pub fn timing(&mut self, error: f64) {
         let normalized = error / WINDOW;
         self.error.step(normalized);
-        self.fade.value.set(1.);
+        self.fade.restart(1.);
         if normalized.abs() < f64::from(0.10f32) {
-            self.flash.value.set(1.);
+            self.flash.restart(1.);
         }
     }
 
@@ -237,11 +231,10 @@ impl Effects {
             );
         };
         strip(1.5, -1.5, [bg, bg, bg, 0.6 * alpha]);
-        let error = self.error.get() as f32;
+        let error = self.error.get();
         if error != 0. {
-            if self.error.get() == self.error.target {
-                self.error.target = 0.;
-            }
+            self.error.set_target(0.);
+            let error = error as f32;
             if error > 0. {
                 strip(0., -1.5 * error, [0., 1., 0., alpha]);
             } else {
@@ -308,8 +301,8 @@ impl Effects {
             let mut color = self.note_color(engine, fret, chord.begin, glow, joining);
             let hit = glow > 0.5;
             let fade = &mut self.hits[note.chord][fret as usize];
-            if hit && note.end < 0.1 && fade.get() == 0. {
-                fade.target = 1.;
+            if hit && note.end < 0.1 && fade.target() == 0. {
+                fade.set_target(1.);
             }
             let animation = fade.get();
             let glow = hit || animation > 0.;

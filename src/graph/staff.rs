@@ -55,11 +55,16 @@ impl Graph {
         self.staff.scroll(notes, time);
         let range = self.range(vocal, time);
         if range.min2 <= range.max2 {
-            self.top.target = self.top.target.clamp(range.max2.into(), range.max1.into());
-            self.bottom.target = self
-                .bottom
-                .target
-                .clamp(range.min1.into(), range.min2.into());
+            self.top.set_target(
+                self.top
+                    .target()
+                    .clamp(range.max2.into(), range.max1.into()),
+            );
+            self.bottom.set_target(
+                self.bottom
+                    .target()
+                    .clamp(range.min1.into(), range.min2.into()),
+            );
         }
         let layout = placement(position);
         let frame = &mut self.frame;
@@ -217,6 +222,10 @@ mod tests {
             };
             2
         ];
+        graph
+            .prepare(&vocal, &feedback.notes, 0., SingerPosition::Full, 1, 2.)
+            .unwrap();
+        assert_eq!((graph.frame().view.min, graph.frame().view.max), (43., 87.));
         WALL.with(|clock| clock.set(clock.get() + 500_000_000));
         graph
             .prepare(&vocal, &feedback.notes, 0., SingerPosition::Full, 1, 2.)

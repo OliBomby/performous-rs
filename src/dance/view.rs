@@ -91,9 +91,9 @@ impl View {
     pub fn light(&mut self, panel: u32, down: bool) {
         if let Some(pad) = self.pressed.get_mut(panel as usize) {
             if down {
-                pad.value.set(1.);
+                pad.restart(1.);
             } else {
-                pad.target = 0.;
+                pad.set_target(0.);
             }
         }
     }
@@ -108,11 +108,11 @@ impl View {
         let Some(hit) = self.hits.get_mut(arrow.index) else {
             return Feedback::default();
         };
-        if arrow.glow && hit.target == 0. {
+        if arrow.glow && hit.target() == 0. {
             if step.mine {
                 hit.set_rate(1.);
             }
-            hit.target = 1.;
+            hit.set_target(1.);
         }
         let glow = hit.get();
         let mut result = Feedback {
@@ -343,6 +343,7 @@ mod tests {
             ..Default::default()
         };
         let mut arrow = arrow();
+        assert_eq!(view.feedback(&note, &arrow, 2.).glow, 0.);
         WALL.set(100_000_000);
         assert_eq!(view.brightness(2), 0.6);
         let feedback = view.feedback(&note, &arrow, 2.);
@@ -359,6 +360,7 @@ mod tests {
         assert_eq!((hold.label, hold.depth, hold.alpha), ("HOLD", 0.5, 1.));
         view.reset_hits(1);
         note.mine = true;
+        assert_eq!(view.feedback(&note, &arrow, 1.).glow, 0.);
         WALL.set(300_000_000);
         let mine = view.feedback(&note, &arrow, 1.);
         assert_eq!((mine.glow, mine.label), (0.2, ""));

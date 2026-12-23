@@ -68,7 +68,7 @@ impl Board {
 
     pub fn slide_in(&mut self) {
         let mut slide = Animation::new(f64::from(0.8f32), 2.);
-        slide.target = 0.;
+        slide.set_target(0.);
         self.slide = Some(slide);
     }
 

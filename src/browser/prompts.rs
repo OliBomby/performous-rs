@@ -88,6 +88,7 @@ impl Screen {
     }
 
     pub fn enter(&mut self, mut labels: Labels) {
+        self.timers.idle.restart(0.);
         self.close_menu();
         self.info = 0;
         self.leave_jukebox();

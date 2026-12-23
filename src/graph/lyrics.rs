@@ -100,7 +100,7 @@ impl Lyrics {
             let end = self.pending.pop_front().unwrap();
             self.next = end + usize::from(self.pending.is_empty() && end < notes.len());
             let mut fade = Animation::new(0.0, 0.6);
-            fade.target = 1.0;
+            fade.set_target(1.0);
             self.rows.push_back(Row {
                 start,
                 end,

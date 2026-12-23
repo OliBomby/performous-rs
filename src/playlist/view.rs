@@ -38,7 +38,7 @@ pub fn list() -> Box<List> {
 impl List {
     pub fn enter(&mut self, timeout: u32, autoplay: bool, empty: bool) -> bool {
         self.viewer = Viewer::default();
-        self.timer.value.set(f64::from(timeout));
+        self.timer.restart(f64::from(timeout));
         self.clear();
         empty && !autoplay
     }
@@ -168,20 +168,22 @@ mod tests {
     use super::*;
     use crate::animation::WALL;
     #[test]
-    fn auto_advance_keeps_the_clock_across_visits_and_input_cancels_it() {
+    fn auto_advance_restarts_on_entry_and_input_cancels_it() {
         WALL.set(0);
         let mut view = list();
         assert!(!view.enter(2, false, false));
-        WALL.set(3_000_000_000);
+        WALL.set(1_999_999_999);
         assert!(!view.expired());
-        WALL.set(4_000_000_000);
+        WALL.set(2_000_000_000);
         assert!(view.expired());
         view.navigate(NavButton::NONE, NavMenu::NONE);
         assert!(!view.expired());
         WALL.set(10_000_000_000);
         assert!(view.enter(1, false, true));
-        assert!(view.expired());
+        assert!(!view.expired());
         assert!(!view.enter(1, true, true));
         assert!(!view.expired());
+        WALL.set(11_000_000_000);
+        assert!(view.expired());
     }
 }

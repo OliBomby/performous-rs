@@ -322,7 +322,8 @@ impl Picture {
     }
 
     pub fn opacity(&mut self, frames: &Video, time: f64) -> f32 {
-        self.alpha.target = f64::from(frames.fade_target(time, self.timestamp));
+        self.alpha
+            .set_target(f64::from(frames.fade_target(time, self.timestamp)));
         self.alpha.get().clamp(0.0, 1.0) as f32
     }
 }
@@ -497,10 +498,12 @@ mod tests {
         let retry = queue.acquire(17, 9, 2.0).unwrap().unwrap();
         assert_eq!(retry.pixels.as_ptr(), pixels);
         picture.finish_upload(&queue, retry, true);
+        assert_eq!(picture.opacity(&queue, 1.75), 0.0);
         WALL.set(1_500_000_000);
         assert_eq!(picture.opacity(&queue, 1.75), 0.25);
         WALL.set(2_000_000_000);
         assert_eq!(picture.opacity(&queue, 1.75), 1.0);
+        assert_eq!(picture.opacity(&queue, 2.25), 1.0);
         WALL.set(2_500_000_000);
         assert_eq!(picture.opacity(&queue, 2.25), 0.25);
         WALL.set(3_000_000_000);

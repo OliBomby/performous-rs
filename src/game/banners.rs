@@ -13,46 +13,20 @@ use std::cell::RefCell;
 /// A replacement dialog starts its own slide once its assets have loaded.
 /// The separate desktop timeout still runs from the original dialog request.
 pub struct Notification {
-    slide: Animation,
-    phase: Phase,
-}
-
-enum Phase {
-    Enter,
-    Hold,
-    Leave,
+    elapsed: Animation,
 }
 
 pub fn notification() -> Box<Notification> {
-    let slide = Animation::new(0.0, 1.0);
-    slide.value.set(1.0);
     Box::new(Notification {
-        slide,
-        phase: Phase::Enter,
+        elapsed: Animation::timer(),
     })
 }
 
 impl Notification {
-    pub fn layout(&mut self) -> DialogLayout {
-        let offset = match self.phase {
-            Phase::Enter => {
-                let position = (1.0 - (1.0 - self.slide.get())) as f32;
-                // The original samples the clock again for the transition.
-                if self.slide.get() == 0.0 {
-                    self.phase = Phase::Hold;
-                    self.slide.value.set(6.0);
-                }
-                position
-            }
-            Phase::Hold => {
-                if self.slide.get() == 0.0 {
-                    self.phase = Phase::Leave;
-                    self.slide.value.set(1.0);
-                }
-                0.0
-            }
-            Phase::Leave => (1.0 - self.slide.get()) as f32,
-        };
+    pub fn layout(&self) -> DialogLayout {
+        // Slide in for one second, hold for six, then slide out.
+        let elapsed = self.elapsed.get();
+        let offset = (1. - elapsed).max(elapsed - 7.).clamp(0., 1.) as f32;
         DialogLayout {
             height: 0.15,
             right: 0.5,
@@ -144,7 +118,7 @@ impl Overlay {
     }
 
     pub fn show_logo(&mut self, show: bool) {
-        self.logo.target = f64::from(show);
+        self.logo.set_target(f64::from(show));
     }
     pub fn logo_y(&self) -> f32 {
         let x = self.logo.get().clamp(0.0, 1.0);
@@ -193,8 +167,8 @@ impl Overlay {
     pub fn flash(&mut self, fade_in: f32, hold: f32, fade_out: f32) {
         self.fade_in = f64::from(fade_in);
         self.fade_out = f64::from(fade_out);
-        self.popup.target = f64::from(fade_in + hold + fade_out);
-        self.popup.value.set(0.0);
+        self.popup.set_target(f64::from(fade_in + hold + fade_out));
+        self.popup.restart(0.0);
     }
 
     pub fn message(&mut self) -> Flash {
@@ -202,11 +176,11 @@ impl Overlay {
         if time == 0.0 {
             return Flash::default();
         }
-        let remaining = self.popup.target - time;
+        let remaining = self.popup.target() - time;
         let alpha = if time <= self.fade_in {
             time / self.fade_in
-        } else if time >= self.popup.target - self.fade_out {
-            if time >= self.popup.target {
+        } else if time >= self.popup.target() - self.fade_out {
+            if time >= self.popup.target() {
                 self.popup.step(0.0);
             }
             if self.fade_out == 0.0 {
@@ -224,7 +198,7 @@ impl Overlay {
     }
 
     pub fn dialog(&mut self) {
-        self.dialog.value.set(10.0);
+        self.dialog.restart(10.0);
     }
     pub fn dialog_expired(&self) -> bool {
         self.dialog.get() == 0.0
@@ -345,12 +319,15 @@ fn instrument_hint_replaces_a_normal_notice_with_a_short_fade() {
     let mut hud = Overlay::new();
     hud.notice(b"device\xff");
     assert_eq!(hud.text, b"device\xff");
-    assert_eq!((hud.fade_in, hud.fade_out, hud.popup.target), (0.5, 1., 3.));
+    assert_eq!(
+        (hud.fade_in, hud.fade_out, hud.popup.target()),
+        (0.5, 1., 3.)
+    );
     hud.join_hint("Join");
     assert_eq!(hud.text, b"Join");
     assert_eq!(hud.fade_in, 0.);
     assert_eq!(hud.fade_out, f64::from(0.1_f32));
-    assert_eq!(hud.popup.target, f64::from(0.2_f32));
+    assert_eq!(hud.popup.target(), f64::from(0.2_f32));
 }
 
 #[test]

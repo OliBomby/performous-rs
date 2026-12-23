@@ -97,7 +97,7 @@ impl Stage {
         self.frame_settings.take();
         self.ready = false;
         self.interacted = false;
-        self.timers.duet.value.set(10.0);
+        self.timers.duet.restart(10.0);
     }
 
     pub fn interact(&mut self) {
@@ -109,7 +109,7 @@ impl Stage {
     }
 
     pub fn arm_results(&mut self, seconds: u32) {
-        self.timers.results.value.set(f64::from(seconds));
+        self.timers.results.restart(f64::from(seconds));
     }
 
     pub fn results_expired(&self) -> bool {
@@ -131,7 +131,7 @@ impl Stage {
             self.timers.status.get() == 0.0,
         );
         if caption.restart_timer {
-            self.timers.status.value.set(1.0);
+            self.timers.status.restart(1.0);
         }
         caption.prompt
     }
@@ -154,9 +154,10 @@ mod tests {
         stage.interact();
         assert!(!stage.start_default());
         stage.arm_results(2);
-        // An animation advances at most one second per read.
         assert!(!stage.results_expired());
         WALL.set(11_000_000_000);
+        assert!(!stage.results_expired());
+        WALL.set(12_000_000_000);
         assert!(stage.results_expired());
         assert_eq!(
             stage.prompt(Phase::Finished, false, true, false),
