@@ -91,22 +91,23 @@ impl Stage {
     }
 
     pub fn vocal_mix(&mut self, music: &Music, mute: bool) -> &[Stream] {
-        if music.track("Instrumental").is_empty() {
-            return &[];
-        }
         let mix = Mix {
-            instrumental: true,
+            instrumental: !music.track("Instrumental").is_empty(),
             vocals: !music.track("Vocals").is_empty(),
             mute,
             single: false,
         };
-        for (index, name) in ["background", "Instrumental", "Vocals"]
-            .into_iter()
-            .enumerate()
-        {
+        let names: &[&str] = if mix.instrumental {
+            &["background", "Instrumental", "Vocals"]
+        } else if mix.vocals {
+            &["Vocals"]
+        } else {
+            &[]
+        };
+        for (index, &name) in names.iter().enumerate() {
             self.set_stream(index, mix, name, false);
         }
-        &self.streams[..3]
+        &self.streams[..names.len()]
     }
 
     pub fn band_mix(&mut self, music: &Music, mute: bool) -> &[Stream] {
@@ -177,6 +178,27 @@ fn stream_mix_averages_correctness_sums_bends_and_selects_stems() {
         assert_eq!(
             ["background", "Instrumental", "Vocals"].map(|n| volume(mix, n)),
             expected
+        );
+    }
+}
+
+#[test]
+fn singing_honors_vocal_mute_without_a_separate_instrumental() {
+    let mut scene = super::stage();
+    let mut chart = crate::library::empty_chart(0);
+    chart.music.set_track("background", b"song.ogg");
+    chart.music.set_track("Vocals", b"vocals.ogg");
+    for (mute, expected) in [(true, 0.), (false, 1.)] {
+        let streams = scene.plan_mix(&chart, mute);
+        let vocals = streams
+            .iter()
+            .find(|s| s.name.as_ref() == "Vocals")
+            .unwrap();
+        assert_eq!(vocals.volume, expected);
+        assert!(
+            streams
+                .iter()
+                .all(|s| s.name.as_ref() == "Vocals" || s.volume == 1.)
         );
     }
 }
