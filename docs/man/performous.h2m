@@ -4,40 +4,55 @@ Include file for Performous man page
 performous \- The free music and rhythm game
 
 [description]
-Performous is a free cross-platform karaoke, band and dancing game, where
-one or more players perform a song and the game scores their performances
-based on timing and accuracy.
-
-Performous supports songs in UltraStar, Frets on Fire and StepMania formats.
-Also, microphones and instruments from SingStar, Guitar Hero and Rock Band
-as well as some dance pads are autodetected.
-
-If you have trouble with the program (no songs found, audio not working, etc),
-try running it on a terminal. Some useful debug information is printed there.
+Performous is a karaoke, band and dance game for one or more players.
+It scores performances based on timing and accuracy and supports songs
+in UltraStar, Frets on Fire and StepMania formats.
+It detects microphones and instruments from SingStar, Guitar Hero
+and Rock Band as well as some dance pads.
+.PP
+On macOS, use Command in place of Ctrl throughout this manual.
+.PP
+To add songs, open \fBConfigure\fR, choose \fBPaths\fR, open a folder
+and select \fBAdd this folder\fR. Performous also scans its subfolders.
+Press \fBCtrl+S\fR to save, then open \fBPerform\fR and press
+\fBCtrl+R\fR to rescan. You can also pass one or more folders on the
+command line, for example \fBperformous "$HOME/Songs"\fR.
 
 [navigation]
-On macOS, use Command in place of Ctrl for the shortcuts below.
-.SS "Global shortcuts:"
+.SS "Global shortcuts"
 .TP
-\fBLeft\fR/\fBRight\fR/\fBUp\fR/\fBDown\fR/
-Change selected option/song
+\fBArrow keys\fR
+Move between items or change the selected value.
 .TP
 \fBEnter\fR
-Enter selection
+Confirm the selection.
 .TP
 \fBEsc\fR
-Exit the current screen/mode
+Go back or leave the current mode.
 .TP
-\fBAlt+Enter\fR
-Switch between full screen and windowed modes
+\fBAlt+Enter\fR or \fBF11\fR
+Switch between full screen and windowed modes.
+.TP
+\fBPrint Screen\fR or \fBCtrl+F12\fR
+Take a screenshot.
 .TP
 \fBPause\fR or \fBCtrl+P\fR
-Pause audio/game
+Pause or resume playback.
 .TP
 \fBCtrl+Up/Down\fR
-Change audio volume
+Adjust playback volume.
 
-.SS "Song selection:"
+.SS "Configuration"
+.TP
+\fBCtrl+S\fR
+Save the current settings to your user configuration file.
+On the Audio Devices screen, use \fBEnter\fR to save and test instead.
+.TP
+\fBCtrl+R\fR
+Restore the selected setting to its default. On the Paths screen,
+this resets the folder lists.
+
+.SS "Song selection"
 .TP
 \fBUp\fR/\fBDown\fR
 Select the playlist, song, sort, filter or information row.
@@ -45,31 +60,66 @@ Select the playlist, song, sort, filter or information row.
 \fBLeft\fR/\fBRight\fR
 Browse songs or change the option in the selected row.
 .TP
-\fBAny text\fR
-Search for songs (write the text to find, uses regexp format)
+\fBType to search\fR
+Search the title, artist, genre, edition and folder using plain text.
+Use \fBBackspace\fR to delete one character. On the song row,
+\fBEsc\fR clears the search, then the type filter, before leaving the browser.
+.TP
+\fBHome\fR/\fBEnd\fR or \fBPage Up\fR/\fBPage Down\fR
+Jump to the first or last song, or move ten songs at a time.
+.TP
+\fBEnter\fR
+On the song row, play the selected song or add it to an existing queue.
+On the playlist row, start a playlist with the selected song or open
+the existing playlist menu.
 .TP
 \fBTab\fR
 Cycle through the song sort orders.
 .TP
 \fBCtrl+R\fR
-Refresh song list (reload from disk)
+Rescan the song folders and keep the current search.
 .TP
 \fBF4\fR
-Enter jukebox mode (play songs entirely, hide song browser, allow seeking with Up/Down)
+Toggle jukebox mode. In this mode, songs play in full, the browser is
+hidden and \fBUp\fR/\fBDown\fR seek in five-second steps.
+.TP
+\fBF5\fR
+Cycle through songs with vocals, duets and all songs.
+.TP
+\fBF6\fR
+Cycle through songs with guitar, songs with drums or keyboard, and all songs.
+.TP
+\fBF7\fR or \fBF8\fR
+Toggle the full band or dance filter, respectively.
+Only one type filter is active at a time.
 
-.SS "Singing screen:"
+.SS "Singing screen"
 .TP
 \fBCtrl+Left\fR/\fBCtrl+Right\fR or \fBCtrl+Home\fR
-Seek backward or forward, or return to the start with Ctrl+Home. Dance charts only allow seeking forward.
+Jump to the previous or next section, or seek five seconds if there is
+no section in that direction. Ctrl+Home returns to the start.
+Dance charts only allow seeking forward.
 .TP
 \fBEnter\fR
-Skip long instrumental breaks, or get the grading instantly at the end of song.
+Skip a long instrumental break or show the results at the end of the song.
 .TP
-\fBCtrl+B\fR (Command+B on macOS)
-Cycle through audio mixes without interrupting play. Place alternate mixes such as an off-vocal version next to the backing file. Their durations must be within two seconds of the original. The current mix plays until the selected mix is ready. The last choice wraps to the chart mix.
+\fBCtrl+B\fR
+Cycle through synchronized audio mixes. Place a full alternate mix such
+as \fBoff-vocal.ogg\fR beside the backing file. Its duration must be
+within two seconds of the original. Performous also includes the
+chart's instrumental track if it meets these conditions.
+The current mix plays until the next one is ready.
+After the last choice, playback returns to the original mix.
+.TP
+\fBCtrl+V\fR
+Mute or restore the separate vocals track, if available.
+.TP
+\fBCtrl+C\fR
+Toggle center channel suppression. This can reduce vocals in a stereo mix
+and may also reduce other sounds in the center.
 .TP
 \fBCtrl+S\fR
-Toggle synth mode (synthesized tone for notes)
+Toggle a synthesized guide tone for the notes.
 .TP
 \fBCtrl+,\fR and \fBCtrl+.\fR
 Decrease or increase the audio/video delay (comma and period).
@@ -81,13 +131,20 @@ Decrease or increase the audio round-trip delay (minus and equals).
 Decrease or increase the controller delay (left and right brackets).
 .TP
 \fBCtrl+K\fR
-Toggle karaoke mode (hide notes and scores)
+Cycle through karaoke with normal lyrics, karaoke with centered lyrics
+and karaoke off. Both karaoke modes hide pitch waves, notes and scores.
+.TP
+\fBCtrl+H\fR
+Switch the lyric highlight style between Western and Asian modes.
 .TP
 \fBCtrl+L\fR
 Toggle the soft black background behind the current and upcoming lyrics.
 .TP
 \fBCtrl+W\fR
-Toggle pitch wave rendering (only when karaoke mode is disabled)
+Show or hide pitch waves when karaoke mode is off.
+.TP
+\fBCtrl+A\fR
+Toggle the webcam background when a camera is available.
 .TP
 \fBCtrl+R\fR
 Reload the song from disk and restart from the beginning.
@@ -95,20 +152,48 @@ Reload the song from disk and restart from the beginning.
 \fBCtrl+Shift+R\fR
 Reload the song from disk and resume at the current position.
 
-[song loudness]
-By default, Performous uses existing ReplayGain or R128 tags to balance playback volume.
-It measures untagged audio in the background and saves the results in \fBloudness.json\fR
-alongside the song cache. New measurements take effect the next time the file opens.
+[display settings]
+Under \fBConfigure\fR, open \fBGame\fR to adjust karaoke mode,
+lyric highlighting, word wrapping and shadows.
+\fBDynamic word wrap\fR is on by default. Long lyrics split at word
+boundaries when each resulting line can stay on screen for at least
+half a second. Otherwise, the text shrinks to fit.
+.PP
+Under \fBGraphic\fR, use \fBVideo bars\fR to choose how Performous
+fills the space around a video while preserving its aspect ratio.
+The default is \fBBlurred video\fR. Other choices are \fBBlack\fR,
+\fBBackground\fR and \fBDarkened background\fR.
 
-To store measurements in the audio files too, enable \fBWrite ReplayGain tags to files\fR
-in the Audio menu. This can modify untagged files throughout your song folders.
-Turning it off leaves existing tags in place. Disable \fBNormalize loudness of songs\fR
-to stop both normalization and background analysis.
+[song loudness]
+In \fBConfigure\fR, open \fBAudio\fR to adjust both loudness settings.
+\fBNormalize loudness of songs\fR is on by default.
+Performous uses existing ReplayGain or R128 tags to balance playback volume.
+It measures untagged audio in the background and saves the results in
+\fBloudness.json\fR alongside the song cache. New measurements take
+effect the next time the file opens.
+.PP
+\fBWrite ReplayGain tags to files\fR is off by default. Only enable it
+if you want Performous to store measurements in the audio files too.
+With normalization enabled, this can modify untagged files throughout
+your song folders. Turning off tag writing leaves existing tags in place.
+Disable \fBNormalize loudness of songs\fR to stop both normalization
+and background analysis.
 
 [audio device configuration]
-Performous normally autodetects microphones and playback devices correctly, but if this fails on your machine, you will need to configure them in the Audio Devices screen. Advanced configuration is possible through the command line, just remember to enter the configuration menu and press \fBCtrl+S\fR to save them to your config file so that they don't need to be specified every time the program starts.
+If automatic detection fails, open \fBConfigure\fR and choose
+\fBAudio Devices\fR. Use the arrow keys to assign microphones and
+playback channels. Press \fBEnter\fR to save and test, \fBEsc\fR
+to cancel or \fBCtrl+R\fR to restore defaults.
+.PP
+Run \fBperformous \-\-audiohelp\fR to list PortAudio devices and see
+example rules. Each \fB\-\-audio\fR option adds one rule to the list
+used in place of the configured devices. To keep these rules, press
+\fBCtrl+S\fR in the \fBAudio\fR settings menu.
 
-The list of available PortAudio devices is printed to the console, but it can also be seen from the GUI.
+[troubleshooting]
+Run \fBperformous \-\-log debug\fR in a terminal to see diagnostic
+messages. When reporting a problem, include the output of
+\fBperformous \-\-version\fR and the steps to reproduce it.
 
 [see also]
 You can find more information at http://performous.org/ or

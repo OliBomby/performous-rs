@@ -68,7 +68,7 @@ to save the current settings to XML.
 			<enum>Asian mode</enum>
 		</limits>
 		<short>Lyric highlight style</short>
-		<long>Hide pitch wave, notes and scoring.</long>
+		<long>Choose how lyrics are highlighted as you sing. Press Ctrl+H during a song to switch styles.</long>
 	</entry>
 	<entry name="game/lyric_wrap" type="bool" value="true">
 		<short>Dynamic word wrap</short>

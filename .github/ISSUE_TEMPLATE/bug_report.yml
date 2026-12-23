@@ -63,11 +63,15 @@ body:
     attributes:
       label: Log(s) & preferences file(s)
       description: |
-        Add these files: infolog.txt & config.xml
-        Performous stores its logfile and preference file in this location: 
-            - Windows: "%APPDATA%\performous"
-            - Linux: "$HOME/.cache/performous/infolog.txt"
-            - MacOS: "~Library/Caches/Performous"
-        #### Note: It's the user's responsibility to redact any sensitive information
+        If relevant, attach `infolog.txt` and `config.xml`. Remove personal information first.
+
+        | System | Default log file | Default settings file |
+        | --- | --- | --- |
+        | Windows | `%APPDATA%\performous\cache\infolog.txt` | `%APPDATA%\performous\config.xml` |
+        | Linux | `~/.cache/performous/infolog.txt` | `~/.config/performous/config.xml` |
+        | macOS | `~/Library/Caches/Performous/infolog.txt` | `~/Library/Preferences/Performous/config.xml` |
+
+        On Linux, if set, `XDG_DATA_HOME` replaces `~/.cache` for the log and
+        `XDG_CONFIG_HOME` replaces `~/.config` for settings.
     validations:
       required: false

@@ -72,7 +72,8 @@ From the checkout, run
 
 ```sh
 cargo run --locked --release
-cargo test --locked
+cargo test --locked --workspace --all-features
+cargo check --locked --no-default-features
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
@@ -94,7 +95,29 @@ For changes that cross modules, these tests cover the handoffs.
 | Screen changes and input dispatch | [Game loop](../src/game/frames.rs) | `cargo test --lib game::` |
 | Settings visible during playback | [Typed setters](../src/settings/access.rs) | `cargo test --test settings` |
 | Starting, seeking or switching songs | [Audio output](../src/playback/output.rs) | `cargo test --test output` |
+| Loudness analysis, cache or tag writing | [Background analysis](../src/playback/loudness.rs) | `cargo test --lib playback::loudness` |
 | Scoring or timing | [Recorded performances](../tests/replays/README.md) | `cargo test --lib replays::` |
+
+### Updating the manual
+
+The [Linux packaging script](../docker/build_performous.sh) uses `help2man`
+to combine the executable's `--help` and `--version` output with the
+[manual text](../docs/man/performous.h2m). Edit the [CLI help](../src/cli.rs)
+for command-line options and the manual text for controls and settings.
+Check menu names and defaults against the [configuration schema](../data/config/schema.xml).
+
+On Linux with `help2man` and `man` installed, preview the result from the
+repository root using the default Cargo target directory.
+
+```sh
+cargo build --locked
+help2man --no-info --section=6 --include=docs/man/performous.h2m \
+    --output=target/performous.6 target/debug/performous
+man -l target/performous.6
+```
+
+See the [translation guide](../lang/README) for extracting updated menu
+labels and help text.
 
 ## Packaging
 
@@ -143,23 +166,16 @@ version for corrections to a published release.
 
 ## How to Write a Good Issue
 
-Please keep in mind that the GitHub issue tracker is not intended as a general support forum, but for reporting bugs and feature requests.
-For end-user related support questions, please refer to one of the following:
+Search [Performous-rs issues](https://github.com/OliBomby/performous-rs/issues)
+before opening a report. Use a short, descriptive title and the appropriate
+[issue form](ISSUE_TEMPLATE/).
 
-- Discord Channel General: https://discord.gg/NS3m3ad
+For bugs, include the output of `performous --version`, your operating system,
+steps to reproduce the issue and the expected and actual results. Remove
+personal information from logs and settings before sharing them.
+For feature requests, describe what you want to do and how the change would help.
 
-### Title
-
-The title must be short and descriptive. (~60 characters)
-
-### Description
-
-- Respect the issue template as much as possible. [template](.github/ISSUE_TEMPLATE.md)
-- Explain the conditions which led you to write this issue: the context.
-- The context should lead to something, an idea or a problem that you’re facing.
-- Remain clear and concise.
-- Format your messages to help the reader focus on what matters and understand the structure of your message, use [Markdown syntax](https://help.github.com/articles/github-flavored-markdown)
-
+For general gameplay questions, ask in the [Performous Discord](https://discord.gg/NS3m3ad).
 
 ## How to Write a Good Pull Request
 
@@ -169,11 +185,9 @@ The title must be short and descriptive. (~60 characters)
 
 ### Description
 
-- Respect the pull request template as much as possible. [template](.github/PULL_REQUEST_TEMPLATE.md)
-- Explain the conditions which led you to write this PR: the context.
-- The context should lead to something, an idea or a problem that you’re facing.
-- Remain clear and concise.
-- Format your messages to help the reader focus on what matters and understand the structure of your message, use [Markdown syntax](https://help.github.com/articles/github-flavored-markdown)
+Use the [pull request template](PULL_REQUEST_TEMPLATE.md) to explain the
+problem, the change and how you tested it. Link related issues and update
+the manual when controls, settings or command-line options change.
 
 ### Content
 
