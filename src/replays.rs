@@ -48,6 +48,9 @@ struct State {
     meter: f64,
 }
 
+// Chart milliseconds and zero-based pad, fret or panel.
+type Note = (u32, usize);
+
 #[derive(Debug, Default)]
 struct Trace {
     frames: usize,
@@ -58,6 +61,7 @@ struct Trace {
     max_score_diff: f64,
     max_meter_diff: f64,
     actual: State,
+    hits: Vec<Note>,
 }
 
 impl Trace {
@@ -259,6 +263,24 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             _ => panic!("unexpected event {event}"),
         }
     }
+    for step in dance
+        .steps()
+        .iter()
+        .filter(|s| !s.mine && s.hit && s.score > 0)
+    {
+        trace
+            .hits
+            .push(((step.begin * 1000.).round() as u32, step.panel as usize));
+    }
+    for chord in guitar.chords() {
+        for (fret, &hit) in chord.event.iter().enumerate() {
+            if hit != 0 {
+                trace
+                    .hits
+                    .push(((chord.begin * 1000.).round() as u32, fret));
+            }
+        }
+    }
     trace
 }
 
@@ -304,7 +326,7 @@ fn recorded_states_match_after_every_update() {
         let report = report_file(&path);
         for player in report["players"].as_array().unwrap() {
             let trace = check_player(&report, player);
-            eprintln!("{} {trace:?}", path.display());
+            eprintln!("{}: {} frames checked", path.display(), trace.frames);
             assert!(trace.frames > 500);
             assert!(trace.checks >= trace.frames);
             assert_eq!(trace.mismatches, 0, "{} {trace:?}", path.display());
@@ -338,4 +360,67 @@ fn frames_before_the_audio_clock_starts_round_trip_through_json() {
     let trace = check_player(&report, &report["players"][0]);
     assert_eq!(trace.frames, 909);
     assert_eq!(trace.mismatches, 0);
+}
+
+#[test]
+fn input_times_restore_all_32_notes_missed_at_frame_time() {
+    let cases: &[(&str, &[Note])] = &[
+        ("B-drums-easy-sloppy.json", &[(42500, 1), (69500, 2)]),
+        ("B-drums-expert-good-lefty.json", &[(7500, 1)]),
+        ("B-guitar-hard-sloppy.json", &[(43000, 4), (69250, 1)]),
+        (
+            "C-dance-single-challenge-sloppy.json",
+            &[
+                (5250, 2),
+                (10750, 1),
+                (15625, 1),
+                (22625, 3),
+                (27125, 3),
+                (49000, 3),
+                (55375, 2),
+            ],
+        ),
+        (
+            "D-dance-single-beginner-sloppy.json",
+            &[(26400, 1), (45200, 1), (48000, 0), (49200, 0)],
+        ),
+        (
+            "D-dance-single-hard-fast.json",
+            &[
+                (3400, 0),
+                (4200, 2),
+                (4400, 2),
+                (4400, 3),
+                (5200, 2),
+                (5200, 3),
+                (9600, 1),
+                (19600, 2),
+                (30400, 2),
+                (32400, 3),
+                (38800, 3),
+                (46600, 0),
+                (46600, 2),
+            ],
+        ),
+        (
+            "D-dance-solo-medium-sloppy.json",
+            &[(4800, 5), (32400, 1), (47200, 0)],
+        ),
+    ];
+    let mut restored = 0;
+    for &(name, notes) in cases {
+        let mut report = report_file(format!("tests/replays/{name}"));
+        let timed = check_player(&report, &report["players"][0]);
+        remove_input_times(&mut report);
+        let legacy = check_player(&report, &report["players"][0]);
+        for note in notes {
+            assert!(
+                !legacy.hits.contains(note),
+                "{name} {note:?} was already hit"
+            );
+            assert!(timed.hits.contains(note), "{name} {note:?} still missed");
+            restored += 1;
+        }
+    }
+    assert_eq!(restored, 32);
 }
