@@ -66,7 +66,7 @@ pub struct Entry {
     pub id: u64,
     pub song: Song,
     pub requested_by: Option<String>,
-    pub(super) singer: String,
+    pub(super) singer: Option<String>,
     pub(crate) duration: f64,
 }
 
@@ -166,10 +166,15 @@ impl Queue {
             state.pending = Arc::default();
             let count = songs.len();
             for (seconds, song, requested_by) in songs {
-                state.push(song, requested_by, seconds);
+                let entry = state.new_entry(song, requested_by, seconds);
+                state.edit().push(entry);
             }
             state.edit().rotate_right(count);
             if count > 0 {
+                // Restore the saved order, including any guests ahead of a host song.
+                if let Some(last) = state.songs.iter().rposition(|e| e.singer.is_none()) {
+                    state.fair.confirmed = state.fair.confirmed.max(last + 1);
+                }
                 self.notify_edit();
             }
         });
@@ -253,10 +258,7 @@ impl Queue {
 
     pub(crate) fn push_request(&self, song: Song, requested_by: Option<String>) {
         let seconds = duration(&song);
-        self.update(|state| {
-            state.push(song, requested_by, seconds);
-            state.plan();
-        });
+        self.update(|state| state.push(song, requested_by, seconds));
     }
 
     pub(crate) fn progress(&self, position: f64, seek: f64, length: f64) {
@@ -316,26 +318,44 @@ impl State {
     }
 
     fn plan(&mut self) {
-        if self.songs.len() > self.fair.confirmed + 1 {
+        // Host slots and each guest's own order are fixed. Only competing
+        // guests can change the order of the remaining requests.
+        let mut guests = self.songs[self.fair.confirmed..]
+            .iter()
+            .filter_map(|entry| entry.singer.as_deref());
+        if let Some(first) = guests.next()
+            && guests.any(|name| name != first)
+        {
             self.dirty = true;
             self.fair.replan(Arc::make_mut(&mut self.songs));
         }
     }
 
     fn push(&mut self, song: Song, requested_by: Option<String>, duration: f64) {
+        let entry = self.new_entry(song, requested_by, duration);
+        if entry.singer.is_some() {
+            self.edit().push(entry);
+            self.plan();
+        } else {
+            // Host additions extend the confirmed prefix without reshuffling guests.
+            let position = self.fair.confirmed;
+            self.edit().insert(position, entry);
+            self.fair.confirmed += 1;
+        }
+    }
+
+    fn new_entry(&mut self, song: Song, requested_by: Option<String>, duration: f64) -> Entry {
         let id = self.next_id;
         self.next_id = (id + 1) % ENTRY_ID_SPACE;
-        self.edit().push(Entry {
+        Entry {
             id,
             song,
             singer: requested_by
                 .as_deref()
-                .unwrap_or_default()
-                .trim()
-                .to_lowercase(),
+                .map(|name| name.trim().to_lowercase()),
             requested_by,
             duration,
-        });
+        }
     }
 
     fn move_from(&mut self, from: usize, to: usize, expected: Option<u64>) -> bool {
@@ -476,12 +496,79 @@ mod tests {
     fn add(state: &mut State, name: &str, seconds: f64, horizon: f64) {
         state.fair.settle(&state.songs);
         state.push(Song::new(empty_chart(0)), Some(name.into()), seconds);
-        state.plan();
         state.fair.confirm(&state.songs, horizon, 0.);
     }
 
     fn names(state: &State) -> Vec<&str> {
-        state.songs.iter().map(|row| row.singer.as_str()).collect()
+        state
+            .songs
+            .iter()
+            .map(|row| row.singer.as_deref().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn host_songs_extend_the_confirmed_queue_at_every_horizon() {
+        for (horizon, boundary) in [(0., 0), (480., 3), (f64::INFINITY, 4)] {
+            let mut state = State::default();
+            for name in ["Alice", "Bob", "Charlie", "Dave"] {
+                add(&mut state, name, 240., horizon);
+            }
+            assert_eq!(state.fair.confirmed, boundary);
+            let guests = state.songs.clone();
+            let first = Song::new(empty_chart(0));
+            let second = Song::new(empty_chart(1));
+            state.push(first.clone(), None, 300.);
+            state.push(second.clone(), None, 300.);
+            assert_eq!(state.fair.confirmed, boundary + 2);
+            assert_eq!(state.songs[boundary].song, first);
+            assert_eq!(state.songs[boundary + 1].song, second);
+            assert!(
+                state
+                    .songs
+                    .iter()
+                    .filter(|e| e.singer.is_some())
+                    .map(|e| e.id)
+                    .eq(guests.iter().map(|e| e.id))
+            );
+
+            add(&mut state, "Eve", 60., horizon);
+            assert_eq!(state.songs[boundary].song, first);
+            assert_eq!(state.songs[boundary + 1].song, second);
+            assert_eq!(
+                state.songs[boundary + 2].requested_by.as_deref(),
+                Some("Eve")
+            );
+        }
+    }
+
+    #[test]
+    fn host_additions_respect_manual_moves_and_can_be_moved_back() {
+        let queue = Queue::default();
+        let song = || {
+            let chart = empty_chart(0);
+            chart.set_cached_duration(600.);
+            Song::new(chart)
+        };
+        for name in ["Alice", "Alice", "Bob"] {
+            queue.push_request(song(), Some(name.into()));
+        }
+        queue.move_song(2, 1);
+        let before = queue.snapshot();
+        assert_eq!(before.confirmed, 1);
+        queue.push(song());
+        let after = queue.snapshot();
+        assert_eq!(after.confirmed, 2);
+        assert_eq!(after.items()[0].id, before.items()[0].id);
+        assert_eq!(after.items()[1].requested_by, None);
+        assert_eq!(after.items()[2].id, before.items()[1].id);
+        assert_eq!(after.items()[3].id, before.items()[2].id);
+
+        queue.move_song(1, 3);
+        queue.push_request(song(), Some("Charlie".into()));
+        assert_eq!(queue.snapshot().items()[3].id, after.items()[1].id);
+        queue.remove(0);
+        assert_eq!(queue.snapshot().items()[2].id, after.items()[1].id);
     }
 
     #[test]
@@ -521,7 +608,12 @@ mod tests {
             assert_eq!(names(&state), expected);
             assert_eq!(state.fair.confirmed, count);
             assert_eq!(
-                state.songs.iter().find(|e| e.singer == "a").unwrap().id,
+                state
+                    .songs
+                    .iter()
+                    .find(|e| e.singer.as_deref() == Some("a"))
+                    .unwrap()
+                    .id,
                 first
             );
         }

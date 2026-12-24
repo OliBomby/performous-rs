@@ -13,7 +13,7 @@ struct Account {
 
 #[derive(Default)]
 struct Playing {
-    // Random autoplay contributes to the wait but belongs to no requester.
+    // Host songs and random autoplay add to the wait without a requester.
     singer: Option<String>,
     remaining: f64,
     position: f64,
@@ -30,7 +30,7 @@ pub(super) struct Fair {
 impl Fair {
     pub fn start(&mut self, entry: &Entry) {
         self.playing = Some(Playing {
-            singer: Some(entry.singer.clone()),
+            singer: entry.singer.clone(),
             remaining: entry.duration,
             ..Playing::default()
         });
@@ -63,7 +63,7 @@ impl Fair {
         if elapsed == 0. {
             return;
         }
-        let mut active: HashSet<_> = entries.iter().map(|e| &e.singer).collect();
+        let mut active: HashSet<_> = entries.iter().filter_map(|e| e.singer.as_ref()).collect();
         active.insert(current);
         let share = elapsed / active.len() as f64;
         for singer in active {
@@ -104,12 +104,18 @@ impl Fair {
         // Each person has just one candidate in the heap, even if they
         // submitted their entire evening at once.
         let mut lines = HashMap::<String, Line>::new();
-        for entry in entries.drain(self.confirmed..) {
-            lines
-                .entry(entry.singer.clone())
-                .or_default()
-                .songs
-                .push_back(entry);
+        let mut hosts = Vec::new();
+        let flexible = entries.len() - self.confirmed;
+        for (slot, entry) in entries.drain(self.confirmed..).enumerate() {
+            if let Some(name) = &entry.singer {
+                lines
+                    .entry(name.clone())
+                    .or_default()
+                    .songs
+                    .push_back(entry);
+            } else {
+                hosts.push((slot, entry));
+            }
         }
         for (name, line) in &mut lines {
             line.account = self.history.get(name).copied().unwrap_or_default();
@@ -121,7 +127,9 @@ impl Fair {
             line.charge(song.remaining);
         }
         for entry in entries.iter() {
-            if let Some(line) = lines.get_mut(&entry.singer) {
+            if let Some(name) = &entry.singer
+                && let Some(line) = lines.get_mut(name)
+            {
                 line.charge(entry.duration);
             }
         }
@@ -131,7 +139,14 @@ impl Fair {
             .enumerate()
             .map(|(i, line)| Reverse((line.rank(), i)))
             .collect();
-        while let Some(Reverse((_, i))) = choices.pop() {
+        // Keep host songs in their current slots, including after a manual move.
+        let mut hosts = hosts.into_iter().peekable();
+        for slot in 0..flexible {
+            if let Some((_, entry)) = hosts.next_if(|(index, _)| *index == slot) {
+                entries.push(entry);
+                continue;
+            }
+            let Reverse((_, i)) = choices.pop().expect("guest slot has a request");
             let line = &mut lines[i];
             let entry = line.songs.pop_front().unwrap();
             line.charge(entry.duration);
@@ -168,25 +183,47 @@ mod tests {
     use super::*;
     use crate::library::{Song, empty_chart};
 
-    #[test]
-    fn only_overlapping_playback_earns_a_share() {
-        let song = |name: &str| Entry {
+    fn song(name: Option<&str>) -> Entry {
+        Entry {
             id: 0,
-            singer: name.into(),
-            requested_by: Some(name.into()),
+            singer: name.map(str::to_owned),
+            requested_by: name.map(str::to_owned),
             duration: 720.,
             song: Song::new(empty_chart(0)),
-        };
+        }
+    }
+
+    #[test]
+    fn host_songs_count_toward_waits_but_do_not_earn_or_spend_airtime() {
         let mut fair = Fair::default();
-        fair.start(&song("A"));
+        fair.start(&song(Some("A")));
+        fair.progress(60., 0., 720.);
+        fair.settle(&[song(None), song(Some("B"))]);
+        assert_eq!(fair.history.len(), 2);
+        assert_eq!(fair.history["A"].balance, 30.);
+        assert_eq!(fair.history["B"].balance, -30.);
+
+        fair.start(&song(None));
+        fair.progress(300., 0., 720.);
+        fair.settle(&[song(Some("B"))]);
+        assert_eq!(fair.first_start(15.), 435.);
+        assert_eq!(fair.history.len(), 2);
+        assert_eq!(fair.history["B"].balance, -30.);
+    }
+
+    #[test]
+    fn only_overlapping_playback_earns_a_share() {
+        let guest = |name: &str| song(Some(name));
+        let mut fair = Fair::default();
+        fair.start(&guest("A"));
         fair.progress(60., 0., 720.);
         fair.settle(&[]);
         // B joins after one minute. Two pending songs still earn one share.
         fair.progress(120., 0., 720.);
-        fair.settle(&[song("B"), song("B"), song("A")]);
+        fair.settle(&[guest("B"), guest("B"), guest("A")]);
         fair.progress(240., 240., 720.); // seek
         fair.progress(240., 240., 720.); // pause
-        fair.settle(&[song("B")]);
+        fair.settle(&[guest("B")]);
         fair.progress(300., 240., 720.); // B has left
         fair.settle(&[]);
         assert_eq!(fair.history["A"].balance, 30.);

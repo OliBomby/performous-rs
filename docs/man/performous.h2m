@@ -197,7 +197,7 @@ Names are public and work on trust. There are no accounts.
 .PP
 You can add your whole list at once. Your songs stay in your chosen order.
 Each person has one place in the scheduling decision, however many songs
-they submit. Songs added directly on the desktop share one unnamed place.
+they submit.
 When you leave, remove your remaining requests from the playlist.
 Closing your browser leaves them in the queue.
 .SS "Reading the playlist"
@@ -225,20 +225,35 @@ unknown, the estimate uses three minutes. If a twelve-minute song is
 due to start in seven minutes, its position is already confirmed.
 A newcomer may therefore wait more than eight minutes.
 .PP
-Choose \fB0\fR to keep all upcoming positions flexible until playback.
+Choose \fB0\fR to keep new guest requests flexible until playback.
 Choose a value from 1 to 60 for more notice, or go one step past 60
 to \fBinfinity\fR to fix the current order and append every new request in
 submission order. Shortening the window keeps existing confirmations.
 Press \fBCtrl+S\fR to save the setting.
+.SS "Adding songs as the host"
+Songs added from the in-game song browser go just after the last
+confirmed song, before the first song marked with a tilde. Performous
+confirms each host addition immediately, even if it starts beyond the
+confirmation window. For example, if the first three songs are confirmed,
+two host additions take places four and five in the order you add them.
+You can still move songs manually.
+.PP
+With a window of \fB0\fR, a host song plays next unless other songs
+are already confirmed. At \fBinfinity\fR, every song is confirmed,
+so host additions go to the end of the playlist.
+.PP
+Host songs add to the wait for unconfirmed requests. Adding many in a
+row can keep guests waiting indefinitely. While a host song plays,
+no one earns or spends a share of singing time.
 .SS "Who goes next?"
-For each flexible position, Performous considers the next song from
+For each flexible guest position, Performous considers the next song from
 each person. Anyone still waiting for a first turn goes ahead of
 everyone who has already had one. A turn already playing, confirmed or
 placed earlier in the proposed order counts. A steady stream of new
 singers can make the wait for a second turn very long.
 .PP
 Within each group, Performous aims for equal singing time.
-Each second of playback earns an equal share for everyone with a song
+Each second of guest playback earns an equal share for everyone with a song
 playing or waiting. With four people, each earns one minute of share
 during four minutes of playback. The singer uses four minutes, putting
 them three minutes ahead of their share. The others are each one minute

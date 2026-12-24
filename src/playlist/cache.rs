@@ -189,6 +189,27 @@ mod tests {
     }
 
     #[test]
+    fn recovery_keeps_host_songs_confirmed_beyond_the_horizon() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Store::default();
+        let guest = song(b"guest");
+        guest.read().set_cached_duration(600.);
+        let host = song(b"host");
+        library.publish(0, guest.clone());
+        library.publish(1, host.clone());
+        {
+            let queue = Queue::cached(dir.path());
+            queue.push_request(guest.clone(), Some("Maya".into()));
+            queue.push_request(guest, Some("Alex".into()));
+            queue.push(host);
+        }
+        let queue = Queue::cached(dir.path());
+        queue.restore(&library);
+        assert_eq!(order(&queue), [b"guest".as_slice(), b"host", b"guest"]);
+        assert_eq!(queue.snapshot().confirmed, 2);
+    }
+
+    #[test]
     fn a_phone_edit_from_before_recovery_cannot_target_the_new_first_song() {
         let dir = tempfile::tempdir().unwrap();
         let stale = {
