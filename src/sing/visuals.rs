@@ -14,6 +14,7 @@ use crate::{
     },
     menu::Popup,
     playback::Singers,
+    textures::types::Blend,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -157,6 +158,9 @@ impl Stage {
             &mut theme.timer.dimensions,
             &mut theme.songinfo.dimensions,
         );
+        // The SVG bar is premultiplied. During breaks there are no lyrics
+        // to switch the blend mode after drawing the backdrop.
+        painter.blend(window, Blend::Premultiplied);
         progress.paint(painter, window, hud.timer.progress, hud.timer.ready)?;
         self.prepare_labels(chart, hud);
         if let Some(theme) = &mut self.visuals.theme {
