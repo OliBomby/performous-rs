@@ -54,8 +54,6 @@ pub struct Intro {
     first: bool,
     selection: Animation,
     depth: Animation,
-    timeout: Animation,
-    showing: bool,
     width: f32,
 }
 
@@ -69,8 +67,6 @@ pub fn intro() -> Box<Intro> {
         first: true,
         selection: Animation::new(0.0, 10.0),
         depth: Animation::new(0.0, 3.0),
-        timeout: Animation::new(0.0, 1.0),
-        showing: false,
         width: 0.,
     })
 }
@@ -95,13 +91,8 @@ impl Intro {
         self.depth.get()
     }
 
-    pub fn notice(&mut self, access: u32) -> bool {
-        // This timeout survives leaving the intro, including while disabled.
-        if self.timeout.get() == 0.0 {
-            self.showing = !self.showing;
-            self.timeout.restart(5.0);
-        }
-        matches!(access, 1 | 2) && self.showing
+    pub fn notice(&self, access: u32) -> bool {
+        matches!(access, 1 | 2)
     }
 }
 
@@ -349,23 +340,30 @@ mod tests {
     }
 
     #[test]
-    fn intro_warning_runs_once_and_server_notice_keeps_its_phase() {
+    fn intro_warning_runs_once() {
         WALL.set(0);
         let mut screen = intro();
         assert!(screen.start(false));
-        assert!(!screen.notice(0));
         screen.target(3, 1);
         WALL.set(100_000_000);
         assert_eq!(screen.selection(), 1.0);
         assert!((screen.depth() - 0.3).abs() < 1e-14);
         assert!(!screen.start(false));
         assert_eq!(screen.depth(), 0.0);
-        for second in 1..=10 {
-            WALL.set(second * 1_000_000_000);
-            assert_eq!(screen.notice(2), second < 5 || second == 10);
-        }
         assert_eq!(rotation(10_000), std::f32::consts::PI);
         assert_eq!(rotation(20_000), 0.0);
+    }
+
+    #[test]
+    fn webserver_notice_stays_visible_while_enabled() {
+        WALL.set(0);
+        let screen = intro();
+        for second in 0..=10 {
+            WALL.set(second * 1_000_000_000);
+            assert!(screen.notice(1), "localhost at {second}s");
+            assert!(screen.notice(2), "all connections at {second}s");
+            assert!(!screen.notice(0), "disabled at {second}s");
+        }
     }
 }
 

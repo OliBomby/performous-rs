@@ -1,5 +1,5 @@
 //! Each panel keeps its state between visits. Reloading graphics must
-//! preserve practice playback, the current intro menu and its notice timer.
+//! preserve practice playback and the current intro menu.
 use super::{
     folders::FolderPicker,
     paths_key,
