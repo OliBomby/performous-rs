@@ -122,6 +122,12 @@ pub(crate) fn initialize_crt() {
         safe fn _putenv_s(key: CStrPtr<'_>, value: CStrPtr<'_>) -> i32;
         safe fn setlocale(category: i32, locale: CStrPtr<'_>) -> *const std::ffi::c_char;
     }
-    _putenv_s(c"FONTCONFIG_PATH".into(), c".\\".into());
     setlocale(libc::LC_ALL, c".UTF8".into());
+
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = super::bundled_fontconfig_dir(&exe)
+        && let Ok(path) = crate::assets::graphics_file(dir.as_os_str().as_encoded_bytes())
+    {
+        _putenv_s(c"FONTCONFIG_PATH".into(), path.as_c_str().into());
+    }
 }

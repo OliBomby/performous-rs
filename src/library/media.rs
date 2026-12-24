@@ -235,9 +235,9 @@ fn discover_with_instrumental(
     files.retain(|file| {
         !reserved(&file.file)
             && !base
-                .as_ref()
+                .as_deref()
                 .zip(file.file.file_name())
-                .is_some_and(|(dir, name)| reserved(&dir.join(name)))
+                .is_some_and(|(dir, name)| reserved(&Path::new(dir).join(name)))
     });
     let mut claimed: HashSet<_> = explicit[PREVIEW_SLOT + 1..]
         .iter()

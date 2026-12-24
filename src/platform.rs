@@ -8,6 +8,15 @@ pub(crate) mod paths;
 
 #[cfg(windows)]
 pub(crate) mod windows;
+
+// Launchers choose the working directory. Leave the host's font configuration
+// alone for developer builds that have no config next to the executable.
+#[cfg(any(windows, test))]
+fn bundled_fontconfig_dir(exe: &std::path::Path) -> Option<&std::path::Path> {
+    let dir = dunce::simplified(exe).parent()?;
+    dir.join("fonts.conf").is_file().then_some(dir)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Defaults {
     pub macos: bool,
@@ -84,6 +93,18 @@ pub(crate) fn bundle(resources: &str, preferred: &str) -> Bundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_fontconfig_uses_the_package_directory_only_when_staged() {
+        let package = tempfile::tempdir().unwrap();
+        let exe = package.path().join("Performous.exe");
+        assert_eq!(bundled_fontconfig_dir(&exe), None);
+        std::fs::write(package.path().join("fonts.conf"), "").unwrap();
+        assert_eq!(
+            bundled_fontconfig_dir(&exe),
+            Some(dunce::simplified(package.path()))
+        );
+    }
 
     #[test]
     fn host_selects_both_sides_of_command_or_control_and_the_native_audio_api() {
