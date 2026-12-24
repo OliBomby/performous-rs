@@ -136,7 +136,8 @@ pub(super) fn run(
     if !options.diagnostic.is_empty() {
         app.print(true, &options.diagnostic);
     }
-    if let Some(exit) = early_exit(&options, package, version) {
+    let diagnostic_version = format!("{version} (Rust)");
+    if let Some(exit) = early_exit(&options, package, &diagnostic_version) {
         return Ok(match exit {
             Exit::Failure => false,
             Exit::Print(message) => {
@@ -145,14 +146,14 @@ pub(super) fn run(
             }
         });
     }
-    if !initialize(startup, &options.log.bytes, package, version)? {
+    if !initialize(startup, &options.log.bytes, package, &diagnostic_version)? {
         return Ok(false);
     }
     let app = &mut startup.host;
     let features = app.features();
     let report = feature_report(
         package,
-        version,
+        &diagnostic_version,
         features.midi,
         features.webcam,
         features.server,
