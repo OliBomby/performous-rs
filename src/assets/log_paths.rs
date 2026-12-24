@@ -1,4 +1,4 @@
-//! Share parent directory resolution across a single search or file-time
+//! Share parent directory resolution across a single scan, search or file-time
 //! sort. Never cache resolved paths across changes to the library.
 use super::Name;
 use crate::library::native_path;

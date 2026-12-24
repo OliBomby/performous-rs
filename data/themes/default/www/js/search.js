@@ -9,10 +9,35 @@
 (function () {
     var input = $("#search-field");
     var latestRequest = 0;
+    var limit = 10;
+    var songs = [];
+    var names = [];
+
+    // Match the plugin's stable ranking without sorting every hit. Only
+    // prefix matches are guaranteed to survive later, higher-ranked hits.
+    function suggest(query, process) {
+        var term = query.toLowerCase();
+        var prefixes = [], exactCase = [], other = [];
+        for (var i = 0; i < names.length; ++i) {
+            var position = names[i].indexOf(term);
+            if (position === 0) {
+                prefixes.push(songs[i]);
+                if (prefixes.length === limit) break;
+            } else if (position > 0 && exactCase.length < limit) {
+                if (songs[i].name.indexOf(query) !== -1) {
+                    exactCase.push(songs[i]);
+                } else if (other.length < limit) {
+                    other.push(songs[i]);
+                }
+            }
+        }
+        process(prefixes.concat(exactCase, other).slice(0, limit));
+    }
+
     input.typeahead({
-        source: [],
+        source: suggest,
         autoSelect: false,
-        items: 10,
+        items: limit,
         select: function () {
             var val = this.$menu.find(".active").data("value");
             if (val) {
@@ -32,7 +57,8 @@
             if (request !== latestRequest) {
                 return;
             }
-            input.typeahead("setSource", data);
+            songs = data;
+            names = songs.map(function (song) { return song.name.toLowerCase(); });
             if (input.is(":focus")) {
                 input.typeahead("lookup");
             }

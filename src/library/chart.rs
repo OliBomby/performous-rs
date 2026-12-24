@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[derive(Default)]
 pub struct ChartCache {
     pub(super) media_fingerprint: u64,
+    search_folder: std::sync::OnceLock<Box<[u8]>>,
     bytes: Vec<u8>,
     pub(crate) artist_len: usize,
     pub(crate) title_len: usize,
@@ -18,6 +19,22 @@ pub struct ChartCache {
 }
 
 impl Chart {
+    // Resolve links and the installation-relative spelling once per header.
+    // Keep metadata live, since loading notes can change the searchable fields.
+    pub(crate) fn search_folder(
+        &self,
+        paths: &mut crate::assets::LogPaths,
+    ) -> std::io::Result<&[u8]> {
+        if let Some(folder) = self.cache.search_folder.get() {
+            return Ok(folder);
+        }
+        let label = paths.label(self.folder_bytes())?;
+        Ok(self
+            .cache
+            .search_folder
+            .get_or_init(|| label.into_owned().into_boxed_slice()))
+    }
+
     // A playlist, the picker and a playing song can share this chart.
     // The backing track length publishes no other data. Keep the original
     // floating-point bits, including NaNs from older caches.

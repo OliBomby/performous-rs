@@ -251,7 +251,7 @@ fn matching_rows<T>(
             return Ok(true);
         };
         song.info
-            .search_text_into(&paths.label(song.folder_bytes())?, &mut text);
+            .search_text_into(song.search_folder(paths)?, &mut text);
         Ok(search.matches(&text)?)
     };
     let mut selected = Vec::new();

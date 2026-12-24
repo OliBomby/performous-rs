@@ -88,10 +88,23 @@ struct DesktopScan<'a> {
     progress: &'a Progress,
     index: &'a crate::catalog::SongIndex,
     export: &'a [u8],
+    paths: crate::assets::LogPaths,
 }
 
-impl DesktopScan<'_> {
-    fn publish(&self, chart: &crate::library::Song) -> io::Result<()> {
+impl<'a> DesktopScan<'a> {
+    fn new(progress: &'a Progress, index: &'a crate::catalog::SongIndex, export: &'a [u8]) -> Self {
+        Self {
+            progress,
+            index,
+            export,
+            paths: crate::assets::LogPaths::new(&crate::assets::locations().base),
+        }
+    }
+
+    fn publish(&mut self, chart: &crate::library::Song) -> io::Result<()> {
+        // Keep filesystem work on the scanner. A transient label error must
+        // not prevent publication, and a later search can retry it.
+        let _ = chart.read().search_folder(&mut self.paths);
         let id = self
             .index
             .link(chart.clone(), &Text)
@@ -346,11 +359,7 @@ impl super::Reload {
             .filter_map(|root| dunce::canonicalize(native_path(&root.bytes).ok()?).ok())
             .collect();
         let cache = crate::assets::locations().cache.join("songs.json");
-        let mut visitor = DesktopScan {
-            progress: state,
-            index,
-            export,
-        };
+        let mut visitor = DesktopScan::new(state, index, export);
         state.load(&cache, &folders, &mut visitor, || fastrand::i32(0..))
     }
 }
@@ -772,6 +781,41 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn search_keeps_the_scanned_folder_until_the_next_scan() {
+        use std::os::unix::fs::symlink;
+        crate::settings::install_catalog_test_settings();
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("songs");
+        let file = link.join("song.txt");
+        let first = dir.path().join("original");
+        let second = dir.path().join("replacement");
+        fs::create_dir(&first).unwrap();
+        fs::create_dir(&second).unwrap();
+        symlink(&first, &link).unwrap();
+
+        let scan = || {
+            let song = crate::library::Song::new(fresh_chart(&file, 1).unwrap());
+            DesktopScan::new(&progress(), &crate::catalog::SongIndex::default(), &[])
+                .publish(&song)
+                .unwrap();
+            song
+        };
+        let original = scan();
+        fs::remove_file(&link).unwrap();
+        symlink(&second, &link).unwrap();
+        let mut paths = crate::assets::LogPaths::new(&crate::assets::locations().base);
+        assert_eq!(
+            original.read().search_folder(&mut paths).unwrap(),
+            paths.label(first.as_os_str().as_encoded_bytes()).unwrap()
+        );
+        assert_eq!(
+            scan().read().search_folder(&mut paths).unwrap(),
+            paths.label(second.as_os_str().as_encoded_bytes()).unwrap()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn dangling_chart_link_does_not_hide_later_songs() {
         crate::settings::install_catalog_test_settings();
         let dir = tempfile::tempdir().unwrap();
@@ -796,11 +840,8 @@ mod tests {
         .unwrap();
         let state = progress();
         assert!(state.start());
-        let mut host = DesktopScan {
-            progress: &state,
-            index: &crate::catalog::SongIndex::default(),
-            export: &[],
-        };
+        let index = crate::catalog::SongIndex::default();
+        let mut host = DesktopScan::new(&state, &index, &[]);
         let cache = dir.path().join("songs.json");
         let roots = [Name {
             bytes: root.as_os_str().as_encoded_bytes().to_vec(),
@@ -838,11 +879,8 @@ mod tests {
             fs::write(folder.join(file), "").unwrap();
         }
         let state = progress();
-        let mut host = DesktopScan {
-            progress: &state,
-            index: &crate::catalog::SongIndex::default(),
-            export: &[],
-        };
+        let index = crate::catalog::SongIndex::default();
+        let mut host = DesktopScan::new(&state, &index, &[]);
         let mut saved = Vec::new();
         assert!(visit(&mut host, &Event::File(path), Some(&mut row), &mut saved).unwrap());
         let next = saved[0].restore(2);
@@ -886,11 +924,8 @@ mod tests {
         fs::rename(original, &replacement).unwrap();
 
         let state = progress();
-        let mut host = DesktopScan {
-            progress: &state,
-            index: &crate::catalog::SongIndex::default(),
-            export: &[],
-        };
+        let index = crate::catalog::SongIndex::default();
+        let mut host = DesktopScan::new(&state, &index, &[]);
         let mut saved = Vec::new();
         assert!(visit(&mut host, &Event::File(path), Some(&mut row), &mut saved).unwrap());
         let expected = replacement.as_os_str().as_encoded_bytes();
