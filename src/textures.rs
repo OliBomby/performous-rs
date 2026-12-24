@@ -75,6 +75,7 @@ pub mod types {
         Alpha,
         Premultiplied,
         Additive,
+        ModulateAdd,
     }
     #[derive(Debug, Default, Copy, Clone)]
     pub struct BlendState {

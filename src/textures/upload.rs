@@ -149,6 +149,7 @@ fn text_raster(width: f64, height: f64) -> Result<Raster, String> {
 const ONE: u32 = 1;
 const SRC_ALPHA: u32 = 0x0302;
 const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
+const DST_COLOR: u32 = 0x0306;
 const RGB: u32 = 0x1907;
 const RGBA: u32 = 0x1908;
 const SRGB_ALPHA: i32 = 0x8c42;
@@ -185,6 +186,7 @@ impl BlendState {
             Blend::Alpha => (SRC_ALPHA, ONE_MINUS_SRC_ALPHA),
             Blend::Premultiplied => (ONE, ONE_MINUS_SRC_ALPHA),
             Blend::Additive => (ONE, ONE),
+            Blend::ModulateAdd => (DST_COLOR, ONE),
             _ => return false,
         };
         if (self.source, self.destination) == factors {
@@ -337,6 +339,8 @@ mod tests {
             (Blend::Premultiplied, false, 1, 0x303),
             (Blend::Empty, false, 1, 0x303),
             (Blend::Additive, true, 1, 1),
+            (Blend::ModulateAdd, true, 0x306, 1),
+            (Blend::Premultiplied, true, 1, 0x303),
             (Blend::Alpha, true, 0x302, 0x303),
         ] {
             assert_eq!(state.blend(mode), changed);

@@ -172,6 +172,7 @@ pub struct ProgressBar {
     pub gauge: Gauge,
     pub bar: Image,
     pub bg: Image,
+    pub(super) contrast: Option<f32>,
 }
 pub struct SingTheme {
     pub bg: Image,
