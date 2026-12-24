@@ -41,8 +41,7 @@ impl IntroItem {
 }
 
 impl Intro {
-    /// Keep a handle for rendering and the schema key for edits. Never
-    /// hold a reference to the rendered value during a settings callback.
+    /// Share the same bindings between rendering and menu edits.
     pub fn bind(
         &mut self,
         captions: [Caption; 4],
@@ -52,15 +51,11 @@ impl Intro {
         self.bindings = self
             .configure(captions, sections)
             .into_iter()
-            .map(|name| {
-                let item = registry.setting(&name);
-                (name, item)
-            })
+            .map(|name| registry.setting(&name))
             .collect();
     }
 
     pub(crate) fn unbind(&mut self) {
-        self.images = None;
         self.bindings.clear();
         self.theme = None;
     }

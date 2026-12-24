@@ -66,7 +66,7 @@ impl Item {
 
     pub fn needs_previous_label(&self) -> bool {
         // Audio restarts on save. Keep the running backend across menu edits.
-        self.name == "graphic/stereo3d"
+        matches!(self.name.as_str(), "graphic/stereo3d" | "game/theme")
             || (self.name == "audio/backend" && self.previous.is_empty())
     }
 
@@ -88,6 +88,7 @@ impl Item {
         }
         match self.name.as_str() {
             "game/language" => Effect::Language,
+            "game/theme" if self.enum_name() != previous => Effect::Theme,
             "graphic/stereo3d" => Effect::Shaders,
             _ => Effect::None,
         }

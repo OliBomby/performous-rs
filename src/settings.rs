@@ -141,6 +141,7 @@ pub mod types {
         None,
         Restart,
         Shaders,
+        Theme,
         Language,
     }
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]

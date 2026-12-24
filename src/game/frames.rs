@@ -173,10 +173,13 @@ impl Live {
         self.runtime.camera_enabled = camera_enabled;
         loading(self, "Loading audio samples...", 0.5)?;
         let settings = self.system.painter.settings();
-        self.panel().performance.audio.load_theme_effects(settings);
+        self.panel()
+            .performance
+            .audio
+            .load_theme_effects(settings, None);
         loading(self, "Creating screens...", 0.7)?;
         for screen in ScreenId::ALL {
-            let view = View::new(screen, self.system.painter)?;
+            let view = View::new(screen);
             self.runtime.screens[screen as usize] = Some(view.into());
         }
         self.runtime.activate(ScreenId::Intro);

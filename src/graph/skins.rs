@@ -66,7 +66,19 @@ impl Painter {
     }
 
     pub(crate) fn open_image(&self, path: &[u8]) -> AssetResult<Image> {
-        let texture = Rc::new(self.blank_texture());
+        self.queue_image(path, None)
+    }
+
+    pub(crate) fn theme_image(&self, name: &str, previous: Option<&Image>) -> AssetResult<Image> {
+        self.queue_image(&self.theme_path(name)?, previous)
+    }
+
+    fn queue_image(&self, path: &[u8], previous: Option<&Image>) -> AssetResult<Image> {
+        // Uploads run between frames. Until then either owner can cancel
+        // its ticket without affecting the other request or the live pixels.
+        let texture = previous
+            .and_then(|image| image.texture.clone())
+            .unwrap_or_else(|| Rc::new(self.blank_texture()));
         let ticket = Ticket::start(path, &texture)?;
         Ok(Image {
             _load: Some(ticket),
@@ -282,6 +294,7 @@ pub(crate) fn audio_devices_theme(painter: &Painter) -> AssetResult<AudioDevices
 }
 
 pub(crate) struct IntroTheme {
+    pub images: [Image; 4],
     pub bg: Image,
     pub back_h: Image,
     pub options: Box<super::MenuLabels>,
@@ -298,10 +311,24 @@ pub(crate) struct IntroTheme {
     pub short_comment_bg: Image,
 }
 
-pub(crate) fn intro_theme(painter: &Painter) -> AssetResult<IntroTheme> {
+pub(crate) fn intro_theme(
+    painter: &Painter,
+    previous: Option<&IntroTheme>,
+) -> AssetResult<IntroTheme> {
+    let image =
+        |name, field: fn(&IntroTheme) -> &Image| painter.theme_image(name, previous.map(field));
     Ok(IntroTheme {
-        bg: painter.image("intro_bg.svg")?,
-        back_h: painter.image("mainmenu_back_highlight.svg")?,
+        // Decode the visible settings page before the main menu icons.
+        bg: image("intro_bg.svg", |t| &t.bg)?,
+        back_h: image("mainmenu_back_highlight.svg", |t| &t.back_h)?,
+        comment_bg: image("mainmenu_comment_bg.svg", |t| &t.comment_bg)?,
+        short_comment_bg: image("mainmenu_scomment_bg.svg", |t| &t.short_comment_bg)?,
+        images: [
+            image("intro_sing.svg", |t| &t.images[0])?,
+            image("intro_practice.svg", |t| &t.images[1])?,
+            image("intro_configure.svg", |t| &t.images[2])?,
+            image("intro_quit.svg", |t| &t.images[3])?,
+        ],
         options: super::menu_labels(false),
         option_selected: painter.themed("mainmenu_option_selected.svg")?,
         comment: painter.themed("mainmenu_comment.svg")?,
@@ -312,8 +339,6 @@ pub(crate) fn intro_theme(painter: &Painter) -> AssetResult<IntroTheme> {
         notice_url: String::new(),
         #[cfg(feature = "webserver")]
         notice_qr: None,
-        comment_bg: painter.image("mainmenu_comment_bg.svg")?,
-        short_comment_bg: painter.image("mainmenu_scomment_bg.svg")?,
     })
 }
 

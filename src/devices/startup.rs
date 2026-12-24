@@ -24,6 +24,14 @@ pub struct Session {
     pub(crate) output: Arc<Output>,
 }
 
+fn same_asset(theme: &str, file: &str, path: Option<&[u8]>) -> bool {
+    crate::assets::installation()
+        .and_then(|assets| assets.theme_path(theme, file))
+        .as_deref()
+        .ok()
+        == path
+}
+
 impl Session {
     pub fn inputs(&self) -> &Inputs {
         &self.inputs
@@ -68,12 +76,31 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn load_theme_effects(&mut self, settings: &Registry) {
+    pub(crate) fn reload_theme_audio(&mut self, settings: &Registry, previous: &str) {
+        // Themes often share the default audio. Keep playback and the
+        // existing decoders running when the resolved file is unchanged.
+        if !same_asset(
+            previous,
+            "menu.ogg",
+            settings.theme_path("menu.ogg").as_deref().ok(),
+        ) && let Err(error) = self.menu_music(settings)
+        {
+            record(
+                System::Audio,
+                Level::Warning,
+                format!("Skipping menu music: {error}").as_bytes(),
+            );
+        }
+        self.load_theme_effects(settings, Some(previous));
+    }
+
+    pub(crate) fn load_theme_effects(&mut self, settings: &Registry, previous: Option<&str>) {
         for sample in crate::game::samples() {
-            if let Err(error) = settings
-                .theme_path(&sample.filename)
-                .and_then(|path| self.load_effect(&sample.name, &path))
-            {
+            let path = settings.theme_path(&sample.filename);
+            if previous.is_some_and(|old| same_asset(old, &sample.filename, path.as_deref().ok())) {
+                continue;
+            }
+            if let Err(error) = path.and_then(|path| self.load_effect(&sample.name, &path)) {
                 record(
                     System::Audio,
                     Level::Warning,

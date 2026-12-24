@@ -40,7 +40,6 @@ impl PanelScreen {
                     );
                     host.banners.open_dialog(painter, &text)?;
                 }
-                intro.reload(painter)?;
                 host.performance.audio.output().trigger("notice.ogg".into());
                 Ok(())
             }

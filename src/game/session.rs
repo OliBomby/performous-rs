@@ -49,7 +49,7 @@ impl Live {
             version: self.version,
             discovery: self.discovery,
             system: &self.system,
-            art: &self.art,
+            art: &mut self.art,
         }
     }
 
@@ -99,7 +99,7 @@ pub(crate) fn open_game(
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();
     let queue = std::sync::Arc::new(playlist::Queue::cached(&crate::assets::locations().cache));
-    let art = super::banners::banner_art(system.painter)?;
+    let art = Box::new(BannerArt::load(system.painter, None)?);
     let banners = banners();
     crate::logging::record(
         crate::logging::types::System::Audio,

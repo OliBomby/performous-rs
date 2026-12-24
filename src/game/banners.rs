@@ -53,7 +53,7 @@ pub struct Banners {
 
 pub struct BannerArt {
     brand: Image,
-    message: RefCell<Label>,
+    message: Label,
 }
 
 pub(super) struct Overlay {
@@ -74,14 +74,16 @@ pub(crate) fn banners() -> Box<Banners> {
     })
 }
 
-pub(super) fn banner_art(painter: &Painter) -> crate::graph::AssetResult<Box<BannerArt>> {
-    let mut message = painter.themed("message_text.svg")?;
-    let brand = painter.image("logo.svg")?;
-    message.dimensions.centered(0., -0.05);
-    Ok(Box::new(BannerArt {
-        brand,
-        message: RefCell::new(message),
-    }))
+impl BannerArt {
+    pub(crate) fn load(
+        painter: &Painter,
+        previous: Option<&Self>,
+    ) -> crate::graph::AssetResult<Self> {
+        let mut message = painter.themed("message_text.svg")?;
+        let brand = painter.theme_image("logo.svg", previous.map(|art| &art.brand))?;
+        message.dimensions.centered(0., -0.05);
+        Ok(Self { brand, message })
+    }
 }
 
 impl Overlay {
@@ -265,7 +267,7 @@ impl Banners {
 
     pub(crate) fn draw(
         &self,
-        art: &BannerArt,
+        art: &mut BannerArt,
         painter: &Painter,
         window: &mut DrawState,
         layer: Layer,
@@ -280,9 +282,7 @@ impl Banners {
         let flash = overlay.message();
         if flash.visible {
             painter.alpha(window, flash.alpha, |window| {
-                art.message
-                    .borrow_mut()
-                    .draw_bytes(painter, window, &overlay.text)
+                art.message.draw_bytes(painter, window, &overlay.text)
             })?;
         }
         let mut panel = self.panel.borrow_mut();

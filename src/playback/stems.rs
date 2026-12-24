@@ -142,9 +142,10 @@ impl super::Output {
 
 impl crate::devices::Session {
     pub(crate) fn load_effect(&mut self, name: &str, path: &[u8]) -> io::Result<()> {
-        // Open first even for duplicates. In particular a bad replacement
-        // still reports the decoder error without changing the existing bank.
+        // Open before removing the old theme's sample so a bad replacement
+        // leaves the existing bank usable.
         let reader = open_audio(path, super::MIX_RATE)?;
+        self.output.remove_sample(name);
         self.output.insert_effect(name.into(), reader);
         Ok(())
     }

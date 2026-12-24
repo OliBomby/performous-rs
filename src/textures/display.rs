@@ -62,7 +62,10 @@ impl Ticket {
         path: &[u8],
         image: &Rc<Texture>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        image.upload(&placeholder(), false, 4)?;
+        // A theme swap can reuse a resident texture until the decoder finishes.
+        if image.storage().width == 0 {
+            image.upload(&placeholder(), false, 4)?;
+        }
         Self::queue(path, Target::Display(Rc::downgrade(image)))
     }
 

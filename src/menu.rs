@@ -33,7 +33,7 @@ pub mod types {
         pub(crate) version: &'a str,
         pub(crate) discovery: &'a crate::devices::types::Discovery,
         pub(crate) system: &'a crate::sdl::System,
-        pub(crate) art: &'a crate::game::BannerArt,
+        pub(crate) art: &'a mut crate::game::BannerArt,
     }
 
     pub(crate) use crate::game::types::ScreenInput;
@@ -47,10 +47,9 @@ use types::{Action, Layout, Row, ScreenInput, SettingsKey, Shortcut, State, Styl
 
 pub struct Intro {
     theme: Option<Box<crate::graph::IntroTheme>>,
-    images: Option<[crate::graph::Image; 4]>,
     nav: State,
     pages: Vec<Vec<types::IntroItem>>,
-    bindings: Vec<(String, crate::settings::Binding)>,
+    bindings: Vec<crate::settings::Binding>,
     first: bool,
     selection: Animation,
     depth: Animation,
@@ -60,7 +59,6 @@ pub struct Intro {
 pub fn intro() -> Box<Intro> {
     Box::new(Intro {
         theme: None,
-        images: None,
         nav: state(),
         pages: Vec::new(),
         bindings: Vec::new(),

@@ -1,5 +1,4 @@
-//! Device icons live for the lifetime of the screen. The background and
-//! text are rebuilt on every visit, before enumerating available devices.
+//! Load the device icons with the rest of the theme on each visit.
 use super::Assignment;
 use crate::graph::Image;
 use crate::graph::{
@@ -17,14 +16,14 @@ pub struct DeviceScreen {
     assignment: Assignment,
 }
 
-pub(crate) fn device_screen(painter: &Painter) -> Result<Box<DeviceScreen>> {
-    Ok(Box::new(DeviceScreen {
-        selector: painter.image("device_selector.svg")?,
-        mic: painter.image("sing_pbox.svg")?,
-        output: painter.image("icon_pdev.svg")?,
+pub(crate) fn device_screen() -> Box<DeviceScreen> {
+    Box::new(DeviceScreen {
+        selector: Image::default(),
+        mic: Image::default(),
+        output: Image::default(),
         theme: None,
         assignment: super::assignment(Vec::new(), Vec::new()),
-    }))
+    })
 }
 
 impl DeviceScreen {
@@ -45,11 +44,13 @@ impl DeviceScreen {
             Level::Debug,
             format!("Entering Audio Devices... detected backend={backend}").as_bytes(),
         );
+        self.selector = painter.image("device_selector.svg")?;
+        self.mic = painter.image("sing_pbox.svg")?;
+        self.output = painter.image("icon_pdev.svg")?;
         self.theme = Some(graph::audio_devices_theme(painter)?);
         let devices = super::detect(panel.discovery, backend)?;
         self.assignment = super::assignment(devices, mic_names());
         self.assignment.enter(panel)?;
-        self.size_icons(painter);
         Ok(())
     }
 
@@ -59,17 +60,9 @@ impl DeviceScreen {
 
     pub fn clear(&mut self) {
         self.theme = None;
-    }
-
-    fn size_icons(&self, painter: &Painter) {
-        let grid = &self.assignment.grid;
-        if !grid.rows.is_empty() {
-            let mut mic = painter.area(&self.mic);
-            let mut output = painter.area(&self.output);
-            grid.size_icons(&mut mic, &mut output);
-            self.mic.place(mic);
-            self.output.place(output);
-        }
+        self.selector = Image::default();
+        self.mic = Image::default();
+        self.output = Image::default();
     }
 
     pub(crate) fn paint(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
@@ -79,6 +72,7 @@ impl DeviceScreen {
         let grid = &self.assignment.grid;
         let mut mic = painter.area(&self.mic);
         let mut output = painter.area(&self.output);
+        grid.size_icons(&mut mic, &mut output);
         let mut background = painter.area(&theme.device_bg);
         let mut selector = painter.area(&self.selector);
         if !grid.size_rows(&mic, &mut background, &mut selector) {

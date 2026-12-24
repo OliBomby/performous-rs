@@ -7,9 +7,22 @@ impl Item {
         for theme in themes {
             self.add_enum(std::str::from_utf8(&theme.bytes).map_err(|e| e.to_string())?);
         }
-        if self.count()? == 1337 {
-            self.select_enum("default")?;
+        // The schema uses a sentinel because the default's index depends on
+        // installed themes. Resolve it for both reset shortcuts as well.
+        let control = &mut self.value;
+        let default = control.labels.iter().position(|name| name == "default");
+        for value in [
+            &mut control.current,
+            &mut control.system,
+            &mut control.factory,
+        ] {
+            if let Setting::Count(index) = value
+                && (*index == 1337 || usize::from(*index) >= control.labels.len())
+            {
+                *index = default.ok_or("Default theme not found")? as u16;
+            }
         }
+        self.publish();
         Ok(())
     }
 
@@ -73,6 +86,8 @@ mod tests {
     fn sentinel_selects_default_by_name_and_language_keeps_its_initial_label() {
         let mut theme = blank_item("uint");
         theme.set_count(1337).unwrap();
+        theme.value.system = Setting::Count(42); // A theme that is no longer installed.
+        theme.value.factory = Setting::Count(1337);
         theme
             .theme_choices(vec![
                 Name {
@@ -85,6 +100,11 @@ mod tests {
             .unwrap();
         assert_eq!(theme.count().unwrap(), 1);
         assert!(theme.previous.is_empty());
+        for factory in [false, true] {
+            theme.select_enum("classic").unwrap();
+            theme.restore(factory);
+            assert_eq!(theme.enum_name(), "default");
+        }
         let mut locale = blank_item("uint");
         locale.name = "game/language".into();
         locale.set_count(1337).unwrap();

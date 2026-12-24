@@ -23,6 +23,8 @@ pub(super) fn select_font_map() {
         record,
         types::{Level, System},
     };
+    // A previous map can still cache faces from the old Fontconfig database.
+    FontMap::set_default(None);
     let map = FontMap::default();
     let info = |text: String| record(System::Text, Level::Info, text.as_bytes());
     info(format!("PangoCairo using font map={}.", map.type_().name()));

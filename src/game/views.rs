@@ -10,25 +10,22 @@ pub(super) enum View {
 }
 
 impl View {
-    pub(super) fn new(
-        screen: ScreenId,
-        painter: &crate::graph::types::Painter,
-    ) -> AssetResult<Self> {
+    pub(super) fn new(screen: ScreenId) -> Self {
         use crate::{audio, browser::Picker, devices, menu, playlist, profiles::PlayerScreen};
         use PanelScreen as Panel;
-        Ok(Self::Panel(match screen {
+        Self::Panel(match screen {
             ScreenId::Intro => Panel::Intro(menu::intro()),
             ScreenId::Songs => Panel::Songs(Picker::new()),
-            ScreenId::Sing => return Ok(Self::Stage(sing::stage())),
+            ScreenId::Sing => return Self::Stage(sing::stage()),
             ScreenId::Practice => Panel::Practice(audio::practice_panel()),
-            ScreenId::AudioDevices => Panel::Audio(devices::device_screen(painter)?),
+            ScreenId::AudioDevices => Panel::Audio(devices::device_screen()),
             ScreenId::Paths => Panel::Folders(menu::folder_picker()),
             ScreenId::Players => Panel::Players(Box::new(PlayerScreen::new())),
             ScreenId::Playlist => Panel::Playlist {
                 list: playlist::list(),
                 art: playlist::art(),
             },
-        }))
+        })
     }
 }
 

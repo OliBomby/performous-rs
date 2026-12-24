@@ -4,7 +4,6 @@ use super::{
     Intro, rotation,
     types::{Item, ItemKind, Layout, Row},
 };
-use crate::graph::Image;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 enum Title<'a> {
@@ -38,7 +37,7 @@ impl Intro {
                 .then(|| {
                     self.bindings
                         .get(row.binding)
-                        .map(|(_, value)| value.get())
+                        .map(|value| value.get())
                         .ok_or("Missing intro setting")
                 })
                 .transpose()
@@ -125,7 +124,6 @@ struct MenuView<'a> {
     painter: &'a Painter,
     window: &'a mut DrawState,
     labels: &'a Labels,
-    images: &'a [Image; 4],
     theme: &'a mut IntroTheme,
     highlight: crate::textures::types::Layout,
 }
@@ -135,24 +133,9 @@ impl Intro {
         let settings = painter.settings();
         audio.menu_music(settings)?;
         let warn = self.start(audio.inputs().playback());
-        self.load_pictures(painter)?;
+        self.theme = Some(Box::new(crate::graph::intro_theme(painter, None)?));
         self.bind(super::intro::root_captions(), settings.menus(), settings);
         Ok(warn)
-    }
-
-    fn load_pictures(&mut self, painter: &Painter) -> Result<()> {
-        self.images = Some([
-            painter.image("intro_sing.svg")?,
-            painter.image("intro_practice.svg")?,
-            painter.image("intro_configure.svg")?,
-            painter.image("intro_quit.svg")?,
-        ]);
-        Ok(())
-    }
-
-    pub(crate) fn reload(&mut self, painter: &Painter) -> Result<()> {
-        self.theme = Some(Box::new(crate::graph::intro_theme(painter)?));
-        Ok(())
     }
 
     #[cfg(feature = "webserver")]
@@ -228,12 +211,10 @@ impl Intro {
         painter.transformed(window, Layer::Color, &hue, |window| {
             painter.image_at(window, &theme.bg, &painter.area(&theme.bg))
         })?;
-        let images = self.images.as_ref().ok_or("Missing intro pictures")?;
         self.width = self.visit(&mut MenuView {
             painter,
             window,
             labels,
-            images,
             highlight: painter.area(&theme.back_h),
             theme,
         })?;
@@ -252,7 +233,7 @@ impl View for MenuView<'_> {
         let painter = self.painter;
         let theme = &mut self.theme;
         if let Some(index) = picture {
-            let image = self.images.get(index).ok_or("Missing intro picture")?;
+            let image = theme.images.get(index).ok_or("Missing intro picture")?;
             painter.image_at(self.window, image, &painter.area(image))?;
         }
         let mut area = painter.area(&theme.comment_bg);
@@ -400,11 +381,8 @@ fn previous_title_widths_and_disabled_settings() {
         items: vec![backend.name.clone(), language.name.clone()],
         ..Default::default()
     };
-    let keys = intro.configure(Default::default(), &[section]);
-    intro.bindings = keys
-        .into_iter()
-        .zip([Binding::new(backend), Binding::new(language)])
-        .collect();
+    intro.configure(Default::default(), &[section]);
+    intro.bindings = vec![Binding::new(backend), Binding::new(language)];
 
     let mut capture = Capture::default();
     intro.width = intro.visit(&mut capture).unwrap();

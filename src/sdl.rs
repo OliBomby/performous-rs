@@ -82,7 +82,33 @@ impl System {
         self.events.window.fullscreen
     }
 
+    pub(crate) fn reload_theme(
+        &self,
+        previous: &str,
+        current: &str,
+    ) -> crate::graph::AssetResult<()> {
+        let assets = crate::assets::installation()?;
+        let fonts = assets.files(previous, b"fonts")? != assets.files(current, b"fonts")?;
+        let shaders = assets.files(previous, b"shaders")? != assets.files(current, b"shaders")?;
+        if shaders && let Err(error) = self.build_shaders_for(current) {
+            self.build_shaders_for(previous)?;
+            return Err(error);
+        }
+        if fonts && let Err(error) = crate::graph::load_fonts(self.painter.settings()) {
+            if shaders {
+                self.build_shaders_for(previous)?;
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub(crate) fn build_shaders(&self) -> crate::graph::AssetResult<()> {
+        let theme = self.painter.settings().setting("game/theme");
+        self.build_shaders_for(theme.get().enum_name())
+    }
+
+    fn build_shaders_for(&self, theme: &str) -> crate::graph::AssetResult<()> {
         // Invalidate pending draws before deleting any GL object, including
         // on a theme change that fails partway through compilation.
         self.drawing.try_borrow_mut()?.binding.reset();
@@ -96,9 +122,7 @@ impl System {
             self.viewport_array,
         )?;
         let assets = crate::assets::installation()?;
-        let theme = crate::settings::desktop_settings().setting("game/theme");
-        let theme = theme.get();
-        let handles = programs.build(enabled, assets, theme.enum_name())?;
+        let handles = programs.build(enabled, assets, theme)?;
         let mut view = self.draw_view(Pass::Initialize);
         let drawing = &mut *self.drawing.try_borrow_mut()?;
         let binding = &mut drawing.binding;
