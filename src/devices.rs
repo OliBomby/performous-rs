@@ -89,6 +89,7 @@ pub mod types {
         pub name: String,
         pub output: bool,
         pub selected: bool,
+        pub visible: bool,
         pub x: f32,
         pub y: f32,
     }
@@ -103,6 +104,7 @@ pub mod types {
         pub width: f32,
         pub text_x: f32,
         pub rows: Vec<Row>,
+        pub visible: std::ops::Range<usize>,
         pub channels: Vec<Channel>,
     }
 
@@ -168,25 +170,29 @@ pub struct Assignment {
     positions: Vec<Option<usize>>,
     column: usize,
     grid: Grid,
+    top: f32,
+    unassigned: f32,
 }
 
 const X: f32 = 0.45;
 const Y: f32 = 0.18;
+const HELP_HEIGHT: f32 = 0.025;
+const HELP_BOTTOM: f32 = 0.054;
 
 pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Assignment {
     let count = colors.len() + 1;
-    let height = 2.0 * Y / devices.len().max(1) as f32;
     let step = (X - 0.5 + X) / count as f32;
     let mut grid = Grid {
-        width: (X / count as f32 / 1.2).min(height / 1.1),
+        width: X / count as f32 / 1.2,
         text_x: -step * 0.5,
         rows: Vec::with_capacity(devices.len()),
+        visible: 0..devices.len(),
         channels: Vec::with_capacity(count),
     };
-    for (i, device) in devices.iter().enumerate() {
+    for device in &devices {
         grid.rows.push(types::Row {
             label: device.description(),
-            y: -Y + i as f32 * height,
+            y: 0.,
             alpha: 1.0,
         });
     }
@@ -198,6 +204,7 @@ pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Assignment {
             output: name == "OUT",
             name,
             selected: i == 0,
+            visible: true,
             x: -X + step * 0.5 + i as f32 * step,
             y: 0.0,
         });
@@ -207,6 +214,8 @@ pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Assignment {
         positions: vec![None; count],
         column: 0,
         grid,
+        top: -Y,
+        unassigned: Y,
     };
     assignment.update_grid();
     assignment
@@ -303,9 +312,58 @@ impl Assignment {
         Action::Idle
     }
 
+    /// Return the icon and selector scales used to fit the visible rows.
+    fn fit_rows(&mut self, height: f32, icon: f32, selector: f32) -> (f32, f32) {
+        // The menu logo starts 0.01 below the top and is 0.1 high.
+        let top = -height * 0.5 + 0.11 + 0.008;
+        let bottom = height * 0.5 - HELP_BOTTOM - HELP_HEIGHT - 0.008;
+        // Only one row has the selector. Leave room for it beside a normal row
+        // and at both edges, including when it sits on the unassigned line.
+        let selected = selector.max(icon);
+        let pitch = (selected + icon) * 0.5;
+        // Tighten the outline around the icon for long lists.
+        let scales = if selected + pitch * self.devices.len() as f32 > bottom - top {
+            (0.65, 0.52)
+        } else {
+            (1., 1.)
+        };
+        let icon = icon * scales.0;
+        let selected = (selector * scales.1).max(icon);
+        let pitch = ((selected + icon) * 0.5).max(HELP_HEIGHT);
+        let inset = selected.max(HELP_HEIGHT) * 0.5;
+        let top = top + inset;
+        let bottom = bottom - inset;
+        let capacity = ((bottom - top) / pitch).floor() as usize;
+        let count = self.devices.len().min(capacity.max(1));
+        // Retain the original spacing for short lists wherever it fits.
+        let compact = (top.max(-Y), bottom.min(Y));
+        let (top, bottom) = if pitch * count as f32 <= compact.1 - compact.0 {
+            compact
+        } else {
+            (top, bottom)
+        };
+        if self.grid.visible.len() != count || self.top != top || self.unassigned != bottom {
+            self.top = top;
+            self.unassigned = bottom;
+            self.grid.visible.end = self.grid.visible.start + count;
+            self.update_grid();
+        }
+        scales
+    }
+
     fn update_grid(&mut self) {
+        let count = self.grid.visible.len();
+        let mut first = self.grid.visible.start.min(self.devices.len() - count);
+        if let Some(selected) = self.positions[self.column] {
+            first = first.clamp((selected + 1).saturating_sub(count), selected);
+        }
+        self.grid.visible = first..first + count;
+        let step = (self.unassigned - self.top) / count.max(1) as f32;
         let output = self.grid.channels[self.column].output;
-        for (row, device) in self.grid.rows.iter_mut().zip(&self.devices) {
+        for (i, index) in self.grid.visible.clone().enumerate() {
+            let row = &mut self.grid.rows[index];
+            let device = &self.devices[index];
+            row.y = self.top + i as f32 * step;
             let enabled = if output {
                 device.outputs
             } else {
@@ -313,10 +371,10 @@ impl Assignment {
             };
             row.alpha = if enabled == 0 { 0.5 } else { 1.0 };
         }
-        let step = 2.0 * Y / self.devices.len().max(1) as f32;
         for (i, channel) in self.grid.channels.iter_mut().enumerate() {
             channel.selected = i == self.column;
-            channel.y = -Y + self.positions[i].unwrap_or(self.devices.len()) as f32 * step;
+            channel.visible = self.positions[i].is_none_or(|row| self.grid.visible.contains(&row));
+            channel.y = self.positions[i].map_or(self.unassigned, |row| self.grid.rows[row].y);
         }
     }
 }
@@ -535,5 +593,83 @@ impl Streams {
             }
         }
         types::Routing { playback, mics }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup(count: i32) -> Assignment {
+        let devices = (0..count)
+            .map(|index| Device {
+                id: index,
+                index,
+                name: format!("USB {index}"),
+                flex: format!("USB {index}"),
+                inputs: 2,
+                outputs: 2,
+            })
+            .collect();
+        assignment(devices, crate::playback::mic_names())
+    }
+
+    #[test]
+    fn scrolling_follows_the_selected_channel_and_keeps_other_routes() {
+        let mut ui = setup(33);
+        ui.fit_rows(0.5625, 0.034, 0.06);
+        let count = ui.grid.visible.len();
+        assert_eq!(count, 12);
+        let unassigned = ui.grid.channels[0].y;
+        ui.navigate(NavButton::Up);
+        assert_eq!(ui.grid.visible.end, 33);
+        assert_eq!(ui.grid.channels[0].y, ui.grid.rows[32].y);
+        ui.navigate(NavButton::Right);
+        assert_eq!(ui.grid.channels[1].y, unassigned);
+        ui.navigate(NavButton::Down);
+        assert_eq!(ui.grid.visible, 0..count);
+        assert!(!ui.grid.channels[0].visible);
+        assert_eq!(
+            ui.config(),
+            ["dev=\"USB 0\" mics=blue", "dev=\"USB 32\" out=2"]
+        );
+        for _ in 0..count {
+            ui.navigate(NavButton::Down);
+        }
+        assert_eq!(ui.grid.visible, 1..count + 1);
+        ui.navigate(NavButton::Left);
+        assert!(ui.grid.channels[0].visible);
+        assert_eq!(ui.grid.visible.end, 33);
+        ui.navigate(NavButton::Down);
+        assert_eq!(ui.grid.channels[0].y, unassigned);
+    }
+
+    #[test]
+    fn resize_fits_whole_rows_between_logo_and_help() {
+        let mut ui = setup(33);
+        ui.navigate(NavButton::Up);
+        ui.fit_rows(0.8, 0.034, 0.06);
+        let tall = ui.grid.visible.len();
+        ui.fit_rows(0.56, 0.034, 0.06);
+        assert!(ui.grid.visible.len() < tall);
+        for height in [0.56, 0.75, 0.8] {
+            let (icon, selector) = ui.fit_rows(height, 0.034, 0.06);
+            let clearance = 0.017 * icon + 0.03 * selector;
+            assert_eq!(ui.grid.visible.end, 33);
+            let rows = &ui.grid.rows[ui.grid.visible.clone()];
+            assert!(rows[0].y - 0.03 * selector >= -height * 0.5 + 0.11);
+            assert!(
+                rows.windows(2)
+                    .all(|pair| pair[1].y - pair[0].y >= clearance)
+            );
+            let unassigned = ui.grid.channels[1].y;
+            assert!(unassigned - rows.last().unwrap().y >= clearance);
+            assert!(unassigned + 0.03 * selector <= height * 0.5 - HELP_BOTTOM - HELP_HEIGHT);
+        }
+        let mut small = setup(3);
+        assert_eq!(small.fit_rows(0.75, 0.034, 0.06), (1., 1.));
+        assert_eq!(small.grid.visible, 0..3);
+        assert_eq!(small.grid.rows[0].y, -Y);
+        assert_eq!(small.grid.channels[0].y, Y);
     }
 }

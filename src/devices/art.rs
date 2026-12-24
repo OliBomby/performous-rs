@@ -1,5 +1,5 @@
 //! Load the device icons with the rest of the theme on each visit.
-use super::Assignment;
+use super::{Assignment, HELP_BOTTOM, HELP_HEIGHT};
 use crate::graph::Image;
 use crate::graph::{
     self,
@@ -72,13 +72,26 @@ impl DeviceScreen {
         let grid = &self.assignment.grid;
         let mut mic = painter.area(&self.mic);
         let mut output = painter.area(&self.output);
+        // The icon textures may still be queued on the first frame.
+        if mic.aspect == 0. || output.aspect == 0. {
+            return Ok(());
+        }
         grid.size_icons(&mut mic, &mut output);
         let mut background = painter.area(&theme.device_bg);
         let mut selector = painter.area(&self.selector);
         if !grid.size_rows(&mic, &mut background, &mut selector) {
             return Ok(());
         }
-        for row in &grid.rows {
+        let (scale, selector_scale) =
+            self.assignment
+                .fit_rows(height, mic.height.max(output.height), selector.height);
+        mic.fixed_width(mic.width * scale);
+        output.fixed_width(output.width * scale);
+        selector.fixed_width(selector.width * selector_scale);
+        background.stretch(background.width, background.height * scale);
+        let grid = &self.assignment.grid;
+        let rows = &grid.rows[grid.visible.clone()];
+        for row in rows {
             background.center(row.y);
             painter.place_image(window, &theme.device_bg, &background)?;
             painter.alpha(window, row.alpha, |window| {
@@ -88,7 +101,22 @@ impl DeviceScreen {
                     .draw_bytes(painter, window, row.label.as_bytes())
             })?;
         }
-        for channel in &grid.channels {
+        if rows.len() < grid.rows.len() {
+            let top = rows[0].y - background.height * 0.5;
+            let bottom = rows[rows.len() - 1].y + background.height * 0.5;
+            let unit = (bottom - top) / grid.rows.len() as f32;
+            let thumb = top + grid.visible.start as f32 * unit;
+            for (start, end, alpha) in [
+                (top, bottom, 0.2),
+                (thumb, thumb + rows.len() as f32 * unit, 0.7),
+            ] {
+                let bar = crate::textures::solid(0.488, start, 0.493, end);
+                painter.alpha(window, alpha, |window| {
+                    painter.solid_strip(window, &bar.vertices)
+                })?;
+            }
+        }
+        for channel in grid.channels.iter().filter(|channel| channel.visible) {
             let (icon, area) = if channel.output {
                 (&self.output, &mut output)
             } else {
@@ -102,10 +130,10 @@ impl DeviceScreen {
         }
         painter.place_image(window, &self.selector, &selector)?;
         let mut bar = painter.area(&theme.comment_bg);
-        bar.stretch(1., 0.025);
+        bar.stretch(1., HELP_HEIGHT);
         for (y, text_y, key) in [
             (
-                -0.054,
+                -HELP_BOTTOM,
                 -0.067,
                 "Use arrow keys to configure. Hit Enter/Start to save and test or Esc/Select to cancel. Ctrl + R to reset defaults",
             ),
