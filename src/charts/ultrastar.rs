@@ -1,5 +1,5 @@
-//! UltraStar note rows, relative timing and two-player chart assembly.
-use super::types::{Lyrics, Syllable, Voice};
+//! UltraStar note rows, relative timing and singer assignment.
+use super::types::{Lyrics, Metadata, Syllable, Voice};
 use super::{seconds, tempo};
 
 const LAST_TICK: u32 = 262_144;
@@ -29,7 +29,6 @@ impl Voice {
 
 #[derive(Default)]
 struct Timing {
-    previous_end: f64,
     tick: u32,
     shift: u32,
 }
@@ -101,24 +100,45 @@ fn note(
     Ok((start, n))
 }
 
-pub fn ultrastar(
-    input: &str,
-    line: &mut u32,
-    bpm: f32,
-    gap: f64,
-    relative: bool,
-) -> Result<Lyrics, String> {
-    let mut track = Lyrics {
-        lead: Voice::default(),
-        second: Voice::default(),
-        duet: Voice::default(),
-        tempos: Vec::new(),
-        warnings: Vec::new(),
-        short_notes: Vec::new(),
-        skipped_breaks: 0,
-        overlaps: 0,
-    };
-    let mut singer = b'1';
+pub(super) fn player_number(text: &str) -> Option<u32> {
+    if !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|&n| n != 0)
+}
+
+impl Lyrics {
+    fn push_note(&mut self, player: u32, mut note: Syllable) -> Result<(), &'static str> {
+        let voice = self.voices.entry(player).or_default();
+        let last = voice.notes.last();
+        if note.kind == b'-' {
+            // A shared break can follow a different syllable in each voice.
+            let Some(last) = last.filter(|n| n.kind != b'-') else {
+                return Ok(());
+            };
+            note.begin = last.end;
+            note.end = last.end;
+        } else if let Some(last) = last.filter(|last| last.begin > note.begin) {
+            self.warnings.push(format!(
+                "Skipped overlapping notes: {} and {}.",
+                last.text, note.text
+            ));
+            return Ok(());
+        } else if last.is_none() && note.begin < 0.0 {
+            return Err("The first note has a negative timestamp");
+        } else if note.end > note.begin {
+            voice.low = voice.low.min(note.pitch);
+            voice.high = voice.high.max(note.pitch);
+        }
+        voice.notes.push(note);
+        Ok(())
+    }
+}
+
+pub fn ultrastar(input: &str, line: &mut u32, meta: &Metadata) -> Result<Lyrics, String> {
+    let (bpm, gap, relative) = (meta.bpm, meta.gap, meta.relative);
+    let mut track = Lyrics::default();
+    let mut players = vec![1];
     let mut state = Timing::default();
     if bpm != 0.0 {
         tempo(&mut track.tempos, 0.0, bpm, gap)?;
@@ -151,18 +171,26 @@ pub fn ultrastar(
                 if relative {
                     return Err("Relative note timing not supported with multiple singers".into());
                 }
-                singer = rest
-                    .bytes()
-                    .take(2)
-                    .find(|b| matches!(b, b'1'..=b'3'))
-                    .ok_or_else(|| {
-                        let reason = if row.len() < 3 {
-                            "too short"
-                        } else {
-                            "malformed"
-                        };
-                        format!("Invalid player info line [{reason}]: {row}")
-                    })?;
+                let token = rest.split_once(':').map_or(rest, |(id, _)| id).trim_ascii();
+                let number = player_number(token).ok_or_else(|| {
+                    let reason = if row.len() < 3 {
+                        "too short"
+                    } else {
+                        "malformed"
+                    };
+                    format!("Invalid player info line [{reason}]: {row}")
+                })?;
+                players.clear();
+                // Resolve each marker independently. A declared P3 means singer
+                // three, while an undeclared P3 still selects singers one and two.
+                if meta.singers.contains_key(&number) {
+                    players.push(number);
+                } else {
+                    players.extend(
+                        (0..u32::BITS)
+                            .filter_map(|bit| (number & (1 << bit) != 0).then_some(bit + 1)),
+                    );
+                }
                 state = Timing::default();
                 track.tempos.clear();
                 if bpm != 0.0 {
@@ -173,58 +201,35 @@ pub fn ultrastar(
             _ => {}
         }
         let (start, mut n) = note(kind, rest, &mut state, relative, &mut track, *line)?;
-        let voice = if singer == b'2' {
-            &mut track.second
-        } else {
-            &mut track.lead
-        };
-        if relative && voice.notes.is_empty() {
+        if relative
+            && track
+                .voices
+                .get(&1)
+                .is_none_or(|voice| voice.notes.is_empty())
+        {
             state.shift = start;
         }
         state.tick = start;
-        if n.begin < state.previous_end {
-            let last = voice
-                .notes
-                .last()
-                .ok_or("The first note has a negative timestamp")?;
-            if last.begin > n.begin {
-                track.warnings.push(format!(
-                    "Skipped overlapping notes: {} and {}.",
-                    last.text, n.text
-                ));
-                continue;
-            }
-        }
-        let prior = std::mem::replace(&mut state.previous_end, n.end);
-        if kind == b'-' {
-            if voice.notes.last().is_none_or(|n| n.kind == b'-') {
-                continue;
-            }
-            n.begin = prior;
-            n.end = prior;
-        } else if n.end > n.begin {
-            voice.low = voice.low.min(n.pitch);
-            voice.high = voice.high.max(n.pitch);
-        }
         n.previous = n.pitch;
-        if singer == b'3' {
-            track.lead.notes.push(n.clone());
-            track.second.notes.push(n);
-        } else {
-            voice.notes.push(n);
+        let (&last, others) = players.split_last().expect("player numbers are nonzero");
+        for &player in others {
+            track.push_note(player, n.clone())?;
         }
+        track.push_note(last, n)?;
     }
-    track.lead.finish();
-    track.second.finish();
-    if !track.lead.notes.is_empty() && !track.second.notes.is_empty() {
+    track.voices.retain(|_, voice| {
+        voice.finish();
+        !voice.notes.is_empty()
+    });
+    if track.voices.len() == 2 && track.voices.contains_key(&1) && track.voices.contains_key(&2) {
         merge(&mut track)?;
     }
     Ok(track)
 }
 
 fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
-    let mut first = track.lead.notes.iter().peekable();
-    let mut second = track.second.notes.iter().peekable();
+    let mut first = track.voices[&1].notes.iter().peekable();
+    let mut second = track.voices[&2].notes.iter().peekable();
     let merged = &mut track.duet.notes;
     loop {
         // Stable merge. At equal times breaks precede syllables.
@@ -281,7 +286,7 @@ fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
         merged.push(n.clone());
     }
     merged.dedup_by(|a, b| a.kind == b'-' && b.kind == b'-');
-    track.duet.low = track.lead.low.min(track.second.low);
-    track.duet.high = track.lead.high.max(track.second.high);
+    track.duet.low = track.voices[&1].low.min(track.voices[&2].low);
+    track.duet.high = track.voices[&1].high.max(track.voices[&2].high);
     Ok(())
 }

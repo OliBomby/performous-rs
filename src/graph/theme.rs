@@ -189,7 +189,7 @@ pub fn text_layout(
     target_width: f32,
 ) -> TextSize {
     if lyrics {
-        return lyric_layout(parts, &[], left, alignment, target_width);
+        return lyric_layout(parts, &[], left, alignment, target_width, 1.);
     }
     let mut total = 0.0;
     let mut tallest = 0.0_f32;
@@ -284,6 +284,7 @@ pub(super) fn lyric_layout(
     anchor: f32,
     alignment: u8,
     target_width: f32,
+    available_width: f32,
 ) -> TextSize {
     let mut bounds = LyricBounds::new(0.);
     let mut height = 0.0_f32;
@@ -303,7 +304,7 @@ pub(super) fn lyric_layout(
         return TextSize::default();
     }
     let (offset, max_scale) = bounds.fit(alignment, anchor);
-    let scale = (1.0 / target_width).min(max_scale);
+    let scale = (1.0 / target_width).min(max_scale * available_width);
     for part in parts {
         part.center = anchor + (part.center - offset) * scale;
         let zoom = part.factor.max(1.0) * scale;

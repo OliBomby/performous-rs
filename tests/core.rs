@@ -1,4 +1,4 @@
-use performous::{audio, charts, dance, midi, vocals};
+use performous::{audio, charts, charts::types::Metadata, dance, midi, vocals};
 use vocals::types::{Note, Reading, Updates};
 
 fn midi_bytes(track: &[u8]) -> Vec<u8> {
@@ -93,8 +93,14 @@ fn stepmania_cross_measure_holds_stops_and_orphans() {
 #[test]
 fn ultrastar_relative_timing_tempo_and_whitespace() {
     let data = ": 2 2 8 first \r\n- 4 6\nB 8 60\n* 2 2 10  second\nE\ninvalid";
-    let result = charts::ultrastar(data, &mut 1, 120.0, 0.5, true).unwrap();
-    let notes = result.lead.notes;
+    let meta = Metadata {
+        bpm: 120.0,
+        gap: 0.5,
+        relative: true,
+        ..Default::default()
+    };
+    let result = charts::ultrastar(data, &mut 1, &meta).unwrap();
+    let notes = &result.voices[&1].notes;
     assert_eq!(notes[0].text, "first ");
     assert_eq!((notes[1].begin, notes[1].end), (1.0, 1.0));
     assert_eq!((notes[2].begin, notes[2].end), (2.0, 2.5));
@@ -104,9 +110,13 @@ fn ultrastar_relative_timing_tempo_and_whitespace() {
 #[test]
 fn ultrastar_duets_and_invalid_rows() {
     let data = "P1\n: 0 2 9 a\nP 2\nR 4 3 10 b\nP3\nG 9 2 4 c\nE";
-    let result = charts::ultrastar(data, &mut 0, 120.0, 0.0, false).unwrap();
-    assert_eq!(result.lead.notes.len(), 2);
-    assert_eq!(result.second.notes.len(), 2);
+    let mut meta = Metadata {
+        bpm: 120.0,
+        ..Default::default()
+    };
+    let result = charts::ultrastar(data, &mut 0, &meta).unwrap();
+    assert_eq!(result.voices[&1].notes.len(), 2);
+    assert_eq!(result.voices[&2].notes.len(), 2);
     let mut duet = result.duet;
     assert_eq!(duet.notes.len(), 3);
     assert_eq!(duet.notes[2].text, "c");
@@ -114,20 +124,41 @@ fn ultrastar_duets_and_invalid_rows() {
     // Five ordinary ticks plus two double-weight ticks at 120 BPM.
     let summary = duet.normalize(&result.tempos).unwrap();
     assert!((summary.factor - 8. / 9.).abs() < 1e-10);
-    assert!(charts::ultrastar(data, &mut 0, 120.0, 0.0, true).is_err());
+    meta.relative = true;
+    assert!(charts::ultrastar(data, &mut 0, &meta).is_err());
+    meta.relative = false;
     for row in [
         ": -1 1 4",
         ": 5 4096 10",
         ": 1 3 NaN",
         "P",
+        "P0",
+        "P-1",
+        "P99999999999",
         "B 20 0",
         "é 5 4",
         "#key:value",
     ] {
-        assert!(
-            charts::ultrastar(row, &mut 1, 120.0, 0.0, false).is_err(),
-            "{row}"
-        );
+        assert!(charts::ultrastar(row, &mut 1, &meta).is_err(), "{row}");
+    }
+}
+
+#[test]
+fn ultrastar_shared_break_follows_each_singers_last_note() {
+    let meta = charts::txt_header(
+        "#VERSION:1.1.0\n#BPM:120\n#P1:A\n#P2:B\n",
+        &mut 0,
+        true,
+        false,
+    )
+    .unwrap();
+    let body = "P1\n: 2 2 9 a\nP2\n: 4 3 10 b\nP3\n-\nG 9 2 4 c\nE";
+    let lyrics = charts::ultrastar(body, &mut 0, &meta).unwrap();
+    for (number, end) in [(1, 0.5), (2, 0.875)] {
+        let notes = &lyrics.voices[&number].notes;
+        assert_eq!(notes[1].kind, b'-', "singer {number} lost the shared break");
+        assert_eq!((notes[1].begin, notes[1].end), (end, end));
+        assert_eq!(notes[2].text, "c");
     }
 }
 

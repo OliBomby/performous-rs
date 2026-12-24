@@ -6,7 +6,7 @@ use super::{
 };
 use crate::charts::{
     self,
-    parts::{BOTH, LEAD, SECOND, TOGETHER},
+    parts::{BOTH, TOGETHER},
     types::{Lyrics, Metadata, Voice},
 };
 
@@ -115,7 +115,7 @@ impl Chart {
     ) -> Result<Metadata, String> {
         let full = self.status == LoadStatus::Header;
         let mut meta = charts::txt_header(text, line, full, turkic)?;
-        self.vocals.txt_singers(&meta, full);
+        self.vocals.txt_singers(&meta);
         if !full {
             self.import_metadata(root, &mut meta)
                 .map_err(|e| e.to_string())?;
@@ -131,7 +131,7 @@ impl Chart {
         line: &mut u32,
     ) -> Result<Lyrics, String> {
         let body = text.get(meta.body..).ok_or("Invalid song body offset")?;
-        let mut lyrics = charts::ultrastar(body, line, meta.bpm, meta.gap, meta.relative)?;
+        let mut lyrics = charts::ultrastar(body, line, meta)?;
         self.timeline.tempos = std::mem::take(&mut lyrics.tempos);
         for warning in &lyrics.warnings {
             self.add_warning(warning);
@@ -139,29 +139,21 @@ impl Chart {
         Ok(lyrics)
     }
 
-    fn txt_part(
-        &mut self,
-        name: &str,
-        voice: Voice,
-        changes: &mut Vec<Adjustment>,
-    ) -> Result<(), &'static str> {
-        if voice.notes.is_empty() {
-            self.vocals.erase(name);
-            return Ok(());
-        }
-        self.import_part(self.vocals.resolve(name), voice, changes)
-    }
-
     pub fn install_lyrics(
         &mut self,
         lyrics: Lyrics,
         changes: &mut Vec<Adjustment>,
     ) -> Result<(), &'static str> {
-        self.txt_part(LEAD, lyrics.lead, changes)?;
-        self.txt_part(SECOND, lyrics.second, changes)?;
-        if self.vocals.tracks.len() > 1 {
+        for (number, voice) in lyrics.voices {
+            let index = self.vocals.txt_part(number);
+            self.import_part(index, voice, changes)?;
+        }
+        self.vocals
+            .tracks
+            .retain(|part| !part.line.notes.is_empty());
+        if !lyrics.duet.notes.is_empty() {
             self.vocals.duet();
-            self.txt_part(BOTH, lyrics.duet, changes)?;
+            self.import_part(self.vocals.find(BOTH), lyrics.duet, changes)?;
         }
         self.status = LoadStatus::Full;
         Ok(())

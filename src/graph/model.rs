@@ -293,7 +293,9 @@ pub struct ScoreLayout {
     pub center_y: bool,
 }
 
+#[derive(Clone, Copy)]
 pub struct LyricLayout {
+    pub width: f32,
     pub y: f32,
     pub bottom: bool,
     pub spacing: f32,
@@ -301,6 +303,7 @@ pub struct LyricLayout {
 
 #[derive(Default)]
 pub struct Line {
+    pub width: f32,
     pub start: usize,
     pub current: bool,
     pub bottom: bool,

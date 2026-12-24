@@ -411,6 +411,39 @@ impl Text {
         self.draw_label(painter, window, &self.area)
     }
 
+    pub(crate) fn label_size(
+        &mut self,
+        painter: &Painter,
+        bytes: &[u8],
+    ) -> Result<TextSize, String> {
+        self.prepare(painter, bytes)?;
+        Ok(self.run.place_text(0., Align::Center as u8, 1366.))
+    }
+
+    /// Center the label in a menu slot, shrinking long names to stay inside it.
+    pub(crate) fn fitted_label(
+        &mut self,
+        painter: &Painter,
+        window: &mut DrawState,
+        bytes: &[u8],
+        slot: &Layout,
+    ) -> Result<f32, String> {
+        let size = self.label_size(painter, bytes)?;
+        if size.width == 0. || size.height == 0. {
+            return Ok(0.);
+        }
+        let scale = (slot.width / size.width)
+            .min(slot.height / size.height)
+            .min(1.);
+        let width = size.width * scale;
+        let mut area = layout(0.);
+        area.centered(slot.center_x(), slot.center_y(painter.screen_height()))
+            .stretch(width, size.height * scale);
+        self.draw_label(painter, window, &area)
+            .map_err(|e| e.to_string())?;
+        Ok(width)
+    }
+
     pub fn label(
         &mut self,
         painter: &Painter,
@@ -462,6 +495,7 @@ impl Text {
             area.left(),
             self.align as u8,
             super::theme::LYRIC_WIDTH,
+            line.width,
         );
         let style = self.style.as_ref().map_err(String::clone)?;
         // Layout uses advances. Expand the quads only after positioning,
@@ -524,7 +558,13 @@ impl Text {
 }
 
 impl SingTheme {
-    pub(crate) fn wrap_lyrics(&mut self, track: &VocalLine, row: Range<usize>) -> Vec<usize> {
+    pub(crate) fn wrap_lyrics(
+        &mut self,
+        track: &VocalLine,
+        row: Range<usize>,
+        width: f32,
+    ) -> Vec<usize> {
+        let width = f64::from(width);
         let measure = |text: &mut Text| {
             let phrase = text
                 .style
@@ -547,13 +587,13 @@ impl SingTheme {
             && let (Ok(a), Ok(b)) = (&current.style, &preview.style)
             && a.same_font(b)
         {
-            return super::wrap::breaks(track, row, |span| now.width(span));
+            return super::wrap::breaks(track, row, |span| now.width(span) / width);
         }
         let Some(next) = measure(preview) else {
             return Vec::new();
         };
         super::wrap::breaks(track, row, |span| {
-            now.width(span.clone()).max(next.width(span))
+            now.width(span.clone()).max(next.width(span)) / width
         })
     }
 

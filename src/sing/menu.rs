@@ -1,6 +1,6 @@
 //! Vocal setup and the pause menu share a cursor. Changing the mode rebuilds
 //! the track selectors at their defaults while leaving the mode selected.
-use super::{Stage, types::*, voice_menu, voices};
+use super::{Stage, types::*, views::LyricGrid, voice_menu, voices};
 use crate::charts::{
     parts::{BOTH, LEAD, SECOND, TOGETHER},
     types::VocalParts,
@@ -12,14 +12,32 @@ struct Parts {
     names: Vec<String>,
     track_count: usize,
     defaults: [u16; 3],
+    ensemble: Vec<u16>,
     choices: Vec<u16>,
     duet: bool,
 }
 
 impl Parts {
-    fn new(players: usize, tracks: &VocalParts, labels: VoiceLabels) -> Self {
+    fn new(players: usize, tracks: &VocalParts, labels: VoiceLabels, karaoke: bool) -> Self {
         let track_count = tracks.tracks.len();
         let together = tracks.find(TOGETHER);
+        // The library sorts by internal ID. Restore chart order for ensembles.
+        let mut ensemble = Vec::new();
+        if karaoke
+            && track_count >= 3
+            && together == track_count
+            && tracks.find(BOTH) == track_count
+        {
+            ensemble.extend(0..track_count as u16);
+            ensemble.sort_by_key(|&index| match tracks.track(index.into()).id.as_str() {
+                LEAD => 1,
+                SECOND => 2,
+                id => id
+                    .strip_prefix('P')
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(u32::MAX),
+            });
+        }
         let defaults = if together < track_count {
             // XML singer IDs are chart-defined.
             let mut solo = (0..track_count).filter(|&i| i != together);
@@ -50,12 +68,18 @@ impl Parts {
                 format!("{} ({part})", track.name)
             })
             .collect();
+        let slots = if ensemble.is_empty() {
+            players.max(1)
+        } else {
+            players
+        };
         Self {
             labels,
             names,
             track_count,
             defaults,
-            choices: vec![0; players.max(1)],
+            choices: vec![0; slots],
+            ensemble,
             duet: true,
         }
     }
@@ -78,8 +102,16 @@ impl Parts {
                 MenuAction::Mode,
             ));
         }
-        for (player, default) in options.defaults.into_iter().enumerate() {
+        for (player, default) in options
+            .defaults
+            .into_iter()
+            .take(self.choices.len())
+            .enumerate()
+        {
             let index = match default {
+                _ if self.duet && !self.ensemble.is_empty() => {
+                    self.ensemble[player % self.ensemble.len()]
+                }
                 Voice::Lead => self.defaults[0],
                 Voice::Second => self.defaults[1],
                 Voice::Together => self.defaults[2],
@@ -104,8 +136,14 @@ impl Parts {
 
     fn change(&mut self, item: &mut StageRow, direction: i32) {
         let selection = &mut self.choices[item.player];
-        let last = self.names.len().saturating_sub(1) as u16;
-        *selection = step_integer(i32::from(*selection), direction, 1, 0, i32::from(last)) as u16;
+        let last = self.names.len().saturating_sub(1) as i32;
+        // Walk the same order the user sees, even when P10 sorts before P3.
+        if let Some(position) = self.ensemble.iter().position(|part| part == selection) {
+            let next = step_integer(position as i32, direction, 1, 0, last);
+            *selection = self.ensemble[next as usize];
+        } else {
+            *selection = step_integer(i32::from(*selection), direction, 1, 0, last) as u16;
+        }
         if let Some(name) = self.names.get(usize::from(*selection)) {
             item.caption.name.clone_from(name);
         }
@@ -144,7 +182,17 @@ impl Stage {
         tracks: &VocalParts,
         labels: VoiceLabels,
     ) -> bool {
-        let mut parts = Parts::new(players, tracks, labels);
+        self.choose_parts_for_mode(players, tracks, labels, false)
+    }
+
+    pub(super) fn choose_parts_for_mode(
+        &mut self,
+        players: usize,
+        tracks: &VocalParts,
+        labels: VoiceLabels,
+        karaoke: bool,
+    ) -> bool {
+        let mut parts = Parts::new(players, tracks, labels, karaoke);
         let start = parts.track_count <= 1;
         self.menu.nav = menu::state();
         parts.rebuild(&mut self.menu.rows);
@@ -157,15 +205,24 @@ impl Stage {
             .parts
             .as_ref()
             .map_or_else(Voices::default, |parts| {
+                if parts.duet && !parts.ensemble.is_empty() {
+                    // Display order is independent of the number of microphones.
+                    return Voices {
+                        selected: parts.choices.clone(),
+                        visible: parts.ensemble.clone(),
+                        combined: true,
+                        ..Default::default()
+                    };
+                }
                 voices(&parts.choices, parts.duet, parts.track_count)
             })
     }
 
     pub(crate) fn start_parts(&mut self, tracks: &VocalParts) -> Voices {
         let voices = self.selected_parts();
-        if voices.combined && tracks.find(TOGETHER) < tracks.tracks.len() {
-            // SingStar's combined melody drops overlapping syllables. Use
-            // the union of the selected parts for skips and grading.
+        if voices.combined && tracks.find(BOTH) == tracks.tracks.len() {
+            // Ensembles have no combined track, and SingStar's combined
+            // melody drops overlaps. Use the union for skips and grading.
             let mut notes: Vec<_> = voices
                 .visible
                 .iter()
@@ -219,6 +276,70 @@ impl Stage {
         let Some(current) = self.menu.rows.get(cursor) else {
             return Ok(());
         };
+        // The pause menu reuses the same cursor and retains the song's parts.
+        if self.menu.rows[0].action == MenuAction::Begin
+            && let Some(parts) = &self.menu.parts
+            && parts.duet
+            && !parts.ensemble.is_empty()
+        {
+            let height = painter.screen_height();
+            let grid = LyricGrid::new(parts.ensemble.len(), height);
+            let mut display =
+                self.visuals
+                    .popup
+                    .grid(painter, window, self.visuals.player.as_ref())?;
+            // Use the song's row and column order, but pack the popup around
+            // the widest caption and one mic icon instead of a whole phrase.
+            let mut widest = 0_f32;
+            for name in &parts.names {
+                widest = widest.max(display.option_width(name)?);
+            }
+            let columns = grid.columns as f32;
+            let rows = parts.ensemble.len().div_ceil(grid.columns) as f32;
+            let mode = if parts.choices.len() > 1 { 0.65 } else { 0. };
+            let step = ((height - 0.16) / (rows + 2. + mode)).min(0.046);
+            let cell = (widest + 1.65 * step).min(0.9 / columns);
+            let icon = (step * 0.76).min(cell * 0.22);
+            let width = (columns * cell + 0.04).max(0.25);
+            let panel_height = (rows + 2. + mode) * step;
+            let edge = (panel_height - step) * 0.5;
+            let controls = (width - 0.03, step * 0.63);
+            display.grid_backdrop(width, panel_height)?;
+            for (index, row) in self.menu.rows.iter().enumerate() {
+                let y = match row.action {
+                    MenuAction::Begin => -edge,
+                    MenuAction::Mode => -edge + mode * step,
+                    MenuAction::Leave => edge,
+                    _ => continue,
+                };
+                display.grid_label(&row.caption.name, index == cursor, (0., y), controls, &[])?;
+            }
+            let mut icons = Vec::with_capacity(parts.choices.len());
+            for (index, &part) in parts.ensemble.iter().enumerate() {
+                icons.clear();
+                for (player, &choice) in parts.choices.iter().enumerate() {
+                    if choice == part && player < inputs.count() {
+                        icons.push((
+                            crate::playback::mic_color(inputs.name(player)),
+                            current.player == player,
+                        ));
+                    }
+                }
+                let (x, y) = grid.center_in(index, cell, step);
+                display.grid_label(
+                    &parts.names[usize::from(part)],
+                    parts.choices.get(current.player) == Some(&part),
+                    (x, y + 0.5 * mode * step),
+                    (cell - 2. * icon, icon),
+                    &icons,
+                )?;
+            }
+            return display.grid_hint(
+                &current.caption.comment,
+                panel_height * 0.5 + 0.04,
+                controls.1,
+            );
+        }
         let rows = self.menu.rows.iter().map(|row| {
             let color = (row.player < inputs.count())
                 .then(|| crate::playback::mic_color(inputs.name(row.player)));
@@ -313,6 +434,77 @@ mod tests {
     use super::*;
     use crate::charts::{vocal_part, vocal_parts};
     use crate::sing::stage;
+
+    #[test]
+    fn scored_singing_keeps_two_default_staves_on_larger_charts() {
+        let mut stage = stage();
+        let mut tracks = vocal_parts(0);
+        for id in [LEAD, SECOND, "P3"] {
+            tracks.insert(vocal_part(id, id));
+        }
+        stage.choose_parts(3, &tracks, VoiceLabels::default());
+        let voices = stage.start_parts(&tracks);
+        assert_eq!(
+            voices.visible,
+            [LEAD, SECOND].map(|id| tracks.find(id) as u16)
+        );
+    }
+
+    #[test]
+    fn karaoke_uses_every_part_in_chart_order_even_without_mics() {
+        let mut stage = stage();
+        let mut tracks = vocal_parts(0);
+        let ids = [LEAD, SECOND, "P3", "P10"];
+        for (i, id) in ids.iter().enumerate() {
+            let mut part = vocal_part(id, id);
+            part.line.notes.push(crate::charts::types::SungNote {
+                end: i as f64 + 1.,
+                ..Default::default()
+            });
+            tracks.insert(part);
+        }
+        let order = ids.map(|id| tracks.find(id) as u16);
+        for mics in [0, 1, 2, 4] {
+            let bypass = stage.choose_parts_for_mode(mics, &tracks, VoiceLabels::default(), true);
+            assert!(!bypass);
+            let voices = stage.start_parts(&tracks);
+            assert_eq!(voices.selected, order[..mics]);
+            assert_eq!(voices.visible, order);
+            assert_eq!(stage.phase(3.5, false), Phase::Normal);
+            assert_eq!(stage.phase(4.5, false), Phase::Finished);
+        }
+    }
+
+    #[test]
+    fn karaoke_grid_keeps_parts_in_place_when_mics_change_tracks() {
+        let mut stage = stage();
+        let mut tracks = vocal_parts(0);
+        let ids = [LEAD, SECOND, "P3", "P4", "P5", "P6", "P7", "P8", "P9"];
+        for id in ids {
+            tracks.insert(vocal_part(id, id));
+        }
+        let order = ids.map(|id| tracks.find(id) as u16);
+        stage.choose_parts_for_mode(4, &tracks, VoiceLabels::default(), true);
+        stage.move_menu(Command::Next);
+        stage.move_menu(Command::Next);
+        assert_eq!(stage.rows()[stage.cursor()].player, 0);
+        for &part in &order[1..] {
+            stage.activate(false);
+            let voices = stage.selected_parts();
+            assert_eq!(voices.selected, [part, order[1], order[2], order[3]]);
+            assert_eq!(voices.visible, order);
+        }
+        stage.activate(true);
+        assert_eq!(stage.selected_parts().selected[0], order[7]);
+        stage.move_menu(Command::Next);
+        assert_eq!(stage.rows()[stage.cursor()].player, 1);
+        stage.move_menu(Command::Last);
+        assert_eq!(stage.rows()[stage.cursor()].action, MenuAction::Leave);
+        stage.choose_parts_for_mode(0, &tracks, VoiceLabels::default(), true);
+        stage.move_menu(Command::Next);
+        assert_eq!(stage.rows()[stage.cursor()].action, MenuAction::Leave);
+        assert_eq!(stage.selected_parts().visible, order);
+    }
 
     #[test]
     fn song_phase_follows_the_combined_part_only_for_separate_visible_tracks() {

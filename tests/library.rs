@@ -1021,6 +1021,62 @@ fn live_xml_combines_both_unmodified_voices_before_normalization() {
 }
 
 #[test]
+fn live_txt_declared_players_are_independent_across_both_passes() {
+    use performous::library::empty_chart;
+    let input = "#ARTIST:A\n#TITLE:T\n#BPM:120\n#P1:A\n#P2:B\n#duetsingerp3:C\n#P4:D\n#P9:Unused\n\
+                 P1\n: 0 2 9 a\nP2\n: 0 2 9 b\nP3:\n: 0 2 9 c\nP 4\n: 0 2 9 d\nE";
+    let mut chart = empty_chart(0);
+    chart.read_txt_header(input, b".", &mut 0, false).unwrap();
+    assert_eq!(chart.vocals.tracks.len(), 5);
+    assert_eq!(chart.vocals.named("P3").name, "C");
+    chart.finish_header();
+    let mut cached = chart.cache_header().unwrap().restore(0);
+    for chart in [&mut chart, &mut cached] {
+        let mut line = 0;
+        let meta = chart
+            .read_txt_header(input, b".", &mut line, false)
+            .unwrap();
+        let lyrics = chart.read_txt_notes(input, &meta, &mut line).unwrap();
+        chart.install_lyrics(lyrics, &mut Vec::new()).unwrap();
+        assert_eq!(chart.vocals.tracks.len(), 4);
+        for (id, name, text) in [
+            ("Vocals", "A", "a"),
+            ("Duet singer", "B", "b"),
+            ("P3", "C", "c"),
+            ("P4", "D", "d"),
+        ] {
+            let part = chart.vocals.named(id);
+            assert_eq!(part.id, id);
+            assert_eq!(part.name, name);
+            assert_eq!(part.line.text, text);
+        }
+    }
+}
+
+#[test]
+fn live_txt_undeclared_markers_are_masks_even_with_named_singers() {
+    use performous::library::{empty_chart, types::LoadStatus};
+    let input = "#VERSION:1.0.0\n#P3:C\n#BPM:120\n\
+                 P3\n: 0 2 9 c\nP5\n: 4 3 10 b\nP 10\n: 9 2 4 a\nP15\n: 12 2 12 d\nE";
+    let mut chart = empty_chart(0);
+    chart.status = LoadStatus::Header;
+    let meta = chart.read_txt_header(input, b".", &mut 0, false).unwrap();
+    let lyrics = chart.read_txt_notes(input, &meta, &mut 0).unwrap();
+    chart.install_lyrics(lyrics, &mut Vec::new()).unwrap();
+    assert_eq!(chart.vocals.tracks.len(), 4);
+    for (id, text) in [
+        ("Vocals", "bd"),
+        ("Duet singer", "ad"),
+        ("P3", "cbd"),
+        ("P4", "ad"),
+    ] {
+        let part = chart.vocals.named(id);
+        assert_eq!(part.line.text, text, "{id}");
+        assert_eq!(part.high, 12.0, "{id}");
+    }
+}
+
+#[test]
 fn live_txt_preserves_duet_ids_and_discards_empty_singer_slots() {
     use performous::library::{empty_chart, types::LoadStatus};
     let mut chart = empty_chart(0);

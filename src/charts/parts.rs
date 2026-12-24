@@ -7,6 +7,14 @@ pub(crate) const SECOND: &str = "Duet singer";
 pub(crate) const TOGETHER: &str = "Together";
 pub(crate) const BOTH: &str = "Both singers";
 
+fn txt_id(number: u32) -> String {
+    match number {
+        1 => LEAD.to_owned(),
+        2 => SECOND.to_owned(),
+        _ => format!("P{number}"),
+    }
+}
+
 pub fn vocal_part(id: &str, name: &str) -> VocalPart {
     VocalPart {
         id: id.into(),
@@ -54,15 +62,23 @@ impl VocalPart {
 }
 
 impl VocalParts {
-    pub(crate) fn txt_singers(&mut self, meta: &Metadata, full: bool) {
-        if full {
-            self.tracks.clear();
+    pub(crate) fn txt_singers(&mut self, meta: &Metadata) {
+        self.tracks.clear();
+        // Keep the implicit lead visible in the browser for unlabelled songs.
+        self.insert(vocal_part(LEAD, LEAD));
+        for (&number, name) in &meta.singers {
+            let id = txt_id(number);
+            self.insert(vocal_part(&id, if name.is_empty() { &id } else { name }));
         }
-        let singer = |id: &str, name: &str| vocal_part(id, if name.is_empty() { id } else { name });
-        self.insert(singer(LEAD, &meta.first));
-        if full || !meta.second.is_empty() {
-            self.insert(singer(SECOND, &meta.second));
-        }
+    }
+
+    pub(crate) fn txt_part(&mut self, number: u32) -> usize {
+        let id = txt_id(number);
+        self.locate(&id).unwrap_or_else(|index| {
+            // A legacy bitmask can introduce a singer without a header.
+            self.tracks.insert(index, vocal_part(&id, &id));
+            index
+        })
     }
 
     pub fn duet(&mut self) {

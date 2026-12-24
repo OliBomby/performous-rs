@@ -79,7 +79,7 @@ impl Stage {
             logging::record(
                 System::Singing,
                 Level::Debug,
-                format!("Vocal layout order={} (top-to-bottom)", voices.layout_names).as_bytes(),
+                format!("Vocal layout order={}", voices.layout_names).as_bytes(),
             );
         }
         board.start_vocals(singers, audio.inputs(), parts, &voices, audio.output())?;

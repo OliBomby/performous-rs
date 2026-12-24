@@ -23,6 +23,8 @@ use std::sync::LazyLock;
 pub use ultrastar::ultrastar;
 
 pub mod types {
+    use std::collections::BTreeMap;
+
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
     pub enum Format {
         Unknown,
@@ -148,8 +150,8 @@ pub mod types {
         pub audio: String,
         pub instrumental: String,
         pub vocals: String,
-        pub first: String,
-        pub second: String,
+        /// Explicit UltraStar singer declarations, keyed by one-based player number.
+        pub singers: BTreeMap<u32, String>,
         pub year: i32,
         pub start: f64,
         pub end: f64,
@@ -202,9 +204,9 @@ pub mod types {
         pub corrections: Vec<Correction>,
     }
 
+    #[derive(Default)]
     pub struct Lyrics {
-        pub lead: Voice,
-        pub second: Voice,
+        pub voices: BTreeMap<u32, Voice>,
         pub duet: Voice,
         pub tempos: Vec<Tempo>,
         pub warnings: Vec<String>,

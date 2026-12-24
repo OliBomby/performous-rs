@@ -441,7 +441,7 @@ fn lyric_positions_use_the_joined_text_with_only_one_outline() {
         phrase.lyric_origins(&run, &mut origins).unwrap();
         assert_eq!(origins[0], 0.);
         assert!((origins[1] + run.glyphs[1].width - whole.width).abs() < 0.001);
-        let size = super::theme::lyric_layout(run.measured_parts(), &origins, 0., 2, 1366.);
+        let size = super::theme::lyric_layout(run.measured_parts(), &origins, 0., 2, 1366., 1.);
         assert!((size.width * 1366. - whole.width).abs() < 0.001);
     }
 }

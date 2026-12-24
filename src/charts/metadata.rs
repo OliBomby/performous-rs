@@ -91,8 +91,7 @@ impl Default for Metadata {
             audio: String::new(),
             instrumental: String::new(),
             vocals: String::new(),
-            first: String::new(),
-            second: String::new(),
+            singers: Default::default(),
             year: 0,
             start: 0.0,
             end: 0.0,
@@ -127,10 +126,23 @@ pub fn txt_header(
             .split_once(':')
             .ok_or("Invalid txt format, should be #key:value")?;
         let v = value.trim_ascii();
-        if v.is_empty() || (turkic && key.contains('i')) {
+        if turkic && key.contains('i') {
             continue;
         }
-        match key.trim_ascii().to_uppercase().as_str() {
+        let key = key.trim_ascii().to_uppercase();
+        if let Some(number) = key
+            .strip_prefix("DUETSINGERP")
+            .or_else(|| key.strip_prefix('P'))
+            && let Some(id) = super::ultrastar::player_number(number)
+        {
+            // Even an unnamed part declares this marker to be a single voice.
+            info.singers.insert(id, v.to_owned());
+            continue;
+        }
+        if v.is_empty() {
+            continue;
+        }
+        match key.as_str() {
             "BPM" => info.bpm = number(v)?,
             "RELATIVE" => {
                 info.relative = match v.to_ascii_lowercase().as_str() {
@@ -140,8 +152,6 @@ pub fn txt_header(
                 }
             }
             "GAP" => info.gap = number::<f64>(v)? * 1e-3,
-            "DUETSINGERP1" | "P1" => info.first = v.to_owned(),
-            "DUETSINGERP2" | "P2" => info.second = v.to_owned(),
             _ if full => (),
             "TITLE" => info.title = v.trim_start_matches([' ', ':']).into(),
             "ARTIST" => info.artist = v.into(),

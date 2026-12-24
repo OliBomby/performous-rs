@@ -108,7 +108,8 @@ impl Stage {
                 mode_help: painter.translate("Switch between duet and regular singing mode")?,
                 track_help: painter.translate("Change vocal track")?,
             };
-            if !self.choose_parts(count, parts, labels) {
+            let karaoke = painter.settings().read("game/karaoke_mode", Item::count)? != 0;
+            if !self.choose_parts_for_mode(count, parts, labels, karaoke) {
                 return Ok(());
             }
         }

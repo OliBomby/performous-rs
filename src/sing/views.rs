@@ -5,17 +5,82 @@ use super::{
 };
 use crate::{
     charts::types::{SungNote, VocalParts},
+    display::{self, Layer},
     graph::{
         self, Lyrics, VocalArt,
-        types::{Line, Painter, SingTheme, SingerPosition},
+        types::{Line, LyricLayout, Painter, SingTheme, SingerPosition},
     },
     playback::Singers,
 };
+
+// Distances are in screen widths. Choose the largest uniform text scale
+// that fits a typical phrase and two rows, including their slide and shadow.
+// Never let the lyrics currently being sung change a singer's position.
+pub(super) struct LyricGrid {
+    pub(super) columns: usize,
+    row_height: f32,
+    scale: f32,
+    count: usize,
+}
+
+impl LyricGrid {
+    pub(super) fn new(count: usize, height: f32) -> Self {
+        const PHRASE_WIDTH: f32 = 0.56;
+        const PAIR_HEIGHT: f32 = 0.175;
+        let height = (height - 0.08).max(0.01); // leave room for the HUD
+        let candidate = |columns: usize| {
+            let row_height = height / count.div_ceil(columns) as f32;
+            let scale = (row_height / PAIR_HEIGHT)
+                .min(1. / (columns as f32 * PHRASE_WIDTH))
+                .min(1.);
+            Self {
+                columns,
+                row_height,
+                scale,
+                count,
+            }
+        };
+        let mut best = candidate(if count < 4 { 1 } else { 2 });
+        if count >= 4 {
+            for columns in 3..=count {
+                let grid = candidate(columns);
+                if grid.scale > best.scale {
+                    best = grid;
+                }
+            }
+        }
+        best
+    }
+
+    fn center(&self, index: usize) -> (f32, f32) {
+        self.center_in(index, 1. / self.columns as f32, self.row_height)
+    }
+
+    pub(super) fn center_in(&self, index: usize, width: f32, height: f32) -> (f32, f32) {
+        let row = index / self.columns;
+        let rows = self.count.div_ceil(self.columns);
+        let occupied = (self.count - row * self.columns).min(self.columns);
+        let x = (index % self.columns) as f32 + 0.5 - occupied as f32 * 0.5;
+        let y = row as f32 + 0.5 - rows as f32 * 0.5;
+        (x * width, y * height)
+    }
+
+    fn layout(&self) -> LyricLayout {
+        let mut layout = graph::layout(SingerPosition::Full, 2);
+        layout.y = -0.5 * layout.spacing;
+        // The model transform scales the whole pair, including its backdrop.
+        // Measure and wrap in that same local coordinate system.
+        let width = if self.columns == 1 { 1. } else { 0.94 };
+        layout.width = width / (self.columns as f32 * self.scale);
+        layout
+    }
+}
 
 struct Singer {
     index: usize,
     art: VocalArt,
     lyrics: Lyrics,
+    wrap_width: f32,
 }
 
 #[derive(Default)]
@@ -26,7 +91,7 @@ impl VocalScene {
         &self,
         lyrics: &'a mut Lyrics,
         notes: &[SungNote],
-        position: SingerPosition,
+        layout: LyricLayout,
         mut wrap: impl FnMut(std::ops::Range<usize>) -> Vec<usize>,
     ) -> &'a [Line] {
         // Pausing hides the text without advancing the cursor, even when
@@ -37,8 +102,8 @@ impl VocalScene {
         lyrics.prepare_lines_with(
             notes,
             self.time,
-            position,
-            self.karaoke,
+            layout,
+            self.karaoke != 0,
             self.progressive,
             |row| {
                 if self.lyric_wrap {
@@ -68,6 +133,7 @@ impl VocalViews {
                 index,
                 art,
                 lyrics: Lyrics::default(),
+                wrap_width: 0.,
             });
         }
         Ok(())
@@ -114,6 +180,8 @@ impl VocalViews {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let count = self.0.len();
         let scene = &frame.scene;
+        let grid = (scene.karaoke != 0 && count >= 2 && (!scene.instruments || count >= 3))
+            .then(|| LyricGrid::new(count, painter.screen_height()));
         for (index, singer) in self.0.iter_mut().enumerate() {
             let position = singer_position(index, count, scene.instruments);
             let track = parts.track(singer.index);
@@ -127,17 +195,34 @@ impl VocalViews {
                     position,
                 )?;
             }
-            let lines = scene.lines(&mut singer.lyrics, &track.line.notes, position, |row| {
-                theme.wrap_lyrics(&track.line, row)
+            let layout = grid
+                .as_ref()
+                .map_or_else(|| graph::layout(position, scene.karaoke), LyricGrid::layout);
+            let wrap_width = if scene.lyric_wrap { layout.width } else { 0. };
+            if singer.wrap_width != wrap_width {
+                singer.lyrics.reset();
+                singer.wrap_width = wrap_width;
+            }
+            let lines = scene.lines(&mut singer.lyrics, &track.line.notes, layout, |row| {
+                theme.wrap_lyrics(&track.line, row, layout.width)
             });
-            theme.draw_lyrics(
-                painter,
-                window,
-                &track.line,
-                lines,
-                index,
-                scene.lyric_shadow,
-            )?;
+            let mut draw = |window: &mut DrawState| {
+                theme.draw_lyrics(
+                    painter,
+                    window,
+                    &track.line,
+                    lines,
+                    index,
+                    scene.lyric_shadow,
+                )
+            };
+            if let Some(grid) = &grid {
+                let (x, y) = grid.center(index);
+                let transform = display::positioned(x, y, 0., grid.scale);
+                painter.transformed(window, Layer::Model, &transform, draw)?;
+            } else {
+                draw(window)?;
+            }
             if scene.karaoke == 0 {
                 singer
                     .art
@@ -188,6 +273,81 @@ impl PlayerScore {
 mod tests {
     use super::*;
     use crate::charts::types::SungNote;
+
+    #[test]
+    fn karaoke_grid_balances_width_and_height_without_moving_idle_parts() {
+        for (height, count, columns) in [
+            (9. / 16., 3, 1),
+            (9. / 16., 4, 2),
+            (9. / 16., 6, 2),
+            (9. / 16., 9, 3),
+            (3. / 4., 9, 2),
+            (9. / 21., 8, 3),
+        ] {
+            let grid = LyricGrid::new(count, height);
+            assert_eq!(grid.columns, columns, "{count} parts, height {height}");
+            let layout = grid.layout();
+            let width = layout.width * grid.scale;
+            for i in 0..count {
+                let (x, y) = grid.center(i);
+                assert!(x.abs() + width / 2. <= 0.50001);
+                // Allow a full row of travel as the preview slides up.
+                let reach = 2. * layout.spacing * grid.scale;
+                assert!(y.abs() + reach <= height / 2.);
+                for j in 0..i {
+                    let (other_x, other_y) = grid.center(j);
+                    assert!((x - other_x).abs() >= width || (y - other_y).abs() >= 2. * reach);
+                }
+            }
+        }
+        let grid = LyricGrid::new(5, 9. / 16.);
+        assert_eq!(grid.center(4).0, 0.);
+    }
+
+    #[test]
+    fn karaoke_preview_does_not_consume_a_distant_entry_or_fill_a_break() {
+        let mut scene = VocalScene {
+            time: 1.,
+            paused: false,
+            instruments: false,
+            karaoke: 2,
+            progressive: true,
+            lyric_wrap: true,
+            lyric_shadow: false,
+        };
+        let notes = [
+            SungNote {
+                begin: 0.,
+                end: 6.,
+                kind: b':',
+                ..Default::default()
+            },
+            SungNote {
+                kind: b'-',
+                ..Default::default()
+            },
+            SungNote {
+                begin: 14.,
+                end: 15.,
+                kind: b':',
+                ..Default::default()
+            },
+        ];
+        let mut lyrics = Lyrics::default();
+        let layout = graph::layout(SingerPosition::Full, 2);
+        let lines = scene.lines(&mut lyrics, &notes, layout, |_| vec![]);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[1].start, 2);
+        assert_eq!(lyrics.next_begin(&notes), 14.);
+        scene.time = 7.;
+        assert!(
+            scene
+                .lines(&mut lyrics, &notes, layout, |_| vec![])
+                .is_empty()
+        );
+        assert_eq!(lyrics.next_begin(&notes), 14.);
+    }
+
     #[test]
     fn paused_singers_keep_the_next_phrase_for_skip_and_resume() {
         let mut scene = VocalScene {
@@ -218,7 +378,7 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let pos = SingerPosition::Full;
+        let pos = graph::layout(SingerPosition::Full, 0);
         let disabled = |_| panic!("wrapping disabled");
         assert!(scene.lines(&mut lyrics, &notes, pos, disabled).is_empty());
         assert_eq!(lyrics.next_begin(&notes), 4.);

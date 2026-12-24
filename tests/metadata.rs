@@ -9,8 +9,8 @@ fn ultrastar_consumes_headers_up_to_the_first_note() {
     assert_eq!(&source[meta.body..], ": 0 2 3 foo\nE");
     assert_eq!(meta.title, "Song");
     assert_eq!(meta.artist, "Artist");
-    assert_eq!(meta.first, "A");
-    assert_eq!(meta.second, "B");
+    assert_eq!(meta.singers[&1], "A");
+    assert_eq!(meta.singers[&2], "B");
     assert_eq!(meta.audio, "b");
     assert_eq!(meta.vocals, "v");
     assert_eq!(meta.instrumental, "i");
@@ -22,7 +22,7 @@ fn ultrastar_consumes_headers_up_to_the_first_note() {
     let full = txt_header(source, &mut 0, true, false).unwrap();
     assert!(full.title.is_empty());
     assert_eq!(full.body, meta.body);
-    assert_eq!(full.second, meta.second);
+    assert_eq!(full.singers, meta.singers);
     assert_eq!(full.gap, meta.gap);
 }
 

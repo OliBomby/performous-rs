@@ -27,6 +27,20 @@ impl Popup {
         self.theme = None;
     }
 
+    pub(crate) fn grid<'a>(
+        &'a mut self,
+        painter: &'a Painter,
+        window: &'a mut DrawState,
+        player: Option<&'a Texture>,
+    ) -> Result<Display<'a>> {
+        Ok(Display {
+            painter,
+            window,
+            player,
+            theme: self.theme.as_mut().ok_or("Missing menu theme")?,
+        })
+    }
+
     pub fn titles(
         &mut self,
         painter: &Painter,
@@ -80,11 +94,71 @@ impl Popup {
     }
 }
 
-struct Display<'a> {
+pub(crate) struct Display<'a> {
     painter: &'a Painter,
     window: &'a mut DrawState,
     theme: &'a mut InstrumentMenuTheme,
     player: Option<&'a Texture>,
+}
+
+impl Display<'_> {
+    pub(crate) fn grid_backdrop(&mut self, width: f32, height: f32) -> Result<()> {
+        self.backdrop(width, height)
+    }
+
+    pub(crate) fn option_width(&mut self, name: &str) -> Result<f32> {
+        let bytes = name.as_bytes();
+        let label = self.theme.options.option(self.painter, bytes)?;
+        Ok(label.label_size(self.painter, bytes)?.width)
+    }
+
+    pub(crate) fn grid_label(
+        &mut self,
+        caption: &str,
+        selected: bool,
+        center: (f32, f32),
+        size: (f32, f32),
+        icons: &[(StarColor, bool)],
+    ) -> Result<()> {
+        let (x, y) = center;
+        let (width, height) = size;
+        let bytes = caption.as_bytes();
+        let label = if selected {
+            &mut self.theme.option_selected.text
+        } else {
+            self.theme.options.option(self.painter, bytes)?
+        };
+        let mut slot = layout(0.);
+        slot.centered(x, y).stretch(width, height);
+        let measured = label.fitted_label(self.painter, self.window, bytes, &slot)?;
+        // A shared part divides one icon's space without moving the label.
+        let icon = height / icons.len().max(1) as f32;
+        for (i, &(color, active)) in icons.iter().enumerate() {
+            let player = self.player.ok_or("Missing menu player icon")?;
+            let mut area = self.painter.area(player);
+            area.right_at(x - measured * 0.5 - icon * i as f32)
+                .fixed_height(if selected && !active {
+                    icon * 0.68
+                } else {
+                    icon
+                })
+                .center(y);
+            self.painter.tinted(self.window, color, |window| {
+                self.painter.image_at(window, player, &area)
+            })?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn grid_hint(&mut self, text: &str, y: f32, height: f32) -> Result<()> {
+        let mut slot = layout(0.);
+        slot.centered(0., y).stretch(0.9, height);
+        self.theme
+            .comment
+            .text
+            .fitted_label(self.painter, self.window, text.as_bytes(), &slot)?;
+        Ok(())
+    }
 }
 
 impl Surface for Display<'_> {
