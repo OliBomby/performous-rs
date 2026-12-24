@@ -191,8 +191,9 @@ pub fn layout(position: SingerPosition, karaoke: u32) -> LyricLayout {
     let (y, bottom, spacing) = match position {
         P::Full if karaoke >= 2 => (0.0, false, 0.04),
         P::Top => (-0.06, false, 0.04),
-        P::Left | P::Right => (-0.1, true, 0.06),
-        _ => (-0.07, true, 0.04),
+        // Always leave room for the shadow so toggling it keeps both rows in place.
+        P::Left | P::Right => (-0.124, true, 0.06),
+        _ => (-0.094, true, 0.04),
     };
     LyricLayout { y, bottom, spacing }
 }
@@ -404,6 +405,27 @@ mod tests {
         assert!(lyrics.visible().is_empty());
         lyrics.reset();
         assert_eq!(lyrics.next_begin(&notes), 0.0);
+    }
+
+    #[test]
+    fn bottom_rows_reserve_space_for_the_optional_shadow() {
+        use SingerPosition as P;
+        let notes = [syllable(0., 1.), rest(), syllable(1., 2.)];
+        for (position, current, preview) in [
+            (P::Full, 0.094, 0.054),
+            (P::Bottom, 0.094, 0.054),
+            (P::Left, 0.124, 0.064),
+            (P::Right, 0.124, 0.064),
+        ] {
+            let mut lyrics = lyrics();
+            lyrics.prepare_lines(&notes, 0., position, 1, false);
+            let rows = lyrics.visible();
+            assert_eq!(rows.len(), 2);
+            for (row, margin) in rows.iter().zip([current, preview]) {
+                let bottom_gap = 0.375 - row.position().top(0.75);
+                assert!((bottom_gap - margin).abs() < 1e-6, "gap {bottom_gap}");
+            }
+        }
     }
 
     #[test]

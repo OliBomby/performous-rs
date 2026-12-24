@@ -556,9 +556,6 @@ impl SingTheme {
         for (row, line) in rows.iter_mut().zip(lines) {
             row.size = row.text.prepare_line(painter, track, line, voice)?;
             row.dimensions = line.position();
-            if shadow && line.bottom {
-                row.dimensions.shift(0., -0.024);
-            }
         }
         let backdrop = if shadow {
             shadow_quad(rows.iter().zip(lines).filter_map(|(row, line)| {
