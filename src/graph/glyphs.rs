@@ -129,15 +129,23 @@ fn bounds(part: &TextPart, y: f32) -> Layout {
     rectangle(part.center, y, part.width, part.height)
 }
 
-fn quads(out: &mut Vec<Vertex>, parts: &[TextPart], y: f32, height: f32, layer: LyricLayer) {
+fn quads(
+    out: &mut Vec<Vertex>,
+    parts: &[TextPart],
+    y: f32,
+    first_lift: f32,
+    height: f32,
+    layer: LyricLayer,
+) {
     out.clear();
     out.reserve(4 * parts.len());
-    for part in parts {
+    for (i, part) in parts.iter().enumerate() {
         // In lyric mode core.frag uses the first two vertex color channels
         // to select the mask and palette for each occurrence of a syllable.
         let fill = f32::from(layer == LyricLayer::Fill);
         let active = f32::from(part.factor > 1.);
-        let mut quad = bounds(part, y).quad(height, Uv::FULL, false, &[]);
+        let center_y = if i == 0 { y - first_lift } else { y };
+        let mut quad = bounds(part, center_y).quad(height, Uv::FULL, false, &[]);
         for vertex in &mut quad.vertices {
             vertex.color = [fill, active, 0., 1.];
         }
@@ -476,6 +484,7 @@ impl Text {
         painter: &Painter,
         window: &mut DrawState,
         y: f32,
+        first_lift: f32,
         shadow: Option<&Quad>,
     ) -> Result<(), String> {
         let height = painter.screen_height();
@@ -500,7 +509,14 @@ impl Text {
                     LyricLayer::Fill if !ink.fill_enabled => return Ok(()),
                     _ => {}
                 }
-                quads(&mut self.vertices, &self.run.parts, y, height, layer);
+                quads(
+                    &mut self.vertices,
+                    &self.run.parts,
+                    y,
+                    first_lift,
+                    height,
+                    layer,
+                );
                 painter.glyph_quads(window, &self.images, &self.vertices)
             },
         )
@@ -575,6 +591,7 @@ impl SingTheme {
                     painter,
                     window,
                     row.dimensions.top(height),
+                    line.first_lift_px / painter.screen_width(),
                     backdrop.as_ref().filter(|_| line.current),
                 )
             })?;
@@ -636,10 +653,11 @@ mod tests {
         parts[1].width = 0.;
         let mut vertices = Vec::new();
         for (layer, fill) in [(LyricLayer::Outline, 0.), (LyricLayer::Fill, 1.)] {
-            quads(&mut vertices, &parts, 0.2, 0.56, layer);
+            quads(&mut vertices, &parts, 0.2, 0.004, 0.56, layer);
             assert_eq!(vertices.len(), parts.len() * 4);
             for (index, part) in parts.iter().enumerate() {
-                let area = rectangle(part.center, 0.2, part.width, part.height);
+                let y = if index == 0 { 0.2 - 0.004 } else { 0.2 };
+                let area = rectangle(part.center, y, part.width, part.height);
                 let quad = area.quad(0.56, Uv::FULL, false, &[]);
                 for (vertex, expected) in vertices[index * 4..].iter().zip(quad.vertices) {
                     assert_eq!(vertex.position, expected.position);

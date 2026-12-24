@@ -9,6 +9,7 @@ struct Row {
     start: usize,
     end: usize,
     expires: f64,
+    long_gap: bool,
     slide_start: Option<f64>,
     fade: Animation,
 }
@@ -101,10 +102,16 @@ impl Lyrics {
             self.next = end + usize::from(self.pending.is_empty() && end < notes.len());
             let mut fade = Animation::new(0.0, 0.6);
             fade.set_target(1.0);
+            // Measure silence from the previous sung note, or song start for an intro.
+            let previous_end = notes[..start]
+                .iter()
+                .rfind(|n| n.kind != b'-')
+                .map_or(0., |n| n.end);
             self.rows.push_back(Row {
                 start,
                 end,
                 expires: notes[end - 1].end,
+                long_gap: note.begin >= previous_end + 3.,
                 slide_start: None,
                 fade,
             });
@@ -122,6 +129,11 @@ impl Lyrics {
             };
             line.start = row.start;
             line.offset = (row.slide_offset(time) * f64::from(spacing)) as f32;
+            line.first_lift_px = if self.count == 0 && row.long_gap {
+                conductor_lift(words[0].begin - time)
+            } else {
+                0.
+            };
             line.zoom.clear();
             line.zoom
                 .extend(words.iter().map(|note| zoom(note, time, progressive)));
@@ -170,6 +182,27 @@ impl Lyrics {
 }
 
 pub(super) const MAX_ZOOM: f64 = 1.1;
+
+// Rise smoothly, hold for 90 ms, then accelerate into the first syllable.
+fn conductor_lift(remaining: f64) -> f32 {
+    const LEAD: f64 = 1.5;
+    const PEAK: f64 = 0.37;
+    const DROP: f64 = 0.28;
+    const HEIGHT_PX: f64 = 4.;
+
+    if !(0.0..LEAD).contains(&remaining) {
+        return 0.;
+    }
+    let lift = if remaining > PEAK {
+        let t = (LEAD - remaining) / (LEAD - PEAK);
+        t * t * (3. - 2. * t)
+    } else if remaining > DROP {
+        1.
+    } else {
+        1. - (1. - remaining / DROP).powf(2.25)
+    };
+    (HEIGHT_PX * lift) as f32
+}
 
 fn zoom(note: &Note, time: f64, progressive: bool) -> f32 {
     if time < note.begin || time.is_nan() || note.begin.is_nan() {
@@ -332,6 +365,53 @@ mod tests {
         Note {
             kind: b'-',
             ..Note::default()
+        }
+    }
+
+    #[test]
+    fn lift_requires_three_seconds_since_the_last_sung_note_or_song_start() {
+        let notes = [
+            syllable(3., 6.),
+            rest(),
+            syllable(8.999, 9.5),
+            rest(),
+            rest(),
+            syllable(12.5, 13.),
+        ];
+        let mut lyrics = lyrics();
+        for (start, expected) in [(3., 4.), (8.999, 0.), (12.5, 4.)] {
+            lyrics.prepare_lines(&notes, start - 0.3, SingerPosition::Full, 1, false);
+            assert_eq!(
+                lyrics.visible()[0].first_lift_px,
+                expected,
+                "entry at {start}"
+            );
+        }
+        lyrics.reset();
+        lyrics.prepare_lines(&[syllable(2.99, 4.)], 2.69, SingerPosition::Full, 1, false);
+        assert_eq!(lyrics.visible()[0].first_lift_px, 0.);
+    }
+
+    #[test]
+    fn conductor_lift_rises_holds_and_accelerates_into_the_highlight() {
+        let notes = [syllable(5., 6.), syllable(6., 7.)];
+        let mut lyrics = lyrics();
+        for (before, expected) in [
+            (1.5, 0.),
+            (0.935, 2.),
+            (0.37, 4.),
+            (0.28, 4.),
+            (0.14, 3.1591),
+            (0.07, 1.9061),
+            (0., 0.),
+        ] {
+            lyrics.prepare_lines(&notes, 5. - before, SingerPosition::Full, 0, false);
+            let line = &lyrics.visible()[0];
+            assert!(
+                (line.first_lift_px - expected).abs() < 0.001,
+                "at {before}s before entry"
+            );
+            assert_eq!(line.zoom, [if before == 0. { 1.1 } else { 1. }, 1.]);
         }
     }
 

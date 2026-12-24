@@ -306,5 +306,6 @@ pub struct Line {
     pub y: f32,
     pub alpha: f32,
     pub offset: f32,
+    pub first_lift_px: f32,
     pub zoom: Vec<f32>,
 }
