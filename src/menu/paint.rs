@@ -94,15 +94,15 @@ fn qr_texture(painter: &Painter, url: &str) -> Result<Option<crate::textures::Te
         // A URL over the encoder's capacity can still be displayed as text.
         return Ok(None);
     };
-    // get_module returns white outside the code. Leave a four-module
-    // quiet zone on every side, independent of the menu background.
+    // Keep a thin white edge between the code and the menu artwork.
+    const BORDER: i32 = 1;
     // Give each module several texels so filtering cannot blur it away.
     const SCALE: i32 = 6;
-    let side = (code.size() + 8) * SCALE;
+    let side = (code.size() + 2 * BORDER) * SCALE;
     let mut pixels = Vec::with_capacity((side * side * 4) as usize);
     for y in 0..side {
         for x in 0..side {
-            let value = if code.get_module(x / SCALE - 4, y / SCALE - 4) {
+            let value = if code.get_module(x / SCALE - BORDER, y / SCALE - BORDER) {
                 0
             } else {
                 255
@@ -179,8 +179,8 @@ impl Intro {
 
         // Keep the theme's text anchor where possible. Reserve room for
         // the code on the right and the menu description at the bottom.
-        const SIZE: f32 = 0.12;
-        const GAP: f32 = 0.015;
+        const SIZE: f32 = 0.10;
+        const GAP: f32 = 0.008;
         let height = painter.screen_height();
         let y = label
             .dimensions
@@ -189,7 +189,7 @@ impl Intro {
         label.text.prepare(painter, text)?;
         let area = label.text.area().fit_inside(0.34, 0.06);
         let x = label.dimensions.left().clamp(
-            -0.48 + GAP + area.width * 0.5,
+            -0.48 + area.width * 0.5,
             0.48 - SIZE - GAP - area.width * 0.5,
         );
         area.centered(x, y);
@@ -197,17 +197,6 @@ impl Intro {
         code.fixed_width(SIZE)
             .left_at(area.right_edge() + GAP)
             .center(y);
-        let mut backdrop = crate::textures::solid(
-            area.left() - GAP,
-            y - SIZE * 0.5,
-            code.left(),
-            y + SIZE * 0.5,
-        );
-        for vertex in &mut backdrop.vertices {
-            vertex.color = [0., 0., 0., 0.55];
-        }
-        painter.blend(window, crate::textures::types::Blend::Alpha);
-        painter.solid_strip(window, &backdrop.vertices)?;
         label.text.draw_simple(painter, window)?;
         painter.image_at(window, qr, &code)?;
         Ok(())
