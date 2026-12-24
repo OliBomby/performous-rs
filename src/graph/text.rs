@@ -241,19 +241,16 @@ impl Phrase<'_> {
     ) -> super::AssetResult<LyricMetrics> {
         let font = self.style.font;
         let mut run = TextRun::default();
-        for index in row.clone() {
-            let bytes = track.syllable(index).as_bytes();
-            run.bytes.extend_from_slice(bytes);
-            let width = if bytes.is_empty() {
+        run.update_syllables(track, row.start, std::iter::repeat_n(1., row.len()));
+        let mut start = 0;
+        for glyph in &mut run.glyphs {
+            let bytes = &run.bytes[start..glyph.end];
+            glyph.width = if bytes.is_empty() {
                 0.
             } else {
                 (self.layout.lyric_extents(bytes, &font)?.width + font.border) / font.scale
             };
-            run.glyphs.push(Glyph {
-                end: run.bytes.len(),
-                width,
-                ..Default::default()
-            });
+            start = glyph.end;
         }
         let mut origins = Vec::new();
         self.lyric_origins(&run, &mut origins)?;

@@ -173,6 +173,52 @@ fn sung(words: &[&str]) -> performous::charts::types::VocalLine {
 }
 
 #[test]
+fn lyric_lookalikes_follow_the_word_across_notes_and_keep_highlight_boundaries() {
+    use performous::graph::types::{Line, TextRun};
+    let track = sung(&["kutе", " е", "", "gai", " С", "о", "оl!", " café"]);
+    let mut line = Line {
+        zoom: vec![1.; 8],
+        ..Default::default()
+    };
+    let mut run = TextRun::default();
+    assert!(run.update_lyrics(&track, &line));
+    assert_eq!(run.bytes, "kute egai Cool! café".as_bytes());
+    assert_eq!(
+        run.glyphs.iter().map(|g| g.end).collect::<Vec<_>>(),
+        [4, 6, 6, 9, 11, 12, 15, 21]
+    );
+    assert_eq!(track.syllable(1), " е");
+    line.zoom[1] = 1.1;
+    assert!(!run.update_lyrics(&track, &line));
+    assert_eq!(run.glyphs[1].factor, 1.1);
+    assert!(run.update_label(track.text.as_bytes()));
+    assert_eq!(run.bytes, track.text.as_bytes());
+}
+
+#[test]
+fn lyric_lookalikes_leave_cyrillic_words_and_other_scripts_intact() {
+    use performous::graph::types::{Line, TextRun};
+    let track = sung(&[
+        "Hello,сосна ",
+        "СОС мир ",
+        "ЯзыкA ",
+        "歌 αβ ",
+        "рор song",
+        " Сafé Noёl",
+    ]);
+    let line = Line {
+        zoom: vec![1.; 6],
+        ..Default::default()
+    };
+    let mut run = TextRun::default();
+    assert!(run.update_lyrics(&track, &line));
+    assert_eq!(
+        str::from_utf8(&run.bytes).unwrap(),
+        "Hello,сосна СОС мир ЯзыкA 歌 αβ рор song Café Noël"
+    );
+}
+
+#[test]
 fn lyric_cache_reuses_measured_syllables_and_updates_zoom_on_every_frame() {
     use performous::graph::types::{Line, TextRun};
     let mut run = TextRun::default();

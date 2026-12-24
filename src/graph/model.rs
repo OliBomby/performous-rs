@@ -72,6 +72,7 @@ pub struct Glyph {
 #[derive(Default)]
 pub struct TextRun {
     pub bytes: Vec<u8>,
+    pub(super) original: Option<Vec<u8>>,
     pub glyphs: Vec<Glyph>,
     pub parts: Vec<TextPart>,
     pub lyrics: bool,
