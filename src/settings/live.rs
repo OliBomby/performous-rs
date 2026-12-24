@@ -12,7 +12,9 @@ static MONITOR: AtomicBool = AtomicBool::new(false);
 static RATIO: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static ROUND_TRIP: AtomicU32 = AtomicU32::new(0);
 static DIFFICULTY: AtomicU32 = AtomicU32::new(0);
-static PLAYLIST_TIMEOUT: AtomicU32 = AtomicU32::new(0);
+static PLAYLIST_TIMEOUT: AtomicU32 = AtomicU32::new(15);
+static CONFIRMATION_HORIZON: AtomicU32 = AtomicU32::new(8);
+pub(super) const FIFO: u16 = 61;
 
 pub fn publish(name: &str, value: f64) {
     match name {
@@ -26,6 +28,7 @@ pub fn publish(name: &str, value: f64) {
         "audio/pass-through_ratio" => RATIO.store((value as f32).to_bits(), Relaxed),
         "audio/round-trip" => ROUND_TRIP.store((value as f32).to_bits(), Relaxed),
         "game/difficulty" => DIFFICULTY.store(value as u32, Relaxed),
+        "game/confirmation_horizon" => CONFIRMATION_HORIZON.store(value as u32, Relaxed),
         "game/playlist_screen_timeout" => PLAYLIST_TIMEOUT.store(value as u32, Relaxed),
         _ => {}
     }
@@ -60,7 +63,13 @@ pub fn difficulty() -> u32 {
 pub(crate) fn round_trip() -> f32 {
     f32::from_bits(ROUND_TRIP.load(Relaxed))
 }
-#[cfg(any(test, feature = "webserver"))]
+pub(crate) fn confirmation_horizon() -> f64 {
+    match CONFIRMATION_HORIZON.load(Relaxed) {
+        minutes if minutes >= u32::from(FIFO) => f64::INFINITY,
+        minutes => f64::from(minutes) * 60.,
+    }
+}
+
 pub(crate) fn playlist_timeout() -> u32 {
     PLAYLIST_TIMEOUT.load(Relaxed)
 }

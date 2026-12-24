@@ -10,9 +10,9 @@ pub(crate) const LABELS: &[&str] = &[
     "View playlist",
     "Search and add",
     "Request as",
-    "Your name (optional)",
+    "Your name (required)",
     "Requested by",
-    "Name must be 24 characters or fewer.",
+    "Enter a name of 1 to 24 characters.",
     "Sort by",
     "Artist",
     "Title",
@@ -88,6 +88,10 @@ pub mod types {
         pub duration: f64,
         #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
         pub entry_id: Option<u64>,
+        #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+        pub confirmed: Option<bool>,
+        #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+        pub starts_in: Option<f64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub requested_by: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,26 +167,13 @@ impl Song {
 }
 
 #[cfg(feature = "webserver")]
-pub(crate) fn playlist_song(song: &crate::library::Song) -> Song {
-    let chart = song.read();
-    let mut row = snapshot(
+pub(crate) fn playlist_song(row: &crate::playlist::Entry) -> Song {
+    let chart = row.song.read();
+    snapshot(
         &chart.info,
         chart.status == crate::library::types::LoadStatus::ParserError,
-        chart.cached_duration(),
-    );
-    if row.duration < 1. {
-        // Never block a stage edit on an uncached playlist file probe.
-        let path = chart.music.backing_audio().to_vec();
-        drop(chart);
-        row.duration = crate::library::types::Chart::probe_duration(&path).unwrap_or_default();
-        if row.duration >= 1. {
-            let chart = song.read();
-            if chart.music.backing_audio() == path {
-                chart.set_cached_duration(row.duration);
-            }
-        }
-    }
-    row
+        row.duration,
+    )
 }
 
 impl Song {
@@ -242,18 +233,19 @@ pub fn post(path: &str, body: &[u8], count: usize) -> Post {
             let Ok(mut song) = serde_json::from_value::<Song>(data) else {
                 return Post::malformed();
             };
-            if let Some(name) = song.requested_by.as_deref() {
-                let name = name.trim();
-                // HTML maxlength counts UTF-16 code units.
-                if name.encode_utf16().count() > 24
-                    || name
-                        .chars()
-                        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-                {
-                    return Post::reply(400, "Invalid requester name.");
-                }
-                song.requested_by = (!name.is_empty()).then(|| name.to_owned());
+            let name = song.requested_by.as_deref().unwrap_or_default().trim();
+            if name.is_empty() {
+                return Post::reply(400, "A requester name is required.");
             }
+            // HTML maxlength counts UTF-16 code units.
+            if name.encode_utf16().count() > 24
+                || name
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+            {
+                return Post::reply(400, "Invalid requester name.");
+            }
+            song.requested_by = Some(name.to_owned());
             command.song = song;
             Operation::Add
         }

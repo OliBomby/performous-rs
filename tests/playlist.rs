@@ -21,16 +21,22 @@ fn navigation_cancels_the_countdown_and_button_takes_precedence() {
 }
 
 #[test]
+fn playlist_times_show_hours_only_from_one_hour_onward() {
+    let mut time = Schedule::default();
+    time.caption(1, "A", "B", 3599.5, 0);
+    assert_eq!(time.caption(2, "A", "B", 0.5, 0), "#2: A - B 59:59");
+    assert_eq!(time.caption(3, "A", "B", 1305.0, 0), "#3: A - B 1:00:00");
+    assert_eq!(time.caption(4, "A", "B", 0.0, 0), "#4: A - B 1:21:45");
+}
+
+#[test]
 fn elapsed_time_keeps_complete_days() {
     let mut time = Schedule::default();
-    assert_eq!(time.caption(1, "", "", 45.5, 15), "#1:  -  +00:00:00");
-    assert_eq!(time.caption(2, "A", "B", 59.5, 15), "#2: A - B +00:01:00");
-    assert_eq!(
-        time.caption(3, "A", "BC", 86400.0, 0),
-        "#3: A - BC +00:02:15"
-    );
-    assert_eq!(time.caption(4, "A", "Bé", 0.0, 0), "#4: A - Bé +24:02:15");
-    assert_eq!(time.caption(5, "A", "B", 0.0, 0), "#5: A - B +24:02:15");
+    assert_eq!(time.caption(1, "", "", 45.5, 15), "#1:  -  00:00");
+    assert_eq!(time.caption(2, "A", "B", 59.5, 15), "#2: A - B 01:00");
+    assert_eq!(time.caption(3, "A", "BC", 86400.0, 0), "#3: A - BC 02:15");
+    assert_eq!(time.caption(4, "A", "Bé", 0.0, 0), "#4: A - Bé 24:02:15");
+    assert_eq!(time.caption(5, "A", "B", 0.0, 0), "#5: A - B 24:02:15");
 }
 
 #[test]
@@ -39,7 +45,7 @@ fn invalid_duration_does_not_spoil_later_entries() {
     for invalid in [f64::NAN, -5.0, f64::INFINITY] {
         time.caption(1, "", "", invalid, 15);
     }
-    assert_eq!(time.caption(4, "", "", 0.0, 0), "#4:  -  +00:00:45");
+    assert_eq!(time.caption(4, "", "", 0.0, 0), "#4:  -  00:45");
 }
 
 #[test]

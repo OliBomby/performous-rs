@@ -214,7 +214,7 @@ impl State {
         selection_animation: f64,
     ) -> Layout {
         let (slots, x, margin, top, step, selected_step) = match style {
-            Style::Playlist => (7, -0.35, 0.04, -0.15_f32, 0.05, 0.049),
+            Style::Playlist => (7, -0.44, 0.04, -0.15_f32, 0.05, 0.049),
             Style::Paths => (13, -0.45, 0.04, -0.15, 0.03, 0.03),
             _ => (5, -0.35, 0.03, -0.1, 0.065, 0.065),
         };

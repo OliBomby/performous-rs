@@ -81,8 +81,15 @@ impl PanelHost<'_> {
 
     pub(super) fn update_screen(&mut self) -> AssetResult<()> {
         let desktop = self.desktop;
+        // Restarting the stage keeps the same request and its elapsed airtime.
+        let restarting = desktop.pending.get() == Some(ScreenId::Sing);
         desktop.transition(|_, change| match change {
-            super::Transition::Leave(index) => self.dispatch(Some(index), Request::Leave),
+            super::Transition::Leave(index) => {
+                if index == ScreenId::Sing && !restarting {
+                    self.queue.finish();
+                }
+                self.dispatch(Some(index), Request::Leave)
+            }
             super::Transition::Enter(index) => self.dispatch(Some(index), Request::Enter),
         })
     }

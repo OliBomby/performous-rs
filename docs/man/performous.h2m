@@ -186,6 +186,81 @@ If a reverse proxy forwards requests to Performous on the same
 computer, you can use the event URL with \fBLocalhost\fR access.
 Remove the entry to restore automatic detection.
 
+[fair song queue]
+.SS "Requesting songs"
+Enter your name in the web interface before adding a song. Use the same
+name all evening, even on another phone. On a shared phone, change the
+name for each singer. The browser remembers the last name when possible.
+Performous ignores capitalization and spaces at either end.
+Two people called Alex should use distinct names such as Alex B and Alex K.
+Names are public and work on trust. There are no accounts.
+.PP
+You can add your whole list at once. Your songs stay in your chosen order.
+Each person has one place in the scheduling decision, however many songs
+they submit. Songs added directly on the desktop share one unnamed place.
+When you leave, remove your remaining requests from the playlist.
+Closing your browser leaves them in the queue.
+.SS "Reading the playlist"
+The time beside a song estimates how long until it starts.
+Times show minutes and seconds. Waits of an hour or more also show hours,
+as in \fB1:21:45\fR.
+A tilde, as in \fB~12:30\fR, means the position can still change.
+A time without a tilde, as in \fB05:00\fR, means the position
+is confirmed. New arrivals cannot jump
+ahead of a confirmed song. Cancellations can bring it forward, and
+pauses or scoring screens can delay it. Manual moves on the desktop or web can
+override even a confirmed position.
+.PP
+In the web playlist, select a song to move it up or down, set its
+position (1 is first), or remove it. On larger screens you can also
+drag songs into place. A manual move takes effect immediately.
+Songs marked with a tilde can still move when the queue recalculates.
+.PP
+Under \fBConfigure\fR, open \fBGame\fR and select
+\fBConfirm songs ahead (minutes)\fR. The default is \fB8\fR.
+Performous confirms a song when its estimated start is within the window,
+including the exact boundary. It counts the remaining playing time and
+the playlist screen timeout between songs. If the song length is
+unknown, the estimate uses three minutes. If a twelve-minute song is
+due to start in seven minutes, its position is already confirmed.
+A newcomer may therefore wait more than eight minutes.
+.PP
+Choose \fB0\fR to keep all upcoming positions flexible until playback.
+Choose a value from 1 to 60 for more notice, or go one step past 60
+to \fBinfinity\fR to fix the current order and append every new request in
+submission order. Shortening the window keeps existing confirmations.
+Press \fBCtrl+S\fR to save the setting.
+.SS "Who goes next?"
+For each flexible position, Performous considers the next song from
+each person. Anyone still waiting for a first turn goes ahead of
+everyone who has already had one. A turn already playing, confirmed or
+placed earlier in the proposed order counts. A steady stream of new
+singers can make the wait for a second turn very long.
+.PP
+Within each group, Performous aims for equal singing time.
+Each second of playback earns an equal share for everyone with a song
+playing or waiting. With four people, each earns one minute of share
+during four minutes of playback. The singer uses four minutes, putting
+them three minutes ahead of their share. The others are each one minute
+behind. Pauses earn nothing. Your balance and first turn are remembered
+until Performous exits, even if your list runs out. You earn no share
+while you have no song playing or waiting.
+.PP
+To compare candidates, take the time each person has used, subtract
+their earned share, then add a quarter of the length of their next song.
+The lowest number wins. Earlier requests break ties.
+For example, Charlie is two minutes behind and wants an eight-minute
+song, giving a score of zero. Alice is exactly on her share and wants
+a four-minute song, giving a score of one. Charlie goes first if both
+have sung. Dave, who has never sung, goes ahead of both.
+.PP
+Performous builds the rest of the list by counting the remaining
+current song and giving each earlier scheduled song its full length
+in the calculation. The quarter-length adjustment only helps decide
+the next position. Only playback changes the lasting balance.
+A new request or cancellation causes the flexible part to be
+calculated again. A solo singer can keep going as long as they like.
+
 [song loudness]
 In \fBConfigure\fR, open \fBAudio\fR to adjust both loudness settings.
 \fBNormalize loudness of songs\fR is on by default.

@@ -100,12 +100,17 @@ impl Host {
     }
 
     pub fn playlist(&self) -> Vec<Song> {
-        self.queue
-            .snapshot()
+        let queue = self.queue.snapshot();
+        let mut start = queue.first_start;
+        queue
             .items()
             .iter()
-            .map(|row| {
-                let mut song = web::playlist_song(&row.song);
+            .enumerate()
+            .map(|(index, row)| {
+                let mut song = web::playlist_song(row);
+                song.starts_in = Some(start);
+                song.confirmed = Some(index < queue.confirmed);
+                start += song.duration + queue.gap;
                 song.entry_id = Some(row.id);
                 song.requested_by.clone_from(&row.requested_by);
                 song
@@ -402,7 +407,9 @@ mod tests {
             let rows: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
             let healthy = rows.iter().find(|row| row["HasError"] == false).unwrap();
             assert_eq!(healthy["ChartId"], 0);
-            let mut request = web::post("/api/add", healthy.to_string().as_bytes(), 0).song;
+            let mut data = healthy.clone();
+            data["RequestedBy"] = "Lee".into();
+            let mut request = web::post("/api/add", data.to_string().as_bytes(), 0).song;
             assert_eq!(host.add(&request), Added::Queued);
             assert_eq!(host.queue.take(0).as_ref(), Some(&good));
             request.chart_id = None;
@@ -439,6 +446,9 @@ mod tests {
         let json = web::songs(List::Playlist, &host.playlist()).unwrap();
         let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(rows[0]["RequestedBy"], "Jules");
+        assert_eq!(rows[0]["StartsIn"], 0.);
+        assert_eq!(rows[0]["Confirmed"], true);
+        assert!(rows[1]["StartsIn"].as_f64().unwrap() > 0.);
         assert_eq!(rows[1]["RequestedBy"], "Maya");
         assert!(
             !host

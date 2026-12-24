@@ -461,10 +461,6 @@ fn duration_with(
 }
 
 impl Chart {
-    pub(crate) fn duration_seconds(&self) -> f64 {
-        self.resolve_duration(None)
-    }
-
     pub(crate) fn resolve_duration(&self, opened: Option<f64>) -> f64 {
         duration_with(self, opened, Self::probe_duration)
     }
@@ -1056,7 +1052,7 @@ mod duration_tests {
         assert!(song.needs_preview_duration());
         assert_eq!(duration_with(&queued, None, |_| Ok(78.25)), 78.25);
         assert_eq!(info.title, "");
-        assert_eq!(song.duration_seconds(), 78.25);
+        assert_eq!(song.resolve_duration(None), 78.25);
         assert!(!song.needs_preview_duration());
         assert_eq!(song.cache_header().unwrap().duration, 0.);
     }

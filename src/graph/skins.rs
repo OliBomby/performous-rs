@@ -334,6 +334,7 @@ pub(crate) fn playlist_screen_theme(painter: &Painter) -> AssetResult<PlaylistSc
         bg: painter.image("songs_bg.svg")?,
         options: super::menu_labels(false),
         option_selected: painter.themed("mainmenu_option_selected.svg")?,
+        time_selected: painter.themed("mainmenu_option_selected.svg")?,
         comment: painter.themed("mainmenu_comment.svg")?,
         short_comment: painter.themed("mainmenu_short_comment.svg")?,
         comment_bg: painter.image("mainmenu_comment_bg.svg")?,

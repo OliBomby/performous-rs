@@ -4,62 +4,42 @@
 */
 "use strict";
 
-/*
-    On refresh playlist button click make an API call to get the current playlist.
-    Once the data is arrived parse it and clear the list and sortable list.
-    Then loop through the returned data to append rows to the list.
-    Each row is clickable. If clicked it'll show the general information of this song.
-    This will be shown through a modal. One can also change the position and remove the song from playlist again.
-*/
+// The server supplies times and confirmations from the same queue snapshot.
 $("#refresh-playlist").click(function () {
     $.get("api/getCurrentPlaylist.json", function (data) {
-        var database = data;
-        $.get("api/getplaylistTimeout", function (playlistTimeOut) {
-            var timeout = parseInt(playlistTimeOut);
-            var totalTime = 0;
-            clearList("playlist-songs");
-            clearList("playlist-songs-sortable");
-
-            $.each(database, function (iterator, songObject) {
-                totalTime += songObject.Duration + timeout;
-                var songMeta = "";
-                songMeta += songObject.Language.length > 0 ? " | " + songObject.Language : "";
-                songMeta += songObject.Edition.length > 0 ? " | " + songObject.Edition : "";
-                songMeta += songObject.ProvidedBy.length > 0 ? " | " + songObject.ProvidedBy : "";
-                songMeta += songObject.Comment.length > 0 ? " | " + songObject.Comment : "";
-                var position = String(iterator + 1).padStart(2, '0') + ".";
-                var errorMeta = songObject.HasError ? "⚠️" : "";
-                var row = $("<a>", {
-                    href: "#",
-                    "class": "list-group-item",
-                    "data-toggle": "modal",
-                    "data-target": "#dynamic-modal"
-                });
-                var requester = songObject.RequestedBy ? "[" + songObject.RequestedBy + "] " : "";
-                row.text(errorMeta + position + " " + requester + songObject.Artist + " - " +
-                    songObject.Title + songMeta + " - " + secondsToDate(totalTime));
-                row.append('<span class="glyphicon glyphicon-info-sign"></span>');
-                songObject.Position = iterator;
-                songObject.PositionStr = position;
-                row.data("modal-songObject", JSON.stringify(songObject));
-                row.clone(true).attr("id", "playlist-songs-" + iterator).appendTo("#playlist-songs");
-                row.attr("id", "playlist-songs-sortable-" + iterator).appendTo("#playlist-songs-sortable");
+        clearList("playlist-songs");
+        clearList("playlist-songs-sortable");
+        $.each(data, function (iterator, songObject) {
+            var songMeta = "";
+            songMeta += songObject.Language.length > 0 ? " | " + songObject.Language : "";
+            songMeta += songObject.Edition.length > 0 ? " | " + songObject.Edition : "";
+            songMeta += songObject.ProvidedBy.length > 0 ? " | " + songObject.ProvidedBy : "";
+            songMeta += songObject.Comment.length > 0 ? " | " + songObject.Comment : "";
+            var position = String(iterator + 1).padStart(2, '0') + ".";
+            var errorMeta = songObject.HasError ? "⚠️" : "";
+            var row = $("<a>", {
+                href: "#",
+                "class": "list-group-item",
+                "data-toggle": "modal",
+                "data-target": "#dynamic-modal"
             });
+            var requester = songObject.RequestedBy ? "[" + songObject.RequestedBy + "] " : "";
+            var description = errorMeta + position + " " + requester + songObject.Artist + " - " +
+                songObject.Title + songMeta;
+            var start = (songObject.Confirmed ? "" : "~") + secondsToDate(songObject.StartsIn);
+            row.append($("<span>").text(description));
+            row.append($("<span class='playlist-time'>").text(start));
+            row.append('<span class="glyphicon glyphicon-info-sign"></span>');
+            songObject.Position = iterator;
+            songObject.PositionStr = position;
+            row.data("modal-songObject", JSON.stringify(songObject));
+            row.clone(true).attr("id", "playlist-songs-" + iterator).appendTo("#playlist-songs");
+            row.attr("id", "playlist-songs-sortable-" + iterator).appendTo("#playlist-songs-sortable");
         });
     });
 });
 
-/*
-    Whenever an item in the playlist is clicked on a modal will pop up.
-    This modal will show general information about the song for example:
-        - Artist
-        - Song title
-        - Language
-        - Edition
-        - Creator
-    The modal also has functionality to move the song up and down one position, set a complete new position or remove the song.
-*/
-$("[id^=playlist-songs]").on("click", "a", function () {
+$("#playlist-songs, #playlist-songs-sortable").on("click", "a", function () {
     var jsonSongObject = $(this).data("modal-songObject");
     var songObject = JSON.parse(jsonSongObject);
     var title = songObject.PositionStr + " " + songObject.Artist + " - " + songObject.Title;
@@ -101,54 +81,51 @@ $("#refresh-playlist-toggle").change(function () {
     This is triggered by the refresh playlist button.
 */
 $("a[href='#playlist']").on("shown.bs.tab", function () {
-    /*
-        Instantiate the Sortable library. This will make the use of drag and drop available.
-    */
     if (!window.document.refreshToggleIsOn && !window.document.userTurnedToggleOff) {
         $("#refresh-playlist-toggle").bootstrapToggle("on");
         window.document.refreshToggleIsOn = true;
     }
-    var list = document.getElementById("playlist-songs-sortable");
-    Sortable.create(list, {
-        group: "words",
-        animation: 150,
-        scroll: true,
-        scrollSensitivity: 150,
-        onEnd: function (evt) {
-            if (evt.oldIndex === evt.newIndex) {
-                return;
-            }
-
-            var song = JSON.parse($(evt.item).data("modal-songObject"));
-            var songId = song.Position;
-            var position = evt.newIndex;
-
-            if (!Number.isSafeInteger(songId) || !Number.isSafeInteger(position)) {
-                buildAlertMessage("failed_changing_position_of_song!", "danger");
-                return;
-            }
-
-            var data = {
-                "entryId": song.EntryId,
-                "songId": songId,
-                "position": position
-            };
-
-            $.ajax({
-                url: "api/setposition",
-                type: "POST",
-                data: JSON.stringify(data),
-                contentType: "application/json; charset=utf-8",
-                success: function(data, textStatus, jqXHR) {
-                    buildAlertMessage("successfully_changed_position_of_song.", "success");
-                    $("#refresh-playlist").click();
-                },
-                error: function(jqXHR, textStatus, errorThrown) {
-                    $("#refresh-playlist").click();
-                    buildAlertMessage("failed_changing_position_of_song!", "danger");
-                }
-            });
-        }
-    });
     $("#refresh-playlist").click();
+});
+
+Sortable.create(document.getElementById("playlist-songs-sortable"), {
+    group: "words",
+    animation: 150,
+    scroll: true,
+    scrollSensitivity: 150,
+    onEnd: function (evt) {
+        if (evt.oldIndex === evt.newIndex) {
+            return;
+        }
+
+        var song = JSON.parse($(evt.item).data("modal-songObject"));
+        var songId = song.Position;
+        var position = evt.newIndex;
+
+        if (!Number.isSafeInteger(songId) || !Number.isSafeInteger(position)) {
+            buildAlertMessage("failed_changing_position_of_song!", "danger");
+            return;
+        }
+
+        var data = {
+            "entryId": song.EntryId,
+            "songId": songId,
+            "position": position
+        };
+
+        $.ajax({
+            url: "api/setposition",
+            type: "POST",
+            data: JSON.stringify(data),
+            contentType: "application/json; charset=utf-8",
+            success: function(data, textStatus, jqXHR) {
+                buildAlertMessage("successfully_changed_position_of_song.", "success");
+                $("#refresh-playlist").click();
+            },
+            error: function(jqXHR, textStatus, errorThrown) {
+                $("#refresh-playlist").click();
+                buildAlertMessage("failed_changing_position_of_song!", "danger");
+            }
+        });
+    }
 });

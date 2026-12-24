@@ -121,6 +121,9 @@ impl Item {
         let v = &self.value;
         let mut mode = Mode::Literal;
         let bytes = match v.current {
+            Count(super::live::FIFO) if self.name == "game/confirmation_horizon" => {
+                "∞".as_bytes().to_vec()
+            }
             Count(_) if self.name == "game/language" => {
                 super::language_value(self.enum_name()).as_bytes().to_vec()
             }

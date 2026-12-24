@@ -4,6 +4,7 @@
 mod art;
 pub use art::{Art, art};
 mod cache;
+mod fair;
 mod queue;
 pub(crate) use queue::NowPlaying;
 pub use queue::{Entry, Queue, Snapshot};
@@ -60,6 +61,7 @@ pub struct Selection {
 }
 #[derive(Default)]
 pub struct Schedule {
+    tentative: bool,
     seconds: f64,
 }
 #[derive(Default)]
@@ -124,12 +126,15 @@ impl Schedule {
             self.seconds += duration;
         }
         self.seconds += f64::from(timeout);
-        format!(
-            "#{number}: {artist} - {title} +{:02}:{:02}:{:02}",
-            start / 3600,
-            start / 60 % 60,
-            start % 60
-        )
+        let marker = if self.tentative { "~" } else { "" };
+        let hours = start / 3600;
+        let minutes = start / 60 % 60;
+        let seconds = start % 60;
+        if hours == 0 {
+            format!("#{number}: {artist} - {title} {marker}{minutes:02}:{seconds:02}")
+        } else {
+            format!("#{number}: {artist} - {title} {marker}{hours}:{minutes:02}:{seconds:02}")
+        }
     }
 }
 

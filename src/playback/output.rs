@@ -189,6 +189,16 @@ impl Output {
         move || current(&controls, Transport::scoring_position).unwrap_or((f64::NAN, 0.))
     }
 
+    // Sample one transport so a preview or a seek cannot be charged to
+    // the queued singer while a new track is starting.
+    pub(crate) fn stage_progress(&self) -> Option<(f64, f64, f64)> {
+        current(&self.controls, |transport| {
+            let (time, seek) = transport.scoring_position();
+            (!transport.preview()).then(|| (time, seek, transport.duration()))
+        })
+        .flatten()
+    }
+
     pub fn position(&self) -> f64 {
         current(&self.controls, Transport::position).unwrap_or(f64::NAN)
     }

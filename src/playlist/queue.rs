@@ -1,5 +1,6 @@
-use super::{Effect, List, NavButton, NavMenu, Selection, Update, cache};
+use super::{Effect, List, NavButton, NavMenu, Selection, Update, cache, fair::Fair};
 use crate::library::{ChartRead, Song, Store, types::Chart};
+use crate::settings;
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex, MutexGuard,
@@ -65,14 +66,47 @@ pub struct Entry {
     pub id: u64,
     pub song: Song,
     pub requested_by: Option<String>,
+    pub(super) singer: String,
+    pub(crate) duration: f64,
+}
+
+// Probe outside the queue and chart locks. A missing duration must not
+// make an entire list free or confirm it all at once.
+fn duration(song: &Song) -> f64 {
+    let chart = song.read();
+    let cached = chart.cached_duration();
+    if cached.is_finite() && cached >= 1. {
+        return cached;
+    }
+    let path = chart.music.backing_audio().to_vec();
+    drop(chart);
+    if !path.is_empty()
+        && let Ok(seconds) = crate::library::types::Chart::probe_duration(&path)
+        && seconds.is_finite()
+        && seconds >= 1.
+    {
+        let chart = song.read();
+        if chart.music.backing_audio() == path {
+            chart.set_cached_duration(seconds);
+        }
+        return seconds;
+    }
+    180.
 }
 
 #[derive(Default)]
-pub struct Snapshot(Arc<Vec<Entry>>);
+pub struct Snapshot {
+    entries: Arc<Vec<Entry>>,
+    pub(crate) confirmed: usize,
+    #[cfg(feature = "webserver")]
+    pub(crate) first_start: f64,
+    #[cfg(feature = "webserver")]
+    pub(crate) gap: f64,
+}
 
 impl Snapshot {
     pub fn items(&self) -> &[Entry] {
-        &self.0
+        &self.entries
     }
 }
 
@@ -84,6 +118,7 @@ struct State {
     next_id: u64,
     pending: Arc<[cache::CachedEntry]>,
     dirty: bool,
+    fair: Fair,
 }
 
 impl Default for State {
@@ -95,6 +130,7 @@ impl Default for State {
             next_id: fastrand::u64(0..ENTRY_ID_SPACE),
             pending: Arc::default(),
             dirty: false,
+            fair: Fair::default(),
         }
     }
 }
@@ -119,15 +155,18 @@ impl Queue {
         if pending.is_empty() {
             return;
         }
-        let songs = cache::resolve(&pending, library);
+        let songs: Vec<_> = cache::resolve(&pending, library)
+            .into_iter()
+            .map(|(song, name)| (duration(&song), song, name))
+            .collect();
         self.update(|state| {
             if state.pending.is_empty() {
                 return;
             }
             state.pending = Arc::default();
             let count = songs.len();
-            for (song, requested_by) in songs {
-                state.push(song, requested_by);
+            for (seconds, song, requested_by) in songs {
+                state.push(song, requested_by, seconds);
             }
             state.edit().rotate_right(count);
             if count > 0 {
@@ -144,7 +183,13 @@ impl Queue {
 
     fn update<T>(&self, edit: impl FnOnce(&mut State) -> T) -> T {
         let mut state = self.lock();
+        state.confirm();
+        let State { fair, songs, .. } = &mut *state;
+        fair.settle(songs);
         let result = edit(&mut state);
+        if state.dirty {
+            state.confirm();
+        }
         if std::mem::take(&mut state.dirty)
             && let Some(path) = &self.cache
         {
@@ -176,7 +221,18 @@ impl Queue {
     /// Keep a stable order across drawing and media lookups without
     /// holding the queue mutex during those operations.
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot(Arc::clone(&self.lock().songs))
+        let mut state = self.lock();
+        state.confirm();
+        #[cfg(feature = "webserver")]
+        let gap = f64::from(settings::playlist_timeout());
+        Snapshot {
+            entries: Arc::clone(&state.songs),
+            confirmed: state.fair.confirmed,
+            #[cfg(feature = "webserver")]
+            first_start: state.fair.first_start(gap),
+            #[cfg(feature = "webserver")]
+            gap,
+        }
     }
 
     pub fn notify_edit(&self) {
@@ -196,7 +252,25 @@ impl Queue {
     }
 
     pub(crate) fn push_request(&self, song: Song, requested_by: Option<String>) {
-        self.update(|state| state.push(song, requested_by));
+        let seconds = duration(&song);
+        self.update(|state| {
+            state.push(song, requested_by, seconds);
+            state.plan();
+        });
+    }
+
+    pub(crate) fn progress(&self, position: f64, seek: f64, length: f64) {
+        let mut state = self.lock();
+        state.fair.progress(position, seek, length);
+        state.confirm();
+    }
+
+    pub(crate) fn finish(&self) {
+        self.update(|state| {
+            if state.fair.finish() {
+                state.plan();
+            }
+        });
     }
 
     pub fn take(&self, index: usize) -> Option<Song> {
@@ -233,13 +307,34 @@ impl Queue {
 }
 
 impl State {
-    fn push(&mut self, song: Song, requested_by: Option<String>) {
+    fn confirm(&mut self) {
+        self.fair.confirm(
+            &self.songs,
+            settings::confirmation_horizon(),
+            f64::from(settings::playlist_timeout()),
+        );
+    }
+
+    fn plan(&mut self) {
+        if self.songs.len() > self.fair.confirmed + 1 {
+            self.dirty = true;
+            self.fair.replan(Arc::make_mut(&mut self.songs));
+        }
+    }
+
+    fn push(&mut self, song: Song, requested_by: Option<String>, duration: f64) {
         let id = self.next_id;
         self.next_id = (id + 1) % ENTRY_ID_SPACE;
         self.edit().push(Entry {
             id,
             song,
+            singer: requested_by
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .to_lowercase(),
             requested_by,
+            duration,
         });
     }
 
@@ -274,7 +369,7 @@ impl State {
             Effect::Play(id) => {
                 if let Some(index) = self.position(id) {
                     changed = true;
-                    Update::Play(self.edit().remove(index).song)
+                    Update::Play(self.take(index).unwrap())
                 } else {
                     Update::Rebuild
                 }
@@ -331,6 +426,7 @@ impl State {
     }
 
     fn clear(&mut self) {
+        self.fair.confirmed = 0;
         self.pending = Arc::default();
         self.dirty = true;
         if let Some(songs) = Arc::get_mut(&mut self.songs) {
@@ -341,16 +437,134 @@ impl State {
     }
 
     fn take(&mut self, index: usize) -> Option<Song> {
-        (index < self.songs.len()).then(|| self.edit().remove(index).song)
+        let entry = self.extract(index)?;
+        self.fair.start(&entry);
+        self.plan();
+        Some(entry.song)
+    }
+
+    fn extract(&mut self, index: usize) -> Option<Entry> {
+        if index >= self.songs.len() {
+            return None;
+        }
+        if index < self.fair.confirmed {
+            self.fair.confirmed -= 1;
+        }
+        Some(self.edit().remove(index))
     }
 
     fn remove(&mut self, index: usize) -> bool {
-        self.take(index).is_some()
+        if self.extract(index).is_none() {
+            return false;
+        }
+        self.plan();
+        true
     }
 
     fn swap(&mut self, from: usize, to: usize) {
         if from != to && from.max(to) < self.songs.len() {
             self.edit().swap(from, to);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::empty_chart;
+
+    fn add(state: &mut State, name: &str, seconds: f64, horizon: f64) {
+        state.fair.settle(&state.songs);
+        state.push(Song::new(empty_chart(0)), Some(name.into()), seconds);
+        state.plan();
+        state.fair.confirm(&state.songs, horizon, 0.);
+    }
+
+    fn names(state: &State) -> Vec<&str> {
+        state.songs.iter().map(|row| row.singer.as_str()).collect()
+    }
+
+    #[test]
+    fn preloading_gives_one_turn_per_name_before_repeats() {
+        let mut state = State::default();
+        for name in ["Alice", " ALICE ", "alice", "Bob", "Bob", "Dave"] {
+            add(&mut state, name, 240., 480.);
+        }
+        // Three starts at 0, 4 and 8 minutes were already promised.
+        assert_eq!(
+            names(&state),
+            ["alice", "alice", "alice", "bob", "dave", "bob"]
+        );
+        assert_eq!(state.fair.confirmed, 3);
+        let before = state.songs[2].id;
+        assert!(state.remove(0));
+        assert_eq!(state.songs[1].id, before);
+        assert_eq!(state.fair.confirmed, 2);
+        // Cancellation returns the first turn if no other song is committed.
+        assert!(state.remove(0));
+        assert!(state.remove(0));
+        add(&mut state, "Alice", 120., 0.);
+        assert_eq!(names(&state), ["alice", "bob", "dave", "bob"]);
+    }
+
+    #[test]
+    fn zero_is_flexible_and_infinity_locks_submission_order() {
+        for (horizon, expected, count) in [
+            (0., ["b", "a", "a"], 0),
+            (f64::INFINITY, ["a", "a", "b"], 3),
+        ] {
+            let mut state = State::default();
+            add(&mut state, "A", 600., horizon);
+            let first = state.songs[0].id;
+            add(&mut state, "A", 60., horizon);
+            add(&mut state, "B", 240., horizon);
+            assert_eq!(names(&state), expected);
+            assert_eq!(state.fair.confirmed, count);
+            assert_eq!(
+                state.songs.iter().find(|e| e.singer == "a").unwrap().id,
+                first
+            );
+        }
+    }
+
+    #[test]
+    fn active_song_and_gap_count_towards_confirmation_but_shrinking_keeps_promises() {
+        let mut state = State::default();
+        add(&mut state, "A", 720., 0.);
+        state.take(0);
+        add(&mut state, "A", 60., 0.);
+        state.fair.progress(254., 0., 720.);
+        state.fair.confirm(&state.songs, 480., 15.);
+        assert_eq!(state.fair.confirmed, 0);
+        state.fair.progress(255., 0., 720.);
+        state.fair.confirm(&state.songs, 480., 15.);
+        assert_eq!(state.fair.confirmed, 1);
+        add(&mut state, "B", 60., 0.);
+        assert_eq!(names(&state), ["a", "b"]);
+        assert_eq!(state.fair.confirmed, 1);
+    }
+
+    #[test]
+    fn airtime_survives_an_empty_queue_and_newcomers_beat_repeat_turns() {
+        let mut state = State::default();
+        add(&mut state, "Long", 480., 0.);
+        state.take(0);
+        add(&mut state, "Short", 120., 0.);
+        state.fair.progress(480., 0., 480.);
+        state.fair.settle(&state.songs);
+        state.fair.finish();
+        state.take(0);
+        add(&mut state, "LONG", 480., 0.);
+        state.fair.progress(120., 0., 120.);
+        state.fair.settle(&state.songs);
+        state.fair.finish();
+        for _ in 0..4 {
+            add(&mut state, "short", 120., 0.);
+        }
+        add(&mut state, "New", 720., 0.);
+        assert_eq!(
+            names(&state),
+            ["new", "short", "short", "short", "short", "long"]
+        );
     }
 }

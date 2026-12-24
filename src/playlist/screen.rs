@@ -238,12 +238,13 @@ fn titles(
     let mut titles = Vec::with_capacity(songs.items().len() + 1);
     for (i, entry) in songs.items().iter().enumerate() {
         let song = entry.song.read();
-        let duration = song.duration_seconds();
+        let duration = entry.duration;
         let info = &song.info;
         let requested = entry
             .requested_by
             .as_ref()
             .map(|name| format!("[{name}] {}", info.artist));
+        schedule.tentative = i >= songs.confirmed;
         let caption = schedule.caption(
             i as u32 + 1,
             requested.as_deref().unwrap_or(&info.artist),
@@ -389,9 +390,9 @@ fn edits_refresh_titles_and_covers_together() {
         [
             "background",
             "camera",
-            "#1: artist - first +00:00:00",
-            "#2: artist - second +00:00:08",
-            "#3: artist - third +00:00:17",
+            "#1: artist - first 00:00",
+            "#2: artist - second 00:08",
+            "#3: artist - third 00:17",
             "View more options",
             "covers 3"
         ]
@@ -403,9 +404,9 @@ fn edits_refresh_titles_and_covers_together() {
         [
             "background",
             "camera",
-            "#1: artist - first +00:00:00",
-            "#2: artist - second +00:00:08",
-            "#3: artist - third +00:00:17",
+            "#1: artist - first 00:00",
+            "#2: artist - second 00:08",
+            "#3: artist - third 00:17",
             "View more options",
             "covers 3"
         ]
@@ -535,9 +536,21 @@ mod lifecycle {
         let track = song("Track");
         queue.push_request(track.clone(), Some("Nina & Leo".into()));
         queue.push(track);
-        let labels = super::titles(&queue.snapshot(), 5, |s| Ok(s.to_owned()))?;
-        assert_eq!(labels[0], "#1: [Nina & Leo] artist - Track +00:00:00");
-        assert_eq!(labels[1], "#2: artist - Track +00:00:08");
+        let mut snapshot = queue.snapshot();
+        snapshot.confirmed = 1;
+        let labels = super::titles(&snapshot, 5, |s| Ok(s.to_owned()))?;
+        let frame = MenuFrame {
+            layout: Default::default(),
+            titles: &labels,
+            captions: &[],
+            selected: 0,
+        };
+        assert_eq!(
+            frame.columns(0),
+            ("#1: [Nina & Leo] artist - Track", Some("00:00"))
+        );
+        assert_eq!(frame.columns(1), ("#2: artist - Track", Some("~00:08")));
+        assert_eq!(frame.columns(2), ("View more options", None));
         Ok(())
     }
 
@@ -559,7 +572,7 @@ mod lifecycle {
                 "load"
             ]
         );
-        assert!(list.titles()[1].starts_with("#2: artist - second +00:00:08"));
+        assert!(list.titles()[1].starts_with("#2: artist - second 00:08"));
         host.log.clear();
         list.leave(&mut host, &mut art)?;
         assert_eq!(host.log, ["theme", "pause", "sources"]);

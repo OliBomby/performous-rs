@@ -200,6 +200,7 @@ pub struct PlaylistScreenTheme {
     pub bg: Image,
     pub options: Box<MenuLabels>,
     pub option_selected: Label,
+    pub time_selected: Label,
     pub comment: Label,
     pub short_comment: Label,
     pub comment_bg: Image,

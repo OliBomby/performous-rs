@@ -16,7 +16,6 @@ use crate::{
         types::{DrawState, Painter, PlaylistScreenTheme},
     },
     menu::Popup,
-    textures::layout,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -31,6 +30,19 @@ pub struct Art {
 
 pub fn art() -> Box<Art> {
     Box::default()
+}
+
+impl MenuFrame<'_> {
+    pub(super) fn columns(&self, index: usize) -> (&str, Option<&str>) {
+        let caption = &self.titles[index];
+        // Schedule appends the time to song captions. The last row opens settings.
+        if index + 1 < self.titles.len()
+            && let Some((title, time)) = caption.rsplit_once(' ')
+        {
+            return (title, Some(time));
+        }
+        (caption, None)
+    }
 }
 
 impl Art {
@@ -75,26 +87,40 @@ impl Art {
     ) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing playlist theme")?;
         let visible = &frame.layout;
+        const TIME_WIDTH: f32 = 0.18;
+        const GAP: f32 = 0.025;
+        const HEIGHT: f32 = 0.029;
+        let right = -visible.x;
         for row in &visible.rows[..visible.count] {
-            let bytes = frame.titles[row.index].as_bytes();
-            if row.selected {
-                theme
-                    .option_selected
-                    .dimensions
-                    .left_at(visible.x)
+            let (title, time) = frame.columns(row.index);
+            let mut width = right - visible.x;
+            if let Some(time) = time {
+                let label = if row.selected {
+                    &mut *theme.time_selected.text
+                } else {
+                    theme.options.option(painter, time.as_bytes())?
+                };
+                label.prepare(painter, time.as_bytes())?;
+                label
+                    .area()
+                    .fit_inside(TIME_WIDTH, HEIGHT)
+                    .right_at(right)
                     .center(row.y);
-                theme.option_selected.draw_bytes(painter, window, bytes)?;
-            } else {
-                let mut area = layout(0.);
-                area.left_at(visible.x).center(row.y);
-                theme.options.draw_option(
-                    painter,
-                    window,
-                    bytes,
-                    &area,
-                    painter.screen_height(),
-                )?;
+                label.draw_simple(painter, window)?;
+                width -= TIME_WIDTH + GAP;
             }
+            let label = if row.selected {
+                &mut *theme.option_selected.text
+            } else {
+                theme.options.option(painter, title.as_bytes())?
+            };
+            label.prepare(painter, title.as_bytes())?;
+            label
+                .area()
+                .fit_inside(width, HEIGHT)
+                .left_at(visible.x)
+                .center(row.y);
+            label.draw_simple(painter, window)?;
         }
         self.popup
             .captions(painter, window, frame.captions, frame.selected)

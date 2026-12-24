@@ -25,7 +25,13 @@ fn songs_have_distinct_library_search_and_playlist_shapes() {
             "name": "A & B L'été 🎤"
         }])
     );
-    let command = post("/api/add", &first.as_bytes()[1..first.len() - 1], 0);
+    let mut request = data[0].clone();
+    assert_eq!(
+        post("/api/add", request.to_string().as_bytes(), 0).status,
+        400
+    );
+    request["RequestedBy"] = "Alice".into();
+    let command = post("/api/add", request.to_string().as_bytes(), 0);
     assert_eq!(command.operation, Operation::Add);
     assert_eq!(command.song.title, song().title);
     assert_eq!(command.song.comment, song().comment);
@@ -138,7 +144,7 @@ fn routes_and_language_keys_preserve_case_and_sorted_output() {
 }
 
 #[test]
-fn requests_accept_optional_names_and_enforce_the_browser_limit() {
+fn requests_require_names_and_enforce_the_browser_limit() {
     let request = |name: serde_json::Value| {
         let mut data = serde_json::to_value(song()).unwrap();
         data["RequestedBy"] = name;
@@ -149,10 +155,10 @@ fn requests_accept_optional_names_and_enforce_the_browser_limit() {
         assert_eq!(cmd.operation, Operation::Add);
         assert_eq!(cmd.song.requested_by.as_deref(), Some(name.trim()));
     }
-    let blank = request("  ".into());
-    assert_eq!(blank.operation, Operation::Add);
-    assert_eq!(blank.song.requested_by, None);
     for invalid in [
+        serde_json::Value::Null,
+        "".into(),
+        "  ".into(),
         serde_json::json!(42),
         "a".repeat(25).into(),
         "🎤".repeat(13).into(),

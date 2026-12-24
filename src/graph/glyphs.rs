@@ -43,10 +43,14 @@ impl MenuLabels {
         window: &mut DrawState,
         bytes: &[u8],
         area: &Layout,
-
         height: f32,
     ) -> Result<f32, String> {
-        let label = self.get(bytes, |instrument| {
+        let label = self.option(painter, bytes)?;
+        Ok(label.label(painter, window, bytes, area, height)?.width)
+    }
+
+    pub(crate) fn option(&mut self, painter: &Painter, bytes: &[u8]) -> Result<&mut Text, String> {
+        self.get(bytes, |instrument| {
             let file = if instrument {
                 "instrumentmenu_option.svg"
             } else {
@@ -57,8 +61,7 @@ impl MenuLabels {
                 painter.style(file).map_err(|e| e.to_string())?,
                 factor,
             ))
-        })?;
-        Ok(label.label(painter, window, bytes, area, height)?.width)
+        })
     }
 }
 

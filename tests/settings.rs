@@ -8,9 +8,12 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
         .unwrap();
     assert!(warnings.is_empty());
     let data = loader.finish();
-    assert_eq!(data.items.len(), 74);
+    assert_eq!(data.items.len(), 75);
     assert_eq!(data.menus[0].name, "game");
     let field = |name: &str| data.items.iter().find(|e| e.name == name).unwrap();
+    let horizon = field("game/confirmation_horizon");
+    assert_eq!(horizon.factory.numeric, 8.);
+    assert_eq!((horizon.minimum, horizon.maximum), (0., 61.));
     let video_bars = field("graphic/video_bars");
     assert_eq!(video_bars.factory.numeric, 3.);
     assert_eq!(video_bars.labels[3], "Blurred video");
@@ -25,6 +28,15 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
     assert_eq!(field("game/datetime_format").current.strings.len(), 4);
     assert_eq!(language_id("Dutch"), 12);
     assert_eq!(language_id("Auto"), 1337);
+    let mut control = item(
+        data.items
+            .into_iter()
+            .find(|e| e.name == "game/confirmation_horizon")
+            .unwrap(),
+    );
+    control.change(53);
+    assert_eq!(control.display().unwrap().bytes, "∞".as_bytes());
+    control.restore(true);
 }
 
 #[test]

@@ -152,6 +152,7 @@ a.list-group-item:focus, a.list-group-item:hover, button.list-group-item:focus, 
     .header .requester {
         top: 100%;
         left: 15px;
+        height: 34px; /* Match the adjacent Bootstrap menu button. */
         margin-top: 9px;
         max-width: calc(100% - 85px);
         z-index: 1;

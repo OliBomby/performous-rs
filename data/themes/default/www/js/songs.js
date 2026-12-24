@@ -3,13 +3,13 @@
 */
 "use strict";
 
-function requesterName() {
+function requesterName(submitting) {
     var field = $("#requester-name");
     var name = (field.val() || "").trim();
-    var tooLong = name.length > field.data("max-length");
-    field.attr("aria-invalid", String(tooLong));
-    $("#requester-error").prop("hidden", !tooLong);
-    return tooLong ? null : name;
+    var invalid = (submitting === true && !name) || name.length > field.data("max-length");
+    field.attr("aria-invalid", String(invalid));
+    $("#requester-error").prop("hidden", !invalid);
+    return invalid ? null : name;
 }
 
 $(function () {
@@ -45,15 +45,13 @@ $(function () {
     Upon success the player will be moved to the playlist tab.
 */
 function addSong(songObjectToSend) {
-    var name = requesterName();
+    var name = requesterName(true);
     if (name === null) {
         $("#requester-name").focus();
         return false;
     }
     var song = JSON.parse(songObjectToSend);
-    if (name) {
-        song.RequestedBy = name;
-    }
+    song.RequestedBy = name;
     $.ajax({
         url: "api/add",
         type: "POST",

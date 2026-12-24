@@ -138,7 +138,12 @@ pub(crate) fn prepare_stage(stage: &mut Stage, host: &mut impl super::Host) -> s
     let enabled = stage.controller_events(&*host.chart()?, stage.has_results());
     host.router().enable_devices(enabled);
     // Preparation tracks the audio clock even with a nonzero video delay.
-    let time = host.output().position();
+    let time = if let Some((time, seek, length)) = host.output().stage_progress() {
+        host.queue().progress(time, seek, length);
+        time
+    } else {
+        host.output().position()
+    };
     host.update(stage, &StageUpdate::Prepare(time))?;
     stage.prepare_band(time);
     Ok(())

@@ -92,6 +92,11 @@ to save the current settings to XML.
 		<short>Theme</short>
 		<long>Name of the theme to use.</long>
 	</entry>
+	<entry name="game/confirmation_horizon" type="uint" value="8">
+		<limits min="0" max="61" step="1" />
+		<short>Confirm songs ahead (minutes)</short>
+		<long>Keep upcoming positions fixed. Choose 0 for a flexible queue or ∞ for submission order.</long>
+	</entry>
 	<entry name="game/playlist_screen_timeout" type="uint" value="15">
 		<limits min="0" max="60" step="5" />
 		<short>Playlist screen timeout</short>
