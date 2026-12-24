@@ -88,12 +88,17 @@ impl VocalViews {
     }
 
     pub fn skip(&self, parts: &VocalParts, time: f64) -> f64 {
+        self.skip_with_gap(parts, time, 0.)
+    }
+
+    pub(super) fn skip_with_gap(&self, parts: &VocalParts, time: f64, gap: f64) -> f64 {
         skip_to(
             time,
             self.0.iter().map(|singer| {
                 singer
                     .lyrics
                     .next_begin(&parts.track(singer.index).line.notes)
+                    + gap
             }),
         )
     }

@@ -17,6 +17,7 @@ struct Driver {
     config: Box<Registry>,
     devices: Router,
     broken: bool,
+    gap_ms: i32,
     empty: bool,
     resume_during_mix: bool,
     trace_settings: bool,
@@ -69,6 +70,7 @@ impl Default for Driver {
             config,
             devices: input::router(),
             broken: false,
+            gap_ms: 0,
             empty: false,
             resume_during_mix: false,
             trace_settings: false,
@@ -123,7 +125,9 @@ impl Host for Driver {
     }
     fn paint(&mut self, _: &mut Stage, pass: &StagePass<'_>) -> StageResult {
         match pass {
+            StagePass::Backdrop(time) => assert_eq!(*time, -f64::from(0.1_f32)),
             StagePass::Singers(frame) => {
+                assert_eq!(frame.scene.time, -f64::from(0.1_f32) - 0.25);
                 assert_eq!(frame.difficulty, 3);
                 assert!(frame.pitch && frame.scene.paused && frame.scene.progressive);
                 assert_eq!(frame.scene.karaoke, 2);
@@ -137,6 +141,7 @@ impl Host for Driver {
                 self.config.setting("game/autoplay").edit().set_flag(true)?;
             }
             StagePass::Timer(hud) => {
+                assert_eq!(hud.scene.playback.time, -f64::from(0.1_f32));
                 assert!(!hud.scene.playback.paused);
                 assert!(!hud.scene.karaoke);
                 assert!(hud.scene.playback.autoplay);
@@ -219,6 +224,13 @@ impl Host for Driver {
     }
     fn mark_broken(&mut self, broken: bool) {
         self.event(if broken { "broken" } else { "restored" });
+    }
+    fn song_gap_ms(&self) -> StageResult<i32> {
+        Ok(self.gap_ms)
+    }
+    fn save_song_gap(&mut self, gap_ms: i32) -> StageResult {
+        self.gap_ms = gap_ms;
+        Ok(())
     }
     fn begin_entry(&mut self) {
         self.event("player song");
@@ -583,12 +595,16 @@ fn results_precede_menus_and_exit_skips_overlays() -> StageResult {
 
 #[test]
 fn samples_pause_before_and_after_the_instrument_mix() -> StageResult {
-    let mut host = Driver::default();
+    let mut host = Driver {
+        gap_ms: 250,
+        ..Driver::default()
+    };
     let mut stage = stage();
     prepare_stage(&mut stage, &mut host)?;
     render_stage(&mut stage, &mut host)?;
     host.check(&[]);
     host.enter(&mut stage)?;
+    assert!(host.sound.update(true));
     stage.set_menu(false);
     host.sound.pause(true);
     for (name, value) in [
@@ -706,5 +722,48 @@ fn gameplay_panic_discards_the_stage_and_allows_another_song() -> StageResult {
     leave_stage(&mut stage, &mut host)?;
     host.enter(&mut stage)?;
     assert!(stage.ready());
+    Ok(())
+}
+
+#[test]
+fn song_gap_shortcuts_adjust_the_live_chart_and_reset_to_file_timing() -> StageResult {
+    let mut host = Driver::default();
+    let mut stage = stage();
+    let desktop = crate::game::desktop();
+    let key = |code, modifiers| desktop.screen_input(0x300, code, modifiers, 0xc0, &[]);
+    host.enter(&mut stage)?;
+    host.events.take();
+    stage.set_menu(true);
+    stage_input(&mut stage, &mut host, &key(63, 0x40))?;
+    stage.set_menu(false);
+    stage_input(&mut stage, &mut host, &key(62, 0))?;
+    host.check(&[]);
+
+    assert!(host.sound.update(true));
+    let scoring = host.sound.position_reader();
+    let media = host.sound.stage_progress().unwrap();
+    stage_input(&mut stage, &mut host, &key(62, 0x40))?;
+    host.check(&["Song timing", "Song timing -10 ms"]);
+    assert_eq!(host.sound.chart_position(), 0.01);
+    stage_input(&mut stage, &mut host, &key(63, 0x41))?;
+    host.check(&["Song timing", "Song timing +90 ms"]);
+    assert_eq!(host.gap_ms, 90);
+    assert_eq!(scoring(), (-0.09, -5.09));
+    assert_eq!(host.sound.stage_progress(), Some(media));
+    assert!(host.sound.paused());
+
+    stage_input(&mut stage, &mut host, &key(21, 0x40))?;
+    assert!(host.sound.update(true));
+    assert_eq!(host.sound.chart_position(), -0.09);
+    stage.set_notes(vec![Span { begin: 4., end: 5. }]);
+    assert_eq!(stage.phase(0., false), Phase::Break);
+    assert_eq!(stage.phase(5.05, false), Phase::Normal);
+    host.events.take();
+    stage.set_menu(false);
+    stage_input(&mut stage, &mut host, &key(64, 0x40))?;
+    host.check(&["Song timing", "Song timing +0 ms"]);
+    assert_eq!(host.gap_ms, 0);
+    assert_eq!(scoring(), (0., -5.));
+    assert_eq!(stage.phase(5.05, false), Phase::Finished);
     Ok(())
 }

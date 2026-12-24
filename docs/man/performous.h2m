@@ -121,6 +121,18 @@ and may also reduce other sounds in the center.
 \fBCtrl+S\fR
 Toggle a synthesized guide tone for the notes.
 .TP
+\fBCtrl+F5\fR and \fBCtrl+F6\fR
+Move this song's lyrics, notes and scoring 10 ms earlier or later.
+Hold \fBShift\fR as well for 100 ms steps. If the lyrics appear too
+late, press \fBCtrl+F5\fR. If they appear too early, press \fBCtrl+F6\fR.
+The displayed offset is relative to the chart's original timing, up to
+60 seconds in either direction. Adjust it before joining an instrument.
+Performous saves the correction for this chart in \fBdatabase.xml\fR
+on exit. The song files and global delays stay unchanged.
+.TP
+\fBCtrl+F7\fR
+Clear this song's timing correction and return to the chart's original timing.
+.TP
 \fBCtrl+,\fR and \fBCtrl+.\fR
 Decrease or increase the audio/video delay (comma and period).
 .TP

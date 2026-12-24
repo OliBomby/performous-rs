@@ -197,6 +197,8 @@ pub mod types {
         Webcam,
         VideoEarlier,
         VideoLater,
+        AdjustGap(i32),
+        ResetGap,
         RoundTripDown,
         RoundTripUp,
         ControllerEarlier,
@@ -305,6 +307,7 @@ use types::*;
 
 #[derive(Default)]
 pub struct Stage {
+    gap: crate::playback::SongGap,
     frame_settings: std::cell::OnceCell<frame::FrameSettings>,
     ready: bool,
     menu: menu::StageMenu,
@@ -351,6 +354,7 @@ impl Stage {
         self.menu = menu::StageMenu::default();
         self.fading = false;
         self.notes = None;
+        self.gap = Default::default();
         self.levels.clear();
         self.labels.clear();
         self.streams.clear();
@@ -381,6 +385,7 @@ impl Stage {
         if menu {
             return Phase::Normal;
         }
+        let time = time - self.gap.seconds();
         let next = notes.partition_point(|n| n.end < time);
         match notes.get(next) {
             None => Phase::Finished,
@@ -533,6 +538,9 @@ pub fn shortcut(scancode: u32, shift: bool, dance: bool) -> Shortcut {
         4 => S::Webcam,
         54 => S::VideoEarlier,
         55 => S::VideoLater,
+        62 => S::AdjustGap(if shift { -100 } else { -10 }),
+        63 => S::AdjustGap(if shift { 100 } else { 10 }),
+        64 => S::ResetGap,
         45 => S::RoundTripDown,
         46 => S::RoundTripUp,
         47 => S::ControllerEarlier,

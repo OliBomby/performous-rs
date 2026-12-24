@@ -83,16 +83,16 @@ impl Timeline {
 
     pub fn clock_text(&self, seconds: u32) -> String {
         let mut text = String::new();
-        self.write_clock(seconds, &mut text);
+        self.write_clock(seconds, 0., &mut text);
         text
     }
 
-    pub(crate) fn write_clock(&self, seconds: u32, text: &mut String) {
+    pub(crate) fn write_clock(&self, seconds: u32, gap: f64, text: &mut String) {
         use std::fmt::Write;
         text.clear();
         write!(text, "{:02}:{:02}", seconds / 60, seconds % 60).expect("writing to a String");
         // The timer applies an additional one-second delay to the seek rule.
-        if let Some(i) = self.previous(f64::from(seconds) - 1.0) {
+        if let Some(i) = self.previous(f64::from(seconds) - gap - 1.0) {
             text.push_str(" - ");
             text.push_str(&self.sections[i].name);
         }

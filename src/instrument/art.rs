@@ -62,7 +62,7 @@ pub(crate) fn controls(painter: &Painter, output: &Output) -> crate::graph::Asse
         painter.image("arrow_button_right.svg")?,
     ];
     let detail = painter.themed("sing_timetxt.svg")?;
-    let player = participate(output.position());
+    let player = participate(output.chart_position());
     let ratings = graph::popup_text(painter)?;
     let popup = ratings.new_text();
     let theme = graph::instrument_menu_theme(painter)?;

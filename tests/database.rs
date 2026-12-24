@@ -75,6 +75,7 @@ fn failed_write_preserves_existing_database_and_removes_temporary_file() {
         title: "One".into(),
         filename: b"chart/song.ini".to_vec(),
         broken: true,
+        gap_ms: 50,
     });
     records.scores.push(Score {
         song: 7,
@@ -141,4 +142,16 @@ fn live_stores_move_legacy_profiles_and_scores_into_the_saved_order() {
         [row(1, 5000), row(6, 5000), row(5, 3500), row(7, 1999)]
     );
     assert!(scores.restore(vec![Score::default()]).is_err());
+}
+
+#[test]
+fn song_gap_corrections_are_signed_and_optional() {
+    let text = r#"<performous><songs>
+        <song id="1" artist="A" title="B" gap_ms="-120"/>
+        <song id="2" artist="A" title="B" gap_ms="0"/>
+        <song id="3" artist="A" title="B"/>
+        </songs></performous>"#;
+    let xml = decode(text).unwrap().xml().unwrap();
+    assert!(xml.contains(r#"gap_ms="-120""#));
+    assert_eq!(xml.matches("gap_ms=").count(), 1);
 }

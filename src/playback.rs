@@ -21,6 +21,7 @@ pub(crate) use reader::DecoderStop;
 pub(crate) use reader::VideoReader;
 
 mod mixer;
+pub(crate) use mixer::SongGap;
 
 mod output;
 mod preview;

@@ -58,6 +58,15 @@ pub(crate) fn stage_input(
             let paused = !host.option(name)?;
             stage.media.pause_camera(paused);
         }
+    } else if matches!(shortcut, Shortcut::AdjustGap(_) | Shortcut::ResetGap) {
+        stage.gap.set_ms(match shortcut {
+            Shortcut::AdjustGap(delta) => stage.gap.ms() + delta,
+            _ => 0,
+        });
+        let gap = stage.gap.ms();
+        host.save_song_gap(gap)?;
+        let label = host.label("Song timing")?;
+        host.notice(&format!("{label} {gap:+} ms"));
     } else if shortcut == Shortcut::CycleAudio {
         if !event.repeat
             && let Some(file) = host.output().cycle_audio()

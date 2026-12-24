@@ -359,7 +359,7 @@ impl BandSession {
                     &skin.tail
                 };
                 pass.bind(image);
-                let now = frame.output.position();
+                let now = frame.output.chart_position();
                 tail(head, note.glow, now, note.whammy, strip);
                 shake(strip, || fastrand::f32() - 0.5);
                 tail_strip(x, strip, note.color, note.whammy, vertices);

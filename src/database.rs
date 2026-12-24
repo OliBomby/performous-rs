@@ -23,6 +23,8 @@ pub mod types {
         /// Full native chart path. Empty for databases predating per-file IDs.
         pub filename: Vec<u8>,
         pub broken: bool,
+        /// Signed correction to the chart's own timing, in milliseconds.
+        pub gap_ms: i32,
     }
     #[derive(Debug, Default, PartialEq, Eq, Clone)]
     pub struct Score {
@@ -113,6 +115,7 @@ pub fn decode(text: &str) -> Result<Records, String> {
             title: required(song, "title")?.into(),
             filename: chart_filename(song)?,
             broken: song.attribute("broken") == Some("true"),
+            gap_ms: song.attribute("gap_ms").map_or(Ok(0), integer)?,
         });
     }
     for score in rows("hiscores", "hiscore") {
@@ -185,6 +188,9 @@ impl Records {
                         write!(out, "{byte:02x}")?;
                     }
                 }
+            }
+            if s.gap_ms != 0 {
+                write!(out, "\" gap_ms=\"{}", s.gap_ms)?;
             }
             writeln!(out, "\" broken=\"{}\"/>", s.broken)
         })?;

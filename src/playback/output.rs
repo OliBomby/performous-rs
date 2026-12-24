@@ -186,7 +186,14 @@ impl Output {
 
     pub(crate) fn position_reader(&self) -> impl Fn() -> (f64, f64) + Send + use<> {
         let controls = Arc::clone(&self.controls);
-        move || current(&controls, Transport::scoring_position).unwrap_or((f64::NAN, 0.))
+        move || {
+            current(&controls, |transport| {
+                let (now, start) = transport.scoring_position();
+                let gap = transport.gap.seconds();
+                (now - gap, start - gap)
+            })
+            .unwrap_or((f64::NAN, 0.))
+        }
     }
 
     // Sample one transport so a preview or a seek cannot be charged to
@@ -202,6 +209,10 @@ impl Output {
     pub fn position(&self) -> f64 {
         current(&self.controls, Transport::position).unwrap_or(f64::NAN)
     }
+    pub(crate) fn chart_position(&self) -> f64 {
+        current(&self.controls, Transport::chart_position).unwrap_or(f64::NAN)
+    }
+
     pub fn duration(&self) -> f64 {
         current(&self.controls, Transport::duration).unwrap_or(f64::NAN)
     }
@@ -366,13 +377,15 @@ impl Output {
             Shortcut::Synth => self.toggle_voice(&chart.vocals.named(LEAD).line.notes, rate),
             Shortcut::Home => self.seek_to(0.),
             Shortcut::Forward | Shortcut::Backward => {
+                let (position, gap) = current(&self.controls, |t| (t.position(), t.gap.seconds()))
+                    .unwrap_or((f64::NAN, 0.));
                 match chart
                     .timeline
-                    .seek(self.position(), key == Shortcut::Forward)
+                    .seek(position - gap, key == Shortcut::Forward)
                 {
                     Seek::Relative(offset) => self.skip_by(offset),
                     Seek::Section(section) => {
-                        self.seek_to(section.begin);
+                        self.seek_to((section.begin + gap).max(0.));
                         logging::record(
                             System::Dancing,
                             Level::Info,
@@ -528,7 +541,7 @@ impl Output {
             && let Ok(mut render) = self.renderer.try_lock()
             && let Some(song) = render.playing.first()
         {
-            guide.mix(output, song.time.position(), &mut render.phase);
+            guide.mix(output, song.time.chart_position(), &mut render.phase);
         }
     }
 }
@@ -553,6 +566,27 @@ mod tests {
         library::empty_chart,
         sing::types::Shortcut,
     };
+
+    #[test]
+    fn song_gap_section_seek_targets_the_corrected_media_time() {
+        use crate::playback::{mixer, transport};
+        let bus = output();
+        let clock = transport(48000, false, false);
+        clock.gap.set_ms(250);
+        let _song = bus.enqueue(clock, mixer(48000, 0.));
+        assert!(bus.update(true));
+        let mut chart = empty_chart(0);
+        chart.timeline.sections.push(crate::charts::types::Section {
+            begin: 0.,
+            name: "Intro".into(),
+        });
+        bus.playback_shortcut(&chart, Shortcut::Forward, 48000.);
+        assert_eq!(bus.stage_progress().unwrap().1, 0.25);
+        assert_eq!(bus.position_reader()().1, 0.);
+        let _next = bus.enqueue(transport(48000, false, false), mixer(48000, 0.));
+        assert!(bus.update(true));
+        assert_eq!(bus.chart_position(), 0.);
+    }
 
     #[test]
     fn forward_seek_leaves_skipped_vocals_silent_and_resumes_scoring_at_the_target() {

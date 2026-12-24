@@ -32,6 +32,7 @@ impl Row {
 #[derive(Default)]
 pub struct Lyrics {
     next: usize,
+    last_expired: Option<f64>,
     pending: VecDeque<usize>,
     rows: VecDeque<Row>,
     display: [Line; 2],
@@ -45,6 +46,7 @@ pub fn lyrics() -> Box<Lyrics> {
 impl Lyrics {
     pub fn reset(&mut self) {
         self.next = 0;
+        self.last_expired = None;
         self.pending.clear();
         self.rows.clear();
         self.count = 0;
@@ -64,12 +66,18 @@ impl Lyrics {
         time: f64,
         mut wrap: impl FnMut(Range<usize>) -> Vec<usize>,
     ) {
+        // A live timing adjustment may bring back a row we already discarded.
+        // Keep the current fades and wrapping for smaller corrections.
+        if self.last_expired.is_some_and(|end| time <= end) {
+            self.reset();
+        }
         self.count = 0;
         loop {
             if let Some(first) = self.rows.front()
                 && time > first.expires
             {
                 let expires = first.expires;
+                self.last_expired = Some(expires);
                 self.rows.pop_front();
                 if let Some(next) = self.rows.front_mut() {
                     next.slide_start = Some(expires);
@@ -450,6 +458,21 @@ mod tests {
         lyrics.advance(&notes, 0.);
         lyrics.lines(&notes, 0., 0.04, false);
         assert_eq!(lyrics.visible()[0].zoom.len(), 4);
+    }
+
+    #[test]
+    fn song_gap_rewinds_expired_rows_without_restarting_a_visible_fade() {
+        let notes = [syllable(1., 2.), rest(), syllable(3., 4.)];
+        let mut lyrics = lyrics();
+        WALL.set(0);
+        lyrics.prepare_lines(&notes, 1.5, SingerPosition::Full, 1, false);
+        WALL.set(500_000_000);
+        lyrics.prepare_lines(&notes, 1.4, SingerPosition::Full, 1, false);
+        assert_eq!(lyrics.visible()[0].alpha, 0.3);
+        lyrics.prepare_lines(&notes, 2.01, SingerPosition::Full, 1, false);
+        assert_eq!(lyrics.visible()[0].start, 2);
+        lyrics.prepare_lines(&notes, 1.91, SingerPosition::Full, 1, false);
+        assert_eq!(lyrics.visible()[0].start, 0);
     }
 
     #[test]

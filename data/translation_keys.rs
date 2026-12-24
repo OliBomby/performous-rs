@@ -168,6 +168,7 @@ pub const KEYS: &[&str] = &[
     translate_noop("Loading menu..."),
     translate_noop("Loading complete"),
     translate_noop("Song contains broken tracks!"),
+    translate_noop("Song timing"),
     translate_noop("Instrumental"),
     translate_noop("Start"),
     translate_noop("Start performing"),

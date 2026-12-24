@@ -314,7 +314,8 @@ impl Player {
 
     pub(crate) fn engine(&mut self, frame: &mut BandFrame) -> Result<()> {
         let settings = frame.painter.settings();
-        let time = frame.output.position() - f64::from(self.controller_delay.get().decimal()?);
+        let time =
+            frame.output.chart_position() - f64::from(self.controller_delay.get().decimal()?);
         if self.ui.player.show_pause_menu(self.menu.nav.open) {
             self.menu.setup_pause(frame.painter, true)?;
         }

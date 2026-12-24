@@ -39,7 +39,10 @@ pub(crate) fn stage_action(
         }
         Command::Grade => host.update(stage, &super::StageUpdate::Grade)?,
         Command::Skip => {
-            let delta = stage.singers.skip(&host.chart()?.vocals, state.time);
+            let delta =
+                stage
+                    .singers
+                    .skip_with_gap(&host.chart()?.vocals, state.time, stage.gap.seconds());
             if delta.is_finite() {
                 host.output().skip_by(delta);
             }

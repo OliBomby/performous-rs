@@ -34,6 +34,10 @@ pub fn music(rate: u32, preview: bool, suppress: bool, fade: f64, start: f64) ->
 }
 
 impl Music {
+    pub(crate) fn song_gap(&self) -> super::SongGap {
+        self.time.gap.clone()
+    }
+
     pub(crate) fn backing_duration(&self) -> Option<f64> {
         self.tracks
             .iter()

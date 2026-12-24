@@ -145,7 +145,7 @@ pub(crate) fn prepare_stage(stage: &mut Stage, host: &mut impl super::Host) -> s
         host.output().position()
     };
     host.update(stage, &StageUpdate::Prepare(time))?;
-    stage.prepare_band(time);
+    stage.prepare_band(time - stage.gap.seconds());
     Ok(())
 }
 
@@ -192,17 +192,18 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
     let time = host.output().position()
         - f64::from(stage.frame_settings(&*host).video_delay.get().decimal()?);
     host.paint(stage, &StagePass::Backdrop(time))?;
+    let chart_time = time - stage.gap.seconds();
 
     // Instruments can toggle pause. Lyrics see the value before the
     // instrument pass, but the timer and end-of-song logic see it after.
     let paused = host.output().paused();
-    super::play_stage(stage, host, time)?;
+    super::play_stage(stage, host, chart_time)?;
     if !stage.has_results() {
         host.update_scoring();
         let instruments = !stage.instruments.empty();
         let frame = stage
             .frame_settings(&*host)
-            .vocals(time, paused, instruments)?;
+            .vocals(chart_time, paused, instruments)?;
         host.paint(stage, &StagePass::Singers(frame))?;
     }
     // The vocal pass can change the stage. Sample it again for the timer.
@@ -308,7 +309,7 @@ impl Stage {
         let scene = hud.scene;
         chart
             .timeline
-            .write_clock(hud.timer.seconds, &mut self.clock);
+            .write_clock(hud.timer.seconds, self.gap.seconds(), &mut self.clock);
         let prompt = if scene.singers && !scene.instruments && !scene.playback.results {
             self.prompt(
                 hud.phase,

@@ -36,6 +36,8 @@ pub(crate) trait Host {
     fn band_canvas(&mut self) -> StageResult<BandCanvas<'_>>;
     fn empty_results(&mut self, stage: &Stage) -> bool;
     fn mark_broken(&mut self, broken: bool);
+    fn song_gap_ms(&self) -> StageResult<i32>;
+    fn save_song_gap(&mut self, gap_ms: i32) -> StageResult;
     fn begin_entry(&mut self);
     fn notice(&mut self, message: &str);
     fn flash(&mut self, key: &str) -> StageResult;
@@ -144,6 +146,15 @@ impl Host for PanelHost<'_> {
     }
     fn mark_broken(&mut self, broken: bool) {
         self.song_scores().mark_broken(broken);
+    }
+    fn song_gap_ms(&self) -> StageResult<i32> {
+        let song = self.performance.playing.stage_song()?;
+        Ok(self.library.history.index().gap_ms(song))
+    }
+    fn save_song_gap(&mut self, gap_ms: i32) -> StageResult {
+        let song = self.performance.playing.stage_song()?;
+        self.library.history.index().set_gap_ms(song, gap_ms);
+        Ok(())
     }
     fn begin_entry(&mut self) {
         self.performance.playing.begin_entry();

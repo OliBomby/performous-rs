@@ -3,13 +3,33 @@
 use super::alternates::{Alternates, Mix};
 use super::{AudioClock, Stream, audio_clock, fade};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
+
+/// Shared by the stage and this song's transport. A positive correction
+/// delays the chart without seeking the media or changing the song files.
+#[derive(Clone, Default)]
+pub(crate) struct SongGap(Arc<AtomicI32>);
+
+impl SongGap {
+    pub(crate) fn set_ms(&self, ms: i32) {
+        self.0.store(ms.clamp(-60_000, 60_000), Ordering::Relaxed);
+    }
+
+    pub(crate) fn ms(&self) -> i32 {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn seconds(&self) -> f64 {
+        f64::from(self.ms()) / 1000.
+    }
+}
 
 pub struct Transport {
     cursor: AtomicI64,
     // The cursor advances with each audio block. Keep the last seek destination
     // separately so late scoring ticks can distinguish a jump from normal lag.
     seek_start: AtomicU64,
+    pub(super) gap: SongGap,
     clock: AudioClock,
     rate: f64,
     durations: Vec<Arc<AtomicU64>>,
@@ -22,6 +42,7 @@ pub fn transport(rate: u32, preview: bool, suppress: bool) -> Transport {
     Transport {
         cursor: AtomicI64::new(0),
         seek_start: AtomicU64::new(0),
+        gap: SongGap::default(),
         clock: audio_clock(),
         rate: f64::from(rate),
         durations: Vec::new(),
@@ -47,6 +68,11 @@ impl Transport {
     pub fn position(&self) -> f64 {
         self.clock.position()
     }
+
+    pub(super) fn chart_position(&self) -> f64 {
+        self.position() - self.gap.seconds()
+    }
+
     pub(super) fn scoring_position(&self) -> (f64, f64) {
         (
             self.position(),

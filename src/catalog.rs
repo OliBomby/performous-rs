@@ -44,6 +44,7 @@ pub struct Record {
     pub artist: String,
     pub title: String,
     pub broken: bool,
+    gap_ms: i32,
     filename: Arc<[u8]>,
     pub song: Option<Song>,
 }
@@ -121,6 +122,20 @@ impl SongIndex {
         self.write().set_broken(song, broken);
     }
 
+    pub(crate) fn gap_ms(&self, song: &Song) -> i32 {
+        let catalog = self.read();
+        catalog
+            .song_row(song)
+            .map_or(0, |i| catalog.records[i].gap_ms)
+    }
+
+    pub(crate) fn set_gap_ms(&self, song: &Song, gap_ms: i32) {
+        let mut catalog = self.write();
+        if let Some(i) = catalog.song_row(song) {
+            catalog.records[i].gap_ms = gap_ms;
+        }
+    }
+
     pub fn label(&self, id: u32) -> String {
         let catalog = self.read();
         let Some(row) = catalog.find(id) else {
@@ -147,6 +162,16 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    // A queued song can outlive a rescan that replaced its live object.
+    // The correction still belongs to the same chart file.
+    fn song_row(&self, song: &Song) -> Option<usize> {
+        let id = self
+            .identify(song)
+            .ok()
+            .or_else(|| self.by_filename.get(song.read().filename_bytes()).copied())?;
+        self.by_id.get(&id).copied()
+    }
+
     pub fn records(&self) -> &[Record] {
         &self.records
     }
@@ -168,18 +193,19 @@ impl Catalog {
     pub fn restore(&mut self, rows: &[types::SavedSong], text: &Text) -> Result<(), String> {
         self.records.reserve(rows.len());
         for row in rows {
-            if row.filename.is_empty() {
-                self.add(&row.artist, &row.title, row.broken, true, row.id, text)?;
+            let id = if row.filename.is_empty() {
+                self.add(&row.artist, &row.title, row.broken, true, row.id, text)?
             } else {
-                let id = self.insert(
+                self.insert(
                     row.artist.clone(),
                     row.title.clone(),
                     row.broken,
                     true,
                     row.id,
-                )?;
-                self.assign_filename(id, &row.filename);
-            }
+                )?
+            };
+            self.assign_filename(id, &row.filename);
+            self.records[self.by_id[&id]].gap_ms = row.gap_ms;
         }
         Ok(())
     }
@@ -317,6 +343,7 @@ impl Catalog {
             artist,
             title,
             broken,
+            gap_ms: 0,
             filename: Arc::default(),
             song: None,
         });
@@ -374,6 +401,7 @@ impl Catalog {
                     title: record.title.clone(),
                     filename: record.filename.to_vec(),
                     broken: record.broken,
+                    gap_ms: record.gap_ms,
                 }
             })
             .collect()
@@ -529,7 +557,7 @@ mod tests {
 }
 
 #[test]
-fn same_metadata_has_independent_scores_after_reverse_rescan() {
+fn same_metadata_has_independent_scores_and_song_gaps_after_reverse_rescan() {
     use crate::{
         database::{
             decode,
@@ -570,6 +598,8 @@ fn same_metadata_has_independent_scores_after_reverse_rescan() {
     assert_eq!(index.identify(&first), Ok(12));
     assert!(first.read().is_broken());
     assert!(!second.read().is_broken());
+    index.set_gap_ms(&first, -130);
+    index.set_gap_ms(&second, 70);
     let saved = Records {
         songs: index
             .saved_songs()
@@ -590,10 +620,14 @@ fn same_metadata_has_independent_scores_after_reverse_rescan() {
     restored.restore(&loaded.songs, &Text).unwrap();
     let mut history = crate::scores::History::default();
     history.restore(loaded.scores).unwrap();
-    for (song, expected, score) in [(&second, id, 0), (&first, 12, 8000)] {
+    for (song, expected, score, gap) in [(&second, id, 0, 70), (&first, 12, 8000, -130)] {
         let reloaded = make(song.read().filename_bytes());
         restored.link(reloaded.clone(), &Text).unwrap();
         assert_eq!(restored.identify(&reloaded), Ok(expected));
+        assert_eq!(restored.gap_ms(&reloaded), gap);
+        // A request queued before the scan still points at the previous object.
+        restored.set_gap_ms(song, gap + 10);
+        assert_eq!(restored.gap_ms(&reloaded), gap + 10);
         let panel_id = restored.lookup(&song.read(), &Text).unwrap().unwrap();
         assert_eq!(panel_id, expected);
         assert_eq!(history.top(panel_id, 0), score);
