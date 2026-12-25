@@ -9,9 +9,10 @@ pub(crate) struct Store {
     book: Book,
 }
 
-pub(crate) fn open_history() -> Store {
+pub(crate) fn open_history(index: &SongIndex) -> Store {
     let path = crate::assets::locations().config.join("database.xml");
     let mut store = Store { book: Book::new(path) };
+    store.book.songs = index.clone();
     match store.book.load(&Text) {
         Ok(true) => store.summary("Loaded", "from"),
         Ok(false) => (),

@@ -81,6 +81,24 @@ pub fn empty_chart(random_index: i32) -> Chart {
 }
 
 impl Header {
+    // Fields recomputed by Chart::cache_update. Bitwise comparison keeps
+    // missing preview times (NaN) stable across an unchanged rescan.
+    pub(super) fn derived_fields(&self) -> impl Eq + use<> {
+        (
+            self.preview_start.to_bits(),
+            self.duration.to_bits(),
+            self.vocals,
+            self.keyboard,
+            self.drums,
+            self.guitars,
+            self.dance,
+            self.status,
+            self.mtime,
+            self.has_bpm,
+            self.bpm.to_bits(),
+        )
+    }
+
     pub(crate) fn restore_chart(&self, random_index: i32) -> Result<Chart, String> {
         let mut chart = self.restore(random_index);
         // Cached keys can belong to a different language or ignore list.

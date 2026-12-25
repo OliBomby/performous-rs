@@ -16,7 +16,7 @@ use pangocairo::{
 };
 use std::borrow::Cow;
 
-pub(super) fn select_font_map() {
+pub(crate) fn select_font_map() {
     use crate::logging::{Level, System, record};
     // A previous map can still cache faces from the old Fontconfig database.
     FontMap::set_default(None);

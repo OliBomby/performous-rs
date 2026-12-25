@@ -8,13 +8,6 @@ use crate::profiler::Profile;
 
 pub(crate) type Running = Box<Live>;
 
-fn loading(host: &mut Live, key: &str, progress: f32) -> AssetResult<()> {
-    let message = crate::settings::types::Labels.translate(key.as_bytes());
-    host.banners.load_message(std::str::from_utf8(&message)?, progress);
-    host.panel().render(Layer::Loading)?;
-    Ok(())
-}
-
 fn begin_frame(host: &mut Live, progress: &Progress, fps: &crate::settings::Binding) -> AssetResult<bool> {
     let benchmark = fps.get().flag()?;
     let reloaded = progress.take_notice();
@@ -159,15 +152,9 @@ impl Live {
     pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
         use crate::logging::{self, Level, System};
         self.runtime.camera_enabled = camera_enabled;
-        loading(self, "Loading audio samples...", 0.5)?;
-        let settings = self.system.painter.settings();
-        self.panel().performance.audio.load_theme_effects(settings, None);
-        loading(self, "Creating screens...", 0.7)?;
         self.runtime.create_screens();
         self.runtime.activate(ScreenId::Intro);
-        loading(self, "Entering main menu...", 0.8)?;
         self.panel().update_screen()?;
-        loading(self, "Loading complete!", 1.)?;
         let progress = self.ready();
         let start = steady_ticks();
         logging::record(System::Logger, Level::Info, b"Assets loaded, entering main loop.");

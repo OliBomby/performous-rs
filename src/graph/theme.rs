@@ -311,9 +311,15 @@ pub(super) fn lyric_layout(
     }
 }
 
+pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
+    register_fonts(settings)?;
+    super::raster::select_font_map();
+    Ok(())
+}
+
 /// Register files in theme search order. A rejected file is diagnostic only.
 /// Keep native path bytes all the way through Fontconfig and the startup log.
-pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
+pub(crate) fn register_fonts(settings: &crate::settings::Registry) -> super::AssetResult<()> {
     use super::fontconfig::Config;
     use crate::{
         assets,
@@ -338,7 +344,6 @@ pub(crate) fn load_fonts(settings: &crate::settings::Registry) -> super::AssetRe
         return Err("Could not build font database.".into());
     }
     db.use_fonts();
-    super::raster::select_font_map();
     Ok(())
 }
 

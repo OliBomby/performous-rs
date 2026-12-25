@@ -133,7 +133,8 @@ pub mod types {
     }
     #[derive(Debug, Clone)]
     pub struct Stem {
-        pub name: String,
+        // Standard track names are identical across the whole library.
+        pub name: std::borrow::Cow<'static, str>,
         pub file: Vec<u8>,
     }
     #[derive(Default, Debug, Clone)]

@@ -37,7 +37,8 @@ use crate::vocals::{frequency_to_note, pitch_difference};
 pub use lyrics::{Lyrics, layout, lyrics, score_layout};
 use std::f64::consts::TAU;
 
-pub(crate) use theme::load_fonts;
+pub(crate) use raster::select_font_map;
+pub(crate) use theme::{load_fonts, register_fonts};
 pub use theme::{text_layout, text_theme};
 
 /// Each SDL context owns one set of matrix stacks and shader bindings.

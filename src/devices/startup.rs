@@ -83,23 +83,7 @@ impl Session {
                 format!("Skipping menu music: {error}").as_bytes(),
             );
         }
-        self.load_theme_effects(settings, Some(previous));
-    }
-
-    pub(crate) fn load_theme_effects(&mut self, settings: &Registry, previous: Option<&str>) {
-        for sample in crate::game::samples() {
-            let path = settings.theme_path(&sample.filename);
-            if previous.is_some_and(|old| same_asset(old, &sample.filename, path.as_deref().ok())) {
-                continue;
-            }
-            if let Err(error) = path.and_then(|path| self.load_effect(&sample.name, &path)) {
-                record(
-                    System::Audio,
-                    Level::Warning,
-                    format!("Skipping {}: {error}", sample.filename).as_bytes(),
-                );
-            }
-        }
+        self.output.load_theme_effects(settings, Some(previous));
     }
 
     pub(crate) fn restart_audio(
@@ -120,6 +104,24 @@ impl Session {
         drop(rules);
         binding.edit().previous = name;
         Ok(())
+    }
+}
+
+impl Output {
+    pub(crate) fn load_theme_effects(&self, settings: &Registry, previous: Option<&str>) {
+        for sample in crate::game::samples() {
+            let path = settings.theme_path(&sample.filename);
+            if previous.is_some_and(|old| same_asset(old, &sample.filename, path.as_deref().ok())) {
+                continue;
+            }
+            if let Err(error) = path.and_then(|path| self.load_effect(&sample.name, &path)) {
+                record(
+                    System::Audio,
+                    Level::Warning,
+                    format!("Skipping {}: {error}", sample.filename).as_bytes(),
+                );
+            }
+        }
     }
 }
 
@@ -274,16 +276,21 @@ fn start_one(
 }
 
 pub(crate) fn open_audio(host: &Discovery, settings: &Registry) -> Result<Session, Box<dyn std::error::Error>> {
-    let names = super::discover_names(host)?;
-    let binding = settings.setting("audio/backend");
-    binding.edit().install_backends(&names)?;
-    let selected = backend(binding.get().enum_name())?;
-    let rules = settings.setting("audio/devices");
-    let rules = rules.get();
-    let lines = rules.list()?;
-    let mut session = Session::default();
-    configure(&mut session, host, selected, lines, settings)?;
-    Ok(session)
+    Session::default().open(host, settings)
+}
+
+impl Session {
+    pub(crate) fn open(mut self, host: &Discovery, settings: &Registry) -> Result<Self, Box<dyn std::error::Error>> {
+        let names = super::discover_names(host)?;
+        let binding = settings.setting("audio/backend");
+        binding.edit().install_backends(&names)?;
+        let selected = backend(binding.get().enum_name())?;
+        let rules = settings.setting("audio/devices");
+        let rules = rules.get();
+        let lines = rules.list()?;
+        configure(&mut self, host, selected, lines, settings)?;
+        Ok(self)
+    }
 }
 
 fn configure(

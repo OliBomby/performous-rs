@@ -79,8 +79,13 @@ impl Browser {
         playable.get(draw(0..playable.len())).copied().cloned()
     }
 
+    pub(super) fn awaiting_songs(&self) -> bool {
+        self.rows.is_empty() && self.filter.is_empty() && self.kind() == 0
+    }
+
     pub(crate) fn update(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
-        if self.refresh_due(access.store.changed()) {
+        let changed = access.store.changed();
+        if self.refresh_due(changed) || (changed && self.awaiting_songs()) {
             self.refresh(access)?;
         }
         if self.first_update() {

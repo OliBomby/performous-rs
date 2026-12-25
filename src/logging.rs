@@ -13,8 +13,8 @@ pub(crate) use windows::crt::connect_console;
 pub use redirect::Redirect;
 use std::sync::Mutex;
 pub(crate) use types::Level;
-pub(crate) use worker::record_message;
 pub use worker::{active, fatal, finish, level, profile, record, start, stop, writing_file};
+pub(crate) use worker::{record_message, tracing};
 
 #[cfg(windows)]
 pub(crate) fn console_write(error: bool, bytes: &[u8]) {

@@ -115,7 +115,9 @@ pub(crate) fn decode<'a>(bytes: &'a [u8], filename: &[u8]) -> Result<Cow<'a, str
             }
         });
     }
-    log_charset(filename, charset);
+    if charset != "US-ASCII" {
+        log_charset(filename, charset);
+    }
     mapped_text(text, charset, Mapping::Keep)
 }
 

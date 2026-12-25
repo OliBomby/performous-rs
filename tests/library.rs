@@ -694,7 +694,7 @@ fn discovery_reserves_explicit_audio_before_matching_stem_names() {
                 .stems
                 .iter()
                 .filter(|s| !s.file.is_empty())
-                .map(|s| s.name.as_str())
+                .map(|s| s.name.as_ref())
                 .collect();
             assert_eq!(active, [name], "{file}");
         }

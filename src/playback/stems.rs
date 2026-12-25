@@ -18,7 +18,7 @@ pub(super) fn open_audio(path: &[u8], rate: u32) -> io::Result<AudioReader> {
 fn open_stems<T>(files: &Files, mut open: impl FnMut(&[u8]) -> io::Result<T>) -> io::Result<Vec<(&str, T)>> {
     files
         .playable_stems()
-        .map(|s| Ok((s.name.as_str(), open(&s.file)?)))
+        .map(|s| Ok((s.name.as_ref(), open(&s.file)?)))
         .collect()
 }
 
@@ -128,13 +128,13 @@ impl super::Output {
     }
 }
 
-impl crate::devices::Session {
-    pub(crate) fn load_effect(&mut self, name: &str, path: &[u8]) -> io::Result<()> {
+impl super::Output {
+    pub(crate) fn load_effect(&self, name: &str, path: &[u8]) -> io::Result<()> {
         // Open before removing the old theme's sample so a bad replacement
         // leaves the existing bank usable.
         let reader = open_audio(path, super::MIX_RATE)?;
-        self.output.remove_sample(name);
-        self.output.insert_effect(name.into(), reader);
+        self.remove_sample(name);
+        self.insert_effect(name.into(), reader);
         Ok(())
     }
 }

@@ -202,13 +202,15 @@ impl From<Header> for Candidate {
 }
 
 pub struct Refresh {
-    previous: HashMap<Vec<u8>, Cached>,
+    previous: HashMap<Vec<u8>, (usize, Cached)>,
+    pub(super) dirty: bool,
     headers: Vec<Header>,
 }
 
 pub fn refresh(capacity: usize) -> Box<Refresh> {
     Box::new(Refresh {
         previous: HashMap::with_capacity(capacity),
+        dirty: capacity == 0,
         headers: Vec::with_capacity(capacity),
     })
 }
@@ -226,11 +228,12 @@ impl Refresh {
                 Cached::Saved { header, random_index },
             ),
         };
-        self.previous.insert(key, entry);
+        let position = self.previous.len();
+        self.dirty |= self.previous.insert(key, (position, entry)).is_some();
     }
 
     pub fn lookup(&self, filename: &[u8]) -> Option<&Cached> {
-        self.previous.get(filename)
+        self.previous.get(filename).map(|(_, row)| row)
     }
 
     pub fn capture(&mut self, header: Header) {
@@ -328,9 +331,17 @@ impl Progress {
         mut random: impl FnMut() -> i32,
     ) -> Box<Refresh> {
         let mut index = refresh(rows.len());
-        for row in rows {
+        for mut row in rows {
             if !self.running() {
                 break;
+            }
+            // The cache stores headers only. Repair full-song status on disk
+            // as well as in memory, even if every file still matches.
+            if let Candidate::Saved(header) = &mut row
+                && header.status > 1
+            {
+                header.status = 1;
+                index.dirty = true;
             }
             // Only consume randomness after parsing the complete file.
             // Duplicates and stale entries each take one draw.
@@ -349,12 +360,40 @@ impl Refresh {
         progress: &Progress,
         mut visit: impl FnMut(&Event, Option<&mut Cached>, &mut Vec<Header>) -> io::Result<()>,
     ) -> io::Result<()> {
-        let mut files = super::scan(root)?;
-        while progress.running()
-            && let Some(entry) = files.next()
-        {
-            let entry = match entry {
-                Ok(entry) => entry,
+        for entry in events(root, progress)? {
+            let (cached, headers) = self.entry(&entry);
+            visit(&entry, cached, headers)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn needs_save(&self) -> bool {
+        self.dirty || self.headers.len() != self.previous.len()
+    }
+
+    pub(super) fn entry(&mut self, entry: &Event) -> (Option<&mut Cached>, &mut Vec<Header>) {
+        let cached = match entry {
+            Event::File(path) => self.previous.get_mut(path.as_os_str().as_encoded_bytes()),
+            _ => None,
+        };
+        // A different traversal order affects the next scan's random draws.
+        if let Some((position, _)) = &cached {
+            self.dirty |= *position != self.headers.len();
+        }
+        (cached.map(|(_, row)| row), &mut self.headers)
+    }
+}
+
+pub(super) fn events<'a>(
+    root: &'a std::path::Path,
+    progress: &'a Progress,
+) -> io::Result<impl Iterator<Item = Event> + 'a> {
+    let mut files = super::scan(root)?;
+    Ok(std::iter::from_fn(move || {
+        while progress.running() {
+            match files.next()? {
+                Ok(Event::Continue) => continue,
+                Ok(entry) => return Some(entry),
                 Err(error) => {
                     // The iterator has consumed this child. Its siblings
                     // are still reachable even if the child could not open.
@@ -364,18 +403,11 @@ impl Refresh {
                         Level::Warning,
                         format!("Skipping entry under {}: {error}", root.display()).as_bytes(),
                     );
-                    continue;
                 }
-            };
-            let cached = match &entry {
-                Event::Continue => continue,
-                Event::File(path) => self.previous.get_mut(path.as_os_str().as_encoded_bytes()),
-                _ => None,
-            };
-            visit(&entry, cached, &mut self.headers)?;
+            }
         }
-        Ok(())
-    }
+        None
+    }))
 }
 
 #[cfg(test)]

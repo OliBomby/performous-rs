@@ -3,6 +3,7 @@
 use super::{
     Adjustment,
     diagnostics::Diagnostics,
+    media::Listing,
     native_path,
     types::{Chart, Format, LoadPass, LoadStatus, ParseReport, Source},
 };
@@ -43,10 +44,10 @@ impl Chart {
         }
     }
 
-    fn header_pass(&mut self, report: &mut ParseReport) -> Result<(), String> {
+    pub(super) fn header_pass(&mut self, report: &mut ParseReport, listing: &mut Listing) -> Result<(), String> {
         report.platform_error = true;
         self.mtime = super::file_clock::write_time(&self.filename).map_err(message)?;
-        self.load_chart(report)?;
+        self.load_chart(report, listing)?;
         self.refresh_keys().inspect_err(|_| report.platform_error = true)
     }
 
@@ -67,21 +68,23 @@ impl Chart {
 
     pub(super) fn update_chart(&mut self, pass: LoadPass, report: &mut ParseReport) -> Result<(), String> {
         match pass {
-            LoadPass::Header => self.header_pass(report),
+            LoadPass::Header => self.header_pass(report, &mut Listing::default()),
             LoadPass::Notes if self.status == LoadStatus::Full => Ok(()),
-            LoadPass::Notes | LoadPass::Parse => self.load_chart(report),
+            LoadPass::Notes | LoadPass::Parse => self.load_chart(report, &mut Listing::default()),
             LoadPass::Reload => {
-                self.replace_header(fastrand::i32(0..), |next| next.header_pass(report))
-                    .inspect_err(|_| report.warn = false)?;
-                self.load_chart(report)?;
+                self.replace_header(fastrand::i32(0..), |next| {
+                    next.header_pass(report, &mut Listing::default())
+                })
+                .inspect_err(|_| report.warn = false)?;
+                self.load_chart(report, &mut Listing::default())?;
                 self.refresh_keys().inspect_err(|_| report.platform_error = true)
             }
         }
     }
 
-    fn load_chart(&mut self, report: &mut ParseReport) -> Result<(), String> {
+    fn load_chart(&mut self, report: &mut ParseReport, listing: &mut Listing) -> Result<(), String> {
         let source = self.read_source(report)?;
-        self.parse_song(source.format, &source.bytes, report)
+        self.parse_song(source.format, &source.bytes, report, listing)
     }
 
     pub fn read_source(&mut self, report: &mut ParseReport) -> Result<Source, String> {
@@ -115,13 +118,25 @@ impl Chart {
         Ok(Source { format, bytes })
     }
 
-    fn parse_song(&mut self, format: Format, bytes: &[u8], report: &mut ParseReport) -> Result<(), String> {
+    fn parse_song(
+        &mut self,
+        format: Format,
+        bytes: &[u8],
+        report: &mut ParseReport,
+        listing: &mut Listing,
+    ) -> Result<(), String> {
         let mut details = Diagnostics::default();
         // The parsers mutate the chart while resolving media under this
         // directory. Put the bytes back before emitting even failed diagnostics.
         let root = std::mem::take(&mut self.folder);
         let result = crate::cli::catch_task(std::panic::AssertUnwindSafe(|| {
-            self.parse_pass(root.as_os_str().as_encoded_bytes(), format, bytes, &mut details)
+            self.parse_pass(
+                root.as_os_str().as_encoded_bytes(),
+                format,
+                bytes,
+                &mut details,
+                listing,
+            )
         }));
         self.folder = root;
         let result = result.map_err(|error| {
@@ -154,6 +169,7 @@ impl Chart {
         format: Format,
         bytes: &[u8],
         report: &mut Diagnostics,
+        listing: &mut Listing,
     ) -> Result<(), String> {
         let full = self.status == LoadStatus::Header;
         let converted;
@@ -170,7 +186,7 @@ impl Chart {
             self.timeline.prepare_tempos()?;
         }
         match format {
-            Format::Txt => self.txt_pass(text, root, crate::settings::turkic_case(), report)?,
+            Format::Txt => self.txt_pass(text, root, crate::settings::turkic_case(), report, listing)?,
             Format::Sm => self.read_sm(text, root, &mut report.status.line)?,
             Format::Xml if full => self.read_xml_notes(text, &mut report.changes)?,
             Format::Xml => self.read_xml_header(text, &crate::settings::translate("Together"))?,
@@ -179,7 +195,7 @@ impl Chart {
             _ => return Err("Does not look like a song file (wrong header)".into()),
         }
         if !full {
-            report.files = self.discover_media(root).map_err(message)?;
+            report.files = self.discover_from(root, listing).map_err(message)?;
             if !self.midi.bytes.is_empty() {
                 report.bpm = midi::read_header(self)?;
                 report.read_midi = true;
@@ -189,7 +205,14 @@ impl Chart {
         Ok(())
     }
 
-    fn txt_pass(&mut self, text: &str, root: &[u8], turkic: bool, report: &mut Diagnostics) -> Result<(), String> {
+    fn txt_pass(
+        &mut self,
+        text: &str,
+        root: &[u8],
+        turkic: bool,
+        report: &mut Diagnostics,
+        listing: &Listing,
+    ) -> Result<(), String> {
         // TXT repeats the header to recover the original BPM, GAP and
         // relative timing. Reusing the normalized timeline would shift it.
         let meta = self
@@ -203,10 +226,8 @@ impl Chart {
                 _ => {}
             })?;
         if self.status != LoadStatus::Header {
-            if !native_path(self.music.backing_audio())
-                .and_then(|path| path.try_exists())
-                .map_err(message)?
-            {
+            let audio = native_path(self.music.backing_audio()).map_err(message)?;
+            if !listing.known_file(audio) && !audio.try_exists().map_err(message)? {
                 self.status = LoadStatus::ParserError;
                 report.audio_missing = true;
                 report.audio_path = self.music.backing_audio().to_vec();
@@ -275,14 +296,20 @@ mod tests {
         let mut chart = empty_chart(0);
         let mut report = Diagnostics::default();
         let err = chart
-            .txt_pass("#TITLE:Missing artist\n#BPM:120\n", b"", false, &mut report)
+            .txt_pass(
+                "#TITLE:Missing artist\n#BPM:120\n",
+                b"",
+                false,
+                &mut report,
+                &Listing::default(),
+            )
             .unwrap_err();
         assert_eq!(err, "Required header fields missing");
         assert!(report.status.warn);
         assert_eq!(report.status.line, 0);
         let mut report = Diagnostics::default();
         let err = chart
-            .txt_pass("#TITLE:Song\n#ARTIST\n", b"", false, &mut report)
+            .txt_pass("#TITLE:Song\n#ARTIST\n", b"", false, &mut report, &Listing::default())
             .unwrap_err();
         assert_eq!(err, "Invalid txt format, should be #key:value");
         assert!(report.status.warn);

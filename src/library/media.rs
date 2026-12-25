@@ -89,13 +89,14 @@ enum Kind {
 
 struct Candidate {
     file: PathBuf,
+    regular: bool,
     kind: Kind,
 }
 
 impl Candidate {
     // Classify each basename once. A file with an unrelated extension
     // can never win a slot, so skip its path allocation and sorting.
-    fn from_entry(entry: fs::DirEntry) -> Option<Self> {
+    fn from_entry(entry: &fs::DirEntry) -> Option<Self> {
         let name = entry.file_name();
         let name = name.as_encoded_bytes();
         let dot = name.iter().rposition(|&b| b == b'.')?;
@@ -117,6 +118,7 @@ impl Candidate {
         };
         Some(Self {
             file: entry.path(),
+            regular: entry.file_type().is_ok_and(|kind| kind.is_file()),
             kind,
         })
     }
@@ -134,14 +136,7 @@ impl Candidate {
     }
 }
 
-fn candidates(folder: &Path) -> io::Result<Vec<Candidate>> {
-    let mut files = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let Some(file) = Candidate::from_entry(entry?) else {
-            continue;
-        };
-        files.push(file);
-    }
+fn sort_files(files: &mut [Candidate]) {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
@@ -149,7 +144,6 @@ fn candidates(folder: &Path) -> io::Result<Vec<Candidate>> {
     }
     #[cfg(not(windows))]
     files.sort_unstable_by(|a, b| a.file.cmp(&b.file));
-    Ok(files)
 }
 
 // Use the sorted discovery inputs, including files that lost a match.
@@ -166,8 +160,52 @@ fn fingerprint(files: &[Candidate]) -> u64 {
     hash.finish()
 }
 
-pub(super) fn media_fingerprint(folder: &Path) -> io::Result<u64> {
-    Ok(fingerprint(&candidates(folder)?))
+// Retain just the last folder for each scan reader. Multi-chart folders
+// share the sorted discovery inputs, but each chart reserves its own files.
+// Playback and manual reloads always use a fresh listing.
+#[derive(Default)]
+pub(super) struct Listing {
+    folder: Option<PathBuf>,
+    files: Vec<Candidate>,
+    fingerprint: u64,
+}
+
+impl Listing {
+    pub(super) fn collect(
+        &mut self,
+        folder: &Path,
+        entries: impl Iterator<Item = io::Result<fs::DirEntry>>,
+    ) -> io::Result<()> {
+        let mut name = self.folder.take().unwrap_or_default();
+        self.files.clear();
+        for entry in entries {
+            if let Some(file) = Candidate::from_entry(&entry?) {
+                self.files.push(file);
+            }
+        }
+        sort_files(&mut self.files);
+        self.fingerprint = fingerprint(&self.files);
+        folder.clone_into(&mut name);
+        self.folder = Some(name);
+        Ok(())
+    }
+
+    pub(super) fn inspect(&mut self, folder: &Path) -> io::Result<u64> {
+        if self.folder.as_ref().map(|p| p.as_os_str()) != Some(folder.as_os_str()) {
+            self.collect(folder, fs::read_dir(folder)?)?;
+        }
+        Ok(self.fingerprint)
+    }
+
+    // Only trust an exact regular directory entry. Links, case aliases,
+    // paths outside the folder and large shared listings use a direct stat.
+    pub(super) fn known_file(&self, path: &Path) -> bool {
+        self.files.len() <= 32
+            && self
+                .files
+                .iter()
+                .any(|file| file.regular && file.file.as_os_str() == path.as_os_str())
+    }
 }
 
 // Compare existing files by identity. This also covers hard links, parent
@@ -185,10 +223,15 @@ fn audio_identity(path: &Path) -> Option<same_file::Handle> {
 }
 
 pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> {
-    discover_with_instrumental(root, fields, &[])
+    discover_with_instrumental(root, fields, &[], &mut Listing::default())
 }
 
-fn discover_with_instrumental(root: &[u8], fields: &[MediaPath<'_>], instrumental: &[u8]) -> io::Result<Discovery> {
+fn discover_with_instrumental(
+    root: &[u8],
+    fields: &[MediaPath<'_>],
+    instrumental: &[u8],
+    listing: &mut Listing,
+) -> io::Result<Discovery> {
     if fields.len() != FIELD_COUNT {
         return Err(io::Error::other("Invalid media field count"));
     }
@@ -201,7 +244,7 @@ fn discover_with_instrumental(root: &[u8], fields: &[MediaPath<'_>], instrumenta
         } else {
             let file = native_path(field.bytes)?;
             explicit[slot] = Some(file);
-            missing[slot] = !file.is_file();
+            missing[slot] = !listing.known_file(file) && !file.is_file();
             result.scanned |= missing[slot];
         }
     }
@@ -225,15 +268,21 @@ fn discover_with_instrumental(root: &[u8], fields: &[MediaPath<'_>], instrumenta
     let reserved = |path: &Path| path == instrumental || explicit.contains(&Some(path));
     let folder = native_path(root)?;
     let base = folder.is_relative().then(|| media_base(root)).transpose()?;
-    let mut files = candidates(folder)?;
-    result.fingerprint = fingerprint(&files);
-    files.retain(|file| {
-        !reserved(&file.file)
-            && !base
-                .as_deref()
-                .zip(file.file.file_name())
-                .is_some_and(|(dir, name)| reserved(&Path::new(dir).join(name)))
-    });
+    result.fingerprint = listing.inspect(folder)?;
+    let mut files: smallvec::SmallVec<[&Candidate; 8]> = listing
+        .files
+        .iter()
+        .filter(|file| {
+            !reserved(&file.file)
+                && !base
+                    .as_deref()
+                    .zip(file.file.file_name())
+                    .is_some_and(|(dir, name)| reserved(&Path::new(dir).join(name)))
+        })
+        .collect();
+    if files.is_empty() {
+        return Ok(result);
+    }
     let mut claimed: HashSet<_> = explicit[FIRST_PLAYABLE_SLOT..]
         .iter()
         .flatten()
@@ -267,7 +316,7 @@ fn discover_with_instrumental(root: &[u8], fields: &[MediaPath<'_>], instrumenta
         }
         result.found.push(Asset {
             slot,
-            file: files.remove(i).file.into_os_string().into_encoded_bytes(),
+            file: files.remove(i).file.as_os_str().as_encoded_bytes().to_vec(),
         });
         assigned[slot] = true;
     }
@@ -292,7 +341,7 @@ impl Music {
     }
 
     fn index(&self, name: &str) -> Result<usize, usize> {
-        self.stems.binary_search_by(|stem| stem.name.as_str().cmp(name))
+        self.stems.binary_search_by(|stem| stem.name.as_ref().cmp(name))
     }
 
     pub fn backing_audio(&self) -> &[u8] {
@@ -314,7 +363,7 @@ impl Music {
 
     // Keep entries in the original map's lexical order for decoder creation,
     // stream commands and diagnostics. Empty entries count for preview identity.
-    pub(crate) fn entry(&mut self, name: &str) -> &mut Vec<u8> {
+    fn entry(&mut self, name: &'static str) -> &mut Vec<u8> {
         let i = self.index(name).unwrap_or_else(|i| {
             self.stems.insert(
                 i,
@@ -329,7 +378,16 @@ impl Music {
     }
 
     pub fn set_track(&mut self, name: &str, file: &[u8]) {
-        file.clone_into(self.entry(name));
+        match self.index(name) {
+            Ok(i) => file.clone_into(&mut self.stems[i].file),
+            Err(i) => self.stems.insert(
+                i,
+                Stem {
+                    name: name.to_owned().into(),
+                    file: file.into(),
+                },
+            ),
+        }
     }
 
     pub fn same_files(&self, other: &Self) -> bool {
@@ -361,6 +419,15 @@ impl Music {
     }
 
     pub fn discover(&mut self, root: &[u8], pictures_and_midi: &[MediaPath<'_>]) -> io::Result<Discovery> {
+        self.discover_from(root, pictures_and_midi, &mut Listing::default())
+    }
+
+    fn discover_from(
+        &mut self,
+        root: &[u8],
+        pictures_and_midi: &[MediaPath<'_>],
+        listing: &mut Listing,
+    ) -> io::Result<Discovery> {
         if pictures_and_midi.len() != FIRST_AUDIO_SLOT {
             return Err(io::Error::other("Expected cover, background, video and MIDI paths"));
         }
@@ -375,7 +442,7 @@ impl Music {
                 self.track(STEM_RULES[slot - FIRST_AUDIO_SLOT].0)
             },
         });
-        let result = discover_with_instrumental(root, &fields, self.track("Instrumental"))?;
+        let result = discover_with_instrumental(root, &fields, self.track("Instrumental"), listing)?;
         if result.scanned {
             for asset in &result.found {
                 if asset.slot >= FIRST_AUDIO_SLOT {
@@ -457,9 +524,13 @@ impl super::types::Chart {
     }
 
     pub fn discover_media(&mut self, root: &[u8]) -> io::Result<Discovery> {
+        self.discover_from(root, &mut Listing::default())
+    }
+
+    pub(super) fn discover_from(&mut self, root: &[u8], listing: &mut Listing) -> io::Result<Discovery> {
         let paths = [&mut self.cover, &mut self.background, &mut self.video, &mut self.midi];
         let fields = paths.each_ref().map(|name| MediaPath { bytes: &name.bytes });
-        let result = self.music.discover(root, &fields)?;
+        let result = self.music.discover_from(root, &fields, listing)?;
         if result.scanned {
             self.cache.media_fingerprint = result.fingerprint;
         }

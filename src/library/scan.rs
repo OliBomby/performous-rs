@@ -97,26 +97,38 @@ impl Scan {
                 self.stack.pop();
                 continue;
             };
-            let item = item?;
-            let ty = item.file_type()?;
-            if ty.is_dir() || (ty.is_symlink() && item.path().is_dir()) {
-                if self.stack.len() > 10 {
-                    return Ok(Some(Event::DepthLimit(item.path())));
-                }
-                self.stack.push(fs::read_dir(item.path())?);
-                continue;
-            }
-            let name = item.file_name();
-            let bytes = name.as_encoded_bytes();
-            if candidate(bytes) {
-                let ignored = bytes.starts_with(b"._") || bytes.starts_with(b".#");
-                return Ok(Some(if ignored {
-                    Event::Ignored(item.path())
-                } else {
-                    Event::File(item.path())
-                }));
+            match classify(&item?, self.stack.len())? {
+                Some(Entry::Folder(path)) => self.stack.push(fs::read_dir(path)?),
+                Some(Entry::Event(event)) => return Ok(Some(event)),
+                None => {}
             }
         }
         Ok(Some(Event::Continue))
     }
+}
+
+pub(super) enum Entry {
+    Folder(PathBuf),
+    Event(Event),
+}
+
+// Shared by the streaming iterator and the desktop's bounded parallel walk.
+pub(super) fn classify(item: &fs::DirEntry, depth: usize) -> io::Result<Option<Entry>> {
+    let ty = item.file_type()?;
+    if ty.is_dir() || (ty.is_symlink() && item.path().is_dir()) {
+        return Ok(Some(if depth > 10 {
+            Entry::Event(Event::DepthLimit(item.path()))
+        } else {
+            Entry::Folder(item.path())
+        }));
+    }
+    let name = item.file_name();
+    let bytes = name.as_encoded_bytes();
+    Ok(candidate(bytes).then(|| {
+        Entry::Event(if bytes.starts_with(b"._") || bytes.starts_with(b".#") {
+            Event::Ignored(item.path())
+        } else {
+            Event::File(item.path())
+        })
+    }))
 }

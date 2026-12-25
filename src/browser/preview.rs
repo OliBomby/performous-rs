@@ -50,10 +50,15 @@ impl Browser {
         access: &SongAccess<'_>,
         output: &crate::playback::Output,
     ) -> Result<PreviewChange, String> {
-        if !picker.ready() {
+        // The first selection should respond to input immediately. Keep
+        // the normal debounce for preview audio and subsequent re-sorts.
+        let ready = picker.ready();
+        if ready || self.awaiting_songs() {
+            self.update(access)?;
+        }
+        if !ready {
             return Ok(PreviewChange::Keep);
         }
-        self.update(access)?;
         let action = if picker.preview_due(output.paused()) {
             picker.step_preview(output.ended())
         } else {
@@ -294,6 +299,32 @@ mod tests {
         assert_eq!(picker.step_preview(false), Preview::Keep);
         assert_eq!(picker.step_preview(true), Preview::Restart);
         assert!(!picker.ready());
+    }
+
+    #[test]
+    fn first_song_is_selectable_without_waiting_for_preview_audio() {
+        use super::{PreviewChange, SongAccess};
+        WALL.set(0);
+        let mut picker = screen();
+        let mut browser = crate::browser::new_browser(0);
+        let store = crate::library::store();
+        let book = crate::scores::Book::new("unused");
+        let access = SongAccess {
+            store: &store,
+            book: &book,
+        };
+        let output = crate::playback::output();
+        let mut chart = crate::library::empty_chart(0);
+        chart.music.set_track("background", b"track.ogg");
+        let song = crate::library::Song::new(chart);
+        store.publish(1, song.clone());
+        assert!(matches!(
+            browser.preview(&mut picker, &access, &output).unwrap(),
+            PreviewChange::Keep
+        ));
+        assert_eq!(browser.selection(), Some(&song));
+        WALL.set(301_000_000);
+        assert!(matches!(browser.preview(&mut picker, &access, &output).unwrap(), PreviewChange::Play(s) if s == song));
     }
 
     #[test]

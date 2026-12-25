@@ -390,7 +390,7 @@ impl<'host> types::PanelHost<'host> {
 
     pub(crate) fn song_scores(&mut self) -> crate::profiles::types::SongScores<'_> {
         crate::profiles::types::SongScores {
-            store: &mut self.library.history,
+            store: self.library.history.get_mut(),
             playing: &self.performance.playing,
             results: &mut self.performance.results,
         }

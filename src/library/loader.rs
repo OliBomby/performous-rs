@@ -1,17 +1,21 @@
 //! Only the loading thread owns the cache index. The UI can retain live songs
 //! from an earlier scan until it is ready to switch to the new snapshot.
 use super::{
-    Cached, Event, Progress, Refresh, native_path,
-    types::{Chart, Header, LoadPass, ParseReport, Text},
+    Cached, Event, Progress, Refresh, Song,
+    media::Listing,
+    native_path,
+    scan::Entry,
+    types::{Chart, Header, ParseReport, Text},
 };
 use crate::{
-    assets::types::Name,
+    assets::{LogPaths, types::Name},
     logging::{
         record,
         types::{Level, System},
     },
     profiler::Profile,
 };
+use rayon::prelude::*;
 use std::{io, path::Path, time::Instant};
 
 fn fresh_chart(path: &Path, random_index: i32) -> io::Result<Chart> {
@@ -68,11 +72,16 @@ fn parse_warning(path: &[u8], line: u32, reason: &str) -> Vec<u8> {
     .concat()
 }
 
-trait Host {
+struct Prepared {
+    song: Song,
+    reused: bool,
+}
+
+trait Host: Sync {
     fn display_path(&self, path: &[u8]) -> io::Result<Vec<u8>>;
     fn write_time(&self, path: &Path) -> io::Result<i64>;
-    fn publish_file(&mut self, path: &Path, cached: Option<&mut Cached>, headers: &mut Vec<Header>)
-    -> io::Result<bool>;
+    fn prepare_file(&self, path: &Path, cached: Option<&Cached>, listing: &mut Listing) -> io::Result<Option<Song>>;
+    fn publish_file(&mut self, song: Song, cached: Option<&mut Cached>, headers: &mut Vec<Header>) -> io::Result<bool>;
     fn export_list(&mut self) -> io::Result<()>;
 }
 
@@ -80,7 +89,6 @@ struct DesktopScan<'a> {
     progress: &'a Progress,
     index: &'a crate::catalog::SongIndex,
     export: &'a [u8],
-    paths: crate::assets::LogPaths,
 }
 
 impl<'a> DesktopScan<'a> {
@@ -89,20 +97,16 @@ impl<'a> DesktopScan<'a> {
             progress,
             index,
             export,
-            paths: crate::assets::LogPaths::new(&crate::assets::locations().base),
         }
     }
 
-    fn publish(&mut self, chart: &crate::library::Song) -> io::Result<()> {
-        // Keep filesystem work on the scanner. A transient label error must
-        // not prevent publication, and a later search can retry it.
-        let _ = chart.read().search_folder(&mut self.paths);
+    fn publish(&self, chart: &Song) -> io::Result<()> {
         let id = self.index.link(chart.clone(), &Text).map_err(io::Error::other)?;
         self.progress.songs().publish(id, chart.clone());
         Ok(())
     }
 
-    fn publish_cached(&mut self, row: &mut Cached, headers: &mut Vec<Header>) -> io::Result<()> {
+    fn publish_cached(&self, live: Song, row: &mut Cached, headers: &mut Vec<Header>) -> io::Result<()> {
         match row {
             Cached::Stale => unreachable!("a stale file always needs a new header"),
             Cached::Live { chart, .. } => {
@@ -111,11 +115,9 @@ impl<'a> DesktopScan<'a> {
                 chart.read().cache_for_scan(headers);
                 self.publish(chart)?;
             }
-            Cached::Saved { header, random_index } => {
-                let chart = header.restore_chart(*random_index).map_err(io::Error::other)?;
+            Cached::Saved { header, .. } => {
                 let mtime = header.mtime;
-                let update = chart.cache_update();
-                let live = crate::library::Song::new(chart);
+                let update = live.read().cache_update();
                 let result = self.publish(&live);
                 // A failed link still contributes a cache row. Retain
                 // the original so another root can retry the restore.
@@ -142,19 +144,21 @@ impl Host for DesktopScan<'_> {
         super::file_clock::write_time(path)
     }
 
-    fn publish_file(
-        &mut self,
-        path: &Path,
-        cached: Option<&mut Cached>,
-        headers: &mut Vec<Header>,
-    ) -> io::Result<bool> {
+    fn prepare_file(&self, path: &Path, cached: Option<&Cached>, listing: &mut Listing) -> io::Result<Option<Song>> {
         if let Some(row) = cached {
-            self.publish_cached(row, headers)?;
-            return Ok(true);
+            return match row {
+                Cached::Saved { header, random_index } => header
+                    .restore_chart(*random_index)
+                    .map(Song::new)
+                    .map(Some)
+                    .map_err(io::Error::other),
+                Cached::Live { chart, .. } => Ok(Some(chart.clone())),
+                Cached::Stale => unreachable!("stale charts are reparsed"),
+            };
         }
         let mut chart = fresh_chart(path, fastrand::i32(0..))?;
         let mut report = ParseReport::default();
-        if let Err(error) = chart.update_chart(LoadPass::Header, &mut report) {
+        if let Err(error) = chart.header_pass(&mut report, listing) {
             if report.platform_error {
                 return Err(io::Error::other(error));
             }
@@ -164,10 +168,18 @@ impl Host for DesktopScan<'_> {
                 Level::Warning,
                 &parse_warning(&label, report.line, &error),
             );
-            return Ok(false);
+            return Ok(None);
         }
-        chart.cache_for_scan(headers);
-        self.publish(&crate::library::Song::new(chart))?;
+        Ok(Some(Song::new(chart)))
+    }
+
+    fn publish_file(&mut self, song: Song, cached: Option<&mut Cached>, headers: &mut Vec<Header>) -> io::Result<bool> {
+        if let Some(row) = cached {
+            self.publish_cached(song, row, headers)?;
+        } else {
+            song.read().cache_for_scan(headers);
+            self.publish(&song)?;
+        }
         Ok(true)
     }
 
@@ -213,7 +225,7 @@ fn report(system: System, level: Level, prefix: &str, path: &[u8], suffix: &str)
 }
 
 impl Cached {
-    fn reusable(&self, current: i64) -> bool {
+    fn reusable(&self, current: i64, listing: &mut Listing) -> bool {
         if current == 0 || current != self.mtime() {
             return false;
         }
@@ -223,7 +235,7 @@ impl Cached {
         };
         // Discovery can also change when every cached file still exists.
         if !header.folder.is_empty()
-            && super::media::media_fingerprint(Path::new(&header.folder)).ok() != Some(header.media_fingerprint)
+            && listing.inspect(Path::new(&header.folder)).ok() != Some(header.media_fingerprint)
         {
             return false;
         }
@@ -233,18 +245,18 @@ impl Cached {
             .music
             .iter()
             .chain([&header.midi, &header.cover, &header.background, &header.video])
-            .all(|file| file.is_empty() || Path::new(file).is_file())
+            .all(|file| file.is_empty() || listing.known_file(Path::new(file)) || Path::new(file).is_file())
     }
 }
 
 // A stale entry stays in the index so duplicate roots still compare the
 // original timestamp. Only an unchanged chart may reuse a live song.
-fn visit(
-    host: &mut impl Host,
+fn prepare(
+    host: &impl Host,
     entry: &Event,
-    cached: Option<&mut Cached>,
-    headers: &mut Vec<Header>,
-) -> io::Result<bool> {
+    cached: Option<&Cached>,
+    reader: &mut ReaderState,
+) -> io::Result<Option<Prepared>> {
     let path = match entry {
         Event::DepthLimit(path) => {
             report(
@@ -254,7 +266,7 @@ fn visit(
                 &host.display_path(path.as_os_str().as_encoded_bytes())?,
                 ", maximum depth reached (possibly due to cyclic symlinks.)",
             );
-            return Ok(false);
+            return Ok(None);
         }
         Event::Ignored(path) => {
             let name = path.file_name().unwrap_or_default();
@@ -265,41 +277,196 @@ fn visit(
                 &host.display_path(name.as_encoded_bytes())?,
                 "",
             );
-            return Ok(false);
+            return Ok(None);
         }
         Event::File(path) => path,
-        Event::Continue => return Ok(false),
+        Event::Continue => return Ok(None),
     };
-    match cached {
-        Some(row) => {
-            // Even a zero timestamp requires a stat. A file may have
-            // disappeared between directory enumeration and this visit.
-            if row.reusable(host.write_time(path)?) {
-                return host.publish_file(path, Some(row), headers);
-            }
-            report(
-                System::Songs,
-                Level::Info,
-                "Song=",
-                &host.display_path(path.as_os_str().as_encoded_bytes())?,
-                " or its media changed on disk, re-reading.",
-            );
-        }
-        None => {
-            report(
-                System::Songs,
-                Level::Info,
-                "Found song=",
-                &host.display_path(path.as_os_str().as_encoded_bytes())?,
-                ", which was not present in the cache.",
-            );
-        }
+    let reusable = match cached {
+        Some(row) if row.reusable(host.write_time(path)?, &mut reader.listing) => Some(row),
+        _ => None,
+    };
+    // Resolving a display path can open every component on disk. Only do
+    // that for individual cache misses when detailed tracing is enabled.
+    if reusable.is_none() && crate::logging::tracing() {
+        let reason = if cached.is_some() {
+            " or its media changed on disk."
+        } else {
+            " is new."
+        };
+        report(
+            System::Songs,
+            Level::Trace,
+            "Song=",
+            &host.display_path(path.as_os_str().as_encoded_bytes())?,
+            reason,
+        );
     }
-    host.publish_file(path, None, headers)
+    let Some(song) = host.prepare_file(path, reusable, &mut reader.listing)? else {
+        return Ok(None);
+    };
+    // Path resolution can touch disk. A transient failure can be retried by search.
+    let _ = song.read().search_folder(&mut reader.paths);
+    Ok(Some(Prepared {
+        song,
+        reused: reusable.is_some(),
+    }))
 }
 
-pub(super) fn run_scan(request: &mut super::Reload, index: &crate::catalog::SongIndex, export: &[u8]) {
-    if let Err(error) = request.scan(index, export) {
+fn publish(
+    host: &mut impl Host,
+    prepared: Option<Prepared>,
+    cached: Option<&mut Cached>,
+    headers: &mut Vec<Header>,
+) -> io::Result<bool> {
+    let Some(Prepared { song, reused }) = prepared else {
+        return Ok(false);
+    };
+    host.publish_file(song, cached.filter(|_| reused), headers)
+}
+
+impl Refresh {
+    fn commit(&mut self, host: &mut impl Host, entry: &Event, prepared: io::Result<Option<Prepared>>) -> bool {
+        let reused = matches!(&prepared, Ok(Some(song)) if song.reused);
+        let (cached, rows) = self.entry(entry);
+        let position = rows.len();
+        // Only a unique saved row can be unchanged. Repeated roots may
+        // carry live preview edits from the browser.
+        let before = match cached.as_deref() {
+            Some(Cached::Saved { header, .. }) if reused => Some(header.derived_fields()),
+            _ => None,
+        };
+        let result = prepared.and_then(|song| publish(host, song, cached, rows));
+        // Unrelated text files add no row. Missing old rows are detected by
+        // the final count or a change in the position of the next header.
+        if let Some(row) = rows.get(position) {
+            self.dirty |= before != Some(row.derived_fields());
+        }
+        result.unwrap_or_else(|error| {
+            record(
+                System::Songs,
+                Level::Warning,
+                format!("Skipping {entry:?}: {error}").as_bytes(),
+            );
+            false
+        })
+    }
+}
+
+struct ReaderState {
+    paths: LogPaths,
+    listing: Listing,
+}
+
+impl Default for ReaderState {
+    fn default() -> Self {
+        Self {
+            paths: LogPaths::new(&crate::assets::locations().base),
+            listing: Listing::default(),
+        }
+    }
+}
+
+type Events = smallvec::SmallVec<[Event; 1]>;
+type PreparedEvent = (Event, io::Result<Option<Prepared>>);
+
+enum Work {
+    Descend(std::path::PathBuf),
+    Ready(smallvec::SmallVec<[PreparedEvent; 1]>),
+}
+
+fn scan_warning(folder: &Path, error: io::Error) {
+    record(
+        System::Songs,
+        Level::Warning,
+        format!("Skipping entry under {}: {error}", folder.display()).as_bytes(),
+    );
+}
+
+impl ReaderState {
+    fn read(&mut self, task: Entry, depth: usize, progress: &Progress, index: &Refresh, host: &impl Host) -> Work {
+        if !progress.running() {
+            return Work::Ready(Default::default());
+        }
+        let events = match task {
+            Entry::Event(event) => smallvec::smallvec![event],
+            Entry::Folder(folder) => match self.leaf(&folder, depth) {
+                Ok(Some(events)) => events,
+                Ok(None) => return Work::Descend(folder),
+                Err(error) => {
+                    scan_warning(&folder, error);
+                    return Work::Ready(Default::default());
+                }
+            },
+        };
+        Work::Ready(
+            events
+                .into_iter()
+                .take_while(|_| progress.running())
+                .map(|event| {
+                    let row = match &event {
+                        Event::File(path) => index.lookup(path.as_os_str().as_encoded_bytes()),
+                        _ => None,
+                    };
+                    let result = prepare(host, &event, row, self);
+                    (event, result)
+                })
+                .collect(),
+        )
+    }
+
+    // Most libraries contain one small folder per song. Read it once for
+    // both chart detection and media discovery. Leave larger directories
+    // and branches to the streaming walk so read-ahead stays bounded.
+    fn leaf(&mut self, folder: &Path, depth: usize) -> io::Result<Option<Events>> {
+        let mut files = smallvec::SmallVec::<[std::fs::DirEntry; 8]>::new();
+        let mut events = Events::new();
+        for item in std::fs::read_dir(folder)? {
+            let Ok(item) = item else { return Ok(None) };
+            if files.len() == 32 || events.len() == 4 {
+                return Ok(None);
+            }
+            match super::scan::classify(&item, depth) {
+                Ok(Some(Entry::Event(event))) => events.push(event),
+                Ok(None) => {}
+                _ => return Ok(None),
+            }
+            files.push(item);
+        }
+        if !events.is_empty() {
+            self.listing.collect(folder, files.into_iter().map(Ok))?;
+        }
+        Ok(Some(events))
+    }
+}
+
+pub(super) fn run_scan(
+    request: &mut super::Reload,
+    index: &crate::catalog::SongIndex,
+    export: &[u8],
+    initialize: Option<impl FnOnce(&crate::catalog::SongIndex) + Send>,
+) {
+    // Bound disk concurrency and leave CPU time for the menu and audio.
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .saturating_sub(2)
+        .clamp(1, 6);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .thread_name(|i| format!("Song reader {i}"))
+        .build();
+    let scan = || {
+        request.scan(index, export, || {
+            if let Some(init) = initialize {
+                init(index);
+            }
+        })
+    };
+    let result = match pool {
+        Ok(pool) => pool.install(scan),
+        Err(_) => scan(),
+    };
+    if let Err(error) = result {
         record(
             System::Songs,
             Level::Error,
@@ -309,10 +476,33 @@ pub(super) fn run_scan(request: &mut super::Reload, index: &crate::catalog::Song
 }
 
 impl super::Reload {
-    fn scan(&mut self, index: &crate::catalog::SongIndex, export: &[u8]) -> io::Result<()> {
+    fn scan(
+        &mut self,
+        index: &crate::catalog::SongIndex,
+        export: &[u8],
+        initialize: impl FnOnce() + Send,
+    ) -> io::Result<()> {
+        self.state.songs().clear();
+        self.state.song_roots().clear();
+        let folders = match self.resolve_folders() {
+            Ok(folders) => folders,
+            Err(error) => {
+                // A failed folder lookup cannot leave score consumers waiting.
+                initialize();
+                return Err(error);
+            }
+        };
         let state = &self.state;
-        state.songs().clear();
-        state.song_roots().clear();
+        *state.song_roots() = folders
+            .iter()
+            .filter_map(|root| dunce::canonicalize(native_path(&root.bytes).ok()?).ok())
+            .collect();
+        let cache = crate::assets::locations().cache.join("songs-v2.jsonl");
+        let mut visitor = DesktopScan::new(state, index, export);
+        state.load(&cache, &folders, &mut visitor, initialize, || fastrand::i32(0..))
+    }
+
+    fn resolve_folders(&mut self) -> io::Result<Vec<Name>> {
         // Windows configuration strings use the native narrow encoding.
         // Convert them only on the worker, before expanding DATADIR and ~.
         #[cfg(windows)]
@@ -321,14 +511,7 @@ impl super::Reload {
                 folder.bytes = bytes;
             }
         }
-        let folders = crate::assets::installation()?.song_folders(&self.folders, &[])?;
-        *state.song_roots() = folders
-            .iter()
-            .filter_map(|root| dunce::canonicalize(native_path(&root.bytes).ok()?).ok())
-            .collect();
-        let cache = crate::assets::locations().cache.join("songs-v2.jsonl");
-        let mut visitor = DesktopScan::new(state, index, export);
-        state.load(&cache, &folders, &mut visitor, || fastrand::i32(0..))
+        crate::assets::installation()?.song_folders(&self.folders, &[])
     }
 }
 
@@ -338,16 +521,33 @@ impl Progress {
         cache: &Path,
         folders: &[Name],
         host: &mut impl Host,
-        random: impl FnMut() -> i32,
+        initialize: impl FnOnce() + Send,
+        random: impl FnMut() -> i32 + Send,
     ) -> io::Result<()> {
-        record(System::SongCache, Level::Notice, b"Reading song cache file...");
         let start = Instant::now();
         let mut profile = Profile::default();
+        record(System::SongCache, Level::Notice, b"Reading song cache file...");
+        let read = || -> io::Result<_> {
+            let (rows, skipped) = super::cache::read_rows(cache, || self.running())?;
+            let index = self.index_rows(rows.into_iter(), random);
+            Ok((index, skipped))
+        };
+        // Both files are independent. Wait for persistent IDs before
+        // publishing even the first song. Keep the serial fallback local.
+        let rows = if rayon::current_thread_index().is_some() {
+            rayon::join(initialize, read).1
+        } else {
+            initialize();
+            read()
+        };
+        if !self.running() {
+            return Ok(());
+        }
         let cache_name = || host.display_path(cache.as_os_str().as_encoded_bytes());
-        let rows = match super::cache::read_rows(cache, || self.running()) {
-            _ if !self.running() => return Ok(()),
-            Ok((rows, skipped)) => {
+        let mut index = match rows {
+            Ok((mut index, skipped)) => {
                 if skipped != 0 {
+                    index.dirty = true;
                     report(
                         System::SongCache,
                         Level::Warning,
@@ -356,7 +556,7 @@ impl Progress {
                         "",
                     );
                 }
-                rows
+                index
             }
             Err(error) => {
                 report(
@@ -366,10 +566,9 @@ impl Progress {
                     &cache_name()?,
                     &format!(". Rebuilding cache: {error}"),
                 );
-                Default::default()
+                super::refresh(0)
             }
         };
-        let mut index = self.index_rows(rows.into_iter(), random);
         profile.checkpoint("load-cache", start.elapsed().as_nanos() as i64);
         record(
             System::SongCache,
@@ -419,21 +618,7 @@ impl Progress {
             }
         }
 
-        // A chart can disappear after enumeration. Keep its failure
-        // local to that entry, including on a cache hit.
-        let mut count = 0;
-        let result = index.walk(root, self, |entry, cached, rows| {
-            match visit(host, entry, cached, rows) {
-                Ok(loaded) => count += usize::from(loaded),
-                Err(error) => record(
-                    System::Songs,
-                    Level::Warning,
-                    format!("Skipping {entry:?}: {error}").as_bytes(),
-                ),
-            }
-            Ok(())
-        });
-        if let Err(error) = result {
+        let count = self.scan_entries(root, index, host).unwrap_or_else(|error| {
             report(
                 System::Songs,
                 Level::Error,
@@ -441,7 +626,8 @@ impl Progress {
                 &name,
                 &format!(". Exception={error}"),
             );
-        }
+            0
+        });
         if count > 0 && self.running() {
             report(
                 System::Songs,
@@ -450,6 +636,79 @@ impl Progress {
                 &name,
                 &format!(".{NEXT_LINE}Loaded {count} songs."),
             );
+        }
+        Ok(count)
+    }
+
+    fn scan_entries(&self, root: &Path, index: &mut Refresh, host: &mut impl Host) -> io::Result<usize> {
+        let parallelism = rayon::current_thread_index().map_or(1, |_| rayon::current_num_threads());
+        let mut readers: Vec<_> = (0..parallelism).map(|_| ReaderState::default()).collect();
+        self.scan_directory(root, 1, index, host, &mut readers)
+    }
+
+    fn scan_directory(
+        &self,
+        root: &Path,
+        depth: usize,
+        index: &mut Refresh,
+        host: &mut impl Host,
+        readers: &mut [ReaderState],
+    ) -> io::Result<usize> {
+        let mut entries = std::fs::read_dir(root)?
+            .take_while(|_| self.running())
+            .filter_map(
+                |entry| match entry.and_then(|item| super::scan::classify(&item, depth)) {
+                    Ok(task) => task,
+                    Err(error) => {
+                        scan_warning(root, error);
+                        None
+                    }
+                },
+            );
+        let mut count = 0;
+        while self.running() {
+            // Publish the first song without waiting for a full batch.
+            let size = if self.songs().count() == 0 || readers.len() == 1 {
+                1
+            } else {
+                1024
+            };
+            let batch: Vec<_> = entries.by_ref().take(size).collect();
+            if batch.is_empty() {
+                break;
+            }
+            let read = |reader: &mut ReaderState, task| reader.read(task, depth + 1, self, index, host);
+            let results: Vec<_> = if batch.len() > 1 {
+                let size = batch.len().div_ceil(readers.len());
+                batch
+                    .into_par_iter()
+                    .chunks(size)
+                    .zip(readers.par_iter_mut())
+                    .flat_map_iter(|(chunk, reader)| chunk.into_iter().map(|task| read(reader, task)))
+                    .collect()
+            } else {
+                vec![read(&mut readers[0], batch.into_iter().next().unwrap())]
+            };
+            // Commit in native depth-first order, including repeated roots.
+            for work in results {
+                if !self.running() {
+                    return Ok(count);
+                }
+                match work {
+                    Work::Descend(folder) => match self.scan_directory(&folder, depth + 1, index, host, readers) {
+                        Ok(loaded) => count += loaded,
+                        Err(error) => scan_warning(&folder, error),
+                    },
+                    Work::Ready(songs) => {
+                        for (entry, prepared) in songs {
+                            if !self.running() {
+                                return Ok(count);
+                            }
+                            count += usize::from(index.commit(host, &entry, prepared));
+                        }
+                    }
+                }
+            }
         }
         Ok(count)
     }
@@ -465,7 +724,9 @@ impl Progress {
             Level::Notice,
             format!("Done. Loaded {total} songs.").as_bytes(),
         );
-        index.save(cache, self)?;
+        if index.needs_save() {
+            index.save(cache, self)?;
+        }
         if self.running() {
             record(System::Songs, Level::Notice, b"Done updating cache.");
         }
@@ -478,9 +739,19 @@ mod tests {
     use super::*;
     use crate::{
         assets::roots,
-        library::{progress, read_cache},
+        library::{progress, read_cache, types::LoadPass},
     };
     use std::{fs, path::PathBuf};
+
+    fn visit(
+        host: &mut impl Host,
+        entry: &Event,
+        cached: Option<&mut Cached>,
+        headers: &mut Vec<Header>,
+    ) -> io::Result<bool> {
+        let prepared = prepare(host, entry, cached.as_deref(), &mut ReaderState::default())?;
+        publish(host, prepared, cached, headers)
+    }
 
     struct Reader<'a> {
         state: &'a Progress,
@@ -501,9 +772,13 @@ mod tests {
             Ok(42)
         }
 
+        fn prepare_file(&self, path: &Path, _: Option<&Cached>, _: &mut Listing) -> io::Result<Option<Song>> {
+            Ok(Some(Song::new(fresh_chart(path, 1)?)))
+        }
+
         fn publish_file(
             &mut self,
-            path: &Path,
+            song: Song,
             cached: Option<&mut Cached>,
             headers: &mut Vec<Header>,
         ) -> io::Result<bool> {
@@ -515,7 +790,7 @@ mod tests {
                 assert!(cached.is_none());
             }
             headers.push(Header {
-                filename: path.to_str().unwrap().into(),
+                filename: song.read().filename.to_str().unwrap().into(),
                 mtime: 42,
                 ..Header::default()
             });
@@ -749,11 +1024,17 @@ mod tests {
         symlink(&first, &link).unwrap();
 
         let scan = || {
-            let song = crate::library::Song::new(fresh_chart(&file, 1).unwrap());
-            DesktopScan::new(&progress(), &crate::catalog::SongIndex::default(), &[])
-                .publish(&song)
-                .unwrap();
-            song
+            let state = progress();
+            let index = crate::catalog::SongIndex::default();
+            let mut host = DesktopScan::new(&state, &index, &[]);
+            fs::write(
+                &file,
+                "#TITLE:Song\n#ARTIST:Band\n#BPM:120\n#MP3:song.ogg\n: 0 2 9 a\nE\n",
+            )
+            .unwrap();
+            fs::write(link.join("song.ogg"), "").unwrap();
+            visit(&mut host, &Event::File(file.clone()), None, &mut Vec::new()).unwrap();
+            state.songs().snapshot()[0].song.clone()
         };
         let original = scan();
         fs::remove_file(&link).unwrap();
@@ -801,7 +1082,7 @@ mod tests {
         let roots = [Name {
             bytes: root.as_os_str().as_encoded_bytes().to_vec(),
         }];
-        state.load(&cache, &roots, &mut host, || 1).unwrap();
+        state.load(&cache, &roots, &mut host, || {}, || 1).unwrap();
         assert_eq!(state.songs().count(), 1);
         assert_eq!(read_cache(cache).unwrap().songs.len(), 1);
     }
@@ -829,7 +1110,7 @@ mod tests {
             header: Box::new(read_cache(cache).unwrap().songs.pop().unwrap()),
             random_index: 7,
         };
-        assert!(row.reusable(chart.mtime));
+        assert!(row.reusable(chart.mtime, &mut Listing::default()));
         for file in ["cover.jpg", "video.mp4", "vocals.ogg"] {
             fs::write(folder.join(file), "").unwrap();
         }
@@ -886,6 +1167,113 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_scan_leaves_cache_in_place_and_repairs_invalid_or_removed_rows() {
+        crate::settings::install_catalog_test_settings();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let cache = root.join("songs.jsonl");
+        let index = crate::catalog::SongIndex::default();
+        let scan = || {
+            let state = progress();
+            assert!(state.start());
+            let mut host = DesktopScan::new(&state, &index, &[]);
+            state
+                .load(&cache, &[root.to_owned().into()], &mut host, || {}, || 1)
+                .unwrap();
+            read_cache(&cache).unwrap()
+        };
+        for name in ["one", "two"] {
+            let folder = root.join(name);
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join("song.ogg"), "").unwrap();
+            fs::write(
+                folder.join("song.txt"),
+                format!("#TITLE:{name}\n#ARTIST:Band\n#BPM:120\n#MP3:song.ogg\n: 0 2 9 a\nE\n"),
+            )
+            .unwrap();
+        }
+        assert_eq!(scan().songs.len(), 2);
+        let original = root.join("original");
+        fs::hard_link(&cache, &original).unwrap();
+        fs::write(root.join("readme.txt"), "These are not lyrics.").unwrap();
+        assert_eq!(scan().songs.len(), 2);
+        assert!(same_file::is_same_file(&original, &cache).unwrap());
+        use std::io::Write;
+        writeln!(fs::OpenOptions::new().append(true).open(&cache).unwrap(), "bad").unwrap();
+        let repaired = scan();
+        assert_eq!(repaired.skipped, 0);
+        let mut rows = repaired.songs;
+        let first = rows[0].filename.clone();
+        rows.reverse();
+        rows[0].duration = 123.;
+        rows[1].status = 2;
+        crate::library::save_cache(&cache, rows).unwrap();
+        let normalized = scan().songs;
+        assert_eq!(normalized[0].filename, first);
+        assert!(normalized.iter().all(|row| row.duration == 0. && row.status == 1));
+        fs::write(root.join("one/cover.jpg"), "").unwrap();
+        assert_eq!(scan().songs.iter().filter(|row| !row.cover.is_empty()).count(), 1);
+        fs::remove_file(root.join("one/song.txt")).unwrap();
+        assert_eq!(scan().songs.len(), 1);
+    }
+
+    #[test]
+    fn parallel_scan_preserves_order_ids_and_cached_identity_across_roots() {
+        crate::settings::install_catalog_test_settings();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("songs");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("song.ogg"), "").unwrap();
+        for i in 0..300 {
+            // Mix shared folders, small leaves and nested branches in the
+            // same batch. The streaming walk defines the expected order.
+            let parent = match i % 3 {
+                0 => folder.clone(),
+                1 => folder.join(format!("album-{i}")),
+                _ => folder.join("nested").join(format!("album-{i}")),
+            };
+            if parent != folder {
+                fs::create_dir_all(&parent).unwrap();
+                fs::write(parent.join("song.ogg"), "").unwrap();
+            }
+            fs::write(
+                parent.join(format!("{i}.txt")),
+                format!("#TITLE:Track {i}\n#ARTIST:Band\n#BPM:120\n#MP3:song.ogg\n: 0 2 9 a\nE\n"),
+            )
+            .unwrap();
+        }
+        let expected: Vec<_> = super::super::scan(&folder)
+            .unwrap()
+            .filter_map(|entry| match entry.unwrap() {
+                Event::File(path) => Some(path),
+                _ => None,
+            })
+            .collect();
+        let index = crate::catalog::SongIndex::default();
+        let cache = dir.path().join("songs.jsonl");
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build().unwrap();
+        for copies in 1..=2 {
+            let state = progress();
+            assert!(state.start());
+            let folders = vec![Name::from(folder.clone()); copies];
+            let mut host = DesktopScan::new(&state, &index, &[]);
+            pool.install(|| state.load(&cache, &folders, &mut host, || {}, || 1))
+                .unwrap();
+            let rows = state.songs().snapshot();
+            assert_eq!(rows.len(), 300 * copies);
+            let headers = read_cache(&cache).unwrap().songs;
+            assert_eq!(headers.len(), rows.len());
+            for (i, row) in rows.iter().enumerate() {
+                let position = i % 300;
+                assert_eq!(row.id, position as u32);
+                assert_eq!(row.song.read().filename, expected[position]);
+                assert_eq!(Path::new(&headers[i].filename), expected[position]);
+                assert_eq!(row.song, rows[position].song);
+            }
+        }
+    }
+
+    #[test]
     fn rebuilds_corrupt_cache_then_preserves_it_on_cancelled_rescan() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -908,7 +1296,7 @@ mod tests {
                 rows: 0,
                 exported: false,
             };
-            state.load(&cache, &folders, &mut reader, || 7).unwrap();
+            state.load(&cache, &folders, &mut reader, || {}, || 7).unwrap();
             state.finish();
             assert_eq!(reader.rows, if stop { 1 } else { 2 });
             assert_eq!(reader.exported, !stop);

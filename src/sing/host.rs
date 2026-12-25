@@ -222,11 +222,11 @@ impl Host for PanelHost<'_> {
     }
     fn song_gap_ms(&self) -> StageResult<i32> {
         let song = self.performance.playing.stage_song()?;
-        Ok(self.library.history.index().gap_ms(song))
+        Ok(self.library.history.get().index().gap_ms(song))
     }
     fn save_song_gap(&mut self, gap_ms: i32) -> StageResult {
         let song = self.performance.playing.stage_song()?;
-        self.library.history.index().set_gap_ms(song, gap_ms);
+        self.library.history.get().index().set_gap_ms(song, gap_ms);
         Ok(())
     }
     fn begin_entry(&mut self) {

@@ -182,11 +182,13 @@ impl Catalog {
 
     pub fn restore(&mut self, rows: &[types::SavedSong], text: &Text) -> Result<(), String> {
         self.records.reserve(rows.len());
+        self.by_filename.reserve(rows.len());
+        self.linked.reserve(rows.len());
         for row in rows {
             let id = if row.filename.is_empty() {
                 self.add(&row.artist, &row.title, row.broken, true, row.id, text)?
             } else {
-                self.insert(row.artist.clone(), row.title.clone(), row.broken, true, row.id)?
+                self.insert_record(row.artist.clone(), row.title.clone(), row.broken, true, row.id)?
             };
             self.assign_filename(id, &row.filename);
             self.records[self.by_id[&id]].gap_ms = row.gap_ms;
@@ -264,7 +266,7 @@ impl Catalog {
             None if chart.filename.as_os_str().is_empty() => {
                 self.add(&chart.info.artist, &chart.info.title, false, false, 0, text)?
             }
-            None => self.insert(chart.info.artist.clone(), chart.info.title.clone(), false, false, 0)?,
+            None => self.insert_record(chart.info.artist.clone(), chart.info.title.clone(), false, false, 0)?,
         };
         self.assign_filename(id, chart.filename_bytes());
         drop(chart);
@@ -292,13 +294,29 @@ impl Catalog {
         has_id: bool,
         requested: u32,
     ) -> Result<u32, &'static str> {
+        let lengths = (artist.len(), title.len());
+        let index = self.records.len();
+        let id = self.insert_record(artist, title, broken, has_id, requested)?;
+        self.by_length.entry(lengths).or_default().insert(&self.records, index);
+        Ok(id)
+    }
+
+    // Only pathless records participate in legacy matching. Indexing new
+    // file-backed rows by length makes same-length Unicode titles quadratic.
+    fn insert_record(
+        &mut self,
+        artist: String,
+        title: String,
+        broken: bool,
+        has_id: bool,
+        requested: u32,
+    ) -> Result<u32, &'static str> {
         let id = if has_id && !self.by_id.contains_key(&requested) {
             requested
         } else {
             self.next_id()?
         };
         let index = self.records.len();
-        let lengths = (artist.len(), title.len());
         self.by_id.insert(id, index);
         self.records.push(Record {
             id,
@@ -309,7 +327,6 @@ impl Catalog {
             filename: Arc::default(),
             song: None,
         });
-        self.by_length.entry(lengths).or_default().insert(&self.records, index);
         Ok(id)
     }
 
@@ -571,4 +588,21 @@ fn same_metadata_has_independent_scores_and_song_gaps_after_reverse_rescan() {
         assert_eq!(history.top(panel_id, 0), score);
     }
     assert_eq!(restored.count(), 2);
+}
+
+#[test]
+fn file_backed_songs_never_expand_the_legacy_matching_index() {
+    let mut catalog = Catalog::default();
+    let mut chart = crate::library::empty_chart(0);
+    chart.info.artist = "Bånd".into();
+    chart.info.title = "曲".into();
+    chart.filename = "one.txt".into();
+    chart.collate("Bånd".as_bytes(), "曲".as_bytes(), b"one.txt");
+    catalog.link(Song::new(chart), &Text).unwrap();
+    assert!(catalog.by_length.is_empty());
+    let saved = catalog.saved_songs();
+    let mut restored = Catalog::default();
+    restored.restore(&saved, &Text).unwrap();
+    assert!(restored.by_length.is_empty());
+    assert_eq!(restored.saved_songs(), saved);
 }

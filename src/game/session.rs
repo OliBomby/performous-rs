@@ -1,5 +1,5 @@
 //! Desktop resources stay alive through the active screen's last exit.
-//! The library starts scanning before graphics and audio initialization.
+//! Start the library once the graphics driver has created the window.
 //! The SDL window outlives the session, including the last image ticket.
 
 use super::{BannerArt, Banners, Desktop, banners, desktop, events::Batch};
@@ -83,11 +83,30 @@ pub(crate) fn open_game(
 ) -> AssetResult<Box<Live>> {
     let mut system = crate::sdl::initialize()?;
     let discovery = probe.devices;
-    let library = browser::open_library(directory)?;
     let config = probe.settings();
-    crate::graph::load_fonts(config)?;
-    system.start(title)?;
-    let audio = devices::open_audio(discovery, config)?;
+    // Opening the sample decoders is independent of graphics. Finish before
+    // entering the intro so the first notification can play immediately.
+    let audio = devices::Session::default();
+    let output = audio.output();
+    std::thread::scope(|scope| -> AssetResult<()> {
+        std::thread::Builder::new()
+            .name("Theme audio".into())
+            .spawn_scoped(scope, || output.load_theme_effects(config, None))?;
+        // Fontconfig can build its database while SDL creates the GL
+        // context. Select Pango's thread-local map on the display thread.
+        let fonts = std::thread::Builder::new()
+            .name("Theme fonts".into())
+            .spawn_scoped(scope, || {
+                crate::graph::register_fonts(config).map_err(|e| e.to_string())
+            })?;
+        system.start(title)?;
+        fonts.join().map_err(|_| "Font registration failed")??;
+        crate::graph::select_font_map();
+        Ok(())
+    })?;
+    // Avoid competing with the graphics driver for CPU and disk bandwidth.
+    let library = browser::open_library(directory)?;
+    let audio = audio.open(discovery, config)?;
     let controllers = input::controllers(config)?;
     let playing = playlist::NowPlaying::default();
     let runtime = desktop();

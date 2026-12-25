@@ -30,13 +30,25 @@ impl Loader {
         &self.progress
     }
 
+    // Restore persistent IDs on the first pass only. A reload queued during
+    // startup must use the same live index, including any subsequent edits.
+    pub(crate) fn start_configured(
+        &mut self,
+        settings: &crate::settings::Registry,
+        initialize: impl FnOnce(&SongIndex) + Send + 'static,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut initialize = Some(initialize);
+        self.launch(Self::configured_folders(settings)?, move |request, index, export| {
+            super::loader::run_scan(request, index, export, initialize.take());
+        })?;
+        Ok(())
+    }
+
     pub(crate) fn reload_configured(
         &mut self,
         settings: &crate::settings::Registry,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let request = Self::configured_folders(settings)?;
-        self.launch(request, super::loader::run_scan)?;
-        Ok(())
+        self.start_configured(settings, |_| {})
     }
 
     // The scan owns both lists before we wait for the previous worker

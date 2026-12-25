@@ -106,7 +106,6 @@ pub mod types {
         library::{Live, Store},
         playback::Output,
         scores::Book,
-        settings::Registry,
     };
     pub(crate) struct SongAccess<'a> {
         pub store: &'a Store,
@@ -138,7 +137,7 @@ impl types::PanelHost<'_> {
             list: CatalogView {
                 songs: &mut self.library.view,
                 loader: &self.library.loader,
-                history: &mut self.library.history,
+                history: self.library.history.get(),
             },
             queue: self.queue,
             performance: self.performance,
@@ -192,7 +191,7 @@ impl<'a> CatalogView<'a> {
 pub(crate) struct Library {
     pub loader: Loader,
     pub view: Box<Browser>,
-    pub history: crate::scores::Store,
+    pub history: History,
     #[cfg(feature = "webserver")]
     pub notice: Arc<std::sync::Mutex<crate::http::Notice>>,
     pub backgrounds: crate::assets::Backgrounds,
@@ -202,8 +201,18 @@ pub(crate) struct Library {
 pub(crate) fn open_library(directory: &[u8]) -> Result<Box<Library>, Box<dyn std::error::Error>> {
     let artwork = crate::textures::display_loader()?;
     let backgrounds = crate::assets::installation()?.backgrounds()?;
-    let history = crate::scores::open_history();
-    let Collection { view, loader } = collection(crate::settings::desktop_settings(), history.index(), directory)?;
+    let settings = crate::settings::desktop_settings();
+    let order = settings.read("songs/sort-order", crate::settings::types::Item::count)?;
+    let view = new_browser(order);
+    let mut loader = crate::library::loader(&types::SongIndex::default(), directory);
+    let (send, pending) = std::sync::mpsc::channel();
+    loader.start_configured(settings, move |index| {
+        let _ = send.send(crate::scores::open_history(index));
+    })?;
+    let history = History {
+        pending,
+        ready: Default::default(),
+    };
     Ok(Box::new(Library {
         loader,
         view,
@@ -215,21 +224,25 @@ pub(crate) fn open_library(directory: &[u8]) -> Result<Box<Library>, Box<dyn std
     }))
 }
 
-struct Collection {
-    view: Box<Browser>,
-    loader: Loader,
+// The intro never needs the database. Only a score consumer waits for
+// it, and every published song already has its original ID. If the user
+// quits from the intro, dropping the receiver still saves the queued Store
+// after the loader has joined.
+pub(crate) struct History {
+    pending: std::sync::mpsc::Receiver<crate::scores::Store>,
+    ready: std::cell::OnceCell<crate::scores::Store>,
 }
 
-fn collection(
-    settings: &types::Registry,
-    index: &types::SongIndex,
-    directory: &[u8],
-) -> Result<Collection, Box<dyn std::error::Error>> {
-    let order = settings.read("songs/sort-order", crate::settings::types::Item::count)?;
-    let view = new_browser(order);
-    let mut loader = crate::library::loader(index, directory);
-    loader.reload_configured(settings)?;
-    Ok(Collection { view, loader })
+impl History {
+    pub(crate) fn get(&self) -> &crate::scores::Store {
+        self.ready
+            .get_or_init(|| self.pending.recv().expect("song loader returned the scorebook"))
+    }
+
+    pub(crate) fn get_mut(&mut self) -> &mut crate::scores::Store {
+        self.get();
+        self.ready.get_mut().expect("scorebook initialized")
+    }
 }
 
 pub fn new_browser(order: u16) -> Box<Browser> {

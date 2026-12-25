@@ -51,6 +51,7 @@ fastrand = "2"
 tempfile = "3"
 walkdir = "2.5.0"
 same-file = "1"
+rayon = "1.11"
 
 [build-dependencies]
 cc = "1"

@@ -67,6 +67,14 @@ pub fn active() -> bool {
     WORKER.read().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
+pub(crate) fn tracing() -> bool {
+    WORKER
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|w| w.trace)
+}
+
 pub fn writing_file() -> bool {
     WORKER
         .read()
