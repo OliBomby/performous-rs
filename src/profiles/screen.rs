@@ -66,9 +66,14 @@ impl PlayerScreen {
         let mut scores = host.song_scores();
         self.entry.start(timeout.into(), scores.store.players());
         if !scores.prepare_entry()? {
-            host.desktop.activate(ScreenId::Playlist);
+            Self::finish(host);
         }
         Ok(())
+    }
+
+    fn finish(host: &PanelHost<'_>) {
+        host.desktop
+            .activate(host.performance.playing.after_song(host.queue));
     }
 
     pub(crate) fn leave(&mut self, host: &mut PanelHost<'_>) {
@@ -103,7 +108,7 @@ impl PlayerScreen {
             Action::Songs => host.desktop.activate(ScreenId::Songs),
             Action::Pause => host.performance.audio.toggle_pause(),
             Action::Create | Action::Save if !frame.submit(&mut self.entry)? => {
-                host.desktop.activate(ScreenId::Playlist);
+                Self::finish(host);
             }
             _ => (),
         }
@@ -119,7 +124,7 @@ impl PlayerScreen {
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
         if art.draw(painter, window, &mut self.entry, host.song_scores(), labels)? {
-            host.desktop.activate(ScreenId::Playlist);
+            Self::finish(host);
         }
         Ok(())
     }

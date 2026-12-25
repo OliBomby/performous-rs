@@ -6,7 +6,13 @@ use crate::library::types::LoadPass;
 
 pub(crate) trait Host {
     fn settings(&self) -> &Registry;
-    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>>;
+    fn playing(&self) -> &crate::playlist::NowPlaying;
+    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>> {
+        Ok(self.playing().stage_chart()?)
+    }
+    fn after_song(&self) -> ScreenId {
+        self.playing().after_song(self.queue())
+    }
     fn output(&self) -> &Output;
     fn queue(&self) -> &Queue;
     fn pause_labels(&self) -> StageResult<PauseLabels> {
@@ -68,8 +74,8 @@ impl Host for PanelHost<'_> {
     fn settings(&self) -> &Registry {
         crate::settings::desktop_settings()
     }
-    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>> {
-        Ok(self.chart()?)
+    fn playing(&self) -> &crate::playlist::NowPlaying {
+        &self.performance.playing
     }
     fn output(&self) -> &Output {
         self.performance.audio.output()

@@ -27,7 +27,8 @@ pub(crate) fn stage_action(
         Command::Playlist => host.activate(ScreenId::Playlist),
         Command::Open => {
             // Requests can arrive or disappear while this song is playing.
-            let skip = state.autoplay || !host.queue().empty();
+            let skip =
+                (state.autoplay && host.playing().allows_autoplay()) || !host.queue().empty();
             stage.pause_options(skip, host.pause_labels()?);
             host.output().pause(true);
         }
@@ -62,11 +63,11 @@ pub(crate) fn select_menu(
         self,
         types::{Level, System},
     };
-    let mut enter = |screen: ScreenId| {
+    fn enter(host: &mut impl super::Host, screen: ScreenId) {
         let line = format!("Entering screen={}...", screen.name());
         logging::record(System::Logger, Level::Debug, line.as_bytes());
         host.activate(screen);
-    };
+    }
     match stage.activate(decrease) {
         Begin => host.update(stage, &super::StageUpdate::StartVoices)?,
         Abort => {
@@ -74,9 +75,12 @@ pub(crate) fn select_menu(
             host.activate(ScreenId::Songs);
         }
         Quit => host.activate(ScreenId::Songs),
-        Restart => enter(ScreenId::Sing),
-        Skip => enter(ScreenId::Playlist),
-        Leave => enter(ScreenId::Songs),
+        Restart => enter(host, ScreenId::Sing),
+        Skip => {
+            let next = host.after_song();
+            enter(host, next);
+        }
+        Leave => enter(host, ScreenId::Songs),
         Idle | Mode | Track | Resume => {}
     }
     Ok(())
@@ -86,7 +90,7 @@ pub(crate) fn advance(host: &mut impl super::Host) -> super::StageResult {
     // The scanner owns the live catalog link. This performance may still be
     // using a queued chart from before the latest rescan.
     if host.karaoke()? {
-        host.activate(ScreenId::Playlist);
+        host.activate(host.after_song());
     } else {
         host.begin_entry();
         host.activate(ScreenId::Players);

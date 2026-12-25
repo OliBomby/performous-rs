@@ -73,7 +73,9 @@ impl Host for PanelHost<'_> {
         Ok(frame.list.songs.playlist_song(fastrand::usize))
     }
     fn select(&mut self, song: Song) {
-        self.performance.playing.select_song(song);
+        self.performance
+            .playing
+            .select_song(song, super::PlayMode::Playlist);
     }
     fn activate(&mut self, screen: ScreenId) {
         self.desktop.activate(screen);

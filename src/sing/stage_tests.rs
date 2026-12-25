@@ -4,8 +4,10 @@ use super::{host::Host, *};
 use crate::game::ScreenId;
 use crate::{
     charts, input,
-    library::{empty_chart, types::LoadPass},
-    playback, playlist, settings,
+    library::{Song, empty_chart, types::LoadPass},
+    playback, playlist,
+    playlist::PlayMode,
+    settings,
 };
 use std::cell::RefCell;
 
@@ -61,7 +63,7 @@ impl Default for Driver {
             config.setting(key).edit().set_flag(true).unwrap();
         }
         let mut current = playlist::NowPlaying::default();
-        current.select_song(crate::library::Song::new(empty_chart(0)));
+        current.select_song(Song::new(empty_chart(0)), PlayMode::Playlist);
         Self {
             events: RefCell::default(),
             sound: playback::output(),
@@ -103,8 +105,8 @@ impl Host for Driver {
         }
         &self.config
     }
-    fn chart(&self) -> StageResult<crate::library::ChartRead<'_>> {
-        Ok(self.current.stage_chart()?)
+    fn playing(&self) -> &playlist::NowPlaying {
+        &self.current
     }
     fn output(&self) -> &Output {
         &self.sound
@@ -444,9 +446,16 @@ fn pause_menu_tracks_requests_added_and_removed_during_a_song() -> StageResult {
         button: NavButton::Pause,
         ..start()
     };
-    for (queued, autoplay) in [(true, false), (false, false), (false, true)] {
+    for (mode, queued, autoplay, skip) in [
+        (PlayMode::Playlist, true, false, true),
+        (PlayMode::Playlist, false, false, false),
+        (PlayMode::Playlist, false, true, true),
+        (PlayMode::Direct, true, true, true),
+        (PlayMode::Direct, false, true, false),
+    ] {
+        host.current.select_song(Song::new(empty_chart(0)), mode);
         if queued {
-            host.queue.push(crate::library::Song::new(empty_chart(1)));
+            host.queue.push(Song::new(empty_chart(1)));
         } else {
             host.queue.clear();
         }
@@ -462,7 +471,7 @@ fn pause_menu_tracks_requests_added_and_removed_during_a_song() -> StageResult {
                 .rows()
                 .iter()
                 .any(|row| row.action == types::MenuAction::Skip),
-            queued || autoplay
+            skip
         );
         select_menu(&mut stage, &mut host, false)?;
         host.sound.pause(false);
@@ -499,8 +508,8 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
     let mut host = Driver::default();
     let mut stage = stage();
     assert!(playlist::NowPlaying::default().stage_chart().is_err());
-    let graded = crate::library::Song::new(empty_chart(42));
-    host.current.select_song(graded.clone());
+    let graded = Song::new(empty_chart(42));
+    host.current.select_song(graded.clone(), PlayMode::Playlist);
     let state = Playback {
         results: true,
         playing: true,
@@ -514,7 +523,7 @@ fn results_keep_the_graded_song_for_player_entry() -> StageResult {
     assert_eq!(host.current.score_song()?, &graded);
     host.check(&["player song", "Players"]);
     host.current
-        .select_song(crate::library::Song::new(empty_chart(77)));
+        .select_song(Song::new(empty_chart(77)), PlayMode::Playlist);
     host.config
         .setting("game/karaoke_mode")
         .edit()
@@ -556,6 +565,43 @@ fn join_and_pause_use_the_original_button_and_playback_state() -> StageResult {
     stage_action(&mut stage, &mut host, state, &event, 5)?;
     assert!(host.sound.paused());
     assert!(stage.menu_open());
+    Ok(())
+}
+
+#[test]
+fn direct_play_returns_to_the_browser_unless_a_request_is_waiting() -> StageResult {
+    let mut host = Driver::default();
+    let mut stage = stage();
+    host.config.setting("game/autoplay").edit().set_flag(true)?;
+    host.config
+        .setting("game/karaoke_mode")
+        .edit()
+        .set_count(1)?;
+    host.current
+        .select_song(Song::new(empty_chart(1)), PlayMode::Direct);
+    let scene = Scene {
+        karaoke: true,
+        ..Default::default()
+    };
+    let hud = stage.hud(&*host.current.stage_chart()?, scene);
+
+    frame::finish_stage(&mut stage, &mut host, &hud)?;
+    host.check(&["Songs"]);
+    host.queue
+        .push_request(Song::new(empty_chart(2)), Some("Guest".into()));
+    frame::finish_stage(&mut stage, &mut host, &hud)?;
+    host.check(&["Playlist"]);
+    host.queue.clear();
+    advance(&mut host)?;
+    host.check(&["Songs"]);
+
+    host.config
+        .setting("game/karaoke_mode")
+        .edit()
+        .set_count(0)?;
+    advance(&mut host)?;
+    host.check(&["player song", "Players"]);
+    assert_eq!(host.current.after_song(&host.queue), ScreenId::Songs);
     Ok(())
 }
 

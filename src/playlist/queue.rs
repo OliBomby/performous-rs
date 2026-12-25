@@ -1,4 +1,5 @@
 use super::{Effect, List, NavButton, NavMenu, Selection, Update, cache, fair::Fair};
+use crate::game::ScreenId;
 use crate::library::{ChartRead, Song, Store, types::Chart};
 use crate::settings;
 use std::path::{Path, PathBuf};
@@ -7,17 +8,38 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum PlayMode {
+    Direct,
+    #[default]
+    Playlist,
+}
+
 /// The selection belongs to the desktop, independent of later queue edits.
 /// Keep the original chart for score entry until the next round is graded.
 #[derive(Default)]
 pub(crate) struct NowPlaying {
+    mode: PlayMode,
     stage: Option<Song>,
     scores: Option<Song>,
 }
 
 impl NowPlaying {
-    pub(crate) fn select_song(&mut self, song: Song) {
+    pub(crate) fn select_song(&mut self, song: Song, mode: PlayMode) {
+        self.mode = mode;
         self.stage = Some(song);
+    }
+
+    pub(crate) fn allows_autoplay(&self) -> bool {
+        self.mode == PlayMode::Playlist
+    }
+
+    pub(crate) fn after_song(&self, queue: &Queue) -> ScreenId {
+        if self.mode == PlayMode::Direct && queue.empty() {
+            ScreenId::Songs
+        } else {
+            ScreenId::Playlist
+        }
     }
 
     pub(crate) fn begin_entry(&mut self) {
@@ -250,6 +272,21 @@ impl Queue {
 
     pub fn dispatch(&self, list: &mut List, button: NavButton, axis: NavMenu) -> Selection {
         self.update(|state| state.dispatch(list, button, axis))
+    }
+
+    /// Decide whether to play directly under the same lock as incoming requests.
+    pub(crate) fn play_or_enqueue(&self, song: Song) -> Option<Song> {
+        let seconds = duration(&song);
+        self.update(|state| {
+            if state.songs.is_empty() {
+                let entry = state.new_entry(song, None, seconds);
+                state.fair.start(&entry);
+                Some(entry.song)
+            } else {
+                state.push(song, None, seconds);
+                None
+            }
+        })
     }
 
     pub fn push(&self, song: Song) {

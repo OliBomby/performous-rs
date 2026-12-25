@@ -1,7 +1,6 @@
 //! Keep the audio and song state from the end of the instrument pass until
 //! the timer has been drawn. The results countdown advances during drawing.
 use super::{Stage, StagePass, StageUpdate, advance, select_menu, timer, types::*};
-use crate::game::ScreenId;
 use crate::{settings::Binding, textures::types::Layout};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -208,8 +207,10 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
     }
     // The vocal pass can change the stage. Sample it again for the timer.
     let settings = stage.frame_settings(&*host);
+    let mut playback = playback(stage, host.output(), settings, time)?;
+    playback.autoplay &= host.playing().allows_autoplay();
     let scene = Scene {
-        playback: playback(stage, host.output(), settings, time)?,
+        playback,
         length,
         karaoke: settings.karaoke.get().count()? != 0,
         instruments: !stage.instruments.empty(),
@@ -245,7 +246,7 @@ pub(crate) fn finish_stage(
     match outcome {
         Outcome::Continue => {}
         Outcome::Playlist => {
-            host.activate(ScreenId::Playlist);
+            host.activate(host.after_song());
             return Ok(());
         }
         Outcome::Advance => return advance(host),

@@ -12,13 +12,13 @@ use crate::logging::{
     record,
     types::{Level, System},
 };
-use crate::playlist::Queue;
+use crate::playlist::{PlayMode, Queue};
 
 pub(super) trait Controls {
     fn queue(&self) -> &Queue;
     fn output(&self) -> &Output;
     fn has_stage(&self) -> bool;
-    fn select(&mut self, song: Song);
+    fn select(&mut self, song: Song, mode: PlayMode);
     fn activate(&mut self, screen: ScreenId);
     fn notice(&mut self, message: &str) -> AssetResult<()>;
     fn save(&mut self) -> AssetResult<()>;
@@ -34,8 +34,8 @@ impl Controls for PanelHost<'_> {
     fn has_stage(&self) -> bool {
         self.desktop.has_stage()
     }
-    fn select(&mut self, song: Song) {
-        self.performance.playing.select_song(song);
+    fn select(&mut self, song: Song, mode: PlayMode) {
+        self.performance.playing.select_song(song, mode);
     }
     fn activate(&mut self, screen: ScreenId) {
         self.desktop.activate(screen);
@@ -56,7 +56,7 @@ fn start_queue(host: &mut impl Controls) {
         return;
     }
     if let Some(next) = host.queue().take(0) {
-        host.select(next);
+        host.select(next, PlayMode::Playlist);
         host.activate(ScreenId::Sing);
     }
 }
@@ -101,11 +101,16 @@ impl Screen {
                     return host
                         .notice("Song load status is error. Please check what's wrong with it.");
                 }
-                host.queue().push(selected);
-                if command.action == Action::PlayQueue
-                    || (command.action == Action::Play && host.queue().size() == 1)
-                {
-                    start_queue(host);
+                if command.action == Action::Play && host.has_stage() {
+                    if let Some(song) = host.queue().play_or_enqueue(selected) {
+                        host.select(song, PlayMode::Direct);
+                        host.activate(ScreenId::Sing);
+                    }
+                } else {
+                    host.queue().push(selected);
+                    if command.action == Action::PlayQueue {
+                        start_queue(host);
+                    }
                 }
             }
             _ => (),
@@ -218,7 +223,8 @@ fn off_vocal_uses_the_highlighted_song_even_before_preview_starts() -> AssetResu
 }
 
 #[test]
-fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
+fn browser_distinguishes_direct_play_from_queue_starts_and_rejects_broken_songs() -> AssetResult<()>
+{
     use super::types::{Context, Labels};
     use crate::input::types::{NavButton as B, NavMenu as M};
 
@@ -243,9 +249,9 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
         fn has_stage(&self) -> bool {
             self.ready
         }
-        fn select(&mut self, song: Song) {
+        fn select(&mut self, song: Song, mode: PlayMode) {
             self.starts += 1;
-            self.selected.select_song(song);
+            self.selected.select_song(song, mode);
         }
         fn activate(&mut self, screen: ScreenId) {
             self.screen = Some(screen);
@@ -297,6 +303,14 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
     assert!(h.output.paused());
     press(&mut h, &song, B::Pause, M::None)?;
     assert!(!h.output.paused());
+    press(&mut h, &song, B::Start, M::None)?;
+    assert_eq!(h.screen.take(), Some(ScreenId::Sing));
+    assert_eq!(h.selected.stage_song()?, &song);
+    assert!(h.queued.empty());
+    assert_eq!(h.selected.after_song(&h.queued), ScreenId::Songs);
+    assert_eq!(h.starts, 1);
+    h.queued.finish();
+
     press(&mut h, &song, B::None, M::BNext)?;
     press(&mut h, &song, B::Start, M::None)?;
     assert_eq!(h.queued.size(), 1);
@@ -304,15 +318,15 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
         h.queued.snapshot().items()[0].song.identity(),
         song.identity()
     );
-    assert_eq!(h.starts, 0);
+    assert_eq!(h.starts, 1);
 
     press(&mut h, &broken, B::Start, M::None)?;
-    assert_eq!((h.errors, h.starts), (1, 0));
+    assert_eq!((h.errors, h.starts), (1, 1));
     assert_eq!(h.queued.size(), 1);
     press(&mut h, &broken, B::None, M::BNext)?;
     press(&mut h, &broken, B::Start, M::None)?;
     press(&mut h, &broken, B::Start, M::None)?;
-    assert_eq!((h.errors, h.starts), (2, 0));
+    assert_eq!((h.errors, h.starts), (2, 1));
     assert_eq!(h.queued.size(), 1);
 
     let next = Song::new(crate::library::empty_chart(2));
@@ -327,11 +341,18 @@ fn broken_songs_cannot_start_or_change_the_queue() -> AssetResult<()> {
         next.identity()
     );
 
+    h.screen = None;
+    press(&mut h, &song, B::Start, M::None)?;
+    assert_eq!(h.screen, None);
+    assert_eq!(h.queued.size(), 2);
+
     press(&mut h, &broken, B::None, M::BPrev)?;
     press(&mut h, &broken, B::None, M::ANext)?;
     assert_eq!(h.saves, 1);
     h.ready = false;
     start_queue(&mut h);
-    assert_eq!(h.queued.size(), 1);
+    assert_eq!(h.queued.size(), 2);
+    h.queued.clear();
+    assert_eq!(h.selected.after_song(&h.queued), ScreenId::Playlist);
     Ok(())
 }
