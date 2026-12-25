@@ -99,20 +99,13 @@ impl VocalScene {
         if self.paused {
             return &[];
         }
-        lyrics.prepare_lines_with(
-            notes,
-            self.time,
-            layout,
-            self.karaoke != 0,
-            self.progressive,
-            |row| {
-                if self.lyric_wrap {
-                    wrap(row)
-                } else {
-                    Vec::new()
-                }
-            },
-        );
+        lyrics.prepare_lines_with(notes, self.time, layout, self.progressive, |row| {
+            if self.lyric_wrap {
+                wrap(row)
+            } else {
+                Vec::new()
+            }
+        });
         lyrics.visible()
     }
 }
@@ -305,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn karaoke_preview_does_not_consume_a_distant_entry_or_fill_a_break() {
+    fn solo_and_grid_karaoke_use_the_same_strict_four_second_preview() {
         let mut scene = VocalScene {
             time: 1.,
             paused: false,
@@ -315,7 +308,7 @@ mod tests {
             lyric_wrap: true,
             lyric_shadow: false,
         };
-        let notes = [
+        let mut notes = [
             SungNote {
                 begin: 0.,
                 end: 6.,
@@ -333,19 +326,26 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let mut lyrics = Lyrics::default();
-        let layout = graph::layout(SingerPosition::Full, 2);
-        let lines = scene.lines(&mut lyrics, &notes, layout, |_| vec![]);
-        assert_eq!(lines.len(), 2);
-        assert_eq!(lines[1].start, 2);
-        assert_eq!(lyrics.next_begin(&notes), 14.);
-        scene.time = 7.;
-        assert!(
-            scene
-                .lines(&mut lyrics, &notes, layout, |_| vec![])
-                .is_empty()
-        );
-        assert_eq!(lyrics.next_begin(&notes), 14.);
+        for layout in [
+            graph::layout(SingerPosition::Full, 2),
+            LyricGrid::new(8, 9. / 16.).layout(),
+        ] {
+            for start in [6., 14.] {
+                let mut lyrics = Lyrics::default();
+                notes[2].begin = start;
+                for time in [1., start - 4.] {
+                    scene.time = time;
+                    let lines = scene.lines(&mut lyrics, &notes, layout, |_| vec![]);
+                    assert_eq!(lines.len(), usize::from(time <= notes[0].end));
+                    assert_eq!(lyrics.next_begin(&notes), start);
+                }
+                scene.time = start - 3.99;
+                let lines = scene.lines(&mut lyrics, &notes, layout, |_| vec![]);
+                let next = lines.last().unwrap();
+                assert_eq!(next.start, 2);
+                assert_eq!(next.current, scene.time > notes[0].end);
+            }
+        }
     }
 
     #[test]

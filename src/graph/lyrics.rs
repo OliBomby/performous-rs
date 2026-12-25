@@ -60,24 +60,6 @@ impl Lyrics {
         self.advance_with(notes, time, |_| Vec::new());
     }
 
-    // Measure a phrase only once, including when its first row is previewed
-    // before entering the normal four-second lookahead.
-    fn plan_phrase(
-        &mut self,
-        notes: &[Note],
-        time: f64,
-        wrap: impl FnOnce(Range<usize>) -> Vec<usize>,
-    ) {
-        if self.pending.is_empty() {
-            let start = self.next;
-            let end = start + notes[start..].iter().take_while(|n| n.kind != b'-').count();
-            if time <= notes[end - 1].end && end > start + 1 {
-                self.pending.extend(wrap(start..end));
-            }
-            self.pending.push_back(end);
-        }
-    }
-
     fn advance_with(
         &mut self,
         notes: &[Note],
@@ -89,7 +71,6 @@ impl Lyrics {
         if self.last_expired.is_some_and(|end| time <= end) {
             self.reset();
         }
-        let preview = self.visible().get(1).map(|line| (line.start, line.alpha));
         self.count = 0;
         loop {
             if let Some(first) = self.rows.front()
@@ -116,13 +97,18 @@ impl Lyrics {
                 break;
             }
             let start = self.next;
-            self.plan_phrase(notes, time, &mut wrap);
+            // Plan each authored phrase once. Admit each piece separately
+            // so the normal lookahead, fade and skip cursor still apply.
+            if self.pending.is_empty() {
+                let end = start + notes[start..].iter().take_while(|n| n.kind != b'-').count();
+                if time <= notes[end - 1].end && end > start + 1 {
+                    self.pending.extend(wrap(start..end));
+                }
+                self.pending.push_back(end);
+            }
             let end = self.pending.pop_front().unwrap();
             self.next = end + usize::from(self.pending.is_empty() && end < notes.len());
-            let alpha = preview
-                .filter(|(i, _)| *i == start)
-                .map_or(0., |(_, a)| f64::from(a));
-            let mut fade = Animation::new(alpha, 0.6);
+            let mut fade = Animation::new(0.0, 0.6);
             fade.set_target(1.0);
             // Measure silence from the previous sung note, or song start for an intro.
             let previous_end = notes[..start]
@@ -173,14 +159,9 @@ impl Lyrics {
         karaoke: u32,
         progressive: bool,
     ) {
-        self.prepare_lines_with(
-            notes,
-            time,
-            layout(position, karaoke),
-            karaoke != 0,
-            progressive,
-            |_| Vec::new(),
-        );
+        self.prepare_lines_with(notes, time, layout(position, karaoke), progressive, |_| {
+            Vec::new()
+        });
     }
 
     pub(crate) fn prepare_lines_with(
@@ -188,25 +169,11 @@ impl Lyrics {
         notes: &[Note],
         time: f64,
         layout: LyricLayout,
-        preview: bool,
         progressive: bool,
-        mut wrap: impl FnMut(Range<usize>) -> Vec<usize>,
+        wrap: impl FnMut(Range<usize>) -> Vec<usize>,
     ) {
-        self.advance_with(notes, time, &mut wrap);
+        self.advance_with(notes, time, wrap);
         self.lines(notes, time, layout.spacing, progressive);
-        // Keep a second line during long phrases without advancing the skip
-        // cursor or leaving lyrics on screen through an instrumental break.
-        if preview && self.count == 1 && self.next < notes.len() {
-            self.plan_phrase(notes, time, wrap);
-            let [current, next] = &mut self.display;
-            next.start = self.next;
-            next.alpha = current.alpha;
-            next.offset = 0.;
-            next.first_lift_px = 0.;
-            next.zoom.clear();
-            next.zoom.resize(self.pending[0] - self.next, 1.);
-            self.count = 2;
-        }
         let mut y = layout.y;
         for (i, line) in self.display[..self.count].iter_mut().enumerate() {
             y += line.offset;
@@ -497,33 +464,6 @@ mod tests {
         lyrics.advance(&notes, 0.);
         lyrics.lines(&notes, 0., 0.04, false);
         assert_eq!(lyrics.visible()[0].zoom.len(), 4);
-    }
-
-    #[test]
-    fn distant_karaoke_preview_keeps_its_wrap_and_fade_as_it_moves_up() {
-        let notes = [
-            syllable(0., 6.),
-            rest(),
-            syllable(6., 8.),
-            syllable(8., 10.),
-        ];
-        let mut lyrics = lyrics();
-        let layout = layout(SingerPosition::Full, 2);
-        WALL.set(0);
-        lyrics.prepare_lines_with(&notes, 0., layout, true, true, |row| {
-            assert_eq!(row, 2..4);
-            vec![3]
-        });
-        let cached = |_| panic!("already wrapped");
-        WALL.set(2_000_000_000);
-        lyrics.prepare_lines_with(&notes, 2., layout, true, true, cached);
-        assert_eq!(lyrics.visible()[1].zoom, [1.]);
-        assert_eq!(lyrics.visible()[1].alpha, 1.);
-        lyrics.prepare_lines_with(&notes, 2.1, layout, true, true, cached);
-        assert_eq!(lyrics.visible()[1].alpha, 1.);
-        lyrics.prepare_lines_with(&notes, 6.1, layout, true, true, cached);
-        assert_eq!(lyrics.visible()[0].start, 2);
-        assert_eq!(lyrics.visible()[1].start, 3);
     }
 
     #[test]
