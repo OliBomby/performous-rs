@@ -233,11 +233,7 @@ impl<'a> Scan<'a> {
             _ => None,
         };
         if let Some(rank) = self.bom {
-            self.score[rank] += if matches!(rank, UTF16BE | UTF16LE) {
-                1800
-            } else {
-                1200
-            };
+            self.score[rank] += if matches!(rank, UTF16BE | UTF16LE) { 1800 } else { 1200 };
             if rank == UTF8 {
                 self.score[DOUBLE] += 1200;
             }

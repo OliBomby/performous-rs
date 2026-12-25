@@ -198,13 +198,7 @@ impl Marker {
     }
 }
 
-fn error_message(
-    parents: &[(&str, &str)],
-    operation: &str,
-    action: Diagnostic,
-    label: &str,
-    error: u32,
-) -> String {
+fn error_message(parents: &[(&str, &str)], operation: &str, action: Diagnostic, label: &str, error: u32) -> String {
     let mut message = String::new();
     if error != 0 {
         for (name, stage) in parents {
@@ -268,12 +262,7 @@ pub(crate) fn report_step(operation: &str, action: Diagnostic, label: &str, erro
 // Direct driver operations contain no nested draws. Preserve the outer
 // label throughout and only consult the trace when an error occurred.
 #[inline]
-pub(crate) fn report_operation(
-    operation: &'static str,
-    entry: u32,
-    checkpoints: &[(&'static str, u32)],
-    finish: u32,
-) {
+pub(crate) fn report_operation(operation: &'static str, entry: u32, checkpoints: &[(&'static str, u32)], finish: u32) {
     report_step(operation, Diagnostic::Enter, "", entry);
     for &(label, error) in checkpoints {
         report_step(operation, Diagnostic::Checkpoint, label, error);
@@ -282,10 +271,7 @@ pub(crate) fn report_operation(
 }
 
 fn log_error(message: String) {
-    use crate::logging::{
-        record,
-        types::{Level, System},
-    };
+    use crate::logging::{Level, System, record};
     if !message.is_empty() {
         record(System::OpenGl, Level::Error, message.as_bytes());
     }
@@ -301,9 +287,7 @@ mod tests {
         let layout = vertex_layout();
         assert_eq!(layout.stride, 48);
         assert_eq!(
-            layout
-                .attributes
-                .map(|field| (field.components, field.offset)),
+            layout.attributes.map(|field| (field.components, field.offset)),
             [(3, 0), (2, 12), (3, 20), (4, 32)]
         );
     }
@@ -331,13 +315,7 @@ mod tests {
     fn block_layout_includes_driver_gaps_and_internal_padding() {
         let small = uniforms(16);
         assert_eq!(
-            (
-                small.color,
-                small.stereo,
-                small.lyrics,
-                small.dance,
-                small.size
-            ),
+            (small.color, small.stereo, small.lyrics, small.dance, small.size),
             (192, 256, 272, 336, 368)
         );
         let large = uniforms(256);
@@ -385,15 +363,9 @@ mod tests {
         next.depth += 1.;
         assert_ne!(original, next.bits());
         next = stereo_params(f32::from_bits(0x7fc00003));
-        assert_eq!(
-            next.bits(),
-            stereo_params(f32::from_bits(0x7fc00003)).bits()
-        );
+        assert_eq!(next.bits(), stereo_params(f32::from_bits(0x7fc00003)).bits());
         next.padding[1] = -1.;
-        assert_ne!(
-            next.bits(),
-            stereo_params(f32::from_bits(0x7fc00003)).bits()
-        );
+        assert_ne!(next.bits(), stereo_params(f32::from_bits(0x7fc00003)).bits());
     }
 
     #[test]
@@ -430,11 +402,7 @@ mod tests {
         let mut trace = Trace::default();
         trace.check(D::Enter, "Texture", 0);
         trace.check(D::Checkpoint, "repeat mode", 0);
-        for (stage, point) in [
-            (D::Enter, ""),
-            (D::Checkpoint, "draw arrays"),
-            (D::Leave, ""),
-        ] {
+        for (stage, point) in [(D::Enter, ""), (D::Checkpoint, "draw arrays"), (D::Leave, "")] {
             let direct = trace.step("VertexArray::draw", stage, point, 0x0502);
             let start = trace.check(D::Enter, "VertexArray::draw", 0x0502);
             let inside = trace.check(D::Checkpoint, "draw arrays", 0x0502);
@@ -473,9 +441,6 @@ mod tests {
             diagnostic(D::Leave, "", 0x0502),
             "Window after setup: Texture after finishing: Invalid operation"
         );
-        assert_eq!(
-            diagnostic(D::Leave, "", 1),
-            "Window after finishing: Unknown error"
-        );
+        assert_eq!(diagnostic(D::Leave, "", 1), "Window after finishing: Unknown error");
     }
 }

@@ -4,7 +4,6 @@
 
 use super::{BannerArt, Banners, Desktop, banners, desktop, events::Batch};
 use crate::graph::AssetResult;
-use crate::library::types::Text;
 use crate::menu::{Performance, types::PanelHost};
 use crate::{browser, devices, input, playlist};
 
@@ -21,7 +20,6 @@ pub(crate) struct Live {
     pub(super) queue: std::sync::Arc<playlist::Queue>,
     library: Box<browser::Library>,
     pub(super) system: Box<crate::sdl::System>,
-    pub(super) labels: &'static crate::settings::types::Labels,
     version: &'static str,
     discovery: &'static crate::devices::types::Discovery,
 }
@@ -38,13 +36,10 @@ impl Live {
 
     pub(super) fn panel(&mut self) -> PanelHost<'_> {
         PanelHost {
-            painter: self.system.painter,
             performance: &mut self.performance,
             library: &mut self.library,
-            locale: &Text,
             queue: &self.queue,
             banners: &self.banners,
-            labels: self.labels,
             desktop: &self.runtime,
             version: self.version,
             discovery: self.discovery,
@@ -71,8 +66,7 @@ impl Live {
 
     #[cfg(feature = "webserver")]
     pub(super) fn update_webserver(&mut self, progress: &crate::library::Progress) {
-        self.service
-            .update(progress, &self.library.notice, &self.queue);
+        self.service.update(progress, &self.library.notice, &self.queue);
     }
 
     pub(super) fn stop(&mut self) {
@@ -89,8 +83,7 @@ pub(crate) fn open_game(
 ) -> AssetResult<Box<Live>> {
     let mut system = crate::sdl::initialize()?;
     let discovery = probe.devices;
-    let labels = probe.labels;
-    let library = browser::open_library(&Text, directory)?;
+    let library = browser::open_library(directory)?;
     let config = probe.settings();
     crate::graph::load_fonts(config)?;
     system.start(title)?;
@@ -111,6 +104,7 @@ pub(crate) fn open_game(
         art,
         runtime,
         performance: Performance {
+            results: Default::default(),
             playing,
             controllers,
             audio,
@@ -121,7 +115,6 @@ pub(crate) fn open_game(
         queue,
         library,
         system,
-        labels,
         version,
         discovery,
     }))

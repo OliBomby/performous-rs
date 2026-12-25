@@ -46,7 +46,7 @@ impl ScorePanel {
     ) -> crate::graph::AssetResult<()> {
         board.collect(singers);
         board.collect_band(painter, band)?;
-        self.caption = painter.translate(board.rank().caption())?;
+        self.caption = painter.translate(board.rank().caption());
         Ok(())
     }
 
@@ -57,18 +57,15 @@ impl ScorePanel {
         board: &Board,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let slide = display::translation(0., board.offset(), 0.);
-        painter.transformed(window, Layer::Model, &slide, |window| {
+        window.transformed(Layer::Model, &slide, |window| {
             let mut area = painter.area(&self.background);
-            painter.image_at(window, &self.background, area.centered(0., 0.))?;
+            window.image_at(&self.background, area.centered(0., 0.));
             for row in board.rows() {
                 let color = &row.color;
                 let tint = display::diagonal(color.r, color.g, color.b, 1.);
-                painter.transformed(window, Layer::Color, &tint, |window| {
-                    self.draw_row(painter, window, row)
-                })?;
+                window.transformed(Layer::Color, &tint, |window| self.draw_row(painter, window, row))?;
             }
-            self.rank
-                .draw_bytes(painter, window, self.caption.as_bytes())?;
+            self.rank.draw_bytes(painter, window, self.caption.as_bytes())?;
             Ok(())
         })
     }
@@ -83,10 +80,10 @@ impl ScorePanel {
         self.bar.paint(painter, window, row.bar.fraction, true)?;
         self.text.prepare(painter, row.text.as_bytes())?;
         row.bar.place_score(self.text.area());
-        self.text.draw_simple(painter, window)?;
+        self.text.draw_simple(window);
         self.text.prepare(painter, row.label.as_bytes())?;
         row.bar.place_label(self.text.area());
-        self.text.draw_simple(painter, window)?;
+        self.text.draw_simple(window);
         Ok(())
     }
 }

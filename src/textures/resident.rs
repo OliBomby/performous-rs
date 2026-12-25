@@ -40,10 +40,7 @@ impl Resident {
         report_operation(
             "Texture::load",
             entry,
-            &[
-                ("glTexParameteri", parameters),
-                ("MAX_ANISOTROPY_EXT", anisotropy),
-            ],
+            &[("glTexParameteri", parameters), ("MAX_ANISOTROPY_EXT", anisotropy)],
             finish,
         );
         Ok(finish == 0)
@@ -130,8 +127,7 @@ impl GlTexture {
     }
 
     pub(crate) fn wrap(&self, mode: Wrap) {
-        self.sampler
-            .apply(mode, |changed| self.driver.wrap(mode, changed));
+        self.sampler.apply(mode, |changed| self.driver.wrap(mode, changed));
     }
 
     pub(crate) fn name(&self) -> u32 {
@@ -182,11 +178,9 @@ impl Texture {
         premultiplied: bool,
         levels: u8,
     ) -> Result<bool, Box<dyn std::error::Error>> {
-        Ok(self
-            .resident
-            .upload(frame, premultiplied, levels, |transfer, count| {
-                self.gl.upload(transfer, count)
-            })?)
+        Ok(self.resident.upload(frame, premultiplied, levels, |transfer, count| {
+            self.gl.upload(transfer, count)
+        })?)
     }
 
     pub(crate) fn ensure_levels(&self, levels: u8) {
@@ -291,9 +285,7 @@ fn rejects_short_pixel_rows_before_changing_the_resident_texture() {
             ..Default::default()
         };
         let before = image.storage.get();
-        let result = image.upload(&frame, false, 1, |_, _| {
-            panic!("short pixel row reached GL")
-        });
+        let result = image.upload(&frame, false, 1, |_, _| panic!("short pixel row reached GL"));
         assert!(result.is_err());
         assert_eq!(image.storage.get().width, before.width);
         frame.pixels.push(0);

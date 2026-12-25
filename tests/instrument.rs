@@ -77,8 +77,7 @@ fn menu_key_hints_and_arrow_placement_follow_the_instrument() {
 
 use performous::{
     input::{
-        GENERIC_CANCEL, GENERIC_START, GUITAR_GODMODE, GUITAR_GREEN, GUITAR_PICK_UP, GUITAR_RED,
-        GUITAR_WHAMMY,
+        GENERIC_CANCEL, GENERIC_START, GUITAR_GODMODE, GUITAR_GREEN, GUITAR_PICK_UP, GUITAR_RED, GUITAR_WHAMMY,
         types::{NavButton, SourceType},
     },
     instrument::types::{Action, Control, Dispatch},
@@ -104,25 +103,16 @@ fn dance_releases_finish_holds_in_the_menu_and_menu_presses_never_hit_mines() {
     event.menu = true;
     event.nav = NavButton::Start;
     let close = player.route(event, 0.);
-    assert_eq!(
-        (close.action, close.dispatch),
-        (Action::Close, Dispatch::Adjust)
-    );
+    assert_eq!((close.action, close.dispatch), (Action::Close, Dispatch::Adjust));
     event.value = -0.0;
     let release = player.route(event, 0.);
-    assert_eq!(
-        (release.action, release.dispatch),
-        (Action::Idle, Dispatch::Play)
-    );
+    assert_eq!((release.action, release.dispatch), (Action::Idle, Dispatch::Play));
     event.value = 0.1;
     event.menu = false;
     let open = player.route(event, 0.);
     assert_eq!((open.action, open.dispatch), (Action::Open, Dispatch::Play));
     for button in [10, GENERIC_CANCEL, u32::MAX] {
-        assert_eq!(
-            player.route(Control { button, ..event }, 0.).dispatch,
-            Dispatch::Skip
-        );
+        assert_eq!(player.route(Control { button, ..event }, 0.).dispatch, Dispatch::Skip);
     }
 }
 
@@ -195,10 +185,7 @@ fn guitar_animations_and_menu_actions_precede_gameplay() {
         assert_eq!((open.action, open.dispatch), (Action::Open, Dispatch::Skip));
         // Closing the menu on press must survive the subsequent release.
         let release = player.route(Control { value: 0., ..start }, 0.);
-        assert_eq!(
-            (release.action, release.dispatch),
-            (Action::Idle, Dispatch::Skip)
-        );
+        assert_eq!((release.action, release.dispatch), (Action::Idle, Dispatch::Skip));
     }
     event.button = GENERIC_CANCEL;
     assert_eq!(player.route(event, 0.).button, GUITAR_GODMODE);
@@ -290,26 +277,14 @@ fn dance_levels_do_not_wrap_and_track_changes_precede_level_changes() {
     let mut dance = tracks(DevType::DancePad);
     use performous::charts::{dance_tracks, types::Steps};
     let charts = dance_tracks(
-        [
-            (true, 4),
-            (true, 2),
-            (false, 3),
-            (true, 1),
-            (true, 2),
-            (true, 9),
-        ]
-        .into_iter()
-        .map(|(single, difficulty)| Steps {
-            mode: if single {
-                "dance-single"
-            } else {
-                "dance-double"
-            }
-            .into(),
-            difficulty,
-            ..Default::default()
-        })
-        .collect(),
+        [(true, 4), (true, 2), (false, 3), (true, 1), (true, 2), (true, 9)]
+            .into_iter()
+            .map(|(single, difficulty)| Steps {
+                mode: if single { "dance-single" } else { "dance-double" }.into(),
+                difficulty,
+                ..Default::default()
+            })
+            .collect(),
         vec![],
     );
     dance.add_dance(&charts);
@@ -533,10 +508,7 @@ fn instrument_menu_positions_only_visible_arrows_and_keyboard_hints() {
             K::LeftKey
         ]
     );
-    assert_eq!(
-        panel.marks[4..].iter().map(|m| m.key).collect::<Vec<_>>(),
-        b"UPIO"
-    );
+    assert_eq!(panel.marks[4..].iter().map(|m| m.key).collect::<Vec<_>>(), b"UPIO");
     let y = panel.rows[2].y;
     assert_eq!(panel.marks[2].y, y - first.step);
     assert_eq!(panel.marks[7].y, y + first.step);

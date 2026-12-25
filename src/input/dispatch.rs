@@ -3,20 +3,14 @@
 use super::hardware::MidiSession;
 use super::types::{JoyEvent, SourceType};
 use super::{Bindings, GENERIC_UNASSIGNED, InputEvent, KeyPress, Modes, Router, SourceState};
-use crate::logging::{
-    record_message,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record_message};
 
 pub(super) fn report(level: Level, message: impl Into<Vec<u8>>) {
     record_message(System::Controllers, level, message);
 }
 
 fn processed(event: &InputEvent) -> Result<(), &'static str> {
-    report(
-        Level::Info,
-        event.message("Processing controller event ", ".")?,
-    );
+    report(Level::Info, event.message("Processing controller event ", ".")?);
     Ok(())
 }
 
@@ -38,9 +32,7 @@ pub(crate) fn controllers(settings: &crate::settings::Registry) -> Result<Contro
         (&paths.config, "controllers.xml"),
     ] {
         let path = root.join(name);
-        if let Some(profiles) =
-            crate::xml::load_layer(&path, System::Controllers, super::parse_profiles)?
-        {
+        if let Some(profiles) = crate::xml::load_layer(&path, System::Controllers, super::parse_profiles)? {
             state.bindings.install(profiles)?;
         }
     }
@@ -76,8 +68,7 @@ impl ControllerState {
             } else {
                 self.joystick_label(id)?
             };
-            self.router
-                .identify_device(input, &mut self.bindings, &name)?;
+            self.router.identify_device(input, &mut self.bindings, &name)?;
         }
         Ok(())
     }
@@ -100,17 +91,10 @@ impl ControllerState {
 }
 
 impl Router {
-    pub(crate) fn dispatch_key(
-        &mut self,
-        press: KeyPress,
-        modes: Modes,
-    ) -> Result<bool, &'static str> {
+    pub(crate) fn dispatch_key(&mut self, press: KeyPress, modes: Modes) -> Result<bool, &'static str> {
         let key = self.key_event(press, modes);
         if !key.message.is_empty() {
-            report(
-                Level::Info,
-                format!("Keyboard mode change: {}.", key.message),
-            );
+            report(Level::Info, format!("Keyboard mode change: {}.", key.message));
         }
         if key.changed {
             processed(&key.event)?;
@@ -118,11 +102,7 @@ impl Router {
         Ok(key.event.button != GENERIC_UNASSIGNED)
     }
 
-    fn dispatch_device(
-        &mut self,
-        input: InputEvent,
-        bindings: &Bindings,
-    ) -> Result<bool, &'static str> {
+    fn dispatch_device(&mut self, input: InputEvent, bindings: &Bindings) -> Result<bool, &'static str> {
         let batch = self.route_device(input, bindings);
         match batch.state {
             SourceState::Unknown => return Ok(false),
@@ -133,37 +113,26 @@ impl Router {
             processed(event)?;
         }
         if !batch.mapped {
-            report(
-                Level::Warning,
-                input.message("Controller event ", " not mapped.")?,
-            );
+            report(Level::Warning, input.message("Controller event ", " not mapped.")?);
         } else if batch.count == 0 {
-            report(
-                Level::Info,
-                input.message("Controller event ", " ignored.")?,
-            );
+            report(Level::Info, input.message("Controller event ", " ignored.")?);
         }
         Ok(true)
     }
 
-    fn identify_device(
-        &mut self,
-        input: InputEvent,
-        bindings: &mut Bindings,
-        name: &[u8],
-    ) -> Result<(), String> {
+    fn identify_device(&mut self, input: InputEvent, bindings: &mut Bindings, name: &[u8]) -> Result<(), String> {
         let assigned = bindings.assign(input.source, name)?;
         let id = input.source.key();
         if assigned.found {
-            report(
-                Level::Info,
-                format!("Controller {id} assigned as: {}.", assigned.name),
-            );
+            report(Level::Info, format!("Controller {id} assigned as: {}.", assigned.name));
         } else {
             // SDL device names need not be UTF-8.
             let mut message = Vec::from(b"Controller ");
             message.extend_from_slice(name);
-            message.extend_from_slice(format!(" {id} not found in controllers.xml. Please report a bug if this is a game controller.").as_bytes());
+            message.extend_from_slice(
+                format!(" {id} not found in controllers.xml. Please report a bug if this is a game controller.")
+                    .as_bytes(),
+            );
             report(Level::Warning, message);
         }
         self.dispatch_device(input, bindings)?;
@@ -184,9 +153,7 @@ mod tests {
         let mut bindings = bindings();
         let event = joystick_button(12, 3, true, 123);
         assert!(!router.dispatch_device(event, &bindings).unwrap());
-        router
-            .identify_device(event, &mut bindings, b"USB \xff")
-            .unwrap();
+        router.identify_device(event, &mut bindings, b"USB \xff").unwrap();
         assert!(router.dispatch_device(event, &bindings).unwrap());
         assert!(
             !router
@@ -210,13 +177,7 @@ mod tests {
         assert!(router.dispatch_key(press, Modes::default()).unwrap());
         assert!(
             !router
-                .dispatch_key(
-                    KeyPress {
-                        scancode: 0,
-                        ..press
-                    },
-                    Modes::default()
-                )
+                .dispatch_key(KeyPress { scancode: 0, ..press }, Modes::default())
                 .unwrap()
         );
     }

@@ -34,8 +34,7 @@ impl Matrix {
         for (column, b) in columns.iter_mut().zip(right) {
             for row in 0..4 {
                 // Keep GLM's left-to-right additions, including the zero terms.
-                column[row] =
-                    a[row] * b[0] + a[row + 4] * b[1] + a[row + 8] * b[2] + a[row + 12] * b[3];
+                column[row] = a[row] * b[0] + a[row + 4] * b[1] + a[row + 8] * b[2] + a[row + 12] * b[3];
             }
         }
         result
@@ -178,10 +177,7 @@ impl Transforms {
         let current = &mut self.current;
         match layer {
             Layer::Color => self.colors.pop().is_some_and(|m| current.color.replace(m)),
-            Layer::Projection | Layer::Frustum => self
-                .projections
-                .pop()
-                .is_some_and(|m| current.projection.replace(m)),
+            Layer::Projection | Layer::Frustum => self.projections.pop().is_some_and(|m| current.projection.replace(m)),
             Layer::Model => self.models.pop().is_some_and(|m| {
                 current.normal = m;
                 current.model_view.replace(m)

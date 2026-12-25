@@ -6,18 +6,12 @@ pub(super) fn r128(bytes: &[u8]) -> f64 {
     if bytes.is_empty() {
         return 0.;
     }
-    let ascii = bytes
-        .split(|byte| !byte.is_ascii())
-        .next()
-        .unwrap_or_default();
+    let ascii = bytes.split(|byte| !byte.is_ascii()).next().unwrap_or_default();
     let text = std::str::from_utf8(ascii)
         .unwrap_or_default()
         .trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if let Some(hex) = unsigned
-        .strip_prefix("0x")
-        .or_else(|| unsigned.strip_prefix("0X"))
-    {
+    if let Some(hex) = unsigned.strip_prefix("0x").or_else(|| unsigned.strip_prefix("0X")) {
         let value = hexadecimal(hex);
         return if text.starts_with('-') { -value } else { value };
     }
@@ -107,15 +101,7 @@ mod tests {
         let normalized = gain(r128(b"-256"), &replay);
         assert_eq!(normalized.source, GainSource::R128);
         assert_eq!(normalized.db, 4.);
-        for tag in [
-            &b""[..],
-            b"0",
-            b"no tag",
-            b"inf",
-            b"-NaN",
-            b"1e-320",
-            b"0x1p-1023",
-        ] {
+        for tag in [&b""[..], b"0", b"no tag", b"inf", b"-NaN", b"1e-320", b"0x1p-1023"] {
             assert_eq!(gain(r128(tag), &replay).source, GainSource::Replay);
         }
     }

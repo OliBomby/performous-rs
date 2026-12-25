@@ -54,8 +54,7 @@ pub(super) fn artist_order(
     mut encode: impl FnMut(&str, &mut [u8]) -> io::Result<i32>,
 ) -> io::Result<Vec<usize>> {
     let mut keys = Vec::with_capacity(rows.len());
-    let invalid =
-        || io::Error::other("unicode/error: Sorting comparison error in CmpByField<std::string> ");
+    let invalid = || io::Error::other("unicode/error: Sorting comparison error in CmpByField<std::string> ");
     for row in rows {
         let text = &row.artist_key;
         let mut bytes = vec![0; text.len().saturating_add(16)];
@@ -82,21 +81,14 @@ pub(super) fn artist_order(
 /// The collation keys supply a permutation of the snapshot. XML and
 /// cover numbers follow the output position. Diagnostics refer back to
 /// the original song in the snapshot, even for equal sort keys.
-pub fn export_ordered(
-    folder: &[u8],
-    songs: &[ExportSong],
-    order: &[usize],
-) -> io::Result<Vec<CoverError>> {
+pub fn export_ordered(folder: &[u8], songs: &[ExportSong], order: &[usize]) -> io::Result<Vec<CoverError>> {
     let mut seen = vec![false; songs.len()];
     if order.len() != songs.len()
         || order
             .iter()
             .any(|&i| i >= songs.len() || std::mem::replace(&mut seen[i], true))
     {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Invalid song list order",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid song list order"));
     }
     write_rows(folder, order.iter().map(|&i| (i, &songs[i])))
 }

@@ -49,12 +49,7 @@ impl Session {
         self.theme_music(settings, "menu.ogg", true)
     }
 
-    pub(crate) fn theme_music(
-        &self,
-        settings: &Registry,
-        file: &str,
-        preview: bool,
-    ) -> crate::graph::AssetResult<()> {
+    pub(crate) fn theme_music(&self, settings: &Registry, file: &str, preview: bool) -> crate::graph::AssetResult<()> {
         let suppress = settings.read("audio/suppress_center_channel", Item::flag)?;
         if let Err(error) = settings
             .theme_path(file)
@@ -79,11 +74,8 @@ impl Session {
     pub(crate) fn reload_theme_audio(&mut self, settings: &Registry, previous: &str) {
         // Themes often share the default audio. Keep playback and the
         // existing decoders running when the resolved file is unchanged.
-        if !same_asset(
-            previous,
-            "menu.ogg",
-            settings.theme_path("menu.ogg").as_deref().ok(),
-        ) && let Err(error) = self.menu_music(settings)
+        if !same_asset(previous, "menu.ogg", settings.theme_path("menu.ogg").as_deref().ok())
+            && let Err(error) = self.menu_music(settings)
         {
             record(
                 System::Audio,
@@ -121,10 +113,10 @@ impl Session {
         let selected = backend(&name)?;
         let rules = settings.setting("audio/devices");
         let rules = rules.get();
-        rules.check_list()?;
+        let lines = rules.list()?;
         // Release all callbacks before opening any replacement devices.
         *self = Self::default();
-        configure(self, host, selected, &rules.value.text, settings)?;
+        configure(self, host, selected, lines, settings)?;
         drop(rules);
         binding.edit().previous = name;
         Ok(())
@@ -139,9 +131,7 @@ impl Drop for Session {
             if let Err(e) = stream.stop() {
                 report(
                     Level::Error,
-                    format!(
-                        "Error stopping audio device={index}, exception=Pa_AbortStream failed: {e}"
-                    ),
+                    format!("Error stopping audio device={index}, exception=Pa_AbortStream failed: {e}"),
                 );
             }
         }
@@ -164,11 +154,7 @@ pub struct Callback {
 
 impl Callback {
     pub(super) fn new(rate: f64, capture: Capture, output: Option<Arc<Output>>) -> Self {
-        Self {
-            rate,
-            capture,
-            output,
-        }
+        Self { rate, capture, output }
     }
 
     // All allocations, including the output reference, precede stream start.
@@ -189,9 +175,7 @@ impl Callback {
 }
 
 fn close_error(stream: usize, message: &[u8]) {
-    let mut error =
-        format!("Stream id={stream:#x} failed to close. Exception=Pa_CloseStream failed: ")
-            .into_bytes();
+    let mut error = format!("Stream id={stream:#x} failed to close. Exception=Pa_CloseStream failed: ").into_bytes();
     error.extend_from_slice(message);
     record(System::Audio, Level::Error, &error);
 }
@@ -201,10 +185,7 @@ fn report(level: Level, message: String) {
 }
 
 fn assignment_report(device: &Device, routing: &Routing, outputs: i32) -> String {
-    let mut message = format!(
-        "Using audio device: {}; channels assigned:",
-        device.description()
-    );
+    let mut message = format!("Using audio device: {}; channels assigned:", device.description());
     if !routing.mics.is_empty() {
         message.push_str(&format!(" input={}", routing.mics.len()));
         if outputs > 0 {
@@ -233,9 +214,7 @@ fn start_one(
         };
         report(
             Level::Info,
-            format!(
-                "Device string empty; will look for a device with at least {channels} {direction} channels."
-            ),
+            format!("Device string empty; will look for a device with at least {channels} {direction} channels."),
         );
     } else {
         report(
@@ -283,37 +262,27 @@ fn start_one(
     let routing = streams.route(&request, MAX_ANALYZERS);
     let rate = f64::from(request.rate);
     let mut capture = capture(request.inputs as usize);
-    session
-        .inputs
-        .connect(&mut capture, device.index, rate, &routing)?;
+    session.inputs.connect(&mut capture, device.index, rate, &routing)?;
     let callback = Box::new(Callback::new(
         rate,
         capture,
         routing.playback.then(|| Arc::clone(&session.output)),
     ));
-    report(
-        Level::Info,
-        assignment_report(device, &routing, request.outputs),
-    );
+    report(Level::Info, assignment_report(device, &routing, request.outputs));
     let (_, stream) = session.devices.last_mut().expect("opened stream");
-    stream
-        .start(callback)
-        .map_err(|e| format!("Pa_StartStream: {e}"))
+    stream.start(callback).map_err(|e| format!("Pa_StartStream: {e}"))
 }
 
-pub(crate) fn open_audio(
-    host: &Discovery,
-    settings: &Registry,
-) -> Result<Session, Box<dyn std::error::Error>> {
+pub(crate) fn open_audio(host: &Discovery, settings: &Registry) -> Result<Session, Box<dyn std::error::Error>> {
     let names = super::discover_names(host)?;
     let binding = settings.setting("audio/backend");
     binding.edit().install_backends(&names)?;
     let selected = backend(binding.get().enum_name())?;
     let rules = settings.setting("audio/devices");
     let rules = rules.get();
-    rules.check_list()?;
+    let lines = rules.list()?;
     let mut session = Session::default();
-    configure(&mut session, host, selected, &rules.value.text, settings)?;
+    configure(&mut session, host, selected, lines, settings)?;
     Ok(session)
 }
 
@@ -337,10 +306,7 @@ fn configure(
             .and_then(|line| start_one(&devices, &mut streams, session, line, settings));
         if let Err(error) = result {
             let rule = String::from_utf8_lossy(&field.bytes);
-            report(
-                Level::Error,
-                format!("Audio device={rule}, exception={error}"),
-            );
+            report(Level::Error, format!("Audio device={rule}, exception={error}"));
         }
     }
     session.inputs.activate(&session.output);

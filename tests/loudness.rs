@@ -18,10 +18,7 @@ fn play(files: &SongFiles, preview: bool) -> f32 {
         if peak > 0. {
             return peak;
         }
-        assert!(
-            start.elapsed() < Duration::from_secs(5),
-            "no audio after preload"
-        );
+        assert!(start.elapsed() < Duration::from_secs(5), "no audio after preload");
         thread::sleep(Duration::from_millis(1));
     }
 }

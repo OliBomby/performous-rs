@@ -42,11 +42,7 @@ impl FileClock {
     }
 
     fn seconds(self, time: SystemTime) -> i64 {
-        let frequency = if matches!(self, Self::Msvc) {
-            10_000_000
-        } else {
-            NANOS
-        };
+        let frequency = if matches!(self, Self::Msvc) { 10_000_000 } else { NANOS };
         (self.ticks(time) / frequency) as i64
     }
 }
@@ -66,30 +62,24 @@ fn reason(error: &io::Error) -> String {
 }
 
 pub(super) fn write_time(path: &Path) -> io::Result<i64> {
-    modified(path)
-        .map(|time| CLOCK.ticks(time) as i64)
-        .map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!(
-                    "filesystem error: cannot get file time: {} [{}]",
-                    reason(&error),
-                    path.display()
-                ),
-            )
-        })
+    modified(path).map(|time| CLOCK.ticks(time) as i64).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "filesystem error: cannot get file time: {} [{}]",
+                reason(&error),
+                path.display()
+            ),
+        )
+    })
 }
 
 pub(crate) fn sort_time(folder: &Path) -> io::Result<i64> {
-    use crate::logging::{
-        record,
-        types::{Level, System},
-    };
+    use crate::logging::{Level, System, record};
     match modified(folder) {
         Ok(time) => Ok(CLOCK.seconds(time)),
         Err(error) => {
-            let path =
-                crate::assets::locations().label_bytes(folder.as_os_str().as_encoded_bytes())?;
+            let path = crate::assets::locations().label_bytes(folder.as_os_str().as_encoded_bytes())?;
             let message = [
                 b"Cannot read file time for ".as_slice(),
                 &path,
@@ -131,10 +121,7 @@ mod tests {
         let date = UNIX_EPOCH + Duration::new(1_590_000_000, 123_456_700);
         assert_eq!(clock.ticks(date), -4_847_664_000_000_000_000);
         assert_eq!(clock.seconds(date), -4_847_664_000);
-        assert_eq!(
-            clock.seconds(date),
-            clock.seconds(date - Duration::from_millis(100))
-        );
+        assert_eq!(clock.seconds(date), clock.seconds(date - Duration::from_millis(100)));
         assert_eq!(
             clock.ticks(UNIX_EPOCH - Duration::from_secs(3)),
             clock.ticks(UNIX_EPOCH)

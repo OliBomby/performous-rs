@@ -57,11 +57,7 @@ pub(crate) fn fret_color(fret: u32, drums: bool) -> Tint {
 
 impl Guitar {
     fn colorize(&self, mut c: Tint, time: f64) -> Tint {
-        if self
-            .solos()
-            .iter()
-            .any(|span| time >= span.begin && time <= span.end)
-        {
+        if self.solos().iter().any(|span| time >= span.begin && time <= span.end) {
             c.channels = [0.2, 0.9, 0.2, 1.];
         }
         let power = self.starpower() as f32;
@@ -84,13 +80,7 @@ impl Guitar {
         self.neck_strip_from(time, beats, 0, out);
     }
 
-    pub(crate) fn neck_strip_from(
-        &self,
-        time: f64,
-        beats: &[f64],
-        first: usize,
-        out: &mut Vec<Vertex>,
-    ) {
+    pub(crate) fn neck_strip_from(&self, time: f64, beats: &[f64], first: usize, out: &mut Vec<Vertex>) {
         out.clear();
         let width = if self.mode.drums { 2. } else { 2.5 };
         super::neck::visit_beats(time, beats, first, |beat| {
@@ -128,9 +118,7 @@ impl Effects {
     }
 
     pub fn brightness(&self, button: u32) -> f32 {
-        self.pressed
-            .get(button as usize)
-            .map_or(0., |light| light.get() as f32)
+        self.pressed.get(button as usize).map_or(0., |light| light.get() as f32)
     }
 
     pub fn kick(&mut self) {
@@ -224,12 +212,7 @@ impl Effects {
             };
             crate::textures::append_quad(
                 out,
-                [
-                    vertex(x - 0.12, a),
-                    vertex(x, a),
-                    vertex(x - 0.12, b),
-                    vertex(x, b),
-                ],
+                [vertex(x - 0.12, a), vertex(x, a), vertex(x - 0.12, b), vertex(x, b)],
             );
         };
         strip(1.5, -1.5, [bg, bg, bg, 0.6 * alpha]);
@@ -248,8 +231,7 @@ impl Effects {
     pub(crate) fn reset_hits(&mut self, count: usize) {
         self.hits.clear();
         let animation = Animation::new(0., 1.5);
-        self.hits
-            .resize(count, std::array::from_fn(|_| animation.clone()));
+        self.hits.resize(count, std::array::from_fn(|_| animation.clone()));
     }
 
     /// The fill is drawn first, then its bonus pad and the visible chords.
@@ -344,14 +326,7 @@ impl Effects {
         fill
     }
 
-    fn note_color(
-        &mut self,
-        engine: &Guitar,
-        fret: u32,
-        begin: f64,
-        glow: f32,
-        joining: bool,
-    ) -> Tint {
+    fn note_color(&mut self, engine: &Guitar, fret: u32, begin: f64, glow: f32, joining: bool) -> Tint {
         if joining {
             return Tint {
                 channels: [0.5, 0.5, 0.5, 1.],
@@ -387,9 +362,7 @@ impl Effects {
     }
 
     pub(crate) fn neck_glow(&self) -> Tint {
-        Tint {
-            channels: self.glow,
-        }
+        Tint { channels: self.glow }
     }
 }
 
@@ -408,31 +381,18 @@ pub fn bar(time: f64, half: f32, out: &mut Vec<Vertex>) {
     }
 }
 
-pub(crate) fn tail_strip(
-    x: f32,
-    rows: &[TailRow],
-    color: Tint,
-    whammy: f32,
-    out: &mut Vec<Vertex>,
-) {
+pub(crate) fn tail_strip(x: f32, rows: &[TailRow], color: Tint, whammy: f32, out: &mut Vec<Vertex>) {
     out.clear();
     append_tail_strip(x, rows, color, whammy, out);
 }
 
-pub(crate) fn append_tail_strip(
-    x: f32,
-    rows: &[TailRow],
-    color: Tint,
-    whammy: f32,
-    out: &mut Vec<Vertex>,
-) {
+pub(crate) fn append_tail_strip(x: f32, rows: &[TailRow], color: Tint, whammy: f32, out: &mut Vec<Vertex>) {
     for row in rows {
         let mut center = x;
         let mut dz = 0.;
         if row.shake {
             let angle = f64::from(row.y * whammy);
-            center =
-                (f64::from(x) + f64::from(0.2f32) * (angle.cos() + f64::from(row.noise[0]))) as f32;
+            center = (f64::from(x) + f64::from(0.2f32) * (angle.cos() + f64::from(row.noise[0]))) as f32;
             dz = (f64::from(0.1f32) * (angle.sin() + f64::from(row.noise[1]))) as f32;
         }
         let mut color = color.channels;
@@ -559,10 +519,7 @@ mod tests {
         engine.mode.big_rock_ending = true;
         fx.prepare_notes(&engine, 4.5, false, &mut notes);
         assert!(notes.is_empty());
-        assert!(
-            !fx.prepare_notes(&engine, f64::NAN, false, &mut notes)
-                .visible
-        );
+        assert!(!fx.prepare_notes(&engine, f64::NAN, false, &mut notes).visible);
         assert!(notes.is_empty());
     }
 
@@ -635,10 +592,10 @@ mod tests {
                 ..Default::default()
             });
             engine.power = 0.25;
-            engine.chart.solos.push(crate::guitar::types::Span {
-                begin: 987.,
-                end: 990.,
-            });
+            engine
+                .chart
+                .solos
+                .push(crate::guitar::types::Span { begin: 987., end: 990. });
             for time in [990.52, 1.5, 0., -3., 122.0, 1100.] {
                 engine.neck_strip(time, &beats, &mut full);
                 let first = crate::instrument::first_beat(&beats, time - 2.);

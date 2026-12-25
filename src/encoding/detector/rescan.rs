@@ -100,22 +100,12 @@ impl Scan<'_> {
             return superset(self.top, mid);
         }
         if !reliable || mid == ASCII || !same || self.bom.is_some_and(|b| !compatible(b, mid)) {
-            return robust(
-                text,
-                [self.top, self.second, mid, second]
-                    .into_iter()
-                    .chain(self.bom),
-            );
+            return robust(text, [self.top, self.second, mid, second].into_iter().chain(self.bom));
         }
         self.bom.map_or(mid, |b| superset(b, mid))
     }
 
-    pub(super) fn finish(
-        mut self,
-        text: &[u8],
-        at: usize,
-        rescanning: bool,
-    ) -> (usize, usize, bool) {
+    pub(super) fn finish(mut self, text: &[u8], at: usize, rescanning: bool) -> (usize, usize, bool) {
         let mut fits = compatible(self.bom.unwrap_or(LATIN1), self.top);
         if self.trigrams
             && [LATIN1, LATIN2, CP1250, LATIN7]
@@ -134,8 +124,7 @@ impl Scan<'_> {
         if !fits || !self.reliable {
             self.rescore(text);
         }
-        let result = if (!fits || !self.reliable) && !rescanning && MASK[self.top] & SEVEN_BIT == 0
-        {
+        let result = if (!fits || !self.reliable) && !rescanning && MASK[self.top] & SEVEN_BIT == 0 {
             self.middle(text, at)
         } else {
             if !fits {

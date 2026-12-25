@@ -2,7 +2,7 @@
 //! separate screen. A section whose items are all hidden stays disabled.
 use super::{
     Intro,
-    types::{Action, Caption, IntroAction, IntroCommand, IntroItem, ItemKind, Layout, Style},
+    types::{Action, Caption, IntroCommand, IntroItem, ItemKind, Layout, Style},
 };
 use crate::{input::types::NavButton, settings::types::Menu};
 
@@ -23,44 +23,35 @@ impl IntroItem {
     fn screen(caption: Caption, image: usize, target: &str) -> Self {
         Self {
             caption,
-            kind: ItemKind::Screen,
+            kind: ItemKind::Screen(target.to_owned()),
             image,
-            binding: 0,
-            screen: target.to_owned(),
             enabled: true,
         }
     }
-
     fn group(caption: Caption, count: usize) -> Self {
         Self {
+            caption,
             kind: ItemKind::Group,
+            image: 2,
             enabled: count != 0,
-            ..Self::screen(caption, 2, "")
+        }
+    }
+    pub(super) fn binding(&self) -> Option<&crate::settings::Binding> {
+        match &self.kind {
+            ItemKind::Setting(setting) => Some(setting),
+            _ => None,
         }
     }
 }
 
 impl Intro {
-    /// Share the same bindings between rendering and menu edits.
-    pub fn bind(
-        &mut self,
-        captions: [Caption; 4],
-        sections: &[Menu],
-        registry: &crate::settings::Registry,
-    ) {
-        self.bindings = self
-            .configure(captions, sections)
-            .into_iter()
-            .map(|name| registry.setting(&name))
-            .collect();
-    }
-
     pub(crate) fn unbind(&mut self) {
-        self.bindings.clear();
+        self.pages.clear();
         self.theme = None;
     }
 
-    pub fn configure(&mut self, captions: [Caption; 4], sections: &[Menu]) -> Vec<String> {
+    /// Menu edits and drawing use the same live setting.
+    pub fn bind(&mut self, captions: [Caption; 4], sections: &[Menu], registry: &crate::settings::Registry) {
         let [perform, practice, configure, quit] = captions;
         self.nav = super::state();
         self.pages.clear();
@@ -68,10 +59,14 @@ impl Intro {
             IntroItem::screen(perform, 0, "Songs"),
             IntroItem::screen(practice, 1, "Practice"),
             IntroItem::group(configure, sections.len()),
-            IntroItem::screen(quit, 3, ""),
+            IntroItem {
+                caption: quit,
+                kind: ItemKind::Quit,
+                image: 3,
+                enabled: true,
+            },
         ]);
         self.pages.push(Vec::with_capacity(sections.len()));
-        let mut keys = Vec::new();
         for section in sections {
             let caption = Caption {
                 name: section.short_desc.clone(),
@@ -83,11 +78,11 @@ impl Intro {
                     continue;
                 }
                 rows.push(IntroItem {
-                    kind: ItemKind::Setting,
-                    binding: keys.len(),
-                    ..IntroItem::screen(Caption::default(), 0, "")
+                    kind: ItemKind::Setting(registry.setting(key)),
+                    caption: Caption::default(),
+                    image: 0,
+                    enabled: true,
                 });
-                keys.push(key.clone());
             }
             self.pages[1].push(if section.items.is_empty() {
                 IntroItem::screen(caption, 2, &section.name)
@@ -96,7 +91,6 @@ impl Intro {
             });
             self.pages.push(rows);
         }
-        keys
     }
 
     pub fn level(&self) -> u32 {
@@ -107,7 +101,7 @@ impl Intro {
         self.nav.selected as usize
     }
 
-    pub fn items(&self) -> &[IntroItem] {
+    pub(crate) fn items(&self) -> &[IntroItem] {
         let page = match self.nav.parents.as_slice() {
             [] => 0,
             [_] => 1,
@@ -127,53 +121,37 @@ impl Intro {
         )
     }
 
-    pub fn handle(&mut self, button: NavButton) -> IntroCommand {
-        let mut command = IntroCommand {
-            action: IntroAction::Idle,
-            name: String::new(),
-            binding: 0,
-            direction: 0,
-        };
+    pub(crate) fn handle(&mut self, button: NavButton) -> IntroCommand {
+        use IntroCommand::*;
         if !self.nav.open {
-            return command;
+            return Idle;
         }
-        let count = self.items().len();
-        let action = self.nav.navigate(Style::Intro, button, count);
-        match action {
-            Action::Pause => command.action = IntroAction::Pause,
+        let action = self.nav.navigate(Style::Intro, button, self.items().len());
+        let command = match action {
+            Action::Pause => Pause,
             Action::Activate | Action::Decrease => {
                 let Some(item) = self.items().get(self.selected()) else {
-                    return command;
+                    return Idle;
                 };
-                match item.kind {
+                match &item.kind {
                     ItemKind::Group => {
-                        command.action = IntroAction::Enter;
-                        command.name.clone_from(&item.caption.name);
-                        let child = if self.level() == 0 {
-                            1
-                        } else {
-                            2 + self.selected()
-                        };
+                        let name = item.caption.name.clone();
+                        let child = if self.level() == 0 { 1 } else { 2 + self.selected() };
                         self.nav.enter(self.pages[child].len());
+                        Enter(name)
                     }
-                    ItemKind::Setting => {
-                        command.action = IntroAction::Change;
-                        command.binding = item.binding;
-                        command.direction = if action == Action::Decrease { -1 } else { 1 };
+                    ItemKind::Setting(binding) => {
+                        Change(binding.clone(), if action == Action::Decrease { -1 } else { 1 })
                     }
-                    ItemKind::Screen => {
-                        command.name.clone_from(&item.screen);
-                        command.action = if item.screen.is_empty() {
-                            IntroAction::Quit
-                        } else {
-                            IntroAction::Activate
-                        };
-                        self.nav.reset();
-                        self.nav.open = false;
-                    }
+                    ItemKind::Screen(name) => Activate(name.clone()),
+                    ItemKind::Quit => Quit,
                 }
             }
-            _ => {}
+            _ => Idle,
+        };
+        if matches!(command, Activate(_) | Quit) {
+            self.nav.reset();
+            self.nav.open = false;
         }
         self.target(self.nav.selected, self.level());
         command
@@ -188,24 +166,15 @@ mod tests {
     #[test]
     fn root_captions_are_untranslated_until_the_current_frame() {
         let mut menu = super::super::intro();
-        menu.configure(root_captions(), &[]);
+        menu.bind(root_captions(), &[], &crate::settings::registry());
         let entries = menu.items();
         assert_eq!(
-            entries
-                .iter()
-                .map(|e| e.caption.name.as_str())
-                .collect::<Vec<_>>(),
+            entries.iter().map(|e| e.caption.name.as_str()).collect::<Vec<_>>(),
             ["Perform", "Practice", "Configure", "Quit"]
         );
         assert_eq!(entries[0].caption.comment, "Start performing!");
-        assert_eq!(
-            entries[1].caption.comment,
-            "Check your skills or test the microphones."
-        );
-        assert_eq!(
-            entries[2].caption.comment,
-            "Configure audio and game options."
-        );
+        assert_eq!(entries[1].caption.comment, "Check your skills or test the microphones.");
+        assert_eq!(entries[2].caption.comment, "Configure audio and game options.");
         assert_eq!(entries[3].caption.comment, "Leave the game.");
     }
 
@@ -222,53 +191,53 @@ mod tests {
                 ..Menu::default()
             },
         ];
-        let keys = intro.configure(Default::default(), &sections);
-        assert_eq!(keys, ["audio/backend", "game/language"]);
+        let mut registry = crate::settings::registry();
+        registry.setup_item("game/language".into()).name = "game/language".into();
+        intro.bind(Default::default(), &sections, &registry);
         intro.handle(B::Down);
         intro.handle(B::Right);
-        assert_eq!(intro.handle(B::Start).action, IntroAction::Enter);
+        assert!(matches!(intro.handle(B::Start), IntroCommand::Enter(_)));
         intro.handle(B::Down);
         intro.handle(B::Start);
         assert_eq!(intro.level(), 2);
         intro.handle(B::Down);
         let change = intro.handle(B::Left);
-        assert_eq!(change.action, IntroAction::Change);
-        assert_eq!((change.binding, change.direction), (1, -1));
-        assert_eq!(intro.handle(B::Right).direction, 1);
-        assert_eq!(intro.handle(B::Start).direction, 1);
+        assert!(matches!(change,IntroCommand::Change(binding,-1) if binding.get().name=="game/language"));
+        assert!(matches!(intro.handle(B::Right), IntroCommand::Change(_, 1)));
+        assert!(matches!(intro.handle(B::Start), IntroCommand::Change(_, 1)));
         intro.handle(B::Cancel);
         assert_eq!((intro.level(), intro.selected()), (1, 1));
         intro.handle(B::Cancel);
         assert_eq!((intro.level(), intro.selected()), (0, 2));
         intro.handle(B::Start);
         let open = intro.handle(B::Start);
-        assert_eq!(open.action, IntroAction::Activate);
-        assert_eq!(open.name, "AudioDevices");
-        assert_eq!(intro.handle(B::Start).action, IntroAction::Idle);
+        assert!(matches!(open,IntroCommand::Activate(name) if name=="AudioDevices"));
+        assert!(matches!(intro.handle(B::Start), IntroCommand::Idle));
         intro.start(true);
-        assert_eq!(intro.handle(B::Start).name, "Songs");
+        assert!(matches!(intro.handle(B::Start), IntroCommand::Activate(name) if name=="Songs"));
         intro.start(true);
         intro.handle(B::Cancel);
-        assert_eq!(intro.handle(B::Start).action, IntroAction::Quit);
+        assert!(matches!(intro.handle(B::Start), IntroCommand::Quit));
     }
 
     #[test]
     fn hidden_web_settings_never_turn_a_group_into_a_screen() {
         let mut intro = super::super::intro();
-        let keys = intro.configure(
+        intro.bind(
             Default::default(),
             &[Menu {
                 items: vec!["game/webserver_access".into()],
                 ..Menu::default()
             }],
+            &crate::settings::registry(),
         );
         intro.handle(B::Down);
         intro.handle(B::Down);
         intro.handle(B::Start);
         let web = cfg!(feature = "webserver");
-        assert_eq!(keys.len(), usize::from(web));
+        assert_eq!(intro.pages[2].len(), usize::from(web));
         assert_eq!(intro.items()[0].enabled, web);
-        assert_eq!(intro.handle(B::Start).action, IntroAction::Enter);
+        assert!(matches!(intro.handle(B::Start), IntroCommand::Enter(_)));
         assert_eq!(intro.level(), if web { 2 } else { 1 });
     }
 }

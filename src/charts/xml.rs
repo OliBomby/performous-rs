@@ -6,22 +6,14 @@ use crate::number::{integer, number};
 use roxmltree::Node;
 
 fn attribute<'a>(node: Node<'a, '_>, name: &str) -> Result<&'a str, String> {
-    node.attribute(name).ok_or_else(|| {
-        format!(
-            "Missing XML attribute {name} in element {}",
-            node.tag_name().name()
-        )
-    })
+    node.attribute(name)
+        .ok_or_else(|| format!("Missing XML attribute {name} in element {}", node.tag_name().name()))
 }
 
-fn elements<'a, 'input>(
-    node: Node<'a, 'input>,
-    tag: &'static str,
-) -> impl Iterator<Item = Node<'a, 'input>> {
+fn elements<'a, 'input>(node: Node<'a, 'input>, tag: &'static str) -> impl Iterator<Item = Node<'a, 'input>> {
     let ns = node.tag_name().namespace();
-    node.children().filter(move |child| {
-        child.is_element() && child.tag_name().namespace() == ns && child.tag_name().name() == tag
-    })
+    node.children()
+        .filter(move |child| child.is_element() && child.tag_name().namespace() == ns && child.tag_name().name() == tag)
 }
 
 pub fn xml_header(text: &str, together: &str) -> Result<XmlHeader, String> {
@@ -85,11 +77,7 @@ fn singers(root: Node<'_, '_>, artist: &str, together: &str) -> Result<Vec<Singe
     } else if singers.len() > 1 {
         singers.push(Singer {
             id: super::parts::TOGETHER.into(),
-            name: if artists.is_empty() {
-                together.into()
-            } else {
-                artists
-            },
+            name: if artists.is_empty() { together.into() } else { artists },
         });
     }
     Ok(singers)
@@ -144,10 +132,7 @@ fn melodies(root: Node<'_, '_>, tempos: &[Tempo], voices: usize) -> Result<Vec<M
     } else if has_sentences(&root) {
         vec![root]
     } else {
-        elements(root, "TRACK")
-            .filter(has_sentences)
-            .take(2)
-            .collect()
+        elements(root, "TRACK").filter(has_sentences).take(2).collect()
     };
     if tracks.is_empty() {
         return Err("No valid tracks or sentences found".into());

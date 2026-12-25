@@ -75,10 +75,7 @@ pub(crate) fn banners() -> Box<Banners> {
 }
 
 impl BannerArt {
-    pub(crate) fn load(
-        painter: &Painter,
-        previous: Option<&Self>,
-    ) -> crate::graph::AssetResult<Self> {
+    pub(crate) fn load(painter: &Painter, previous: Option<&Self>) -> crate::graph::AssetResult<Self> {
         let mut message = painter.themed("message_text.svg")?;
         let brand = painter.theme_image("logo.svg", previous.map(|art| &art.brand))?;
         message.dimensions.centered(0., -0.05);
@@ -208,15 +205,10 @@ impl Overlay {
 }
 
 impl Banners {
-    pub(crate) fn flash_option(
-        &self,
-        settings: &crate::settings::Registry,
-        name: &str,
-        labels: &Labels,
-    ) -> Result<(), String> {
+    pub(crate) fn flash_option(&self, settings: &crate::settings::Registry, name: &str) -> Result<(), String> {
         let binding = settings.setting(name);
         let item = binding.get();
-        let value = item.label(labels)?;
+        let value = item.label(&Labels)?;
         let mut overlay = self.overlay.borrow_mut();
         overlay.text.clear();
         overlay.text.extend_from_slice(item.short_desc.as_bytes());
@@ -246,11 +238,7 @@ impl Banners {
         self.overlay.borrow_mut().show_logo(show);
     }
 
-    pub(crate) fn open_dialog(
-        &self,
-        painter: &Painter,
-        text: &[u8],
-    ) -> crate::graph::AssetResult<()> {
+    pub(crate) fn open_dialog(&self, painter: &Painter, text: &[u8]) -> crate::graph::AssetResult<()> {
         self.overlay.borrow_mut().dialog();
         *self.panel.borrow_mut() = Some(Dialog {
             text: text.to_vec(),
@@ -277,11 +265,11 @@ impl Banners {
             let y = overlay.logo_y();
             let mut area = painter.area(&art.brand);
             area.fixed_height(0.1).left_at(-0.45).screen_top(y);
-            painter.image_at(window, &art.brand, &area)?;
+            window.image_at(&art.brand, &area);
         }
         let flash = overlay.message();
         if flash.visible {
-            painter.alpha(window, flash.alpha, |window| {
+            window.alpha(flash.alpha, |window| {
                 art.message.draw_bytes(painter, window, &overlay.text)
             })?;
         }
@@ -292,7 +280,7 @@ impl Banners {
             area.fixed_height(layout.height)
                 .right_at(layout.right)
                 .screen_top(layout.top);
-            painter.image_at(window, &dialog.image, &area)?;
+            window.image_at(&dialog.image, &area);
             dialog
                 .label
                 .dimensions
@@ -310,7 +298,7 @@ impl Banners {
                 b: 0.7,
                 a: overlay.loading_alpha(),
             };
-            painter.tinted(window, color, |window| {
+            window.tinted(color, |window| {
                 painter.solid_triangles(window, overlay.loading_vertices())
             })?;
         }
@@ -323,10 +311,7 @@ fn instrument_hint_replaces_a_normal_notice_with_a_short_fade() {
     let mut hud = Overlay::new();
     hud.notice(b"device\xff");
     assert_eq!(hud.text, b"device\xff");
-    assert_eq!(
-        (hud.fade_in, hud.fade_out, hud.popup.target()),
-        (0.5, 1., 3.)
-    );
+    assert_eq!((hud.fade_in, hud.fade_out, hud.popup.target()), (0.5, 1., 3.));
     hud.join_hint("Join");
     assert_eq!(hud.text, b"Join");
     assert_eq!(hud.fade_in, 0.);

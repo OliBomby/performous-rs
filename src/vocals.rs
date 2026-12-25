@@ -159,11 +159,7 @@ impl Note {
     }
 
     pub fn overlap(&self, begin: f64, end: f64) -> f64 {
-        let start = if begin < self.begin {
-            self.begin
-        } else {
-            begin
-        };
+        let start = if begin < self.begin { self.begin } else { begin };
         let finish = if self.end < end { self.end } else { end };
         (finish - start).max(0.0)
     }
@@ -224,11 +220,7 @@ impl Singer {
         if self.line_max != 0.0 {
             return;
         }
-        for note in self.notes[..self.next]
-            .iter()
-            .rev()
-            .take_while(|n| n.kind != b'-')
-        {
+        for note in self.notes[..self.next].iter().rev().take_while(|n| n.kind != b'-') {
             self.line_max += self.factor * note.maximum();
         }
         self.feedback.previous_line = if self.line_max > 0.0 {
@@ -240,14 +232,7 @@ impl Singer {
         self.line_score = 0.0;
     }
 
-    pub fn advance(
-        &mut self,
-        begin: f64,
-        end: f64,
-        detected: bool,
-        pitch: f64,
-        difficulty: u32,
-    ) -> &Feedback {
+    pub fn advance(&mut self, begin: f64, end: f64, detected: bool, pitch: f64, difficulty: u32) -> &Feedback {
         self.feedback.activity = if detected {
             1000
         } else {
@@ -260,11 +245,7 @@ impl Singer {
                 break;
             }
             let duration = note.overlap(begin, end);
-            let power = if detected {
-                note.power(pitch, difficulty)
-            } else {
-                0.0
-            };
+            let power = if detected { note.power(pitch, difficulty) } else { 0.0 };
             if detected {
                 let added = self.factor * (note.weight() * f64::from(power) * duration);
                 self.feedback.score += added;
@@ -335,10 +316,7 @@ fn scoring_notes(syllables: &[crate::charts::types::SungNote]) -> Arc<[Note]> {
 impl Session {
     /// Build the complete microphone assignment before the worker starts.
     /// Only the score input is shared, and only within this performance.
-    pub(crate) fn for_parts(
-        parts: &crate::charts::types::VocalParts,
-        selected: &[u16],
-    ) -> Box<Self> {
+    pub(crate) fn for_parts(parts: &crate::charts::types::VocalParts, selected: &[u16]) -> Box<Self> {
         let mut voices: Vec<(Singer, f64)> = Vec::with_capacity(selected.len());
         for (i, &part) in selected.iter().enumerate() {
             let track = parts.track(usize::from(part));
@@ -354,12 +332,7 @@ impl Session {
         }))))
     }
 
-    pub fn add_voice(
-        &mut self,
-        syllables: &[crate::charts::types::SungNote],
-        factor: f64,
-        end: f64,
-    ) {
+    pub fn add_voice(&mut self, syllables: &[crate::charts::types::SungNote], factor: f64, end: f64) {
         self.push(scoring_notes(syllables), factor, end);
     }
 
@@ -396,9 +369,7 @@ impl Session {
         let begin = tick as f64 * TIMESTEP;
         let end = (tick + 1) as f64 * TIMESTEP;
         let scoring_begin = start.clamp(begin, end);
-        let Scoring {
-            voices, pending, ..
-        } = &mut *state;
+        let Scoring { voices, pending, .. } = &mut *state;
         for (player, ((voice, limit), reading)) in voices.iter_mut().zip(readings).enumerate() {
             // Compare against the same boundary used to score the previous tick.
             // Note::overlap clips the final tick to the remaining syllable.
@@ -415,13 +386,7 @@ impl Session {
             } else {
                 *reading
             };
-            let feedback = *voice.advance(
-                scoring_begin,
-                end,
-                reading.detected,
-                reading.pitch,
-                difficulty,
-            );
+            let feedback = *voice.advance(scoring_begin, end, reading.detected, reading.pitch, difficulty);
             pending.lights.extend_from_slice(voice.lights());
             pending.frames.push(Frame {
                 player,
@@ -468,17 +433,7 @@ fn same_part_shares_notes_but_keeps_independent_scores() {
         frequency: 329.63,
         db: -15.,
     };
-    session.record(
-        &[
-            hit,
-            hit,
-            Reading {
-                detected: false,
-                ..hit
-            },
-        ],
-        0,
-    );
+    session.record(&[hit, hit, Reading { detected: false, ..hit }], 0);
     let state = session.0.lock().unwrap();
     let voices = &state.voices;
     assert_eq!(voices[0].0.notes.as_ptr(), voices[2].0.notes.as_ptr());

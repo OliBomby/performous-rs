@@ -12,7 +12,7 @@ pub(crate) fn stage_action(
     event: &Action,
     timeout: u32,
 ) -> super::StageResult {
-    let tracks = Tracks::from(&*host.chart()?);
+    let tracks = Tracks::from(&*host.session().chart()?);
     let control = stage.control(tracks, state, event, timeout);
     if control.try_join {
         try_join(stage, host, event)?;
@@ -21,31 +21,30 @@ pub(crate) fn stage_action(
     let singers = !stage.singers.empty();
     let command = stage.after_join(&control, state, instruments, singers);
     match command {
-        Command::Fade => host.output().fade_out(crate::playback::MIX_RATE.into(), 1.),
+        Command::Fade => host.session().output.fade_out(crate::playback::MIX_RATE.into(), 1.),
         Command::Advance => advance(host)?,
         Command::Songs => host.activate(ScreenId::Songs),
         Command::Playlist => host.activate(ScreenId::Playlist),
         Command::Open => {
             // Requests can arrive or disappear while this song is playing.
-            let skip =
-                (state.autoplay && host.playing().allows_autoplay()) || !host.queue().empty();
+            let session = host.session();
+            let skip = (state.autoplay && session.playing.allows_autoplay()) || !session.queue.empty();
             stage.pause_options(skip, host.pause_labels()?);
-            host.output().pause(true);
+            host.session().output.pause(true);
         }
         Command::Select | Command::Decrease => {
             select_menu(stage, host, command == Command::Decrease)?;
-            if !stage.menu_open() && host.output().paused() {
-                host.output().pause(false);
+            if !stage.menu_open() && host.session().output.paused() {
+                host.session().output.pause(false);
             }
         }
-        Command::Grade => host.update(stage, &super::StageUpdate::Grade)?,
+        Command::Grade => host.grade(stage)?,
         Command::Skip => {
-            let delta =
-                stage
-                    .singers
-                    .skip_with_gap(&host.chart()?.vocals, state.time, stage.gap.seconds());
+            let delta = stage
+                .singers
+                .skip_with_gap(&host.session().chart()?.vocals, state.time, stage.gap.seconds());
             if delta.is_finite() {
-                host.output().skip_by(delta);
+                host.session().output.skip_by(delta);
             }
         }
         _ => {}
@@ -53,23 +52,16 @@ pub(crate) fn stage_action(
     Ok(())
 }
 
-pub(crate) fn select_menu(
-    stage: &mut Stage,
-    host: &mut impl super::Host,
-    decrease: bool,
-) -> super::StageResult {
+pub(crate) fn select_menu(stage: &mut Stage, host: &mut impl super::Host, decrease: bool) -> super::StageResult {
     use super::types::MenuAction::*;
-    use crate::logging::{
-        self,
-        types::{Level, System},
-    };
+    use crate::logging::{self, Level, System};
     fn enter(host: &mut impl super::Host, screen: ScreenId) {
         let line = format!("Entering screen={}...", screen.name());
         logging::record(System::Logger, Level::Debug, line.as_bytes());
         host.activate(screen);
     }
     match stage.activate(decrease) {
-        Begin => host.update(stage, &super::StageUpdate::StartVoices)?,
+        Begin => host.vocals(stage, false)?,
         Abort => {
             host.mark_broken(true);
             host.activate(ScreenId::Songs);
@@ -77,7 +69,7 @@ pub(crate) fn select_menu(
         Quit => host.activate(ScreenId::Songs),
         Restart => enter(host, ScreenId::Sing),
         Skip => {
-            let next = host.after_song();
+            let next = host.session().after_song();
             enter(host, next);
         }
         Leave => enter(host, ScreenId::Songs),
@@ -90,7 +82,7 @@ pub(crate) fn advance(host: &mut impl super::Host) -> super::StageResult {
     // The scanner owns the live catalog link. This performance may still be
     // using a queued chart from before the latest rescan.
     if host.karaoke()? {
-        host.activate(host.after_song());
+        host.activate(host.session().after_song());
     } else {
         host.begin_entry();
         host.activate(ScreenId::Players);
@@ -107,7 +99,10 @@ fn try_join(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> s
             let keys = event.source.kind == SourceType::Keyboard;
             host.join_hint(stage.prompts.join_hint(claim.device, keys));
         }
-        Join::Accept => stage.add_player(host.painter()?, host.output(), &*host.chart()?, claim)?,
+        Join::Accept => {
+            let session = host.session();
+            stage.add_player(host.painter()?, session.output, &*session.chart()?, claim)?;
+        }
         _ => {}
     }
     Ok(())

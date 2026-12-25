@@ -72,7 +72,7 @@ impl Host {
 
     pub fn language(&self) -> AssetResult<Vec<Translation>> {
         let _frame = self.progress.lock_browser();
-        let labels = crate::settings::types::config_labels()?;
+        let labels = crate::settings::types::Labels;
         web::LABELS
             .iter()
             .map(|message| {
@@ -85,12 +85,7 @@ impl Host {
             .collect()
     }
 
-    pub(crate) fn browse(
-        &mut self,
-        list: List,
-        query: &str,
-        order: &WebOrder,
-    ) -> AssetResult<String> {
+    pub(crate) fn browse(&mut self, list: List, query: &str, order: &WebOrder) -> AssetResult<String> {
         let rows = self.progress.web_songs();
         if self.progress.take_metadata_change() {
             self.view.invalidate();
@@ -124,9 +119,7 @@ impl Host {
             rows.iter().find(|row| row.id == id)
         } else {
             // Older clients send only metadata. Never guess between different charts.
-            let mut matches = rows
-                .iter()
-                .filter(|row| wanted.matches(&row.song.read().info));
+            let mut matches = rows.iter().filter(|row| wanted.matches(&row.song.read().info));
             let Some(first) = matches.next() else {
                 return Added::Missing;
             };
@@ -145,15 +138,10 @@ impl Host {
         logging::record(
             System::WebServer,
             Level::Debug,
-            format!(
-                "Adding {} - {} to the playlist.",
-                chart.info.artist, chart.info.title
-            )
-            .as_bytes(),
+            format!("Adding {} - {} to the playlist.", chart.info.artist, chart.info.title).as_bytes(),
         );
         drop(chart);
-        self.queue
-            .push_request(row.song.clone(), wanted.requested_by.clone());
+        self.queue.push_request(row.song.clone(), wanted.requested_by.clone());
         Added::Queued
     }
 }
@@ -181,21 +169,12 @@ impl Service {
 
     fn config(&self) -> Result<[u16; 3], String> {
         let [access, port, fallback] = &self.settings;
-        Ok([
-            access.get().count()?,
-            port.get().count()?,
-            fallback.get().count()?,
-        ])
+        Ok([access.get().count()?, port.get().count()?, fallback.get().count()?])
     }
 
     /// Run between frames without the browser lock. A request using theme
     /// assets or translations may still need that lock before it can exit.
-    pub(crate) fn update(
-        &mut self,
-        progress: &Progress,
-        notice: &Arc<Mutex<Notice>>,
-        queue: &Arc<Queue>,
-    ) {
+    pub(crate) fn update(&mut self, progress: &Progress, notice: &Arc<Mutex<Notice>>, queue: &Arc<Queue>) {
         let next = self.config();
         if self.current.as_ref() == Some(&next) {
             return;
@@ -301,16 +280,14 @@ mod tests {
             *settings.setup_item(name.into()) = crate::settings::blank_item("uint");
         }
         let host = host();
-        let update =
-            |service: &mut Service| service.update(&host.progress, &host.notice, &host.queue);
+        let update = |service: &mut Service| service.update(&host.progress, &host.notice, &host.queue);
         let mut service = Service::new(&settings);
         let [access, _, fallback] = WEB_SETTINGS.map(|key| settings.setting(key));
         update(&mut service);
         assert!(service.running.is_none());
         access.edit().set_count(1).unwrap();
         update(&mut service);
-        let listener =
-            |service: &Service| Arc::downgrade(&service.running.as_ref().unwrap().listener);
+        let listener = |service: &Service| Arc::downgrade(&service.running.as_ref().unwrap().listener);
         let first = listener(&service);
         update(&mut service);
         assert!(first.ptr_eq(&listener(&service)));
@@ -335,11 +312,7 @@ mod tests {
     }
 
     fn browse(host: &mut Host, query: &str, order: &WebOrder) -> AssetResult<Vec<Song>> {
-        let list = if query.is_empty() {
-            List::Library
-        } else {
-            List::Search
-        };
+        let list = if query.is_empty() { List::Library } else { List::Search };
         Ok(serde_json::from_str(&host.browse(list, query, order)?)?)
     }
 
@@ -365,10 +338,7 @@ mod tests {
         let second = song("", "Short");
         let songs = [
             library::Live { id: 0, song: first },
-            library::Live {
-                id: 1,
-                song: second,
-            },
+            library::Live { id: 1, song: second },
         ];
         let snapshots = songs.each_ref().map(|live| {
             let chart = live.song.read();
@@ -469,11 +439,7 @@ mod tests {
         let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
         let id = rows[0]["EntryId"].as_u64().unwrap();
         assert_ne!(rows[1]["EntryId"], id);
-        let cmd = web::post(
-            "/api/remove",
-            format!(r#"{{"songId":0,"entryId":{id}}}"#).as_bytes(),
-            3,
-        );
+        let cmd = web::post("/api/remove", format!(r#"{{"songId":0,"entryId":{id}}}"#).as_bytes(), 3);
         assert_eq!(cmd.entry_id, Some(id));
         assert!(host.queue.remove_at(0, cmd.entry_id));
         assert!(!host.queue.remove_at(0, cmd.entry_id));
@@ -509,10 +475,7 @@ mod tests {
         drop(frame);
         worker.join().unwrap();
         result.expect("web requests waited for the frame lock");
-        assert!(
-            progress.songs().changed(),
-            "only the desktop acknowledges new rows"
-        );
+        assert!(progress.songs().changed(), "only the desktop acknowledges new rows");
     }
 
     #[test]

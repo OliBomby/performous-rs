@@ -8,10 +8,7 @@ use crate::game::ScreenId;
 use crate::graph::AssetResult;
 use crate::library::Song;
 use crate::library::types::{LoadStatus, Music};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use crate::playlist::{PlayMode, Queue};
 
 pub(super) trait Controls {
@@ -41,8 +38,8 @@ impl Controls for PanelHost<'_> {
         self.desktop.activate(screen);
     }
     fn notice(&mut self, message: &str) -> AssetResult<()> {
-        let label = self.painter.translate(message)?;
-        self.banners.open_dialog(self.painter, label.as_bytes())
+        let label = self.system.painter.translate(message);
+        self.banners.open_dialog(self.system.painter, label.as_bytes())
     }
     fn save(&mut self) -> AssetResult<()> {
         self.save_config(false)
@@ -62,12 +59,7 @@ fn start_queue(host: &mut impl Controls) {
 }
 
 impl Screen {
-    pub(super) fn apply(
-        &self,
-        host: &mut impl Controls,
-        command: Command,
-        selected: Option<Song>,
-    ) -> AssetResult<()> {
+    pub(super) fn apply(&self, host: &mut impl Controls, command: Command, selected: Option<Song>) -> AssetResult<()> {
         match command.action {
             Action::Pause => {
                 let output = host.output();
@@ -98,8 +90,7 @@ impl Screen {
                     return Ok(());
                 };
                 if selected.read().status == LoadStatus::ParserError {
-                    return host
-                        .notice("Song load status is error. Please check what's wrong with it.");
+                    return host.notice("Song load status is error. Please check what's wrong with it.");
                 }
                 if command.action == Action::Play && host.has_stage() {
                     if let Some(song) = host.queue().play_or_enqueue(selected) {
@@ -144,26 +135,20 @@ impl Browser {
         if matches!(change, PreviewChange::Keep) {
             return Ok(false);
         }
-        let suppress = access.charts.settings().read(
-            "audio/suppress_center_channel",
-            crate::settings::types::Item::flag,
-        )?;
+        let suppress = crate::settings::desktop_settings()
+            .read("audio/suppress_center_channel", crate::settings::types::Item::flag)?;
         let PreviewChange::Play(mut song) = change else {
             art.clear_preview();
             output.play_files(&Music::default(), true, suppress, 1., 0.)?;
             return Ok(false);
         };
         if song.read().has_controllers() {
-            song.edit()
-                .load_song(access.charts, crate::library::types::LoadPass::Notes, true)?;
+            song.edit().load_song(crate::library::types::LoadPass::Notes, true)?;
         }
         art.clear_preview();
         let mut chart = art.preview.insert(song).edit();
         if let Err(error) = picker.play_preview(&mut chart, output, suppress) {
-            use crate::logging::{
-                record,
-                types::{Level, System},
-            };
+            use crate::logging::{Level, System, record};
             drop(chart);
             record(
                 System::Audio,
@@ -194,9 +179,7 @@ fn off_vocal_uses_the_highlighted_song_even_before_preview_starts() -> AssetResu
         let mut chart = crate::library::empty_chart(index);
         if index == 1 {
             chart.filename = source.clone();
-            chart
-                .music
-                .set_track("background", main.as_os_str().as_encoded_bytes());
+            chart.music.set_track("background", main.as_os_str().as_encoded_bytes());
         }
         std::sync::Arc::make_mut(&mut browser.rows).push(Live {
             id: 0,
@@ -232,8 +215,7 @@ fn off_vocal_uses_the_highlighted_song_even_before_preview_starts() -> AssetResu
 }
 
 #[test]
-fn browser_distinguishes_direct_play_from_queue_starts_and_rejects_broken_songs() -> AssetResult<()>
-{
+fn browser_distinguishes_direct_play_from_queue_starts_and_rejects_broken_songs() -> AssetResult<()> {
     use super::types::{Context, Labels};
     use crate::input::types::{NavButton as B, NavMenu as M};
 
@@ -266,10 +248,7 @@ fn browser_distinguishes_direct_play_from_queue_starts_and_rejects_broken_songs(
             self.screen = Some(screen);
         }
         fn notice(&mut self, message: &str) -> AssetResult<()> {
-            assert_eq!(
-                message,
-                "Song load status is error. Please check what's wrong with it."
-            );
+            assert_eq!(message, "Song load status is error. Please check what's wrong with it.");
             self.errors += 1;
             Ok(())
         }
@@ -323,10 +302,7 @@ fn browser_distinguishes_direct_play_from_queue_starts_and_rejects_broken_songs(
     press(&mut h, &song, B::None, M::BNext)?;
     press(&mut h, &song, B::Start, M::None)?;
     assert_eq!(h.queued.size(), 1);
-    assert_eq!(
-        h.queued.snapshot().items()[0].song.identity(),
-        song.identity()
-    );
+    assert_eq!(h.queued.snapshot().items()[0].song.identity(), song.identity());
     assert_eq!(h.starts, 1);
 
     press(&mut h, &broken, B::Start, M::None)?;
@@ -345,10 +321,7 @@ fn browser_distinguishes_direct_play_from_queue_starts_and_rejects_broken_songs(
     assert_eq!(h.screen, Some(ScreenId::Sing));
     assert_eq!(h.selected.stage_song()?, &song);
     assert_eq!(h.queued.size(), 1);
-    assert_eq!(
-        h.queued.snapshot().items()[0].song.identity(),
-        next.identity()
-    );
+    assert_eq!(h.queued.snapshot().items()[0].song.identity(), next.identity());
 
     h.screen = None;
     press(&mut h, &song, B::Start, M::None)?;

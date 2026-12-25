@@ -29,26 +29,19 @@ fn log(level: Level, message: String) {
 }
 
 fn png(path: &[u8], open: impl FnOnce() -> io::Result<Box<image::Png>>) -> Result<Raster, String> {
-    log(
-        Level::Debug,
-        format!("Loading PNG file, path={}", label(path)),
-    );
+    log(Level::Debug, format!("Loading PNG file, path={}", label(path)));
     let failed = || "Reading PNG failed".to_owned();
     let mut image = open().map_err(|_| failed())?;
     let size = image.size();
     let mut frame = Raster::default();
-    frame
-        .resize(size.width, size.height)
-        .map_err(|_| failed())?;
+    frame.resize(size.width, size.height).map_err(|_| failed())?;
     image.decode(&mut frame.pixels).map_err(|_| failed())?;
     Ok(frame)
 }
 
 fn cache_name(source: &[u8], factor: f32) -> io::Result<Vec<u8>> {
     let locations = assets::locations();
-    let parent = native_path(source)?
-        .parent()
-        .unwrap_or(std::path::Path::new(""));
+    let parent = native_path(source)?.parent().unwrap_or(std::path::Path::new(""));
     let relative = assets::relative_name(parent, &locations.share)?;
     image::svg_cache_path(
         locations.cache.as_os_str().as_encoded_bytes(),
@@ -86,8 +79,7 @@ fn measure_svg(
             return Err(format!("SVG file, path={path} can't be rendered."));
         }
     }
-    image::svg_size(bounds.width, bounds.height, factor, bounds.modern)
-        .map_err(|error| error.to_string())
+    image::svg_size(bounds.width, bounds.height, factor, bounds.modern).map_err(|error| error.to_string())
 }
 
 fn open_document(file: &std::ffi::CStr) -> Option<librsvg_rebind::Handle> {
@@ -113,8 +105,7 @@ fn open_document(file: &std::ffi::CStr) -> Option<librsvg_rebind::Handle> {
 fn render_svg(path: &[u8], factor: f32, frame: &mut Raster) -> Result<(), String> {
     use librsvg_rebind::{Rectangle, prelude::*};
     let file = assets::graphics_file(path).map_err(|e| e.to_string())?;
-    let document =
-        open_document(&file).ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
+    let document = open_document(&file).ok_or_else(|| format!("Unable to load {}", file.to_string_lossy()))?;
     let dimensions = document.intrinsic_size_in_pixels();
     let (width, height) = dimensions.unwrap_or_default();
     let mut bounds = SvgBounds {
@@ -157,18 +148,14 @@ fn svg(
         )
     };
     match &cache {
-        Ok(path) if image::cache_current(source, path) => match png(path, || image::open_png(path))
-        {
+        Ok(path) if image::cache_current(source, path) => match png(path, || image::open_png(path)) {
             Ok(frame) => return Ok(frame),
             Err(error) => skipped(&error),
         },
         Err(error) => skipped(&error.to_string()),
         _ => {}
     }
-    log(
-        Level::Debug,
-        format!("Loading SVG file, path={}.", label(source)),
-    );
+    log(Level::Debug, format!("Loading SVG file, path={}.", label(source)));
     let mut frame = Raster::default();
     render(&mut frame)?;
     image::rgba_from_bgra(&mut frame.pixels);
@@ -181,19 +168,13 @@ fn svg(
         && !path.is_empty()
         && let Err(error) = image::save_svg_cache(&path, size, &frame.pixels)
     {
-        log(
-            Level::Warning,
-            format!("Unable to cache {}: {error}", label(source)),
-        );
+        log(Level::Warning, format!("Unable to cache {}: {error}", label(source)));
     }
     Ok(frame)
 }
 
 fn encoded(path: &[u8], kind: &str, mut file: BufReader<File>) -> Result<Vec<u8>, String> {
-    log(
-        Level::Debug,
-        format!("Loading {kind} file, path={}", label(path)),
-    );
+    log(Level::Debug, format!("Loading {kind} file, path={}", label(path)));
     let mut data = Vec::new();
     file.read_to_end(&mut data)
         .map_err(|_| format!("File cannot be read: {}", String::from_utf8_lossy(path)))?;
@@ -247,17 +228,13 @@ fn webp(data: &[u8]) -> Result<Raster, String> {
     let mut frame = Raster::default();
     frame.resize(width, height)?;
     // resize bounds the dimensions before forming the signed row stride.
-    libwebp::WebPDecodeRGBAInto(data, &mut frame.pixels, width * 4)
-        .map_err(|_| "Failed Decoding WEBP file")?;
+    libwebp::WebPDecodeRGBAInto(data, &mut frame.pixels, width * 4).map_err(|_| "Failed Decoding WEBP file")?;
     Ok(frame)
 }
 
 fn decode(path: &[u8]) -> Result<Raster, String> {
     let source = native_path(path).ok().filter(|file| file.is_file());
-    if let Some(mut file) = source
-        .and_then(|file| File::open(file).ok())
-        .map(BufReader::new)
-    {
+    if let Some(mut file) = source.and_then(|file| File::open(file).ok()).map(BufReader::new) {
         match image::probe(&mut file).unwrap_or(Kind::Unknown) {
             Kind::Png => return png(path, || image::read_png(file)),
             Kind::Webp => return webp(&encoded(path, "WEBP", file)?),
@@ -265,9 +242,7 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
             Kind::Svg => {
                 drop(file);
                 let factor = settings::svg_lod();
-                return svg(path, cache_name(path, factor), |frame| {
-                    render_svg(path, factor, frame)
-                });
+                return svg(path, cache_name(path, factor), |frame| render_svg(path, factor, frame));
             }
             _ => {}
         }
@@ -283,10 +258,7 @@ fn decode(path: &[u8]) -> Result<Raster, String> {
 
 pub(super) fn load(path: &[u8]) -> Raster {
     decode(path).unwrap_or_else(|error| {
-        log(
-            Level::Error,
-            format!("Error loading texture, exception={error}"),
-        );
+        log(Level::Error, format!("Error loading texture, exception={error}"));
         Raster::default()
     })
 }
@@ -298,37 +270,21 @@ mod tests {
 
     #[test]
     fn webp_preserves_alpha_and_reports_header_and_payload_errors_separately() {
-        let pixels = [
-            12, 31, 254, 255, 66, 111, 32, 127, 3, 5, 6, 1, 21, 22, 23, 24,
-        ];
+        let pixels = [12, 31, 254, 255, 66, 111, 32, 127, 3, 5, 6, 1, 21, 22, 23, 24];
         let encoded = libwebp::WebPEncodeLosslessRGBA(&pixels, 2, 2, 8).unwrap();
         let image = webp(&encoded).unwrap();
         assert_eq!((image.width, image.height), (2, 2));
         assert_eq!(image.format, Format::Rgba);
         assert_eq!(image.pixels, pixels);
-        assert_eq!(
-            webp(&encoded[..8]).err().as_deref(),
-            Some("Failed Checking WEBP file")
-        );
-        assert_eq!(
-            webp(&encoded[..25]).err().as_deref(),
-            Some("Failed Decoding WEBP file")
-        );
+        assert_eq!(webp(&encoded[..8]).err().as_deref(), Some("Failed Checking WEBP file"));
+        assert_eq!(webp(&encoded[..25]).err().as_deref(), Some("Failed Decoding WEBP file"));
     }
 
     #[test]
     fn jpeg_expands_grayscale_and_finishes_a_progressive_cover_missing_its_end_marker() {
         use libjpeg_turbo_rs::{PixelFormat, Subsampling, compress_progressive};
         let pixels = [120; 3 * 35];
-        let mut encoded = compress_progressive(
-            &pixels,
-            3,
-            35,
-            PixelFormat::Grayscale,
-            100,
-            Subsampling::S444,
-        )
-        .unwrap();
+        let mut encoded = compress_progressive(&pixels, 3, 35, PixelFormat::Grayscale, 100, Subsampling::S444).unwrap();
         let image = jpeg(b"mono.jpg", encoded.clone()).unwrap();
         assert_eq!((image.width, image.height), (3, 35));
         assert_eq!(image.format, Format::Rgb);
@@ -337,10 +293,7 @@ mod tests {
             assert_eq!(row[9..], [0; 3]);
         }
         encoded.truncate(encoded.len() - 2);
-        assert_eq!(
-            jpeg(b"partial.jpg", encoded.clone()).unwrap().pixels,
-            image.pixels
-        );
+        assert_eq!(jpeg(b"partial.jpg", encoded.clone()).unwrap().pixels, image.pixels);
         encoded.truncate(12);
         assert_eq!(
             jpeg(b"broken.jpg", encoded).err().as_deref(),
@@ -401,10 +354,7 @@ mod tests {
         let first = image.transfer(&frame, false, 1).unwrap();
         assert!(!first.reuse);
         assert_eq!((image.width, image.height), (1276, 720));
-        assert_eq!(
-            (image.area.width, image.area.height),
-            (1., 1. / frame.aspect)
-        );
+        assert_eq!((image.area.width, image.area.height), (1., 1. / frame.aspect));
         let next = image.transfer(&frame, false, 1).unwrap();
         assert!(next.reuse && !next.configure);
         let invalid = Raster {
@@ -412,10 +362,7 @@ mod tests {
             ..Raster::default()
         };
         assert!(image.transfer(&invalid, true, 0).is_err());
-        assert_eq!(
-            (image.area.width, image.area.height),
-            (1., 1. / frame.aspect)
-        );
+        assert_eq!((image.area.width, image.area.height), (1., 1. / frame.aspect));
         assert_eq!(image.width, 1276);
     }
 

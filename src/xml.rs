@@ -1,9 +1,6 @@
 //! Shared XML input and libxml-compatible escaping.
 use crate::encoding::transcode;
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -28,10 +25,7 @@ pub(crate) fn non_utf8_encoding(bytes: &[u8]) -> Option<&str> {
         return None;
     };
     let (encoding, _) = chars.as_str().split_once(quote)?;
-    if encoding.is_empty()
-        || encoding.eq_ignore_ascii_case("utf-8")
-        || encoding.eq_ignore_ascii_case("utf8")
-    {
+    if encoding.is_empty() || encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("utf8") {
         return None;
     }
     Some(encoding)
@@ -65,11 +59,7 @@ pub(crate) fn load_layer<T>(
     layer(
         filename,
         system,
-        |file| {
-            crate::assets::locations()
-                .label_bytes(file)
-                .map_err(|e| e.to_string())
-        },
+        |file| crate::assets::locations().label_bytes(file).map_err(|e| e.to_string()),
         |raw| parse(&decode_xml(raw)?),
     )
 }
@@ -85,14 +75,7 @@ fn layer<T>(
     let controllers = system == System::Controllers;
     let found = match filename.metadata() {
         Ok(meta) => !controllers || meta.is_file(),
-        Err(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            false
-        }
+        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => false,
         Err(e) => return Err(format!("{}:{e}", filename.display())),
     };
     let bytes = filename.as_os_str().as_encoded_bytes();
@@ -207,10 +190,7 @@ mod layers {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         assert_eq!(read(&path, System::Controllers).unwrap(), None);
         assert!(read(&path, System::Config).is_err());
-        assert_eq!(
-            read(&path.join("missing.xml"), System::Config).unwrap(),
-            None
-        );
+        assert_eq!(read(&path.join("missing.xml"), System::Config).unwrap(), None);
     }
 
     #[test]

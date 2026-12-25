@@ -54,14 +54,8 @@ impl NowPlaying {
         Ok(self.stage_song()?.read())
     }
 
-    pub(crate) fn edit_stage(
-        &mut self,
-    ) -> Result<std::sync::RwLockWriteGuard<'_, Chart>, &'static str> {
-        Ok(self
-            .stage
-            .as_mut()
-            .ok_or("Missing song for gameplay")?
-            .edit())
+    pub(crate) fn edit_stage(&mut self) -> Result<std::sync::RwLockWriteGuard<'_, Chart>, &'static str> {
+        Ok(self.stage.as_mut().ok_or("Missing song for gameplay")?.edit())
     }
 
     pub(crate) fn score_chart(&self) -> Result<ChartRead<'_>, &'static str> {
@@ -69,9 +63,7 @@ impl NowPlaying {
     }
 
     pub(crate) fn score_song(&self) -> Result<&Song, &'static str> {
-        self.scores
-            .as_ref()
-            .ok_or("Missing song for player selection")
+        self.scores.as_ref().ok_or("Missing song for player selection")
     }
 }
 
@@ -387,9 +379,7 @@ impl State {
         Entry {
             id,
             song,
-            singer: requested_by
-                .as_deref()
-                .map(|name| name.trim().to_lowercase()),
+            singer: requested_by.as_deref().map(|name| name.trim().to_lowercase()),
             requested_by,
             duration,
         }
@@ -537,11 +527,7 @@ mod tests {
     }
 
     fn names(state: &State) -> Vec<&str> {
-        state
-            .songs
-            .iter()
-            .map(|row| row.singer.as_deref().unwrap())
-            .collect()
+        state.songs.iter().map(|row| row.singer.as_deref().unwrap()).collect()
     }
 
     #[test]
@@ -572,10 +558,7 @@ mod tests {
             add(&mut state, "Eve", 60., horizon);
             assert_eq!(state.songs[boundary].song, first);
             assert_eq!(state.songs[boundary + 1].song, second);
-            assert_eq!(
-                state.songs[boundary + 2].requested_by.as_deref(),
-                Some("Eve")
-            );
+            assert_eq!(state.songs[boundary + 2].requested_by.as_deref(), Some("Eve"));
         }
     }
 
@@ -615,10 +598,7 @@ mod tests {
             add(&mut state, name, 240., 480.);
         }
         // Three starts at 0, 4 and 8 minutes were already promised.
-        assert_eq!(
-            names(&state),
-            ["alice", "alice", "alice", "bob", "dave", "bob"]
-        );
+        assert_eq!(names(&state), ["alice", "alice", "alice", "bob", "dave", "bob"]);
         assert_eq!(state.fair.confirmed, 3);
         let before = state.songs[2].id;
         assert!(state.remove(0));
@@ -633,10 +613,7 @@ mod tests {
 
     #[test]
     fn zero_is_flexible_and_infinity_locks_submission_order() {
-        for (horizon, expected, count) in [
-            (0., ["b", "a", "a"], 0),
-            (f64::INFINITY, ["a", "a", "b"], 3),
-        ] {
+        for (horizon, expected, count) in [(0., ["b", "a", "a"], 0), (f64::INFINITY, ["a", "a", "b"], 3)] {
             let mut state = State::default();
             add(&mut state, "A", 600., horizon);
             let first = state.songs[0].id;
@@ -691,9 +668,6 @@ mod tests {
             add(&mut state, "short", 120., 0.);
         }
         add(&mut state, "New", 720., 0.);
-        assert_eq!(
-            names(&state),
-            ["new", "short", "short", "short", "short", "long"]
-        );
+        assert_eq!(names(&state), ["new", "short", "short", "short", "short", "long"]);
     }
 }

@@ -98,7 +98,7 @@ pub mod types {
 
     pub use super::presentation::*;
 
-    pub(crate) use crate::library::types::{Chart, ChartText};
+    pub(crate) use crate::library::types::Chart;
 
     pub(crate) use crate::{
         catalog::{SongIndex, types::Text},
@@ -111,7 +111,6 @@ pub mod types {
     pub(crate) struct SongAccess<'a> {
         pub store: &'a Store,
         pub book: &'a Book,
-        pub charts: &'a ChartText,
     }
     pub(crate) use crate::menu::types::PanelHost;
     pub(crate) use crate::{
@@ -125,7 +124,6 @@ pub(crate) struct CatalogView<'a> {
     pub songs: &'a mut Browser,
     pub loader: &'a Loader,
     history: &'a crate::scores::Store,
-    charts: &'a types::ChartText,
 }
 
 pub(crate) struct PickerFrame<'a> {
@@ -141,7 +139,6 @@ impl types::PanelHost<'_> {
                 songs: &mut self.library.view,
                 loader: &self.library.loader,
                 history: &mut self.library.history,
-                charts: self.locale,
             },
             queue: self.queue,
             performance: self.performance,
@@ -182,7 +179,6 @@ impl<'a> CatalogView<'a> {
         types::SongAccess {
             store: self.loader.progress().songs(),
             book: self.history.history(),
-            charts: self.charts,
         }
     }
 
@@ -203,14 +199,11 @@ pub(crate) struct Library {
     _artwork: Box<crate::textures::DisplayLoader>,
 }
 
-pub(crate) fn open_library(
-    text: &types::Text,
-    directory: &[u8],
-) -> Result<Box<Library>, Box<dyn std::error::Error>> {
+pub(crate) fn open_library(directory: &[u8]) -> Result<Box<Library>, Box<dyn std::error::Error>> {
     let artwork = crate::textures::display_loader()?;
     let backgrounds = crate::assets::installation()?.backgrounds()?;
-    let history = crate::scores::open_history(text);
-    let Collection { view, loader } = collection(text.settings(), history.index(), directory)?;
+    let history = crate::scores::open_history();
+    let Collection { view, loader } = collection(crate::settings::desktop_settings(), history.index(), directory)?;
     Ok(Box::new(Library {
         loader,
         view,
@@ -244,10 +237,7 @@ pub fn new_browser(order: u16) -> Box<Browser> {
         refresh: Animation::timer(),
         first: true,
         filter: String::new(),
-        order: ORDERS
-            .get(usize::from(order))
-            .copied()
-            .unwrap_or(Order::Random),
+        order: ORDERS.get(usize::from(order)).copied().unwrap_or(Order::Random),
         kind: 0,
         rows: Arc::default(),
         visible: Vec::new(),
@@ -351,9 +341,7 @@ impl Browser {
             #[cfg(not(unix))]
             Order::Path => (),
             Order::Random => keys.sort_by_key(|key| key.number),
-            Order::Score | Order::MostSung | Order::FileTime => {
-                keys.sort_by_key(|key| Reverse(key.number))
-            }
+            Order::Score | Order::MostSung | Order::FileTime => keys.sort_by_key(|key| Reverse(key.number)),
             _ => {
                 let mut sort = crate::collation::SortKeys::new();
                 keys.sort_by_cached_key(|key| {
@@ -370,11 +358,7 @@ impl Browser {
         self.store(keys.iter(), descending);
     }
 
-    fn store<'a, 'b: 'a>(
-        &mut self,
-        rows: impl DoubleEndedIterator<Item = &'a Key<'b>>,
-        descending: bool,
-    ) {
+    fn store<'a, 'b: 'a>(&mut self, rows: impl DoubleEndedIterator<Item = &'a Key<'b>>, descending: bool) {
         self.visible.clear();
         let mut target = None;
         let mut append = |key: &Key<'_>| {

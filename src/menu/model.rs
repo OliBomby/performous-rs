@@ -4,36 +4,27 @@ pub struct Caption {
     pub name: String,
     pub comment: String,
 }
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub enum ItemKind {
+pub(crate) enum ItemKind {
     Group,
-    Screen,
-    Setting,
+    Screen(String),
+    Setting(crate::settings::Binding),
+    Quit,
 }
-#[derive(Debug)]
-pub struct IntroItem {
+
+pub(crate) struct IntroItem {
     pub caption: Caption,
     pub kind: ItemKind,
     pub image: usize,
-    pub binding: usize,
-    pub screen: String,
     pub enabled: bool,
 }
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub enum IntroAction {
+
+pub(crate) enum IntroCommand {
     Idle,
     Pause,
-    Enter,
-    Activate,
-    Change,
+    Enter(String),
+    Activate(String),
+    Change(crate::settings::Binding, i32),
     Quit,
-}
-#[derive(Debug)]
-pub struct IntroCommand {
-    pub action: IntroAction,
-    pub name: String,
-    pub binding: usize,
-    pub direction: i32,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

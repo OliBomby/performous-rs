@@ -13,9 +13,7 @@ fn text(mut bytes: Vec<u8>, size: i32) -> Result<String, String> {
 
 pub(super) fn select_locale(key: &str) -> Result<String, String> {
     let name = input(key);
-    let extra: usize = env!("PERFORMOUS_ICU_CAPACITY")
-        .parse()
-        .expect("ICU header constant");
+    let extra: usize = env!("PERFORMOUS_ICU_CAPACITY").parse().expect("ICU header constant");
     let mut buffer = vec![0; key.len().checked_add(extra).ok_or(TOO_LONG)?];
     let mut status = 0;
     let mut size = api::canonicalize(&name, &mut buffer, &mut status)?;
@@ -39,11 +37,7 @@ pub(super) fn order(locale: &str, keyword: &str) -> Result<String, String> {
     let mut status = 0;
     let size = api::collation(&input(keyword), &mut buffer, &mut status)?;
     if status > 0 {
-        let operation = if keyword == "standard" {
-            "sorting"
-        } else {
-            "search"
-        };
+        let operation = if keyword == "standard" { "sorting" } else { "search" };
         return Err(format!(
             "Error {status} creating {operation} locale: {}",
             diagnostic(status)
@@ -63,12 +57,7 @@ mod api {
     #[allow(unsafe_code)]
     unsafe extern "C" {
         #[link_name = concat!("uloc_canonicalize", env!("PERFORMOUS_ICU_SUFFIX"))]
-        safe fn normalize<'a>(
-            name: CStrPtr<'_>,
-            out: Output<'a>,
-            capacity: Capacity<'a>,
-            status: &mut i32,
-        ) -> i32;
+        safe fn normalize<'a>(name: CStrPtr<'_>, out: Output<'a>, capacity: Capacity<'a>, status: &mut i32) -> i32;
         #[link_name = concat!("uloc_setKeywordValue", env!("PERFORMOUS_ICU_SUFFIX"))]
         safe fn set_keyword<'a>(
             key: CStrPtr<'_>,
@@ -80,21 +69,11 @@ mod api {
 
     }
 
-    pub(super) fn canonicalize(
-        name: &CStr,
-        bytes: &mut [u8],
-        status: &mut i32,
-    ) -> Result<i32, String> {
-        with_buffer(bytes, |out, capacity| {
-            normalize(name.into(), out, capacity, status)
-        })
+    pub(super) fn canonicalize(name: &CStr, bytes: &mut [u8], status: &mut i32) -> Result<i32, String> {
+        with_buffer(bytes, |out, capacity| normalize(name.into(), out, capacity, status))
     }
 
-    pub(super) fn collation(
-        value: &CStr,
-        bytes: &mut [u8],
-        status: &mut i32,
-    ) -> Result<i32, String> {
+    pub(super) fn collation(value: &CStr, bytes: &mut [u8], status: &mut i32) -> Result<i32, String> {
         assert_eq!(bytes.last(), Some(&0));
         with_buffer(bytes, |out, capacity| {
             set_keyword(c"collation".into(), value.into(), out, capacity, status)

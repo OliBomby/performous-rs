@@ -12,15 +12,12 @@ fn cache_write_leaves_prior_runs_temporary_files_alone() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("songs.json");
     let pid = std::process::id();
-    let files = [
-        format!("songs.json.{pid}.tmp"),
-        format!("songs.json.{pid}.1.tmp"),
-    ];
+    let files = [format!("songs.json.{pid}.tmp"), format!("songs.json.{pid}.1.tmp")];
     for file in &files {
         fs::write(dir.path().join(file), "old data").unwrap();
     }
     save_cache(&path, Vec::new()).unwrap();
-    assert_eq!(fs::read(path).unwrap(), b"[]");
+    assert!(fs::read(path).unwrap().is_empty());
     for file in files {
         assert_eq!(fs::read(dir.path().join(file)).unwrap(), b"old data");
     }
@@ -50,7 +47,7 @@ fn cached_preview_preserves_automatic_and_explicit_start_times() {
 }
 
 #[test]
-fn legacy_cache_fields_and_precise_timestamps_round_trip() {
+fn typed_cache_fields_and_precise_timestamps_round_trip() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("songs.json");
     let path = file.to_str().unwrap();
@@ -77,15 +74,13 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     };
     save_cache(path, vec![h]).unwrap();
     let text = fs::read_to_string(path).unwrap();
-    assert!(text.starts_with("[\n    {\n        \"bass\": \"audio6.ogg\","));
     let json: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(json[0]["bpm"], 142.5);
-    assert_eq!(json[0]["guitarRhythm"], "audio13.ogg");
-    assert_eq!(json[0]["vocalsBacking"], "audio3.ogg");
-    assert!(json[0].get("previewStart").is_none());
-    assert!(json[0].get("artist").is_none());
-    assert_eq!(json[0]["keyboardTracks"], false);
-    assert_eq!(json[0]["collateByTitleOnly"], "");
+    assert_eq!(json["bpm"], 142.5);
+    assert_eq!(json["music"][13], "audio13.ogg");
+    assert_eq!(json["music"][3], "audio3.ogg");
+    assert_eq!(json["preview_start"], Value::Null);
+    assert_eq!(json["keyboard"], false);
+    assert!(json.get("by_title").is_none());
     let cache = read_cache(path).unwrap();
     assert_eq!(cache.skipped, 0);
     let song = &cache.songs[0];
@@ -97,58 +92,34 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
     assert!(song.preview_start.is_nan());
     assert_eq!(song.status, 1);
     save_cache(path, vec![]).unwrap();
-    assert_eq!(fs::read_to_string(path).unwrap(), "[]");
+    assert!(fs::read(path).unwrap().is_empty());
 }
 
 #[test]
-fn cache_keys_use_last_values_and_skip_non_object_rows() {
+fn corrupt_rows_and_absurd_counts_do_not_poison_neighbors() {
     let dir = tempdir().unwrap();
-    let file = dir.path().join("songs.json");
-    fs::write(
-        &file,
-        br#"[
-        [], [true, {"extra":2}], false, -1, 2, 0.1, "string", null,
-        {"txtFile": "a", "year": "bad", "year": 2008, "bpm": 120, "bpm": 130.5},
-        {"txtFile": "b", "title": "first", "title": null},
-        {"txtFile": "c", "extra": [{"nested": true}], "collateByTitle": null}
-    ]"#,
-    )
-    .unwrap();
-    let cache = read_cache(file).unwrap();
-    assert_eq!(cache.skipped, 9);
-    assert_eq!(cache.songs.len(), 2);
-    assert_eq!(cache.songs[0].info.year, 2008);
-    assert_eq!(cache.songs[0].bpm, 130.5);
-    assert!(cache.songs[0].has_bpm);
-    assert_eq!(cache.songs[1].filename, "c");
-    assert!(!cache.songs[1].has_bpm);
-}
-
-#[test]
-fn malformed_entries_do_not_poison_neighbors_or_expand_absurd_track_counts() {
-    let dir = tempdir().unwrap();
-    let file = dir.path().join("songs.json");
-    let path = file.to_str().unwrap();
-    fs::write(
-        path,
-        r#"[
-      {"txtFile":"ok.txt","loadStatus":2,"duration":2.5},
-      {"txtFile":"neg.txt","vocalTracks":-1},
-      {"txtFile":"huge.txt","vocalTracks":18446744073709551615},
-      {"txtFile":"wrong.txt","music":null,"bpm":"not a number"},
-      null, {},
-      {"txtFile":"still.txt","loadStatus":-1}
-    ]"#,
-    )
-    .unwrap();
-    let cache = read_cache(path).unwrap();
-    assert_eq!(cache.skipped, 5);
+    let file = dir.path().join("songs-v2.jsonl");
+    let header = |name: &str| Header {
+        filename: name.into(),
+        status: 2,
+        ..Default::default()
+    };
+    let mut huge = header("huge.txt");
+    huge.vocals = usize::MAX;
+    let mut last = header("last.txt");
+    last.status = -1;
+    save_cache(&file, vec![header("ok.txt"), huge, Header::default(), last]).unwrap();
+    let mut bytes = fs::read(&file).unwrap();
+    let insert = bytes.iter().position(|&b| b == b'\n').unwrap() + 1;
+    bytes.splice(insert..insert, b"null\n{invalid json\n".iter().copied());
+    bytes.pop(); // The final newline is optional.
+    fs::write(&file, bytes).unwrap();
+    let cache = read_cache(&file).unwrap();
+    assert_eq!(cache.skipped, 4);
     assert_eq!(cache.songs.len(), 2);
     assert_eq!(cache.songs[0].status, 1);
-    assert_eq!(cache.songs[0].duration, 2.5);
+    assert_eq!(cache.songs[1].filename, "last.txt");
     assert_eq!(cache.songs[1].status, -1);
-    fs::write(path, "[{").unwrap();
-    assert!(read_cache(path).is_err());
 }
 
 #[test]
@@ -335,10 +306,7 @@ fn media_candidates_use_the_last_extension_and_keep_original_names() {
         (16, "A Song.OpUs"),
     ]) {
         assert_eq!(asset.slot, slot);
-        assert_eq!(
-            asset.file,
-            dir.path().join(file).as_os_str().as_encoded_bytes()
-        );
+        assert_eq!(asset.file, dir.path().join(file).as_os_str().as_encoded_bytes());
     }
 }
 
@@ -434,11 +402,7 @@ fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
 "#
     );
     export_songs(folder, &[]).unwrap();
-    assert!(
-        fs::read_to_string(&path)
-            .unwrap()
-            .ends_with("<songlist size=\"0\"/>\n")
-    );
+    assert!(fs::read_to_string(&path).unwrap().ends_with("<songlist size=\"0\"/>\n"));
 }
 
 #[test]
@@ -460,11 +424,7 @@ fn refresh_keeps_last_duplicate_and_does_not_replace_cache_on_shutdown() {
             index,
         );
     }
-    let Some(Cached::Saved {
-        header,
-        random_index,
-    }) = scan.lookup("曲/a.txt".as_bytes())
-    else {
+    let Some(Cached::Saved { header, random_index }) = scan.lookup("曲/a.txt".as_bytes()) else {
         panic!("expected cached header");
     };
     assert_eq!(*random_index, 12);
@@ -662,21 +622,17 @@ fn sort_keys_keep_delimiters_and_native_filename_bytes() {
     chart.info.artist = "The A__B".into();
     chart.info.title = "Été".into();
     chart.collate(b"A__B,The", "Été".as_bytes(), "曲/song.ini".as_bytes());
-    let saved = chart.cache_header().unwrap();
-    assert_eq!(saved.artist_only, "A__B,The");
-    assert_eq!(saved.title_only, "Été");
-    assert_eq!(saved.by_artist, "A__B,The__Été__曲/song.ini");
-    assert_eq!(saved.by_title, "Été__A__B,The__曲/song.ini");
     chart.cover.bytes = b"\xff.jpg".to_vec();
     let row = chart.export_row().unwrap();
     chart.cover.bytes.clear();
     assert_eq!(row.artist, "The A__B");
-    assert_eq!(row.artist_key, saved.by_artist);
-    assert_eq!(row.title_key, saved.by_title);
+    assert_eq!(row.artist_key, "A__B,The__Été__曲/song.ini");
+    assert_eq!(row.title_key, "Été__A__B,The__曲/song.ini");
     assert_eq!(row.cover, b"\xff.jpg");
     chart.collate(b"A", b"B", b"\xff.txt");
     assert_eq!(chart.cache.by_title(), b"B__A__\xff.txt");
-    assert!(chart.cache_header().is_err());
+    // Sorting keys are derived at load time and never stored.
+    assert!(chart.cache_header().is_ok());
     assert!(chart.export_row().is_err());
 }
 
@@ -709,13 +665,7 @@ fn music_cache_preserves_slots_and_sorted_empty_tracks() {
         assert_eq!(chart.music.track(name), slot.as_bytes());
     }
     assert_eq!(chart.music.stems.len(), 14);
-    assert!(
-        chart
-            .music
-            .stems
-            .windows(2)
-            .all(|pair| pair[0].name < pair[1].name)
-    );
+    assert!(chart.music.stems.windows(2).all(|pair| pair[0].name < pair[1].name));
     assert_eq!(chart.cache_header().unwrap().music, header.music);
     let mut copy = chart.music.clone();
     assert!(copy.same_files(&chart.music));
@@ -773,10 +723,7 @@ fn discovery_reserves_audio_by_file_identity() {
     assert!(!chart.music.track("Bass").is_empty());
     assert_eq!(
         chart.music.backing_audio(),
-        folder
-            .join("../Album/vocals.ogg")
-            .as_os_str()
-            .as_encoded_bytes()
+        folder.join("../Album/vocals.ogg").as_os_str().as_encoded_bytes()
     );
 
     let mut automatic = performous::library::empty_chart(0);
@@ -819,10 +766,7 @@ fn scanned_music_keeps_explicit_stems_and_retires_preview() {
         ("Vocals backing", "vocals_2.ogg"),
         ("Vocals", "other.mp3"),
     ] {
-        assert_eq!(
-            music.track(name),
-            dir.path().join(file).as_os_str().as_encoded_bytes()
-        );
+        assert_eq!(music.track(name), dir.path().join(file).as_os_str().as_encoded_bytes());
     }
 }
 
@@ -840,14 +784,7 @@ fn explicit_and_discovered_media_survive_cache_and_export() {
     use performous::{charts::types::Metadata, library::empty_chart};
     let dir = tempdir().unwrap();
     let root = dir.path().as_os_str().as_encoded_bytes();
-    for file in [
-        "song.ogg",
-        "my clip.avi",
-        "z.mp4",
-        "cover.png",
-        "背景.jpg",
-        "notes.mid",
-    ] {
+    for file in ["song.ogg", "my clip.avi", "z.mp4", "cover.png", "背景.jpg", "notes.mid"] {
         fs::write(dir.path().join(file), "").unwrap();
     }
     let mut meta = Metadata {
@@ -875,10 +812,7 @@ fn explicit_and_discovered_media_survive_cache_and_export() {
         (&restored.video, "my clip.avi"),
         (&restored.midi, "notes.mid"),
     ] {
-        assert_eq!(
-            name.bytes,
-            dir.path().join(file).as_os_str().as_encoded_bytes()
-        );
+        assert_eq!(name.bytes, dir.path().join(file).as_os_str().as_encoded_bytes());
     }
     assert_eq!(restored.export_row().unwrap().cover, restored.cover.bytes);
     assert_eq!(
@@ -894,9 +828,7 @@ fn missing_explicit_movie_is_reported_without_picking_a_different_movie() {
     let missing = dir.path().join("specified.avi");
     let mut chart = performous::library::empty_chart(0);
     chart.video.bytes = missing.as_os_str().as_encoded_bytes().to_vec();
-    let result = chart
-        .discover_media(dir.path().as_os_str().as_encoded_bytes())
-        .unwrap();
+    let result = chart.discover_media(dir.path().as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(result.missing.len(), 1);
     assert_eq!(result.missing[0].file, chart.video.bytes);
     assert_eq!(chart.video.bytes, missing.as_os_str().as_encoded_bytes());
@@ -1022,9 +954,7 @@ fn live_txt_declared_players_are_independent_across_both_passes() {
     let mut cached = chart.cache_header().unwrap().restore(0);
     for chart in [&mut chart, &mut cached] {
         let mut line = 0;
-        let meta = chart
-            .read_txt_header(input, b".", &mut line, false)
-            .unwrap();
+        let meta = chart.read_txt_header(input, b".", &mut line, false).unwrap();
         let lyrics = chart.read_txt_notes(input, &meta, &mut line).unwrap();
         chart.install_lyrics(lyrics, &mut Vec::new()).unwrap();
         assert_eq!(chart.vocals.tracks.len(), 4);
@@ -1053,12 +983,7 @@ fn live_txt_undeclared_markers_are_masks_even_with_named_singers() {
     let lyrics = chart.read_txt_notes(input, &meta, &mut 0).unwrap();
     chart.install_lyrics(lyrics, &mut Vec::new()).unwrap();
     assert_eq!(chart.vocals.tracks.len(), 4);
-    for (id, text) in [
-        ("Vocals", "bd"),
-        ("Duet singer", "ad"),
-        ("P3", "cbd"),
-        ("P4", "ad"),
-    ] {
+    for (id, text) in [("Vocals", "bd"), ("Duet singer", "ad"), ("P3", "cbd"), ("P4", "ad")] {
         let part = chart.vocals.named(id);
         assert_eq!(part.line.text, text, "{id}");
         assert_eq!(part.high, 12.0, "{id}");
@@ -1076,9 +1001,7 @@ fn live_txt_preserves_duet_ids_and_discards_empty_singer_slots() {
         chart.status = LoadStatus::Header;
         let input = format!("#ARTIST:A\n#TITLE:T\n#BPM:120\n{body}");
         let mut line = 0;
-        let meta = chart
-            .read_txt_header(&input, b".", &mut line, false)
-            .unwrap();
+        let meta = chart.read_txt_header(&input, b".", &mut line, false).unwrap();
         let lyrics = chart.read_txt_notes(&input, &meta, &mut line).unwrap();
         chart.install_lyrics(lyrics, &mut Vec::new()).unwrap();
         assert_eq!(chart.status, LoadStatus::Full);
@@ -1122,11 +1045,7 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
             match entry {
                 Event::File(_) => {
                     files += 1;
-                    let Some(Cached::Saved {
-                        header,
-                        random_index,
-                    }) = cached
-                    else {
+                    let Some(Cached::Saved { header, random_index }) = cached else {
                         panic!("expected cached header");
                     };
                     assert_eq!(*random_index, 2);
@@ -1164,9 +1083,9 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
 
 #[test]
 fn folder_picker_updates_live_paths_without_duplicating_or_removing_stale_rows() {
+    use performous::assets::types::Name;
     use performous::library::directory;
-    use performous::settings::types::Control;
-    let mut list = Control::default();
+    let mut list = Vec::new();
     let mut hidden = false;
     let path = b"native-\xff";
     let add = directory(Path::new(""), Path::new(""), false, false);
@@ -1174,20 +1093,22 @@ fn folder_picker_updates_live_paths_without_duplicating_or_removing_stale_rows()
     assert!(hidden);
     add.choose(1, path, &mut list, &mut hidden);
     add.choose(1, path, &mut list, &mut hidden);
-    assert_eq!(list.text.len(), 1);
-    assert!(list.contains(path));
+    assert_eq!(list.len(), 1);
+    assert!(list.iter().any(|entry| entry.bytes == path));
     let remove = directory(Path::new(""), Path::new(""), true, true);
     remove.choose(0, path, &mut list, &mut hidden);
     assert!(!hidden);
-    list.append(b"other");
-    list.append(path);
+    list.push(Name {
+        bytes: b"other".to_vec(),
+    });
+    list.push(Name { bytes: path.to_vec() });
     remove.choose(1, path, &mut list, &mut hidden);
-    assert_eq!(list.text[0].bytes, b"other");
-    assert_eq!(list.text[1].bytes, path);
+    assert_eq!(list[0].bytes, b"other");
+    assert_eq!(list[1].bytes, path);
     remove.choose(1, path, &mut list, &mut hidden);
     remove.choose(1, path, &mut list, &mut hidden);
-    assert_eq!(list.text.len(), 1);
-    assert!(!list.contains(path));
+    assert_eq!(list.len(), 1);
+    assert!(!list.iter().any(|entry| entry.bytes == path));
 }
 
 #[test]

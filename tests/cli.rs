@@ -44,12 +44,7 @@ fn short_groups_long_prefixes_and_repeated_values_keep_order() {
     assert_eq!(p.devices, [argument(b"out=2"), argument(b"mics=red")]);
     assert_eq!(
         p.folders,
-        [
-            argument(b"one"),
-            argument(b"two"),
-            argument(b"-v"),
-            argument(b"three")
-        ]
+        [argument(b"one"), argument(b"two"), argument(b"-v"), argument(b"three")]
     );
 }
 
@@ -79,14 +74,8 @@ fn boost_diagnostics_and_next_token_rules() {
             "the argument for option '--log' should follow immediately after the equal sign",
         ),
         ("--hel=x", "option '--help' does not take any arguments"),
-        (
-            "-vhhl",
-            "the required argument for option '--log' is missing",
-        ),
-        (
-            "-vv",
-            "option '--version' cannot be specified more than once",
-        ),
+        ("-vhhl", "the required argument for option '--log' is missing"),
+        ("-vv", "option '--version' cannot be specified more than once"),
     ] {
         let p = args(&[input]);
         assert!(p.failed);
@@ -99,10 +88,7 @@ fn boost_diagnostics_and_next_token_rules() {
     assert_eq!(args(&["--log", "--version"]).log.bytes, b"--version");
     assert_eq!(args(&["--log", "-vh"]).log.bytes, b"-vh");
     assert_eq!(args(&["-l=info"]).log.bytes, b"=info");
-    assert_eq!(
-        parse(vec![argument(b"song\xff")]).folders[0].bytes,
-        b"song\xff"
-    );
+    assert_eq!(parse(vec![argument(b"song\xff")]).folders[0].bytes, b"song\xff");
 }
 
 #[test]
@@ -111,10 +97,7 @@ fn joystick_output_filters_only_consecutive_identical_motion() {
         keycode(4, "A", 0xffff),
         "Keyboard key=4(A), modifier=CTRL+SHIFT+ALT+GUI."
     );
-    assert_eq!(
-        keycode(0, "", 0x3000),
-        "Keyboard key=0(UNKNOWN), modifier=NONE."
-    );
+    assert_eq!(keycode(0, "", 0x3000), "Keyboard key=0(UNKNOWN), modifier=NONE.");
     let mut tester = JoystickTest::default();
     assert_eq!(tester.motion(0, 0, 0), "Joy ID=0, axis=0, value=0.");
     assert_eq!(button(1, 2, 1), "Joy ID=1, button=2, state=1.");
@@ -122,10 +105,7 @@ fn joystick_output_filters_only_consecutive_identical_motion() {
     assert!(tester.motion(0, 0, 0).is_empty());
     assert!(!tester.motion(1, 0, 0).is_empty());
     assert!(!tester.motion(0, 0, 0).is_empty());
-    assert_eq!(
-        tester.motion(0, 1, -32768),
-        "Joy ID=0, axis=1, value=-32768."
-    );
+    assert_eq!(tester.motion(0, 1, -32768), "Joy ID=0, axis=1, value=-32768.");
 }
 
 #[test]
@@ -161,12 +141,7 @@ fn shared_joystick_samples_retain_raw_values_and_suppress_release_messages() {
             joystick_hat(-7, 255, 9, 8050),
             "Joy ID=-7, hat=255, value=9.",
         ),
-        (
-            J::Axis,
-            i16::MIN,
-            joystick_motion(-7, 255, i16::MIN, 8050),
-            "",
-        ),
+        (J::Axis, i16::MIN, joystick_motion(-7, 255, i16::MIN, 8050), ""),
     ] {
         sample.kind = kind;
         sample.value = raw;

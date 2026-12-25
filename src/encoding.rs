@@ -1,10 +1,7 @@
 //! Encoding policy for song files, catalog keys and device labels.
 //! Keep raw bytes intact on the UTF-8 fast path, including malformed input.
 //! The chart parser validates the result when it needs a Rust string.
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 mod catalog;
 mod common;
 mod detector;
@@ -29,11 +26,7 @@ pub mod types {
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
 fn sample(bytes: &[u8]) -> &[u8] {
-    if bytes.len() > 256 {
-        &bytes[..255]
-    } else {
-        bytes
-    }
+    if bytes.len() > 256 { &bytes[..255] } else { bytes }
 }
 
 fn uncertain(bytes: &[u8], charset: &str) -> Vec<u8> {
@@ -43,10 +36,7 @@ fn uncertain(bytes: &[u8], charset: &str) -> Vec<u8> {
     msg
 }
 
-fn detect(
-    bytes: &[u8],
-    guess: impl FnOnce(&[u8]) -> (&'static str, bool),
-) -> (&[u8], &'static str) {
+fn detect(bytes: &[u8], guess: impl FnOnce(&[u8]) -> (&'static str, bool)) -> (&[u8], &'static str) {
     if let Some(text) = bytes.strip_prefix(BOM) {
         return (text, "UTF-8");
     }
@@ -64,10 +54,7 @@ fn source(bytes: &[u8]) -> (&[u8], &'static str) {
 // ICU returns the required length, excluding any optional terminator.
 // Expansion (for example ﬃ -> FFI) must retry the entire operation.
 
-fn fill<E>(
-    size: usize,
-    mut write: impl FnMut(&mut [u16]) -> Result<usize, E>,
-) -> Result<Vec<u16>, E> {
+fn fill<E>(size: usize, mut write: impl FnMut(&mut [u16]) -> Result<usize, E>) -> Result<Vec<u16>, E> {
     let mut output = vec![0; size.max(1)];
     loop {
         let written = write(&mut output)?;
@@ -110,9 +97,7 @@ fn log_charset(filename: &[u8], charset: &str) {
     if !filename.is_empty() {
         let mut msg = b"Filename=".to_vec();
         msg.extend_from_slice(filename);
-        msg.extend_from_slice(
-            format!(" does not seem to be UTF-8. Detected encoding={charset}").as_bytes(),
-        );
+        msg.extend_from_slice(format!(" does not seem to be UTF-8. Detected encoding={charset}").as_bytes());
         record(System::I18n, Level::Info, &msg);
     }
 }
@@ -161,11 +146,7 @@ fn decode_bytes<'a>(bytes: &'a [u8]) -> Result<Cow<'a, [u8]>, String> {
     })
 }
 
-fn mapped_text<'a>(
-    text: &'a [u8],
-    charset: &str,
-    mapping: Mapping,
-) -> Result<Cow<'a, str>, String> {
+fn mapped_text<'a>(text: &'a [u8], charset: &str, mapping: Mapping) -> Result<Cow<'a, str>, String> {
     let mut mapped = if mapping == Mapping::Keep {
         if charset == "UTF-8" {
             String::from_utf8_lossy(text)
@@ -196,10 +177,7 @@ pub(crate) fn case_equal(left: &[u8], right: &[u8], assume_utf8: bool) -> Result
         return Ok(true);
     }
     let ((a, ac), (b, bc)) = if assume_utf8 {
-        (
-            (catalog::field(left), "UTF-8"),
-            (catalog::field(right), "UTF-8"),
-        )
+        ((catalog::field(left), "UTF-8"), (catalog::field(right), "UTF-8"))
     } else {
         (source(left), source(right))
     };
@@ -242,14 +220,15 @@ mod tests {
         };
         let mut warning = Vec::new();
         assert!(!paragraph_rtl(b"a\0\xff", failure, |msg| warning.extend_from_slice(msg)));
-        assert_eq!(warning, b"Error determining text direction. Will assume LTR. Text='a\0\xff', error=1: U_ILLEGAL_ARGUMENT_ERROR");
+        assert_eq!(
+            warning,
+            b"Error determining text direction. Will assume LTR. Text='a\0\xff', error=1: U_ILLEGAL_ARGUMENT_ERROR"
+        );
     }
 
     #[test]
     fn only_a_complete_initial_signature_bypasses_detection() {
-        let (bytes, charset) = detect(b"\xef\xbb\xbf\xef\xbb\xbf\x80", |_| {
-            panic!("unexpected detection")
-        });
+        let (bytes, charset) = detect(b"\xef\xbb\xbf\xef\xbb\xbf\x80", |_| panic!("unexpected detection"));
         assert_eq!(bytes, b"\xef\xbb\xbf\x80");
         assert_eq!(charset, "UTF-8");
         for raw in [b"\xef\xbb".as_slice(), b"x\xef\xbb\xbf", b""] {

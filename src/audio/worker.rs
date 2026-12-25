@@ -23,9 +23,7 @@ pub fn microphone(rate: f64, step: usize) -> Result<Microphone, &'static str> {
         return Err("Analyzer step cannot be zero.");
     }
     if step > N {
-        return Err(
-            "Analyzer step is larger that FFT_N (ideally it should be less than a fourth of FFT_N).",
-        );
+        return Err("Analyzer step is larger that FFT_N (ideally it should be less than a fourth of FFT_N).");
     }
     Ok(Microphone(Arc::new(Input {
         signal: new_samples(2 * N),
@@ -102,27 +100,23 @@ impl Worker {
         let voices = self.voices.clone();
         let quit = Arc::clone(&self.quit);
         quit.store(false, Ordering::Relaxed);
-        self.thread = Some(
-            thread::Builder::new()
-                .name("singing".into())
-                .spawn(move || {
-                    let mut readings = Vec::with_capacity(voices.len());
-                    while !quit.load(Ordering::Relaxed) {
-                        for (mic, _) in &voices {
-                            mic.process();
-                        }
-                        let (now, start) = position();
-                        let delay = session.delay(now - f64::from(settings::round_trip()));
-                        if delay > 0.0 {
-                            thread::park_timeout(Duration::from_secs_f64(delay));
-                            continue;
-                        }
-                        readings.clear();
-                        readings.extend(voices.iter().map(|(mic, tuning)| mic.reading(*tuning)));
-                        session.record_from(&readings, settings::difficulty(), start);
-                    }
-                })?,
-        );
+        self.thread = Some(thread::Builder::new().name("singing".into()).spawn(move || {
+            let mut readings = Vec::with_capacity(voices.len());
+            while !quit.load(Ordering::Relaxed) {
+                for (mic, _) in &voices {
+                    mic.process();
+                }
+                let (now, start) = position();
+                let delay = session.delay(now - f64::from(settings::round_trip()));
+                if delay > 0.0 {
+                    thread::park_timeout(Duration::from_secs_f64(delay));
+                    continue;
+                }
+                readings.clear();
+                readings.extend(voices.iter().map(|(mic, tuning)| mic.reading(*tuning)));
+                session.record_from(&readings, settings::difficulty(), start);
+            }
+        })?);
         Ok(())
     }
 
@@ -165,12 +159,7 @@ mod tests {
             let mut chunk = vec![0.0; capacity];
             assert_eq!(samples.available(), capacity);
             assert!(samples.read(&mut chunk));
-            assert!(
-                chunk
-                    .iter()
-                    .copied()
-                    .eq((5000 - capacity..5000).map(|i| i as f32))
-            );
+            assert!(chunk.iter().copied().eq((5000 - capacity..5000).map(|i| i as f32)));
         }
     }
 
@@ -179,12 +168,7 @@ mod tests {
         let mut worker = worker();
         let mut session = Session::default();
         let pcm: Vec<_> = (0..2048)
-            .flat_map(|i| {
-                [
-                    (i as f32 * std::f32::consts::TAU * 440.0 / 48000.0).sin() * 0.25,
-                    0.0,
-                ]
-            })
+            .flat_map(|i| [(i as f32 * std::f32::consts::TAU * 440.0 / 48000.0).sin() * 0.25, 0.0])
             .collect();
         for channel in 0..2 {
             let mic = microphone(48000.0, 200).unwrap();
@@ -227,13 +211,9 @@ mod tests {
     fn device_and_session_can_be_released_while_the_worker_waits() {
         let mut worker = worker();
         for _ in 0..10 {
-            worker
-                .start(&Session::default(), &Output::default())
-                .unwrap();
+            worker.start(&Session::default(), &Output::default()).unwrap();
             assert!(worker.stop());
         }
-        worker
-            .start(&Session::default(), &Output::default())
-            .unwrap();
+        worker.start(&Session::default(), &Output::default()).unwrap();
     }
 }

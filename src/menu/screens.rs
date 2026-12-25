@@ -3,15 +3,15 @@
 use super::{
     folders::FolderPicker,
     paths_key,
-    types::{Navigation, Painter, PanelHost, ScreenInput},
+    types::{Navigation, PanelHost, ScreenInput},
 };
 use crate::{
-    audio::PracticePanel, browser::Picker, devices::DeviceScreen, graph::AssetResult, playlist,
-    profiles::PlayerScreen,
+    audio::PracticePanel, browser::Picker, devices::DeviceScreen, graph::AssetResult, playlist, profiles::PlayerScreen,
 };
-use std::ops::DerefMut;
+use crate::{game::ScreenId, sing};
 
-pub enum PanelScreen {
+pub(crate) enum View {
+    Stage(Box<sing::Stage>),
     Intro(Box<super::Intro>),
     Practice(Box<PracticePanel>),
     Audio(Box<DeviceScreen>),
@@ -24,20 +24,35 @@ pub enum PanelScreen {
     },
 }
 
-impl PanelScreen {
+impl View {
+    pub(crate) fn new(screen: ScreenId) -> Self {
+        use crate::{audio, devices, menu};
+        match screen {
+            ScreenId::Intro => Self::Intro(menu::intro()),
+            ScreenId::Songs => Self::Songs(Picker::new()),
+            ScreenId::Sing => Self::Stage(sing::stage()),
+            ScreenId::Practice => Self::Practice(audio::practice_panel()),
+            ScreenId::AudioDevices => Self::Audio(devices::device_screen()),
+            ScreenId::Paths => Self::Folders(menu::folder_picker()),
+            ScreenId::Players => Self::Players(Box::new(PlayerScreen::new())),
+            ScreenId::Playlist => Self::Playlist {
+                list: playlist::list(),
+                art: playlist::art(),
+            },
+        }
+    }
+
     pub(crate) fn enter(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
-        let painter = host.painter;
+        let painter = host.system.painter;
         match self {
+            Self::Stage(stage) => sing::run_stage(stage, host, |stage, host| {
+                sing::load_stage(stage, host, sing::Start::Enter)
+            }),
             Self::Intro(intro) => {
                 host.banners.show_logo(true);
                 if intro.open(&host.performance.audio, painter)? {
-                    let mut text = host
-                        .labels
-                        .translate(b"No playback devices could be used.\n");
-                    text.extend(
-                        host.labels
-                            .translate(b"\nPlease configure some before playing."),
-                    );
+                    let mut text = super::types::Labels.translate(b"No playback devices could be used.\n");
+                    text.extend(super::types::Labels.translate(b"\nPlease configure some before playing."));
                     host.banners.open_dialog(painter, &text)?;
                 }
                 host.performance.audio.output().trigger("notice.ogg".into());
@@ -57,6 +72,7 @@ impl PanelScreen {
 
     pub(crate) fn leave(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
         match self {
+            Self::Stage(stage) => sing::leave_stage(stage, host)?,
             Self::Intro(intro) => intro.unbind(),
             Self::Practice(panel) => panel.leave(host.performance.controllers.router()),
             Self::Playlist { list, art } => list.leave(host, art)?,
@@ -73,6 +89,7 @@ impl PanelScreen {
 
     pub fn key(&mut self, host: &mut PanelHost<'_>, event: &ScreenInput<'_>) -> AssetResult<()> {
         match self {
+            Self::Stage(stage) => sing::run_stage(stage, host, |stage, host| sing::stage_input(stage, host, event))?,
             Self::Intro(intro) => intro.key(host, event)?,
             Self::Songs(picker) => picker.key(host, event)?,
             Self::Players(players) => players.key(host, event)?,
@@ -85,6 +102,7 @@ impl PanelScreen {
 
     pub fn navigate(&mut self, host: &mut PanelHost<'_>, event: &Navigation) -> AssetResult<()> {
         match self {
+            Self::Stage(stage) => sing::run_stage(stage, host, |stage, host| sing::stage_event(stage, host, event))?,
             Self::Intro(intro) => intro.dispatch(host, event.button)?,
             Self::Practice(_) => {
                 let session = &mut *host.performance;
@@ -100,26 +118,25 @@ impl PanelScreen {
         Ok(())
     }
 
-    pub fn prepare(
-        &mut self,
-        audio: &crate::devices::Session,
-        painter: &Painter,
-    ) -> AssetResult<()> {
-        if let Self::Songs(picker) = self {
-            picker.art.prepare_media(audio.output(), painter)?;
+    pub(crate) fn prepare(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
+        match self {
+            Self::Stage(stage) => sing::run_stage(stage, host, sing::prepare_stage),
+            Self::Songs(picker) => picker
+                .art
+                .prepare_media(host.performance.audio.output(), host.system.painter),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     pub(crate) fn draw(&mut self, host: &mut PanelHost<'_>) -> AssetResult<()> {
-        let painter = host.painter;
-        let labels = host.labels;
-        let mut window = host.window()?;
-        let window = window.deref_mut();
+        let painter = host.system.painter;
+
         match self {
+            Self::Stage(stage) => sing::run_stage(stage, host, sing::render_stage),
             Self::Intro(intro) => {
+                let window = &mut *host.window()?;
                 let ticks = crate::sdl::System::ticks();
-                intro.paint(painter, window, labels, ticks)?;
+                intro.paint(painter, window, ticks)?;
                 #[cfg(feature = "webserver")]
                 if intro.notice(
                     painter
@@ -132,12 +149,12 @@ impl PanelScreen {
                 }
                 Ok(())
             }
-            Self::Practice(panel) => panel.draw(host.performance.audio.inputs(), window, painter),
-            Self::Playlist { list, art } => list.draw(host, art, painter, window),
-            Self::Songs(picker) => picker.draw(host, painter, window),
-            Self::Players(players) => players.draw(host, painter, window, labels),
-            Self::Audio(screen) => screen.paint(painter, window),
-            Self::Folders(picker) => picker.paint(painter, window),
+            Self::Practice(panel) => panel.draw(host.performance.audio.inputs(), &mut *host.window()?, painter),
+            Self::Playlist { list, art } => list.draw(host, art, painter, &mut *host.window()?),
+            Self::Songs(picker) => picker.draw(host, painter, &mut *host.window()?),
+            Self::Players(players) => players.draw(host, painter, &mut *host.window()?),
+            Self::Audio(screen) => screen.paint(painter, &mut *host.window()?),
+            Self::Folders(picker) => picker.paint(painter, &mut *host.window()?),
         }
     }
 }

@@ -115,9 +115,7 @@ impl Screen {
         if self.jukebox {
             return;
         }
-        let seconds = chart
-            .timeline
-            .preview_start(chart.format == Format::Ini, duration);
+        let seconds = chart.timeline.preview_start(chart.format == Format::Ini, duration);
         self.cue.seconds = seconds;
         if seconds > 0. && !chart.has_controllers() {
             self.cue.beats = Some(crate::playback::preview_beats(
@@ -216,9 +214,7 @@ impl Screen {
         let idle = &mut self.timers.idle;
         let action = if ended && !self.cue.failed {
             Preview::Restart
-        } else if (self.jukebox && self.cue.failed && idle.get() > 3.0)
-            || (!self.jukebox && idle.get() > 35.0)
-        {
+        } else if (self.jukebox && self.cue.failed && idle.get() > 3.0) || (!self.jukebox && idle.get() > 35.0) {
             // Advance respects the file cache, even when a broken song
             // wraps around to itself. Restart would reopen it every time.
             Preview::Advance
@@ -235,11 +231,7 @@ pub fn background(width: f32, aspect: f32, clock: f64) -> Background {
     let x = 0.05 * clock;
     Background {
         zoom,
-        scale: if zoom {
-            (clock.sin() * 0.15 + 1.15) as f32
-        } else {
-            1.0
-        },
+        scale: if zoom { (clock.sin() * 0.15 + 1.15) as f32 } else { 1.0 },
         left: x as f32,
         right: (x + 5.0) as f32,
     }

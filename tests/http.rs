@@ -17,9 +17,7 @@ fn open() -> (Box<Listener>, u16) {
 
 fn connect(port: u16) -> TcpStream {
     let client = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    client
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
+    client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     client
 }
 
@@ -31,7 +29,8 @@ fn response_stays_with_its_client_and_shutdown_interrupts_idle_clients() {
     let mut idle = connect(port);
     idle.write_all(b"POST /api/search HTTP/1.1\r\nHost: localhost\r\nContent-Length: 9\r\n\r\n")
         .unwrap();
-    a.write_all(b"GET /api/getDataBase.json?sort=artist HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+    a.write_all(b"GET /api/getDataBase.json?sort=artist HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
     let mut get = server.receive();
     assert_eq!(get.kind, Kind::Get);
     assert_eq!(get.path, "/api/getDataBase.json");

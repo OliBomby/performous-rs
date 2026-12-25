@@ -11,17 +11,21 @@ enum Sessions {
     BsRoformer(Box<roformer::Network>),
 }
 
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Fused,
+    Tiled,
+    Wide,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Backend {
     Cpu,
     ParallelCpu,
     Gpu,
     #[cfg(any(windows, test))]
-    FusedDirectML(i32),
-    #[cfg(any(windows, test))]
-    TiledDirectML(i32),
-    #[cfg(any(windows, test))]
-    WideDirectML(i32),
+    DirectML(i32, Mode),
     #[cfg(test)]
     TiledCpu,
     #[cfg(test)]
@@ -40,11 +44,11 @@ impl Backend {
             Self::ParallelCpu => "CPU, parallel",
             Self::Gpu => "GPU, small batches",
             #[cfg(any(windows, test))]
-            Self::FusedDirectML(_) => "GPU, mixed precision",
+            Self::DirectML(_, Mode::Fused) => "GPU, mixed precision",
             #[cfg(any(windows, test))]
-            Self::TiledDirectML(_) => "GPU, tiled",
+            Self::DirectML(_, Mode::Tiled) => "GPU, tiled",
             #[cfg(any(windows, test))]
-            Self::WideDirectML(_) => "GPU, large batches",
+            Self::DirectML(_, Mode::Wide) => "GPU, large batches",
             #[cfg(test)]
             Self::WideCpu | Self::TiledCpu => "CPU test",
         }
@@ -63,24 +67,20 @@ impl Backend {
 
     #[cfg(any(windows, test))]
     fn for_adapter(index: i32, skipped: &[Self]) -> Self {
-        [
-            Self::FusedDirectML(index),
-            Self::TiledDirectML(index),
-            Self::WideDirectML(index),
-        ]
-        .into_iter()
-        .find(|candidate| !skipped.contains(candidate))
-        .unwrap_or(Self::Gpu)
+        std::iter::successors(Some(Self::DirectML(index, Mode::Fused)), |backend| backend.fallback())
+            .take_while(|backend| matches!(backend, Self::DirectML(..)))
+            .find(|backend| !skipped.contains(backend))
+            .unwrap_or(Self::Gpu)
     }
 
     fn fallback(self) -> Option<Self> {
         match self {
             #[cfg(any(windows, test))]
-            Self::FusedDirectML(index) => Some(Self::TiledDirectML(index)),
+            Self::DirectML(index, Mode::Fused) => Some(Self::DirectML(index, Mode::Tiled)),
             #[cfg(any(windows, test))]
-            Self::TiledDirectML(index) => Some(Self::WideDirectML(index)),
+            Self::DirectML(index, Mode::Tiled) => Some(Self::DirectML(index, Mode::Wide)),
             #[cfg(any(windows, test))]
-            Self::WideDirectML(_) => Some(Self::Gpu),
+            Self::DirectML(_, Mode::Wide) => Some(Self::Gpu),
             Self::Gpu => Some(Self::ParallelCpu),
             Self::ParallelCpu => Some(Self::Cpu),
             _ => None,
@@ -92,11 +92,11 @@ impl Backend {
         match self {
             Self::ParallelCpu => Layout::Parallel,
             #[cfg(any(windows, test))]
-            Self::FusedDirectML(_) => Layout::Fused,
+            Self::DirectML(_, Mode::Fused) => Layout::Fused,
             #[cfg(any(windows, test))]
-            Self::TiledDirectML(_) => Layout::Tiled(ort::memory::AllocationDevice::DIRECTML),
+            Self::DirectML(_, Mode::Tiled) => Layout::Tiled(ort::memory::AllocationDevice::DIRECTML),
             #[cfg(any(windows, test))]
-            Self::WideDirectML(_) => Layout::Wide,
+            Self::DirectML(_, Mode::Wide) => Layout::Wide,
             #[cfg(test)]
             Self::TiledCpu => Layout::Tiled(ort::memory::AllocationDevice::CPU),
             #[cfg(test)]
@@ -113,12 +113,7 @@ pub(super) struct Model {
     backend: Backend,
 }
 
-fn load(
-    path: &Path,
-    kind: OffVocalModel,
-    backend: Backend,
-    stop: &DecoderStop,
-) -> Result<Sessions> {
+fn load(path: &Path, kind: OffVocalModel, backend: Backend, stop: &DecoderStop) -> Result<Sessions> {
     let builder = Session::builder()?.with_memory_pattern(false)?;
     if kind == OffVocalModel::Mdx && backend == Backend::ParallelCpu {
         // MDX runs one large convolution graph. Give it a separate pool so
@@ -141,9 +136,7 @@ fn load(
     let mut builder = if accelerated {
         #[cfg(windows)]
         let device = match backend {
-            Backend::FusedDirectML(index)
-            | Backend::TiledDirectML(index)
-            | Backend::WideDirectML(index) => ep::DirectML::default().with_device_id(index),
+            Backend::DirectML(index, _) => ep::DirectML::default().with_device_id(index),
             _ => ep::DirectML::default(),
         };
         #[cfg(target_os = "macos")]
@@ -174,21 +167,12 @@ fn load(
                 let error = mask_error(&mut sessions, stop)?;
                 if error > 0.1 {
                     #[cfg(windows)]
-                    if matches!(
-                        backend,
-                        Backend::FusedDirectML(_)
-                            | Backend::TiledDirectML(_)
-                            | Backend::WideDirectML(_)
-                    ) {
-                        INACCURATE
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .push(backend);
+                    if matches!(backend, Backend::DirectML(..)) {
+                        INACCURATE.lock().unwrap_or_else(|e| e.into_inner()).push(backend);
                     }
-                    return Err(format!(
-                        "Inaccurate BS-RoFormer vocal mask (relative error {error:.5}, limit 0.1)"
-                    )
-                    .into());
+                    return Err(
+                        format!("Inaccurate BS-RoFormer vocal mask (relative error {error:.5}, limit 0.1)").into(),
+                    );
                 }
                 record_message(
                     System::Audio,
@@ -221,10 +205,7 @@ fn infer(sessions: &mut Sessions, spectrum: &mut [f32], stop: &DecoderStop) -> R
         Sessions::BsRoformer(network) => (network.run(spectrum, stop)?, &roformer::OUTPUT),
     };
     let (shape, values) = output.try_extract_tensor::<f32>()?;
-    if !shape
-        .iter()
-        .copied()
-        .eq(output_shape.iter().map(|&n| n as i64))
+    if !shape.iter().copied().eq(output_shape.iter().map(|&n| n as i64))
         || values.len() != spectrum.len()
         || !values.iter().all(|x| x.is_finite())
     {
@@ -242,7 +223,7 @@ impl Model {
             sessions: None,
             backend: Backend::preferred(kind),
         };
-        model.initialize(status)?;
+        model.with_session(status, |_| Ok(()))?;
         Ok(model)
     }
 
@@ -263,35 +244,33 @@ impl Model {
         Ok(())
     }
 
-    fn initialize(&mut self, status: &Status) -> Result<()> {
-        let stop = &status.stop;
+    // Loading and inference follow the same fallback policy. On a
+    // failed attempt, release the session before allocating another one.
+    fn with_session(&mut self, status: &Status, mut run: impl FnMut(&mut Sessions) -> Result<()>) -> Result<()> {
         loop {
-            if self.kind == OffVocalModel::BsRoformer {
-                *status.device.lock().unwrap_or_else(|e| e.into_inner()) =
-                    Some(self.backend.label());
-            }
-            match load(&self.path, self.kind, self.backend, stop) {
-                Ok(sessions) => {
-                    self.sessions = Some(sessions);
-                    return Ok(());
+            if self.sessions.is_none() {
+                if self.kind == OffVocalModel::BsRoformer {
+                    *status.device.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.backend.label());
                 }
-                Err(error) => self.retry(error, stop)?,
+                match load(&self.path, self.kind, self.backend, &status.stop) {
+                    Ok(sessions) => self.sessions = Some(sessions),
+                    Err(error) => {
+                        self.retry(error, &status.stop)?;
+                        continue;
+                    }
+                }
+            }
+            let sessions = self.sessions.as_mut().ok_or("Missing separation model")?;
+            match run(sessions) {
+                Ok(()) => return Ok(()),
+                Err(error) => self.retry(error, &status.stop)?,
             }
         }
     }
 
     pub(super) fn predict(&mut self, spectrum: &mut [f32], status: &Status) -> Result<()> {
-        let stop = &status.stop;
-        // Only a valid result changes the spectrum. Free a failed device's
-        // sessions before retrying the same window with a smaller working set.
-        loop {
-            let sessions = self.sessions.as_mut().ok_or("Missing separation model")?;
-            match infer(sessions, spectrum, stop) {
-                Ok(()) => return Ok(()),
-                Err(error) => self.retry(error, stop)?,
-            }
-            self.initialize(status)?;
-        }
+        // Only a valid result changes the spectrum, so retries use the same window.
+        self.with_session(status, |sessions| infer(sessions, spectrum, &status.stop))
     }
 }
 
@@ -300,8 +279,8 @@ impl Model {
 // These are real components sampled from the pinned model's CPU output.
 fn mask_error(sessions: &mut Sessions, stop: &DecoderStop) -> Result<f32> {
     const REFERENCE: [f32; 17] = [
-        0.000434, 0.000043, 0.000005, 0.000008, 0.000047, 0.000263, 0.000015, 0.002865, 0.000026,
-        0.087830, 0.428565, 0.889489, 0.810934, 0.614753, 0.876133, 0.956291, 0.924892,
+        0.000434, 0.000043, 0.000005, 0.000008, 0.000047, 0.000263, 0.000015, 0.002865, 0.000026, 0.087830, 0.428565,
+        0.889489, 0.810934, 0.614753, 0.876133, 0.956291, 0.924892,
     ];
     let data = probe_mask(sessions, stop)?;
     let error: f32 = data
@@ -349,16 +328,16 @@ fn wide_batches_match_reference_mask() -> Result<()> {
 
 #[test]
 fn directml_fallback_keeps_the_adapter_and_batch_size_before_reducing_memory() {
-    let fused = Backend::FusedDirectML(2);
-    let tiled = Backend::TiledDirectML(2);
+    let fused = Backend::DirectML(2, Mode::Fused);
+    let tiled = Backend::DirectML(2, Mode::Tiled);
     let wide = tiled.fallback().unwrap();
     assert_eq!(Backend::for_adapter(2, &[]), fused);
     assert_eq!(fused.fallback(), Some(tiled));
     assert_eq!(Backend::for_adapter(2, &[fused]), tiled);
     assert_eq!(Backend::for_adapter(2, &[fused, tiled]), wide);
     assert_eq!(Backend::for_adapter(2, &[fused, tiled, wide]), Backend::Gpu);
-    assert_eq!(Backend::for_adapter(1, &[fused]), Backend::FusedDirectML(1));
-    assert_eq!(wide, Backend::WideDirectML(2));
+    assert_eq!(Backend::for_adapter(1, &[fused]), Backend::DirectML(1, Mode::Fused));
+    assert_eq!(wide, Backend::DirectML(2, Mode::Wide));
     assert_eq!(wide.fallback(), Some(Backend::Gpu));
     assert_eq!(Backend::Gpu.fallback(), Some(Backend::ParallelCpu));
     assert_eq!(Backend::ParallelCpu.fallback(), Some(Backend::Cpu));
@@ -386,11 +365,7 @@ fn check_cpu(backend: Backend) -> Result<()> {
 #[ignore = "requires a DirectML GPU and the pinned BS-RoFormer assets"]
 fn fused_directml_matches_full_cpu_mask() -> Result<()> {
     let adapter = directml::adapter().ok_or("No DirectML adapter with 6 GiB available")?;
-    check_full_output(
-        OffVocalModel::BsRoformer,
-        Backend::FusedDirectML(adapter),
-        0.01,
-    )
+    check_full_output(OffVocalModel::BsRoformer, Backend::DirectML(adapter, Mode::Fused), 0.01)
 }
 
 #[test]
@@ -428,11 +403,7 @@ fn check_full_output(kind: OffVocalModel, backend: Backend, tolerance: f64) -> R
     let start = std::time::Instant::now();
     let cpu = probe_mask(&mut sessions, &stop)?;
     eprintln!("{kind:?} reference CPU window: {:?}", start.elapsed());
-    let error: f64 = cpu
-        .iter()
-        .zip(actual)
-        .map(|(x, y)| f64::from(x - y).powi(2))
-        .sum();
+    let error: f64 = cpu.iter().zip(actual).map(|(x, y)| f64::from(x - y).powi(2)).sum();
     let power: f64 = cpu.iter().map(|&x| f64::from(x).powi(2)).sum();
     let relative = (error / power).sqrt();
     eprintln!("Full output relative error: {relative:.6}");

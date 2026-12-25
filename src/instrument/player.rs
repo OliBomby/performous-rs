@@ -1,8 +1,7 @@
 //! One joined controller owns its queue, chart selection and display resources.
 //! Chart and output references are borrowed only while processing a frame.
 use super::{
-    BandSession, Neck, Overlay, Tracks, band_session, controls, neck, overlay, panel,
-    panel::Command, tracks, types::*,
+    BandSession, Neck, Overlay, Tracks, band_session, controls, neck, overlay, panel, panel::Command, tracks, types::*,
 };
 use crate::{
     assets, dance,
@@ -44,13 +43,7 @@ pub(crate) struct Player {
 }
 
 impl Player {
-    pub fn new(
-        painter: &Painter,
-        output: &Output,
-        chart: &Chart,
-        device: Claim,
-        slot: usize,
-    ) -> Result<Self> {
+    pub fn new(painter: &Painter, output: &Output, chart: &Chart, device: Claim, slot: usize) -> Result<Self> {
         let overlay = overlay();
         let menu = panel();
         let mut tracks = tracks(device.device);
@@ -68,9 +61,7 @@ impl Player {
                 neck: neck(painter, &mut tracks, &chart.band, slot, drums)?,
                 session: band_session(Mode {
                     drums,
-                    pro: painter
-                        .settings()
-                        .read("game/drum_promode", Setting::flag)?,
+                    pro: painter.settings().read("game/drum_promode", Setting::flag)?,
                     big_rock_ending: chart.has_bre,
                 }),
             }
@@ -144,7 +135,7 @@ impl Player {
     }
 
     fn setup_join(&mut self, painter: &Painter) -> Result<()> {
-        if !self.menu.setup_join(painter, &self.tracks, self.level())? {
+        if !self.menu.setup_join(painter, &self.tracks, self.level()) {
             return Err(self.missing_levels());
         }
         Ok(())
@@ -154,10 +145,8 @@ impl Player {
         format!("No difficulty levels found for track {}", self.track()).into()
     }
 
-    fn refresh(&mut self, painter: &Painter) -> Result<()> {
-        self.menu
-            .refresh_join(painter, &self.tracks, self.level())?;
-        Ok(())
+    fn refresh(&mut self, painter: &Painter) {
+        self.menu.refresh_join(painter, &self.tracks, self.level());
     }
 
     fn select_level(&mut self, painter: &Painter, chart: &Chart, level: i32) -> Result<bool> {
@@ -167,7 +156,7 @@ impl Player {
                 if !session.select_level(&chart.dance, track, level) {
                     return Ok(false);
                 }
-                self.refresh(painter)?;
+                self.refresh(painter);
                 Ok(true)
             }
             Performance::Band { session, .. } => {
@@ -241,17 +230,11 @@ impl Player {
             bre: false,
         };
         let file = match &self.performance {
-            Performance::Dance {
-                session, penalty, ..
-            } => {
+            Performance::Dance { session, penalty, .. } => {
                 options.settings.miss_penalty = penalty.get().flag()?;
-                session.report().save_dance(
-                    root,
-                    &chart.filename,
-                    frame.version,
-                    options,
-                    &chart.dance,
-                )?
+                session
+                    .report()
+                    .save_dance(root, &chart.filename, frame.version, options, &chart.dance)?
             }
             Performance::Band { session, .. } => {
                 options.instrument = if session.game().drums() {
@@ -276,10 +259,7 @@ impl Player {
         let mut line = b"Game report saved, path=".to_vec();
         line.extend(assets::locations().label_bytes(file.as_os_str().as_encoded_bytes())?);
         record(System::Instruments, Level::Notice, &line);
-        let mut message = frame
-            .painter
-            .translate("Saved for a bug report:")?
-            .into_bytes();
+        let mut message = frame.painter.translate("Saved for a bug report:").into_bytes();
         message.push(b'\n');
         if let Some(name) = file.file_name() {
             message.extend(assets::narrow(std::path::PathBuf::from(name).into())?);
@@ -298,15 +278,13 @@ impl Player {
                             Level::Error,
                             format!("Cannot save the game report: {error}").as_bytes(),
                         );
-                        let message = frame
-                            .painter
-                            .translate("Could not save the game for a bug report")?;
+                        let message = frame.painter.translate("Could not save the game for a bug report");
                         frame.banners.notice(message.as_bytes());
                     }
                 }
                 Command::Activate(screen) => frame.desktop.activate(screen),
                 Command::Adjust => self.adjust(frame)?,
-                Command::Refresh => self.refresh(frame.painter)?,
+                Command::Refresh => self.refresh(frame.painter),
             }
             Ok(())
         })
@@ -314,39 +292,27 @@ impl Player {
 
     pub(crate) fn engine(&mut self, frame: &mut BandFrame) -> Result<()> {
         let settings = frame.painter.settings();
-        let time =
-            frame.output.chart_position() - f64::from(self.controller_delay.get().decimal()?);
+        let time = frame.output.chart_position() - f64::from(self.controller_delay.get().decimal()?);
         if self.ui.player.show_pause_menu(self.menu.nav.open) {
-            self.menu.setup_pause(frame.painter, true)?;
+            self.menu.setup_pause(frame.painter, true);
         }
         match &mut self.performance {
-            Performance::Dance {
-                session, penalty, ..
-            } => {
+            Performance::Dance { session, penalty, .. } => {
                 let penalty = penalty.get().flag()?;
                 let timing = session.start_frame(time, penalty, &mut self.ui.player);
                 if timing.stopped {
-                    self.overlay.stopped(frame.painter.translate("STOP!")?);
+                    self.overlay.stopped(frame.painter.translate("STOP!"));
                 }
                 // A pad can change mode and play the new chart in the same frame.
                 let mut changed = false;
                 while let Performance::Dance { session, .. } = &mut self.performance {
-                    let batch = session.events(
-                        &mut self.device,
-                        &mut self.ui.player,
-                        &mut self.menu,
-                        &self.tracks,
-                    );
+                    let batch = session.events(&mut self.device, &mut self.ui.player, &mut self.menu, &self.tracks);
                     if batch.end != BatchEnd::Adjust {
-                        self.overlay.countdown(
-                            &mut self.ui.player,
-                            timing.time,
-                            session.notes_begin(),
-                        );
+                        self.overlay
+                            .countdown(&mut self.ui.player, timing.time, session.notes_begin());
                         let streak = session.end_frame(changed, &mut self.ui.player);
                         if streak != 0 {
-                            self.overlay
-                                .streak(streak as u32, &frame.painter.translate("Streak!")?);
+                            self.overlay.streak(streak as u32, &frame.painter.translate("Streak!"));
                         }
                         break;
                     }
@@ -397,12 +363,7 @@ impl Player {
         self.overlay.position(center, width);
     }
 
-    pub(crate) fn draw(
-        &mut self,
-        frame: &BandFrame,
-        window: &mut DrawState,
-        time: f64,
-    ) -> Result<()> {
+    pub(crate) fn draw(&mut self, frame: &BandFrame, window: &mut DrawState, time: f64) -> Result<()> {
         let beats = &frame.chart.timeline.beats;
         let menu = self.menu_open();
         match &mut self.performance {

@@ -37,12 +37,7 @@ impl Painter {
         Check(self)
     }
 
-    pub(crate) fn select(
-        &self,
-        window: &mut DrawState,
-        program: Program,
-        image: Option<&Texture>,
-    ) -> Change {
+    pub(crate) fn select(&self, window: &mut DrawState, program: Program, image: Option<&Texture>) -> Change {
         let _check = image.map(|image| {
             let check = self.check(Marker::Texture);
             image.bind();
@@ -101,23 +96,14 @@ impl Painter {
     }
 
     pub(crate) fn solid_triangles(&self, window: &mut DrawState, vertices: &[Vertex]) -> Draw {
-        self.draw_with(window, Program::Color, None, |_| {
-            self.bound_triangles(vertices)
-        })
+        self.draw_with(window, Program::Color, None, |_| self.bound_triangles(vertices))
     }
 
     pub(crate) fn object(&self, window: &mut DrawState, vertices: &[Vertex]) -> Draw {
-        self.draw_with(window, Program::Object, None, |_| {
-            self.bound_triangles(vertices)
-        })
+        self.draw_with(window, Program::Object, None, |_| self.bound_triangles(vertices))
     }
 
-    pub(crate) fn triangles(
-        &self,
-        window: &mut DrawState,
-        image: &Texture,
-        vertices: &[Vertex],
-    ) -> Draw {
+    pub(crate) fn triangles(&self, window: &mut DrawState, image: &Texture, vertices: &[Vertex]) -> Draw {
         self.draw_with(window, Program::Texture, Some(image), |_| {
             self.bound_triangles(vertices)
         })
@@ -140,13 +126,9 @@ impl Painter {
     }
 
     fn draw_arrays(&self, mode: u32, vertices: &[Vertex]) {
-        let [entry, uploaded, finish] = self.submit_arrays(mode, vertices);
-        report_operation(
-            "VertexArray::draw",
-            entry,
-            &[("draw arrays", uploaded)],
-            finish,
-        );
+        self.vertex_batch(vertices, || {
+            crate::gl::draw(mode, 0, vertices.len() as i32);
+        });
     }
 
     // One upload per adjacent run. Nested texture checks must not inherit
@@ -157,7 +139,7 @@ impl Painter {
         };
         check(Diagnostic::Enter, "");
         if !vertices.is_empty() {
-            self.upload_vertices(vertices);
+            crate::gl::vertices(vertices);
             check(Diagnostic::Checkpoint, "draw arrays");
             draw();
         }
@@ -180,20 +162,6 @@ impl Painter {
                     }
                 }
             });
-            Ok(())
-        })
-    }
-
-    pub(crate) fn paint_quad(
-        &self,
-        window: &mut DrawState,
-        image: &Texture,
-        quad: &Quad,
-    ) -> std::io::Result<()> {
-        let _check = self.check(Marker::Quad);
-        self.draw_with(window, Program::Texture, Some(image), |_| {
-            image.wrap(quad.wrap);
-            self.quad_vertices(quad);
             Ok(())
         })
     }
@@ -238,6 +206,17 @@ impl Painter {
 }
 
 // Every texture owns four consecutive vertices, including skipped images.
+impl DrawState {
+    pub(crate) fn paint_quad(&mut self, image: &Texture, quad: &Quad) {
+        let painter = Painter::current();
+        let _check = painter.check(Marker::Quad);
+        painter.draw_with(self, Program::Texture, Some(image), |_| {
+            image.wrap(quad.wrap);
+            painter.quad_vertices(quad);
+        });
+    }
+}
+
 fn glyph_offsets(images: usize, vertices: usize) -> Result<impl Iterator<Item = i32>, String> {
     if images > i32::MAX as usize / 4 || vertices != images * 4 {
         return Err("Invalid glyph vertex count".into());

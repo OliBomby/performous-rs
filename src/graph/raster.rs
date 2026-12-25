@@ -6,23 +6,18 @@ use super::{
 };
 use pangocairo::{
     FontMap,
-    cairo::{
-        self, Antialias, Context, FontType, Format, ImageSurface, LineCap, LineJoin, Operator,
-    },
+    cairo::{self, Antialias, Context, FontType, Format, ImageSurface, LineCap, LineJoin, Operator},
     functions,
     pango::{
-        Alignment, AttrList, AttrShape, FontDescription, GlyphString, Layout, Rectangle, Style,
-        TabAlign, TabArray, Weight,
+        Alignment, AttrList, AttrShape, FontDescription, GlyphString, Layout, Rectangle, Style, TabAlign, TabArray,
+        Weight,
     },
     prelude::*,
 };
 use std::borrow::Cow;
 
 pub(super) fn select_font_map() {
-    use crate::logging::{
-        record,
-        types::{Level, System},
-    };
+    use crate::logging::{Level, System, record};
     // A previous map can still cache faces from the old Fontconfig database.
     FontMap::set_default(None);
     let map = FontMap::default();
@@ -35,14 +30,9 @@ pub(super) fn select_font_map() {
     {
         return;
     }
-    if let Some(map) =
-        FontMap::for_font_type(freetype).and_then(|m| m.dynamic_cast::<FontMap>().ok())
-    {
+    if let Some(map) = FontMap::for_font_type(freetype).and_then(|m| m.dynamic_cast::<FontMap>().ok()) {
         FontMap::set_default(Some(&map));
-        info(format!(
-            "Switching to font map={}.",
-            FontMap::default().type_().name()
-        ));
+        info(format!("Switching to font map={}.", FontMap::default().type_().name()));
     } else {
         record(
             System::Text,
@@ -62,10 +52,7 @@ fn label(bytes: &[u8]) -> Cow<'_, str> {
     let mut text = String::with_capacity(bytes.len());
     for chunk in bytes.utf8_chunks() {
         text.push_str(chunk.valid());
-        text.extend(std::iter::repeat_n(
-            char::REPLACEMENT_CHARACTER,
-            chunk.invalid().len(),
-        ));
+        text.extend(std::iter::repeat_n(char::REPLACEMENT_CHARACTER, chunk.invalid().len()));
     }
     Cow::Owned(text)
 }
@@ -101,11 +88,7 @@ impl TextLayout {
         self.measure(bytes, None)
     }
 
-    pub(super) fn lyric_extents(
-        &self,
-        bytes: &[u8],
-        font: &Font,
-    ) -> Result<TextSize, &'static str> {
+    pub(super) fn lyric_extents(&self, bytes: &[u8], font: &Font) -> Result<TextSize, &'static str> {
         self.measure(bytes, Some(font))
     }
 
@@ -125,9 +108,7 @@ impl TextLayout {
             let (_, mut space) = self.0.extents();
             // Pango shape coordinates are relative to the baseline.
             space.set_y(space.y() - self.0.baseline());
-            space.set_width(
-                space.width() + (EXTRA_WORD_SPACE_EM * font.absolute_size).round() as i32,
-            );
+            space.set_width(space.width() + (EXTRA_WORD_SPACE_EM * font.absolute_size).round() as i32);
             let attrs = AttrList::new();
             for (index, _) in text.match_indices(' ') {
                 let mut attr = AttrShape::new(&Rectangle::new(0, 0, 0, 0), &space);
@@ -172,10 +153,7 @@ impl TextLayout {
     pub(super) fn range_left(&self, start: usize, end: usize) -> Option<f32> {
         let line = self.0.line_readonly(0)?;
         let ranges = line.x_ranges(start.try_into().ok()?, end.try_into().ok()?);
-        ranges
-            .iter()
-            .min()
-            .map(|&x| x as f32 / pangocairo::pango::SCALE as f32)
+        ranges.iter().min().map(|&x| x as f32 / pangocairo::pango::SCALE as f32)
     }
 
     pub(super) fn tabs(&self, stops: &[i32]) {
@@ -186,13 +164,7 @@ impl TextLayout {
         self.0.set_tabs(Some(&tabs));
     }
 
-    pub(super) fn paint(
-        &self,
-        ink: &Ink,
-        bitmap: &mut Raster,
-        padding: [f32; 2],
-        radius: f32,
-    ) -> AssetResult<()> {
+    pub(super) fn paint(&self, ink: &Ink, bitmap: &mut Raster, padding: [f32; 2], radius: f32) -> AssetResult<()> {
         bitmap.paint_argb(|dc| {
             dc.set_antialias(Antialias::Fast);
             dc.set_operator(Operator::Source);
@@ -273,9 +245,7 @@ impl Ink {
                 continue;
             }
             let outline = f32::from(alpha - red);
-            let argb = std::array::from_fn(|i| {
-                (fill[i] * f32::from(red) + stroke[i] * outline).round() as u8
-            });
+            let argb = std::array::from_fn(|i| (fill[i] * f32::from(red) + stroke[i] * outline).round() as u8);
             *pixel = u32::from_be_bytes(argb).to_ne_bytes();
         }
     }
@@ -316,9 +286,7 @@ fn inset_glyph(dc: &Context, radius: f32) -> Result<(), cairo::Error> {
     };
     {
         let mut pixels = mask.data().map_err(borrow_error)?;
-        let parity = raster(cairo::FillRule::EvenOdd)?
-            .take_data()
-            .map_err(borrow_error)?;
+        let parity = raster(cairo::FillRule::EvenOdd)?.take_data().map_err(borrow_error)?;
         if *pixels != *parity {
             preserve_gaps(&mut pixels, &parity, stride);
         }
@@ -334,9 +302,7 @@ fn preserve_gaps(fill: &mut [u8], parity: &[u8], stride: usize) {
     for (step, across) in [(1, stride), (stride, 1)] {
         // A crossing can fall between samples or shift to the next row.
         // The scratch surface has at least two transparent pixels of padding.
-        let exposed = |mask: &[u8], i: usize| {
-            mask[i] < 255 || mask[i - across] < 255 || mask[i + across] < 255
-        };
+        let exposed = |mask: &[u8], i: usize| mask[i] < 255 || mask[i - across] < 255 || mask[i + across] < 255;
         let contact = |mask: &[u8], i: usize| mask[i] == 255 && (1..255).contains(&parity[i]);
         for start in 2 * stride..fill.len() - 2 * stride {
             if !contact(fill, start) || contact(fill, start - step) {
@@ -417,10 +383,7 @@ fn lyric_spaces_widen_without_moving_the_baseline_or_affecting_labels() {
 
     let word = b"brightly";
     let plain = layout.extents(word).unwrap();
-    assert_eq!(
-        layout.lyric_extents(word, &font).unwrap().width,
-        plain.width
-    );
+    assert_eq!(layout.lyric_extents(word, &font).unwrap().width, plain.width);
 }
 
 #[test]
@@ -482,14 +445,9 @@ fn an_overlapping_glyph_cannot_cut_into_its_neighbors_fill() {
     let render = || {
         let mut image = Raster::default();
         image
-            .reset_text(
-                (2. * size.width + ink.border).into(),
-                (size.height + ink.border).into(),
-            )
+            .reset_text((2. * size.width + ink.border).into(), (size.height + ink.border).into())
             .unwrap();
-        layout
-            .paint(&ink, &mut image, [0.; 2], font.fill_inset())
-            .unwrap();
+        layout.paint(&ink, &mut image, [0.; 2], font.fill_inset()).unwrap();
         image
             .pixels
             .as_chunks::<4>()
@@ -504,9 +462,7 @@ fn an_overlapping_glyph_cannot_cut_into_its_neighbors_fill() {
     // Force the second stem across the first letter's crossbar even on
     // systems where the default font has generous side bearings.
     let attrs = AttrList::new();
-    attrs.insert(AttrInt::new_letter_spacing(
-        -(size.width as i32 / 2) * SCALE,
-    ));
+    attrs.insert(AttrInt::new_letter_spacing(-(size.width as i32 / 2) * SCALE));
     layout.0.set_attributes(Some(&attrs));
     let pair = render();
     assert!(pair.iter().zip(&single).any(|(both, first)| both > first));
@@ -553,9 +509,7 @@ fn a_subpixel_contact_between_loops_does_not_close_the_gap() {
             inset_glyph(dc, 4.5)
         })
         .unwrap();
-    let fill = |y: usize| {
-        u32::from_ne_bytes(image.pixels.as_chunks::<4>().0[y * 40 + 20]).to_be_bytes()[1]
-    };
+    let fill = |y: usize| u32::from_ne_bytes(image.pixels.as_chunks::<4>().0[y * 40 + 20]).to_be_bytes()[1];
     assert_eq!(fill(9), 255);
     assert_eq!(fill(16), 0);
     assert_eq!(fill(23), 255);

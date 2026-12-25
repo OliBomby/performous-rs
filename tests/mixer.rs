@@ -54,16 +54,10 @@ fn preview_analysis_and_center_suppression_depend_on_preview_mode() {
     let time = transport(4, true, false);
     let decoder = stream(64, 4);
     decoder.write(&[32767; 12], 0);
-    assert_eq!(
-        time.prepare_track(&decoder, "background"),
-        Preparation::Ready
-    );
+    assert_eq!(time.prepare_track(&decoder, "background"), Preparation::Ready);
     time.seek(0.25);
     time.seek(f64::INFINITY);
-    assert_eq!(
-        time.prepare_track(&decoder, "background"),
-        Preparation::Analyze
-    );
+    assert_eq!(time.prepare_track(&decoder, "background"), Preparation::Analyze);
     assert_eq!(time.prepare_track(&decoder, "MAIN"), Preparation::Ready);
 
     let mut time = transport(4, false, false);

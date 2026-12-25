@@ -79,12 +79,7 @@ impl Art {
         self.cache.reload(painter)
     }
 
-    pub(super) fn menu(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        frame: &MenuFrame<'_>,
-    ) -> Result<()> {
+    pub(super) fn menu(&mut self, painter: &Painter, window: &mut DrawState, frame: &MenuFrame<'_>) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing playlist theme")?;
         let visible = &frame.layout;
         const TIME_WIDTH: f32 = 0.18;
@@ -106,7 +101,7 @@ impl Art {
                     .fit_inside(TIME_WIDTH, HEIGHT)
                     .right_at(right)
                     .center(row.y);
-                label.draw_simple(painter, window)?;
+                label.draw_simple(window);
                 width -= TIME_WIDTH + GAP;
             }
             let label = if row.selected {
@@ -115,15 +110,10 @@ impl Art {
                 theme.options.option(painter, title.as_bytes())?
             };
             label.prepare(painter, title.as_bytes())?;
-            label
-                .area()
-                .fit_inside(width, HEIGHT)
-                .left_at(visible.x)
-                .center(row.y);
-            label.draw_simple(painter, window)?;
+            label.area().fit_inside(width, HEIGHT).left_at(visible.x).center(row.y);
+            label.draw_simple(window);
         }
-        self.popup
-            .captions(painter, window, frame.captions, frame.selected)
+        self.popup.captions(painter, window, frame.captions, frame.selected)
     }
 
     pub fn covers(
@@ -136,8 +126,7 @@ impl Art {
         for (index, x) in positions.layers() {
             let matrix = display::cover_transform(x, 0.045, 0., -0.);
             let entry = songs.items().get(index).ok_or("Missing playlist song")?;
-            self.cache
-                .queued(painter, window, &entry.song.read(), &matrix)?;
+            self.cache.queued(painter, window, &entry.song.read(), &matrix)?;
         }
         Ok(())
     }

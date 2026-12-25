@@ -32,7 +32,6 @@ pub mod database;
 pub mod devices;
 pub mod display;
 pub mod encoding;
-mod expression;
 mod fields;
 
 pub mod game;

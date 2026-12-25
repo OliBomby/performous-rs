@@ -168,12 +168,7 @@ impl Export {
     }
 
     fn range(&self, input: &str, output: &str) -> Result<std::ops::Range<usize>> {
-        let index = |name| {
-            self.producers
-                .get(name)
-                .map(|i| i + 1)
-                .ok_or("Missing EP317 boundary")
-        };
+        let index = |name| self.producers.get(name).map(|i| i + 1).ok_or("Missing EP317 boundary");
         let start = if input == "input" { 0 } else { index(input)? };
         Ok(start..index(output)?)
     }
@@ -202,10 +197,7 @@ impl Export {
             name: "encoder".into(),
             nodes: self.net.graph.nodes[range.clone()].to_vec(),
             inputs: self.net.graph.inputs.clone(),
-            outputs: vec![Value::float(
-                "view",
-                &[BANDS as i64, FRAMES as i64, FEATURES as i64],
-            )],
+            outputs: vec![Value::float("view", &[BANDS as i64, FRAMES as i64, FEATURES as i64])],
             weights: self.weights(range).cloned().collect(),
         };
         if tiled {
@@ -219,10 +211,7 @@ impl Export {
         let mut graph = Graph {
             name: "decoder".into(),
             nodes: self.net.graph.nodes[range.clone()].to_vec(),
-            inputs: vec![Value::float(
-                "add_143",
-                &[FRAMES as i64, BANDS as i64, FEATURES as i64],
-            )],
+            inputs: vec![Value::float("add_143", &[FRAMES as i64, BANDS as i64, FEATURES as i64])],
             outputs: self.net.graph.outputs.clone(),
             weights: self.weights(range.clone()).cloned().collect(),
         };

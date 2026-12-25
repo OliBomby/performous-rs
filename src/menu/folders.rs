@@ -59,8 +59,7 @@ impl Location {
 }
 
 fn display_name(path: &Path) -> io::Result<String> {
-    String::from_utf8(native(path)?)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid UTF-8 string"))
+    String::from_utf8(native(path)?).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid UTF-8 string"))
 }
 
 pub struct FolderPicker {
@@ -82,32 +81,28 @@ pub(crate) fn folder_picker() -> Box<FolderPicker> {
 }
 
 impl PanelHost<'_> {
-    fn folders(&self) -> graph::AssetResult<crate::settings::Binding> {
-        let item = self.painter.settings().setting("paths/songs");
-        item.get().check_list()?;
-        Ok(item)
+    fn folders(&self) -> crate::settings::Binding {
+        self.system.painter.settings().setting("paths/songs")
     }
 
     fn hidden(&self) -> graph::AssetResult<bool> {
-        Ok(self.painter.settings().read(
-            "paths/showhiddenfolders",
-            crate::settings::types::Item::flag,
-        )?)
+        Ok(self
+            .system
+            .painter
+            .settings()
+            .read("paths/showhiddenfolders", crate::settings::types::Item::flag)?)
     }
 }
 
 impl FolderPicker {
     pub fn open(&mut self, painter: &Painter, host: &mut PanelHost<'_>) -> graph::AssetResult<()> {
         let labels = FolderLabels {
-            hide: painter.caption("Hide hidden folders", "Hide hidden folders")?,
-            show: painter.caption("Show hidden folders", "Show hidden folders")?,
-            add: painter.caption("Add this folder", "Add current folder to song folders")?,
-            remove: painter.caption(
-                "Remove this folder",
-                "Remove current folder from song folders",
-            )?,
-            parent: painter.caption("..", "Go to parent folder")?,
-            child: painter.translate("Open folder")?,
+            hide: painter.caption("Hide hidden folders", "Hide hidden folders"),
+            show: painter.caption("Show hidden folders", "Show hidden folders"),
+            add: painter.caption("Add this folder", "Add current folder to song folders"),
+            remove: painter.caption("Remove this folder", "Remove current folder from song folders"),
+            parent: painter.caption("..", "Go to parent folder"),
+            child: painter.translate("Open folder"),
         };
         let home = Location::new(&assets::locations().home)?;
         self.theme = Some(graph::audio_devices_theme(painter)?);
@@ -117,7 +112,12 @@ impl FolderPicker {
     }
 
     fn populate(&mut self, host: &mut PanelHost<'_>, location: Location) -> graph::AssetResult<()> {
-        let configured = host.folders()?.get().value.contains(&location.native);
+        let configured = host
+            .folders()
+            .get()
+            .list()?
+            .iter()
+            .any(|field| field.bytes == location.native);
         let listing = directory(&location.root, &location.parent, host.hidden()?, configured);
         if !listing.warning.is_empty() {
             location.warn("list", &listing.warning)?;
@@ -168,11 +168,7 @@ impl FolderPicker {
         Ok(())
     }
 
-    pub fn control(
-        &mut self,
-        host: &mut PanelHost<'_>,
-        button: NavButton,
-    ) -> graph::AssetResult<()> {
+    pub fn control(&mut self, host: &mut PanelHost<'_>, button: NavButton) -> graph::AssetResult<()> {
         match self.nav.navigate(Style::Paths, button, self.captions.len()) {
             Action::Pause => host.performance.audio.toggle_pause(),
             Action::ReturnHome => host.desktop.activate(ScreenId::Intro),
@@ -186,14 +182,11 @@ impl FolderPicker {
                 let target = Location::new(&self.listing.rows[index].path)?;
                 let before = host.hidden()?;
                 let mut hidden = before;
-                self.listing.choose(
-                    index,
-                    &target.native,
-                    &mut host.folders()?.edit().value,
-                    &mut hidden,
-                );
+                self.listing
+                    .choose(index, &target.native, host.folders().edit().list_mut()?, &mut hidden);
                 if hidden != before {
-                    host.painter
+                    host.system
+                        .painter
                         .settings()
                         .setting("paths/showhiddenfolders")
                         .edit()
@@ -217,26 +210,20 @@ impl FolderPicker {
         window: &mut DrawState,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let theme = self.theme.as_mut().ok_or("Missing folder theme")?;
-        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
+        window.image_at(&theme.bg, &painter.area(&theme.bg));
         let mut highlight = painter.area(&theme.back_h);
         highlight.stretch(0., 0.065);
-        let list = self
-            .nav
-            .layout(Style::Paths, self.captions.len(), false, 0., 0.);
+        let list = self.nav.layout(Style::Paths, self.captions.len(), false, 0., 0.);
         for row in &list.rows[..list.count] {
             let caption = &self.captions[row.index];
             if row.selected {
-                highlight
-                    .left_at(list.x - list.margin)
-                    .center(list.highlight);
-                painter.image_at(window, &theme.back_h, &highlight)?;
+                highlight.left_at(list.x - list.margin).center(list.highlight);
+                window.image_at(&theme.back_h, &highlight);
             }
             let alpha = if row.selected { 1. } else { 0.8 };
-            painter.alpha(window, alpha, |window| {
+            window.alpha(alpha, |window| {
                 theme.device.dimensions.left_at(list.x).center(row.y);
-                theme
-                    .device
-                    .draw_bytes(painter, window, caption.name.as_bytes())
+                theme.device.draw_bytes(painter, window, caption.name.as_bytes())
             })?;
         }
         let current = self
@@ -245,15 +232,9 @@ impl FolderPicker {
             .ok_or("Missing folder selection")?;
         let mut area = painter.area(&theme.comment_bg);
         area.center(0.).screen_bottom(-0.01);
-        painter.image_at(window, &theme.comment_bg, &area)?;
-        theme
-            .comment
-            .dimensions
-            .left_at(-0.48)
-            .screen_bottom(-0.028);
-        theme
-            .comment
-            .draw_bytes(painter, window, current.comment.as_bytes())?;
+        window.image_at(&theme.comment_bg, &area);
+        theme.comment.dimensions.left_at(-0.48).screen_bottom(-0.028);
+        theme.comment.draw_bytes(painter, window, current.comment.as_bytes())?;
         Ok(())
     }
 }

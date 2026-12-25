@@ -48,11 +48,7 @@ impl Graph {
             name: name.into(),
             dims: vec![values.len() as i64],
             kind: 7,
-            raw: values
-                .iter()
-                .flat_map(|x| x.to_le_bytes())
-                .collect::<Vec<_>>()
-                .into(),
+            raw: values.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>().into(),
         });
     }
 
@@ -94,12 +90,7 @@ impl Graph {
         let sin = format!("{x}_sin");
         let sum = format!("{x}_sum");
         self.op("Reshape", &[x, "heads"], &heads);
-        self.emit(
-            "Gather",
-            &[&heads, "swap"],
-            &swap,
-            vec![Attribute::int("axis", 3)],
-        );
+        self.emit("Gather", &[&heads, "swap"], &swap, vec![Attribute::int("axis", 3)]);
         self.op("Mul", &[&heads, "cos"], &cos);
         self.op("Mul", &[&swap, "sin"], &sin);
         self.op("Add", &[&cos, &sin], &sum);
@@ -108,13 +99,7 @@ impl Graph {
 }
 
 impl Export {
-    pub(super) fn fused(
-        &self,
-        axis: usize,
-        batch: usize,
-        width: usize,
-        tiled: bool,
-    ) -> Result<Vec<u8>> {
+    pub(super) fn fused(&self, axis: usize, batch: usize, width: usize, tiled: bool) -> Result<Vec<u8>> {
         let precision = if tiled { HALF } else { FLOAT };
         let shape = [batch as i64, width as i64, FEATURES as i64];
         let mut g = Graph {

@@ -28,9 +28,7 @@ pub struct Discovery {
 
 const AUDIO: &[&str] = &["mp3", "m4a", "ogg", "opus", "aac"];
 const PICTURES: &[&str] = &["png", "jpeg", "jpg", "webp", "svg"];
-const MOVIES: &[&str] = &[
-    "avi", "mpg", "mpeg", "flv", "mov", "mp4", "mkv", "m4v", "webm",
-];
+const MOVIES: &[&str] = &["avi", "mpg", "mpeg", "flv", "mov", "mp4", "mkv", "m4v", "webm"];
 
 // Repeated fields are deliberate. A more specific rule gets first pick of
 // the available files after all explicit paths have been reserved.
@@ -44,10 +42,7 @@ enum Pattern {
 use Pattern::*;
 
 const VISUALS_AND_MIDI: &[(usize, Pattern)] = &[
-    (
-        0,
-        Image(&["cover", "album", "label", "banner", "bn", "[co]"]),
-    ),
+    (0, Image(&["cover", "album", "label", "banner", "bn", "[co]"])),
     (1, Image(&["background", "bg", "[bg]"])),
     (0, Image(&[])),
     (1, Image(&[])),
@@ -106,8 +101,7 @@ impl Candidate {
         let dot = name.iter().rposition(|&b| b == b'.')?;
         let stem = &name[..dot];
         let ext = &name[dot + 1..];
-        let has_extension =
-            |list: &[&str]| list.iter().any(|e| ext.eq_ignore_ascii_case(e.as_bytes()));
+        let has_extension = |list: &[&str]| list.iter().any(|e| ext.eq_ignore_ascii_case(e.as_bytes()));
         let kind = if has_extension(AUDIO) {
             Kind::Sound(stem.to_ascii_lowercase())
         } else if has_extension(PICTURES) {
@@ -132,9 +126,7 @@ impl Candidate {
             (Kind::Picture(stem), Image(names)) => {
                 names.is_empty() || names.iter().any(|n| stem.ends_with(n.as_bytes()))
             }
-            (Kind::Sound(stem), Audio(names)) => {
-                names.is_empty() || names.iter().any(|n| stem == n.as_bytes())
-            }
+            (Kind::Sound(stem), Audio(names)) => names.is_empty() || names.iter().any(|n| stem == n.as_bytes()),
             (Kind::Midi { notes }, Midi(required)) => !required || *notes,
             (Kind::Movie, Video) => true,
             _ => false,
@@ -153,12 +145,7 @@ fn candidates(folder: &Path) -> io::Result<Vec<Candidate>> {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
-        files.sort_unstable_by(|a, b| {
-            a.file
-                .as_os_str()
-                .encode_wide()
-                .cmp(b.file.as_os_str().encode_wide())
-        });
+        files.sort_unstable_by(|a, b| a.file.as_os_str().encode_wide().cmp(b.file.as_os_str().encode_wide()));
     }
     #[cfg(not(windows))]
     files.sort_unstable_by(|a, b| a.file.cmp(&b.file));
@@ -173,9 +160,7 @@ fn fingerprint(files: &[Candidate]) -> u64 {
     for file in files {
         file.file.file_name().hash(&mut hash);
         if matches!(file.kind, Kind::Midi { .. }) {
-            super::file_clock::write_time(&file.file)
-                .ok()
-                .hash(&mut hash);
+            super::file_clock::write_time(&file.file).ok().hash(&mut hash);
         }
     }
     hash.finish()
@@ -203,11 +188,7 @@ pub fn discover(root: &[u8], fields: &[MediaPath<'_>]) -> io::Result<Discovery> 
     discover_with_instrumental(root, fields, &[])
 }
 
-fn discover_with_instrumental(
-    root: &[u8],
-    fields: &[MediaPath<'_>],
-    instrumental: &[u8],
-) -> io::Result<Discovery> {
+fn discover_with_instrumental(root: &[u8], fields: &[MediaPath<'_>], instrumental: &[u8]) -> io::Result<Discovery> {
     if fields.len() != FIELD_COUNT {
         return Err(io::Error::other("Invalid media field count"));
     }
@@ -272,8 +253,7 @@ fn discover_with_instrumental(
         // The preview slot is discarded, so only playable stems claim files.
         let Some(i) = files.iter().rposition(|file| {
             file.matches(rule)
-                && (slot < FIRST_PLAYABLE_SLOT
-                    || audio_identity(&file.file).is_none_or(|id| claimed.insert(id)))
+                && (slot < FIRST_PLAYABLE_SLOT || audio_identity(&file.file).is_none_or(|id| claimed.insert(id)))
         }) else {
             continue;
         };
@@ -294,25 +274,6 @@ fn discover_with_instrumental(
     Ok(result)
 }
 
-// Cache slots follow the JSON schema. The scanner instead considers
-// specialized instruments before allowing a generic background file.
-const CACHE_TRACKS: [&str; 14] = [
-    "background",
-    "Instrumental",
-    "Vocals",
-    "Vocals backing",
-    "Preview",
-    "Guitar",
-    "Bass",
-    "Drums",
-    "Drums snare",
-    "Drums cymbals",
-    "Drums toms",
-    "Keyboard",
-    "Coop guitar",
-    "Rhythm guitar",
-];
-
 impl Music {
     // The preview slot is cleared after discovery. Reserve its name and the
     // instrument names even for audio formats outside the parser's list.
@@ -331,8 +292,7 @@ impl Music {
     }
 
     fn index(&self, name: &str) -> Result<usize, usize> {
-        self.stems
-            .binary_search_by(|stem| stem.name.as_str().cmp(name))
+        self.stems.binary_search_by(|stem| stem.name.as_str().cmp(name))
     }
 
     pub fn backing_audio(&self) -> &[u8] {
@@ -340,8 +300,7 @@ impl Music {
     }
 
     pub fn track(&self, name: &str) -> &[u8] {
-        self.index(name)
-            .map_or(&[], |i| self.stems[i].file.as_slice())
+        self.index(name).map_or(&[], |i| self.stems[i].file.as_slice())
     }
 
     pub(crate) fn has_track(&self, name: &str) -> bool {
@@ -374,17 +333,15 @@ impl Music {
     }
 
     pub fn same_files(&self, other: &Self) -> bool {
-        self.stems.len() == other.stems.len()
-            && self.stems.iter().zip(&other.stems).all(|(a, b)| {
-                a.name == b.name
-                    && (a.file == b.file
-                        || matches!((super::native_path(&a.file), super::native_path(&b.file)), (Ok(a), Ok(b)) if a == b))
-            })
+        self.stems.len() == other.stems.len() && self.stems.iter().zip(&other.stems).all(|(a, b)| {
+            a.name == b.name
+                && (a.file == b.file
+                    || matches!((super::native_path(&a.file), super::native_path(&b.file)), (Ok(a), Ok(b)) if a == b))
+        })
     }
 
     pub(super) fn restore(slots: &[String; 14]) -> Self {
-        let mut stems: Vec<_> = CACHE_TRACKS
-            .into_iter()
+        let mut stems: Vec<_> = super::cache::track_names()
             .zip(slots)
             .map(|(name, file)| Stem {
                 name: name.into(),
@@ -397,24 +354,17 @@ impl Music {
 
     pub(super) fn cache_slots(&self) -> Result<[String; 14], std::str::Utf8Error> {
         let mut slots = [const { String::new() }; 14];
-        for (slot, name) in slots.iter_mut().zip(CACHE_TRACKS) {
+        for (slot, name) in slots.iter_mut().zip(super::cache::track_names()) {
             *slot = std::str::from_utf8(self.track(name))?.into();
         }
         Ok(slots)
     }
 
-    pub fn discover(
-        &mut self,
-        root: &[u8],
-        pictures_and_midi: &[MediaPath<'_>],
-    ) -> io::Result<Discovery> {
+    pub fn discover(&mut self, root: &[u8], pictures_and_midi: &[MediaPath<'_>]) -> io::Result<Discovery> {
         if pictures_and_midi.len() != FIRST_AUDIO_SLOT {
-            return Err(io::Error::other(
-                "Expected cover, background, video and MIDI paths",
-            ));
+            return Err(io::Error::other("Expected cover, background, video and MIDI paths"));
         }
-        self.stems
-            .reserve(STEM_RULES.len().saturating_sub(self.stems.len()));
+        self.stems.reserve(STEM_RULES.len().saturating_sub(self.stems.len()));
         for &(name, _) in STEM_RULES {
             self.entry(name);
         }
@@ -481,11 +431,7 @@ fn resolve(base: &Path, hint: &str) -> PathBuf {
 }
 
 impl super::types::Chart {
-    pub fn import_metadata(
-        &mut self,
-        root: &[u8],
-        meta: &mut crate::charts::types::Metadata,
-    ) -> io::Result<()> {
+    pub fn import_metadata(&mut self, root: &[u8], meta: &mut crate::charts::types::Metadata) -> io::Result<()> {
         self.info.take_metadata(meta);
         self.timeline.preview = meta.preview_start;
         let folder = media_base(root)?;
@@ -504,23 +450,15 @@ impl super::types::Chart {
             ("Vocals", &meta.vocals),
         ] {
             if !hint.is_empty() {
-                *self.music.entry(track) =
-                    resolve(&folder, hint).into_os_string().into_encoded_bytes();
+                *self.music.entry(track) = resolve(&folder, hint).into_os_string().into_encoded_bytes();
             }
         }
         Ok(())
     }
 
     pub fn discover_media(&mut self, root: &[u8]) -> io::Result<Discovery> {
-        let paths = [
-            &mut self.cover,
-            &mut self.background,
-            &mut self.video,
-            &mut self.midi,
-        ];
-        let fields = paths
-            .each_ref()
-            .map(|name| MediaPath { bytes: &name.bytes });
+        let paths = [&mut self.cover, &mut self.background, &mut self.video, &mut self.midi];
+        let fields = paths.each_ref().map(|name| MediaPath { bytes: &name.bytes });
         let result = self.music.discover(root, &fields)?;
         if result.scanned {
             self.cache.media_fingerprint = result.fingerprint;
@@ -555,22 +493,14 @@ fn mingw_song_hints_keep_the_native_directory_spelling() {
         vocals: "D:/vocals.ogg".into(),
         ..Default::default()
     };
-    chart
-        .import_metadata(b"D:/Songs/Artist/", &mut meta)
-        .unwrap();
+    chart.import_metadata(b"D:/Songs/Artist/", &mut meta).unwrap();
     assert_eq!(chart.video.bytes, b"E:/Songs/Artist/film.avi");
     assert_eq!(chart.cover.bytes, br"D:\art\cover.jpg");
     #[cfg(not(performous_libcxx))]
     assert_eq!(chart.background.bytes, br"D:\\share\wall.jpg");
     #[cfg(performous_libcxx)]
     assert_eq!(chart.background.bytes, br"\\share\wall.jpg");
-    assert_eq!(
-        chart.music.track("background"),
-        b"D:/Songs/Artist/../track.ogg"
-    );
-    assert_eq!(
-        chart.music.track("Instrumental"),
-        "C:/Songs/Artist/音楽.ogg".as_bytes()
-    );
+    assert_eq!(chart.music.track("background"), b"D:/Songs/Artist/../track.ogg");
+    assert_eq!(chart.music.track("Instrumental"), "C:/Songs/Artist/音楽.ogg".as_bytes());
     assert_eq!(chart.music.track("Vocals"), b"D:/vocals.ogg");
 }

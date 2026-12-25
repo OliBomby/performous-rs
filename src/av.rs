@@ -118,20 +118,13 @@ unsafe extern "C" {
         dest: Planes<'_>,
         dest_strides: Strides<'_>,
     ) -> i32;
-    safe fn performous_av_stream(
-        output: Handle<'_, Format>,
-        index: u32,
-    ) -> Option<Handle<'_, Stream>>;
+    safe fn performous_av_stream(output: Handle<'_, Format>, index: u32) -> Option<Handle<'_, Stream>>;
     safe fn performous_av_index(stream: Handle<'_, Stream>) -> i32;
     safe fn av_find_input_format(name: abistr::CStrPtr<'_>) -> Option<Handle<'static, Driver>>;
     safe fn av_frame_alloc() -> Option<Owner<Frame>>;
     safe fn av_packet_alloc() -> Option<Owner<Packet>>;
     safe fn avcodec_alloc_context3(codec: Handle<'_, Codec>) -> Option<Owner<CodecContext>>;
-    safe fn avcodec_open2(
-        ctx: Handle<'_, CodecContext>,
-        codec: Option<Handle<'_, Codec>>,
-        options: Null,
-    ) -> i32;
+    safe fn avcodec_open2(ctx: Handle<'_, CodecContext>, codec: Option<Handle<'_, Codec>>, options: Null) -> i32;
     safe fn avformat_free_context(ctx: NonNull<Format>);
     safe fn sws_freeContext(scaler: NonNull<Scaler>);
     safe fn performous_av_parameters(stream: Handle<'_, Stream>) -> Handle<'_, Parameters>;

@@ -109,19 +109,14 @@ mod tests {
 
     #[test]
     fn off_vocal_model_follows_the_audio_menu_and_factory_reset() {
-        use crate::settings::{item, settings, types::Layer};
+        use crate::settings::{settings, types::Layer};
 
         let mut loader = settings();
         loader
             .apply(include_str!("../../data/config/schema.xml"), Layer::Schema)
             .unwrap();
-        let entry = loader
-            .finish()
-            .items
-            .into_iter()
-            .find(|entry| entry.name == "audio/off_vocal_model")
-            .unwrap();
-        let mut choice = item(entry);
+        let mut choice = loader.items.remove("audio/off_vocal_model").unwrap();
+        choice.publish();
         assert_eq!(off_vocal_model(), OffVocalModel::Mdx);
         choice.change(1);
         assert_eq!(off_vocal_model(), OffVocalModel::BsRoformer);

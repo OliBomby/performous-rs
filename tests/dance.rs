@@ -22,10 +22,7 @@ fn atlas_and_pad_spacing() {
         assert_eq!(pad.panels as usize, order.len());
         assert_eq!(pad.width, 4.0);
         for (x, slot) in pad.x.iter().zip(order) {
-            assert_eq!(
-                *x,
-                pad.scale * (-0.5 * order.len() as f32 + *slot as f32 + 0.5)
-            );
+            assert_eq!(*x, pad.scale * (-0.5 * order.len() as f32 + *slot as f32 + 0.5));
         }
     }
     assert_eq!(layout("unknown").panels, 0);

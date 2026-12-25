@@ -3,10 +3,7 @@
 use super::{config_file, language_setting, save, types::*};
 use crate::assets::{locations, types::SystemPaths};
 use crate::devices::backend;
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use std::io;
 
 pub struct PendingSave {
@@ -27,22 +24,21 @@ impl PendingSave {
             return Ok(Effect::None);
         }
 
-        let mut entry = item.value.stored_value(name).map_err(|e| e.to_string())?;
+        let mut entry = item.stored_value(name).map_err(|e| e.to_string())?;
         let mut effect = Effect::None;
         match name {
             "audio/backend" => {
                 // The menu holds a label index. The file holds a PortAudio host API ID.
                 let old = backend(&item.previous)?;
                 let new = backend(item.enum_name())?;
-                entry.value.numeric = f64::from(new);
+                entry.value = Setting::Count(new.try_into().map_err(|_| "Invalid audio backend ID")?);
                 if new != old {
                     effect = Effect::Restart;
                 }
             }
             "game/language" => {
-                let setting =
-                    language_setting(language, item.enum_name(), !item.previous.is_empty());
-                entry.value.numeric = f64::from(setting.id);
+                let setting = language_setting(language, item.enum_name(), !item.previous.is_empty());
+                entry.value = Setting::Count(setting.id);
                 if setting.apply {
                     effect = Effect::Language;
                 }
@@ -70,9 +66,7 @@ impl PendingSave {
     // must finish that pass before the old user file is removed.
     pub(crate) fn commit(&self) -> Result<bool, String> {
         let paths = locations();
-        self.persist(paths, |file| {
-            paths.label_bytes(file).map_err(|e| e.to_string())
-        })
+        self.persist(paths, |file| paths.label_bytes(file).map_err(|e| e.to_string()))
     }
 
     fn persist(
@@ -84,11 +78,7 @@ impl PendingSave {
         let path = file.as_os_str().as_encoded_bytes();
         match self.write(&file) {
             Ok(true) => {
-                record(
-                    System::Config,
-                    Level::Notice,
-                    b"Configuration saved to file.",
-                );
+                record(System::Config, Level::Notice, b"Configuration saved to file.");
                 let label = display(path)?;
                 record(
                     System::Config,
@@ -152,11 +142,7 @@ mod tests {
         let mut pending = pending_save(false);
         pending.values.push(Output {
             name: "game/on".into(),
-            kind: "bool".into(),
-            value: Value {
-                numeric: 1.0,
-                ..Default::default()
-            },
+            value: Setting::Flag(true),
             ..Default::default()
         });
         let display = |bytes: &[u8]| Ok(bytes.to_vec());
@@ -167,10 +153,7 @@ mod tests {
         pending.system = true;
         fs::write(&system, b"blocked").unwrap();
         let err = pending.persist(&paths, display).unwrap_err();
-        assert_eq!(
-            err,
-            format!("Unable to save {}", system.join("config.xml").display())
-        );
+        assert_eq!(err, format!("Unable to save {}", system.join("config.xml").display()));
         assert_eq!(fs::read(user.join("config.xml")).unwrap(), original);
         fs::remove_file(&system).unwrap();
         assert!(pending.persist(&paths, display).unwrap());

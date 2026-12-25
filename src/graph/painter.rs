@@ -1,9 +1,9 @@
 //! The drawing operations used by menus, text and gameplay share a
 //! current program, attribute array and uniform buffer.
 use crate::{
-    display::types::{DanceNote, LyricColors, Matrices, Matrix},
+    display::types::DanceNote,
     gl::{self, TRIANGLE_STRIP, Uniform},
-    textures::types::{BlendState, TextureDriver, Vertex},
+    textures::types::{BlendState, TextureDriver},
 };
 use std::marker::PhantomData;
 
@@ -51,21 +51,6 @@ impl Painter {
         performous_glBlendFunc()(factors.source, factors.destination);
     }
 
-    pub(super) fn submit_arrays(&self, mode: u32, vertices: &[Vertex]) -> [u32; 3] {
-        let entry = gl::error();
-        let mut uploaded = 0;
-        if !vertices.is_empty() {
-            self.upload_vertices(vertices);
-            uploaded = gl::error();
-            gl::draw(mode, 0, vertices.len() as i32);
-        }
-        [entry, uploaded, gl::error()]
-    }
-
-    pub(super) fn upload_vertices(&self, vertices: &[Vertex]) {
-        gl::vertices(vertices);
-    }
-
     pub(super) fn draw_ranges(&self, first: &[i32], counts: &[i32]) {
         #[repr(transparent)]
         struct Ranges<'a>(*const i32, PhantomData<&'a [i32]>);
@@ -91,15 +76,5 @@ impl Painter {
         } else {
             gl::draw(TRIANGLE_STRIP, draw.first[0], draw.counts[0]);
         }
-    }
-
-    pub(crate) fn upload_matrices(&self, matrices: &Matrices) {
-        matrices.upload(0);
-    }
-    pub(crate) fn upload_color(&self, offset: usize, color: &Matrix) {
-        color.upload(offset);
-    }
-    pub(crate) fn lyric_colors(&self, offset: usize, colors: &LyricColors) {
-        colors.upload(offset);
     }
 }

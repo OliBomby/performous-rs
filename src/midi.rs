@@ -85,10 +85,7 @@ struct Reader<R> {
 
 impl<R: BufRead> Reader<R> {
     fn read(&mut self, buf: &mut [u8]) -> Parsed<()> {
-        self.remaining = self
-            .remaining
-            .checked_sub(buf.len() as u64)
-            .ok_or(TRUNCATED)?;
+        self.remaining = self.remaining.checked_sub(buf.len() as u64).ok_or(TRUNCATED)?;
         self.stream.read_exact(buf).map_err(|_| TRUNCATED)
     }
 
@@ -157,9 +154,7 @@ impl<R: BufRead> Reader<R> {
             return Err(TRUNCATED);
         }
         bytes.clear();
-        bytes
-            .try_reserve(count as usize)
-            .map_err(|_| "MIDI event too large")?;
+        bytes.try_reserve(count as usize).map_err(|_| "MIDI event too large")?;
         bytes.resize(count as usize, 0);
         self.read(bytes)
     }
@@ -193,9 +188,7 @@ pub fn read_header(chart: &mut Chart) -> Parsed<f64> {
             continue;
         }
         if track.vocal {
-            chart
-                .vocals
-                .insert(crate::charts::vocal_part(&track.name, &track.name));
+            chart.vocals.insert(crate::charts::vocal_part(&track.name, &track.name));
         } else {
             chart.band.add_header(&track.name);
         }
@@ -236,9 +229,8 @@ pub fn parse(data: &[u8]) -> Parsed<File> {
 }
 
 fn read_file(mut stream: Reader<impl BufRead>) -> Parsed<File> {
-    let (format, count, division) = stream.chunk(b"MThd", |header| {
-        Ok((header.word()?, header.word()?, header.word()?))
-    })?;
+    let (format, count, division) =
+        stream.chunk(b"MThd", |header| Ok((header.word()?, header.word()?, header.word()?)))?;
     if format > 1 {
         return Err("Unsupported MIDI format (only 0 and 1 are supported)");
     }
@@ -311,11 +303,8 @@ impl File {
         if beats >= MAX_BEATS || beats.checked_mul(stride).is_none() {
             return result;
         }
-        result.beats = (0..=beats)
-            .map(|t| self.seconds(t * stride) + start)
-            .collect();
-        let mut instruments =
-            BTreeMap::<&str, BTreeMap<u8, Vec<crate::guitar::types::Span>>>::new();
+        result.beats = (0..=beats).map(|t| self.seconds(t * stride) + start).collect();
+        let mut instruments = BTreeMap::<&str, BTreeMap<u8, Vec<crate::guitar::types::Span>>>::new();
         for track in &self.tracks {
             if track.vocal || track.name.is_empty() {
                 continue;
@@ -404,11 +393,7 @@ impl File {
         Ok(())
     }
 
-    fn read_track(
-        &mut self,
-        reader: &mut Reader<impl BufRead>,
-        lyric: &mut Vec<u8>,
-    ) -> Parsed<Track> {
+    fn read_track(&mut self, reader: &mut Reader<impl BufRead>, lyric: &mut Vec<u8>) -> Parsed<Track> {
         let mut notes: BTreeMap<u8, Vec<Note>> = BTreeMap::new();
         let mut lyrics: Vec<Lyric> = Vec::new();
         let (mut name, mut vocal) = ("", false);
@@ -416,14 +401,10 @@ impl File {
         let mut running = None;
         let mut payload = Vec::new();
         loop {
-            tick = tick
-                .checked_add(reader.varlen()?)
-                .ok_or("MIDI timestamp overflow")?;
+            tick = tick.checked_add(reader.varlen()?).ok_or("MIDI timestamp overflow")?;
             let first = reader.byte()?;
             let status = match first {
-                0..=0x7f => running.ok_or(
-                    "Invalid MIDI file (first MIDI Event of a track wants running status)",
-                )?,
+                0..=0x7f => running.ok_or("Invalid MIDI file (first MIDI Event of a track wants running status)")?,
                 0x80..=0xef => {
                     running = Some(first);
                     first
@@ -479,11 +460,7 @@ impl File {
                 0x80..=0xef => {
                     let pitch = if first < 0x80 { first } else { reader.byte()? };
                     let kind = status >> 4;
-                    let velocity = if matches!(kind, 12 | 13) {
-                        0
-                    } else {
-                        reader.byte()?
-                    };
+                    let velocity = if matches!(kind, 12 | 13) { 0 } else { reader.byte()? };
                     let off = kind == 8 || (kind == 9 && velocity == 0);
                     let lane = notes.entry(pitch).or_default();
                     if off {
@@ -491,10 +468,7 @@ impl File {
                             n.end = tick;
                         }
                     } else {
-                        lane.push(Note {
-                            begin: tick,
-                            end: 0,
-                        });
+                        lane.push(Note { begin: tick, end: 0 });
                     }
                     if !vocal || pitch < 20 {
                         continue;
@@ -522,10 +496,7 @@ impl File {
             }
         }
         self.ts_last = self.ts_last.max(tick);
-        let lanes = notes
-            .into_iter()
-            .map(|(pitch, notes)| Lane { pitch, notes })
-            .collect();
+        let lanes = notes.into_iter().map(|(pitch, notes)| Lane { pitch, notes }).collect();
         Ok(Track {
             name: name.into(),
             vocal,
@@ -617,11 +588,7 @@ impl File {
                 end,
             });
         }
-        for marker in track
-            .lyrics
-            .iter()
-            .filter(|l| matches!(l.pitch, 103 | 116 | 124))
-        {
+        for marker in track.lyrics.iter().filter(|l| matches!(l.pitch, 103 | 116 | 124)) {
             let time = self.seconds(marker.begin) + start;
             if let Some(s) = out
                 .iter_mut()

@@ -60,8 +60,7 @@ impl Frame<'_> {
         let format = settings.date.get();
         let date = std::str::from_utf8(format.selected_option()?)?;
         let level = settings.difficulty.get().count()?;
-        self.book
-            .append_panel(song, self.locale, level, date, label)
+        self.book.append_panel(song, self.locale, level, date, label)
     }
 }
 
@@ -76,15 +75,14 @@ impl Screen {
     ) -> Result<()> {
         if !frame.songs.visible().is_empty() {
             let far = display::configured_background(painter.settings())?;
-            painter.transformed(window, Layer::Model, &far, |window| -> Result<()> {
+            window.transformed(Layer::Model, &far, |window| -> Result<()> {
                 let length = frame.output.duration();
                 let time = preview_time(art.delayed(frame.output, painter)?, length);
                 if art.media.has_movie() {
-                    art.media
-                        .draw_movie(painter, window, time, Some(&art.default))?;
+                    art.media.draw_movie(painter, window, time, Some(&art.default))?;
                     return Ok(());
                 }
-                painter.image_at(window, &art.default, &painter.area(&art.default))?;
+                window.image_at(&art.default, &painter.area(&art.default));
                 if art.media.has_picture() {
                     let image = &art.media.picture;
                     let storage = image.storage();
@@ -92,9 +90,7 @@ impl Screen {
                     let bg = self.backdrop(storage.width as f32, area.aspect);
                     if bg.zoom {
                         let scale = display::scale(bg.scale, bg.scale, bg.scale);
-                        painter.transformed(window, Layer::Model, &scale, |window| {
-                            painter.image_at(window, image, &area)
-                        })?;
+                        window.transformed(Layer::Model, &scale, |window| window.image_at(image, &area));
                     } else {
                         // This path uses repeat wrapping with the existing blend mode.
                         let uv = Uv {
@@ -103,7 +99,7 @@ impl Screen {
                             right: bg.right,
                             bottom: 5.,
                         };
-                        painter.paint_quad(window, image, &area.quad(height, uv, false, &[]))?;
+                        window.paint_quad(image, &area.quad(height, uv, false, &[]));
                     }
                 }
                 Ok(())
@@ -114,7 +110,7 @@ impl Screen {
         }
         let theme = art.theme.as_ref().ok_or("Missing browser theme")?;
         for image in [&art.ground, &theme.bg] {
-            painter.image_at(window, image, &painter.area(image))?;
+            window.image_at(image, &painter.area(image));
         }
         let mut layout = Carousel {
             current: frame.songs.target(),
@@ -150,7 +146,7 @@ impl Screen {
         let playlist = frame.queue.snapshot();
         let c = covers.queue_brightness;
         let tint = display::diagonal(c, c, c, 1.);
-        painter.transformed(window, Layer::Color, &tint, |window| {
+        window.transformed(Layer::Color, &tint, |window| {
             let count = playlist.items().len();
             for (index, entry) in playlist.items().iter().enumerate().rev() {
                 let item = queued_cover(index, count);
@@ -196,7 +192,7 @@ impl Screen {
                     if !storage.empty() {
                         let mut area = storage.area;
                         super::jukebox_cover(&mut area, &theme.song.dimensions, height);
-                        painter.place_image(window, image, &area)?;
+                        window.place_image(image, &area);
                     }
                 }
                 theme.song.draw_bytes(painter, window, self.caption())?;
@@ -218,9 +214,7 @@ impl Screen {
                 self.prepare_instruments(song, height);
                 painter.triangles(window, &art.instruments, self.icon_vertices())?;
             }
-            theme
-                .hiscores
-                .draw_bytes(painter, window, self.score_text())?;
+            theme.hiscores.draw_bytes(painter, window, self.score_text())?;
         }
         if self.popup_open() {
             art.popup

@@ -44,9 +44,7 @@ fn length(n: usize) -> io::Result<i32> {
 
 // Query the required size in output units. Use initialized storage for the
 // second call, also handling a shorter conversion if the active page changes.
-fn convert<T: Default + Clone>(
-    mut call: impl FnMut(*mut T, i32) -> io::Result<i32>,
-) -> io::Result<Vec<T>> {
+fn convert<T: Default + Clone>(mut call: impl FnMut(*mut T, i32) -> io::Result<i32>) -> io::Result<Vec<T>> {
     let count = call(ptr::null_mut(), 0)?;
     if count <= 0 {
         return Err(io::Error::last_os_error());
@@ -124,16 +122,7 @@ fn encode(page: u32, bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
     let len = length(wide.len())?;
     let result = convert(|out, size| {
         let write = |flags, used: Option<&mut i32>| {
-            WideCharToMultiByte(
-                page,
-                flags,
-                wide.as_ptr(),
-                len,
-                out,
-                size,
-                ptr::null(),
-                used,
-            )
+            WideCharToMultiByte(page, flags, wide.as_ptr(), len, out, size, ptr::null(), used)
         };
         let mut replaced = 0;
         let written = write(WC_NO_BEST_FIT_CHARS, Some(&mut replaced));
@@ -165,14 +154,8 @@ mod tests {
     #[test]
     fn unicode_paths_preserve_embedded_nuls_without_substitution() {
         for s in ["", "c:\\Music\\Zoë", "\\\\Server\\雪\0𐀀"] {
-            assert_eq!(
-                decode(CP_UTF8, s.as_bytes()).unwrap().as_ref(),
-                s.as_bytes()
-            );
-            assert_eq!(
-                encode(CP_UTF8, s.as_bytes()).unwrap().as_ref(),
-                s.as_bytes()
-            );
+            assert_eq!(decode(CP_UTF8, s.as_bytes()).unwrap().as_ref(), s.as_bytes());
+            assert_eq!(encode(CP_UTF8, s.as_bytes()).unwrap().as_ref(), s.as_bytes());
         }
         assert!(decode(CP_UTF8, b"\xff").is_err());
         assert!(encode(CP_UTF8, b"\xc0\x80").is_err());

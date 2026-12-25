@@ -58,20 +58,13 @@ fn svg_namespace_and_property_order_control_text_style() {
     </s:svg>"##;
     let style = text_theme(xml).unwrap();
     assert!(text_theme(&xml.replace("6px", "6em")).is_err());
-    assert_eq!(
-        (style.width, style.height, style.x, style.y),
-        (10.5, 6.0, -3.125, 2.0)
-    );
+    assert_eq!((style.width, style.height, style.x, style.y), (10.5, 6.0, -3.125, 2.0));
     assert_eq!(style.font_family, "A & B");
     assert_eq!(style.font_size, 10.0);
     assert_eq!(style.fill, color("#123456").channels);
     assert_eq!(style.stroke[3], 0.35);
     assert_eq!(style.anchor, "middle");
-    assert!(
-        text_theme(&xml.replace(" y=\"2\"", ""))
-            .unwrap_err()
-            .ends_with(" y")
-    );
+    assert!(text_theme(&xml.replace(" y=\"2\"", "")).unwrap_err().ends_with(" y"));
 }
 
 #[test]
@@ -105,13 +98,7 @@ fn lyric_zoom_keeps_centers_and_clips_to_the_original_screen_edge() {
 #[test]
 fn lyric_highlights_grow_in_place_without_adding_spacing_or_clipping() {
     use performous::graph::{text_layout, types::TextPart};
-    for widths in [
-        [80., 300.],
-        [300., 80.],
-        [5., 2000.],
-        [2000., 5.],
-        [1400., 0.],
-    ] {
+    for widths in [[80., 300.], [300., 80.], [5., 2000.], [2000., 5.], [1400., 0.]] {
         let mut parts = widths.map(|width| TextPart {
             width,
             height: 50.,
@@ -143,9 +130,7 @@ fn tab_stops_measure_only_nonempty_fields_within_the_original_limits() {
     let text = "heading\n\n夏\t\t42\n\tb\tc\t\n";
     let mut cols = cells(text.as_bytes());
     assert_eq!(
-        cols.iter()
-            .map(|c| &text[c.start..c.start + c.len])
-            .collect::<Vec<_>>(),
+        cols.iter().map(|c| &text[c.start..c.start + c.len]).collect::<Vec<_>>(),
         ["夏", "42", "b", "c"]
     );
     for (cell, width) in cols.iter_mut().zip([10.25, 8.0, 5.0, 9.5]) {
@@ -198,14 +183,7 @@ fn lyric_lookalikes_follow_the_word_across_notes_and_keep_highlight_boundaries()
 #[test]
 fn lyric_lookalikes_leave_cyrillic_words_and_other_scripts_intact() {
     use performous::graph::types::{Line, TextRun};
-    let track = sung(&[
-        "Hello,сосна ",
-        "СОС мир ",
-        "ЯзыкA ",
-        "歌 αβ ",
-        "рор song",
-        " Сafé Noёl",
-    ]);
+    let track = sung(&["Hello,сосна ", "СОС мир ", "ЯзыкA ", "歌 αβ ", "рор song", " Сafé Noёl"]);
     let line = Line {
         zoom: vec![1.; 6],
         ..Default::default()
@@ -230,10 +208,7 @@ fn lyric_cache_reuses_measured_syllables_and_updates_zoom_on_every_frame() {
     };
     assert!(run.update_lyrics(&track, &line));
     assert_eq!(run.bytes, "déjà".as_bytes());
-    assert_eq!(
-        run.glyphs.iter().map(|g| g.end).collect::<Vec<_>>(),
-        [3, 3, 6]
-    );
+    assert_eq!(run.glyphs.iter().map(|g| g.end).collect::<Vec<_>>(), [3, 3, 6]);
     for g in &mut run.glyphs {
         g.width = 12.;
         g.height = 9.;

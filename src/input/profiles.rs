@@ -48,11 +48,7 @@ fn button(device: DevType, name: &str, warnings: &mut Vec<String>) -> u32 {
     GENERIC_UNASSIGNED
 }
 
-fn mappings(
-    node: Node<'_, '_>,
-    device: DevType,
-    warnings: &mut Vec<String>,
-) -> Result<Vec<Mapping>, String> {
+fn mappings(node: Node<'_, '_>, device: DevType, warnings: &mut Vec<String>) -> Result<Vec<Mapping>, String> {
     let mut result = BTreeMap::new();
     for group in node.children().filter(|n| n.has_tag_name("mapping")) {
         for entry in group.children().filter(Node::is_element) {
@@ -79,10 +75,7 @@ pub fn parse_profiles(text: &str) -> Result<Profiles, String> {
     if !root.has_tag_name("controllers") {
         return Ok(profiles);
     }
-    for (section, source) in [
-        ("joystick", SourceType::Joystick),
-        ("midi", SourceType::Midi),
-    ] {
+    for (section, source) in [("joystick", SourceType::Joystick), ("midi", SourceType::Midi)] {
         for node in root
             .children()
             .filter(|n| n.has_tag_name(section))
@@ -134,9 +127,8 @@ pub fn parse_profiles(text: &str) -> Result<Profiles, String> {
                 profile.device_min = unsigned(filter, "min", Some(0))?;
                 profile.device_max = unsigned(filter, "max", Some(u32::MAX))?;
                 if let Some(value) = filter.attribute("latency") {
-                    profile.latency = number(value).map_err(|_| {
-                        error(filter, &format!("attribute latency value invalid: {value}"))
-                    })?;
+                    profile.latency = number(value)
+                        .map_err(|_| error(filter, &format!("attribute latency value invalid: {value}")))?;
                 }
             }
             if let Some(channel) = unique(node.children().filter(|n| n.has_tag_name("channel"))) {

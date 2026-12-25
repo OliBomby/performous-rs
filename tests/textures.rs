@@ -43,10 +43,7 @@ fn completion_moves_the_original_allocation_and_is_applied_once() {
     });
     let batch = queue.take_ready();
     let result = &batch[0];
-    assert_eq!(
-        (result.ticket, result.width, result.height),
-        (ticket, 640, 480)
-    );
+    assert_eq!((result.ticket, result.width, result.height), (ticket, 640, 480));
     assert_eq!(result.pixels.as_ptr(), allocation);
     assert_eq!(batch[1].ticket, empty);
     assert!(queue.take_ready().is_empty());
@@ -149,12 +146,7 @@ fn texture_strips_match_the_glm_reference_for_all_layout_modes() {
             bottom: sample(),
         };
         let matrix: [f32; 9] = std::array::from_fn(|_| sample());
-        let strip = d.quad(
-            virtual_height,
-            uv,
-            i % 3 == 1,
-            if i % 3 == 2 { &matrix } else { &[] },
-        );
+        let strip = d.quad(virtual_height, uv, i % 3 == 1, if i % 3 == 2 { &matrix } else { &[] });
         for value in [
             d.aspect,
             d.width,
@@ -196,10 +188,7 @@ fn progress_and_level_meters_keep_anchored_and_sliding_end_caps() {
     assert_eq!((empty.x, empty.uv.left, empty.uv.right), (-5., 0.75, 1.));
     bar.direction = Direction::Vertical;
     let vertical = bar.fill(0.5, 8., 16.).unwrap();
-    assert_eq!(
-        (vertical.y, vertical.uv.top, vertical.uv.bottom),
-        (5., 0., 0.5625)
-    );
+    assert_eq!((vertical.y, vertical.uv.top, vertical.uv.bottom), (5., 0., 0.5625));
     bar.sliding = false;
     let full = bar.fill(2., 8., 16.).unwrap();
     assert_eq!((full.y, full.uv.top, full.uv.bottom), (0., 0.25, 0.875));
@@ -299,10 +288,7 @@ fn texture_worker_returns_failed_tickets_and_joins_cleanly() {
         frames.extend(queue.take_ready());
         thread::sleep(Duration::from_millis(1));
     }
-    assert_eq!(
-        frames.iter().map(|f| f.ticket).collect::<Vec<_>>(),
-        [first, second]
-    );
+    assert_eq!(frames.iter().map(|f| f.ticket).collect::<Vec<_>>(), [first, second]);
     assert!(frames.iter().all(|f| f.pixels.is_empty()));
     drop(worker);
 }
@@ -331,34 +317,14 @@ fn repeated_movie_uploads_keep_filter_state_until_a_resize_or_mode_change() {
     let next = image.upload(1920, 1080, Format::Bgr, false, 1).unwrap();
     assert!(next.reuse && next.swap && !next.configure);
     assert!(image.extend_levels(3));
-    assert!(
-        !image
-            .upload(1920, 1080, Format::Rgb, false, 3)
-            .unwrap()
-            .configure
-    );
-    assert!(
-        image
-            .upload(1920, 1080, Format::Rgb, false, 0)
-            .unwrap()
-            .configure
-    );
+    assert!(!image.upload(1920, 1080, Format::Rgb, false, 3).unwrap().configure);
+    assert!(image.upload(1920, 1080, Format::Rgb, false, 0).unwrap().configure);
     let text = image.upload(1920, 1080, Format::Argb, true, 4).unwrap();
     assert!(text.configure && !text.reuse);
     assert_eq!(image.levels, 0);
     assert_eq!((text.min_filter, text.mag_filter), (0x2601, 0x2600));
-    assert!(
-        !image
-            .upload(1920, 1080, Format::Argb, true, 4)
-            .unwrap()
-            .configure
-    );
-    assert!(
-        image
-            .upload(1280, 720, Format::Rgb, false, 0)
-            .unwrap()
-            .configure
-    );
+    assert!(!image.upload(1920, 1080, Format::Argb, true, 4).unwrap().configure);
+    assert!(image.upload(1280, 720, Format::Rgb, false, 0).unwrap().configure);
 }
 
 #[test]
@@ -369,19 +335,10 @@ fn moving_a_texture_keeps_its_screen_anchor_until_explicitly_reset() {
     assert_eq!((image.left(), image.top(0.75)), (-0.25, -0.25));
     image.centered(0.25, 0.125).fixed_height(0.125);
     assert_eq!((image.left(), image.top(0.75)), (0.125, -0.3125));
-    image
-        .right_at(0.0)
-        .screen_bottom(-0.125)
-        .fit_inside(0.25, 0.5);
+    image.right_at(0.0).screen_bottom(-0.125).fit_inside(0.25, 0.5);
     assert_eq!((image.left(), image.top(0.75)), (-0.25, 0.125));
-    image
-        .shift(0.125, -0.0625)
-        .screen_center(0.0)
-        .bottom_at(0.125);
+    image.shift(0.125, -0.0625).screen_center(0.0).bottom_at(0.125);
     assert_eq!((image.left(), image.top(0.75)), (-0.125, 0.0));
     image.middle(0.).top_at(0.25).stretch(0.75, 0.25);
-    assert_eq!(
-        (image.left(), image.top(0.75), image.aspect),
-        (-0.375, 0.25, 3.0)
-    );
+    assert_eq!((image.left(), image.top(0.75), image.aspect), (-0.375, 0.25, 3.0));
 }

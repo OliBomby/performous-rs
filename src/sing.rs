@@ -12,12 +12,10 @@ pub use band::Band;
 use band::play_stage;
 mod controls;
 mod frame;
-mod pass;
 pub use frame::Outcome;
 pub(crate) use frame::place_hud;
 pub(crate) use frame::{prepare_stage, render_stage, stage_event};
-use pass::StagePass;
-pub(crate) use pass::StageUpdate;
+use host::StagePass;
 mod load;
 mod screen;
 pub(crate) use controls::join_attempt;
@@ -491,10 +489,7 @@ impl Stage {
         if restart_timer {
             self.show_autoplay = !self.show_autoplay;
         }
-        Caption {
-            prompt,
-            restart_timer,
-        }
+        Caption { prompt, restart_timer }
     }
 }
 
@@ -590,11 +585,7 @@ pub fn timer(time: f64, length: f64) -> Timer {
     Timer {
         seconds: seconds as u32,
         ready: !progress.is_nan(),
-        progress: if progress.is_nan() {
-            0.0
-        } else {
-            progress as f32
-        },
+        progress: if progress.is_nan() { 0.0 } else { progress as f32 },
     }
 }
 

@@ -70,9 +70,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
         }],
         stops,
     );
-    let name = rec
-        .save_dance(dir.path(), &notes, "test", options(), &charts)
-        .unwrap();
+    let name = rec.save_dance(dir.path(), &notes, "test", options(), &charts).unwrap();
     let report = dir.path().join("reports").join("performous-report-1.json");
     assert_eq!(name, report);
     let data = fs::read_to_string(report).unwrap();
@@ -126,10 +124,7 @@ fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
         let index = band.part_index(name).unwrap();
         let track = &mut band.parts[index];
         for pitch in [103, 72, 96, 110, 75, 96, 124] {
-            track
-                .lane_mut(pitch)
-                .notes
-                .push(Span { begin: 1., end: 2. });
+            track.lane_mut(pitch).notes.push(Span { begin: 1., end: 2. });
         }
         assert!(track.frets.windows(2).all(|p| p[0].pitch < p[1].pitch));
         rec.chart(name, level);
@@ -241,15 +236,9 @@ fn expert_chart_keeps_solos_and_excludes_hard_notes() {
     let mut band = cached_band(false, false, true);
     for pitch in [96, 84, 103] {
         let note = if pitch == 103 {
-            Span {
-                begin: 0.,
-                end: 10.,
-            }
+            Span { begin: 0., end: 10. }
         } else {
-            Span {
-                begin: 1.,
-                end: 1.5,
-            }
+            Span { begin: 1., end: 1.5 }
         };
         band.parts[0].lane_mut(pitch).notes.push(note);
     }
@@ -275,10 +264,5 @@ fn matching_note_contents_get_the_same_fingerprint_and_separate_reports() {
     assert_eq!(first["song"]["fingerprint"], "fnv1a64:af63dc4c8601ec8c");
     assert_eq!(first["song"], second["song"]);
     assert!(!first.to_string().contains("performous_fingerprint"));
-    assert!(
-        reports
-            .path()
-            .join("reports/performous-report-2.json")
-            .is_file()
-    );
+    assert!(reports.path().join("reports/performous-report-2.json").is_file());
 }

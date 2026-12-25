@@ -90,9 +90,7 @@ fn awards_use_strict_thresholds_and_the_first_winner_of_a_tie() {
         let mut board = scores::Board::default();
         match category {
             Category::Singing => board.singer(score, BLUE),
-            Category::Dancing => {
-                board.instrument(score, DevType::DancePad, "Dance".into(), "Dance")
-            }
+            Category::Dancing => board.instrument(score, DevType::DancePad, "Dance".into(), "Dance"),
             Category::Band => board.instrument(score, DevType::Guitar, "Guitar".into(), "Guitar"),
         }
         assert_eq!(board.rank(), expected);

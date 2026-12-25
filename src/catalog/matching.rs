@@ -38,12 +38,7 @@ impl Group {
 
     /// The optional ASCII match wins only after all lower Unicode IDs
     /// have been checked. A Unicode query can also match an ASCII row.
-    pub(super) fn lookup(
-        &self,
-        records: &[Record],
-        artist: &[u8],
-        title: &[u8],
-    ) -> (&[usize], Option<u32>) {
+    pub(super) fn lookup(&self, records: &[Record], artist: &[u8], title: &[u8]) -> (&[usize], Option<u32>) {
         if let Some(index) = &self.index
             && let Some(key) = key(artist, title)
         {
@@ -66,8 +61,7 @@ impl Index {
             let rows = self.ascii.entry(pair).or_default();
             rows.insert(position(rows, records, row), row);
         } else {
-            self.unicode
-                .insert(position(&self.unicode, records, row), row);
+            self.unicode.insert(position(&self.unicode, records, row), row);
         }
     }
 }

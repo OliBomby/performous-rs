@@ -1,13 +1,9 @@
 //! ICU converters keep state. Each thread owns its own converters and
 //! retries a complete conversion when the first buffer is too short.
 use super::{Mapping, fill};
-use crate::icu::{
-    BUFFER_OVERFLOW, Capacity, Input, Output, diagnostic, input, with_buffer, with_input,
-};
+use crate::icu::{BUFFER_OVERFLOW, Capacity, Input, Output, diagnostic, input, with_buffer, with_input};
 use abistr::CStrPtr;
-use std::{
-    cell::RefCell, collections::HashMap, ffi::c_void, marker::PhantomData, ptr::NonNull, rc::Rc,
-};
+use std::{cell::RefCell, collections::HashMap, ffi::c_void, marker::PhantomData, ptr::NonNull, rc::Rc};
 
 #[repr(transparent)]
 struct Owned(NonNull<c_void>);
@@ -131,15 +127,9 @@ pub(super) fn legacy(bytes: &[u8], charset: &str) -> Result<Vec<u16>, String> {
         if status > 0 && status != BUFFER_OVERFLOW {
             // Diagnostics stop at the first NUL in a filename.
             let prefix = bytes.split(|&b| b == 0).next().unwrap_or_default();
-            let mut message = format!(
-                "Couldn't convert string: {}",
-                String::from_utf8_lossy(prefix)
-            );
+            let mut message = format!("Couldn't convert string: {}", String::from_utf8_lossy(prefix));
             if prefix.len() == bytes.len() {
-                message.push_str(&format!(
-                    " to UTF-8. Error: {status}: {}",
-                    diagnostic(status)
-                ));
+                message.push_str(&format!(" to UTF-8. Error: {status}: {}", diagnostic(status)));
             }
             return Err(message);
         }

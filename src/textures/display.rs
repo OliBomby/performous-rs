@@ -39,9 +39,7 @@ pub(crate) fn display_loader() -> Result<Box<DisplayLoader>, String> {
 }
 
 fn current() -> Result<Rc<Loader>, &'static str> {
-    CURRENT
-        .with_borrow(Weak::upgrade)
-        .ok_or("Missing texture loader")
+    CURRENT.with_borrow(Weak::upgrade).ok_or("Missing texture loader")
 }
 
 pub struct Ticket {
@@ -58,10 +56,7 @@ impl Drop for Ticket {
 }
 
 impl Ticket {
-    pub(crate) fn start(
-        path: &[u8],
-        image: &Rc<Texture>,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn start(path: &[u8], image: &Rc<Texture>) -> Result<Self, Box<dyn std::error::Error>> {
         // A theme swap can reuse a resident texture until the decoder finishes.
         if image.storage().width == 0 {
             image.upload(&placeholder(), false, 4)?;

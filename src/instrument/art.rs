@@ -37,9 +37,7 @@ impl BandLabel {
     }
 
     pub(super) fn translate(&mut self, painter: &Painter, key: &str) -> std::io::Result<&str> {
-        self.lookup(key, crate::settings::message_revision(), |s| {
-            painter.translate(s)
-        })
+        self.lookup(key, crate::settings::message_revision(), |s| Ok(painter.translate(s)))
     }
 }
 
@@ -92,21 +90,18 @@ impl Artwork {
     ) -> DrawResult {
         if !frame.menu {
             let depth = display::translation(0., 0., -0.5);
-            painter.transformed(window, Layer::Model, &depth, |window| -> DrawResult {
+            window.transformed(Layer::Model, &depth, |window| -> DrawResult {
                 let rows = session.counters(overlay.neck_width());
-                for (target, row) in [&mut counters.score, &mut counters.streak]
-                    .into_iter()
-                    .zip(rows)
-                {
+                for (target, row) in [&mut counters.score, &mut counters.streak].into_iter().zip(rows) {
                     let [r, g, b, a] = row.color.channels;
-                    painter.tinted(window, StarColor { r, g, b, a }, |window| -> DrawResult {
+                    window.tinted(StarColor { r, g, b, a }, |window| -> DrawResult {
                         target.prepare(painter, &row.text)?;
                         target
                             .area()
                             .middle(row.x)
                             .fixed_height(row.height)
                             .screen_bottom(row.bottom);
-                        target.draw_simple(painter, window)?;
+                        target.draw_simple(window);
                         Ok(())
                     })?;
                 }
@@ -114,14 +109,11 @@ impl Artwork {
             })?;
         }
         let hint = session.hint(frame.time);
-        painter.alpha(window, hint.alpha, |window| -> DrawResult {
+        window.alpha(hint.alpha, |window| -> DrawResult {
             if !hint.label.is_empty() {
                 self.detail.dimensions.screen_bottom(-0.02).middle(hint.x);
-                self.detail.draw_bytes(
-                    painter,
-                    window,
-                    self.hint.translate(painter, hint.label)?.as_bytes(),
-                )?;
+                self.detail
+                    .draw_bytes(painter, window, self.hint.translate(painter, hint.label)?.as_bytes())?;
             }
             Ok(())
         })?;
@@ -142,13 +134,7 @@ fn band_translation_follows_the_selected_track_and_catalog() {
         assert_eq!(label, Ok("Gitarre"));
     }
     assert_eq!(calls, 1);
-    assert_eq!(
-        caption.lookup("Bass", 0, |s| Ok::<_, ()>(s.into())),
-        Ok("Bass")
-    );
+    assert_eq!(caption.lookup("Bass", 0, |s| Ok::<_, ()>(s.into())), Ok("Bass"));
     assert_eq!(caption.lookup("Bass", 1, |_| Err(())), Err(()));
-    assert_eq!(
-        caption.lookup("Bass", 1, |_| Ok::<_, ()>("Basse".into())),
-        Ok("Basse")
-    );
+    assert_eq!(caption.lookup("Bass", 1, |_| Ok::<_, ()>("Basse".into())), Ok("Basse"));
 }

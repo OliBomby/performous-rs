@@ -32,10 +32,7 @@ impl Filename {
 #[serde(untagged)]
 pub(super) enum CachedEntry {
     Anonymous(Filename),
-    Named {
-        filename: Filename,
-        requested_by: String,
-    },
+    Named { filename: Filename, requested_by: String },
 }
 
 impl CachedEntry {
@@ -254,10 +251,7 @@ mod tests {
         assert_eq!(saved(), ["b", "a"]);
 
         let mut list = crate::playlist::list();
-        list.rebuild(
-            vec!["B".into(), "A".into(), "More".into()],
-            queue.snapshot(),
-        );
+        list.rebuild(vec!["B".into(), "A".into(), "More".into()], queue.snapshot());
         queue.dispatch(&mut list, NavButton::Start, NavMenu::None);
         queue.dispatch(&mut list, NavButton::Start, NavMenu::None);
         assert_eq!(saved(), ["a"]);

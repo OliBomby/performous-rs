@@ -25,8 +25,7 @@ mod registry;
 use crate::number::{integer, number};
 use crate::output::replace_file;
 use crate::xml::escape;
-pub use control::control;
-pub use item::{blank_item, item};
+pub use item::blank_item;
 pub use language::language_id;
 #[cfg(test)]
 use language::languages;
@@ -52,27 +51,6 @@ pub mod types {
         System,
         User,
     }
-    #[derive(Clone, Debug, Default, PartialEq)]
-    pub struct Value {
-        pub numeric: f64,
-        pub strings: Vec<String>,
-    }
-    #[derive(Debug, Default)]
-    pub struct Entry {
-        pub name: String,
-        pub kind: String,
-        pub short_desc: String,
-        pub long_desc: String,
-        pub unit: String,
-        pub multiplier: f64,
-        pub minimum: f64,
-        pub maximum: f64,
-        pub step: f64,
-        pub labels: Vec<String>,
-        pub factory: Value,
-        pub system: Value,
-        pub current: Value,
-    }
     #[derive(Debug, Default)]
     pub struct Menu {
         pub name: String,
@@ -80,29 +58,23 @@ pub mod types {
         pub long_desc: String,
         pub items: Vec<String>,
     }
-    #[derive(Default)]
-    pub struct DocumentData {
-        pub items: Vec<Entry>,
-        pub menus: Vec<Menu>,
-    }
     #[derive(Debug, Default)]
     pub struct Output {
         pub name: String,
-        pub kind: String,
-        pub value: Value,
+        pub value: Setting,
         pub selection: usize,
     }
-    #[derive(Debug, Copy, Clone, Default, PartialEq)]
-    pub(super) enum Setting {
+    #[derive(Debug, Clone, Default, PartialEq)]
+    pub enum Setting {
         #[default]
         Missing,
         Flag(bool),
         Integer(i32),
         Count(u16),
         Decimal(f32),
-        Text,
-        TextList,
-        Options,
+        Text(Field),
+        TextList(Vec<Field>),
+        Options(Vec<Field>),
     }
     #[derive(Debug, Copy, Clone, Default)]
     pub struct Bounds {
@@ -110,21 +82,7 @@ pub mod types {
         pub maximum: f64,
         pub step: f64,
     }
-    #[derive(Clone, Debug, Default, PartialEq, Eq)]
-    pub struct Field {
-        pub bytes: Vec<u8>,
-    }
-    #[derive(Clone, Debug, Default)]
-    pub struct Control {
-        pub text: Vec<Field>,
-        pub system_text: Vec<Field>,
-        pub factory_text: Vec<Field>,
-        pub(super) current: Setting,
-        pub(super) system: Setting,
-        pub(super) factory: Setting,
-        pub labels: Vec<String>,
-        pub selection: u16,
-    }
+    pub use crate::assets::types::Name as Field;
     #[derive(Clone, Debug, Default)]
     pub struct Item {
         pub name: String,
@@ -133,7 +91,11 @@ pub mod types {
         pub unit: String,
         pub multiplier: f64,
         pub bounds: Bounds,
-        pub value: Control,
+        pub current: Setting,
+        pub system: Setting,
+        pub factory: Setting,
+        pub labels: Vec<String>,
+        pub selection: u16,
         pub previous: String,
     }
     #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -171,15 +133,14 @@ pub mod types {
     pub use super::control::Change;
 
     pub use super::labels::Labels;
-    pub(crate) use super::labels::config_labels;
 }
 
 use types::*;
 
 #[derive(Default)]
 pub struct Settings {
-    items: BTreeMap<String, Entry>,
-    menus: Vec<Menu>,
+    pub items: BTreeMap<String, Item>,
+    pub menus: Vec<Menu>,
 }
 
 pub fn settings() -> Box<Settings> {
@@ -192,10 +153,7 @@ fn config_file(paths: &crate::assets::types::SystemPaths, system: bool) -> std::
 }
 
 fn load_settings() -> Result<Settings, String> {
-    use crate::logging::{
-        record,
-        types::{Level, System},
-    };
+    use crate::logging::{Level, System, record};
     let paths = crate::assets::locations();
     let mut loader = Settings::default();
     for (path, layer) in [
@@ -203,9 +161,7 @@ fn load_settings() -> Result<Settings, String> {
         (config_file(paths, true), Layer::System),
         (config_file(paths, false), Layer::User),
     ] {
-        if let Some(warnings) =
-            crate::xml::load_layer(&path, System::Config, |xml| loader.apply(xml, layer))?
-        {
+        if let Some(warnings) = crate::xml::load_layer(&path, System::Config, |xml| loader.apply(xml, layer))? {
             for warning in warnings {
                 record(System::Config, Level::Warning, warning.as_bytes());
             }
@@ -215,8 +171,7 @@ fn load_settings() -> Result<Settings, String> {
 }
 
 fn attr<'a>(node: Node<'a, '_>, key: &str) -> Result<&'a str, String> {
-    node.attribute(key)
-        .ok_or_else(|| format!("attribute {key} not found"))
+    node.attribute(key).ok_or_else(|| format!("attribute {key} not found"))
 }
 
 fn text<'a>(node: Node<'a, '_>) -> &'a str {
@@ -234,33 +189,30 @@ fn label(node: Node<'_, '_>, key: &str) -> String {
         .into()
 }
 
-// f64 can represent all three schema numeric types exactly. Round to the
-// specified storage type before carrying a value between layers.
-fn parse_number(value: &str, kind: &str) -> Result<f64, String> {
+fn parse_number(value: &str, kind: &str) -> Result<Setting, String> {
     match kind {
-        "int" => integer(value).map(f64::from),
-        "uint" => integer(value).map(|v| f64::from(v as u16)),
-        "float" => number::<f32>(value).map(f64::from),
+        "int" => integer(value).map(Setting::Integer),
+        "uint" => integer(value).map(|v| Setting::Count(v as u16)),
+        "float" => number::<f32>(value).map(Setting::Decimal),
         _ => Err(format!("Invalid numeric type {kind}")),
     }
 }
 
-impl Entry {
+impl Item {
     fn numeric(
         &mut self,
+        kind: &str,
         node: Node<'_, '_>,
         schema: bool,
         warnings: &mut Vec<String>,
     ) -> Result<(), String> {
-        let kind = &self.kind;
         let value = attr(node, "value")?;
-        if !value.is_empty() {
-            match parse_number(value, kind) {
-                Ok(n) => self.current.numeric = n,
-                Err(_) if kind == "float" && !schema => warnings.push(format!(
-                    "Ignoring invalid value='{value}' for entry={}.",
-                    self.name
-                )),
+        if schema || !value.is_empty() {
+            match parse_number(if value.is_empty() { "0" } else { value }, kind) {
+                Ok(n) => self.current = n,
+                Err(_) if kind == "float" && !schema => {
+                    warnings.push(format!("Ignoring invalid value='{value}' for entry={}.", self.name))
+                }
                 Err(_) if kind == "float" => return Err(format!("Invalid float value '{value}'")),
                 Err(e) => return Err(e),
             }
@@ -272,24 +224,20 @@ impl Entry {
                 .filter(|n| n.has_tag_name("enum"))
                 .peekable();
             if labels.peek().is_some() {
-                self.labels = labels
-                    .map(text)
-                    .filter(|s| !s.is_empty())
-                    .map(String::from)
-                    .collect();
-                self.minimum = 0.0;
-                self.maximum = f64::from((self.labels.len() as u16).wrapping_sub(1));
-                self.step = 1.0;
+                self.labels = labels.map(text).filter(|s| !s.is_empty()).map(String::from).collect();
+                self.bounds.minimum = 0.0;
+                self.bounds.maximum = f64::from((self.labels.len() as u16).wrapping_sub(1));
+                self.bounds.step = 1.0;
             }
         }
         if let Some(limits) = limits().next() {
             for (field, slot) in [
-                ("min", &mut self.minimum),
-                ("max", &mut self.maximum),
-                ("step", &mut self.step),
+                ("min", &mut self.bounds.minimum),
+                ("max", &mut self.bounds.maximum),
+                ("step", &mut self.bounds.step),
             ] {
                 if let Some(value) = limits.attribute(field) {
-                    *slot = parse_number(value, kind)?;
+                    *slot = parse_number(value, kind)?.number();
                 }
             }
         } else if schema {
@@ -301,61 +249,65 @@ impl Entry {
             }
             if let Some(m) = ui.attribute("multiplier") {
                 self.multiplier = parse_number(m, kind)
-                    .map_err(|_| format!("attribute multiplier='{m}' value invalid"))?;
+                    .map_err(|_| format!("attribute multiplier='{m}' value invalid"))?
+                    .number();
             }
         }
         Ok(())
     }
 
-    fn update(
-        &mut self,
-        node: Node<'_, '_>,
-        layer: Layer,
-        warnings: &mut Vec<String>,
-    ) -> Result<(), String> {
+    fn update(&mut self, node: Node<'_, '_>, layer: Layer, warnings: &mut Vec<String>) -> Result<(), String> {
         let kind = attr(node, "type")?;
         let schema = layer == Layer::Schema;
         if schema {
             if kind.is_empty() {
                 return Err("Entry type attribute is missing".into());
             }
-            self.kind = kind.into();
             self.short_desc = label(node, "short");
             self.long_desc = label(node, "long");
             self.multiplier = 1.0;
-            self.step = 1.0;
-        } else if !kind.is_empty() && kind != self.kind && !(self.kind == "uint" && kind == "int") {
+            self.bounds.step = 1.0;
+        } else if !kind.is_empty() && kind != self.current.kind() && !(self.current.kind() == "uint" && kind == "int") {
             return Err(format!(
                 "Entry type mismatch: {}: schema type = {}, config type = {kind}",
-                self.name, self.kind
+                self.name,
+                self.current.kind()
             ));
         }
-        match self.kind.as_str() {
+        let kind = if schema { kind } else { self.current.kind() };
+        match kind {
             "bool" => {
-                self.current.numeric = match attr(node, "value")? {
-                    "true" => 1.0,
-                    "false" => 0.0,
+                self.current = match attr(node, "value")? {
+                    "true" => Setting::Flag(true),
+                    "false" => Setting::Flag(false),
                     value => return Err(format!("Invalid boolean value '{value}'")),
                 }
             }
-            "uint" | "int" | "float" => self.numeric(node, schema, warnings)?,
-            "string" => self.current.strings = vec![label(node, "stringvalue")],
+            "uint" | "int" | "float" => self.numeric(kind, node, schema, warnings)?,
+            "string" => {
+                self.current = Setting::Text(Field {
+                    bytes: label(node, "stringvalue").into_bytes(),
+                })
+            }
             "string_list" | "option_list" => {
                 let strings: Vec<_> = node
                     .children()
                     .filter(|n| n.has_tag_name("stringvalue"))
-                    .map(|n| text(n).to_owned())
+                    .map(|n| Field {
+                        bytes: text(n).as_bytes().to_vec(),
+                    })
                     .collect();
-                if self.kind == "option_list" && strings.is_empty() {
+                if kind == "option_list" && strings.is_empty() {
                     if schema {
                         return Err("Option list has no choices".into());
                     }
-                    warnings.push(format!(
-                        "Ignoring empty option list for entry={}.",
-                        self.name
-                    ));
+                    warnings.push(format!("Ignoring empty option list for entry={}.", self.name));
                 } else {
-                    self.current.strings = strings;
+                    self.current = if kind == "option_list" {
+                        Setting::Options(strings)
+                    } else {
+                        Setting::TextList(strings)
+                    };
                 }
             }
             other => return Err(format!("Invalid value type in config schema: {other}")),
@@ -402,29 +354,25 @@ impl Settings {
                 return Err("element Entry missing name attribute".into());
             }
             let entry = if layer == Layer::Schema {
-                if self.items.contains_key(name) {
-                    return Err(format!(
-                        "Configuration schema contains the same value twice: {name}"
-                    ));
-                }
+                let std::collections::btree_map::Entry::Vacant(slot) = self.items.entry(name.into()) else {
+                    return Err(format!("Configuration schema contains the same value twice: {name}"));
+                };
                 if node.attribute("hidden") != Some("true")
-                    && let Some(menu) = self.menus.iter_mut().find(|menu| {
-                        name.strip_prefix(&menu.name)
-                            .is_some_and(|tail| tail.starts_with('/'))
-                    })
+                    && let Some(menu) = self
+                        .menus
+                        .iter_mut()
+                        .find(|menu| name.strip_prefix(&menu.name).is_some_and(|tail| tail.starts_with('/')))
                 {
                     menu.items.push(name.into());
                 }
-                self.items.entry(name.into()).or_insert_with(|| Entry {
+                slot.insert(Item {
                     name: name.into(),
                     ..Default::default()
                 })
             } else if let Some(entry) = self.items.get_mut(name) {
                 entry
             } else {
-                warnings.push(format!(
-                    "Ignored entry={name}; does not exist in config schema."
-                ));
+                warnings.push(format!("Ignored entry={name}; does not exist in config schema."));
                 continue;
             };
             entry
@@ -432,12 +380,6 @@ impl Settings {
                 .map_err(|e| format!("{line}: Error while reading entry: {e}"))?;
         }
         Ok(warnings)
-    }
-    pub fn finish(&mut self) -> DocumentData {
-        DocumentData {
-            items: std::mem::take(&mut self.items).into_values().collect(),
-            menus: std::mem::take(&mut self.menus),
-        }
     }
 }
 
@@ -488,39 +430,36 @@ pub fn format_number(value: f64, multiplier: f64, step: f64) -> String {
     format!("{:.*}", precision, value * multiplier)
 }
 
-fn write_string(out: &mut impl Write, s: &str) -> io::Result<()> {
+fn write_string(out: &mut impl Write, field: &Field) -> io::Result<()> {
+    let s = std::str::from_utf8(&field.bytes).map_err(io::Error::other)?;
     out.write_all(b"    <stringvalue>")?;
     escape(out, s, false)?;
     writeln!(out, "</stringvalue>")
 }
 
 fn write_entries(out: &mut impl Write, entries: &[Output]) -> io::Result<()> {
-    writeln!(
-        out,
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<performous>"
-    )?;
+    writeln!(out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<performous>")?;
     for entry in entries {
         out.write_all(b"  <entry type=\"")?;
-        escape(out, &entry.kind, true)?;
+        escape(out, entry.value.kind(), true)?;
         out.write_all(b"\" name=\"")?;
         escape(out, &entry.name, true)?;
-        let value = &entry.value;
-        match entry.kind.as_str() {
-            "bool" => writeln!(out, "\" value=\"{}\"/>", value.numeric != 0.0)?,
-            "int" | "uint" => writeln!(out, "\" value=\"{}\"/>", value.numeric as i64)?,
-            "float" => writeln!(out, "\" value=\"{:.6}\"/>", value.numeric)?,
-            _ if value.strings.is_empty() => writeln!(out, "\"/>")?,
-            _ => {
+        match &entry.value {
+            Setting::Flag(v) => writeln!(out, "\" value=\"{v}\"/>")?,
+            Setting::Integer(v) => writeln!(out, "\" value=\"{v}\"/>")?,
+            Setting::Count(v) => writeln!(out, "\" value=\"{v}\"/>")?,
+            Setting::Decimal(v) => writeln!(out, "\" value=\"{v:.6}\"/>")?,
+            value if value.fields().is_empty() => writeln!(out, "\"/>")?,
+            value => {
                 writeln!(out, "\">")?;
-                let selected = if entry.kind == "option_list" {
-                    value.strings.get(entry.selection)
-                } else {
-                    None
+                let selected = match value {
+                    Setting::Options(fields) => fields.get(entry.selection),
+                    _ => None,
                 };
                 if let Some(s) = selected {
                     write_string(out, s)?;
                 }
-                for s in &value.strings {
+                for s in value.fields() {
                     if Some(s) != selected {
                         write_string(out, s)?;
                     }

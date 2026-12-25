@@ -13,9 +13,7 @@ pub(crate) struct Picker {
 
 impl PanelHost<'_> {
     pub(crate) fn rescan(&mut self) -> AssetResult<()> {
-        self.library
-            .loader
-            .reload_configured(self.painter.settings())
+        self.library.loader.reload_configured(self.system.painter.settings())
     }
 }
 
@@ -30,19 +28,14 @@ impl Picker {
     pub(crate) fn enter(&mut self, host: &mut PanelHost<'_>, painter: &Painter) -> AssetResult<()> {
         let mut f = host.browse();
         f.list.search(self.screen.search())?;
-        self.screen
-            .open(&f.performance.audio, painter, &mut self.art)
+        self.screen.open(&f.performance.audio, painter, &mut self.art)
     }
 
     pub(crate) fn close(&mut self) {
         self.art.close(&mut self.screen);
     }
 
-    pub(crate) fn key(
-        &mut self,
-        host: &mut PanelHost<'_>,
-        event: &ScreenInput<'_>,
-    ) -> AssetResult<()> {
+    pub(crate) fn key(&mut self, host: &mut PanelHost<'_>, event: &ScreenInput<'_>) -> AssetResult<()> {
         let shortcut = self.screen.key_action(event);
         if shortcut == Shortcut::GenerateOffVocal {
             let output = host.performance.audio.output();
@@ -55,10 +48,7 @@ impl Picker {
             host.rescan()?;
         }
         let f = host.browse();
-        if f.list
-            .songs
-            .key_input(&mut self.screen, &f.list.access(), shortcut)?
-        {
+        if f.list.songs.key_input(&mut self.screen, &f.list.access(), shortcut)? {
             host.save_config(false)?;
         }
         Ok(())
@@ -74,9 +64,9 @@ impl Picker {
             frame.queue.empty(),
         )?;
         let selected = match command.action {
-            super::types::Action::Play
-            | super::types::Action::Queue
-            | super::types::Action::PlayQueue => frame.list.songs.selection().cloned(),
+            super::types::Action::Play | super::types::Action::Queue | super::types::Action::PlayQueue => {
+                frame.list.songs.selection().cloned()
+            }
             _ => None,
         };
         // Release the browser before a settings save or screen callback.
@@ -104,7 +94,7 @@ impl Picker {
             output,
             queue: f.queue,
             book: access.book,
-            locale: access.charts,
+            locale: &crate::catalog::types::Text,
         };
         self.screen.paint(&frame, painter, window, &mut self.art)
     }

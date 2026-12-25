@@ -67,10 +67,7 @@ fn playlist_popup_choices_and_move_targets_follow_the_displayed_row() {
     };
     for (row, choices) in [
         (0, vec![C::Start, C::Remove, C::MoveDown, C::Back]),
-        (
-            1,
-            vec![C::PlayFirst, C::Remove, C::MoveUp, C::MoveDown, C::Back],
-        ),
+        (1, vec![C::PlayFirst, C::Remove, C::MoveUp, C::MoveDown, C::Back]),
         (2, vec![C::PlayFirst, C::Remove, C::MoveUp, C::Back]),
         (3, vec![C::Continue, C::Add, C::Shuffle, C::Clear, C::Back]),
     ] {
@@ -78,10 +75,7 @@ fn playlist_popup_choices_and_move_targets_follow_the_displayed_row() {
             let mut view = list();
             let songs = queue::filled(3).snapshot();
             let id = songs.items().get(row as usize).map(|row| row.id);
-            view.rebuild(
-                vec!["One".into(), "Two".into(), "Three".into(), "More".into()],
-                songs,
-            );
+            view.rebuild(vec!["One".into(), "Two".into(), "Three".into(), "More".into()], songs);
             for _ in 0..row {
                 view.navigate(B::None, M::BNext);
             }
@@ -178,10 +172,7 @@ mod queue {
     fn remote_edits_keep_the_highlight_on_the_popup_target() {
         let queue = filled(2);
         let mut view = list();
-        view.rebuild(
-            ["A", "B", "More"].map(String::from).to_vec(),
-            queue.snapshot(),
-        );
+        view.rebuild(["A", "B", "More"].map(String::from).to_vec(), queue.snapshot());
         queue.dispatch(&mut view, B::None, M::ANext);
         queue.dispatch(&mut view, B::Start, M::None);
         queue.dispatch(&mut view, B::None, M::ANext);
@@ -190,10 +181,7 @@ mod queue {
             queue.move_song(1, index);
             view.rebuild(titles.map(String::from).to_vec(), queue.snapshot());
             let layout = view.layout();
-            let selected = layout.rows[..layout.count]
-                .iter()
-                .find(|r| r.selected)
-                .unwrap();
+            let selected = layout.rows[..layout.count].iter().find(|r| r.selected).unwrap();
             assert_eq!(view.titles()[selected.index], "B");
         }
         queue.dispatch(&mut view, B::Start, M::None);
@@ -207,20 +195,14 @@ mod queue {
             let queue = filled(3);
             let mut view = list();
             let original = queue.snapshot();
-            view.rebuild(
-                ["A", "B", "C", "More"].map(String::from).to_vec(),
-                queue.snapshot(),
-            );
+            view.rebuild(["A", "B", "C", "More"].map(String::from).to_vec(), queue.snapshot());
             queue.dispatch(&mut view, B::None, M::BNext);
             queue.dispatch(&mut view, B::Start, M::None);
             for _ in 0..choice {
                 queue.dispatch(&mut view, B::None, M::ANext);
             }
             assert!(queue.remove(0));
-            view.rebuild(
-                ["B", "C", "More"].map(String::from).to_vec(),
-                queue.snapshot(),
-            );
+            view.rebuild(["B", "C", "More"].map(String::from).to_vec(), queue.snapshot());
             let result = queue.dispatch(&mut view, B::Start, M::None);
             let b = &original.items()[1].song;
             let c = &original.items()[2].song;
@@ -303,38 +285,23 @@ mod queue {
         };
         let original = queue.snapshot();
         rebuild(&mut viewer);
-        assert_eq!(
-            queue.dispatch(&mut viewer, B::Start, M::None).update,
-            Update::Show
-        );
+        assert_eq!(queue.dispatch(&mut viewer, B::Start, M::None).update, Update::Show);
         for _ in 0..2 {
             queue.dispatch(&mut viewer, B::None, M::ANext);
         }
         assert_eq!(queue.snapshot().items().as_ptr(), original.items().as_ptr());
-        assert_eq!(
-            queue.dispatch(&mut viewer, B::Start, M::None).update,
-            Update::Rebuild
-        );
+        assert_eq!(queue.dispatch(&mut viewer, B::Start, M::None).update, Update::Rebuild);
         let moved = queue.snapshot();
         assert_eq!(moved.items()[0].song, original.items()[1].song);
         assert_eq!(moved.items()[1].song, original.items()[0].song);
         rebuild(&mut viewer);
-        assert_eq!(
-            queue.dispatch(&mut viewer, B::Start, M::None).update,
-            Update::Show
-        );
+        assert_eq!(queue.dispatch(&mut viewer, B::Start, M::None).update, Update::Show);
         queue.dispatch(&mut viewer, B::None, M::ANext);
-        assert_eq!(
-            queue.dispatch(&mut viewer, B::Start, M::None).update,
-            Update::Rebuild
-        );
+        assert_eq!(queue.dispatch(&mut viewer, B::Start, M::None).update, Update::Rebuild);
         assert_eq!(queue.snapshot().items().len(), 1);
         assert_eq!(queue.snapshot().items()[0].song, original.items()[0].song);
         rebuild(&mut viewer);
-        assert_eq!(
-            queue.dispatch(&mut viewer, B::Start, M::None).update,
-            Update::Show
-        );
+        assert_eq!(queue.dispatch(&mut viewer, B::Start, M::None).update, Update::Show);
         let play = queue.dispatch(&mut viewer, B::Start, M::None);
         assert_eq!(play.update, Update::Play(original.items()[0].song.clone()));
         assert!(queue.empty());
@@ -349,11 +316,7 @@ mod queue {
         queue.shuffle();
         let after = queue.snapshot();
         assert_ne!(before.items().as_ptr(), after.items().as_ptr());
-        let mut indices: Vec<_> = after
-            .items()
-            .iter()
-            .map(|row| row.song.read().random_index)
-            .collect();
+        let mut indices: Vec<_> = after.items().iter().map(|row| row.song.read().random_index).collect();
         indices.sort_unstable();
         assert!(indices.into_iter().eq(0..64));
     }

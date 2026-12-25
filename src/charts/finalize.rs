@@ -58,11 +58,7 @@ impl VocalLine {
         let Some(note) = self.notes.get(index) else {
             return "";
         };
-        let begin = if index == 0 {
-            0
-        } else {
-            self.notes[index - 1].text_end
-        };
+        let begin = if index == 0 { 0 } else { self.notes[index - 1].text_end };
         self.text.get(begin..note.text_end).unwrap_or_default()
     }
 }

@@ -1,7 +1,6 @@
 //! Keep one immutable set of article rules per scanning or screen thread.
 //! An edit to the word list invalidates it on next use.
 use super::decode_bytes;
-use crate::expression::Expression;
 use crate::{
     catalog::{Prefixes, prefixes, types::Alphabet},
     settings::{Registry, types::Field},
@@ -11,7 +10,6 @@ use std::{borrow::Cow, cell::RefCell, rc::Rc};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Rules {
-    custom: Option<Expression>,
     words: Vec<Field>,
     articles: Box<Prefixes>,
 }
@@ -23,12 +21,8 @@ impl Rules {
             .iter()
             .map(|w| String::from_utf8(w.bytes.clone()))
             .collect::<std::result::Result<_, _>>()?;
-        let articles = prefixes(terms, alphabet);
-        let custom = (!articles.pattern().is_empty())
-            .then(|| Expression::new(articles.pattern(), true))
-            .transpose()?;
+        let articles = prefixes(terms, alphabet).map_err(|e| format!("game/sorting_ignore: {e}"))?;
         Ok(Self {
-            custom,
             words: words.to_vec(),
             articles,
         })
@@ -44,8 +38,7 @@ impl Rules {
         }
         let item = settings.setting("game/sorting_ignore");
         let item = item.get();
-        item.check_list()?;
-        let words = &item.value.text;
+        let words = item.list()?;
         CACHE.with(|cache| {
             if let Some(rules) = cache.borrow().as_ref()
                 && rules.matches(words)
@@ -62,15 +55,8 @@ impl Rules {
 
     fn key<'a>(&self, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
         let raw = decode_bytes(bytes)?;
-        if let Some(expression) = &self.custom {
-            return Ok(Cow::Owned(expression.reorder(&raw)));
-        }
         let sorted = self.articles.reorder(&raw);
-        Ok(if sorted.is_empty() {
-            raw
-        } else {
-            Cow::Owned(sorted)
-        })
+        Ok(if sorted.is_empty() { raw } else { Cow::Owned(sorted) })
     }
 }
 
@@ -79,11 +65,7 @@ pub(crate) struct Keys<'a> {
     pub title: Cow<'a, [u8]>,
 }
 
-pub(crate) fn sort_keys<'a>(
-    settings: &Registry,
-    artist: &'a [u8],
-    title: &'a [u8],
-) -> Result<Keys<'a>> {
+pub(crate) fn sort_keys<'a>(settings: &Registry, artist: &'a [u8], title: &'a [u8]) -> Result<Keys<'a>> {
     let rules = Rules::current(settings)?;
     Ok(Keys {
         artist: rules.key(artist)?,

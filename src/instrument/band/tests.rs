@@ -4,8 +4,8 @@ use crate::{
     animation::WALL,
     guitar::types::{Part, Settings, Span},
     input::{
-        self, DRUMS_GREEN, DRUMS_KICK, DRUMS_RED, DRUMS_YELLOW, GUITAR_GREEN, GUITAR_PICK_DOWN,
-        GUITAR_RED, GUITAR_YELLOW,
+        self, DRUMS_GREEN, DRUMS_KICK, DRUMS_RED, DRUMS_YELLOW, GUITAR_GREEN, GUITAR_PICK_DOWN, GUITAR_RED,
+        GUITAR_YELLOW,
         types::{Claim, DevType, Source, SourceType},
     },
     instrument::{
@@ -72,11 +72,7 @@ impl Player {
             ..Default::default()
         });
         assert!(session.select_part(track, level));
-        let device = if drums {
-            DevType::Drums
-        } else {
-            DevType::Guitar
-        };
+        let device = if drums { DevType::Drums } else { DevType::Guitar };
         let mut menu = panel();
         menu.nav.open = false;
         Self {
@@ -271,10 +267,7 @@ fn picking_past_a_missed_chord_breaks_the_streak_even_in_overlapping_windows() {
 fn solo_counts_fast_chords_and_reports_once_without_a_following_note() {
     for second in [1.1, 1.4] {
         let mut track = make_track(&[(0, 1., 1.), (0, second, second), (0, 2., 2.)]);
-        track.lane_mut(103).notes.push(Span {
-            begin: 0.5,
-            end: 7.,
-        });
+        track.lane_mut(103).notes.push(Span { begin: 0.5, end: 7. });
         let mut p = Player::new(&track, false, EXPERT);
         p.press(0.9, GUITAR_GREEN);
         p.pick(1.);
@@ -282,10 +275,7 @@ fn solo_counts_fast_chords_and_reports_once_without_a_following_note() {
         p.frame(2.2, &[]);
         p.frame(7.2, &[]);
         assert!(
-            matches!(
-                p.session.game().notifications(),
-                [crate::guitar::Effect::SoloEnded(66)]
-            ),
+            matches!(p.session.game().notifications(), [crate::guitar::Effect::SoloEnded(66)]),
             "second chord at {second}"
         );
         p.frame(8., &[]);
@@ -370,11 +360,7 @@ fn sustain_release_credits_the_interval_since_the_last_frame() {
         p.release(2., GUITAR_GREEN);
         p.press(2.9, GUITAR_RED);
         p.pick(3.);
-        assert_eq!(
-            p.session.displayed_score(),
-            10_000,
-            "previous frame {previous}"
-        );
+        assert_eq!(p.session.displayed_score(), 10_000, "previous frame {previous}");
         assert!((p.session.game().state().meter - 150.).abs() < 1e-5);
     }
 }
@@ -490,14 +476,8 @@ fn kids_mode_accepts_any_drum_pad() {
         ..Part::default()
     };
     let kids = 0x3c;
-    track.lane_mut(kids + 1).notes.push(Span {
-        begin: 1.0,
-        end: 1.0,
-    });
-    track.lane_mut(kids + 1).notes.push(Span {
-        begin: 2.0,
-        end: 2.0,
-    });
+    track.lane_mut(kids + 1).notes.push(Span { begin: 1.0, end: 1.0 });
+    track.lane_mut(kids + 1).notes.push(Span { begin: 2.0, end: 2.0 });
     let mut p = Player::new(&track, true, KIDS);
     p.press(1.0, DRUMS_GREEN);
     assert_eq!(p.session.game().state().streak, 1);

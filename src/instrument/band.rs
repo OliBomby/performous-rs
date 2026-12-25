@@ -13,10 +13,7 @@ use crate::guitar::{
     Effect, Effects, Guitar, Mode,
     types::{Part, Settings},
 };
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use crate::recording::{Recorder, recorder};
 use crate::sing::types::BandFrame;
 
@@ -40,7 +37,7 @@ impl Feedback for BandFrame<'_> {
         self.output.trigger(name.into());
     }
     fn message(&self, key: &str) -> std::io::Result<String> {
-        self.painter.translate(key)
+        Ok(self.painter.translate(key))
     }
 }
 
@@ -103,10 +100,7 @@ impl BandSession {
         self.recorder.frame(time);
         self.settings = settings;
         self.game.begin_frame(time);
-        self.game
-            .chords()
-            .first()
-            .map_or(f64::INFINITY, |c| c.begin)
+        self.game.chords().first().map_or(f64::INFINITY, |c| c.begin)
     }
 
     /// Return to the graph for a menu adjustment that could replace this
@@ -162,8 +156,7 @@ impl BandSession {
         }
         if route.hold {
             self.game.set_pressed(route.panel, value != 0.);
-            self.recorder
-                .pressed(route.panel, self.game.pressed(route.panel));
+            self.recorder.pressed(route.panel, self.game.pressed(route.panel));
         }
         if route.flash {
             self.effects.flash_button(route.panel);
@@ -178,8 +171,7 @@ impl BandSession {
         // The recorder keeps drum releases even though only strikes reach
         // the scoring engine. A release must never replay the previous hit.
         self.game.input(time, button, value, self.settings);
-        self.recorder
-            .input_at(time, button, value, self.game.state().whammy);
+        self.recorder.input_at(time, button, value, self.game.state().whammy);
         self.feedback(player)
     }
 
@@ -216,9 +208,7 @@ impl BandSession {
                 Effect::Kick => self.effects.kick(),
                 Effect::ErrorMeter(error) => self.effects.timing(f64::from(error)),
                 Effect::Passed(time) => player.note_passed(time),
-                Effect::Miss(_) | Effect::Power | Effect::SoloEnded(_) | Effect::Streak(_) => {
-                    pending = true
-                }
+                Effect::Miss(_) | Effect::Power | Effect::SoloEnded(_) | Effect::Streak(_) => pending = true,
             }
         }
         pending
@@ -228,9 +218,7 @@ impl BandSession {
         for &event in self.game.notifications() {
             match event {
                 Effect::Miss(fret) => {
-                    signals.sample(miss_audio(self.game.drums(), fret, || {
-                        signals.random_index()
-                    }));
+                    signals.sample(miss_audio(self.game.drums(), fret, || signals.random_index()));
                 }
                 Effect::Power => overlay.power(
                     signals.message("God Mode\nActivated!")?,
@@ -262,13 +250,7 @@ impl BandSession {
         let [score, streak] = &mut self.counters;
         let x = -0.53 * width;
         let height = 0.15 * width;
-        score.set(
-            format_args!("{value:04}"),
-            x,
-            -0.22,
-            height,
-            [0.1, 0.3, 1., 0.9],
-        );
+        score.set(format_args!("{value:04}"), x, -0.22, height, [0.1, 0.3, 1., 0.9]);
         streak.set(
             format_args!("{}/{}", state.streak as u32, state.longest as u32),
             x,
@@ -289,11 +271,7 @@ impl BandSession {
             if !self.game.drums() {
                 return hint("God Mode Ready!", -0.12);
             }
-            if self
-                .game
-                .fill_span()
-                .is_some_and(|s| time >= s.begin && time <= s.end)
-            {
+            if self.game.fill_span().is_some_and(|s| time >= s.begin && time <= s.end) {
                 return hint("Drum Fill!", -0.12);
             }
         } else if self.game.state().solo {

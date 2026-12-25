@@ -70,13 +70,8 @@ fn display_lyrics(text: &str, glyphs: &mut [Glyph]) -> Option<Vec<u8>> {
     }
     let mut letters = words.flat_map(|word| {
         let replace = mixed_latin_word(word);
-        word.chars().map(move |c| {
-            if replace {
-                latin_lookalike(c).unwrap_or(c)
-            } else {
-                c
-            }
-        })
+        word.chars()
+            .map(move |c| if replace { latin_lookalike(c).unwrap_or(c) } else { c })
     });
 
     // Keep each note's character count while rebuilding its UTF-8 byte range.
@@ -114,25 +109,17 @@ impl TextRun {
         )
     }
 
-    fn update<'a>(
-        &mut self,
-        lyrics: bool,
-        words: impl ExactSizeIterator<Item = (&'a [u8], f32)> + Clone,
-    ) -> bool {
+    fn update<'a>(&mut self, lyrics: bool, words: impl ExactSizeIterator<Item = (&'a [u8], f32)> + Clone) -> bool {
         if self.lyrics == lyrics && self.glyphs.len() == words.len() {
             let mut remaining = self.original.as_deref().unwrap_or(&self.bytes);
-            let same = self
-                .glyphs
-                .iter_mut()
-                .zip(words.clone())
-                .all(|(g, (text, factor))| {
-                    let Some(tail) = remaining.strip_prefix(text) else {
-                        return false;
-                    };
-                    remaining = tail;
-                    g.factor = factor;
-                    true
-                });
+            let same = self.glyphs.iter_mut().zip(words.clone()).all(|(g, (text, factor))| {
+                let Some(tail) = remaining.strip_prefix(text) else {
+                    return false;
+                };
+                remaining = tail;
+                g.factor = factor;
+                true
+            });
             if same && remaining.is_empty() {
                 return false;
             }

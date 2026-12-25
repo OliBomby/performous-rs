@@ -26,7 +26,7 @@ use types::{Lookup, Name};
 pub mod types {
     use std::path::PathBuf;
 
-    #[derive(Debug, Default, PartialEq, Eq)]
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Name {
         pub bytes: Vec<u8>,
     }
@@ -55,7 +55,9 @@ pub mod types {
 #[cfg(all(windows, target_env = "gnu"))]
 pub(crate) fn path_bytes(bytes: &[u8]) -> io::Result<Cow<'_, [u8]>> {
     std::str::from_utf8(bytes).map_err(|_| {
-        io::Error::other("filesystem error: Cannot convert character sequence: Invalid or incomplete multibyte or wide character")
+        io::Error::other(
+            "filesystem error: Cannot convert character sequence: Invalid or incomplete multibyte or wide character",
+        )
     })?;
     Ok(Cow::Borrowed(bytes))
 }
@@ -88,11 +90,8 @@ fn into_narrow(bytes: impl AsRef<[u8]> + Into<Vec<u8>>) -> io::Result<Vec<u8>> {
 
 // Fontconfig and librsvg use desktop narrow filenames on Windows.
 // Preserve raw Unix path bytes.
-pub(crate) fn graphics_file(
-    bytes: impl AsRef<[u8]> + Into<Vec<u8>>,
-) -> io::Result<std::ffi::CString> {
-    std::ffi::CString::new(into_narrow(bytes)?)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+pub(crate) fn graphics_file(bytes: impl AsRef<[u8]> + Into<Vec<u8>>) -> io::Result<std::ffi::CString> {
+    std::ffi::CString::new(into_narrow(bytes)?).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }
 
 pub(crate) fn narrow(name: Name) -> io::Result<Vec<u8>> {
@@ -157,17 +156,11 @@ impl Roots {
     }
 
     /// DATADIR expands against the previous set before resolving the next one.
-    pub fn directories(
-        &self,
-        data: &Path,
-        share: &Path,
-        extra: Vec<Name>,
-    ) -> io::Result<Vec<Name>> {
+    pub fn directories(&self, data: &Path, share: &Path, extra: Vec<Name>) -> io::Result<Vec<Name>> {
         let mut dirs = vec![data.to_owned().into(), share.to_owned().into()];
         #[cfg(not(windows))]
         {
-            let paths = std::env::var_os("XDG_DATA_DIRS")
-                .unwrap_or_else(|| "/usr/local/share/:/usr/share/".into());
+            let paths = std::env::var_os("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share/:/usr/share/".into());
             // The original getline loop keeps internal empty paths only.
             let bytes = paths.as_encoded_bytes();
             let mut parts = bytes.split(|&c| c == b':');
@@ -291,10 +284,7 @@ impl Roots {
 pub fn read_file(file: &[u8]) -> io::Result<Vec<u8>> {
     let file = path(file)?;
     if !file.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Expected a regular file",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Expected a regular file"));
     }
     fs::read(file)
 }
@@ -302,13 +292,7 @@ pub fn read_file(file: &[u8]) -> io::Result<Vec<u8>> {
 #[cfg(all(test, windows, target_env = "gnu"))]
 #[test]
 fn mingw_folder_and_media_paths_preserve_the_original_utf8_buffer() {
-    for name in [
-        r"C:\Songs\Zoë\🎤.avi",
-        r"\\share\曲",
-        "C:Å",
-        "fonts/a.ttf",
-        "",
-    ] {
+    for name in [r"C:\Songs\Zoë\🎤.avi", r"\\share\曲", "C:Å", "fonts/a.ttf", ""] {
         let bytes = name.as_bytes().to_vec();
         let storage = bytes.as_ptr();
         let converted = narrow(Name { bytes }).unwrap();
@@ -317,14 +301,8 @@ fn mingw_folder_and_media_paths_preserve_the_original_utf8_buffer() {
         assert_eq!(from_narrow(name.as_bytes()).unwrap(), Path::new(name));
     }
     for bytes in [b"\x81".as_slice(), b"\xed\xa0\x80", b"\xf0\x9f\x8e"] {
-        let error = narrow(Name {
-            bytes: bytes.to_vec(),
-        })
-        .unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            from_narrow(bytes).unwrap_err().to_string()
-        );
+        let error = narrow(Name { bytes: bytes.to_vec() }).unwrap_err();
+        assert_eq!(error.to_string(), from_narrow(bytes).unwrap_err().to_string());
         assert_eq!(
             error.to_string(),
             "filesystem error: Cannot convert character sequence: Invalid or incomplete multibyte or wide character"
@@ -336,25 +314,18 @@ fn mingw_folder_and_media_paths_preserve_the_original_utf8_buffer() {
 fn native_graphics_files_have_one_terminator_and_preserve_path_bytes() {
     #[cfg(unix)]
     assert_eq!(
-        graphics_file(b"font-\xff.ttf".as_slice())
-            .unwrap()
-            .as_bytes(),
+        graphics_file(b"font-\xff.ttf".as_slice()).unwrap().as_bytes(),
         b"font-\xff.ttf"
     );
     #[cfg(any(not(windows), target_env = "gnu"))]
     {
         let path = "art/長い名前.svg";
-        assert_eq!(
-            graphics_file(path.as_bytes()).unwrap().as_bytes(),
-            path.as_bytes()
-        );
+        assert_eq!(graphics_file(path.as_bytes()).unwrap().as_bytes(), path.as_bytes());
     }
     let font = graphics_file(b"font name.ttf".to_vec()).unwrap();
     assert_eq!(font.as_bytes_with_nul(), b"font name.ttf\0");
     assert_eq!(
-        graphics_file(b"broken\0.svg".as_slice())
-            .unwrap_err()
-            .kind(),
+        graphics_file(b"broken\0.svg".as_slice()).unwrap_err().kind(),
         io::ErrorKind::InvalidInput
     );
 }

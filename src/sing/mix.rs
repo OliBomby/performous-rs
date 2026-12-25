@@ -184,16 +184,9 @@ fn singing_honors_vocal_mute_without_a_separate_instrumental() {
     chart.music.set_track("Vocals", b"vocals.ogg");
     for (mute, expected) in [(true, 0.), (false, 1.)] {
         let streams = scene.plan_mix(&chart, mute);
-        let vocals = streams
-            .iter()
-            .find(|s| s.name.as_ref() == "Vocals")
-            .unwrap();
+        let vocals = streams.iter().find(|s| s.name.as_ref() == "Vocals").unwrap();
         assert_eq!(vocals.volume, expected);
-        assert!(
-            streams
-                .iter()
-                .all(|s| s.name.as_ref() == "Vocals" || s.volume == 1.)
-        );
+        assert!(streams.iter().all(|s| s.name.as_ref() == "Vocals" || s.volume == 1.));
     }
 }
 

@@ -9,15 +9,10 @@ impl Item {
         }
         // The schema uses a sentinel because the default's index depends on
         // installed themes. Resolve it for both reset shortcuts as well.
-        let control = &mut self.value;
-        let default = control.labels.iter().position(|name| name == "default");
-        for value in [
-            &mut control.current,
-            &mut control.system,
-            &mut control.factory,
-        ] {
+        let default = self.labels.iter().position(|name| name == "default");
+        for value in [&mut self.current, &mut self.system, &mut self.factory] {
             if let Setting::Count(index) = value
-                && (*index == 1337 || usize::from(*index) >= control.labels.len())
+                && (*index == 1337 || usize::from(*index) >= self.labels.len())
             {
                 *index = default.ok_or("Default theme not found")? as u16;
             }
@@ -42,14 +37,9 @@ impl Item {
         for name in names {
             self.add_enum(name);
         }
-        let control = &mut self.value;
-        for value in [
-            &mut control.current,
-            &mut control.system,
-            &mut control.factory,
-        ] {
+        for value in [&mut self.current, &mut self.system, &mut self.factory] {
             if let Setting::Count(id) = value {
-                *id = control
+                *id = self
                     .labels
                     .iter()
                     .position(|label| backend(label) == Ok(i32::from(*id)))
@@ -68,7 +58,6 @@ impl Item {
 
     pub fn select_enum(&mut self, label: &str) -> Result<(), String> {
         let index = self
-            .value
             .labels
             .iter()
             .position(|name| name == label)
@@ -86,8 +75,8 @@ mod tests {
     fn sentinel_selects_default_by_name_and_language_keeps_its_initial_label() {
         let mut theme = blank_item("uint");
         theme.set_count(1337).unwrap();
-        theme.value.system = Setting::Count(42); // A theme that is no longer installed.
-        theme.value.factory = Setting::Count(1337);
+        theme.system = Setting::Count(42); // A theme that is no longer installed.
+        theme.factory = Setting::Count(1337);
         theme
             .theme_choices(vec![
                 Name {
@@ -114,19 +103,17 @@ mod tests {
         locale.set_count(12).unwrap();
         locale.install_languages(&languages()).unwrap();
         assert_eq!(locale.previous, "Dutch");
-        assert_eq!(locale.value.labels.len(), languages().len());
+        assert_eq!(locale.labels.len(), languages().len());
     }
 
     #[test]
     fn numeric_host_becomes_a_label_index_then_tracks_the_selected_api() {
-        let mut entry = Entry {
-            kind: "uint".into(),
-            ..Default::default()
+        let mut item = Item {
+            current: Setting::Count(13),
+            system: Setting::Count(16),
+            factory: Setting::Count(1337),
+            ..blank_item("uint")
         };
-        entry.current.numeric = 13.;
-        entry.system.numeric = 16.;
-        entry.factory.numeric = 1337.;
-        let mut item = crate::settings::item(entry);
         item.install_backends(&["MME".into(), "Windows WASAPI".into(), "PulseAudio".into()])
             .unwrap();
         assert_eq!(item.count().unwrap(), 2);

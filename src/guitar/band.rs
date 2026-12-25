@@ -23,8 +23,7 @@ pub fn cached_band(keyboard: bool, drums: bool, guitars: bool) -> Band {
 
 impl Band {
     fn index(&self, name: &str) -> Result<usize, usize> {
-        self.parts
-            .binary_search_by(|part| name.cmp(part.name.as_str()))
+        self.parts.binary_search_by(|part| name.cmp(part.name.as_str()))
     }
     pub fn add_header(&mut self, name: &str) {
         if let Err(index) = self.index(name) {
@@ -81,10 +80,6 @@ impl Part {
     }
     pub(crate) fn supports(&self, level: u32) -> bool {
         let base = base_pitch(level);
-        base != 0
-            && self
-                .frets
-                .iter()
-                .any(|l| (base..base + 5).contains(&l.pitch))
+        base != 0 && self.frets.iter().any(|l| (base..base + 5).contains(&l.pitch))
     }
 }

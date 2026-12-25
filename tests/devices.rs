@@ -50,10 +50,7 @@ fn route(index: i32, name: &str) -> Route {
 fn shared_device_uses_separate_streams_and_flexible_name() {
     let mut ui = assignment(devices(), vec!["blue".into(), "red".into()]);
     assert!(ui.load(&[route(17, "red"), route(17, "OUT"), route(17, "blue")]));
-    assert_eq!(
-        ui.config(),
-        ["dev=\"USB\" mics=blue,red", "dev=\"USB\" out=2"]
-    );
+    assert_eq!(ui.config(), ["dev=\"USB\" mics=blue,red", "dev=\"USB\" out=2"]);
     assert!(!ui.incompatible(&ui.config()));
     assert!(ui.incompatible(&["dev=a mics=blue".into(), "dev=b mics=blue,red".into()]));
     assert!(ui.incompatible(&["dev=a out=2".into(), "dev=b out=1".into()]));
@@ -118,13 +115,7 @@ fn no_devices_and_reset_shortcuts() {
     assert_eq!(ui.navigate(B::Cancel), Action::Cancel);
     assert_eq!(ui.navigate(B::Pause), Action::Pause);
     let game = performous::game::desktop();
-    let key = |code, mods| {
-        settings_key(
-            Style::Audio,
-            0,
-            &game.screen_input(0x300, code, mods, 0xc0, &[]),
-        )
-    };
+    let key = |code, mods| settings_key(Style::Audio, 0, &game.screen_input(0x300, code, mods, 0xc0, &[]));
     let reset = key(21, 0x240);
     assert_eq!(reset.action, Shortcut::Reset);
     assert!(reset.system);

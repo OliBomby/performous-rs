@@ -2,8 +2,7 @@
 //! system memory is deliberately excluded from the fast-path budget.
 use windows::{
     Win32::Graphics::Dxgi::{
-        CreateDXGIFactory1, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
-        IDXGIAdapter3, IDXGIFactory1,
+        CreateDXGIFactory1, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter3, IDXGIFactory1,
     },
     core::Interface,
 };

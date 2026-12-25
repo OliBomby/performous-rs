@@ -17,11 +17,7 @@ impl Default for Voice {
 
 impl Voice {
     fn finish(&mut self) {
-        if self
-            .notes
-            .last()
-            .is_some_and(|n| n.kind != b'-' && n.begin == n.end)
-        {
+        if self.notes.last().is_some_and(|n| n.kind != b'-' && n.begin == n.end) {
             self.notes.pop();
         }
     }
@@ -59,12 +55,8 @@ fn note(
     let (start, end) = match kind {
         b':' | b'R' | b'F' | b'*' | b'G' => {
             const INVALID: &str = "Invalid note line format";
-            let start = tick(word(&mut input))
-                .filter(|&t| t <= LAST_TICK)
-                .ok_or(INVALID)?;
-            let length = tick(word(&mut input))
-                .filter(|&t| t <= MAX_LENGTH)
-                .ok_or(INVALID)?;
+            let start = tick(word(&mut input)).filter(|&t| t <= LAST_TICK).ok_or(INVALID)?;
+            let length = tick(word(&mut input)).filter(|&t| t <= MAX_LENGTH).ok_or(INVALID)?;
             n.pitch = word(&mut input)
                 .parse::<f32>()
                 .ok()
@@ -82,12 +74,8 @@ fn note(
         b'-' => {
             let start = tick(word(&mut input)).unwrap_or(state.tick);
             let end = tick(word(&mut input)).unwrap_or(start);
-            let start = start
-                .checked_add(state.shift)
-                .ok_or("Invalid sleep timestamp")?;
-            let end = end
-                .checked_add(state.shift)
-                .ok_or("Invalid sleep timestamp")?;
+            let start = start.checked_add(state.shift).ok_or("Invalid sleep timestamp")?;
+            let end = end.checked_add(state.shift).ok_or("Invalid sleep timestamp")?;
             if relative {
                 state.shift = end;
             }
@@ -114,15 +102,8 @@ fn select_players(row: &str, meta: &Metadata, players: &mut Vec<u32>) -> Result<
         return Err("Relative note timing not supported with multiple singers".into());
     }
     let marker = row.split_once(':').map_or(row, |(id, _)| id);
-    let Some(number) = marker
-        .strip_prefix('P')
-        .and_then(|id| player_number(id.trim_ascii()))
-    else {
-        let reason = if row.len() < 3 {
-            "too short"
-        } else {
-            "malformed"
-        };
+    let Some(number) = marker.strip_prefix('P').and_then(|id| player_number(id.trim_ascii())) else {
+        let reason = if row.len() < 3 { "too short" } else { "malformed" };
         return Err(format!("Invalid player info line [{reason}]: {row}"));
     };
     players.clear();
@@ -150,10 +131,8 @@ impl Lyrics {
             note.begin = last.end;
             note.end = last.end;
         } else if let Some(last) = last.filter(|last| last.begin > note.begin) {
-            self.warnings.push(format!(
-                "Skipped overlapping notes: {} and {}.",
-                last.text, note.text
-            ));
+            self.warnings
+                .push(format!("Skipped overlapping notes: {} and {}.", last.text, note.text));
             return Ok(());
         } else if last.is_none() && note.begin < 0.0 {
             return Err("The first note has a negative timestamp");
@@ -193,9 +172,7 @@ pub fn ultrastar(input: &str, line: &mut u32, meta: &Metadata) -> Result<Lyrics,
             b'#' => return Err("Key found in the middle of notes".into()),
             b'B' => {
                 const INVALID: &str = "Invalid BPM line format";
-                let ts = tick(word(&mut rest))
-                    .filter(|&t| t <= LAST_TICK)
-                    .ok_or(INVALID)?;
+                let ts = tick(word(&mut rest)).filter(|&t| t <= LAST_TICK).ok_or(INVALID)?;
                 let value = word(&mut rest).parse().map_err(|_| INVALID)?;
                 tempo(&mut track.tempos, f64::from(ts), value, meta.gap)?;
                 continue;
@@ -212,12 +189,7 @@ pub fn ultrastar(input: &str, line: &mut u32, meta: &Metadata) -> Result<Lyrics,
             _ => {}
         }
         let (start, mut n) = note(kind, rest, &mut state, meta.relative, &mut track, *line)?;
-        if meta.relative
-            && track
-                .voices
-                .get(&1)
-                .is_none_or(|voice| voice.notes.is_empty())
-        {
+        if meta.relative && track.voices.get(&1).is_none_or(|voice| voice.notes.is_empty()) {
             state.shift = start;
         }
         state.tick = start;
@@ -245,17 +217,11 @@ fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
     loop {
         // Stable merge. At equal times breaks precede syllables.
         let take_second = match (first.peek(), second.peek()) {
-            (Some(a), Some(b)) => {
-                b.begin < a.begin || (b.begin == a.begin && b.kind == b'-' && a.kind != b'-')
-            }
+            (Some(a), Some(b)) => b.begin < a.begin || (b.begin == a.begin && b.kind == b'-' && a.kind != b'-'),
             (None, _) => true,
             _ => false,
         };
-        let Some(n) = (if take_second {
-            second.next()
-        } else {
-            first.next()
-        }) else {
+        let Some(n) = (if take_second { second.next() } else { first.next() }) else {
             break;
         };
         if n.kind == b'-' {
@@ -269,11 +235,7 @@ fn merge(track: &mut Lyrics) -> Result<(), &'static str> {
         {
             // P3 supplies the same note to both singers. Keep it once before
             // overlap repair can shorten the first copy and insert a break.
-            if last.begin == n.begin
-                && last.end == n.end
-                && last.kind == n.kind
-                && last.pitch == n.pitch
-            {
+            if last.begin == n.begin && last.end == n.end && last.kind == n.kind && last.pitch == n.pitch {
                 continue;
             }
             track.overlaps += 1;

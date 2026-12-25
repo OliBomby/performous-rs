@@ -35,18 +35,16 @@ fn wide(bytes: &[u8], word: impl Fn([u8; 2]) -> u16) -> Option<String> {
     if !rest.is_empty() {
         return None;
     }
+
     let mut text = String::with_capacity(bytes.len());
-    for (index, &pair) in pairs.iter().enumerate() {
-        let code = u32::from(word(pair));
-        if let Some(ch) = char::from_u32(code) {
-            text.push(ch);
-        } else {
-            // Continue with surrogate-aware decoding at the first pair.
-            for c in char::decode_utf16(pairs[index..].iter().copied().map(word)) {
-                text.push(c.ok()?);
-            }
-            break;
-        }
+    // Most input is BMP. Ask the standard decoder to validate surrogate pairs only.
+    let mut it = pairs.iter().copied().map(word);
+    while let Some(code) = it.next() {
+        let c = char::from_u32(code.into()).or_else(|| {
+            let pair = [code, it.next()?];
+            char::decode_utf16(pair).next()?.ok()
+        })?;
+        text.push(c);
     }
     Some(text)
 }
@@ -76,10 +74,7 @@ mod tests {
             ("ISO-8859-15", b"\xbc\xa4", "Œ€"),
         ] {
             assert_eq!(decode(bytes, page).as_deref(), Some(expected), "{page}");
-            assert!(matches!(
-                decode(b"la\0la", page),
-                Some(Cow::Borrowed("la\0la"))
-            ));
+            assert!(matches!(decode(b"la\0la", page), Some(Cow::Borrowed("la\0la"))));
         }
     }
 
@@ -89,10 +84,7 @@ mod tests {
         for name in ["windows-1252", "WINDOWS-1252", "cp1252"] {
             assert_eq!(decode(bytes, name).as_deref(), Some("Café\0€\u{81}œ"));
         }
-        assert_eq!(
-            decode(bytes, "ISO-8859-1").as_deref(),
-            Some("Café\0\u{80}\u{81}\u{9c}")
-        );
+        assert_eq!(decode(bytes, "ISO-8859-1").as_deref(), Some("Café\0\u{80}\u{81}\u{9c}"));
         assert!(decode(bytes, "UTF-8").is_none());
         assert!(decode(b"abc", "unknown-encoding").is_none());
     }
@@ -100,22 +92,20 @@ mod tests {
     #[test]
     fn preserve_signatures_and_surrogate_pairs_until_the_caller_strips_the_bom() {
         let text = "\u{feff}Ēcho\0音\u{1d11e}";
-        let little = text
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>();
-        let big = text
-            .encode_utf16()
-            .flat_map(u16::to_be_bytes)
-            .collect::<Vec<_>>();
-        for (name, bytes) in [
-            ("UTF-8", text.as_bytes()),
-            ("UTF-16LE", &little),
-            ("UTF-16BE", &big),
-        ] {
+        let little = text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
+        let big = text.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>();
+        for (name, bytes) in [("UTF-8", text.as_bytes()), ("UTF-16LE", &little), ("UTF-16BE", &big)] {
             assert_eq!(decode(bytes, name).as_deref(), Some(text));
         }
         assert!(decode(b"\0a\0", "UTF-16BE").is_none());
         assert!(decode(b"\0\xd8", "UTF-16LE").is_none());
+    }
+}
+
+#[test]
+fn rejects_broken_surrogate_pairs_even_after_valid_supplementary_characters() {
+    for units in [[0xd800u16, 0xdc00, 0xd800, 65], [0xd800, 0xdc00, 0xdc00, 0xd800]] {
+        let bytes = units.into_iter().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
+        assert!(wide(&bytes, u16::from_le_bytes).is_none());
     }
 }

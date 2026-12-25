@@ -134,10 +134,7 @@ const GODMODE: u32 = 0xf00;
 const WHAMMY: u32 = 0xf01;
 
 pub(crate) fn base_pitch(level: u32) -> u32 {
-    [60, 60, 72, 84, 96]
-        .get(level as usize)
-        .copied()
-        .unwrap_or(0)
+    [60, 60, 72, 84, 96].get(level as usize).copied().unwrap_or(0)
 }
 
 fn points(error: f64) -> f32 {
@@ -164,6 +161,16 @@ impl Span {
 }
 
 impl Chord {
+    #[inline]
+    fn visible_bounds(&self, time: f64, drums: bool) -> Option<(f32, f32)> {
+        let begin = (self.begin - time) as f32;
+        if begin > FUTURE {
+            return None;
+        }
+        let end = if drums { begin } else { (self.end - time) as f32 };
+        Some((begin, end))
+    }
+
     fn missed(&self, drums: bool) -> bool {
         if drums {
             self.status < self.polyphony
@@ -239,8 +246,7 @@ impl Chart {
                 && chord.polyphony == 1
                 && let Some(prev) = chart.chords.last()
             {
-                chord.tappable = prev.end + WINDOW >= time
-                    && !prev.fret.iter().zip(chord.fret).any(|(&a, b)| a && b);
+                chord.tappable = prev.end + WINDOW >= time && !prev.fret.iter().zip(chord.fret).any(|(&a, b)| a && b);
             }
             chart.chords.push(chord);
         }
@@ -361,8 +367,7 @@ impl Guitar {
         self.fill.map(|i| self.chart.fills[i])
     }
     fn is_power_fill(&self) -> bool {
-        self.mode.drums
-            && (!self.mode.big_rock_ending || self.fill_index() + 1 != self.fills().len())
+        self.mode.drums && (!self.mode.big_rock_ending || self.fill_index() + 1 != self.fills().len())
     }
 
     pub(crate) fn pro_mode(&self) -> bool {
@@ -388,18 +393,11 @@ impl Guitar {
     }
     pub fn glow(&self, event: usize) -> f64 {
         self.hits.get(event.wrapping_sub(1)).map_or(0.0, |h| {
-            advance(
-                1.,
-                0.,
-                5.,
-                self.frame_time.unwrap_or_default() - h.glow_until,
-            )
+            advance(1., 0., 5., self.frame_time.unwrap_or_default() - h.glow_until)
         })
     }
     pub fn whammy(&self, event: usize) -> f64 {
-        self.hits
-            .get(event.wrapping_sub(1))
-            .map_or(0.0, |h| h.whammy)
+        self.hits.get(event.wrapping_sub(1)).map_or(0.0, |h| h.whammy)
     }
     pub fn pressed(&self, button: u32) -> bool {
         self.pressed.get(button as usize).copied().unwrap_or(false)
@@ -576,11 +574,7 @@ impl Guitar {
         &self.effects
     }
 
-    fn closest(
-        &self,
-        time: f64,
-        mut accepts: impl FnMut(usize, &Chord) -> bool,
-    ) -> Option<(usize, f64)> {
+    fn closest(&self, time: f64, mut accepts: impl FnMut(usize, &Chord) -> bool) -> Option<(usize, f64)> {
         let mut tolerance = WINDOW;
         let mut best = None;
         for (i, chord) in self.chart.chords.iter().enumerate().skip(self.next) {
@@ -629,8 +623,7 @@ impl Guitar {
             } else {
                 c.fret[fret] && c.event[fret] == 0
             };
-            available
-                && (!self.mode.pro || fret <= 1 || layer == if c.cymbal[fret] { 2 } else { 1 })
+            available && (!self.mode.pro || fret <= 1 || layer == if c.cymbal[fret] { 2 } else { 1 })
         }) else {
             self.fail(time, fret as i32, penalty, volume);
             return;
@@ -695,9 +688,7 @@ impl Guitar {
                 return false;
             }
             if !picked
-                && (c.status > 0
-                    || !c.tappable
-                    || ((i == 0 || self.chart.chords[i - 1].status == 0) && inactive()))
+                && (c.status > 0 || !c.tappable || ((i == 0 || self.chart.chords[i - 1].status == 0) && inactive()))
             {
                 return false;
             }
@@ -763,11 +754,7 @@ impl Guitar {
             return;
         }
         self.state.score += elapsed * 50. * self.correctness;
-        let multiplier = if hit.whammy > f64::from(0.01_f32) {
-            2.
-        } else {
-            1.
-        };
+        let multiplier = if hit.whammy > f64::from(0.01_f32) { 2. } else { 1. };
         self.state.meter += f64::from((elapsed * 50. * multiplier) as f32);
         hit.held_until = last;
     }
@@ -787,8 +774,7 @@ impl Guitar {
         if count > 0
             && let Some(chord) = self.chart.chords.get(self.next)
         {
-            self.correctness_target =
-                (f64::from(count) / f64::from(chord.polyphony)).clamp(0.0, 1.0);
+            self.correctness_target = (f64::from(count) / f64::from(chord.polyphony)).clamp(0.0, 1.0);
         }
     }
 
@@ -808,8 +794,7 @@ impl Guitar {
                 total += chord.polyphony as f32 * 50.;
             }
             if total > 0. {
-                self.effects
-                    .push(Effect::SoloEnded((score / total * 100.) as u32));
+                self.effects.push(Effect::SoloEnded((score / total * 100.) as u32));
             }
         }
     }
@@ -840,11 +825,7 @@ impl Guitar {
             self.update_holds(time, volume);
         }
         self.finish_solos(time);
-        self.state.solo = self
-            .chart
-            .solos
-            .iter()
-            .any(|s| time >= s.begin && time <= s.end);
+        self.state.solo = self.chart.solos.iter().any(|s| time >= s.begin && time <= s.end);
         if self.state.streak >= self.milestone + 50 {
             self.milestone += 50;
             self.state.meter += 500.0;
@@ -861,37 +842,21 @@ impl Guitar {
     }
 
     fn lookahead(&mut self, time: f64) {
-        let fill = self
-            .fill_span()
-            .filter(|f| f.begin - time <= f64::from(FUTURE));
+        let fill = self.visible_fill(time);
         // Passed chords stay hidden even after a seek. Skip the contiguous
         // prefix only, since a sustain may outlast several following chords.
         for chord in &mut self.chart.chords[self.first_visible..] {
-            let begin = (chord.begin - time) as f32;
-            if begin > FUTURE {
+            let Some((_, end)) = chord.visible_bounds(time, self.mode.drums) else {
                 break;
-            }
-            let end = if self.mode.drums {
-                begin
-            } else {
-                (chord.end - time) as f32
             };
             if end < PAST {
                 chord.passed = true;
-            } else if !chord.passed
-                && chord.status == 0
-                && fill.is_some_and(|f| f.in_window(chord.begin))
-            {
+            } else if !chord.passed && chord.status == 0 && fill.is_some_and(|f| f.in_window(chord.begin)) {
                 chord.status = chord.polyphony;
                 self.fill_score += chord.polyphony as f32 * 50.0;
             }
         }
-        while self
-            .chart
-            .chords
-            .get(self.first_visible)
-            .is_some_and(|c| c.passed)
-        {
+        while self.chart.chords.get(self.first_visible).is_some_and(|c| c.passed) {
             self.first_visible += 1;
         }
     }

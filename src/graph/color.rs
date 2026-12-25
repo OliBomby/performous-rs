@@ -48,11 +48,7 @@ fn hex(mut text: &str) -> Option<[u8; 4]> {
     let mut rgba = [0, 0, 0, 255];
     for (i, c) in rgba.iter_mut().enumerate() {
         text = text.trim_ascii_start();
-        let count = text
-            .bytes()
-            .take(2)
-            .take_while(u8::is_ascii_hexdigit)
-            .count();
+        let count = text.bytes().take(2).take_while(u8::is_ascii_hexdigit).count();
         if count == 0 {
             if i == 3 {
                 break;

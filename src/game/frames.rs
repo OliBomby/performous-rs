@@ -1,6 +1,6 @@
 //! Frame ordering and pacing. Screens can request a transition during
 //! drawing or input. Only the next frame applies it.
-use super::{ScreenId, View, session::Live, types::Layer};
+use super::{ScreenId, session::Live, types::Layer};
 use crate::animation::steady_ticks;
 use crate::graph::AssetResult;
 use crate::library::Progress;
@@ -9,18 +9,13 @@ use crate::profiler::Profile;
 pub(crate) type Running = Box<Live>;
 
 fn loading(host: &mut Live, key: &str, progress: f32) -> AssetResult<()> {
-    let message = host.labels.translate(key.as_bytes());
-    host.banners
-        .load_message(std::str::from_utf8(&message)?, progress);
+    let message = crate::settings::types::Labels.translate(key.as_bytes());
+    host.banners.load_message(std::str::from_utf8(&message)?, progress);
     host.panel().render(Layer::Loading)?;
     Ok(())
 }
 
-fn begin_frame(
-    host: &mut Live,
-    progress: &Progress,
-    fps: &crate::settings::Binding,
-) -> AssetResult<bool> {
+fn begin_frame(host: &mut Live, progress: &Progress, fps: &crate::settings::Binding) -> AssetResult<bool> {
     let benchmark = fps.get().flag()?;
     let reloaded = progress.take_notice();
     if reloaded {
@@ -29,21 +24,16 @@ fn begin_frame(
     host.update_tagging(reloaded);
     if reloaded {
         let panel = host.panel();
-        let text = panel.labels.count_message(
-            "Done Loading!\n Loaded {0} songs.",
-            progress.songs().count(),
-        )?;
-        panel.banners.open_dialog(panel.painter, text.as_bytes())?;
+        let text = crate::settings::types::Labels
+            .count_message("Done Loading!\n Loaded {0} songs.", progress.songs().count())?;
+        panel.banners.open_dialog(panel.system.painter, text.as_bytes())?;
     }
     // A screenshot belongs to the previous frame, even when a navigation
     // request and the capture key arrived in the same event batch.
     if host.runtime.take_screenshot() {
         let saved = host.system.screenshot();
         if let Err(error) = &saved {
-            use crate::logging::{
-                record,
-                types::{Level, System},
-            };
+            use crate::logging::{Level, System, record};
             record(
                 System::Image,
                 Level::Error,
@@ -55,7 +45,8 @@ fn begin_frame(
         } else {
             "Screenshot failed!"
         };
-        host.banners.notice(&host.labels.translate(key.as_bytes()));
+        host.banners
+            .notice(&crate::settings::types::Labels.translate(key.as_bytes()));
     }
     host.panel().update_screen()?;
     Ok(benchmark)
@@ -166,33 +157,20 @@ impl Timer {
 impl Live {
     /// The launcher holds the session across every callback and the final save.
     pub(crate) fn run(&mut self, camera_enabled: bool) -> AssetResult<()> {
-        use crate::logging::{
-            self,
-            types::{Level, System},
-        };
+        use crate::logging::{self, Level, System};
         self.runtime.camera_enabled = camera_enabled;
         loading(self, "Loading audio samples...", 0.5)?;
         let settings = self.system.painter.settings();
-        self.panel()
-            .performance
-            .audio
-            .load_theme_effects(settings, None);
+        self.panel().performance.audio.load_theme_effects(settings, None);
         loading(self, "Creating screens...", 0.7)?;
-        for screen in ScreenId::ALL {
-            let view = View::new(screen);
-            self.runtime.screens[screen as usize] = Some(view.into());
-        }
+        self.runtime.create_screens();
         self.runtime.activate(ScreenId::Intro);
         loading(self, "Entering main menu...", 0.8)?;
         self.panel().update_screen()?;
         loading(self, "Loading complete!", 1.)?;
         let progress = self.ready();
         let start = steady_ticks();
-        logging::record(
-            System::Logger,
-            Level::Info,
-            b"Assets loaded, entering main loop.",
-        );
+        logging::record(System::Logger, Level::Info, b"Assets loaded, entering main loop.");
         run_frames(self, start, &progress)?;
         {
             // Keep the scanner out until registry changes and any device restart
@@ -210,10 +188,7 @@ impl Live {
 }
 
 fn report_error(host: &Live, error: &dyn std::error::Error) {
-    use crate::logging::{
-        record,
-        types::{Level, System},
-    };
+    use crate::logging::{Level, System, record};
     record(
         System::Logger,
         Level::Error,
@@ -248,8 +223,7 @@ fn run_frames(host: &mut Live, start: i64, progress: &Progress) -> AssetResult<(
             if matches!(op, FrameOp::Swap | FrameOp::WaitUntil(_) | FrameOp::Events) {
                 drawing.take();
             }
-            let _access =
-                matches!(op, FrameOp::Prepare | FrameOp::Events).then(|| progress.lock_browser());
+            let _access = matches!(op, FrameOp::Prepare | FrameOp::Events).then(|| progress.lock_browser());
             if let Err(error) = op.perform(host) {
                 report_error(host, &*error);
                 return false;
@@ -260,10 +234,7 @@ fn run_frames(host: &mut Live, start: i64, progress: &Progress) -> AssetResult<(
         // after a failed draw, texture update, wait or event.
         drop(drawing);
         if benchmark {
-            use crate::logging::{
-                record_message,
-                types::{Level, System},
-            };
+            use crate::logging::{Level, System, record_message};
             record_message(System::Profiler, Level::Debug, profile.report("mainloop"));
         }
     }
@@ -324,12 +295,7 @@ mod tests {
 
     #[test]
     fn a_failed_frame_still_waits_and_pumps_input() {
-        let ops = [
-            FrameOp::Draw,
-            FrameOp::Swap,
-            FrameOp::Upload,
-            FrameOp::Prepare,
-        ];
+        let ops = [FrameOp::Draw, FrameOp::Swap, FrameOp::Upload, FrameOp::Prepare];
         for failure in ops {
             let mut timer = Timer::new(72);
             let mut calls = Vec::new();

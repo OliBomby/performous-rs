@@ -42,11 +42,7 @@ fn packages(lock: &str, host_tool: bool) -> impl Iterator<Item = Package<'_>> {
         .filter(|s| !s.is_empty() && !s.starts_with('#'))
         .map(move |s| {
             let (hash, url) = s.split_once(' ').expect("Expected SHA-256 and URL");
-            Package {
-                hash,
-                url,
-                host_tool,
-            }
+            Package { hash, url, host_tool }
         })
 }
 
@@ -66,10 +62,7 @@ fn needed(path: &Path, host_tool: bool) -> bool {
     path.starts_with("mingw64/include")
         || path.starts_with("mingw64/lib")
         || path.starts_with("mingw64/etc")
-        || (path.starts_with("mingw64/bin")
-            && path
-                .extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("dll")))
+        || (path.starts_with("mingw64/bin") && path.extension().is_some_and(|s| s.eq_ignore_ascii_case("dll")))
 }
 
 fn unpack(package: &Package<'_>, archive: &Path, root: &Path) -> Result {
@@ -92,10 +85,7 @@ fn unpack(package: &Package<'_>, archive: &Path, root: &Path) -> Result {
         let source = root.join("source");
         Archive::new(GzDecoder::new(bytes.as_slice())).unpack(&source)?;
         let revision = package.url.rsplit('/').next().unwrap();
-        fs::rename(
-            source.join(format!("aubio-{revision}")),
-            source.join("aubio"),
-        )?;
+        fs::rename(source.join(format!("aubio-{revision}")), source.join("aubio"))?;
     } else {
         return Err(format!("Unsupported SDK package {}", package.url).into());
     }
@@ -105,10 +95,7 @@ fn unpack(package: &Package<'_>, archive: &Path, root: &Path) -> Result {
 pub(super) fn install() -> Result<PathBuf> {
     let cache = cache()?;
     let host = if cfg!(windows) { WINDOWS } else { LINUX };
-    let hash = Sha256::new()
-        .chain_update(host)
-        .chain_update(LIBRARIES)
-        .finalize();
+    let hash = Sha256::new().chain_update(host).chain_update(LIBRARIES).finalize();
     let dir = cache.join(format!("{}-{hash:.16x}", env::consts::OS));
     if dir.is_dir() {
         return Ok(dir);
@@ -118,9 +105,7 @@ pub(super) fn install() -> Result<PathBuf> {
     let staging = tempfile::tempdir_in(&cache)?;
     let root = staging.path().join("sdk");
     fs::create_dir(&root)?;
-    let packages: Vec<_> = packages(host, true)
-        .chain(packages(LIBRARIES, false))
-        .collect();
+    let packages: Vec<_> = packages(host, true).chain(packages(LIBRARIES, false)).collect();
     for (i, batch) in packages.chunks(8).enumerate() {
         eprintln!(
             "Installing Windows SDK packages {}/{}",
@@ -147,8 +132,7 @@ pub(super) fn install() -> Result<PathBuf> {
         run(&mut curl)?;
         for (index, package) in batch.iter().enumerate() {
             let archive = staging.path().join(index.to_string());
-            unpack(package, &archive, &root)
-                .map_err(|e| format!("Failed to install {}: {e}", package.url))?;
+            unpack(package, &archive, &root).map_err(|e| format!("Failed to install {}: {e}", package.url))?;
             fs::remove_file(archive)?;
         }
     }
@@ -170,10 +154,7 @@ mod tests {
     fn only_bundle_target_libraries_and_host_tools() {
         assert!(needed(Path::new("mingw64/bin/gcc.exe"), true));
         assert!(needed(Path::new("mingw64/bin/SDL3.dll"), false));
-        assert!(needed(
-            Path::new("mingw64/lib/pkgconfig/portmidi.pc"),
-            false
-        ));
+        assert!(needed(Path::new("mingw64/lib/pkgconfig/portmidi.pc"), false));
         assert!(needed(Path::new("mingw64/etc/fonts/fonts.conf"), false));
         assert!(!needed(Path::new("mingw64/bin/ffmpeg.exe"), false));
         assert!(!needed(Path::new(".PKGINFO"), true));

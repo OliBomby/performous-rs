@@ -181,13 +181,7 @@ use super::types::{TextPart, TextSize};
 
 /// Overwrite measured glyph extents with the quads to draw. Advancing by
 /// the unzoomed width keeps later syllables in place during a highlight.
-pub fn text_layout(
-    parts: &mut [TextPart],
-    left: f32,
-    alignment: u8,
-    lyrics: bool,
-    target_width: f32,
-) -> TextSize {
+pub fn text_layout(parts: &mut [TextPart], left: f32, alignment: u8, lyrics: bool, target_width: f32) -> TextSize {
     if lyrics {
         return lyric_layout(parts, &[], left, alignment, target_width, 1.);
     }

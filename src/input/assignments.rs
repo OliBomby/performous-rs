@@ -1,15 +1,15 @@
 //! Profile precedence and per-source assignment. Device names come from
 //! SDL or PortMidi and are byte strings, including on Windows.
 use super::dispatch::report;
-use super::pattern::Filter;
 use super::types::Profiles;
 use super::{Assignment, Batch, Definition, InputEvent, Profile, Router, Source, SourceState};
 use crate::logging::types::Level;
+use regex::bytes::Regex;
 use std::collections::BTreeMap;
 
 struct Controller {
     profile: Profile,
-    filter: Filter,
+    filter: Option<Regex>,
 }
 
 #[derive(Default)]
@@ -39,18 +39,18 @@ impl Bindings {
             };
             report(
                 Level::Info,
-                format!(
-                    "{action} definition: {}: {}.",
-                    profile.name, profile.description
-                ),
+                format!("{action} definition: {}: {}.", profile.name, profile.description),
             );
         }
         Ok(())
     }
 
     pub fn define(&mut self, profile: Profile) -> Result<Definition, String> {
-        let filter = Filter::new(&profile)?;
-        let native = matches!(filter, Filter::Custom(_));
+        let filter = profile
+            .has_regex
+            .then(|| super::pattern::compile(&profile.pattern))
+            .transpose()
+            .map_err(|e| format!("Controller {}: {e}", profile.name))?;
         let slot = self.controllers.len();
         let index = *self.names.entry(profile.name.clone()).or_insert(slot);
         let controller = Controller { profile, filter };
@@ -62,7 +62,7 @@ impl Bindings {
         self.assigned.clear();
         Ok(Definition {
             index,
-            native,
+            native: false,
             replaced: index != slot,
         })
     }
@@ -71,7 +71,8 @@ impl Bindings {
         let index = *self.assigned.entry(source.key()).or_insert_with(|| {
             self.names.values().copied().find(|&index| {
                 let controller = &self.controllers[index];
-                controller.profile.matches(source) && controller.filter.matches(name)
+                controller.profile.matches(source)
+                    && controller.filter.as_ref().is_some_and(|filter| filter.is_match(name))
             })
         });
         Ok(Assignment {

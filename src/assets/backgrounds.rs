@@ -32,16 +32,14 @@ pub fn backgrounds(roots: &Roots) -> io::Result<Backgrounds> {
     let cancelled = stop.clone();
     let (tx, messages) = mpsc::channel();
     let directories = roots.directories.clone();
-    let handle = thread::Builder::new()
-        .name("backgrounds".into())
-        .spawn(move || {
-            for dir in directories {
-                if cancelled.load(Ordering::Relaxed) {
-                    break;
-                }
-                scan(&dir.join("backgrounds"), &cancelled, &tx);
+    let handle = thread::Builder::new().name("backgrounds".into()).spawn(move || {
+        for dir in directories {
+            if cancelled.load(Ordering::Relaxed) {
+                break;
             }
-        })?;
+            scan(&dir.join("backgrounds"), &cancelled, &tx);
+        }
+    })?;
     Ok(Backgrounds {
         files: Vec::new(),
         index: 0,

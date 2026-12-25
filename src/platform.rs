@@ -53,19 +53,16 @@ fn for_system(system: &str) -> Defaults {
         macos,
         modifier: if macos { 0xc00 } else { 0xc0 },
         backend: match system {
-            "windows" => 13, // WASAPI
-            "macos" => 5,    // Core Audio
+            "windows" => 13,                                                             // WASAPI
+            "macos" => 5,                                                                // Core Audio
             "solaris" | "illumos" | "freebsd" | "netbsd" | "openbsd" | "dragonfly" => 7, // OSS
-            _ => 8,          // ALSA
+            _ => 8,                                                                      // ALSA
         },
     }
 }
 
 #[cfg(any(test, target_os = "macos"))]
-pub(crate) fn desktop_bundle(
-    resources: &str,
-    preferred: impl FnOnce() -> String,
-) -> Result<Bundle, &'static str> {
+pub(crate) fn desktop_bundle(resources: &str, preferred: impl FnOnce() -> String) -> Result<Bundle, &'static str> {
     if resources.is_empty() {
         return Err("Failed to get a path for the app bundle.");
     }
@@ -100,10 +97,7 @@ mod tests {
         let exe = package.path().join("Performous.exe");
         assert_eq!(bundled_fontconfig_dir(&exe), None);
         std::fs::write(package.path().join("fonts.conf"), "").unwrap();
-        assert_eq!(
-            bundled_fontconfig_dir(&exe),
-            Some(dunce::simplified(package.path()))
-        );
+        assert_eq!(bundled_fontconfig_dir(&exe), Some(dunce::simplified(package.path())));
     }
 
     #[test]
@@ -120,11 +114,7 @@ mod tests {
             assert_eq!(options.macos, os == "macos");
             assert_eq!(
                 options.modifier,
-                if options.macos {
-                    0x400 | 0x800
-                } else {
-                    0x40 | 0x80
-                }
+                if options.macos { 0x400 | 0x800 } else { 0x40 | 0x80 }
             );
         }
         assert_eq!(defaults(), for_system(std::env::consts::OS));
@@ -133,10 +123,7 @@ mod tests {
     #[test]
     fn missing_bundle_fails_before_reading_preferences() {
         let result = desktop_bundle("", || panic!("unexpected preference lookup"));
-        assert_eq!(
-            result.err(),
-            Some("Failed to get a path for the app bundle.")
-        );
+        assert_eq!(result.err(), Some("Failed to get a path for the app bundle."));
     }
 
     #[test]
@@ -148,10 +135,7 @@ mod tests {
             calls,
             [
                 (c"LANG", "nl_NL.UTF-8".into()),
-                (
-                    c"FONTCONFIG_PATH",
-                    "/Applications/歌/Resources/etc/fonts".into()
-                ),
+                (c"FONTCONFIG_PATH", "/Applications/歌/Resources/etc/fonts".into()),
                 (c"PANGO_LIBDIR", "/Applications/歌/Resources/lib".into()),
                 (c"PANGO_SYSCONFDIR", "/Applications/歌/Resources/etc".into()),
                 (c"GDK_PIXBUF_MODULE_FILE", String::new()),

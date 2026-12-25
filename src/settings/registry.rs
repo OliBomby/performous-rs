@@ -1,10 +1,6 @@
 //! Live schema controls. The desktop edits values in place. The scanner
 //! also looks up the sorting rules while a menu may be resolving bindings.
-use super::{item, load_settings, pending_save, types::*};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use super::{Settings, load_settings, pending_save, types::*};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
@@ -89,15 +85,12 @@ impl Registry {
         // Publish paths/system first. Keep the theme private until the
         // new search paths have supplied all of its choices.
         const THEME: &str = "game/theme";
-        let mut theme = settings.items.remove(THEME).map(item).unwrap_or_default();
-        self.install(settings.finish());
+        let mut theme = settings.items.remove(THEME).unwrap_or_default();
+        self.install(settings);
         assets.configure(self)?;
         theme.count()?;
         theme.theme_choices(assets.themes()?)?;
-        self.late
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(THEME);
+        self.late.get_mut().unwrap_or_else(|e| e.into_inner()).remove(THEME);
         self.items.insert(THEME.into(), Binding::new(theme));
         Ok(())
     }
@@ -110,14 +103,14 @@ impl Registry {
 
     // Install before binding any screen. The registry then retains each
     // handle until teardown, including default entries for unknown keys.
-    fn install(&mut self, data: DocumentData) {
+    fn install(&mut self, data: Settings) {
         self.clear_bindings();
         self.menus = data.menus;
         self.items
             .append(self.late.get_mut().unwrap_or_else(|e| e.into_inner()));
-        for entry in data.items {
-            self.items
-                .insert(entry.name.clone(), Binding::new(item(entry)));
+        for (name, entry) in data.items {
+            entry.publish();
+            self.items.insert(name, Binding::new(entry));
         }
     }
 
@@ -135,11 +128,7 @@ impl Registry {
             .map(Cow::Owned)
     }
 
-    pub(crate) fn read<T>(
-        &self,
-        key: &str,
-        access: fn(&Item) -> Result<T, String>,
-    ) -> Result<T, String> {
+    pub(crate) fn read<T>(&self, key: &str, access: fn(&Item) -> Result<T, String>) -> Result<T, String> {
         access(&self.binding(key).get())
     }
 
@@ -163,9 +152,7 @@ impl Registry {
             return inspect(guards.each_ref().map(|value| &**value));
         }
         let bindings = names.map(|key| self.lookup(key));
-        let values = bindings
-            .each_ref()
-            .map(|binding| binding.as_deref().map(Binding::get));
+        let values = bindings.each_ref().map(|binding| binding.as_deref().map(Binding::get));
         let fallback = std::cell::OnceCell::new();
         inspect(std::array::from_fn(|i| {
             values[i]
@@ -255,15 +242,8 @@ impl Registry {
     #[cfg(test)]
     pub(crate) fn setup_item(&mut self, name: String) -> &mut Item {
         self.clear_bindings();
-        let existing = self
-            .late
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&name);
-        let binding = self
-            .items
-            .entry(name)
-            .or_insert_with(|| existing.unwrap_or_default());
+        let existing = self.late.get_mut().unwrap_or_else(|e| e.into_inner()).remove(&name);
+        let binding = self.items.entry(name).or_insert_with(|| existing.unwrap_or_default());
         Arc::get_mut(&mut binding.0)
             .expect("setting already bound")
             .get_mut()
@@ -296,8 +276,7 @@ impl Registry {
     pub(crate) fn store(
         &self,
         system: bool,
-        audio: &mut crate::devices::Session,
-        discovery: &crate::devices::types::Discovery,
+        mut restart_audio: impl FnMut() -> Result<(), Box<dyn std::error::Error>>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut pending = pending_save(system);
         for name in self.names() {
@@ -309,15 +288,7 @@ impl Registry {
             let binding = self.setting(&name);
             let effect = pending.add(&name, &mut binding.edit(), &language)?;
             match effect {
-                Effect::Restart => {
-                    record(
-                        System::Audio,
-                        Level::Info,
-                        b"Audio backend changed; will now restart audio subsystem.",
-                    );
-                    audio.restart_audio(discovery, self)?;
-                    audio.menu_music(self)?;
-                }
+                Effect::Restart => restart_audio()?,
                 Effect::Language => {
                     let chosen = binding.get().enum_name().to_owned();
                     super::set_language(&chosen, true)?;
@@ -327,7 +298,7 @@ impl Registry {
         }
         if pending.commit()? {
             for name in self.names() {
-                self.setting(&name).edit().value.make_system();
+                self.setting(&name).edit().make_system();
             }
             pending.remove_override()?;
         }
@@ -343,31 +314,21 @@ mod tests {
     fn extra_roots_are_active_before_binding_the_default_theme() {
         let assets = crate::assets::open_installation(Default::default()).unwrap();
         let mut settings = crate::settings::Settings::default();
-        for (key, kind, value) in [
+        for (key, current) in [
             (
                 "paths/system",
-                "string_list",
-                Value {
-                    strings: vec!["data".into()],
-                    ..Value::default()
-                },
+                Setting::TextList(vec![Field {
+                    bytes: b"data".to_vec(),
+                }]),
             ),
-            (
-                "game/theme",
-                "uint",
-                Value {
-                    numeric: 1337.,
-                    ..Value::default()
-                },
-            ),
+            ("game/theme", Setting::Count(1337)),
         ] {
             settings.items.insert(
                 key.into(),
-                Entry {
+                Item {
                     name: key.into(),
-                    kind: kind.into(),
-                    current: value,
-                    ..Entry::default()
+                    current,
+                    ..Default::default()
                 },
             );
         }
@@ -377,46 +338,29 @@ mod tests {
         let theme = theme.get();
         assert_eq!(theme.enum_name(), "default");
         assert_ne!(theme.count().unwrap(), 1337);
-        assert!(
-            assets
-                .theme_path(theme.enum_name(), "sing_score_text.svg")
-                .is_ok()
-        );
+        assert!(assets.theme_path(theme.enum_name(), "sing_score_text.svg").is_ok());
     }
 
     #[test]
     fn band_settings_follow_difficulty_order_and_live_penalty() {
         let mut config = Registry::default();
         assert!(config.band_settings().is_err());
-        let keys = [
-            ("hard", 93),
-            ("easy", 30),
-            ("medium", 41),
-            ("kids", 8),
-            ("expert", 72),
-        ];
+        let keys = [("hard", 93), ("easy", 30), ("medium", 41), ("kids", 8), ("expert", 72)];
         for penalty in [true, false] {
-            config.install(DocumentData {
+            config.install(Settings {
                 items: keys
                     .iter()
-                    .map(|(name, value)| Entry {
+                    .map(|(name, value)| Item {
                         name: format!("audio/miss_volume_{name}"),
-                        kind: "uint".into(),
-                        current: Value {
-                            numeric: f64::from(*value),
-                            ..Default::default()
-                        },
+                        current: Setting::Count(*value),
                         ..Default::default()
                     })
-                    .chain([Entry {
+                    .chain([Item {
                         name: "game/instrument_miss_penalty".into(),
-                        kind: "bool".into(),
-                        current: Value {
-                            numeric: f64::from(penalty),
-                            ..Default::default()
-                        },
+                        current: Setting::Flag(penalty),
                         ..Default::default()
                     }])
+                    .map(|item| (item.name.clone(), item))
                     .collect(),
                 ..Default::default()
             });
@@ -438,19 +382,16 @@ mod tests {
         assert!(config.keyboard_modes().is_err());
         let keys = ["guitar", "keytar", "drumkit", "dancepad"];
         for i in 0..4 {
-            config.install(DocumentData {
+            config.install(Settings {
                 items: keys
                     .iter()
                     .enumerate()
-                    .map(|(index, name)| Entry {
+                    .map(|(index, name)| Item {
                         name: format!("game/keyboard_{name}"),
-                        kind: "bool".into(),
-                        current: Value {
-                            numeric: f64::from(index == i),
-                            ..Default::default()
-                        },
+                        current: Setting::Flag(index == i),
                         ..Default::default()
                     })
+                    .map(|item| (item.name.clone(), item))
                     .collect(),
                 ..Default::default()
             });
@@ -484,10 +425,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(flags, (false, true));
-        assert_eq!(
-            config.names().collect::<Vec<_>>(),
-            ["graphic/fps", "graphic/late"]
-        );
+        assert_eq!(config.names().collect::<Vec<_>>(), ["graphic/fps", "graphic/late"]);
         drop(dynamic);
         assert!(config.setup_item("graphic/late".into()).flag().unwrap());
         assert_eq!(config.names().count(), 2);
@@ -502,10 +440,7 @@ mod tests {
         assert_eq!(order.next().as_deref(), Some("audio/backend"));
         config.setting("audio/devices");
         config.setting("audio/a");
-        assert_eq!(
-            order.collect::<Vec<_>>(),
-            ["audio/devices", "game/language"]
-        );
+        assert_eq!(order.collect::<Vec<_>>(), ["audio/devices", "game/language"]);
     }
 
     #[test]
@@ -516,11 +451,7 @@ mod tests {
         std::thread::scope(|scope| {
             let read = bound.get();
             let writer = scope.spawn(|| {
-                config
-                    .setting("graphic/fullscreen")
-                    .edit()
-                    .set_flag(true)
-                    .unwrap();
+                config.setting("graphic/fullscreen").edit().set_flag(true).unwrap();
             });
             assert!(!read.flag().unwrap());
             drop(read);
@@ -532,12 +463,14 @@ mod tests {
     #[test]
     fn scanner_and_screen_resolve_the_same_live_item() {
         let mut config = Registry::default();
-        config.install(DocumentData {
-            items: vec![Entry {
-                name: "game/sorting_ignore".into(),
-                kind: "string_list".into(),
-                ..Default::default()
-            }],
+        config.install(Settings {
+            items: BTreeMap::from([(
+                "game/sorting_ignore".into(),
+                Item {
+                    name: "game/sorting_ignore".into(),
+                    ..crate::settings::blank_item("string_list")
+                },
+            )]),
             menus: vec![Menu {
                 name: "game".into(),
                 ..Default::default()
@@ -552,10 +485,7 @@ mod tests {
             assert!(Arc::ptr_eq(&scanner.join().unwrap().0, &rules.0));
         });
         assert_eq!(config.menus()[0].name, "game");
-        rules.get().check_list().unwrap();
-        assert!(Arc::ptr_eq(
-            &config.setting("missing").0,
-            &config.setting("missing").0
-        ));
+        rules.get().list().unwrap();
+        assert!(Arc::ptr_eq(&config.setting("missing").0, &config.setting("missing").0));
     }
 }

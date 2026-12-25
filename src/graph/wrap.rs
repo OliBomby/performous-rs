@@ -31,11 +31,7 @@ fn boundaries(track: &VocalLine, row: Range<usize>) -> Vec<usize> {
 
 /// Optimize the entire phrase so a good first break cannot strand a short
 /// final word. Width is a fraction of the available space at normal size.
-pub(super) fn breaks(
-    track: &VocalLine,
-    row: Range<usize>,
-    width: impl Fn(Range<usize>) -> f64,
-) -> Vec<usize> {
+pub(super) fn breaks(track: &VocalLine, row: Range<usize>, width: impl Fn(Range<usize>) -> f64) -> Vec<usize> {
     if width(row.clone()) <= 1. {
         return Vec::new();
     }
@@ -74,11 +70,7 @@ pub(super) fn breaks(
             // Prefer no scaling, then fewer rows. Squared slack favors
             // balanced widths, with bounded rewards for natural pauses.
             let (shrink, count, slack) = cost[j];
-            let candidate = (
-                shrink + overflow,
-                count + 1,
-                slack + (1. - used).powi(2) - bonus,
-            );
+            let candidate = (shrink + overflow, count + 1, slack + (1. - used).powi(2) - bonus);
             if candidate < cost[i] {
                 cost[i] = candidate;
                 next[i] = j;
@@ -113,32 +105,21 @@ mod tests {
     }
 
     fn wrap(track: &VocalLine, capacity: f64) -> Vec<usize> {
-        breaks(track, 0..track.notes.len(), |row| {
-            row.len() as f64 / capacity
-        })
+        breaks(track, 0..track.notes.len(), |row| row.len() as f64 / capacity)
     }
 
     #[test]
     fn same_length_lyrics_wrap_only_when_the_rendered_width_requires_it() {
         use crate::graph::{text::LabelStyle, text_theme, types::Align};
-        let mut theme = text_theme(include_str!(
-            "../../data/themes/default/sing_lyricscurrent.svg"
-        ))
-        .unwrap();
+        let mut theme = text_theme(include_str!("../../data/themes/default/sing_lyricscurrent.svg")).unwrap();
         theme.font_family = "Sans".into();
         let style = LabelStyle::new(theme, 1.).unwrap();
         let phrase = style.phrase(None).unwrap();
         for (word, expected) in [(" iiiiiiiiii", vec![]), (" WWWWWWWWWW", vec![3])] {
             let line = track(&[word; 5], 0.25);
             let row = 1..5;
-            let metrics = phrase
-                .lyric_metrics(&line, row.clone(), Align::Center)
-                .unwrap();
-            assert_eq!(
-                breaks(&line, row, |span| metrics.width(span)),
-                expected,
-                "{word}"
-            );
+            let metrics = phrase.lyric_metrics(&line, row.clone(), Align::Center).unwrap();
+            assert_eq!(breaks(&line, row, |span| metrics.width(span)), expected, "{word}");
         }
     }
 

@@ -32,11 +32,7 @@ pub fn directory(root: &Path, parent: &Path, hidden: bool, configured: bool) -> 
         path: root.to_owned(),
     });
     menu.rows.push(FolderRow {
-        action: if configured {
-            Action::Remove
-        } else {
-            Action::Add
-        },
+        action: if configured { Action::Remove } else { Action::Add },
         path: root.to_owned(),
     });
     // A drive root or UNC share may be its own parent.
@@ -67,18 +63,12 @@ impl Directory {
 
     // The configuration uses the host's narrow path encoding, which can
     // differ from the UTF-8 filesystem path used to browse on Windows.
-    pub fn choose(
-        &self,
-        index: usize,
-        path: &[u8],
-        folders: &mut crate::settings::types::Control,
-        hidden: &mut bool,
-    ) {
-        let found = folders.text.iter().position(|field| field.bytes == path);
+    pub fn choose(&self, index: usize, path: &[u8], folders: &mut Vec<crate::assets::types::Name>, hidden: &mut bool) {
+        let found = folders.iter().position(|field| field.bytes == path);
         match (self.activation(index, found.is_some()), found) {
-            (Action::Add, None) => folders.append(path),
+            (Action::Add, None) => folders.push(crate::assets::types::Name { bytes: path.to_vec() }),
             (Action::Remove, Some(pos)) => {
-                folders.text.remove(pos);
+                folders.remove(pos);
             }
             (Action::Show, _) => *hidden = true,
             (Action::Hide, _) => *hidden = false,
@@ -102,7 +92,7 @@ impl Directory {
 
 #[test]
 fn folder_selection_uses_native_spelling_and_rechecks_after_reset() {
-    let mut folders = crate::settings::types::Control::default();
+    let mut folders = Vec::new();
     let mut hidden = false;
     let native = b"music-\xff";
     let mut menu = Directory::default();
@@ -111,12 +101,12 @@ fn folder_selection_uses_native_spelling_and_rechecks_after_reset() {
         path: "music-ÿ".into(),
     });
     menu.choose(0, native, &mut folders, &mut hidden);
-    assert_eq!(folders.text[0].bytes, native);
+    assert_eq!(folders[0].bytes, native);
     menu.choose(0, native, &mut folders, &mut hidden);
-    assert_eq!(folders.text.len(), 1);
+    assert_eq!(folders.len(), 1);
     menu.rows[0].action = Action::Remove;
-    folders.text.clear();
+    folders.clear();
     menu.choose(0, native, &mut folders, &mut hidden);
-    assert!(folders.text.is_empty());
+    assert!(folders.is_empty());
     assert!(!hidden);
 }

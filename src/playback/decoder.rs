@@ -25,10 +25,7 @@ pub struct Gain {
 }
 
 pub(super) fn track_gain(gain: Gain) -> Option<f32> {
-    use crate::logging::{
-        record,
-        types::{Level, System},
-    };
+    use crate::logging::{Level, System, record};
     let log = |message: &str| record(System::Ffmpeg, Level::Debug, message.as_bytes());
     if gain.source != GainSource::R128 {
         log("No R128 Audio Gain in file");
@@ -108,9 +105,7 @@ impl super::types::GainTags<'_> {
         };
         let peak = number(self.track_peak).unwrap_or_default();
         if native.source == GainSource::NoneFound {
-            return number(self.track_gain).map_or_else(Gain::default, |db| {
-                limited_gain(GainSource::Replay, db, peak)
-            });
+            return number(self.track_gain).map_or_else(Gain::default, |db| limited_gain(GainSource::Replay, db, peak));
         }
         if peak.is_finite() && native.factor * peak > 1. {
             return limited_gain(native.source, native.db, peak);
@@ -218,11 +213,7 @@ impl Timeline {
 
     pub fn timestamp(&mut self, pts: i64, start_time: i64, time_base: f64) {
         let slot = self.avi_ticks.pop_front();
-        let pts = if pts == i64::MIN {
-            slot.unwrap_or(pts)
-        } else {
-            pts
-        };
+        let pts = if pts == i64::MIN { slot.unwrap_or(pts) } else { pts };
         if pts != i64::MIN {
             self.position = pts as f64 * time_base;
             // Keep the two rounded products separate, as in the original player.
@@ -234,13 +225,7 @@ impl Timeline {
 
     /// Return the interleaved stereo sample index of the converted block.
     /// Decoded sample counts and resampled frame counts use different rates.
-    pub fn audio_block(
-        &mut self,
-        rate: i32,
-        input: i32,
-        output: i32,
-        time_base: f64,
-    ) -> Result<i64, &'static str> {
+    pub fn audio_block(&mut self, rate: i32, input: i32, output: i32, time_base: f64) -> Result<i64, &'static str> {
         if rate <= 0 || input < 0 || output < 0 {
             return Err("Invalid decoded audio block");
         }

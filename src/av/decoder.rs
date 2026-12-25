@@ -4,8 +4,8 @@ use super::*;
 use crate::playback::{
     DecoderStop,
     types::{
-        AudioOption, AudioStatus, CameraMode, DecodedFrame, EncodedPacket, ErrorDetails, GainTags,
-        LibraryVersions, StreamInfo, Track,
+        AudioStatus, CameraMode, DecodedFrame, EncodedPacket, ErrorDetails, GainTags, LibraryVersions, StreamInfo,
+        Track,
     },
 };
 use abistr::CStrPtr;
@@ -41,12 +41,7 @@ unsafe extern "C" {
         callback: extern "C" fn(&DecoderStop) -> i32,
         stop: &DecoderStop,
     );
-    safe fn av_dict_set(
-        dict: &mut Option<Owner<Dictionary>>,
-        key: CStrPtr<'_>,
-        value: CStrPtr<'_>,
-        flags: i32,
-    ) -> i32;
+    safe fn av_dict_set(dict: &mut Option<Owner<Dictionary>>, key: CStrPtr<'_>, value: CStrPtr<'_>, flags: i32) -> i32;
     safe fn avformat_open_input(
         ctx: &mut Option<Owner<Input>>,
         path: CStrPtr<'_>,
@@ -64,15 +59,11 @@ unsafe extern "C" {
     ) -> i32;
     safe fn performous_av_codec_id(codec: Handle<'_, Codec>) -> i32;
     safe fn performous_av_name(input: Handle<'_, Input>) -> CStrPtr<'_>;
-    safe fn avcodec_parameters_to_context(
-        ctx: Handle<'_, CodecContext>,
-        params: Handle<'_, Parameters>,
-    ) -> i32;
+    safe fn avcodec_parameters_to_context(ctx: Handle<'_, CodecContext>, params: Handle<'_, Parameters>) -> i32;
     safe fn performous_av_format_flags(input: Handle<'_, Input>, mask: i32);
     safe fn performous_av_workaround(ctx: Handle<'_, CodecContext>, flags: i32);
     safe fn performous_av_duration(input: Handle<'_, Input>) -> i64;
-    safe fn performous_av_file_metadata(input: Handle<'_, Input>)
-    -> Option<Handle<'_, Dictionary>>;
+    safe fn performous_av_file_metadata(input: Handle<'_, Input>) -> Option<Handle<'_, Dictionary>>;
     safe fn performous_av_metadata(stream: Handle<'_, Stream>) -> Option<Handle<'_, Dictionary>>;
     safe fn av_dict_get<'a>(
         dict: Handle<'a, Dictionary>,
@@ -88,10 +79,7 @@ unsafe extern "C" {
     safe fn performous_av_dts(packet: Handle<'_, Packet>) -> i64;
     safe fn performous_av_packet_index(packet: Handle<'_, Packet>) -> i32;
     safe fn performous_av_packet_flags(packet: Handle<'_, Packet>) -> i32;
-    safe fn avcodec_send_packet(
-        ctx: Handle<'_, CodecContext>,
-        packet: Option<Handle<'_, Packet>>,
-    ) -> i32;
+    safe fn avcodec_send_packet(ctx: Handle<'_, CodecContext>, packet: Option<Handle<'_, Packet>>) -> i32;
     safe fn av_seek_frame(input: Handle<'_, Input>, index: i32, timestamp: i64, flags: i32) -> i32;
     safe fn avcodec_flush_buffers(ctx: Handle<'_, CodecContext>);
     safe fn avcodec_receive_frame(ctx: Handle<'_, CodecContext>, frame: Handle<'_, Frame>) -> i32;
@@ -155,12 +143,7 @@ impl<'a> Decoder<'a> {
         }
     }
 
-    pub(crate) fn camera(
-        stop: &'a DecoderStop,
-        driver: &str,
-        path: &str,
-        size: &str,
-    ) -> Result<Self> {
+    pub(crate) fn camera(stop: &'a DecoderStop, driver: &str, path: &str, size: &str) -> Result<Self> {
         Ok(Self {
             path: CString::new(path)?.into(),
             driver: Some(CString::new(driver)?),
@@ -177,8 +160,7 @@ impl<'a> Decoder<'a> {
     }
     fn stream(&self) -> Result<Handle<'_, Stream>> {
         let input = self.input()?;
-        performous_av_stream(Handle(input.0.cast(), PhantomData), self.index as u32)
-            .ok_or_else(closed)
+        performous_av_stream(Handle(input.0.cast(), PhantomData), self.index as u32).ok_or_else(closed)
     }
     pub(crate) fn open_input(&mut self) -> Result<i32> {
         if self.input.is_some() {
@@ -199,12 +181,7 @@ impl<'a> Decoder<'a> {
         performous_av_interrupt(input.handle(), stopped, self.stop);
         let mut options = None;
         if let Some(size) = &self.size {
-            av_dict_set(
-                &mut options,
-                c"video_size".into(),
-                size.as_c_str().into(),
-                0,
-            );
+            av_dict_set(&mut options, c"video_size".into(), size.as_c_str().into(), 0);
         }
         self.input = Some(input);
         Ok(avformat_open_input(
@@ -236,9 +213,7 @@ impl<'a> Decoder<'a> {
         self.index = index;
         self.context = Some(allocated(avcodec_alloc_context3(codec))?);
         Ok(StreamInfo {
-            format: performous_av_name(self.input()?)
-                .to_str()
-                .unwrap_or_default(),
+            format: performous_av_name(self.input()?).to_str().unwrap_or_default(),
             h264: performous_av_codec_id(codec) == 27,
             track: Track {
                 index,
@@ -266,8 +241,7 @@ impl<'a> Decoder<'a> {
         Ok(code)
     }
     pub(crate) fn duration_micros(&self) -> i64 {
-        self.input()
-            .map_or(0, |input| performous_av_duration(input))
+        self.input().map_or(0, |input| performous_av_duration(input))
     }
     pub(crate) fn metadata(&self, key: &'static CStr) -> Result<&[u8]> {
         let dictionaries = [
@@ -324,10 +298,7 @@ impl<'a> Decoder<'a> {
             .map(Owner::handle)
             .filter(|&p| drain || performous_av_packet_index(p) == self.index)
             .ok_or_else(|| Error::other("Missing packet"))?;
-        Ok(avcodec_send_packet(
-            self.context()?,
-            (!drain).then_some(packet),
-        ))
+        Ok(avcodec_send_packet(self.context()?, (!drain).then_some(packet)))
     }
     pub(crate) fn seek_backward(&mut self, timestamp: i64) -> Result<i32> {
         self.context()?;

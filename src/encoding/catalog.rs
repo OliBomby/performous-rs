@@ -95,11 +95,7 @@ fn failed_guesses_and_long_tags_are_never_reused() {
     for length in [5, 256, 257] {
         let bytes = vec![b'x'; length];
         let exact = fields
-            .check(
-                &bytes,
-                |_| Ok::<_, &str>(("UTF-8", true)),
-                |_| unreachable!(),
-            )
+            .check(&bytes, |_| Ok::<_, &str>(("UTF-8", true)), |_| unreachable!())
             .unwrap();
         assert_eq!(exact, bytes);
         let retry = fields.check(&bytes, fail, |_| unreachable!());

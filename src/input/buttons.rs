@@ -123,13 +123,7 @@ fn shared_names_prefer_instrument_buttons_and_generic_ids_work_on_every_device()
     );
     assert_eq!(
         binding(DevType::Drums, DRUMS_GREEN_CYMBAL),
-        (
-            NavButton::Instrument,
-            "DRUMS GREEN_CYMBAL (NavButton::SOME)"
-        )
+        (NavButton::Instrument, "DRUMS GREEN_CYMBAL (NavButton::SOME)")
     );
-    assert_eq!(
-        binding(DevType::Piano, DRUMS_GREEN_CYMBAL),
-        (NavButton::None, "")
-    );
+    assert_eq!(binding(DevType::Piano, DRUMS_GREEN_CYMBAL), (NavButton::None, ""));
 }

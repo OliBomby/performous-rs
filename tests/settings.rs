@@ -1,5 +1,45 @@
 use performous::settings::{types::*, *};
 
+fn fields(values: &[&str]) -> Vec<Field> {
+    values
+        .iter()
+        .map(|value| Field {
+            bytes: value.as_bytes().to_vec(),
+        })
+        .collect()
+}
+
+fn entries(item: &mut Item) -> &mut Vec<Field> {
+    match &mut item.current {
+        Setting::Options(entries) | Setting::TextList(entries) => entries,
+        _ => panic!("expected a list"),
+    }
+}
+
+fn append(item: &mut Item, value: &[u8]) {
+    entries(item).push(Field { bytes: value.to_vec() });
+}
+
+#[test]
+fn empty_numeric_schema_values_keep_their_types_and_accept_overrides() {
+    let mut config = settings();
+    config
+        .apply(
+            r#"<performous><entry name="level" type="uint" value=""><limits/></entry></performous>"#,
+            Layer::Schema,
+        )
+        .unwrap();
+    config
+        .apply(
+            r#"<performous><entry name="level" type="int" value="7"/></performous>"#,
+            Layer::User,
+        )
+        .unwrap();
+    let item = config.items.remove("level").unwrap();
+    assert_eq!(item.factory, Setting::Count(0));
+    assert_eq!(item.current, Setting::Count(7));
+}
+
 #[test]
 fn shipped_schema_imports_limits_units_and_menu_order() {
     let mut loader = settings();
@@ -7,41 +47,33 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
         .apply(include_str!("../data/config/schema.xml"), Layer::Schema)
         .unwrap();
     assert!(warnings.is_empty());
-    let data = loader.finish();
+    let mut data = loader;
     assert_eq!(data.items.len(), 76);
     assert_eq!(data.menus[0].name, "game");
-    let field = |name: &str| data.items.iter().find(|e| e.name == name).unwrap();
+    let field = |name: &str| &data.items[name];
     let horizon = field("game/confirmation_horizon");
-    assert_eq!(horizon.factory.numeric, 8.);
-    assert_eq!((horizon.minimum, horizon.maximum), (0., 61.));
+    assert_eq!(horizon.factory.number(), 8.);
+    assert_eq!((horizon.bounds.minimum, horizon.bounds.maximum), (0., 61.));
     let video_bars = field("graphic/video_bars");
-    assert_eq!(video_bars.factory.numeric, 3.);
+    assert_eq!(video_bars.factory.number(), 3.);
     assert_eq!(video_bars.labels[3], "Blurred video");
-    assert_eq!(field("game/lyric_wrap").factory.numeric, 1.);
-    assert_eq!(field("game/lyric_shadow").factory.numeric, 1.);
-    assert_eq!(field("game/webserver_url").factory.strings, [""]);
-    assert_eq!(field("audio/normalize_songs").factory.numeric, 1.);
+    assert_eq!(field("game/lyric_wrap").factory.number(), 1.);
+    assert_eq!(field("game/lyric_shadow").factory.number(), 1.);
+    assert_eq!(field("game/webserver_url").factory.fields(), fields(&[""]));
+    assert_eq!(field("audio/normalize_songs").factory.number(), 1.);
     let model = field("audio/off_vocal_model");
-    assert_eq!(model.factory.numeric, 0.);
+    assert_eq!(model.factory.number(), 0.);
     assert_eq!(model.labels, ["MDX-Net HQ 3", "BS-RoFormer"]);
     assert!(
         data.menus
             .iter()
             .any(|menu| menu.name == "audio" && menu.items.contains(&model.name))
     );
-    assert_eq!(
-        field("audio/video_delay").factory.numeric,
-        f64::from(0.06f32)
-    );
-    assert_eq!(field("game/datetime_format").current.strings.len(), 4);
+    assert_eq!(field("audio/video_delay").factory.number(), f64::from(0.06f32));
+    assert_eq!(field("game/datetime_format").current.fields().len(), 4);
     assert_eq!(language_id("Dutch"), 12);
     assert_eq!(language_id("Auto"), 1337);
-    let mut control = item(
-        data.items
-            .into_iter()
-            .find(|e| e.name == "game/confirmation_horizon")
-            .unwrap(),
-    );
+    let mut control = data.items.remove("game/confirmation_horizon").unwrap();
     control.change(53);
     assert_eq!(control.display().unwrap().bytes, "∞".as_bytes());
     control.restore(true);
@@ -60,15 +92,10 @@ fn enabling_normalization_does_not_opt_existing_users_into_tag_writes() {
             Layer::User,
         )
         .unwrap();
-    let data = loader.finish();
+    let mut data = loader;
     let audio = data.menus.iter().find(|menu| menu.name == "audio").unwrap();
     assert!(audio.items.iter().any(|key| key == KEY));
-    let mut option = item(
-        data.items
-            .into_iter()
-            .find(|entry| entry.name == KEY)
-            .unwrap(),
-    );
+    let mut option = data.items.remove(KEY).unwrap();
     assert!(!write_replaygain_tags());
     option.change(1);
     assert!(write_replaygain_tags());
@@ -114,41 +141,29 @@ fn system_and_user_overrides_keep_their_own_reset_values() {
         )
         .unwrap();
     assert_eq!(warnings.len(), 3);
-    let data = loader.finish();
+    let data = loader;
+    assert_eq!(data.menus[0].items, ["game/level", "game/delay", "game/list"]);
+    let delay = &data.items["game/delay"];
     assert_eq!(
-        data.menus[0].items,
-        ["game/level", "game/delay", "game/list"]
-    );
-    let delay = &data.items[0];
-    assert_eq!(
-        (delay.maximum, delay.multiplier, delay.current.numeric),
+        (delay.bounds.maximum, delay.multiplier, delay.current.number()),
         (f64::from(0.8f32), 1000.0, 0.75)
     );
     assert_eq!(delay.unit, " ms");
-    let level = &data.items[1];
+    let level = &data.items["game/level"];
     assert_eq!(
-        (
-            level.factory.numeric,
-            level.system.numeric,
-            level.current.numeric
-        ),
+        (level.factory.number(), level.system.number(), level.current.number()),
         (0.0, 1.0, 2.0)
     );
-    assert_eq!(level.maximum, 2.0);
+    assert_eq!(level.bounds.maximum, 2.0);
     assert_eq!(level.labels, ["None", "Some", "All"]);
-    assert_eq!(data.items[2].current.strings, ["A"]);
+    assert_eq!(data.items["game/list"].current.fields(), fields(&["A"]));
 }
 
 #[test]
 fn invalid_schema_and_bad_overrides_report_the_source_entry() {
     let mut loader = settings();
     loader.apply(SCHEMA, Layer::Schema).unwrap();
-    assert!(
-        loader
-            .apply(SCHEMA, Layer::Schema)
-            .unwrap_err()
-            .contains("twice")
-    );
+    assert!(loader.apply(SCHEMA, Layer::Schema).unwrap_err().contains("twice"));
     let bad = loader
         .apply(
             "<performous>\n<entry name='game/on' type='string'/></performous>",
@@ -187,20 +202,12 @@ fn saved_settings_promote_the_selected_option_and_escape_values() {
     let entries = [
         Output {
             name: "game/list".into(),
-            kind: "option_list".into(),
             selection: 1,
-            value: Value {
-                strings: vec!["A".into(), "B & C".into(), "B & C".into()],
-                ..Value::default()
-            },
+            value: Setting::Options(fields(&["A", "B & C", "B & C"])),
         },
         Output {
             name: "game/delay".into(),
-            kind: "float".into(),
-            value: Value {
-                numeric: 0.1,
-                ..Value::default()
-            },
+            value: Setting::Decimal(0.1),
             ..Output::default()
         },
     ];
@@ -220,35 +227,32 @@ fn live_scalar_storage_preserves_both_defaults_and_native_widths() {
         .apply(include_str!("../data/config/schema.xml"), Layer::Schema)
         .unwrap();
     let mut seen = std::collections::BTreeSet::new();
-    for entry in loader.finish().items {
-        let kind = entry.kind.as_str();
+    for entry in loader.items.into_values() {
+        let kind = entry.current.kind();
         if !matches!(kind, "int" | "uint" | "bool" | "float") {
             continue;
         }
         seen.insert(kind.to_owned());
-        let current = entry.current.numeric;
-        let factory = entry.factory.numeric;
+        let current = entry.current.number();
+        let factory = entry.factory.number();
         // A detached control must not publish the shipped audio defaults
         // over another test's live settings.
-        let mut live = item(Entry {
+        let mut live = Item {
             name: String::new(),
             ..entry
-        });
-        let stored = |control: &Item| control.value.stored_value("").unwrap().value.numeric;
+        };
+        let stored = |control: &Item| control.stored_value("").unwrap().value.number();
         assert!(live.at_default(true).unwrap());
         assert_eq!(stored(&live), current);
         live.change(1);
-        live.value.make_system();
+        live.make_system();
         live.change(-1);
         live.restore(false);
         assert!(live.at_default(false).unwrap());
         live.restore(true);
         assert_eq!(stored(&live), factory);
     }
-    assert_eq!(
-        seen,
-        ["bool", "int", "uint", "float"].map(String::from).into()
-    );
+    assert_eq!(seen, ["bool", "int", "uint", "float"].map(String::from).into());
     let mut int = blank_item("int");
     int.set_integer(-119).unwrap();
     assert_eq!(int.integer().unwrap(), -119);
@@ -269,46 +273,42 @@ fn live_option_lists_wrap_independently_of_clamped_enumerations() {
     count.change(1);
     assert_eq!(count.count().unwrap(), 1);
     let mut options = blank_item("option_list");
-    options.value.text.resize(3, Field::default());
+    entries(&mut options).resize(3, Field::default());
     options.change(-1);
-    assert_eq!(options.value.selection, 2);
+    assert_eq!(options.selection, 2);
     options.change(1);
-    assert_eq!(options.value.selection, 0);
-    let live = &mut options.value;
-    live.text.truncate(2);
+    assert_eq!(options.selection, 0);
+    let live = &mut options;
+    entries(live).truncate(2);
     live.select_option(8);
     assert_eq!(live.selection, 1);
-    live.text.clear();
+    entries(live).clear();
     live.select_option(8);
     assert_eq!(live.selection, 8);
 }
 
 #[test]
 fn live_text_overrides_keep_the_native_bytes_until_xml_output() {
-    let value = |s: &str| Value {
-        strings: vec![s.into()],
-        ..Default::default()
-    };
-    let mut live = item(Entry {
-        kind: "string_list".into(),
+    let value = |s: &str| Setting::TextList(fields(&[s]));
+    let mut live = Item {
         current: value("user"),
         system: value("shared"),
         factory: value("base"),
         ..Default::default()
-    });
-    assert!(!live.value.is_default(false));
+    };
+    assert!(!live.is_default(false));
     live.restore(false);
-    assert_eq!(live.value.text[0].bytes, b"shared");
-    live.value.append(b"/music/\xff");
-    assert!(!live.value.is_default(false));
-    assert!(live.value.stored_value("paths/songs").is_err());
-    live.value.make_system();
+    assert_eq!(live.current.fields()[0].bytes, b"shared");
+    append(&mut live, b"/music/\xff");
+    assert!(!live.is_default(false));
+    assert!(live.stored_value("paths/songs").is_err());
+    live.make_system();
     live.restore(true);
-    assert_eq!(live.value.text[0].bytes, b"base");
-    assert!(live.value.is_default(true));
+    assert_eq!(live.current.fields()[0].bytes, b"base");
+    assert!(live.is_default(true));
     live.restore(false);
-    assert_eq!(live.value.text[1].bytes, b"/music/\xff");
-    assert!(live.value.is_default(false));
+    assert_eq!(live.current.fields()[1].bytes, b"/music/\xff");
+    assert!(live.is_default(false));
 }
 
 #[test]
@@ -317,15 +317,13 @@ fn live_schema_values_retain_text_selection_and_numeric_types_on_save() {
     loader
         .apply(include_str!("../data/config/schema.xml"), Layer::Schema)
         .unwrap();
-    for mut entry in loader.finish().items {
-        let expected = entry.current.clone();
-        let mut live = control(&mut entry);
-        if entry.kind == "option_list" && live.text.len() > 1 {
+    for mut live in loader.items.into_values() {
+        let expected = live.current.clone();
+        if matches!(&live.current,Setting::Options(fields) if fields.len()>1) {
             live.select_option(1);
         }
-        let stored = live.stored_value(&entry.name).unwrap();
-        assert_eq!(stored.name, entry.name);
-        assert_eq!(stored.kind, entry.kind);
+        let stored = live.stored_value(&live.name).unwrap();
+        assert_eq!(stored.name, live.name);
         assert_eq!(stored.value, expected);
         assert_eq!(stored.selection, usize::from(live.selection));
     }
@@ -333,20 +331,20 @@ fn live_schema_values_retain_text_selection_and_numeric_types_on_save() {
 
 #[test]
 fn live_settings_preserve_names_ranges_and_the_two_default_layers() {
-    let mut entry = Entry {
+    let mut option = Item {
         name: "test/offset".into(),
-        kind: "float".into(),
         unit: " ms".into(),
         multiplier: 1000.,
-        minimum: -0.5,
-        maximum: 0.5,
-        step: 0.005,
+        bounds: Bounds {
+            minimum: -0.5,
+            maximum: 0.5,
+            step: 0.005,
+        },
+        factory: Setting::Decimal(0.025),
+        current: Setting::Decimal(0.05),
+        system: Setting::Decimal(0.05),
         ..Default::default()
     };
-    entry.factory.numeric = 0.025;
-    entry.system.numeric = 0.05;
-    entry.current.numeric = 0.05;
-    let mut option = item(entry);
     assert_eq!(option.unit, " ms");
     assert_eq!(option.name, "test/offset");
     assert!(option.at_default(false).unwrap());
@@ -374,16 +372,16 @@ fn menu_display_uses_enum_labels_and_retains_native_path_bytes() {
     assert_eq!(number.display().unwrap().bytes, b"145");
     let mut list = blank_item("string_list");
     assert_eq!(list.display().unwrap().mode, DisplayMode::Count);
-    list.value.append(b"a\xff");
+    append(&mut list, b"a\xff");
     assert_eq!(list.display().unwrap().bytes, b"{a\xff}");
-    list.value.append(b"b");
+    append(&mut list, b"b");
     assert_eq!(list.display().unwrap().mode, DisplayMode::Count);
     let mut options = blank_item("option_list");
     assert!(!options.at_default(false).unwrap());
     assert!(!options.adjustable());
-    options.value.append(b"first");
+    append(&mut options, b"first");
     assert!(!options.adjustable());
-    options.value.append(b"second");
+    append(&mut options, b"second");
     assert!(options.adjustable());
     options.change(1);
     assert_eq!(options.display().unwrap().bytes, b"second");
@@ -401,20 +399,14 @@ fn menu_display_uses_enum_labels_and_retains_native_path_bytes() {
 fn save_collects_changes_in_order_and_converts_backend_labels_to_driver_ids() {
     let mut plan = pending_save(false);
     let mut muted = blank_item("bool");
-    assert_eq!(
-        plan.add("game/mute", &mut muted, "Auto").unwrap(),
-        Effect::None
-    );
+    assert_eq!(plan.add("game/mute", &mut muted, "Auto").unwrap(), Effect::None);
     let mut stereo = blank_item("bool");
     stereo.name = "graphic/stereo3d".into();
     assert!(stereo.needs_previous_label());
     assert_eq!(stereo.menu_change(0, "Disabled"), Effect::Shaders);
     assert!(!stereo.flag().unwrap());
     assert_eq!(stereo.previous, "Disabled");
-    assert_eq!(
-        plan.add("graphic/stereo3d", &mut stereo, "Auto").unwrap(),
-        Effect::None
-    );
+    assert_eq!(plan.add("graphic/stereo3d", &mut stereo, "Auto").unwrap(), Effect::None);
 
     let mut backend = blank_item("uint");
     backend.name = "audio/backend".into();
@@ -430,12 +422,9 @@ fn save_collects_changes_in_order_and_converts_backend_labels_to_driver_ids() {
     assert_eq!(backend.count().unwrap(), 1);
     assert_eq!(plan.entries().len(), 2);
     assert_eq!(plan.entries()[0].name, "graphic/stereo3d");
-    assert_eq!(plan.entries()[1].value.numeric, 8.0);
+    assert_eq!(plan.entries()[1].value.number(), 8.0);
     backend.previous = "ALSA".into();
-    assert_eq!(
-        plan.add("audio/backend", &mut backend, "Auto").unwrap(),
-        Effect::None
-    );
+    assert_eq!(plan.add("audio/backend", &mut backend, "Auto").unwrap(), Effect::None);
     backend.previous.clear();
     assert!(plan.add("audio/backend", &mut backend, "Auto").is_err());
     assert_eq!(plan.entries().len(), 3);
@@ -452,11 +441,8 @@ fn returning_to_the_running_audio_backend_does_not_restart_the_devices() {
     device.menu_change(1, "Auto");
 
     let mut plan = pending_save(false);
-    assert_eq!(
-        plan.add("audio/backend", &mut device, "Auto").unwrap(),
-        Effect::None
-    );
-    assert_eq!(plan.entries()[0].value.numeric, 16.);
+    assert_eq!(plan.add("audio/backend", &mut device, "Auto").unwrap(), Effect::None);
+    assert_eq!(plan.entries()[0].value.number(), 16.);
 }
 
 #[test]
@@ -469,26 +455,17 @@ fn save_compares_language_to_active_locale_and_uses_factory_for_system_writes() 
     assert!(!lang.needs_previous_label());
     assert_eq!(lang.menu_change(1, ""), Effect::Language);
     assert_eq!(lang.previous, "Auto");
-    lang.value.make_system();
+    lang.make_system();
     let mut user = pending_save(false);
-    assert_eq!(
-        user.add("game/language", &mut lang, "English").unwrap(),
-        Effect::None
-    );
+    assert_eq!(user.add("game/language", &mut lang, "English").unwrap(), Effect::None);
     assert!(user.entries().is_empty());
     let mut system = pending_save(true);
     assert_eq!(
         system.add("game/language", &mut lang, "English").unwrap(),
         Effect::Language
     );
-    assert_eq!(
-        system.entries()[0].value.numeric,
-        f64::from(language_id("Dutch"))
-    );
-    assert_eq!(
-        system.add("game/language", &mut lang, "Dutch").unwrap(),
-        Effect::None
-    );
+    assert_eq!(system.entries()[0].value.number(), f64::from(language_id("Dutch")));
+    assert_eq!(system.add("game/language", &mut lang, "Dutch").unwrap(), Effect::None);
     lang.set_count(1337).unwrap();
     assert_eq!(lang.display().unwrap().bytes, b"Auto");
 }
@@ -506,12 +483,14 @@ fn live_controls_reject_cross_type_and_missing_schema_access() {
         "option_list",
     ] {
         let mut item = blank_item(kind);
-        item.value.append(b"Test");
+        if matches!(kind, "string_list" | "option_list") {
+            append(&mut item, b"Test");
+        }
         assert_eq!(item.integer().is_ok(), kind == "int");
         assert_eq!(item.count().is_ok(), kind == "uint");
         assert_eq!(item.flag().is_ok(), kind == "bool");
         assert_eq!(item.decimal().is_ok(), kind == "float");
-        assert_eq!(item.check_list().is_ok(), kind == "string_list");
+        assert_eq!(item.list().is_ok(), kind == "string_list");
         assert_eq!(item.text().is_ok(), kind == "string");
         assert_eq!(item.selected_option().is_ok(), kind == "option_list");
     }
@@ -550,9 +529,10 @@ fn typed_control_writes_update_the_live_value() {
         assert_eq!(flag.flag().unwrap(), value);
     }
     let mut text = blank_item("string");
-    text.value.append(b"");
     assert_eq!(text.text().unwrap(), b"");
-    text.value.text[0].bytes = b"Test".to_vec();
+    text.current = Setting::Text(Field {
+        bytes: b"Test".to_vec(),
+    });
     assert_eq!(text.text().unwrap(), b"Test");
 }
 
@@ -562,12 +542,12 @@ fn native_options_clamp_selection_and_preserve_byte_values() {
         let mut options = blank_item("option_list");
         let mut list = blank_item("string_list");
         for name in names {
-            options.value.append(name);
-            list.value.append(name);
+            append(&mut options, name);
+            append(&mut list, name);
         }
-        assert_eq!(options.value.text, list.value.text);
+        assert_eq!(options.current.fields(), list.current.fields());
         for index in [0, 1, 2, 1, 0, 3, 9, u16::MAX] {
-            options.value.select_option(index);
+            options.select_option(index);
             if names.is_empty() {
                 assert!(options.selected_option().is_err());
             } else {
@@ -587,20 +567,12 @@ fn dynamic_enums_keep_insertion_order_and_do_not_change_option_selection() {
     item.name = "Test/Item".into();
     item.short_desc = "Short".into();
     item.long_desc = "Long".into();
-    assert!(item.value.labels.is_empty());
+    assert!(item.labels.is_empty());
     for name in ["C", "A", "B"] {
         item.add_enum(name);
     }
-    assert_eq!(item.value.labels, ["C", "A", "B"]);
-    for (step, label) in [
-        (0, "C"),
-        (1, "A"),
-        (1, "B"),
-        (1, "B"),
-        (-1, "A"),
-        (-1, "C"),
-        (-1, "C"),
-    ] {
+    assert_eq!(item.labels, ["C", "A", "B"]);
+    for (step, label) in [(0, "C"), (1, "A"), (1, "B"), (1, "B"), (-1, "A"), (-1, "C"), (-1, "C")] {
         if step != 0 {
             item.change(step);
         }
@@ -608,7 +580,7 @@ fn dynamic_enums_keep_insertion_order_and_do_not_change_option_selection() {
     }
     item.select_enum("A").unwrap();
     assert_eq!(item.count().unwrap(), 1);
-    assert_eq!(item.value.selection, 0);
+    assert_eq!(item.selection, 0);
     assert_eq!(item.name, "Test/Item");
     assert_eq!(item.short_desc, "Short");
     assert_eq!(item.long_desc, "Long");
@@ -617,17 +589,18 @@ fn dynamic_enums_keep_insertion_order_and_do_not_change_option_selection() {
 #[test]
 fn live_settings_publish_typed_edits_and_both_default_levels() {
     let before = music_volume(false);
-    let mut entry = Entry {
+    let mut volume = Item {
         name: "audio/music_volume".into(),
-        kind: "uint".into(),
-        maximum: 100.,
-        step: 5.,
-        ..Entry::default()
+        bounds: Bounds {
+            maximum: 100.,
+            step: 5.,
+            ..Default::default()
+        },
+        factory: Setting::Count(90),
+        system: Setting::Count(80),
+        ..blank_item("uint")
     };
-    entry.current.numeric = 50.;
-    entry.system.numeric = 80.;
-    entry.factory.numeric = 90.;
-    let mut volume = item(entry);
+    volume.set_count(50).unwrap();
     assert_eq!(music_volume(false), 50);
     volume.set_count(65).unwrap();
     assert_eq!(music_volume(false), 65);
@@ -649,17 +622,18 @@ fn live_settings_publish_typed_edits_and_both_default_levels() {
 
 #[test]
 fn system_promotion_keeps_the_factory_label_and_paths() {
-    let mut entry = Entry {
-        kind: "uint".into(),
+    let mut value = Item {
         name: "test/selector".into(),
-        step: 1.,
-        maximum: 2.,
+        bounds: Bounds {
+            step: 1.,
+            maximum: 2.,
+            ..Default::default()
+        },
         labels: vec!["Low".into(), "Medium".into(), "High".into()],
-        ..Entry::default()
+        system: Setting::Count(1),
+        current: Setting::Count(2),
+        ..blank_item("uint")
     };
-    entry.system.numeric = 1.;
-    entry.current.numeric = 2.;
-    let mut value = item(entry);
     assert_eq!(value.display().unwrap().bytes, b"High");
     assert!(!value.at_default(false).unwrap());
     value.restore(false);
@@ -667,32 +641,30 @@ fn system_promotion_keeps_the_factory_label_and_paths() {
     assert!(value.at_default(false).unwrap());
     assert!(!value.at_default(true).unwrap());
     value.change(1);
-    value.value.make_system();
+    value.make_system();
     value.restore(true);
     assert_eq!(value.enum_name(), "Low");
     assert!(value.at_default(true).unwrap());
     value.restore(false);
     assert_eq!(value.enum_name(), "High");
 
-    let mut entry = Entry {
-        kind: "string_list".into(),
-        ..Entry::default()
+    let mut paths = Item {
+        factory: Setting::TextList(fields(&["base"])),
+        system: Setting::TextList(fields(&["shared"])),
+        current: Setting::TextList(fields(&["custom"])),
+        ..Default::default()
     };
-    entry.factory.strings.push("base".into());
-    entry.system.strings.push("shared".into());
-    entry.current.strings.push("custom".into());
-    let mut paths = item(entry);
-    assert_eq!(paths.value.text[0].bytes, b"custom");
+    assert_eq!(paths.current.fields()[0].bytes, b"custom");
     paths.restore(false);
-    assert_eq!(paths.value.text[0].bytes, b"shared");
-    paths.value.append(b"local");
-    paths.value.make_system();
+    assert_eq!(paths.current.fields()[0].bytes, b"shared");
+    append(&mut paths, b"local");
+    paths.make_system();
     paths.restore(true);
-    assert_eq!(paths.value.text[0].bytes, b"base");
+    assert_eq!(paths.current.fields()[0].bytes, b"base");
     assert!(!paths.at_default(false).unwrap());
     paths.restore(false);
-    assert_eq!(paths.value.text.len(), 2);
-    assert_eq!(paths.value.text[0].bytes, b"shared");
-    assert_eq!(paths.value.text[1].bytes, b"local");
+    assert_eq!(paths.current.fields().len(), 2);
+    assert_eq!(paths.current.fields()[0].bytes, b"shared");
+    assert_eq!(paths.current.fields()[1].bytes, b"local");
     assert!(paths.at_default(false).unwrap());
 }

@@ -10,16 +10,7 @@ use performous::{
 fn phase_observes_exact_note_ends_breaks_and_menu_guard() {
     let mut scene = stage();
     assert_eq!(scene.phase(12.0, false), Phase::Normal);
-    scene.set_notes(vec![
-        Span {
-            begin: 5.0,
-            end: 6.0,
-        },
-        Span {
-            begin: 11.0,
-            end: 12.0,
-        },
-    ]);
+    scene.set_notes(vec![Span { begin: 5.0, end: 6.0 }, Span { begin: 11.0, end: 12.0 }]);
     for (time, expected) in [
         (0.99, Phase::Break),
         (1.0, Phase::Normal),
@@ -57,20 +48,11 @@ fn menu_and_gameplay_have_distinct_input_priority() {
     scene.choose_parts(2, &tracks, VoiceLabels::default());
     assert_eq!(scene.navigation(p, NavButton::Down, false), Command::Next);
     assert_eq!(scene.cursor(), 1);
-    assert_eq!(
-        scene.navigation(p, NavButton::Left, false),
-        Command::Decrease
-    );
-    assert_eq!(
-        scene.navigation(p, NavButton::Right, false),
-        Command::Select
-    );
+    assert_eq!(scene.navigation(p, NavButton::Left, false), Command::Decrease);
+    assert_eq!(scene.navigation(p, NavButton::Right, false), Command::Select);
     assert_eq!(scene.navigation(p, NavButton::Cancel, true), Command::Last);
     assert_eq!(scene.cursor(), 4);
-    assert_eq!(
-        scene.navigation(p, NavButton::Left, false),
-        Command::Previous
-    );
+    assert_eq!(scene.navigation(p, NavButton::Left, false), Command::Previous);
     assert_eq!(scene.cursor(), 3);
     let mut cmd = |p, nav, inst| scene.navigation(p, nav, inst);
     p.menu = false;
@@ -133,16 +115,10 @@ fn join_rules_distinguish_hints_modifiers_and_dance_seeking() {
     assert!(!tracks.participates(DevType::Drums));
     let accepted = join(DevType::Guitar, input::GUITAR_GREEN, Join::Ignore);
     assert_eq!(accepted, Join::Accept);
-    assert_eq!(
-        join(DevType::Guitar, input::GUITAR_GODMODE, accepted),
-        accepted
-    );
+    assert_eq!(join(DevType::Guitar, input::GUITAR_GODMODE, accepted), accepted);
     let hint = join(DevType::Guitar, input::GUITAR_RED, accepted);
     assert_eq!(join(DevType::Guitar, input::GUITAR_GREEN, hint), Join::Hint);
-    assert_eq!(
-        join(DevType::DancePad, input::DANCEPAD_UP, Join::Ignore),
-        Join::Accept
-    );
+    assert_eq!(join(DevType::DancePad, input::DANCEPAD_UP, Join::Ignore), Join::Accept);
     assert_eq!(shortcut(80, false, true), Shortcut::Ignore);
     assert_eq!(shortcut(80, false, false), Shortcut::Backward);
     assert_eq!(shortcut(79, false, true), Shortcut::Forward);
@@ -163,19 +139,12 @@ fn timer_handles_loading_and_prompts_switch_after_display() {
     assert_eq!(first.prompt, Prompt::Grading);
     assert!(first.restart_timer);
     assert_eq!(
-        scene
-            .caption(Phase::Finished, false, true, true, false)
-            .prompt,
+        scene.caption(Phase::Finished, false, true, true, false).prompt,
         Prompt::Autoplay
     );
+    assert_eq!(scene.caption(Phase::Break, true, true, true, true).prompt, Prompt::Skip);
     assert_eq!(
-        scene.caption(Phase::Break, true, true, true, true).prompt,
-        Prompt::Skip
-    );
-    assert_eq!(
-        scene
-            .caption(Phase::Finished, true, false, true, true)
-            .prompt,
+        scene.caption(Phase::Finished, true, false, true, true).prompt,
         Prompt::None
     );
 }
@@ -245,10 +214,7 @@ fn missing_stems_do_not_change_single_track_volume_between_frames() {
         vocal.iter().map(|s| s.name.as_ref()).collect::<Vec<_>>(),
         ["background", "Instrumental", "Vocals"]
     );
-    assert_eq!(
-        vocal.iter().map(|s| s.volume).collect::<Vec<_>>(),
-        [0., 1., 0.]
-    );
+    assert_eq!(vocal.iter().map(|s| s.volume).collect::<Vec<_>>(), [0., 1., 0.]);
 }
 
 #[test]

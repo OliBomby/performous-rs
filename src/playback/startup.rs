@@ -1,13 +1,7 @@
 //! Decoder startup and the one-time FFmpeg library report.
-use super::{
-    DecoderStop, TimestampMode, timestamp_mode,
-    types::{self, Track},
-};
+use super::{DecoderStop, TimestampMode, timestamp_mode, types::Track};
 use crate::av::{Decoder as Codec, Resampler};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use std::fmt::Write;
 use std::io;
 use std::sync::{Mutex, Once};
@@ -104,18 +98,7 @@ impl Codec<'_> {
         let mut resampler = self.resampler(rate)?;
         // A rejected input layout must stop setup before configuring
         // the stereo output, rates or formats.
-        use types::AudioOption;
-        for option in [
-            AudioOption::InputLayout,
-            AudioOption::OutputLayout,
-            AudioOption::InputRate,
-            AudioOption::OutputRate,
-            AudioOption::InputFormat,
-            AudioOption::OutputFormat,
-        ] {
-            let code = self.set_audio_option(&mut resampler, option)?;
-            self.check_code(code, OPEN_AUDIO)?;
-        }
+        self.set_audio_options(&mut resampler, |code| self.check_code(code, OPEN_AUDIO))?;
         self.check_code(resampler.init(), OPEN_AUDIO)?;
         Ok(AudioInfo {
             track,
@@ -126,13 +109,7 @@ impl Codec<'_> {
 }
 
 fn library_report(built: [u32; 5], running: [u32; 5]) -> String {
-    const NAMES: [&str; 5] = [
-        "libavutil",
-        "libavcodec",
-        "libavformat",
-        "libswresample",
-        "libswscale",
-    ];
+    const NAMES: [&str; 5] = ["libavutil", "libavcodec", "libavformat", "libswresample", "libswscale"];
     // The original version comparison excludes libswresample, but when
     // another library differs all five runtime versions are printed.
     let mismatched = [0, 1, 2, 4].into_iter().any(|i| built[i] != running[i]);

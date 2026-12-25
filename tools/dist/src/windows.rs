@@ -18,8 +18,7 @@ pub(super) fn setup() -> Result<PathBuf> {
     let output = Command::new("rustc")
         .args(["--print", "target-libdir", "--target", TARGET])
         .output()?;
-    if !output.status.success() || !Path::new(std::str::from_utf8(&output.stdout)?.trim()).is_dir()
-    {
+    if !output.status.success() || !Path::new(std::str::from_utf8(&output.stdout)?.trim()).is_dir() {
         run(Command::new("rustup").args(["target", "add", TARGET]))
             .map_err(|e| format!("Install the Rust target {TARGET}: {e}"))?;
     }
@@ -28,10 +27,7 @@ pub(super) fn setup() -> Result<PathBuf> {
     {
         let path = PathBuf::from(prefix);
         if !path.is_absolute() || !path.join("bin").is_dir() {
-            return Err(
-                "Set MINGW_PREFIX to an absolute Windows path or unset it to use the pinned SDK"
-                    .into(),
-            );
+            return Err("Set MINGW_PREFIX to an absolute Windows path or unset it to use the pinned SDK".into());
         }
         return Ok(path);
     }
@@ -72,39 +68,20 @@ fn runtime(prefix: &Path, objdump: &Path, dir: &Path) -> Result {
     let mut dlls = HashMap::new();
     for entry in fs::read_dir(prefix.join("bin"))? {
         let path = entry?.path();
-        if path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
-        {
-            dlls.insert(
-                path.file_name()
-                    .unwrap()
-                    .to_string_lossy()
-                    .to_ascii_lowercase(),
-                path,
-            );
+        if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("dll")) {
+            dlls.insert(path.file_name().unwrap().to_string_lossy().to_ascii_lowercase(), path);
         }
     }
     let mut pending = vec![dir.join("Performous.exe")];
     // SDL2-compat opens SDL3 dynamically, outside the import table.
     if prefix.join("lib/pkgconfig/sdl2-compat.pc").exists() {
-        pending.push(
-            dlls.remove("sdl3.dll")
-                .ok_or("SDL2-compat requires SDL3.dll")?,
-        );
+        pending.push(dlls.remove("sdl3.dll").ok_or("SDL2-compat requires SDL3.dll")?);
     }
     while let Some(file) = pending.pop() {
-        if file
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
-        {
+        if file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("dll")) {
             copy(&file, &dir.join(file.file_name().unwrap()))?;
         }
-        let output = Command::new(objdump)
-            .env("LC_ALL", "C")
-            .arg("-p")
-            .arg(&file)
-            .output()?;
+        let output = Command::new(objdump).env("LC_ALL", "C").arg("-p").arg(&file).output()?;
         if !output.status.success() {
             return Err(format!("Cannot read imports of {}", file.display()).into());
         }

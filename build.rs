@@ -16,8 +16,7 @@ fn configure(name: &str, enabled: bool) {
 }
 
 fn package(name: &str) -> pkg_config::Library {
-    pkg_config::probe_library(name)
-        .unwrap_or_else(|e| panic!("Missing development package {name}: {e}"))
+    pkg_config::probe_library(name).unwrap_or_else(|e| panic!("Missing development package {name}: {e}"))
 }
 
 fn probe(source: &str, dirs: &[PathBuf]) -> String {
@@ -37,9 +36,7 @@ fn icu() {
     let suffix = value("performous_icu_symbol")
         .strip_prefix("u_errorName")
         .expect("ICU symbol suffix");
-    let capacity: usize = value("performous_icu_capacity")
-        .parse()
-        .expect("ICU locale capacity");
+    let capacity: usize = value("performous_icu_capacity").parse().expect("ICU locale capacity");
     println!("cargo:rustc-env=PERFORMOUS_ICU_SUFFIX={suffix}");
     println!("cargo:rustc-env=PERFORMOUS_ICU_CAPACITY={capacity}");
 }
@@ -62,9 +59,7 @@ fn version() -> String {
         {
             return String::from_utf8_lossy(&out.stdout).trim().to_owned();
         }
-        if let Ok(out) = Command::new("git")
-            .args(["rev-parse", "--short=7", "HEAD"])
-            .output()
+        if let Ok(out) = Command::new("git").args(["rev-parse", "--short=7", "HEAD"]).output()
             && out.status.success()
         {
             let hash = String::from_utf8_lossy(&out.stdout);
@@ -111,11 +106,7 @@ fn main() {
             && !msvc
             && (env::var("MSYSTEM").as_deref() == Ok("CLANG64")
                 || env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("llvm")
-                || compiler
-                    .path()
-                    .to_string_lossy()
-                    .to_lowercase()
-                    .contains("clang64")));
+                || compiler.path().to_string_lossy().to_lowercase().contains("clang64")));
     configure("clang", clang);
     configure("libcxx", libcxx);
     windows::configure(&version, os == "windows", msvc);
@@ -142,9 +133,7 @@ fn main() {
     }
     let format = package("libavformat");
     let util = package("libavutil");
-    native
-        .includes(&format.include_paths)
-        .includes(&util.include_paths);
+    native.includes(&format.include_paths).includes(&util.include_paths);
     configure(
         "ch_layout",
         probe("native/av_version.c", &util.include_paths).contains("performous_has_ch_layout"),
@@ -163,9 +152,7 @@ fn main() {
     if let Some(dir) = env::var_os("PERFORMOUS_AUBIO_SOURCE") {
         windows::aubio(Path::new(&dir));
     } else {
-        native
-            .includes(package("aubio").include_paths)
-            .file("native/aubio.c");
+        native.includes(package("aubio").include_paths).file("native/aubio.c");
     }
     println!("cargo:rerun-if-env-changed=PERFORMOUS_AUBIO_SOURCE");
     native

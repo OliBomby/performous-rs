@@ -45,11 +45,7 @@ fn extract(messages: &mut IndexMap<String, String>, filename: &str, xml: &str) -
             .ok_or_else(|| format!("{filename}:{line}: expected <entry> around <{tag}>"))?;
         let mut comments = String::new();
         for label in ["short", "long"] {
-            if let Some(value) = entry
-                .children()
-                .find(|n| n.has_tag_name(label))
-                .and_then(|n| n.text())
-            {
+            if let Some(value) = entry.children().find(|n| n.has_tag_name(label)).and_then(|n| n.text()) {
                 for line in value.lines() {
                     writeln!(comments, "#. {line}")?;
                 }
@@ -57,11 +53,7 @@ fn extract(messages: &mut IndexMap<String, String>, filename: &str, xml: &str) -
         }
         // Unit labels are shared across settings. Poedit used the containing
         // section's attributes for these and the entry's for all other labels.
-        let context = if tag == "ui" {
-            entry.parent().unwrap()
-        } else {
-            entry
-        };
+        let context = if tag == "ui" { entry.parent().unwrap() } else { entry };
         for attr in context.attributes() {
             writeln!(comments, "#. {}: {}", attr.name(), quote(attr.value()))?;
         }
@@ -73,8 +65,7 @@ fn extract(messages: &mut IndexMap<String, String>, filename: &str, xml: &str) -
 }
 
 fn extension(path: &Path, expected: &str) -> bool {
-    path.extension()
-        .is_some_and(|s| s.eq_ignore_ascii_case(expected))
+    path.extension().is_some_and(|s| s.eq_ignore_ascii_case(expected))
 }
 
 fn main() -> Result {

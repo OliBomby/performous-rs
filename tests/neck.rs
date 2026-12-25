@@ -13,36 +13,15 @@ fn visibility_clips_sustains_and_hides_fills() {
         &[
             Lane {
                 pitch: 96,
-                notes: vec![
-                    Span {
-                        begin: 1.0,
-                        end: 5.0
-                    },
-                    Span {
-                        begin: 3.0,
-                        end: 3.0
-                    }
-                ]
+                notes: vec![Span { begin: 1.0, end: 5.0 }, Span { begin: 3.0, end: 3.0 }]
             },
             Lane {
                 pitch: 97,
-                notes: vec![
-                    Span {
-                        begin: 1.0,
-                        end: 1.0
-                    },
-                    Span {
-                        begin: 3.2,
-                        end: 3.3
-                    }
-                ]
+                notes: vec![Span { begin: 1.0, end: 1.0 }, Span { begin: 3.2, end: 3.3 }]
             },
             Lane {
                 pitch: 124,
-                notes: vec![Span {
-                    begin: 3.0,
-                    end: 4.0
-                }]
+                notes: vec![Span { begin: 3.0, end: 4.0 }]
             },
         ],
         4
@@ -69,10 +48,7 @@ fn tail_glow_and_release() {
     let mut out = vec![];
     let tap = guitar::head(-0.05, 0.0, true, 0.25, f64::NAN);
     assert!(!tap.sustain);
-    assert_eq!(
-        (tap.scale, tap.alpha, tap.y),
-        (0.75, 0.75, guitar::fret_y(0.0))
-    );
+    assert_eq!((tap.scale, tap.alpha, tap.y), (0.75, 0.75, guitar::fret_y(0.0)));
     let held = guitar::head(-0.25, 1.0, true, 0.0, f64::NAN);
     assert!(held.sustain);
     assert_eq!(held.cap, guitar::fret_y(0.0));
@@ -95,10 +71,7 @@ fn cropped_neck_and_drum_fill() {
     guitar::neck_beats(1.0, &[0.0, 1.0, 2.0, 3.0, 4.0], &mut beats);
     assert_eq!(beats.len(), 4);
     let last = beats.last().unwrap();
-    assert_eq!(
-        (last.y, last.texture, last.alpha, last.time),
-        (-25.0, -1.25, 0.0, 2.0)
-    );
+    assert_eq!((last.y, last.texture, last.alpha, last.time), (-25.0, -1.25, 0.0, 2.0));
     let mut rows = vec![];
     guitar::fill_strip(0.0, 3.0, &mut rows);
     let end = rows.last().unwrap();

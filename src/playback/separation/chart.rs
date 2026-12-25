@@ -7,8 +7,7 @@ use std::path::Path;
 use tempfile::NamedTempFile;
 
 fn is_txt(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
 }
 
 fn parse(bytes: &[u8]) -> Result<(Cow<'_, str>, charts::types::Metadata)> {
@@ -107,8 +106,7 @@ mod tests {
         fs::create_dir(dir.path().join("media"))?;
         let audio = dunce::canonicalize(dir.path())?.join("media/曲.off-vocal.ogg");
         fs::write(&audio, [])?;
-        let headers =
-            "\u{feff}#TITLE:曲\r\n#ARTIST:歌手\r\n#BPM:120\r\n#GAP:123\r\n#VIDEO:video.mp4\r\n";
+        let headers = "\u{feff}#TITLE:曲\r\n#ARTIST:歌手\r\n#BPM:120\r\n#GAP:123\r\n#VIDEO:video.mp4\r\n";
         let notes = "P 1\r\n: 0 1 4 hi\r\nP 2\r\n: 0 1 4 你\r\nE";
         fs::write(
             &source,

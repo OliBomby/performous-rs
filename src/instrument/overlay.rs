@@ -92,12 +92,7 @@ impl Overlay {
         self.push(message, [0.3, 0., 1.], 0.666, info);
     }
 
-    pub(crate) fn paint_popups(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        art: &mut Artwork,
-    ) -> DrawResult {
+    pub(crate) fn paint_popups(&mut self, painter: &Painter, window: &mut DrawState, art: &mut Artwork) -> DrawResult {
         let mut index = 0;
         while let Some(row) = self.next_popup(index).first() {
             let [r, g, b] = row.color;
@@ -107,17 +102,16 @@ impl Overlay {
                 b,
                 a: row.frame.alpha,
             };
-            painter.tinted(window, color, |window| -> DrawResult {
+            window.tinted(color, |window| -> DrawResult {
                 art.popup.prepare(painter, row.message.as_bytes())?;
                 let depth = display::translation(0., 0., row.frame.depth);
-                painter.transformed(window, Layer::Model, &depth, |window| {
+                window.transformed(Layer::Model, &depth, |window| {
                     art.popup.area().centered(0., row.frame.y).stretch(0.2, 0.2);
-                    art.popup.draw_simple(painter, window)
-                })?;
+                    art.popup.draw_simple(window)
+                });
                 if !row.info.is_empty() {
                     art.detail.dimensions.screen_bottom(-0.02).middle(-0.12);
-                    art.detail
-                        .draw_bytes(painter, window, row.info.as_bytes())?;
+                    art.detail.draw_bytes(painter, window, row.info.as_bytes())?;
                 }
                 Ok(())
             })?;
@@ -146,14 +140,7 @@ impl Overlay {
     }
 }
 impl super::types::Counter {
-    pub(crate) fn set(
-        &mut self,
-        text: std::fmt::Arguments<'_>,
-        x: f32,
-        bottom: f32,
-        height: f32,
-        color: [f32; 4],
-    ) {
+    pub(crate) fn set(&mut self, text: std::fmt::Arguments<'_>, x: f32, bottom: f32, height: f32, color: [f32; 4]) {
         use std::io::Write;
         self.text.clear();
         self.text.write_fmt(text).expect("format counter into Vec");

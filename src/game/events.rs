@@ -109,9 +109,7 @@ impl EventHost for Live {
     }
 
     fn show_setting(&mut self, key: &str) -> AssetResult<()> {
-        Ok(self
-            .banners
-            .flash_option(self.system.painter.settings(), key, self.labels)?)
+        Ok(self.banners.flash_option(self.system.painter.settings(), key)?)
     }
 
     fn forward(&mut self, event: &ScreenInput<'_>) -> AssetResult<()> {
@@ -226,9 +224,7 @@ mod tests {
                 Ok(())
             }
             fn show_setting(&mut self, key: &str) -> AssetResult<()> {
-                assert!(
-                    matches!(&self.events.source, Source::Recorded(events) if events.len() == 0)
-                );
+                assert!(matches!(&self.events.source, Source::Recorded(events) if events.len() == 0));
                 assert_eq!(key, "audio/preview_volume");
                 assert_eq!(self.settings.setting(key).get().count()?, 65);
                 self.calls.push("volume");

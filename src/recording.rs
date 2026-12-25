@@ -50,9 +50,7 @@ impl Serialize for Event {
             Self::Input(button, value, whammy, time) if time.is_finite() => {
                 ("i", button, value, whammy, time).serialize(serializer)
             }
-            Self::Input(button, value, whammy, _) => {
-                ("i", button, value, whammy).serialize(serializer)
-            }
+            Self::Input(button, value, whammy, _) => ("i", button, value, whammy).serialize(serializer),
             Self::State(score, streaks, meter) => {
                 ("s", score, streaks >> 16, streaks & 0xffff, meter).serialize(serializer)
             }
@@ -80,8 +78,7 @@ pub fn recorder() -> Recorder {
 
 impl Recorder {
     pub fn frame(&mut self, time: f64) {
-        self.events
-            .push(Event::Frame(time, self.start.elapsed().as_secs_f64()));
+        self.events.push(Event::Frame(time, self.start.elapsed().as_secs_f64()));
     }
     pub fn pressed(&mut self, num: u32, down: bool) {
         self.events.push(Event::Pressed(num, down));
@@ -258,9 +255,7 @@ impl Recorder {
             .charts
             .iter()
             .map(|selection| {
-                let index = band
-                    .part_index(&selection.track)
-                    .map_err(io::Error::other)?;
+                let index = band.part_index(&selection.track).map_err(io::Error::other)?;
                 selection.export(&band.parts[index].frets, None)
             })
             .collect::<io::Result<_>>()?;
@@ -310,8 +305,7 @@ impl Recorder {
         });
         let dance = options.instrument == Instrument::Dance;
         if dance {
-            song["stops"] =
-                Value::Array(stops.iter().map(|s| json!([s.begin, s.duration])).collect());
+            song["stops"] = Value::Array(stops.iter().map(|s| json!([s.begin, s.duration])).collect());
         } else {
             song["hasBRE"] = options.bre.into();
             for (name, value) in ["kids", "easy", "medium", "hard", "expert"]

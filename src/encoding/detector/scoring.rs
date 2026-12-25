@@ -6,7 +6,8 @@ fn trigram(text: &[u8]) -> u8 {
     let a = usize::from(FIVE[usize::from(text[0])]);
     let b = usize::from(FIVE[usize::from(text[1])]);
     let c = FIVE[usize::from(text[2])];
-    ((TRIGRAM[a * 32 + b] >> (c * 2)) & 3) as u8
+    let scores = u64::from_le_bytes(TRIGRAM[a * 32 + b]);
+    ((scores >> (c * 2)) & 3) as u8
 }
 
 impl Scan<'_> {
@@ -24,10 +25,7 @@ impl Scan<'_> {
             return;
         }
         let mut excess = 0;
-        for text in self.text[start..self.text.len().min(FAST)]
-            .windows(3)
-            .take(32)
-        {
+        for text in self.text[start..self.text.len().min(FAST)].windows(3).take(32) {
             let group: &[usize] = match trigram(text) {
                 1 => {
                     excess -= 1;
@@ -140,10 +138,7 @@ impl Scan<'_> {
         if left == 1
             || (matches!(left, 2 | 3)
                 && self.rounds >= 3
-                && self
-                    .active
-                    .iter()
-                    .all(|&r| FAMILY[r] == FAMILY[self.active[0]]))
+                && self.active.iter().all(|&r| FAMILY[r] == FAMILY[self.active[0]]))
         {
             self.reliable = true;
             self.done = true;
@@ -206,10 +201,7 @@ impl Scan<'_> {
         self.mask = 0;
         self.active.retain(|&rank| {
             if self.score[rank] < min
-                || (round == Round::SlowEnd
-                    && MASK[rank] & SEVEN_BIT != 0
-                    && self.score[rank] <= 0
-                    && self.top != rank)
+                || (round == Round::SlowEnd && MASK[rank] & SEVEN_BIT != 0 && self.score[rank] <= 0 && self.top != rank)
             {
                 return false;
             }

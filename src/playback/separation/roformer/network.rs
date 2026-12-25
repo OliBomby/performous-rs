@@ -43,9 +43,7 @@ impl Layout {
             // independent batches keep its intermediate tensors cacheable.
             Self::Parallel => (1, 3),
             #[cfg(any(windows, test))]
-            Self::Wide | Self::Fused | Self::Tiled(_) => {
-                (BANDS / BAND_GROUPS, FRAMES / FRAME_GROUPS)
-            }
+            Self::Wide | Self::Fused | Self::Tiled(_) => (BANDS / BAND_GROUPS, FRAMES / FRAME_GROUPS),
         }
     }
 
@@ -117,9 +115,7 @@ impl Network {
             device = Session::builder()?
                 .with_independent_thread_pool()?
                 .with_intra_threads(1)?
-                .with_execution_providers([ort::ep::CPU::default()
-                    .with_arena_allocator(true)
-                    .build()])?;
+                .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(true).build()])?;
             inference_threads(available_threads(), 8)
         } else {
             1
@@ -146,11 +142,7 @@ impl Network {
         })
     }
 
-    pub(in crate::playback::separation) fn run(
-        &mut self,
-        spectrum: &[f32],
-        stop: &DecoderStop,
-    ) -> Result<DynValue> {
+    pub(in crate::playback::separation) fn run(&mut self, spectrum: &[f32], stop: &DecoderStop) -> Result<DynValue> {
         if let Some(memory) = &self.memory {
             let mut tiles = {
                 let input = TensorRef::from_array_view((INPUT, spectrum))?;
@@ -286,20 +278,12 @@ fn host_layer(
 
 // Request fresh outputs for each row so the next run cannot overwrite
 // tiles that the next layer still needs. Only two adjacent grids are live.
-fn run_bound(
-    session: &mut Session,
-    binding: &mut IoBinding,
-    memory: &MemoryInfo,
-) -> Result<Vec<DynValue>> {
+fn run_bound(session: &mut Session, binding: &mut IoBinding, memory: &MemoryInfo) -> Result<Vec<DynValue>> {
     binding.clear_outputs();
     for output in session.outputs() {
         binding.bind_output_to_device(output.name(), memory)?;
     }
-    Ok(session
-        .run_binding(binding)?
-        .into_iter()
-        .map(|(_, v)| v)
-        .collect())
+    Ok(session.run_binding(binding)?.into_iter().map(|(_, v)| v).collect())
 }
 
 fn run_layer(

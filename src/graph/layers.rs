@@ -16,17 +16,13 @@ enum Upload {
 impl Upload {
     fn include(&mut self, layer: Layer, changed: bool) {
         if changed && *self != Self::All {
-            *self = if layer == Layer::Color {
-                Self::Color
-            } else {
-                Self::All
-            };
+            *self = if layer == Layer::Color { Self::Color } else { Self::All };
         }
     }
 
-    fn send(self, painter: &Painter, window: &mut DrawState) {
+    fn send(self, window: &mut DrawState) {
         if self != Self::None {
-            painter.sync_layers(window, self == Self::Color);
+            window.sync_layers(self == Self::Color);
         }
     }
 }
@@ -48,7 +44,6 @@ fn pop<const N: usize>(stack: &mut Transforms, layers: [Layer; N]) -> Upload {
 }
 
 struct Scope<'a, const N: usize> {
-    painter: &'a Painter,
     window: &'a mut DrawState,
     layers: [Layer; N],
 }
@@ -56,20 +51,23 @@ struct Scope<'a, const N: usize> {
 impl<const N: usize> Drop for Scope<'_, N> {
     fn drop(&mut self) {
         let stack = &mut self.window.layers;
-        pop(stack, self.layers).send(self.painter, self.window);
+        pop(stack, self.layers).send(self.window);
+    }
+}
+
+impl DrawState {
+    pub(crate) fn sync_layers(&mut self, color_only: bool) {
+        use crate::gl::Uniform;
+        let matrices = &self.layers.current;
+        if color_only {
+            matrices.color.upload(self.binding.handles.blocks.color);
+        } else {
+            matrices.upload(0);
+        }
     }
 }
 
 impl Painter {
-    pub(crate) fn sync_layers(&self, window: &mut DrawState, color_only: bool) {
-        let matrices = &window.layers.current;
-        if color_only {
-            self.upload_color(window.binding.handles.blocks.color, &matrices.color);
-        } else {
-            self.upload_matrices(matrices);
-        }
-    }
-
     pub(crate) fn area(&self, image: &Texture) -> Layout {
         image.storage().area
     }
@@ -80,18 +78,6 @@ impl Painter {
 
     pub(crate) fn screen_height(&self) -> f32 {
         crate::display::canvas().virtual_height()
-    }
-
-    // A placed sprite also updates its saved rectangle. Drawing a label or
-    // transient image at a supplied rectangle leaves that state untouched.
-    pub(crate) fn place_image(
-        &self,
-        window: &mut DrawState,
-        image: &Texture,
-        area: &Layout,
-    ) -> std::io::Result<()> {
-        image.place(*area);
-        self.image_at(window, image, area)
     }
 
     pub(crate) fn blend(&self, window: &mut DrawState, mode: crate::textures::types::Blend) {
@@ -109,65 +95,57 @@ impl Painter {
         self.blend(window, mode);
         true
     }
+}
 
-    pub(crate) fn image_at(
-        &self,
-        window: &mut DrawState,
-        image: &Texture,
-        area: &Layout,
-    ) -> std::io::Result<()> {
-        if !self.blend_image(window, image) {
-            return Ok(());
+impl DrawState {
+    // Placement persists on the texture, while a one-off label does not.
+    pub(crate) fn place_image(&mut self, image: &Texture, area: &Layout) {
+        image.place(*area);
+        self.image_at(image, area);
+    }
+
+    pub(crate) fn image_at(&mut self, image: &Texture, area: &Layout) {
+        let painter = Painter::current();
+        if painter.blend_image(self, image) {
+            self.paint_quad(image, &area.quad(painter.screen_height(), Uv::FULL, false, &[]));
         }
-        let quad = area.quad(self.screen_height(), Uv::FULL, false, &[]);
-        self.paint_quad(window, image, &quad)
     }
 
     pub(crate) fn transformed<R>(
-        &self,
-        window: &mut DrawState,
+        &mut self,
         layer: Layer,
         matrix: &Matrix,
         draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
-        self.with_layers(window, [(layer, matrix)], draw)
+        self.with_layers([(layer, matrix)], draw)
     }
 
     pub(crate) fn tinted_model<R>(
-        &self,
-        window: &mut DrawState,
+        &mut self,
         model: &Matrix,
         tint: &Matrix,
         draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
-        self.with_layers(window, [(Layer::Model, model), (Layer::Color, tint)], draw)
+        self.with_layers([(Layer::Model, model), (Layer::Color, tint)], draw)
     }
 
     fn with_layers<const N: usize, R>(
-        &self,
-        window: &mut DrawState,
+        &mut self,
         layers: [(Layer, &Matrix); N],
         draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
-        push(&mut window.layers, layers).send(self, window);
+        push(&mut self.layers, layers).send(self);
         let scope = Scope {
-            painter: self,
-            window,
+            window: self,
             layers: layers.map(|(layer, _)| layer),
         };
         draw(scope.window)
     }
 }
 
-impl Painter {
-    pub(crate) fn alpha<R>(
-        &self,
-        window: &mut DrawState,
-        alpha: f32,
-        draw: impl FnOnce(&mut DrawState) -> R,
-    ) -> R {
+impl DrawState {
+    pub(crate) fn alpha<R>(&mut self, alpha: f32, draw: impl FnOnce(&mut DrawState) -> R) -> R {
         self.transformed(
-            window,
             Layer::Color,
             &crate::display::diagonal(alpha, alpha, alpha, alpha),
             draw,
@@ -175,14 +153,13 @@ impl Painter {
     }
 
     pub(crate) fn tinted<R>(
-        &self,
-        window: &mut DrawState,
+        &mut self,
         color: crate::vocals::types::StarColor,
         draw: impl FnOnce(&mut DrawState) -> R,
     ) -> R {
         let a = color.a;
         let tint = crate::display::diagonal(a * color.r, a * color.g, a * color.b, a);
-        self.transformed(window, Layer::Color, &tint, draw)
+        self.transformed(Layer::Color, &tint, draw)
     }
 }
 
@@ -211,10 +188,7 @@ fn cover_and_mirror_upload_once_each_and_restore_the_parent_model() {
         separate.push(Layer::Model, model);
         separate.push(Layer::Color, color);
         assert_eq!(
-            push(
-                &mut combined,
-                [(Layer::Model, model), (Layer::Color, color)]
-            ),
+            push(&mut combined, [(Layer::Model, model), (Layer::Color, color)]),
             Upload::All
         );
         same(&combined, &separate);
@@ -222,19 +196,13 @@ fn cover_and_mirror_upload_once_each_and_restore_the_parent_model() {
     for _ in 0..2 {
         separate.pop(Layer::Color);
         separate.pop(Layer::Model);
-        assert_eq!(
-            pop(&mut combined, [Layer::Model, Layer::Color]),
-            Upload::All
-        );
+        assert_eq!(pop(&mut combined, [Layer::Model, Layer::Color]), Upload::All);
         same(&combined, &separate);
     }
     let identity = combined.current.color;
     for (color, expected) in [(&tint, Upload::Color), (&identity, Upload::None)] {
         assert_eq!(
-            push(
-                &mut combined,
-                [(Layer::Model, &identity), (Layer::Color, color)]
-            ),
+            push(&mut combined, [(Layer::Model, &identity), (Layer::Color, color)]),
             expected
         );
         assert_eq!(pop(&mut combined, [Layer::Model, Layer::Color]), expected);

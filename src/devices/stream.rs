@@ -93,14 +93,8 @@ mod driver {
 
     #[repr(transparent)]
     struct Context(*const c_void);
-    type Process = unsafe extern "C" fn(
-        *const c_void,
-        *mut c_void,
-        c_ulong,
-        *const c_void,
-        c_ulong,
-        *mut c_void,
-    ) -> c_int;
+    type Process =
+        unsafe extern "C" fn(*const c_void, *mut c_void, c_ulong, *const c_void, c_ulong, *mut c_void) -> c_int;
 
     // SAFETY: PortAudio copies the parameters on open. The session keeps the
     // Arc allocation stable through close, including any in-flight callbacks.
@@ -179,9 +173,7 @@ mod driver {
         }
 
         pub(in crate::devices) fn stop(&mut self) -> Result<(), String> {
-            check(Pa_AbortStream(
-                self.handle.as_mut().expect("opened stream").borrow(),
-            ))
+            check(Pa_AbortStream(self.handle.as_mut().expect("opened stream").borrow()))
         }
 
         pub(in crate::devices) fn close(&mut self) -> StreamClose<'_> {
@@ -248,10 +240,7 @@ mod tests {
                 .is_ok()
         );
         assert_eq!((state.buffers.capture)(&state, input.as_slice().into()), 1);
-        assert_eq!(
-            (state.buffers.play)(&state, output.as_mut_slice().into()),
-            1
-        );
+        assert_eq!((state.buffers.play)(&state, output.as_mut_slice().into()), 1);
         assert_eq!(output, [0.; 26]);
         assert!(observer.upgrade().is_some());
         drop(state);

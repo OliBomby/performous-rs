@@ -1,23 +1,14 @@
 //! Construct the platform host before collecting command-line arguments.
 //! The Windows console must exist when the application redirects stderr.
-use super::{
-    launch::{Driver, Host, Startup, run},
-    native_argument,
-    types::{AudioProbe, Features},
-};
-use crate::{
-    game::Running,
-    graph::AssetResult,
-    logging::{self, types::Level},
-    settings::Registry,
-};
+use super::{launch::run, native_argument, types::AudioProbe};
+use crate::{game::Running, graph::AssetResult, logging};
 use std::process::ExitCode;
 
-fn desktop_probe() -> AssetResult<AudioProbe<'static>> {
-    Ok(AudioProbe {
+pub(super) fn desktop_probe() -> AudioProbe<'static> {
+    AudioProbe {
         devices: &crate::devices::types::Discovery,
-        labels: crate::settings::types::config_labels()?,
-    })
+        labels: &crate::settings::types::Labels,
+    }
 }
 
 /// Installation layout and drivers selected for this executable.
@@ -34,9 +25,7 @@ pub struct DesktopBuild {
 fn configure_bundle() -> Result<(), &'static str> {
     use crate::platform::{apple, desktop_bundle};
     let resources = apple::bundle_resources().unwrap_or_default();
-    let environment = desktop_bundle(&resources, || {
-        apple::preferred_language().unwrap_or_default()
-    })?;
+    let environment = desktop_bundle(&resources, || apple::preferred_language().unwrap_or_default())?;
     environment.apply(|key, value| {
         // The bundle provides UTF-8 paths, and all keys are ASCII literals.
         let _ = pangocairo::glib::setenv(key.to_str().expect("bundle key"), value, true);
@@ -71,29 +60,34 @@ unsafe extern "C" {
 
 struct PortAudio;
 
-impl Driver for PortAudio {
-    fn initialize(&self) -> i32 {
-        Pa_Initialize()
+impl PortAudio {
+    fn open() -> Result<Self, String> {
+        let code = Pa_Initialize();
+        if code != 0 {
+            let error = Pa_GetErrorText(code).to_str().expect("PortAudio error text is ASCII");
+            return Err(format!("Pa_Initialize failed: {error} ({code})\n"));
+        }
+        Ok(Self)
     }
-    fn error_text(&self, code: i32) -> &str {
-        Pa_GetErrorText(code)
-            .to_str()
-            .expect("PortAudio error text is ASCII")
-    }
-    fn terminate(&self) {
+}
+
+impl Drop for PortAudio {
+    fn drop(&mut self) {
         Pa_Terminate();
     }
 }
 
-struct Desktop<'a> {
-    build: &'a DesktopBuild,
+// Drop screens and streams before the logger, and terminate PortAudio last.
+// On startup failure retain them until the error has been reported.
+#[derive(Default)]
+pub(super) struct Desktop {
+    pub(super) game: Option<Running>,
     logger: Option<logging::DesktopLog>,
+    audio: Option<PortAudio>,
 }
 
-impl Host for Desktop<'_> {
-    type Audio = PortAudio;
-
-    fn print(&mut self, error: bool, bytes: &[u8]) {
+impl Desktop {
+    pub(super) fn print(&mut self, error: bool, bytes: &[u8]) {
         // On Windows the GUI process may only have the CRT streams
         // attached by the console guard. Preserve their text translation.
         #[cfg(windows)]
@@ -112,42 +106,25 @@ impl Host for Desktop<'_> {
             }
         }
     }
-    fn audio_driver(&mut self) -> Self::Audio {
-        PortAudio
-    }
-    fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()> {
+    pub(super) fn initialize(&mut self, level: &[u8], build: &DesktopBuild, version: &str) -> AssetResult<bool> {
+        let upper = crate::encoding::map_case(level, crate::encoding::types::Mapping::Upper)?;
+        let console = logging::level(&upper);
+        match PortAudio::open() {
+            Ok(audio) => self.audio = Some(audio),
+            Err(message) => {
+                self.print(true, message.as_bytes());
+                return Ok(false);
+            }
+        }
         #[cfg(windows)]
         let roaming = String::from_utf16(&crate::platform::windows::roaming_folder()?)?;
         #[cfg(not(windows))]
         let roaming = "";
-        crate::assets::bootstrap(self.build.shared, self.build.locale, roaming.as_bytes())?;
-        self.logger = Some(logging::start_desktop(package, version, console)?);
+        crate::assets::bootstrap(build.shared, build.locale, roaming.as_bytes())?;
+        self.logger = Some(logging::start_desktop(build.package, version, console)?);
         #[cfg(target_os = "macos")]
         configure_bundle()?;
-        Ok(())
-    }
-    fn features(&self) -> Features {
-        Features {
-            midi: self.build.midi,
-            webcam: self.build.webcam,
-            server: cfg!(feature = "webserver"),
-        }
-    }
-    fn configure(&mut self) -> AssetResult<()> {
-        crate::settings::load_desktop()?;
-        Ok(())
-    }
-    fn settings(&self) -> &Registry {
-        crate::settings::desktop_settings()
-    }
-    fn audio_probe(&mut self) -> AssetResult<AudioProbe<'_>> {
-        desktop_probe()
-    }
-    fn joystick(&mut self, title: &str) -> AssetResult<()> {
-        super::joystick::live(self, title)
-    }
-    fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running> {
-        crate::game::open_game(directory, title, self.build.version, desktop_probe()?)
+        Ok(true)
     }
 }
 
@@ -170,10 +147,7 @@ impl Drop for Console {
 
 pub fn desktop(build: DesktopBuild) -> ExitCode {
     std::panic::set_hook(Box::new(|info| {
-        if !super::IN_TASK
-            .try_with(|active| active.get())
-            .unwrap_or(false)
-        {
+        if !super::IN_TASK.try_with(|active| active.get()).unwrap_or(false) {
             abort_with(|| super::panic_message(info.payload()))
         }
     }));
@@ -185,11 +159,8 @@ pub fn desktop(build: DesktopBuild) -> ExitCode {
         Console
     };
     let args = std::env::args_os().skip(1).map(native_argument).collect();
-    let mut startup = Startup::new(Desktop {
-        build: &build,
-        logger: None,
-    });
-    match run(&mut startup, args, build.package, build.version) {
+    let mut app = Desktop::default();
+    match run(&mut app, args, &build) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         // Keep the logger and console alive for the startup diagnostic.

@@ -1,19 +1,10 @@
 //! Text measurements use Pango's pixel extents before the texture is scaled
 //! back down to screen units. Tab positions are integer pixel coordinates.
 use super::theme::{LYRIC_WIDTH, LyricBounds};
-use super::types::{
-    Align, Cell, Font, Glyph, Ink, Raster, TabStops, TextRun, TextSize, TextTheme, VocalLine,
-};
+use super::types::{Align, Cell, Font, Glyph, Ink, Raster, TabStops, TextRun, TextSize, TextTheme, VocalLine};
 use std::ops::Range;
 
-pub fn font(
-    anchor: &str,
-    weight: &str,
-    style: &str,
-    size: f32,
-    stroke: f32,
-    factor: f32,
-) -> Result<Font, String> {
+pub fn font(anchor: &str, weight: &str, style: &str, size: f32, stroke: f32, factor: f32) -> Result<Font, String> {
     let alignment = match anchor {
         "start" => 0,
         "center" | "middle" => 1,
@@ -187,8 +178,7 @@ impl LabelStyle {
 
     fn measurement_font(&self) -> Result<Font, String> {
         // Column measurement applies the quality multiplier twice.
-        self.font
-            .scaled(self.size, self.stroke_width, self.font.scale)
+        self.font.scaled(self.size, self.stroke_width, self.font.scale)
     }
 
     pub(super) fn phrase(&self, layout: Option<TextLayout>) -> super::AssetResult<Phrase<'_>> {
@@ -264,17 +254,10 @@ impl Phrase<'_> {
 
     /// Measure the joined text, so a note boundary neither adds another
     /// stroke width nor interrupts kerning. Keep the padded textures intact.
-    pub(super) fn lyric_origins(
-        &self,
-        run: &TextRun,
-        origins: &mut Vec<f32>,
-    ) -> super::AssetResult<()> {
+    pub(super) fn lyric_origins(&self, run: &TextRun, origins: &mut Vec<f32>) -> super::AssetResult<()> {
         let font = self.style.font;
         origins.clear();
-        let single_line = !run
-            .bytes
-            .iter()
-            .any(|b| matches!(b, b'\n' | b'\r' | b'\t' | 0));
+        let single_line = !run.bytes.iter().any(|b| matches!(b, b'\n' | b'\r' | b'\t' | 0));
         if single_line {
             self.layout.lyric_extents(&run.bytes, &font)?;
         }
@@ -298,11 +281,7 @@ impl Phrase<'_> {
         self.layout
     }
 
-    pub(super) fn rasterize(
-        &mut self,
-        bytes: &[u8],
-        lyrics: bool,
-    ) -> super::AssetResult<(TextSize, &Raster)> {
+    pub(super) fn rasterize(&mut self, bytes: &[u8], lyrics: bool) -> super::AssetResult<(TextSize, &Raster)> {
         let layout = &self.layout;
         let style = self.style;
         let font = style.font;
@@ -327,10 +306,8 @@ impl Phrase<'_> {
         let width = pixels.width + font.border;
         let height = pixels.height + font.border;
         let [pad_x, pad_y] = layout.padding(&style.ink);
-        self.bitmap.reset_text(
-            (width + 2. * pad_x).ceil().into(),
-            (height + 2. * pad_y).ceil().into(),
-        )?;
+        self.bitmap
+            .reset_text((width + 2. * pad_x).ceil().into(), (height + 2. * pad_y).ceil().into())?;
         let padding = [
             (self.bitmap.width as f32 - width) / 2.,
             (self.bitmap.height as f32 - height) / 2.,
@@ -354,17 +331,10 @@ impl Phrase<'_> {
     }
 }
 
-fn measure_tabs<E>(
-    text: &[u8],
-    scale: f32,
-    mut width: impl FnMut(&[u8]) -> Result<f32, E>,
-) -> Result<TabStops, E> {
+fn measure_tabs<E>(text: &[u8], scale: f32, mut width: impl FnMut(&[u8]) -> Result<f32, E>) -> Result<TabStops, E> {
     let mut columns = ColumnWidths::default();
     for cell in table_cells(text) {
-        columns.include(
-            cell.column,
-            scale * width(&text[cell.start..cell.start + cell.len])?,
-        );
+        columns.include(cell.column, scale * width(&text[cell.start..cell.start + cell.len])?);
     }
     Ok(columns.stops(width(b"WWWW")?))
 }
@@ -413,18 +383,10 @@ fn tab_measurement_preserves_raw_fields_and_measures_one_spacer() {
 
 #[test]
 fn lyric_positions_use_the_joined_text_with_only_one_outline() {
-    let theme = crate::graph::text_theme(include_str!(
-        "../../data/themes/default/sing_lyricscurrent.svg"
-    ))
-    .unwrap();
+    let theme = crate::graph::text_theme(include_str!("../../data/themes/default/sing_lyricscurrent.svg")).unwrap();
     let style = LabelStyle::new(theme, 1.5).unwrap();
     let mut phrase = style.phrase(None).unwrap();
-    for words in [
-        ["bright", "ly"],
-        ["dé", "jà"],
-        ["one ", "more"],
-        ["one", " more"],
-    ] {
+    for words in [["bright", "ly"], ["dé", "jà"], ["one ", "more"], ["one", " more"]] {
         let mut run = TextRun::default();
         for word in words {
             run.bytes.extend_from_slice(word.as_bytes());
@@ -448,8 +410,7 @@ fn lyric_positions_use_the_joined_text_with_only_one_outline() {
 
 #[test]
 fn label_style_preserves_family_bytes_and_tab_measurement_scale() {
-    let mut theme =
-        crate::graph::text_theme(include_str!("../../data/themes/default/score_txt.svg")).unwrap();
+    let mut theme = crate::graph::text_theme(include_str!("../../data/themes/default/score_txt.svg")).unwrap();
     theme.font_family = "歌 Sans\0ignored".into();
     let expected = theme.raster_font(2.5).unwrap();
     let style = LabelStyle::new(theme, 1.25).unwrap();
@@ -516,10 +477,7 @@ fn label_color_uses_disjoint_premultiplied_fill_and_outline_coverage() {
 #[test]
 fn labels_use_the_same_silhouette_and_fill_as_lyrics() {
     for lod in [1., 1.5] {
-        let theme = crate::graph::text_theme(include_str!(
-            "../../data/themes/default/sing_lyricscurrent.svg"
-        ))
-        .unwrap();
+        let theme = crate::graph::text_theme(include_str!("../../data/themes/default/sing_lyricscurrent.svg")).unwrap();
         let style = LabelStyle::new(theme, lod).unwrap();
         let mut phrase = style.phrase(None).unwrap();
         for word in ["H", "Perform", "↔", "g"] {
@@ -528,31 +486,13 @@ fn labels_use_the_same_silhouette_and_fill_as_lyrics() {
             let (_, label) = phrase.rasterize(word.as_bytes(), false).unwrap();
             assert_eq!(masks.len(), label.pixels.len());
             if word == "H" {
-                assert!(
-                    masks
-                        .as_chunks::<4>()
-                        .0
-                        .contains(&0xffff0000u32.to_ne_bytes())
-                );
-                assert!(
-                    masks
-                        .as_chunks::<4>()
-                        .0
-                        .contains(&0xff000000u32.to_ne_bytes())
-                );
+                assert!(masks.as_chunks::<4>().0.contains(&0xffff0000u32.to_ne_bytes()));
+                assert!(masks.as_chunks::<4>().0.contains(&0xff000000u32.to_ne_bytes()));
             }
             // The theme has opaque white fill and black outline.
-            for (&mask, &pixel) in masks
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(label.pixels.as_chunks::<4>().0)
-            {
+            for (&mask, &pixel) in masks.as_chunks::<4>().0.iter().zip(label.pixels.as_chunks::<4>().0) {
                 let [alpha, fill, _, _] = u32::from_ne_bytes(mask).to_be_bytes();
-                assert_eq!(
-                    u32::from_ne_bytes(pixel).to_be_bytes(),
-                    [alpha, fill, fill, fill]
-                );
+                assert_eq!(u32::from_ne_bytes(pixel).to_be_bytes(), [alpha, fill, fill, fill]);
             }
         }
     }
@@ -560,10 +500,7 @@ fn labels_use_the_same_silhouette_and_fill_as_lyrics() {
 
 #[test]
 fn overhanging_ink_has_clear_margins_without_changing_label_or_lyric_size() {
-    let theme = crate::graph::text_theme(include_str!(
-        "../../data/themes/default/sing_lyricscurrent.svg"
-    ))
-    .unwrap();
+    let theme = crate::graph::text_theme(include_str!("../../data/themes/default/sing_lyricscurrent.svg")).unwrap();
     let style = LabelStyle::new(theme, 1.5).unwrap();
     let font = style.font;
     let mut phrase = style.phrase(None).unwrap();
@@ -576,11 +513,7 @@ fn overhanging_ink_has_clear_margins_without_changing_label_or_lyric_size() {
             assert!((image.aspect - size.width / size.height).abs() < 1e-5);
             let stride = image.width as usize * 4;
             assert!(image.pixels[..stride].iter().all(|&b| b == 0));
-            assert!(
-                image.pixels[image.pixels.len() - stride..]
-                    .iter()
-                    .all(|&b| b == 0)
-            );
+            assert!(image.pixels[image.pixels.len() - stride..].iter().all(|&b| b == 0));
             for row in image.pixels.chunks_exact(stride) {
                 assert_eq!(row[..4], [0; 4]);
                 assert_eq!(row[stride - 4..], [0; 4]);

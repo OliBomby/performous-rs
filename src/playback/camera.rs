@@ -39,16 +39,10 @@ impl<'a> CameraFeed<'a> {
         // Many drivers require exclusive access. Release the original mode
         // before negotiating VGA, then restore it if VGA isn't supported.
         drop(feed);
-        Self::start(stop, driver, &path, "640x480")
-            .or_else(|_| Self::start(stop, driver, &path, ""))
+        Self::start(stop, driver, &path, "640x480").or_else(|_| Self::start(stop, driver, &path, ""))
     }
 
-    pub(crate) fn start(
-        stop: &'a DecoderStop,
-        driver: &str,
-        path: &str,
-        size: &str,
-    ) -> Result<Self> {
+    pub(crate) fn start(stop: &'a DecoderStop, driver: &str, path: &str, size: &str) -> Result<Self> {
         startup::initialize();
         #[cfg(performous_avdevice)]
         crate::av::camera::register();
@@ -78,9 +72,7 @@ impl<'a> CameraFeed<'a> {
                 break frame;
             }
             if frame.result != self.track.again {
-                return Err(codec
-                    .codec_failure(frame.result, "avcodec_receive_frame")
-                    .into());
+                return Err(codec.codec_failure(frame.result, "avcodec_receive_frame").into());
             }
             let packet = codec.read_packet()?;
             codec.check_code(packet.stream, "av_read_frame")?;

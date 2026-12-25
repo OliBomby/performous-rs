@@ -45,11 +45,7 @@ pub fn vocal_parts(count: usize) -> VocalParts {
 }
 
 impl VocalPart {
-    pub(crate) fn import_voice(
-        &mut self,
-        voice: &mut Voice,
-        tempos: &[Tempo],
-    ) -> Result<Summary, &'static str> {
+    pub(crate) fn import_voice(&mut self, voice: &mut Voice, tempos: &[Tempo]) -> Result<Summary, &'static str> {
         let result = voice.normalize(tempos)?;
         self.low = voice.low;
         self.high = voice.high;
@@ -94,8 +90,7 @@ impl VocalParts {
     }
 
     fn locate(&self, id: &str) -> Result<usize, usize> {
-        self.tracks
-            .binary_search_by(|track| track.id.as_str().cmp(id))
+        self.tracks.binary_search_by(|track| track.id.as_str().cmp(id))
     }
 
     pub fn insert(&mut self, track: VocalPart) {

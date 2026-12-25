@@ -29,7 +29,7 @@ pub mod types {
     pub(crate) use crate::{
         charts::types::{DanceTracks, Steps},
         display::types::{DanceNote, Matrix},
-        graph::types::{DrawState, Painter, Texture},
+        graph::types::{DrawState, Painter},
         instrument::{Artwork, Overlay, Tracks},
         textures::types::Vertex,
     };
@@ -83,11 +83,6 @@ pub mod types {
         pub vertices: [Vertex; 4],
     }
 
-    pub struct Sprite {
-        pub block: DanceNote,
-        pub icon: Icon,
-    }
-
     pub struct Tail {
         pub vertices: [Vertex; 6],
     }
@@ -101,19 +96,19 @@ pub mod types {
         pub height: f32,
     }
 
-    pub struct RenderedArrow {
-        pub sprite: Sprite,
-        pub has_tail: bool,
-        pub tail_index: usize,
+    pub(super) struct Run {
+        pub kind: i32,
+        pub draws: std::ops::Range<usize>,
+        pub vertices: std::ops::Range<usize>,
         pub translate_rank: bool,
         pub feedback: Feedback,
     }
     #[derive(Default)]
-    pub struct Scene {
+    pub(super) struct Scene {
         pub beats: Vec<Vertex>,
-        pub cursors: Vec<Sprite>,
-        pub notes: Vec<RenderedArrow>,
-        pub tails: Vec<Tail>,
+        pub vertices: Vec<Vertex>,
+        pub draws: Vec<crate::graph::types::SpriteDraw>,
+        pub runs: Vec<Run>,
     }
 
     pub struct LaneFrame<'a> {
@@ -139,14 +134,7 @@ fn accuracy(error: f64) -> f64 {
 
 pub fn points(error: f64) -> i32 {
     let a = accuracy(error);
-    for (threshold, score) in [
-        (0.9, 50),
-        (0.8, 40),
-        (0.7, 30),
-        (0.6, 20),
-        (0.4, 15),
-        (0.2, 10),
-    ] {
+    for (threshold, score) in [(0.9, 50), (0.8, 40), (0.7, 30), (0.6, 20), (0.4, 15), (0.2, 10)] {
         if a > threshold {
             return score;
         }
@@ -416,9 +404,7 @@ pub fn layout(mode: &str) -> Layout {
     Layout {
         panels,
         scale,
-        x: std::array::from_fn(|i| {
-            scale * (-center + f32::from(*order.get(i).unwrap_or(&-1)) + 0.5)
-        }),
+        x: std::array::from_fn(|i| scale * (-center + f32::from(*order.get(i).unwrap_or(&-1)) + 0.5)),
         cursor: y(0.0),
         width: center * scale,
     }
@@ -450,16 +436,22 @@ fn visit_beats(time: f64, times: &[f64], first: usize, mut emit: impl FnMut(Beat
 impl Dance {
     pub fn arrows(&self, time: f64, layout: &Layout, out: &mut Vec<Arrow>) {
         out.clear();
-        self.visit_arrows(time, layout, |_, arrow| out.push(arrow));
+        let Ok(()) = self.visit_arrows(time, layout, |_, arrow| {
+            out.push(arrow);
+            Ok::<_, std::convert::Infallible>(())
+        });
     }
 
-    fn visit_arrows(&self, time: f64, layout: &Layout, mut emit: impl FnMut(&Step, Arrow)) {
+    fn visit_arrows<E>(
+        &self,
+        time: f64,
+        layout: &Layout,
+        mut emit: impl FnMut(&Step, Arrow) -> Result<(), E>,
+    ) -> Result<(), E> {
         if time.is_nan() {
-            return;
+            return Ok(());
         }
-        let first = self
-            .steps
-            .partition_point(|s| s.end - time < f64::from(PAST));
+        let first = self.steps.partition_point(|s| s.end - time < f64::from(PAST));
         for (index, step) in self.steps.iter().enumerate().skip(first) {
             if self.earliest[index] - time > f64::from(FUTURE) {
                 break;
@@ -505,7 +497,8 @@ impl Dance {
                     glow: step.hit && (step.released || end.abs() < WINDOW),
                     holding: !step.released && begin < end,
                 },
-            );
+            )?;
         }
+        Ok(())
     }
 }

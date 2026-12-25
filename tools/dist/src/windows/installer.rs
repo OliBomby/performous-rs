@@ -47,10 +47,7 @@ pub(super) fn create(work: &Path, version: &str) -> Result {
     run(Command::new(tool)
         .args([encoding, "UTF8"])
         .arg(work.join("installer.nsi")))?;
-    let output = work
-        .parent()
-        .unwrap()
-        .join(format!("performous-rs-{version}.exe"));
+    let output = work.parent().unwrap().join(format!("performous-rs-{version}.exe"));
     fs::rename(work.join("installer.exe"), &output)?;
     println!("Created {}", output.display());
     Ok(())

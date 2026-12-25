@@ -1,10 +1,7 @@
 //! Open, use and close the capture device on the same thread. Initialization
 //! is synchronous for the caller so the screen can handle device failures.
 use super::{Camera, types};
-use crate::logging::{
-    self,
-    types::{Level, System},
-};
+use crate::logging::{self, Level, System};
 use crate::playback::{CameraFeed, DecoderStop};
 use std::{
     sync::{Arc, mpsc},
@@ -14,11 +11,7 @@ use std::{
 /// Both the playlist and singing screen can continue without video input.
 pub(crate) fn camera_available(result: Result<bool, impl std::fmt::Display>) -> bool {
     result.unwrap_or_else(|error| {
-        logging::record(
-            System::Webcam,
-            Level::Error,
-            format!("Exception={error}").as_bytes(),
-        );
+        logging::record(System::Webcam, Level::Error, format!("Exception={error}").as_bytes());
         false
     })
 }
@@ -75,11 +68,10 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
             }
             loop {
                 if let Some(generation) = queue.capture_generation() {
-                    let capture = source.next().map_err(|e| e.to_string()).and_then(|image| {
-                        queue
-                            .submit_frame(Some(generation), image)
-                            .map_err(String::from)
-                    });
+                    let capture = source
+                        .next()
+                        .map_err(|e| e.to_string())
+                        .and_then(|image| queue.submit_frame(Some(generation), image).map_err(String::from));
                     if let Err(error) = capture {
                         warn(format!("Error capturing frame. Exception={error}"));
                     }
@@ -173,9 +165,7 @@ impl<'a> Device<'a> {
 fn connect(id: i32, stop: &DecoderStop) -> Result<Device<'_>, String> {
     let mut device = Device::open(id, stop);
     if device.is_none() && id != 0 {
-        warn(format!(
-            "Failed opening webcam id={id}. Trying autoddection..."
-        ));
+        warn(format!("Failed opening webcam id={id}. Trying autoddection..."));
         device = Device::open(0, stop);
     }
     let mut device = device.ok_or("Could not initialize webcam capturing!")?;

@@ -60,10 +60,7 @@ unsafe extern "C" {
         value: Key,
         encoding: Encoding,
     ) -> Option<Owned<Text>>;
-    safe fn CFPreferencesCopyAppValue(
-        key: Ref<'_, Text>,
-        app: Ref<'_, Text>,
-    ) -> Option<Owned<Value>>;
+    safe fn CFPreferencesCopyAppValue(key: Ref<'_, Text>, app: Ref<'_, Text>) -> Option<Owned<Value>>;
     safe fn CFGetTypeID(value: Ref<'_, Value>) -> usize;
     safe fn CFArrayGetTypeID() -> usize;
     safe fn CFStringGetTypeID() -> usize;
@@ -78,12 +75,7 @@ fn utf8(value: Ref<'_, Text>) -> Option<String> {
     // allocation passed to this synchronous conversion.
     #[allow(unsafe_code)]
     unsafe extern "C" {
-        safe fn CFStringGetCString(
-            value: Ref<'_, Text>,
-            bytes: Buffer,
-            len: isize,
-            encoding: Encoding,
-        ) -> u8;
+        safe fn CFStringGetCString(value: Ref<'_, Text>, bytes: Buffer, len: isize, encoding: Encoding) -> u8;
     }
     let len = CFStringGetLength(value);
     let capacity = CFStringGetMaximumSizeForEncoding(len, Encoding::Utf8);
@@ -114,10 +106,7 @@ pub(crate) fn preferred_language() -> Option<String> {
     #[allow(unsafe_code)]
     unsafe extern "C" {
         safe fn CFArrayGetCount(value: Ref<'_, Value>) -> isize;
-        safe fn CFArrayGetValueAtIndex<'a>(
-            value: Ref<'a, Value>,
-            index: isize,
-        ) -> Option<Ref<'a, Value>>;
+        safe fn CFArrayGetValueAtIndex<'a>(value: Ref<'a, Value>, index: isize) -> Option<Ref<'a, Value>>;
     }
     let key = CFStringCreateWithCString(
         DefaultAllocator(std::ptr::null()),

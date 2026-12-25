@@ -34,21 +34,32 @@ pub mod types {
         Ini,
     }
     /// The fields kept by a live song and copied to the library cache.
-    #[derive(Debug, Default, Clone)]
+    #[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
     pub struct SongInfo {
         pub title: String,
         pub artist: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub edition: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub tags: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub version: String,
         pub year: i32,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub language: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub creator: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub provider: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub comment: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub genre: String,
+        #[serde(deserialize_with = "crate::library::nullable_time")]
         pub start: f64,
+        #[serde(deserialize_with = "crate::library::nullable_time")]
         pub end: f64,
+        #[serde(deserialize_with = "crate::library::nullable_time")]
         pub video_gap: f64,
     }
     #[derive(Clone, Copy)]
@@ -256,10 +267,7 @@ fn song_section(line: &str) -> bool {
         return false;
     };
     header.eq_ignore_ascii_case("[song]")
-        && matches!(
-            tail.trim_ascii_start().as_bytes().first(),
-            None | Some(b';' | b'#')
-        )
+        && matches!(tail.trim_ascii_start().as_bytes().first(), None | Some(b';' | b'#'))
 }
 
 pub fn is_ini(input: &str) -> bool {
@@ -285,9 +293,7 @@ fn strip_tags(value: &str) -> String {
 pub fn ini_fields(input: &str, line: &mut u32) -> Vec<Field> {
     let mut fields = Vec::new();
     // Also accept bare key/value fragments for callers parsing just the body.
-    let mut in_song = !input
-        .lines()
-        .any(|row| row.trim_ascii_start().starts_with('['));
+    let mut in_song = !input.lines().any(|row| row.trim_ascii_start().starts_with('['));
     for raw in input.lines() {
         *line += 1;
         let s = raw.trim_ascii();
@@ -417,12 +423,7 @@ impl<'a> Lines<'a> {
     }
 }
 
-pub fn steps(
-    input: &str,
-    tempos: &[Tempo],
-    line: &mut u32,
-    last: &mut u32,
-) -> Result<Vec<Steps>, String> {
+pub fn steps(input: &str, tempos: &[Tempo], line: &mut u32, last: &mut u32) -> Result<Vec<Steps>, String> {
     let mut lines = Lines {
         rows: input.split_terminator('\n'),
         line,
@@ -447,13 +448,7 @@ pub fn steps(
         let arrows = lines.arrows(tempos, last)?;
         if matches!(
             mode.as_str(),
-            "dance-single"
-                | "dance-double"
-                | "dance-solo"
-                | "pump-single"
-                | "ez2-single"
-                | "ez2-real"
-                | "para-single"
+            "dance-single" | "dance-double" | "dance-solo" | "pump-single" | "ez2-single" | "ez2-real" | "para-single"
         ) {
             tracks.push(Steps {
                 mode,

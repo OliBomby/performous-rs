@@ -27,15 +27,8 @@ pub(crate) fn device_screen() -> Box<DeviceScreen> {
 }
 
 impl DeviceScreen {
-    pub(crate) fn open(
-        &mut self,
-        painter: &Painter,
-        panel: &mut crate::menu::types::PanelHost<'_>,
-    ) -> Result<()> {
-        use crate::logging::{
-            record,
-            types::{Level, System},
-        };
+    pub(crate) fn open(&mut self, painter: &Painter, panel: &mut crate::menu::types::PanelHost<'_>) -> Result<()> {
+        use crate::logging::{Level, System, record};
         use crate::playback::mic_names;
         let setting = painter.settings().setting("audio/backend");
         let backend = super::backend(setting.get().enum_name())?;
@@ -68,7 +61,7 @@ impl DeviceScreen {
     pub(crate) fn paint(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         let theme = self.theme.as_mut().ok_or("Missing device theme")?;
         let height = painter.screen_height();
-        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
+        window.image_at(&theme.bg, &painter.area(&theme.bg));
         let grid = &self.assignment.grid;
         let mut mic = painter.area(&self.mic);
         let mut output = painter.area(&self.output);
@@ -82,9 +75,9 @@ impl DeviceScreen {
         if !grid.size_rows(&mic, &mut background, &mut selector) {
             return Ok(());
         }
-        let (scale, selector_scale) =
-            self.assignment
-                .fit_rows(height, mic.height.max(output.height), selector.height);
+        let (scale, selector_scale) = self
+            .assignment
+            .fit_rows(height, mic.height.max(output.height), selector.height);
         mic.fixed_width(mic.width * scale);
         output.fixed_width(output.width * scale);
         selector.fixed_width(selector.width * selector_scale);
@@ -93,12 +86,10 @@ impl DeviceScreen {
         let rows = &grid.rows[grid.visible.clone()];
         for row in rows {
             background.center(row.y);
-            painter.place_image(window, &theme.device_bg, &background)?;
-            painter.alpha(window, row.alpha, |window| {
+            window.place_image(&theme.device_bg, &background);
+            window.alpha(row.alpha, |window| {
                 theme.device.dimensions.centered(grid.text_x, row.y);
-                theme
-                    .device
-                    .draw_bytes(painter, window, row.label.as_bytes())
+                theme.device.draw_bytes(painter, window, row.label.as_bytes())
             })?;
         }
         if rows.len() < grid.rows.len() {
@@ -106,14 +97,9 @@ impl DeviceScreen {
             let bottom = rows[rows.len() - 1].y + background.height * 0.5;
             let unit = (bottom - top) / grid.rows.len() as f32;
             let thumb = top + grid.visible.start as f32 * unit;
-            for (start, end, alpha) in [
-                (top, bottom, 0.2),
-                (thumb, thumb + rows.len() as f32 * unit, 0.7),
-            ] {
+            for (start, end, alpha) in [(top, bottom, 0.2), (thumb, thumb + rows.len() as f32 * unit, 0.7)] {
                 let bar = crate::textures::solid(0.488, start, 0.493, end);
-                painter.alpha(window, alpha, |window| {
-                    painter.solid_strip(window, &bar.vertices)
-                })?;
+                window.alpha(alpha, |window| painter.solid_strip(window, &bar.vertices))?;
             }
         }
         for channel in grid.channels.iter().filter(|channel| channel.visible) {
@@ -124,11 +110,9 @@ impl DeviceScreen {
             };
             let tint = crate::playback::mic_color(&channel.name);
             channel.place(area, &mut selector, height);
-            painter.tinted(window, tint, |window| {
-                painter.place_image(window, icon, area)
-            })?;
+            window.tinted(tint, |window| window.place_image(icon, area));
         }
-        painter.place_image(window, &self.selector, &selector)?;
+        window.place_image(&self.selector, &selector);
         let mut bar = painter.area(&theme.comment_bg);
         bar.stretch(1., HELP_HEIGHT);
         for (y, text_y, key) in [
@@ -144,15 +128,11 @@ impl DeviceScreen {
             ),
         ] {
             bar.middle(0.).screen_bottom(y);
-            painter.image_at(window, &theme.comment_bg, &bar)?;
+            window.image_at(&theme.comment_bg, &bar);
+            theme.comment.dimensions.left_at(-0.48).screen_bottom(text_y);
             theme
                 .comment
-                .dimensions
-                .left_at(-0.48)
-                .screen_bottom(text_y);
-            theme
-                .comment
-                .draw_bytes(painter, window, painter.translate(key)?.as_bytes())?;
+                .draw_bytes(painter, window, painter.translate(key).as_bytes())?;
         }
         Ok(())
     }

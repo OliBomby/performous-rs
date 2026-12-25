@@ -39,49 +39,49 @@ impl Screen {
         art: &mut super::BrowserArt,
     ) -> super::art::Result<()> {
         audio.fade_music(painter.settings())?;
-        let tr = |key| painter.translate(key);
+        let tr = crate::settings::translate;
         self.enter(Labels {
-            no_search: tr("Sorry, no songs match the search!")?,
-            no_filter: tr("Sorry, no songs match the filter!")?,
-            no_songs: tr("No songs found!")?,
-            website: tr("Visit performous.org for free songs")?,
-            search: tr("<type in to search>")?,
-            songs: tr("songs")?,
-            options: tr("options")?,
-            sort: tr("sort order: ")?,
-            filter: tr("type filter: ")?,
-            scores: tr("hiscores")?,
-            jukebox: tr("jukebox mode")?,
-            start: tr("start a playlist with this song!")?,
-            open: tr("open the playlist menu")?,
+            no_search: tr("Sorry, no songs match the search!"),
+            no_filter: tr("Sorry, no songs match the filter!"),
+            no_songs: tr("No songs found!"),
+            website: tr("Visit performous.org for free songs"),
+            search: tr("<type in to search>"),
+            songs: tr("songs"),
+            options: tr("options"),
+            sort: tr("sort order: "),
+            filter: tr("type filter: "),
+            scores: tr("hiscores"),
+            jukebox: tr("jukebox mode"),
+            start: tr("start a playlist with this song!"),
+            open: tr("open the playlist menu"),
             kinds: [
-                tr("show all songs")?,
-                tr("has dance")?,
-                tr("has vocals")?,
-                tr("has duet")?,
-                tr("has guitar")?,
-                tr("drums or keytar")?,
-                tr("full band")?,
+                tr("show all songs"),
+                tr("has dance"),
+                tr("has vocals"),
+                tr("has duet"),
+                tr("has guitar"),
+                tr("drums or keytar"),
+                tr("full band"),
             ],
             orders: [
-                tr("random order")?,
-                tr("sorted by song")?,
-                tr("sorted by artist")?,
-                tr("sorted by edition")?,
-                tr("sorted by genre")?,
-                tr("sorted by path")?,
-                tr("sorted by language")?,
-                tr("sorted by score")?,
-                tr("sort by most sung")?,
-                tr("sort by file time")?,
-                tr("sorted by creator")?,
+                tr("random order"),
+                tr("sorted by song"),
+                tr("sorted by artist"),
+                tr("sorted by edition"),
+                tr("sorted by genre"),
+                tr("sorted by path"),
+                tr("sorted by language"),
+                tr("sorted by score"),
+                tr("sort by most sung"),
+                tr("sort by file time"),
+                tr("sorted by creator"),
             ],
             playlist: [
-                tr("Play")?,
-                tr("Shuffle")?,
-                tr("View playlist")?,
-                tr("Clear playlist")?,
-                tr("Back")?,
+                tr("Play"),
+                tr("Shuffle"),
+                tr("View playlist"),
+                tr("Clear playlist"),
+                tr("Back"),
             ],
         });
         art.reload(painter)
@@ -93,18 +93,12 @@ impl Screen {
         self.info = 0;
         self.leave_jukebox();
         // Keep spacing, including trailing spaces in translated labels.
-        self.sort = labels
-            .orders
-            .each_ref()
-            .map(|name| format!("↔ {} {name}", labels.sort));
+        self.sort = labels.orders.each_ref().map(|name| format!("↔ {} {name}", labels.sort));
         self.filter = labels
             .kinds
             .each_ref()
             .map(|name| format!("↔ {} {name}", labels.filter));
-        labels.search = format!(
-            "{}   ↔ {}    ↕ {}",
-            labels.search, labels.songs, labels.options
-        );
+        labels.search = format!("{}   ↔ {}    ↕ {}", labels.search, labels.songs, labels.options);
         labels.scores = format!("↔ {}   ↵ {}", labels.scores, labels.jukebox);
         labels.start.insert_str(0, "↵ ");
         labels.open.insert_str(0, "↵ ");
@@ -181,13 +175,7 @@ impl Screen {
         self.scores.as_bytes()
     }
 
-    pub(crate) fn order_text(
-        &self,
-        empty: bool,
-        kind: u16,
-        order: u16,
-        playlist_empty: bool,
-    ) -> &[u8] {
+    pub(crate) fn order_text(&self, empty: bool, kind: u16, order: u16, playlist_empty: bool) -> &[u8] {
         self.prompt(empty, kind, order, playlist_empty).as_bytes()
     }
 

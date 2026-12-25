@@ -97,14 +97,9 @@ impl Browser {
         } else {
             // A failed search must include any new publications without
             // acknowledging their change flag.
-            matching_rows(
-                &rows,
-                &self.filter,
-                |song| self.accepts(song),
-                |i, _| rows[i].clone(),
-            )
-            .map(Arc::new)
-            .unwrap_or_else(|_| access.store.snapshot())
+            matching_rows(&rows, &self.filter, |song| self.accepts(song), |i, _| rows[i].clone())
+                .map(Arc::new)
+                .unwrap_or_else(|_| access.store.snapshot())
         };
         // Keep the previous rows alive until the new order is committed.
         // Selection follows the same live song even across duplicate roots.
@@ -121,12 +116,7 @@ impl Browser {
         self.sort_rows(&rows, access, TieBreak::ScreenOrder)
     }
 
-    fn sort_rows(
-        &mut self,
-        rows: &[Live],
-        access: &SongAccess<'_>,
-        ties: TieBreak,
-    ) -> Result<(), String> {
+    fn sort_rows(&mut self, rows: &[Live], access: &SongAccess<'_>, ties: TieBreak) -> Result<(), String> {
         let selected = self.selection();
         let make_key = |index: usize| Key {
             index,
@@ -143,21 +133,11 @@ impl Browser {
         let charts: Vec<_>;
         let mode = self.order();
         match mode {
-            Order::Title
-            | Order::Artist
-            | Order::Edition
-            | Order::Genre
-            | Order::Language
-            | Order::Creator => {
-                let sensitive = access
-                    .charts
-                    .settings()
-                    .read("game/case-sorting", Item::flag)?;
+            Order::Title | Order::Artist | Order::Edition | Order::Genre | Order::Language | Order::Creator => {
+                let sensitive = crate::settings::desktop_settings().read("game/case-sorting", Item::flag)?;
                 crate::collation::set_strength(sensitive);
                 let mut sort = crate::collation::SortKeys::new();
-                keys.sort_by_cached_key(|key| {
-                    mode.sort_key(&rows[key.index].song.read(), &mut sort)
-                });
+                keys.sort_by_cached_key(|key| mode.sort_key(&rows[key.index].song.read(), &mut sort));
                 self.store(keys.iter(), false);
                 return Ok(());
             }
@@ -168,8 +148,7 @@ impl Browser {
                 }
                 #[cfg(windows)]
                 {
-                    let ranks =
-                        crate::platform::paths::order(keys.iter().map(|key| Some(key.text)))?;
+                    let ranks = crate::platform::paths::order(keys.iter().map(|key| Some(key.text)))?;
                     self.store(ranks.into_iter().map(|i| &keys[i]), false);
                     return Ok(());
                 }
@@ -182,10 +161,7 @@ impl Browser {
             Order::Score | Order::MostSung if keys.is_empty() => {}
             Order::Score | Order::MostSung => {
                 let book = access.book;
-                let level = access
-                    .charts
-                    .settings()
-                    .read("game/difficulty", Item::count)?;
+                let level = crate::settings::desktop_settings().read("game/difficulty", Item::count)?;
                 for key in &mut keys {
                     let row = &rows[key.index];
                     key.number = if mode == Order::Score {
@@ -197,8 +173,8 @@ impl Browser {
             }
             Order::FileTime => {
                 for key in &mut keys {
-                    key.number = crate::library::sort_time(&rows[key.index].song.read().folder)
-                        .map_err(|e| e.to_string())?;
+                    key.number =
+                        crate::library::sort_time(&rows[key.index].song.read().folder).map_err(|e| e.to_string())?;
                 }
                 // Capture all timestamps before waking the asynchronous logger.
                 log_times(rows, &keys).map_err(|e| e.to_string())?;
@@ -231,8 +207,7 @@ fn matching_rows<T>(
         let Some((search, paths)) = filter.as_mut() else {
             return Ok(true);
         };
-        song.info
-            .search_text_into(song.search_folder(paths)?, &mut text);
+        song.info.search_text_into(song.search_folder(paths)?, &mut text);
         Ok(search.matches(&text)?)
     };
     let mut selected = Vec::new();
@@ -289,12 +264,7 @@ impl WebView {
         // Copy just the matching sort keys. Never keep chart read guards
         // through a sort, since gameplay can load or unload their notes.
         let mut sort = crate::collation::SortKeys::new();
-        let mut keys = matching_rows(
-            rows,
-            query,
-            |_| true,
-            |i, song| (i, order.sort_key(song, &mut sort)),
-        )?;
+        let mut keys = matching_rows(rows, query, |_| true, |i, song| (i, order.sort_key(song, &mut sort)))?;
         keys.sort_by(|a, b| a.1.cmp(&b.1));
         if descending {
             keys.reverse();
@@ -379,11 +349,7 @@ mod tests {
     #[test]
     fn playlist_draw_uses_visible_order_and_skips_random_on_empty_lists() {
         let mut browser = new_browser(0);
-        assert!(
-            browser
-                .playlist_song(|_| panic!("unexpected draw"))
-                .is_none()
-        );
+        assert!(browser.playlist_song(|_| panic!("unexpected draw")).is_none());
         for index in 0..4 {
             Arc::make_mut(&mut browser.rows).push(Live {
                 id: 0,
@@ -431,17 +397,12 @@ mod tests {
             assert_eq!(song.read().random_index, expected);
         }
         browser.visible = vec![0];
-        assert!(
-            browser
-                .playlist_song(|_| panic!("nothing playable"))
-                .is_none()
-        );
+        assert!(browser.playlist_song(|_| panic!("nothing playable")).is_none());
     }
 
     #[test]
     fn refresh_uses_scan_order_and_resort_uses_the_previous_screen_order() {
         use crate::{
-            catalog::types::Text,
             library::{Song, store},
             scores::Book,
         };
@@ -452,7 +413,6 @@ mod tests {
         let access = SongAccess {
             store: &store,
             book: &Book::new("unused"),
-            charts: &Text,
         };
         let mut browser = new_browser(Order::Random as u16);
         browser.refresh(&access).unwrap();

@@ -1,6 +1,6 @@
 //! A singer's staff follows the visible pitch range at four semitones per
 //! second. The chart stays on the song. Only draw data survives between frames.
-use super::types::{Award, PaintedBar, Range, SingerPosition, Staff, StaffFrame, Style};
+use super::types::{Award, Bar, Range, SingerPosition, Staff, StaffDraw, StaffFrame};
 use super::{fixed, placement, project, scale};
 use crate::{animation::Animation, charts::types::VocalPart, vocals};
 
@@ -17,12 +17,44 @@ pub fn graph(vocal: &VocalPart, mode: u32) -> Graph {
     let top = Animation::new(f64::from(vocal.high), 4.0);
     let bottom = Animation::new(f64::from(vocal.low), 4.0);
     Graph {
-        fixed: fixed(mode, vocal.high - vocal.low)
-            .then(|| scale(notes, vocal.low, vocal.high, 0.0, false)),
+        fixed: fixed(mode, vocal.high - vocal.low).then(|| scale(notes, vocal.low, vocal.high, 0.0, false)),
         top,
         bottom,
         staff: Staff::default(),
         frame: StaffFrame::default(),
+    }
+}
+
+impl StaffFrame {
+    // All bars use eight vertices. The same offsets serve any shorter run.
+    fn push_bar(&mut self, bar: Bar, golden: bool, power: f32) -> Result<(), &'static str> {
+        let start = self.bars.len();
+        self.bars.push(bar.vertices);
+        let count = if let Some(StaffDraw::Bars {
+            golden: previous,
+            range,
+            power: highlight,
+        }) = self.draws.last_mut()
+            && *previous == golden
+            && *highlight <= 0.
+        {
+            range.end += 1;
+            *highlight = power;
+            range.len()
+        } else {
+            self.draws.push(StaffDraw::Bars {
+                golden,
+                range: start..start + 1,
+                power,
+            });
+            1
+        };
+        if count > self.first.len() {
+            let end = i32::try_from(count * 8).map_err(|_| "Too many staff vertices")?;
+            self.first.push(end - 8);
+            self.counts.push(8);
+        }
+        Ok(())
     }
 }
 
@@ -56,16 +88,10 @@ impl Graph {
         self.staff.scroll(notes, time);
         let range = self.range(vocal, time);
         if range.min2 <= range.max2 {
-            self.top.set_target(
-                self.top
-                    .target()
-                    .clamp(range.max2.into(), range.max1.into()),
-            );
-            self.bottom.set_target(
-                self.bottom
-                    .target()
-                    .clamp(range.min1.into(), range.min2.into()),
-            );
+            self.top
+                .set_target(self.top.target().clamp(range.max2.into(), range.max1.into()));
+            self.bottom
+                .set_target(self.bottom.target().clamp(range.min1.into(), range.min2.into()));
         }
         let layout = placement(position);
         let frame = &mut self.frame;
@@ -79,6 +105,7 @@ impl Graph {
         );
         frame.alpha = self.staff.alpha;
         frame.bars.clear();
+        frame.draws.clear();
         frame.stars.clear();
         if frame.alpha == 0.0 {
             return Ok(());
@@ -96,41 +123,30 @@ impl Graph {
 
         // Preserve note order within both layers. The pitch wave is drawn
         // between the last bar and the first star.
-        for (index, note) in notes
-            .iter()
-            .enumerate()
-            .take(self.staff.end)
-            .skip(self.staff.first)
-        {
+        for (index, note) in notes.iter().enumerate().take(self.staff.end).skip(self.staff.first) {
             // A visible part with no microphone has no live feedback.
             let light = highlights.get(index);
             let mut offset = 0.0;
             for &color in light.into_iter().flat_map(|note| &note.stars) {
                 frame.stars.push(Award {
-                    star: view.star(note, offset, layout.small_stars),
+                    star: frame.view.star(note, offset, layout.small_stars),
                     color,
                 });
                 offset += 0.8;
             }
 
-            let style = match note.kind {
+            let power = light.map_or(f32::NAN, |note| note.power);
+            match note.kind {
                 b'-' => continue,
-                b':' | b'+' => Style::Normal,
-                b'*' | b'G' => Style::Golden,
-                b'F' | b'R' => Style::Freestyle,
+                b':' | b'+' | b'*' | b'G' => {
+                    frame.push_bar(frame.view.bar(note, height), matches!(note.kind, b'*' | b'G'), power)?
+                }
+                b'F' | b'R' => frame.draws.push(StaffDraw::Freestyle {
+                    strip: frame.view.freestyle(note, aspect),
+                    power,
+                }),
                 _ => return Err("Unknown note type: don't know how to render"),
-            };
-            let (bar, strip) = if style == Style::Freestyle {
-                (Default::default(), view.freestyle(note, aspect))
-            } else {
-                (view.bar(note, height), Default::default())
-            };
-            frame.bars.push(PaintedBar {
-                style,
-                power: light.map_or(f32::NAN, |note| note.power),
-                bar,
-                strip,
-            });
+            }
         }
         Ok(())
     }
@@ -186,10 +202,7 @@ mod tests {
             let staff = graph(&vocal, 1);
             for time in [0., 1.] {
                 let range = staff.range(&vocal, time);
-                assert_eq!(
-                    [range.min1, range.max1, range.min2, range.max2],
-                    [min, max, min, max]
-                );
+                assert_eq!([range.min1, range.max1, range.min2, range.max2], [min, max, min, max]);
             }
         }
     }
@@ -211,7 +224,7 @@ mod tests {
         }
         let mut graph = graph(&vocal, 2);
         let mut feedback = vocals::types::Highlights::default();
-        feedback.reset_stars(vocal.line.notes.len());
+        feedback.reset_power(vocal.line.notes.len());
         let light = &mut feedback.notes[3];
         light.power = 0.75;
         light.stars = vec![
@@ -234,24 +247,61 @@ mod tests {
         let frame = graph.frame();
         assert_eq!((frame.view.min, frame.view.max), (45., 85.));
         assert_eq!(frame.wave_width, 0.5);
-        assert_eq!(frame.bars.len(), 6);
-        assert_eq!(frame.bars[1].style, Style::Normal);
-        assert_eq!(frame.bars[2].power, 0.75);
-        assert_eq!(frame.bars[3].style, Style::Golden);
-        assert_eq!(frame.bars[5].style, Style::Freestyle);
+        assert_eq!(frame.bars.len(), 4);
+        assert!(matches!(
+            frame.draws.as_slice(),
+            [
+                StaffDraw::Bars { golden: false, .. },
+                StaffDraw::Bars {
+                    golden: true,
+                    power: 0.75,
+                    ..
+                },
+                StaffDraw::Bars { golden: true, .. },
+                StaffDraw::Freestyle { .. },
+                StaffDraw::Freestyle { .. }
+            ]
+        ));
         assert_eq!(frame.stars.len(), 2);
         assert!(frame.stars[1].star.x < frame.stars[0].star.x);
         let mut unscored = super::graph(&vocal, 2);
-        unscored
-            .prepare(&vocal, &[], 0., SingerPosition::Full, 1, 2.)
-            .unwrap();
+        unscored.prepare(&vocal, &[], 0., SingerPosition::Full, 1, 2.).unwrap();
         assert!(unscored.frame().stars.is_empty());
-        assert_eq!(unscored.frame().bars.len(), 6);
-        assert!(unscored.frame().bars.iter().all(|bar| bar.power.is_nan()));
-        graph
-            .prepare(&vocal, &[], 20., SingerPosition::Full, 1, 2.)
-            .unwrap();
+        assert_eq!(unscored.frame().draws.len(), 6);
+        assert!(
+            unscored
+                .frame()
+                .draws
+                .iter()
+                .all(|draw| matches!(draw,StaffDraw::Bars{power,..}|StaffDraw::Freestyle{power,..} if power.is_nan()))
+        );
+        graph.prepare(&vocal, &[], 20., SingerPosition::Full, 1, 2.).unwrap();
         assert_eq!(graph.frame().alpha, 0.);
         assert!(graph.frame().bars.is_empty() && graph.frame().stars.is_empty());
     }
+}
+
+#[test]
+fn runs_split_after_highlights_and_on_texture_changes() {
+    let mut frame = StaffFrame::default();
+    for (i, (golden, power)) in [(false, 0.), (false, 0.6), (false, 0.), (true, 0.), (true, 0.)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut bar = Bar::default();
+        bar.vertices[0].position[0] = i as f32;
+        frame.push_bar(bar, golden, power).unwrap();
+    }
+    let ranges: Vec<_> = frame
+        .draws
+        .iter()
+        .map(|d| match d {
+            StaffDraw::Bars { range, .. } => range.clone(),
+            _ => unreachable!(),
+        })
+        .collect();
+    assert_eq!(ranges, [0..2, 2..3, 3..5]);
+    assert_eq!(frame.first, [0, 8]);
+    assert_eq!(frame.counts, [8, 8]);
+    assert_eq!(frame.bars[3..5].as_flattened()[8].position[0], 4.);
 }

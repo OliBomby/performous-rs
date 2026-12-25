@@ -21,16 +21,13 @@ mod window;
 pub(crate) use window::window_state;
 mod transforms;
 pub(crate) use transforms::{
-    cover_transform, hue_rotation, neck_transform, positioned, star_transform, transforms,
-    translation,
+    cover_transform, hue_rotation, neck_transform, positioned, star_transform, transforms, translation,
 };
 pub use transforms::{diagonal, scale};
 mod uniforms;
 pub use uniforms::diagnostic;
 pub(crate) use uniforms::{Marker, report_marker, report_operation, report_step};
-pub(crate) use uniforms::{
-    dance_note, no_highlight, report_gl, stereo_params, uniforms, vertex_layout,
-};
+pub(crate) use uniforms::{dance_note, no_highlight, report_gl, stereo_params, uniforms, vertex_layout};
 
 use types::{Extent, Matrix, Placement, Rect};
 
@@ -231,21 +228,10 @@ pub fn viewports(width: i32, height: i32, canvas: Extent, split: bool) -> Viewpo
             (canvas, eye, eye.height)
         }
     };
-    Viewports {
-        canvas,
-        eye,
-        x: 0.0,
-        y,
-    }
+    Viewports { canvas, eye, x: 0.0, y }
 }
 
-pub fn stereo(
-    requested: bool,
-    supported: bool,
-    mode: u32,
-    fullscreen: bool,
-    warned: &mut bool,
-) -> Stereo {
+pub fn stereo(requested: bool, supported: bool, mode: u32, fullscreen: bool, warned: &mut bool) -> Stereo {
     if !requested {
         *warned = false;
     }

@@ -10,9 +10,7 @@ thread_local! {
     static IN_TASK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-pub(crate) fn catch_task<T>(
-    task: impl FnOnce() -> T + std::panic::UnwindSafe,
-) -> Result<T, String> {
+pub(crate) fn catch_task<T>(task: impl FnOnce() -> T + std::panic::UnwindSafe) -> Result<T, String> {
     let previous = IN_TASK.replace(true);
     let result = std::panic::catch_unwind(task);
     IN_TASK.set(previous);
@@ -113,16 +111,11 @@ fn native_arguments_preserve_spaces_unicode_and_empty_values() {
 fn native_arguments_preserve_non_utf8_folder_names() {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
     let bytes = b"songs/\xff";
-    assert_eq!(
-        native_argument(OsString::from_vec(bytes.to_vec())).bytes,
-        bytes
-    );
+    assert_eq!(native_argument(OsString::from_vec(bytes.to_vec())).bytes, bytes);
 }
 
 pub fn argument(value: &[u8]) -> Argument {
-    Argument {
-        bytes: value.to_vec(),
-    }
+    Argument { bytes: value.to_vec() }
 }
 
 pub(crate) fn usage() -> &'static str {
@@ -177,9 +170,7 @@ enum Issue {
 
 fn long_name(name: &[u8], original: &[u8]) -> Result<&'static str, Issue> {
     let mut matches = NAMES.into_iter().filter(|n| n.as_bytes().starts_with(name));
-    let first = matches
-        .next()
-        .ok_or_else(|| Issue::Unknown(original.to_vec()))?;
+    let first = matches.next().ok_or_else(|| Issue::Unknown(original.to_vec()))?;
     if first.as_bytes() != name
         && let Some(second) = matches.next()
     {
@@ -229,17 +220,11 @@ impl Parser {
             }
             // Only a standalone, recognized short option prevents consuming
             // the next token as a value, even if it starts with two dashes.
-            let missing = || {
-                Issue::Invalid(format!(
-                    "the required argument for option '--{name}' is missing"
-                ))
-            };
+            let missing = || Issue::Invalid(format!("the required argument for option '--{name}' is missing"));
             let value = rest.next().ok_or_else(missing)?;
             match value.bytes.as_slice() {
                 b"-h" | b"-?" | b"-l" | b"-v" => Err(missing()),
-                v if v.starts_with(b"--")
-                    && v.iter().position(|&b| b == b'=') == Some(v.len() - 1) =>
-                {
+                v if v.starts_with(b"--") && v.iter().position(|&b| b == b'=') == Some(v.len() - 1) => {
                     Err(missing_after_equals(name))
                 }
                 _ => Ok(value),
@@ -251,9 +236,7 @@ impl Parser {
             "audio" => self.options.devices.push(value()?),
             "songdir" => self.options.folders.push(value()?),
             _ if attached.is_some() => {
-                return Err(Issue::Invalid(format!(
-                    "option '--{name}' does not take any arguments"
-                )));
+                return Err(Issue::Invalid(format!("option '--{name}' does not take any arguments")));
             }
             "help" | "?" => self.options.help = true,
             "version" => self.options.version = true,
@@ -328,8 +311,7 @@ pub fn parse(args: Vec<Argument>) -> Options {
         },
         Err(Issue::Invalid(message)) => Options {
             failed: true,
-            diagnostic: format!("Error parsing program options. Exception={message}\n")
-                .into_bytes(),
+            diagnostic: format!("Error parsing program options. Exception={message}\n").into_bytes(),
             ..Default::default()
         },
     }
@@ -339,12 +321,7 @@ pub fn keycode(code: i32, name: &str, mods: u16) -> String {
     let name = if name.is_empty() { "UNKNOWN" } else { name };
     let mut keys = String::new();
     // Left and right modifiers collapse to a single SDL modifier name.
-    for (mask, label) in [
-        (0xc0, "CTRL"),
-        (0x03, "SHIFT"),
-        (0x0300, "ALT"),
-        (0x0c00, "GUI"),
-    ] {
+    for (mask, label) in [(0xc0, "CTRL"), (0x03, "SHIFT"), (0x0300, "ALT"), (0x0c00, "GUI")] {
         if mods & mask != 0 {
             if !keys.is_empty() {
                 keys.push('+');
@@ -384,10 +361,7 @@ impl types::JoystickTest {
 #[test]
 fn panic_payload_preserves_borrowed_and_owned_diagnostics() {
     assert_eq!(panic_message(&"opening 曲"), "opening 曲".as_bytes());
-    assert_eq!(
-        panic_message(&String::from("mixer stopped")),
-        b"mixer stopped"
-    );
+    assert_eq!(panic_message(&String::from("mixer stopped")), b"mixer stopped");
     assert_eq!(
         panic_message(&42),
         b"Unknown exception (not derived from std::exception)."

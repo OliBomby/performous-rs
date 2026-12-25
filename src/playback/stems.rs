@@ -15,10 +15,7 @@ pub(super) fn open_audio(path: &[u8], rate: u32) -> io::Result<AudioReader> {
     AudioReader::open(path, CAPACITY, rate)
 }
 
-fn open_stems<T>(
-    files: &Files,
-    mut open: impl FnMut(&[u8]) -> io::Result<T>,
-) -> io::Result<Vec<(&str, T)>> {
+fn open_stems<T>(files: &Files, mut open: impl FnMut(&[u8]) -> io::Result<T>) -> io::Result<Vec<(&str, T)>> {
     files
         .playable_stems()
         .map(|s| Ok((s.name.as_str(), open(&s.file)?)))
@@ -95,14 +92,7 @@ pub(crate) fn read_music(
 }
 
 impl super::Output {
-    pub fn play_files(
-        &self,
-        files: &Files,
-        preview: bool,
-        suppress: bool,
-        fade: f64,
-        start: f64,
-    ) -> io::Result<()> {
+    pub fn play_files(&self, files: &Files, preview: bool, suppress: bool, fade: f64, start: f64) -> io::Result<()> {
         self.play_music(read_music(
             files,
             super::MIX_RATE,

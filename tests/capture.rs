@@ -28,13 +28,8 @@ fn routes_follow_stream_order_and_ignore_unused_channels() {
     let mut mics = inputs();
     let mut first = capture(3);
     let mut second = capture(1);
-    mics.connect(
-        &mut first,
-        9,
-        48000.,
-        &routing(true, &[(0, "red"), (2, "blue")]),
-    )
-    .unwrap();
+    mics.connect(&mut first, 9, 48000., &routing(true, &[(0, "red"), (2, "blue")]))
+        .unwrap();
     mics.connect(&mut second, 2, 11025., &routing(false, &[(0, "test")]))
         .unwrap();
     assert!(mics.playback());
@@ -80,9 +75,7 @@ fn analyzer_reports_the_original_tones_and_vocal_range() {
             assert!(mic.tones().is_empty());
         } else if hz <= 880. {
             assert!(
-                mic.tones()
-                    .iter()
-                    .any(|t| (t.freq / f64::from(hz) - 1.).abs() < 0.05),
+                mic.tones().iter().any(|t| (t.freq / f64::from(hz) - 1.).abs() < 0.05),
                 "{hz}"
             );
         }
@@ -102,18 +95,10 @@ fn analyzer_reports_the_original_tones_and_vocal_range() {
 fn monitor_starts_after_setup_and_preserves_every_sample_across_pause() {
     let mut mics = inputs();
     let mut stream = capture(3);
-    mics.connect(
-        &mut stream,
-        0,
-        48000.,
-        &routing(true, &[(0, "red"), (2, "green")]),
-    )
-    .unwrap();
+    mics.connect(&mut stream, 0, 48000., &routing(true, &[(0, "red"), (2, "green")]))
+        .unwrap();
     let mut expected = [new_monitor(48000.), new_monitor(48000.)];
-    let channels = [
-        microphone(48000., 200).unwrap(),
-        microphone(48000., 200).unwrap(),
-    ];
+    let channels = [microphone(48000., 200).unwrap(), microphone(48000., 200).unwrap()];
     let samples = (0..2048)
         .flat_map(|i| [wave(i, 174.), 1., wave(i, 291.)])
         .collect::<Vec<_>>();
@@ -150,13 +135,8 @@ fn invalid_capture_assignment_leaves_the_device_free() {
     let mut mics = inputs();
     let mut stream = capture(1);
     assert!(
-        mics.connect(
-            &mut stream,
-            1,
-            48000.,
-            &routing(true, &[(0, "red"), (1, "blue")])
-        )
-        .is_err()
+        mics.connect(&mut stream, 1, 48000., &routing(true, &[(0, "red"), (1, "blue")]))
+            .is_err()
     );
     assert!(mics.routes().is_empty());
     assert_eq!(mics.count(), 0);

@@ -21,10 +21,7 @@ pub struct ChartCache {
 impl Chart {
     // Resolve links and the installation-relative spelling once per header.
     // Keep metadata live, since loading notes can change the searchable fields.
-    pub(crate) fn search_folder(
-        &self,
-        paths: &mut crate::assets::LogPaths,
-    ) -> std::io::Result<&[u8]> {
+    pub(crate) fn search_folder(&self, paths: &mut crate::assets::LogPaths) -> std::io::Result<&[u8]> {
         if let Some(folder) = self.cache.search_folder.get() {
             return Ok(folder);
         }
@@ -43,9 +40,7 @@ impl Chart {
     }
 
     pub fn set_cached_duration(&self, seconds: f64) {
-        self.cache
-            .duration
-            .store(seconds.to_bits(), Ordering::Relaxed);
+        self.cache.duration.store(seconds.to_bits(), Ordering::Relaxed);
     }
 
     pub fn needs_preview_duration(&self) -> bool {
@@ -86,14 +81,10 @@ pub fn empty_chart(random_index: i32) -> Chart {
 }
 
 impl Header {
-    pub(crate) fn restore_chart(
-        &self,
-        random_index: i32,
-        locale: &super::types::ChartText,
-    ) -> Result<Chart, String> {
+    pub(crate) fn restore_chart(&self, random_index: i32) -> Result<Chart, String> {
         let mut chart = self.restore(random_index);
         // Cached keys can belong to a different language or ignore list.
-        chart.refresh_keys(locale)?;
+        chart.refresh_keys()?;
         Ok(chart)
     }
 
@@ -184,10 +175,10 @@ impl Chart {
         self.warnings.push_str(message);
     }
 
-    pub(super) fn refresh_keys(&mut self, host: &super::types::ChartText) -> Result<(), String> {
-        let keys = host.keys(&self.info.artist, &self.info.title)?;
-        let filename = crate::assets::narrow_bytes(self.filename.as_os_str().as_encoded_bytes())
-            .map_err(|e| e.to_string())?;
+    pub(super) fn refresh_keys(&mut self) -> Result<(), String> {
+        let keys = super::types::Text.keys(&self.info.artist, &self.info.title)?;
+        let filename =
+            crate::assets::narrow_bytes(self.filename.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
         self.cache.rebuild(&keys.artist, &keys.title, &filename);
         Ok(())
     }
@@ -236,7 +227,7 @@ impl Chart {
     }
 
     pub fn cache_header(&self) -> Result<Header, Utf8Error> {
-        let update = self.cache_update()?;
+        let update = self.cache_update();
         Ok(update(Header {
             folder: str::from_utf8(self.folder_bytes())?.into(),
             filename: str::from_utf8(self.filename_bytes())?.into(),
@@ -252,19 +243,9 @@ impl Chart {
     }
 
     /// Snapshot derived fields before publishing the chart. The returned
-    /// update owns its keys and can be applied to the original cache row
+    /// update owns its values and can be applied to the original cache row
     /// after the browser has taken ownership of the live song.
-    pub(super) fn cache_update(&self) -> Result<impl FnOnce(Header) -> Header + use<>, Utf8Error> {
-        let by_artist = str::from_utf8(self.cache.by_artist())?.to_owned();
-        let by_title = str::from_utf8(self.cache.by_title())?.to_owned();
-        let artist_only = by_artist
-            .get(..self.cache.artist_len)
-            .unwrap_or_default()
-            .into();
-        let title_only = by_title
-            .get(..self.cache.title_len)
-            .unwrap_or_default()
-            .into();
+    pub(super) fn cache_update(&self) -> impl FnOnce(Header) -> Header + use<> {
         let tempo = self.timeline.tempos.first().map(|first| 15. / first.step);
         let preview_start = self.timeline.preview;
         let vocals = self.vocals.tracks.len();
@@ -274,11 +255,7 @@ impl Chart {
         let dance = !self.dance.tracks.is_empty();
         let status = self.status.into();
         let mtime = self.mtime;
-        Ok(move |header| Header {
-            by_artist,
-            by_title,
-            artist_only,
-            title_only,
+        move |header| Header {
             preview_start,
             vocals,
             keyboard,
@@ -292,7 +269,7 @@ impl Chart {
             // Probed playback duration is never part of a newly written cache.
             duration: 0.,
             ..header
-        })
+        }
     }
 
     pub fn drop_notes(&mut self) {

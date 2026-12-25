@@ -3,10 +3,7 @@
 
 use super::messages;
 use super::types::{Item, Language, LanguageSetting};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
@@ -52,11 +49,7 @@ pub fn language_id(name: &str) -> u16 {
 }
 
 pub(crate) fn language_value(name: &str) -> &str {
-    if language_id(name) == AUTO {
-        "Auto"
-    } else {
-        name
-    }
+    if language_id(name) == AUTO { "Auto" } else { name }
 }
 
 pub(crate) fn language_key(name: &str, system: &str) -> String {
@@ -91,11 +84,7 @@ pub(crate) fn select_language(value: &str, from_settings: bool, system: &str) ->
     }
 }
 
-pub(crate) fn language_setting(
-    current: &str,
-    selected: &str,
-    initialized: bool,
-) -> LanguageSetting {
+pub(crate) fn language_setting(current: &str, selected: &str, initialized: bool) -> LanguageSetting {
     let current = language_id(current);
     let next = language_id(selected);
     let apply = initialized && (selected == "Auto" || current != next);
@@ -119,11 +108,7 @@ pub(super) fn current_language() -> String {
     CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-fn catalog_paths<E>(
-    root: Option<&[u8]>,
-    locale: &[u8],
-    mut add: impl FnMut(&[u8]) -> Result<(), E>,
-) -> Result<(), E> {
+fn catalog_paths<E>(root: Option<&[u8]>, locale: &[u8], mut add: impl FnMut(&[u8]) -> Result<(), E>) -> Result<(), E> {
     add(b".")?;
     add(b"./lang")?;
     if let Some(root) = root {
@@ -137,18 +122,10 @@ fn catalog_paths<E>(
 }
 
 pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std::error::Error>> {
-    let locale = crate::assets::narrow_bytes(
-        crate::assets::locations()
-            .locale
-            .as_os_str()
-            .as_encoded_bytes(),
-    )?;
+    let locale = crate::assets::narrow_bytes(crate::assets::locations().locale.as_os_str().as_encoded_bytes())?;
     // An explicitly empty root adds both the empty path and /lang.
     let root = std::env::var_os("PERFORMOUS_ROOT").map(std::ffi::OsString::into_encoded_bytes);
-    let root = root
-        .as_deref()
-        .map(crate::assets::narrow_bytes)
-        .transpose()?;
+    let root = root.as_deref().map(crate::assets::narrow_bytes).transpose()?;
 
     let mut paths = Vec::new();
     catalog_paths(root.as_deref(), &locale, |path| {
@@ -160,11 +137,7 @@ pub(crate) fn open_desktop_catalog(setting: &mut Item) -> Result<(), Box<dyn std
 
         // The original lookup concatenates "/<locale>" even for an
         // explicitly empty root.
-        paths.push(crate::assets::from_narrow(if path.is_empty() {
-            b"/"
-        } else {
-            path
-        })?);
+        paths.push(crate::assets::from_narrow(if path.is_empty() { b"/" } else { path })?);
         Ok::<_, Box<dyn std::error::Error>>(())
     })?;
     messages::open(paths);
@@ -214,10 +187,7 @@ pub(crate) fn icu_locale() -> std::sync::RwLockReadGuard<'static, String> {
 }
 
 pub(crate) fn turkic_case() -> bool {
-    matches!(
-        icu_locale().split(['_', '@', '.']).next(),
-        Some("tr" | "az")
-    )
+    matches!(icu_locale().split(['_', '@', '.']).next(), Some("tr" | "az"))
 }
 
 #[derive(Default)]
@@ -241,10 +211,7 @@ impl Orders {
     }
 }
 
-pub(crate) fn set_language(
-    value: &str,
-    from_settings: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn set_language(value: &str, from_settings: bool) -> Result<(), Box<dyn std::error::Error>> {
     record(
         System::I18n,
         Level::Notice,
@@ -269,7 +236,12 @@ pub(crate) fn set_language(
             format!("Current language: {}.", chosen.name).as_bytes(),
         ),
         Err(error) => {
-            record(System::I18n, Level::Warning, format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}").as_bytes());
+            record(
+                System::I18n,
+                Level::Warning,
+                format!("Unable to configure locale, will try to fallback to en_US.UTF-8. Exception={error}")
+                    .as_bytes(),
+            );
             messages::select("en_US.UTF-8")?;
         }
     }
@@ -301,11 +273,7 @@ mod tests {
         );
         assert_eq!(
             list(Some(b"/\xff/"), b"/locale")[2..],
-            [
-                b"/\xff/".to_vec(),
-                b"/\xff//lang".to_vec(),
-                b"/locale".to_vec()
-            ]
+            [b"/\xff/".to_vec(), b"/\xff//lang".to_vec(), b"/locale".to_vec()]
         );
     }
 
@@ -315,10 +283,7 @@ mod tests {
             include!("../../data/translation_keys.rs");
         }
         for (_, name) in LANGUAGES {
-            assert!(
-                translation::KEYS.contains(&name),
-                "missing translation key for {name}"
-            );
+            assert!(translation::KEYS.contains(&name), "missing translation key for {name}");
         }
     }
 
@@ -348,24 +313,15 @@ mod tests {
         assert_eq!(select_language("xx_XX", false, system).name, "English");
         assert_eq!(
             language_setting("Dutch", "Auto", false),
-            LanguageSetting {
-                id: 12,
-                apply: false
-            }
+            LanguageSetting { id: 12, apply: false }
         );
         assert_eq!(
             language_setting("Auto", "Auto", true),
-            LanguageSetting {
-                id: 1337,
-                apply: true
-            }
+            LanguageSetting { id: 1337, apply: true }
         );
         assert_eq!(
             language_setting("English", "Dutch", true),
-            LanguageSetting {
-                id: 12,
-                apply: true
-            }
+            LanguageSetting { id: 12, apply: true }
         );
     }
 }

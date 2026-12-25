@@ -38,9 +38,7 @@ impl Tracks {
             }
             self.entries.push(Track {
                 name: part.name.clone(),
-                levels: (0..5)
-                    .filter(|&level| part.supports(level as u32))
-                    .collect(),
+                levels: (0..5).filter(|&level| part.supports(level as u32)).collect(),
             });
         }
     }
@@ -63,10 +61,7 @@ impl Tracks {
             return false;
         }
         self.index = if self.device == DevType::DancePad {
-            self.entries
-                .iter()
-                .position(|t| t.name == "dance-single")
-                .unwrap_or(0)
+            self.entries.iter().position(|t| t.name == "dance-single").unwrap_or(0)
         } else {
             number % self.entries.len()
         };
@@ -198,11 +193,7 @@ impl Tracks {
         if change.choice == Choice::Track {
             // The original selector looked up the chosen option by name.
             let name = &self.entries[index].name;
-            self.index = self
-                .entries
-                .iter()
-                .position(|t| t.name == *name)
-                .unwrap_or(index);
+            self.index = self.entries.iter().position(|t| t.name == *name).unwrap_or(index);
         }
         change
     }
@@ -217,10 +208,6 @@ impl Tracks {
         } else {
             ""
         };
-        format!(
-            "{} - {}{suffix}",
-            self.current(),
-            level_name(self.device, level)
-        )
+        format!("{} - {}{suffix}", self.current(), level_name(self.device, level))
     }
 }

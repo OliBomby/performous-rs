@@ -228,17 +228,16 @@ pub struct Star {
 pub struct Bar {
     pub vertices: [Vertex; 8],
 }
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Style {
-    Normal,
-    Golden,
-    Freestyle,
-}
-pub struct PaintedBar {
-    pub style: Style,
-    pub power: f32,
-    pub bar: Bar,
-    pub strip: Freestyle,
+pub(super) enum StaffDraw {
+    Bars {
+        golden: bool,
+        range: std::ops::Range<usize>,
+        power: f32,
+    },
+    Freestyle {
+        strip: Freestyle,
+        power: f32,
+    },
 }
 pub struct Award {
     pub star: Star,
@@ -255,7 +254,10 @@ pub struct StaffFrame {
     pub height: f32,
     pub texture_top: f32,
     pub texture_bottom: f32,
-    pub bars: Vec<PaintedBar>,
+    pub(super) draws: Vec<StaffDraw>,
+    pub(super) bars: Vec<[Vertex; 8]>,
+    pub(super) first: Vec<i32>,
+    pub(super) counts: Vec<i32>,
     pub stars: Vec<Award>,
 }
 #[derive(Copy, Clone, PartialEq, Eq)]

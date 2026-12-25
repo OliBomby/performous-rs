@@ -187,9 +187,7 @@ impl Browser {
     fn reorder(&mut self, access: &SongAccess<'_>, direction: i32) -> Result<(), String> {
         self.change_order(direction);
         // Expose the new setting before sorting, even if a sort key fails.
-        access
-            .charts
-            .settings()
+        crate::settings::desktop_settings()
             .setting("songs/sort-order")
             .edit()
             .set_count(self.order as u16)?;
@@ -216,9 +214,7 @@ impl Browser {
             },
         );
         match cmd.action {
-            Action::Select | Action::Advance => {
-                self.navigate(cmd.amount, cmd.action == Action::Advance)
-            }
+            Action::Select | Action::Advance => self.navigate(cmd.amount, cmd.action == Action::Advance),
             Action::Sort => {
                 self.reorder(access, cmd.amount)?;
                 return Ok(cmd);
@@ -287,9 +283,8 @@ fn generate_off_vocal_requires_a_fresh_shortcut_in_the_picker() {
 fn reload_keeps_the_search_and_ignores_releases_and_jukebox_shortcuts() {
     let desktop = crate::game::desktop();
     let mut picker = super::screen();
-    let mut key = |kind, code, mods, text: &[u8]| {
-        picker.key_action(&desktop.screen_input(kind, code, mods, 0xc0, text))
-    };
+    let mut key =
+        |kind, code, mods, text: &[u8]| picker.key_action(&desktop.screen_input(kind, code, mods, 0xc0, text));
     assert_eq!(key(0x303, 0, 0, "Café".as_bytes()), Shortcut::Search);
     assert_eq!(key(0x300, 21, 0x40, b""), Shortcut::Reload);
     assert_eq!(key(0x301, 21, 0x40, b""), Shortcut::Ignore);

@@ -80,11 +80,7 @@ impl AudioClock {
         base.time = now;
         if end > self.end() && diff.abs() < 0.1 {
             base.position = system;
-            let adjustment = if diff < dither(&mut base.dither) {
-                -0.001
-            } else {
-                0.001
-            };
+            let adjustment = if diff < dither(&mut base.dither) { -0.001 } else { 0.001 };
             base.skew = (base.skew + adjustment).clamp(-0.01, 0.01);
         } else {
             base.position = audio;
@@ -139,12 +135,7 @@ mod tests {
         for i in 0..8192_u64 {
             let time = start + Duration::from_nanos(i * 10_000_000 + i * 137 % 65537);
             let audio = (i % 1024) as f64 * 0.01 - 1.0;
-            clock.update(
-                audio,
-                0.01,
-                || time,
-                |_| 0.01 * 0.1 * (i * 173 % 1024) as f64 / 1023.0,
-            );
+            clock.update(audio, 0.01, || time, |_| 0.01 * 0.1 * (i * 173 % 1024) as f64 / 1023.0);
             let state = clock.state.lock().unwrap();
             for nanos in [0, 3_781_392, 10_252_678] {
                 let position = clock.at(&state, time + Duration::from_nanos(nanos));

@@ -128,9 +128,7 @@ impl Images for StereoBuffer {
     }
     fn attach(&self, part: Attachment) {
         let buffer = self.allocated();
-        buffer
-            .surface
-            .attach(buffer.images.image(part).name(), part.target)
+        buffer.surface.attach(buffer.images.image(part).name(), part.target)
     }
     fn unbind(&self) {
         self.allocated().surface.bind_framebuffer(0)
@@ -198,7 +196,7 @@ impl PanelHost<'_> {
     }
 
     fn report(&self, action: Diagnostic, label: &'static str) {
-        super::report_gl(action, label, self.painter.draw_error());
+        super::report_gl(action, label, self.system.painter.draw_error());
     }
 
     fn scene_view(&mut self, pass: Pass) -> AssetResult<()> {
@@ -207,11 +205,7 @@ impl PanelHost<'_> {
             system.blank();
         }
         let mut view = system.draw_view(pass);
-        system
-            .drawing
-            .borrow_mut()
-            .binding
-            .prepare(&mut view, Program::Color);
+        system.drawing.borrow_mut().binding.prepare(&mut view, Program::Color);
         view.apply(system.surface, system.painter).report();
         Ok(())
     }
@@ -222,11 +216,7 @@ impl Target for PanelHost<'_> {
     fn begin_draw(&mut self) -> DisplayMode {
         let system = self.system;
         system.blank();
-        super::report_gl(
-            Diagnostic::Enter,
-            "Window::render",
-            self.painter.draw_error(),
-        );
+        super::report_gl(Diagnostic::Enter, "Window::render", self.system.painter.draw_error());
         DisplayMode {
             fullscreen: system.fullscreen(),
             viewport_array: system.viewport_array,
@@ -243,22 +233,18 @@ impl Target for PanelHost<'_> {
         std::cell::RefMut::map(self.system.drawing.borrow_mut(), |state| &mut state.layers)
     }
     fn sync_layers(&mut self, color_only: bool) {
-        self.painter
-            .sync_layers(&mut self.system.drawing.borrow_mut(), color_only)
+        self.system.drawing.borrow_mut().sync_layers(color_only)
     }
     fn bind_color(&mut self) -> AssetResult<Change> {
         self.report(Diagnostic::Checkpoint, "Render to FBO");
-        let painter = self.painter;
+        let painter = self.system.painter;
         let _check = painter.check(Marker::Texture);
         self.buffer().allocated().images.color.bind();
-        Ok(painter.select(
-            &mut self.system.drawing.borrow_mut(),
-            Program::Texture,
-            None,
-        ))
+        Ok(painter.select(&mut self.system.drawing.borrow_mut(), Program::Texture, None))
     }
     fn restore_program(&mut self, saved: &Change) {
-        self.painter
+        self.system
+            .painter
             .restore_program(&mut self.system.drawing.borrow_mut(), saved);
     }
     fn notice(&mut self, message: &str) {
@@ -275,12 +261,13 @@ impl Target for PanelHost<'_> {
         let changed = system.stereo.get() != Some(bits);
         if changed {
             let mut drawing = system.drawing.borrow_mut();
-            self.painter
+            self.system
+                .painter
                 .blend(&mut drawing, crate::textures::types::Blend::Alpha);
             let offset = drawing.binding.handles.blocks.stereo;
             system.surface.setup(offset, params);
         }
-        let error = self.painter.draw_error();
+        let error = self.system.painter.draw_error();
         if changed || error != 0 {
             system.stereo.set((error == 0).then_some(bits));
         }
@@ -306,7 +293,7 @@ impl Target for PanelHost<'_> {
     fn draw_banners(&mut self, layer: SceneLayer) -> AssetResult<()> {
         self.banners.draw(
             self.art,
-            self.painter,
+            self.system.painter,
             &mut self.system.drawing.borrow_mut(),
             layer,
         )
@@ -316,7 +303,7 @@ impl Target for PanelHost<'_> {
     }
     fn make_buffer(&mut self, size: Extent) -> AssetResult<StereoBuffer> {
         let surface = self.system.surface;
-        let driver = self.painter.texture_driver();
+        let driver = self.system.painter.texture_driver();
         let color = GlTexture::new(driver);
         let depth = GlTexture::new(driver);
         Ok(StereoBuffer {
@@ -353,12 +340,12 @@ impl Target for PanelHost<'_> {
         if eye.additive {
             let system = self.system;
             system.surface.enable_blend(true);
-            self.painter.blend(
+            self.system.painter.blend(
                 &mut system.drawing.borrow_mut(),
                 crate::textures::types::Blend::Additive,
             );
         }
-        let painter = self.painter;
+        let painter = self.system.painter;
         let _check = painter.check(Marker::Quad);
         self.buffer().allocated().images.color.wrap(eye.quad.wrap);
         painter.quad_vertices(&eye.quad);
@@ -437,11 +424,7 @@ fn render(target: &mut impl Target, layer: SceneLayer) -> AssetResult<()> {
     Ok(())
 }
 
-fn render_scene(
-    target: &mut impl Target,
-    layer: SceneLayer,
-    display: DisplayMode,
-) -> AssetResult<()> {
+fn render_scene(target: &mut impl Target, layer: SceneLayer, display: DisplayMode) -> AssetResult<()> {
     let (requested, mode) = target.settings().stereo_mode()?;
     thread_local! {
         static WARNED: Cell<bool> = const { Cell::new(false) };
@@ -452,13 +435,7 @@ fn render_scene(
     // A loading callback can draw another frame. Publish the warning
     // state before entering any native callbacks.
     let mut warned = WARNED.get();
-    let pass = stereo(
-        requested,
-        display.viewport_array,
-        mode,
-        display.fullscreen,
-        &mut warned,
-    );
+    let pass = stereo(requested, display.viewport_array, mode, display.fullscreen, &mut warned);
     WARNED.set(warned);
     if pass.warn {
         crate::logging::record(

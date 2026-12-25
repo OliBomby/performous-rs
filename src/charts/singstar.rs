@@ -2,12 +2,7 @@
 use super::seconds;
 use super::types::{Melody, Section, Sentence, Syllable, Tempo, Voice};
 
-pub fn singstar(
-    sentences: Vec<Sentence>,
-    tempos: &[Tempo],
-    player: u32,
-    players: u32,
-) -> Result<Melody, &'static str> {
+pub fn singstar(sentences: Vec<Sentence>, tempos: &[Tempo], player: u32, players: u32) -> Result<Melody, &'static str> {
     let mut voice = Voice::default();
     let mut sections = Vec::new();
     let mut tick = 0u32;
@@ -31,8 +26,7 @@ pub fn singstar(
                 ..Default::default()
             });
         }
-        let skip = (player != 0 && singer == "Solo 1")
-            || (players > 1 && player != 1 && singer == "Solo 2");
+        let skip = (player != 0 && singer == "Solo 1") || (players > 1 && player != 1 && singer == "Solo 2");
         for note in sentence.notes {
             if !(0.0..=f64::from(u32::MAX)).contains(&note.duration) {
                 return Err("Invalid XML note duration");

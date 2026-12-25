@@ -40,29 +40,30 @@ impl Host for PanelHost<'_> {
         self.queue
     }
     fn timeout(&self) -> Result<u32, String> {
-        self.painter
+        self.system
+            .painter
             .settings()
             .read("game/playlist_screen_timeout", Item::count)
             .map(u32::from)
     }
     fn flag(&self, key: &str) -> Result<bool, String> {
-        self.painter.settings().read(key, Item::flag)
+        self.system.painter.settings().read(key, Item::flag)
     }
     fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
-        let message = self.painter.translate(message)?;
+        let message = self.system.painter.translate(message);
         self.progress(&message, value)
     }
     fn camera_enabled(&self) -> bool {
         self.desktop.camera_enabled
     }
     fn update(&mut self, art: &mut super::Art, change: ArtUpdate) -> ScreenResult {
-        art.apply(change, self.painter)
+        art.apply(change, self.system.painter)
     }
     fn pause(&mut self) {
         self.performance.audio.toggle_pause();
     }
     fn translate(&self, key: &str) -> std::io::Result<String> {
-        self.painter.translate(key)
+        Ok(self.system.painter.translate(key))
     }
     fn has_stage(&self) -> bool {
         self.desktop.has_stage()
@@ -73,9 +74,7 @@ impl Host for PanelHost<'_> {
         Ok(frame.list.songs.playlist_song(fastrand::usize))
     }
     fn select(&mut self, song: Song) {
-        self.performance
-            .playing
-            .select_song(song, super::PlayMode::Playlist);
+        self.performance.playing.select_song(song, super::PlayMode::Playlist);
     }
     fn activate(&mut self, screen: ScreenId) {
         self.desktop.activate(screen);
@@ -89,10 +88,7 @@ fn labels(choice: Choice) -> (&'static str, &'static str) {
         Choice::Shuffle => ("Shuffle", "Randomize the order of the playlist"),
         Choice::Clear => ("Clear and exit", "Remove all the songs from the list"),
         Choice::Start => ("Continue", "Start the song already!"),
-        Choice::PlayFirst => (
-            "Play first",
-            "Ignore the playlist's order and play this song first",
-        ),
+        Choice::PlayFirst => ("Play first", "Ignore the playlist's order and play this song first"),
         Choice::Remove => ("Remove", "Remove this song from the list"),
         Choice::MoveUp => ("Move up", "Move this song up the list"),
         Choice::MoveDown => ("Move down", "Move this song down the list"),
@@ -124,11 +120,7 @@ impl List {
         host.progress("Initializing webcam...", 0.1)?;
         crate::textures::camera_available(host.open_camera(art));
         host.pause();
-        if self.enter(
-            host.timeout()?,
-            host.flag("game/autoplay")?,
-            host.queue().empty(),
-        ) {
+        if self.enter(host.timeout()?, host.flag("game/autoplay")?, host.queue().empty()) {
             // Activation is deferred until the next screen transition.
             host.activate(ScreenId::Songs);
         }
@@ -152,12 +144,7 @@ impl List {
         Ok(())
     }
 
-    pub(crate) fn dispatch(
-        &mut self,
-        host: &mut impl Host,
-        button: NavButton,
-        axis: NavMenu,
-    ) -> ScreenResult {
+    pub(crate) fn dispatch(&mut self, host: &mut impl Host, button: NavButton, axis: NavMenu) -> ScreenResult {
         let selection = host.queue().dispatch(self, button, axis);
         match selection.update {
             Update::Pause => host.pause(),
@@ -197,37 +184,40 @@ impl List {
         painter: &Painter,
         window: &mut DrawState,
     ) -> ScreenResult {
-        self.present(&mut Canvas {
-            host,
-            art,
-            painter,
-            window,
+        self.present(host, |host, layer| match layer {
+            Layer::Background => art.background(painter, window, &mut host.library.backgrounds),
+            Layer::Camera => art.webcam(painter, window),
+            Layer::Menu(menu) => art.menu(painter, window, menu),
+            Layer::Covers(songs, positions) => art.covers(painter, window, songs, &positions),
         })
     }
 
-    fn present(&mut self, scene: &mut impl Presentation) -> ScreenResult {
-        scene.paint(Layer::Background)?;
+    fn present<H: Host>(
+        &mut self,
+        host: &mut H,
+        mut paint: impl FnMut(&mut H, Layer<'_>) -> ScreenResult,
+    ) -> ScreenResult {
+        paint(host, Layer::Background)?;
         // A successful advance draws the last frame of the outgoing screen.
-        if self.expired() && !scene.advance()? {
+        if self.expired() && !play_next(host)? {
             return Ok(());
         }
-        if scene.queue().take_edit() {
-            let songs = scene.queue().snapshot();
-            self.remote_edit(scene.titles(&songs)?, songs);
+        if host.queue().take_edit() {
+            let songs = host.queue().snapshot();
+            self.remote_edit(screen_titles(host, &songs)?, songs);
         }
-        scene.paint(Layer::Camera)?;
-        scene.paint(Layer::Menu(&MenuFrame {
-            layout: self.layout(),
-            titles: self.titles(),
-            captions: if self.choices().is_empty() {
-                &[]
-            } else {
-                &self.captions
-            },
-            selected: self.selected() as usize,
-        }))?;
+        paint(host, Layer::Camera)?;
+        paint(
+            host,
+            Layer::Menu(&MenuFrame {
+                layout: self.layout(),
+                titles: self.titles(),
+                captions: if self.choices().is_empty() { &[] } else { &self.captions },
+                selected: self.selected() as usize,
+            }),
+        )?;
         let songs = self.displayed();
-        scene.paint(Layer::Covers(songs, covers(songs.items().len())))
+        paint(host, Layer::Covers(songs, covers(songs.items().len())))
     }
 }
 
@@ -271,53 +261,10 @@ enum Layer<'a> {
     Covers(&'a Snapshot, super::Covers),
 }
 
-trait Presentation {
-    fn queue(&self) -> &super::Queue;
-    fn advance(&mut self) -> ScreenResult<bool>;
-    fn titles(&self, songs: &Snapshot) -> ScreenResult<Vec<String>>;
-    fn paint(&mut self, layer: Layer<'_>) -> ScreenResult;
-}
-
-struct Canvas<'a, 'host> {
-    host: &'a mut PanelHost<'host>,
-    art: &'a mut super::Art,
-    painter: &'a Painter,
-    window: &'a mut DrawState,
-}
-
-impl Presentation for Canvas<'_, '_> {
-    fn queue(&self) -> &super::Queue {
-        self.host.queue()
-    }
-    fn advance(&mut self) -> ScreenResult<bool> {
-        play_next(self.host)
-    }
-    fn titles(&self, songs: &Snapshot) -> ScreenResult<Vec<String>> {
-        screen_titles(self.host, songs)
-    }
-
-    fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
-        let window = &mut *self.window;
-        let painter = self.painter;
-        match layer {
-            Layer::Background => {
-                self.art
-                    .background(painter, window, &mut self.host.library.backgrounds)
-            }
-            Layer::Camera => self.art.webcam(painter, window),
-            Layer::Menu(menu) => self.art.menu(painter, window, menu),
-            Layer::Covers(songs, positions) => self.art.covers(painter, window, songs, &positions),
-        }
-    }
-}
-
 #[test]
 fn the_two_continue_options_have_distinct_help_text() {
     assert_eq!(labels(Choice::Continue), ("Continue", "Continue playing"));
-    assert_eq!(
-        labels(Choice::Start),
-        ("Continue", "Start the song already!")
-    );
+    assert_eq!(labels(Choice::Start), ("Continue", "Start the song already!"));
 }
 
 #[test]
@@ -326,107 +273,6 @@ fn cover_stack_only_draws_the_front_nine_in_back_to_front_order() {
     let indices: Vec<_> = positions.layers().map(|(index, _)| index).collect();
     assert_eq!(indices, [8, 7, 6, 5, 4, 3, 2, 1, 0]);
     assert!(super::covers(0).layers().next().is_none());
-}
-
-#[test]
-fn edits_refresh_titles_and_covers_together() {
-    struct Frame {
-        queue: super::Queue,
-        log: Vec<String>,
-    }
-    impl Frame {
-        fn add(&self, title: &str) {
-            let mut song = crate::library::empty_chart(0);
-            song.info.artist = "artist".into();
-            song.info.title = title.into();
-            song.set_cached_duration(3.75);
-            self.queue.push(crate::library::Song::new(song));
-        }
-    }
-    impl Presentation for Frame {
-        fn queue(&self) -> &super::Queue {
-            &self.queue
-        }
-        fn advance(&mut self) -> ScreenResult<bool> {
-            self.log.push("advance".into());
-            Ok(false)
-        }
-        fn titles(&self, songs: &Snapshot) -> ScreenResult<Vec<String>> {
-            titles(songs, 5, |label| Ok(label.to_owned()))
-        }
-        fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
-            match layer {
-                Layer::Background => self.log.push("background".into()),
-                Layer::Camera => self.log.push("camera".into()),
-                Layer::Menu(frame) => {
-                    for row in frame.layout.rows.iter().take(frame.layout.count) {
-                        self.log
-                            .push(frame.titles[row.index].split("  ").next().unwrap().into());
-                    }
-                }
-                Layer::Covers(songs, positions) => {
-                    assert_eq!(positions.count, songs.items().len());
-                    self.log.push(format!("covers {}", positions.count));
-                }
-            }
-            Ok(())
-        }
-    }
-    let mut scene = Frame {
-        queue: super::Queue::default(),
-        log: Vec::new(),
-    };
-    let mut viewer = super::list();
-    scene.add("first");
-    scene.add("second");
-    viewer.enter(5, false, false);
-    let songs = scene.queue.snapshot();
-    viewer.rebuild(scene.titles(&songs).unwrap(), songs);
-    viewer.navigate(NavButton::None, NavMenu::ANext);
-    scene.add("third");
-    scene.queue.notify_edit();
-    viewer.present(&mut scene).unwrap();
-    assert_eq!(viewer.selected(), 1);
-    assert_eq!(
-        scene.log,
-        [
-            "background",
-            "camera",
-            "#1: artist - first 00:00",
-            "#2: artist - second 00:08",
-            "#3: artist - third 00:17",
-            "View more options",
-            "covers 3"
-        ]
-    );
-    scene.log.clear();
-    viewer.present(&mut scene).unwrap();
-    assert_eq!(
-        scene.log,
-        [
-            "background",
-            "camera",
-            "#1: artist - first 00:00",
-            "#2: artist - second 00:08",
-            "#3: artist - third 00:17",
-            "View more options",
-            "covers 3"
-        ]
-    );
-    scene.log.clear();
-    scene.queue.move_song(1, 2);
-    scene.queue.notify_edit();
-    viewer.present(&mut scene).unwrap();
-    assert_eq!(viewer.selected(), 2);
-    viewer.navigate(NavButton::None, NavMenu::ANext);
-    scene.add("fourth");
-    scene.queue.notify_edit();
-    viewer.present(&mut scene).unwrap();
-    assert_eq!(viewer.selected(), 4);
-    scene.log.clear();
-    viewer.enter(0, true, true);
-    viewer.present(&mut scene).unwrap();
-    assert_eq!(scene.log, ["background", "advance"]);
 }
 
 #[cfg(test)]
@@ -475,14 +321,7 @@ mod lifecycle {
             }
         }
         fn progress(&mut self, message: &str, value: f32) -> ScreenResult {
-            assert_eq!(
-                value,
-                if message == "Initializing webcam..." {
-                    0.1
-                } else {
-                    0.2
-                }
-            );
+            assert_eq!(value, if message == "Initializing webcam..." { 0.1 } else { 0.2 });
             self.log.push(message.into());
             Ok(())
         }
@@ -524,6 +363,89 @@ mod lifecycle {
         }
     }
 
+    impl Viewer {
+        fn add(&self, title: &str) {
+            let mut song = crate::library::empty_chart(0);
+            song.info.artist = "artist".into();
+            song.info.title = title.into();
+            song.set_cached_duration(3.75);
+            self.songs.push(crate::library::Song::new(song));
+        }
+        fn paint(&mut self, layer: Layer<'_>) -> ScreenResult {
+            match layer {
+                Layer::Background => self.log.push("background".into()),
+                Layer::Camera => self.log.push("camera".into()),
+                Layer::Menu(frame) => {
+                    for row in frame.layout.rows.iter().take(frame.layout.count) {
+                        self.log
+                            .push(frame.titles[row.index].split("  ").next().unwrap().into());
+                    }
+                }
+                Layer::Covers(songs, positions) => {
+                    assert_eq!(positions.count, songs.items().len());
+                    self.log.push(format!("covers {}", positions.count));
+                }
+            }
+            Ok(())
+        }
+    }
+    #[test]
+    fn edits_refresh_titles_and_covers_together() {
+        let mut scene = Viewer::default();
+        let mut viewer = playlist::list();
+        scene.add("first");
+        scene.add("second");
+        viewer.enter(5, false, false);
+        let songs = scene.songs.snapshot();
+        viewer.rebuild(screen_titles(&scene, &songs).unwrap(), songs);
+        viewer.navigate(NavButton::None, NavMenu::ANext);
+        scene.add("third");
+        scene.songs.notify_edit();
+        viewer.present(&mut scene, Viewer::paint).unwrap();
+        assert_eq!(viewer.selected(), 1);
+        assert_eq!(
+            scene.log,
+            [
+                "background",
+                "camera",
+                "#1: artist - first 00:00",
+                "#2: artist - second 00:08",
+                "#3: artist - third 00:17",
+                "View more options",
+                "covers 3"
+            ]
+        );
+        scene.log.clear();
+        viewer.present(&mut scene, Viewer::paint).unwrap();
+        assert_eq!(
+            scene.log,
+            [
+                "background",
+                "camera",
+                "#1: artist - first 00:00",
+                "#2: artist - second 00:08",
+                "#3: artist - third 00:17",
+                "View more options",
+                "covers 3"
+            ]
+        );
+        scene.log.clear();
+        scene.songs.move_song(1, 2);
+        scene.songs.notify_edit();
+        viewer.present(&mut scene, Viewer::paint).unwrap();
+        assert_eq!(viewer.selected(), 2);
+        viewer.navigate(NavButton::None, NavMenu::ANext);
+        scene.add("fourth");
+        scene.songs.notify_edit();
+        viewer.present(&mut scene, Viewer::paint).unwrap();
+        assert_eq!(viewer.selected(), 4);
+        scene.log.clear();
+        scene.songs.clear();
+        viewer.enter(0, true, true);
+        viewer.present(&mut scene, Viewer::paint).unwrap();
+        assert_eq!(scene.log, ["background", "Songs"]);
+    }
+
     fn song(title: &str) -> Song {
         let mut chart = crate::library::empty_chart(0);
         chart.info.artist = "artist".into();
@@ -547,10 +469,7 @@ mod lifecycle {
             captions: &[],
             selected: 0,
         };
-        assert_eq!(
-            frame.columns(0),
-            ("#1: [Nina & Leo] artist - Track", Some("00:00"))
-        );
+        assert_eq!(frame.columns(0), ("#1: [Nina & Leo] artist - Track", Some("00:00")));
         assert_eq!(frame.columns(1), ("#2: artist - Track", Some("~00:08")));
         assert_eq!(frame.columns(2), ("View more options", None));
         Ok(())
@@ -583,12 +502,7 @@ mod lifecycle {
         list.start(&mut host, &mut art)?;
         assert_eq!(
             host.log,
-            [
-                "Initializing webcam...",
-                "pause",
-                "Loading song timestamps...",
-                "load"
-            ]
+            ["Initializing webcam...", "pause", "Loading song timestamps...", "load"]
         );
         list.leave(&mut host, &mut art)?;
         host.log.clear();
@@ -613,12 +527,7 @@ mod lifecycle {
         list.start(&mut host, &mut art)?;
         assert_eq!(
             host.log,
-            [
-                "Initializing webcam...",
-                "pause",
-                "Loading song timestamps...",
-                "load"
-            ]
+            ["Initializing webcam...", "pause", "Loading song timestamps...", "load"]
         );
         host.log.clear();
         for _ in 0..2 {

@@ -4,10 +4,7 @@ use performous::catalog::Catalog;
 fn matching_keeps_byte_lengths_and_ascending_ids() {
     let mut songs = Catalog::default();
     for (id, artist) in [(9, "Ĳ"), (30, "The"), (3, "aa"), (7, "AZ")] {
-        assert_eq!(
-            songs.insert(artist.into(), "X".into(), false, true, id),
-            Ok(id)
-        );
+        assert_eq!(songs.insert(artist.into(), "X".into(), false, true, id), Ok(id));
     }
     assert_eq!(songs.candidates(2, 1), &[2, 3, 0]);
     assert_eq!(songs.ordered(), &[2, 3, 0, 1]);
@@ -29,12 +26,8 @@ fn exhausted_id_range_never_overwrites_an_existing_song() {
 #[test]
 fn database_song_ids_and_flags_survive_without_a_live_chart() {
     let mut songs = Catalog::default();
-    songs
-        .insert("First".into(), "One".into(), true, true, 12)
-        .unwrap();
-    songs
-        .insert("Second".into(), "Two".into(), false, true, 4)
-        .unwrap();
+    songs.insert("First".into(), "One".into(), true, true, 12).unwrap();
+    songs.insert("Second".into(), "Two".into(), false, true, 4).unwrap();
     assert!(songs.records().iter().all(|row| row.song.is_none()));
     let rows = songs.saved_songs();
     assert_eq!(rows[0].id, 4);

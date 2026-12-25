@@ -117,10 +117,7 @@ fn css_linear_colors_preserve_straight_alpha_and_defaults() {
     use graph::Color;
     assert_eq!(Color::default().channels, [1.; 4]);
     assert_eq!(Color::rgb(0.1, 0.2, 0.3).channels, [0.1, 0.2, 0.3, 1.]);
-    assert_eq!(
-        Color::rgba(0.1, 0.2, 0.3, 0.4).channels,
-        [0.1, 0.2, 0.3, 0.4]
-    );
+    assert_eq!(Color::rgba(0.1, 0.2, 0.3, 0.4).channels, [0.1, 0.2, 0.3, 0.4]);
     assert_eq!(Color::alpha(0.1).channels, [1., 1., 1., 0.1]);
     assert_eq!(graph::color("#FF00FF"), Color::rgb(1., 0., 1.));
     assert_eq!(graph::color("#FF00FF00"), Color::rgba(1., 0., 1., 0.));
@@ -196,13 +193,7 @@ fn shared_track_keeps_microphone_star_order_and_resets_power_independently() {
         finished: false,
     };
     effects.apply(&[light], red);
-    effects.apply(
-        &[Light {
-            power: 0.25,
-            ..light
-        }],
-        blue,
-    );
+    effects.apply(&[Light { power: 0.25, ..light }], blue);
     assert_eq!(effects.notes[1].power, 0.375);
     assert_eq!(effects.notes[0].power, 0.);
     assert_eq!(effects.notes[1].stars, [red, blue]);

@@ -41,11 +41,7 @@ fn foreground(
 // painting the foreground as authored. Two gain passes allow ratios up to 4.
 fn fill_contrast(svg: &str) -> Option<f32> {
     let doc = crate::xml::parse(svg, 100_000).ok()?;
-    let ratio = doc
-        .root_element()
-        .attribute("data-contrast")?
-        .parse::<f32>()
-        .ok()?;
+    let ratio = doc.root_element().attribute("data-contrast")?.parse::<f32>().ok()?;
     (1.0 < ratio && ratio <= 4.0).then_some(ratio)
 }
 
@@ -62,12 +58,7 @@ impl ProgressBar {
         Self::load(painter, "vumeter_bg.svg", "vumeter_fg.svg", MICROPHONE)
     }
 
-    fn load(
-        painter: &Painter,
-        background: &str,
-        fill: &str,
-        gauge: Gauge,
-    ) -> crate::graph::AssetResult<Self> {
+    fn load(painter: &Painter, background: &str, fill: &str, gauge: Gauge) -> crate::graph::AssetResult<Self> {
         let bg = painter.image(background)?;
         let path = painter.theme_path(fill)?;
         let bar = painter.open_image(&path)?;
@@ -97,14 +88,13 @@ impl ProgressBar {
         // The caller sets the blend mode for the track and ordinary fills.
         let height = painter.screen_height();
         let background = self.dimensions.quad(height, Uv::FULL, false, &[]);
-        painter.paint_quad(window, &self.bg, &background)?;
+        window.paint_quad(&self.bg, &background);
         if let Some(fill) = foreground(self.gauge, self.dimensions, height, value, ready)? {
             if let Some(ratio) = self.contrast {
-                let result = self.paint_contrast(painter, window, &fill, ratio);
+                self.paint_contrast(window, &fill, ratio);
                 painter.blend(window, Blend::Premultiplied);
-                result?;
             } else {
-                painter.paint_quad(window, &self.bar, &fill)?;
+                window.paint_quad(&self.bar, &fill);
             }
         }
         // The asynchronous upload can change the aspect ratio between frames.
@@ -112,25 +102,18 @@ impl ProgressBar {
         Ok(())
     }
 
-    fn paint_contrast(
-        &self,
-        painter: &Painter,
-        window: &mut DrawState,
-        fill: &Quad,
-        ratio: f32,
-    ) -> std::io::Result<()> {
+    fn paint_contrast(&self, window: &mut DrawState, fill: &Quad, ratio: f32) {
+        let painter = Painter::current();
         // In linear light, L_fill = ratio * (L_track + 0.05) - 0.05.
         // DST_COLOR, ONE scales the track by (1 + source). Split the
         // gain across two passes to keep the source within [0, 1].
         painter.blend(window, Blend::ModulateAdd);
-        painter.alpha(window, ratio.sqrt() - 1., |window| {
-            painter.paint_quad(window, &self.bar, fill)?;
-            painter.paint_quad(window, &self.bar, fill)
-        })?;
+        window.alpha(ratio.sqrt() - 1., |window| {
+            window.paint_quad(&self.bar, fill);
+            window.paint_quad(&self.bar, fill)
+        });
         painter.blend(window, Blend::Additive);
-        painter.alpha(window, 0.05 * (ratio - 1.), |window| {
-            painter.paint_quad(window, &self.bar, fill)
-        })
+        window.alpha(0.05 * (ratio - 1.), |window| window.paint_quad(&self.bar, fill))
     }
 }
 
@@ -157,11 +140,7 @@ mod tests {
     #[test]
     fn only_a_known_duration_draws_the_sliding_end_cap() {
         let area = rectangle(0., 0., 1., 0.1);
-        assert!(
-            foreground(TIMER, area, 1., f32::NAN, false)
-                .unwrap()
-                .is_none()
-        );
+        assert!(foreground(TIMER, area, 1., f32::NAN, false).unwrap().is_none());
         let cap = foreground(TIMER, area, 1., 0., true).unwrap().unwrap();
         assert_eq!(cap.vertices[0].uv, [0.99, 0.]);
         assert!((cap.vertices[0].position[0] + 0.49).abs() < 1e-6);

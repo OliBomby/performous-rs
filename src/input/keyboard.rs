@@ -86,14 +86,7 @@ impl Keyboard {
         message
     }
 
-    pub fn key(
-        &mut self,
-        scancode: u32,
-        down: bool,
-        modifiers: u16,
-        shortcut: u16,
-        modes: Modes,
-    ) -> Key {
+    pub fn key(&mut self, scancode: u32, down: bool, modifiers: u16, shortcut: u16, modes: Modes) -> Key {
         self.resolve(
             KeyPress {
                 scancode,

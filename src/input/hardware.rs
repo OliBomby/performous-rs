@@ -25,16 +25,10 @@ impl Source {
     }
 
     fn write_description(&self, text: &mut String) {
-        let Self {
-            kind,
-            device,
-            channel,
-        } = *self;
+        let Self { kind, device, channel } = *self;
         match kind {
             SourceType::None => text.push_str("(None)"),
-            SourceType::Keyboard => {
-                write!(text, "(Keyboard {device}, instrument {channel})").unwrap()
-            }
+            SourceType::Keyboard => write!(text, "(Keyboard {device}, instrument {channel})").unwrap(),
             SourceType::Joystick => write!(text, "(Joystick {device})").unwrap(),
             SourceType::Midi => write!(text, "(MIDI device {device}, channel {channel})").unwrap(),
         }
@@ -85,10 +79,7 @@ impl DeviceName {
 fn controller_values_keep_the_desktop_exponents_and_nan_spelling() {
     let mut axis = joystick_motion(5, 2, 0, 13);
     axis.value = 1e-5;
-    assert_eq!(
-        axis.describe().unwrap(),
-        "(Joystick 5) axis hw=2 value=1e-05"
-    );
+    assert_eq!(axis.describe().unwrap(), "(Joystick 5) axis hw=2 value=1e-05");
     let mut button = joystick_button(5, 2, true, 13);
     button.value = f64::NAN;
     assert_eq!(button.describe().unwrap(), "(Joystick 5) button hw=2 nan");
@@ -168,8 +159,7 @@ impl PortList for PortMidi {
         }
         let info = self.info(id);
         info.check_input()?;
-        self.open_input(id)
-            .ok_or_else(|| info.error("Pm_OpenInput failed"))
+        self.open_input(id).ok_or_else(|| info.error("Pm_OpenInput failed"))
     }
 }
 
@@ -232,12 +222,9 @@ impl MidiSession {
 }
 
 #[cfg(any(test, performous_portmidi))]
-fn connect_midi<P: PortList>(
-    ports: &mut P,
-    expression: &str,
-) -> Result<Vec<MidiStream<P::Stream>>, String> {
+fn connect_midi<P: PortList>(ports: &mut P, expression: &str) -> Result<Vec<MidiStream<P::Stream>>, String> {
     let mut streams = Vec::new();
-    let filter = super::pattern::Filter::expression(expression)?;
+    let filter = super::pattern::compile(expression).map_err(|e| format!("game/midi_input: {e}"))?;
     let mut id = 0;
     while id < ports.count() {
         let mut open = || -> Result<(), String> {
@@ -246,7 +233,7 @@ fn connect_midi<P: PortList>(
                 return Ok(());
             }
             let name = info.label(id);
-            if filter.matches(&name) {
+            if filter.is_match(&name) {
                 streams.push(MidiStream {
                     device: id as u32,
                     stream: ports.open(id)?,
@@ -269,10 +256,7 @@ fn connect_midi<P: PortList>(
 /// A note restarts the scan at the first port. Other messages and empty
 /// reads advance to the next port, leaving later messages for another pass.
 #[cfg(any(test, performous_portmidi))]
-fn next_midi(
-    time: i64,
-    mut read: impl FnMut(usize) -> Option<(u32, MidiRead)>,
-) -> Option<InputEvent> {
+fn next_midi(time: i64, mut read: impl FnMut(usize) -> Option<(u32, MidiRead)>) -> Option<InputEvent> {
     let mut slot = 0;
     loop {
         let (device, event) = read(slot)?;
@@ -289,8 +273,7 @@ fn next_midi(
                     note.channel, note.note, note.velocity
                 ),
             );
-            let time =
-                crate::animation::event_ticks(time, (time / 1_000_000) as u32, event.timestamp);
+            let time = crate::animation::event_ticks(time, (time / 1_000_000) as u32, event.timestamp);
             return Some(note.event(device, time));
         }
     }
@@ -423,22 +406,12 @@ mod midi_poll {
         };
         let first = next_midi(1234, &mut read).unwrap();
         assert_eq!(
-            (
-                first.source.device,
-                first.source.channel,
-                first.hw,
-                first.time
-            ),
+            (first.source.device, first.source.channel, first.hw, first.time),
             (4, 2, 37, 1234)
         );
         let press = next_midi(1234, &mut read).unwrap();
         assert_eq!(
-            (
-                press.source.device,
-                press.source.channel,
-                press.hw,
-                press.time
-            ),
+            (press.source.device, press.source.channel, press.hw, press.time),
             (8, 10, 36, 1234)
         );
         assert_eq!(press.value, 1.);
@@ -472,11 +445,7 @@ mod midi_selection {
         }
         fn open(&mut self, id: i32) -> Result<Self::Stream, String> {
             self.0.push(id);
-            if id == 3 {
-                Err("unavailable".into())
-            } else {
-                Ok(id)
-            }
+            if id == 3 { Err("unavailable".into()) } else { Ok(id) }
         }
     }
 
@@ -504,10 +473,7 @@ mod midi_selection {
     #[test]
     fn rechecks_port_status_immediately_before_opening() {
         let mut info = PortInfo::default();
-        assert_eq!(
-            info.check_input().unwrap_err(),
-            "Invalid PortMidi device ID"
-        );
+        assert_eq!(info.check_input().unwrap_err(), "Invalid PortMidi device ID");
         info.valid = true;
         assert_eq!(
             info.check_input().unwrap_err(),
@@ -529,10 +495,7 @@ mod midi_selection {
         let mut ports = Ports::default();
         let streams = connect_midi(&mut ports, "").unwrap();
         assert_eq!(
-            streams
-                .iter()
-                .map(|p| (p.device, p.stream))
-                .collect::<Vec<_>>(),
+            streams.iter().map(|p| (p.device, p.stream)).collect::<Vec<_>>(),
             [(2, 2), (4, 4), (5, 5)]
         );
         assert_eq!(ports.0, [2, 3, 4, 5]);

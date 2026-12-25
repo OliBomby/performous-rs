@@ -4,7 +4,7 @@ use super::{
     Adjustment,
     diagnostics::Diagnostics,
     native_path,
-    types::{Chart, ChartText, Format, LoadPass, LoadStatus, ParseReport, Source},
+    types::{Chart, Format, LoadPass, LoadStatus, ParseReport, Source},
 };
 use crate::{charts, encoding, midi};
 use std::borrow::Cow;
@@ -13,11 +13,9 @@ fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-impl ChartText {
-    fn section_title(&self, bytes: &[u8]) -> Result<String, String> {
-        let title = encoding::map_case(bytes, encoding::types::Mapping::Title)?;
-        Ok(title.replace('_', " "))
-    }
+fn section_title(bytes: &[u8]) -> Result<String, String> {
+    let title = encoding::map_case(bytes, encoding::types::Mapping::Title)?;
+    Ok(title.replace('_', " "))
 }
 
 impl Chart {
@@ -45,24 +43,18 @@ impl Chart {
         }
     }
 
-    fn header_pass(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
+    fn header_pass(&mut self, report: &mut ParseReport) -> Result<(), String> {
         report.platform_error = true;
         self.mtime = super::file_clock::write_time(&self.filename).map_err(message)?;
-        self.load_chart(host, report)?;
-        self.refresh_keys(host)
-            .inspect_err(|_| report.platform_error = true)
+        self.load_chart(report)?;
+        self.refresh_keys().inspect_err(|_| report.platform_error = true)
     }
 
     /// Browsing tolerates failed note loads. Entering the stage reports
     /// the same failure to the caller, with the warning already on the song.
-    pub(crate) fn load_song(
-        &mut self,
-        host: &ChartText,
-        pass: LoadPass,
-        ignore: bool,
-    ) -> Result<(), String> {
+    pub(crate) fn load_song(&mut self, pass: LoadPass, ignore: bool) -> Result<(), String> {
         let mut report = ParseReport::default();
-        if let Err(message) = self.update_chart(host, pass, &mut report) {
+        if let Err(message) = self.update_chart(pass, &mut report) {
             if report.warn && !report.platform_error {
                 self.add_warning(&message);
             }
@@ -73,29 +65,23 @@ impl Chart {
         Ok(())
     }
 
-    pub(super) fn update_chart(
-        &mut self,
-        host: &ChartText,
-        pass: LoadPass,
-        report: &mut ParseReport,
-    ) -> Result<(), String> {
+    pub(super) fn update_chart(&mut self, pass: LoadPass, report: &mut ParseReport) -> Result<(), String> {
         match pass {
-            LoadPass::Header => self.header_pass(host, report),
+            LoadPass::Header => self.header_pass(report),
             LoadPass::Notes if self.status == LoadStatus::Full => Ok(()),
-            LoadPass::Notes | LoadPass::Parse => self.load_chart(host, report),
+            LoadPass::Notes | LoadPass::Parse => self.load_chart(report),
             LoadPass::Reload => {
-                self.replace_header(fastrand::i32(0..), |next| next.header_pass(host, report))
+                self.replace_header(fastrand::i32(0..), |next| next.header_pass(report))
                     .inspect_err(|_| report.warn = false)?;
-                self.load_chart(host, report)?;
-                self.refresh_keys(host)
-                    .inspect_err(|_| report.platform_error = true)
+                self.load_chart(report)?;
+                self.refresh_keys().inspect_err(|_| report.platform_error = true)
             }
         }
     }
 
-    fn load_chart(&mut self, host: &ChartText, report: &mut ParseReport) -> Result<(), String> {
+    fn load_chart(&mut self, report: &mut ParseReport) -> Result<(), String> {
         let source = self.read_source(report)?;
-        self.parse_song(host, source.format, &source.bytes, report)
+        self.parse_song(source.format, &source.bytes, report)
     }
 
     pub fn read_source(&mut self, report: &mut ParseReport) -> Result<Source, String> {
@@ -129,25 +115,13 @@ impl Chart {
         Ok(Source { format, bytes })
     }
 
-    fn parse_song(
-        &mut self,
-        host: &ChartText,
-        format: Format,
-        bytes: &[u8],
-        report: &mut ParseReport,
-    ) -> Result<(), String> {
+    fn parse_song(&mut self, format: Format, bytes: &[u8], report: &mut ParseReport) -> Result<(), String> {
         let mut details = Diagnostics::default();
         // The parsers mutate the chart while resolving media under this
         // directory. Put the bytes back before emitting even failed diagnostics.
         let root = std::mem::take(&mut self.folder);
         let result = crate::cli::catch_task(std::panic::AssertUnwindSafe(|| {
-            self.parse_pass(
-                host,
-                root.as_os_str().as_encoded_bytes(),
-                format,
-                bytes,
-                &mut details,
-            )
+            self.parse_pass(root.as_os_str().as_encoded_bytes(), format, bytes, &mut details)
         }));
         self.folder = root;
         let result = result.map_err(|error| {
@@ -176,7 +150,6 @@ impl Chart {
 
     fn parse_pass(
         &mut self,
-        host: &ChartText,
         root: &[u8],
         format: Format,
         bytes: &[u8],
@@ -201,7 +174,7 @@ impl Chart {
             Format::Sm => self.read_sm(text, root, &mut report.status.line)?,
             Format::Xml if full => self.read_xml_notes(text, &mut report.changes)?,
             Format::Xml => self.read_xml_header(text, &crate::settings::translate("Together"))?,
-            Format::Ini if full => self.midi_pass(host, report)?,
+            Format::Ini if full => self.midi_pass(report)?,
             Format::Ini => self.read_ini(text, root, &mut report.status.line)?,
             _ => return Err("Does not look like a song file (wrong header)".into()),
         }
@@ -216,13 +189,7 @@ impl Chart {
         Ok(())
     }
 
-    fn txt_pass(
-        &mut self,
-        text: &str,
-        root: &[u8],
-        turkic: bool,
-        report: &mut Diagnostics,
-    ) -> Result<(), String> {
+    fn txt_pass(&mut self, text: &str, root: &[u8], turkic: bool, report: &mut Diagnostics) -> Result<(), String> {
         // TXT repeats the header to recover the original BPM, GAP and
         // relative timing. Reusing the normalized timeline would shift it.
         let meta = self
@@ -261,7 +228,7 @@ impl Chart {
         Ok(())
     }
 
-    fn midi_pass(&mut self, host: &ChartText, report: &mut Diagnostics) -> Result<(), String> {
+    fn midi_pass(&mut self, report: &mut Diagnostics) -> Result<(), String> {
         let mut notes = midi::read_notes(self)?;
         for track in &notes.file.tracks {
             let text = track
@@ -287,7 +254,7 @@ impl Chart {
         }
         report.reversed = notes.finish_instruments(self);
         for section in notes.file.sections {
-            let name = host.section_title(&section.name)?;
+            let name = section_title(&section.name)?;
             self.timeline.sections.push(charts::types::Section {
                 begin: section.begin,
                 name,

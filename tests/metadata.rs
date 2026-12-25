@@ -67,10 +67,7 @@ fn stepmania_continuations_repeated_tempos_stops_and_beats() {
     assert!(chart.meta.title.is_empty());
     assert_eq!(chart.tracks[0].arrows[0].begin, 0.0);
     assert_eq!(chart.tracks[0].arrows[1].begin, 1.0625);
-    assert_eq!(
-        chart.beats,
-        [0.125, 0.625, 1.125, 1.625, 2.125, 2.625, 3.125, 3.625]
-    );
+    assert_eq!(chart.beats, [0.125, 0.625, 1.125, 1.625, 2.125, 2.625, 3.125, 3.625]);
 }
 
 #[test]
@@ -86,10 +83,7 @@ fn singstar_namespace_comment_priority_entities_and_singer_names() {
 <TRACK xmlns="" Name="wrong"/>
 </MELODY>"#;
     assert!(xml_encoding(text.as_bytes()).is_empty());
-    assert_eq!(
-        xml_encoding(b"<?xml encoding = 'ISO-8859-1'?>\xe9"),
-        "ISO-8859-1"
-    );
+    assert_eq!(xml_encoding(b"<?xml encoding = 'ISO-8859-1'?>\xe9"), "ISO-8859-1");
     let info = xml_header(text, "Together").unwrap();
     assert_eq!(info.title, "Inside");
     assert_eq!(info.artist, "A & B");
@@ -110,13 +104,7 @@ fn singstar_namespace_comment_priority_entities_and_singer_names() {
 #[test]
 fn singstar_missing_attributes_and_invalid_durations_report_an_error() {
     use performous::charts::{types::Tempo, xml_header, xml_notes};
-    assert!(
-        xml_header(
-            "<MELODY><!--Artist: Test--><!--Title: Hello--></MELODY>",
-            "Together"
-        )
-        .is_err()
-    );
+    assert!(xml_header("<MELODY><!--Artist: Test--><!--Title: Hello--></MELODY>", "Together").is_err());
     let tempos = [Tempo {
         begin: 0.0,
         tick: 0.0,

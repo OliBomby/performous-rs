@@ -105,12 +105,7 @@ impl Default for Metadata {
     }
 }
 
-pub fn txt_header(
-    input: &str,
-    line: &mut u32,
-    full: bool,
-    turkic: bool,
-) -> Result<Metadata, String> {
+pub fn txt_header(input: &str, line: &mut u32, full: bool, turkic: bool) -> Result<Metadata, String> {
     let mut info = Metadata::default();
     for row in input.split_inclusive('\n') {
         *line += 1;
@@ -130,9 +125,7 @@ pub fn txt_header(
             continue;
         }
         let key = key.trim_ascii().to_uppercase();
-        if let Some(number) = key
-            .strip_prefix("DUETSINGERP")
-            .or_else(|| key.strip_prefix('P'))
+        if let Some(number) = key.strip_prefix("DUETSINGERP").or_else(|| key.strip_prefix('P'))
             && let Some(id) = super::ultrastar::player_number(number)
         {
             // Even an unnamed part declares this marker to be a single voice.
@@ -202,12 +195,7 @@ fn pairs(mut text: &str) -> impl Iterator<Item = (f64, f64)> + '_ {
     })
 }
 
-pub fn stepmania(
-    input: &str,
-    line: &mut u32,
-    cached: &[Tempo],
-    full: bool,
-) -> Result<DanceChart, String> {
+pub fn stepmania(input: &str, line: &mut u32, cached: &[Tempo], full: bool) -> Result<DanceChart, String> {
     let mut meta = Metadata::default();
     let mut tempos = cached.to_vec();
     let mut stops = Vec::new();
@@ -227,9 +215,7 @@ pub fn stepmania(
         if row.is_empty() || row.starts_with("//") || row.starts_with(';') {
             continue;
         }
-        let (key, value) = row
-            .split_once(':')
-            .ok_or("Invalid sm format, should be #key:value")?;
+        let (key, value) = row.split_once(':').ok_or("Invalid sm format, should be #key:value")?;
         let key = key.get(1..).unwrap_or("").trim_ascii();
         if key == "NOTES" {
             tracks = steps(rest, &tempos, line, &mut last)?;
@@ -237,9 +223,10 @@ pub fn stepmania(
         }
         let mut value = value.trim_ascii().to_owned();
         while !value.ends_with(';') {
-            value.push_str(get(&mut rest, line).ok_or_else(|| {
-                format!("Invalid format, semicolon missing after value of {key}")
-            })?);
+            value.push_str(
+                get(&mut rest, line)
+                    .ok_or_else(|| format!("Invalid format, semicolon missing after value of {key}"))?,
+            );
         }
         value.pop();
         if value.is_empty() {
@@ -256,9 +243,7 @@ pub fn stepmania(
                     tempo(&mut tempos, tick, meta.bpm, meta.gap)?;
                 }
             }
-            "STOPS" => {
-                stops.extend(pairs(&value).map(|(begin, duration)| Stop { begin, duration }))
-            }
+            "STOPS" => stops.extend(pairs(&value).map(|(begin, duration)| Stop { begin, duration })),
             _ if full => (),
             "TITLE" => meta.title = value.trim_start_matches([' ', ':']).into(),
             "ARTIST" => meta.artist = value.trim_start_matches(' ').into(),

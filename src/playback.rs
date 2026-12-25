@@ -40,9 +40,7 @@ mod video;
 use crate::vocals::note_to_frequency;
 pub use clock::AudioClock;
 pub(crate) use clock::audio_clock;
-pub use decoder::{
-    Gain, GainSource, Timeline, TimestampMode, gain, seek_timestamp, timeline, timestamp_mode,
-};
+pub use decoder::{Gain, GainSource, Timeline, TimestampMode, gain, seek_timestamp, timeline, timestamp_mode};
 pub use mixer::{Effect, Mixer, Transport, effect, mixer, transport};
 pub use output::{Output, Ticket, output};
 pub use preview::{Preview, preview_beats};
@@ -211,9 +209,7 @@ impl Buffer {
     }
 
     fn writer_blocked(&self) -> bool {
-        !self.quit
-            && !self.seek
-            && self.write >= self.read.saturating_add((self.data.len() / 2) as i64)
+        !self.quit && !self.seek && self.write >= self.read.saturating_add((self.data.len() / 2) as i64)
     }
 
     /// The decoder sleeps at half capacity or at EOF. A normal read can only
@@ -372,8 +368,7 @@ impl Stream {
     }
 
     pub fn read(&self, output: &mut [f32], position: i64, volume: f32) -> bool {
-        self.read_block::<false>(output, position, volume, 1.)
-            .is_some()
+        self.read_block::<false>(output, position, volume, 1.).is_some()
     }
 
     // A single steady stem or an effect can contribute directly without
@@ -408,10 +403,7 @@ impl Stream {
         let pos = position.max(0);
         let end = pos.checked_add(count as i64)?;
         let mut b = self.lock();
-        if b.quit
-            || b.eof.is_some_and(|p| end >= p)
-            || end as f64 / self.samples_per_second() >= self.duration()
-        {
+        if b.quit || b.eof.is_some_and(|p| end >= p) || end as f64 / self.samples_per_second() >= self.duration() {
             return None;
         }
         let size = b.data.len();
@@ -468,14 +460,7 @@ impl Stream {
     }
 }
 
-pub fn fade(
-    output: &mut [f32],
-    samples: &[f32],
-    level: &mut f64,
-    rate: &mut f64,
-    volume: f32,
-    suppress: bool,
-) -> bool {
+pub fn fade(output: &mut [f32], samples: &[f32], level: &mut f64, rate: &mut f64, volume: f32, suppress: bool) -> bool {
     if *level == 1.0 && *rate == 0.0 {
         // The product of two finite f32 values fits exactly in f64. With
         // unity fade, both paths round just once before adding the sample.
@@ -551,9 +536,7 @@ pub fn synth(output: &mut [f32], notes: &[Guide], position: f64, phase: &mut f64
     let freq = note_to_frequency(note + 48.0, 440.0);
     let increment = std::f64::consts::TAU * freq / rate;
     for frame in output.chunks_mut(2) {
-        let value = d * 0.2 * phase.sin()
-            + 0.2 * (2.0 * *phase).sin()
-            + (1.0 - d) * 0.2 * (4.0 * *phase).sin();
+        let value = d * 0.2 * phase.sin() + 0.2 * (2.0 * *phase).sin() + (1.0 - d) * 0.2 * (4.0 * *phase).sin();
         *phase += increment;
         for s in frame {
             *s += value as f32;

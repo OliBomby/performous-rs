@@ -101,17 +101,13 @@ impl Board {
         painter: &crate::graph::types::Painter,
         band: &mut crate::sing::Band,
     ) -> crate::graph::AssetResult<()> {
-        band.views
-            .retain(|view| active(view.score(), Category::Band));
+        band.views.retain(|view| active(view.score(), Category::Band));
         for view in &band.views {
             self.instrument(
                 view.score(),
                 view.device(),
-                crate::encoding::map_case(
-                    view.mode_name().as_bytes(),
-                    crate::encoding::types::Mapping::Title,
-                )?,
-                &painter.translate(view.track())?,
+                crate::encoding::map_case(view.mode_name().as_bytes(), crate::encoding::types::Mapping::Title)?,
+                &painter.translate(view.track()),
             );
         }
         Ok(())
@@ -134,14 +130,7 @@ impl Board {
         self.add(score, category, track, label, StarColor { r, g, b, a: 1. });
     }
 
-    fn add(
-        &mut self,
-        score: u32,
-        category: Category,
-        track: String,
-        label: &str,
-        color: StarColor,
-    ) {
+    fn add(&mut self, score: u32, category: Category, track: String, label: &str, color: StarColor) {
         self.rows.push(Placement {
             score,
             category,
@@ -175,13 +164,7 @@ impl Board {
 }
 
 impl Placement {
-    pub fn eligible(
-        &self,
-        history: &History,
-        song: u32,
-        level: u16,
-        minimum: u32,
-    ) -> Result<bool, String> {
+    pub fn eligible(&self, history: &History, song: u32, level: u16, minimum: u32) -> Result<bool, String> {
         history.qualifies(self.score, song, level, &self.track, minimum)
     }
 

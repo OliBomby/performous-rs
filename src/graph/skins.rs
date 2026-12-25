@@ -39,8 +39,8 @@ pub(crate) fn load_label(painter: &Painter, file: &str, factor: f32) -> AssetRes
 }
 
 impl Painter {
-    pub(crate) fn translate(&self, key: &str) -> std::io::Result<String> {
-        Ok(crate::settings::translate(key))
+    pub(crate) fn translate(&self, key: &str) -> String {
+        crate::settings::translate(key)
     }
 
     pub(crate) fn settings(&self) -> &'static crate::settings::Registry {
@@ -92,10 +92,7 @@ impl Painter {
     }
 
     pub(crate) fn style(&self, name: &str) -> AssetResult<TextTheme> {
-        use crate::logging::{
-            record,
-            types::{Level, System},
-        };
+        use crate::logging::{Level, System, record};
         let path = self.theme_path(name)?;
         let style = crate::xml::read_document(crate::library::native_path(&path)?)
             .and_then(super::theme::label_style)
@@ -110,15 +107,11 @@ impl Painter {
         Ok(style)
     }
 
-    pub(crate) fn caption(
-        &self,
-        name: &str,
-        comment: &str,
-    ) -> std::io::Result<crate::menu::types::Caption> {
-        Ok(crate::menu::types::Caption {
-            name: self.translate(name)?,
-            comment: self.translate(comment)?,
-        })
+    pub(crate) fn caption(&self, name: &str, comment: &str) -> crate::menu::types::Caption {
+        crate::menu::types::Caption {
+            name: self.translate(name),
+            comment: self.translate(comment),
+        }
     }
 
     pub(crate) fn themed(&self, file: &str) -> AssetResult<Label> {
@@ -178,16 +171,10 @@ impl FeedbackLabels {
         })
     }
 
-    pub(crate) fn prepare(
-        &mut self,
-        painter: &Painter,
-        key: &'static str,
-        twice: bool,
-    ) -> AssetResult<&mut Text> {
-        let (caption, label) =
-            self.entry(key, twice, crate::settings::message_revision(), |s| {
-                painter.translate(s)
-            })?;
+    pub(crate) fn prepare(&mut self, painter: &Painter, key: &'static str, twice: bool) -> AssetResult<&mut Text> {
+        let (caption, label) = self.entry(key, twice, crate::settings::message_revision(), |s| {
+            Ok::<_, std::io::Error>(painter.translate(s))
+        })?;
         // Always call prepare so a failed texture upload can be retried.
         label.prepare(painter, caption.as_bytes())?;
         Ok(label)
@@ -225,10 +212,7 @@ pub(crate) fn counters(painter: &Painter) -> AssetResult<Counters> {
 
 pub(crate) fn popup_text(painter: &Painter) -> AssetResult<FeedbackLabels> {
     let factor = painter.text_lod()?;
-    Ok(FeedbackLabels::new(
-        painter.style("sing_popup_text.svg")?,
-        factor,
-    ))
+    Ok(FeedbackLabels::new(painter.style("sing_popup_text.svg")?, factor))
 }
 
 pub(crate) fn result_text(painter: &Painter) -> AssetResult<Box<Text>> {
@@ -236,19 +220,10 @@ pub(crate) fn result_text(painter: &Painter) -> AssetResult<Box<Text>> {
 }
 
 impl Label {
-    pub(crate) fn draw_bytes(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        bytes: &[u8],
-    ) -> Result<(), String> {
-        self.size = self.text.label(
-            painter,
-            window,
-            bytes,
-            &self.dimensions,
-            painter.screen_height(),
-        )?;
+    pub(crate) fn draw_bytes(&mut self, painter: &Painter, window: &mut DrawState, bytes: &[u8]) -> Result<(), String> {
+        self.size = self
+            .text
+            .label(painter, window, bytes, &self.dimensions, painter.screen_height())?;
         Ok(())
     }
 }
@@ -311,12 +286,8 @@ pub(crate) struct IntroTheme {
     pub short_comment_bg: Image,
 }
 
-pub(crate) fn intro_theme(
-    painter: &Painter,
-    previous: Option<&IntroTheme>,
-) -> AssetResult<IntroTheme> {
-    let image =
-        |name, field: fn(&IntroTheme) -> &Image| painter.theme_image(name, previous.map(field));
+pub(crate) fn intro_theme(painter: &Painter, previous: Option<&IntroTheme>) -> AssetResult<IntroTheme> {
+    let image = |name, field: fn(&IntroTheme) -> &Image| painter.theme_image(name, previous.map(field));
     Ok(IntroTheme {
         // Decode the visible settings page before the main menu icons.
         bg: image("intro_bg.svg", |t| &t.bg)?,

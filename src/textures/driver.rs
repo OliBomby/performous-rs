@@ -118,17 +118,7 @@ impl TextureDriver {
             Pixels(frame.pixels.as_ptr(), PhantomData)
         };
         if upload.reuse {
-            performous_glTexSubImage2D()(
-                TEXTURE,
-                0,
-                0,
-                0,
-                width,
-                height,
-                upload.channels,
-                upload.element,
-                pixels,
-            );
+            performous_glTexSubImage2D()(TEXTURE, 0, 0, 0, width, height, upload.channels, upload.element, pixels);
         } else {
             performous_glTexImage2D()(
                 TEXTURE,

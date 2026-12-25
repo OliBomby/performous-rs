@@ -26,12 +26,7 @@ enum Length {
 #[allow(unsafe_code)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    safe fn GetLocaleInfoA(
-        locale: u32,
-        field: LocaleField,
-        out: &mut [u8; 16],
-        size: Length,
-    ) -> i32;
+    safe fn GetLocaleInfoA(locale: u32, field: LocaleField, out: &mut [u8; 16], size: Length) -> i32;
     safe fn AttachConsole(process: u32) -> i32;
     safe fn FreeConsole() -> i32;
 }
@@ -91,12 +86,7 @@ pub(crate) fn roaming_folder() -> Result<Vec<u16>, &'static str> {
     let mut folder = Output {
         path: Folder(CStrPtr::NULL),
     };
-    let status = SHGetKnownFolderPath(
-        &FOLDERID_RoamingAppData,
-        KF_FLAG_CREATE as u32,
-        None,
-        &mut folder.path,
-    );
+    let status = SHGetKnownFolderPath(&FOLDERID_RoamingAppData, KF_FLAG_CREATE as u32, None, &mut folder.path);
     if status < 0 || folder.path.0.is_null() {
         return Err("Unable to determine where Application Data is stored");
     }

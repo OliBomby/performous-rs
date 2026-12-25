@@ -64,11 +64,7 @@ impl List {
         self.list.reset();
         if !self.choices.is_empty()
             && let Some(target) = self.target
-            && let Some(index) = self
-                .displayed
-                .items()
-                .iter()
-                .position(|row| row.id == target)
+            && let Some(index) = self.displayed.items().iter().position(|row| row.id == target)
         {
             self.list.select(index as u32, self.titles.len());
         }
@@ -113,8 +109,7 @@ impl List {
     }
 
     pub fn layout(&self) -> Layout {
-        self.list
-            .layout(Style::Playlist, self.titles.len(), false, 0.0, 0.0)
+        self.list.layout(Style::Playlist, self.titles.len(), false, 0.0, 0.0)
     }
 
     fn open(&mut self, general: bool) {
@@ -128,18 +123,11 @@ impl List {
             entries.get(index).map(|row| row.id)
         };
         if self.target.is_none() {
-            self.choices.extend([
-                Choice::Continue,
-                Choice::Add,
-                Choice::Shuffle,
-                Choice::Clear,
-            ]);
+            self.choices
+                .extend([Choice::Continue, Choice::Add, Choice::Shuffle, Choice::Clear]);
         } else {
-            self.choices.push(if index == 0 {
-                Choice::Start
-            } else {
-                Choice::PlayFirst
-            });
+            self.choices
+                .push(if index == 0 { Choice::Start } else { Choice::PlayFirst });
             self.choices.push(Choice::Remove);
             if index > 0 {
                 self.choices.push(Choice::MoveUp);

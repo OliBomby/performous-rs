@@ -2,10 +2,7 @@
 //! Setup and cleanup borrow the live audio session, chart and scorebook.
 use super::{Stage, Start, types::*};
 use crate::game::ScreenId;
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use crate::{charts::types::VocalParts, playback::Singers, scores, settings::types::Item};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -26,11 +23,7 @@ pub(crate) fn run_stage<H: super::Host>(
     }
 }
 
-pub(crate) fn load_stage(
-    stage: &mut Stage,
-    host: &mut impl super::Host,
-    start: Start,
-) -> Result<()> {
+pub(crate) fn load_stage(stage: &mut Stage, host: &mut impl super::Host, start: Start) -> Result<()> {
     if let Err(error) = super::load::enter(stage, host, start) {
         stage.ready = false;
         return_to_browser(host, &format!("Could not load song: {error}"))?;
@@ -42,23 +35,19 @@ fn return_to_browser(host: &mut impl super::Host, reason: &str) -> Result<()> {
     // An incomplete stage ignores input. Queue its exit before trying to
     // display the warning, even if the warning artwork is unavailable.
     record(System::Singing, Level::Warning, reason.as_bytes());
-    host.output().pause(false);
+    host.session().output.pause(false);
     host.activate(ScreenId::Songs);
     let key = "Song contains broken tracks!";
     let message = host.label(key).unwrap_or_else(|_| key.into());
     if let Err(warning) = host.warning(&message) {
-        record(
-            System::Singing,
-            Level::Warning,
-            warning.to_string().as_bytes(),
-        );
+        record(System::Singing, Level::Warning, warning.to_string().as_bytes());
     }
     Ok(())
 }
 
 pub(crate) fn leave_stage(stage: &mut Stage, host: &mut impl super::Host) -> Result<()> {
     host.router().enable_devices(false);
-    host.update(stage, &super::StageUpdate::Leave)?;
+    host.leave(stage)?;
     Ok(())
 }
 
@@ -67,22 +56,22 @@ impl Stage {
         self.reload(
             painter,
             Prompts {
-                skip: painter.translate("   ENTER to skip instrumental break")?,
-                autoplay: painter.translate("   Autoplay enabled")?,
-                grading: painter.translate("   Remember to wait for grading!")?,
-                prepare: painter.translate("   Prepare for the next song!")?,
-                choose: painter.translate("   Choose your next song!")?,
+                skip: painter.translate("   ENTER to skip instrumental break"),
+                autoplay: painter.translate("   Autoplay enabled"),
+                grading: painter.translate("   Remember to wait for grading!"),
+                prepare: painter.translate("   Prepare for the next song!"),
+                choose: painter.translate("   Choose your next song!"),
                 dance_join: [
-                    painter.translate("Press UP to join dance!")?,
-                    painter.translate("Step UP to join!")?,
+                    painter.translate("Press UP to join dance!"),
+                    painter.translate("Step UP to join!"),
                 ],
                 guitar_join: [
-                    painter.translate("Press 1 to join guitar!")?,
-                    painter.translate("Press GREEN to join!")?,
+                    painter.translate("Press 1 to join guitar!"),
+                    painter.translate("Press GREEN to join!"),
                 ],
                 drum_join: [
-                    painter.translate("Press SPACE to join drums!")?,
-                    painter.translate("KICK to join!")?,
+                    painter.translate("Press SPACE to join drums!"),
+                    painter.translate("KICK to join!"),
                 ],
             },
         )?;
@@ -94,28 +83,26 @@ impl Stage {
         painter: &Painter,
         audio: &Session,
         parts: &VocalParts,
-        store: &mut scores::Store,
+        results: &mut crate::menu::Results,
         choose: bool,
     ) -> Result<()> {
-        let (singers, board) = store.results();
+        let crate::menu::Results { singers, board } = results;
         if choose {
             let count = audio.inputs().count().min(crate::playback::MAX_ANALYZERS);
             let labels = VoiceLabels {
-                start: painter.caption("Start", "Start performing")?,
-                quit: painter.caption("Quit", "Exit to song browser")?,
-                duet: painter.translate("Duet mode")?,
-                normal: painter.translate("Normal mode")?,
-                mode_help: painter.translate("Switch between duet and regular singing mode")?,
-                track_help: painter.translate("Change vocal track")?,
+                start: painter.caption("Start", "Start performing"),
+                quit: painter.caption("Quit", "Exit to song browser"),
+                duet: painter.translate("Duet mode"),
+                normal: painter.translate("Normal mode"),
+                mode_help: painter.translate("Switch between duet and regular singing mode"),
+                track_help: painter.translate("Change vocal track"),
             };
             let karaoke = painter.settings().read("game/karaoke_mode", Item::count)? != 0;
             if !self.choose_parts_for_mode(count, parts, labels, karaoke) {
                 return Ok(());
             }
         }
-        let mode = painter
-            .settings()
-            .read("game/notegraphscalingmode", Item::count)?;
+        let mode = painter.settings().read("game/notegraphscalingmode", Item::count)?;
         self.setup_vocals(painter, parts, singers, board, audio, mode.into())?;
         self.set_menu(false);
         audio.output().pause(false);
@@ -125,10 +112,10 @@ impl Stage {
     pub(crate) fn grade_song(
         &mut self,
         painter: &Painter,
-        store: &mut scores::Store,
+        results: &mut crate::menu::Results,
         banners: &Banners,
     ) -> Result<()> {
-        let (singers, board) = store.results();
+        let crate::menu::Results { singers, board } = results;
         board.finish_vocals(singers);
         let mut panel = scores::score_panel(painter)?;
         banners.show_logo(false);
@@ -145,12 +132,7 @@ impl Stage {
         !self.has_results() || board.rows().is_empty()
     }
 
-    pub(crate) fn draw_results(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        board: &Board,
-    ) -> Result<()> {
+    pub(crate) fn draw_results(&mut self, painter: &Painter, window: &mut DrawState, board: &Board) -> Result<()> {
         if let Some(panel) = &mut self.results {
             panel.draw(painter, window, board)?;
         }
@@ -170,9 +152,7 @@ impl Stage {
         self.media.clear();
         chart.drop_notes();
         self.reset();
-        let suppress = painter
-            .settings()
-            .read("audio/suppress_center_channel", Item::flag)?;
+        let suppress = painter.settings().read("audio/suppress_center_channel", Item::flag)?;
         audio.output().fade_to_silence(0., suppress)?;
         if audio.output().paused() {
             audio.toggle_pause();

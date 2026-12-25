@@ -113,14 +113,7 @@ impl Viewer {
 }
 
 impl Schedule {
-    pub fn caption(
-        &mut self,
-        number: u32,
-        artist: &str,
-        title: &str,
-        duration: f64,
-        timeout: u32,
-    ) -> String {
+    pub fn caption(&mut self, number: u32, artist: &str, title: &str, duration: f64, timeout: u32) -> String {
         let start = self.seconds as u64;
         if duration.is_finite() && duration > 0. {
             self.seconds += duration;

@@ -12,17 +12,11 @@ fn short_reads_gain_wrap_and_seek() {
     assert!(buffer.prepare(0));
     let mut out = [1.0; 4];
     assert!(buffer.read(&mut out, 0, 0.5));
-    assert_eq!(
-        out,
-        [1.25, 0.75, 1.0 + 4096.0 / 32767.0, 1.0 - 4096.0 / 32767.0]
-    );
+    assert_eq!(out, [1.25, 0.75, 1.0 + 4096.0 / 32767.0, 1.0 - 4096.0 / 32767.0]);
     assert_eq!(buffer.write(&[300, 400, 500, 600], 6), 6);
     let mut wrapped = [0.0; 6];
     assert!(buffer.read(&mut wrapped, 4, 1.0));
-    assert_eq!(
-        wrapped,
-        [50., 100., 150., 200., 250., 300.].map(|s| s / 32767.0)
-    );
+    assert_eq!(wrapped, [50., 100., 150., 200., 250., 300.].map(|s| s / 32767.0));
     assert!(buffer.read(&mut out, 2, 1.0));
     assert_eq!(out, [0.0; 4]);
     let request = buffer.request(false);
@@ -37,13 +31,7 @@ fn oversized_decoder_frames_wrap_without_overwriting_other_memory() {
     buffer.write(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 0);
     let mut out = [0.0; 2];
     buffer.preview(&mut out, 0.5);
-    assert_eq!(
-        out,
-        [
-            9.0 / 32767.0 + 10.0 / 32767.0,
-            11.0 / 32767.0 + 12.0 / 32767.0
-        ]
-    );
+    assert_eq!(out, [9.0 / 32767.0 + 10.0 / 32767.0, 11.0 / 32767.0 + 12.0 / 32767.0]);
     assert!(!buffer.read(&mut out, i64::MAX, 1.0));
     assert!(buffer.read(&mut out, i64::MIN, 1.0));
     assert_eq!(out, [0.0; 2]);
@@ -289,16 +277,12 @@ fn video_countdown_preserves_first_picture_and_never_seeks_before_zero() {
 #[test]
 fn full_level_mix_matches_the_stereo_fade_loop_bit_for_bit() {
     // All signed PCM values plus a trailing left sample.
-    let mut pcm: Vec<_> = (i16::MIN..=i16::MAX)
-        .map(|s| f32::from(s) / 32767.)
-        .collect();
+    let mut pcm: Vec<_> = (i16::MIN..=i16::MAX).map(|s| f32::from(s) / 32767.).collect();
     pcm.push(-0.);
     for percent in [0, 1, 37, 73, 100, 147] {
         let volume = percent as f32 / 100.;
         for suppress in [false, true] {
-            let mut actual: Vec<_> = (0..pcm.len())
-                .map(|i| [-0., -0.75, 0.125, 0.][i % 4])
-                .collect();
+            let mut actual: Vec<_> = (0..pcm.len()).map(|i| [-0., -0.75, 0.125, 0.][i % 4]).collect();
             let mut expected = actual.clone();
             for (dest, sample) in expected.iter_mut().zip(&pcm) {
                 *dest += (f64::from(*sample) * 1.0 * f64::from(volume)) as f32;
@@ -318,12 +302,7 @@ fn full_level_mix_matches_the_stereo_fade_loop_bit_for_bit() {
                 suppress
             ));
             assert_eq!((level, rate), (1., 0.));
-            assert!(
-                actual
-                    .iter()
-                    .zip(expected)
-                    .all(|(a, b)| a.to_bits() == b.to_bits())
-            );
+            assert!(actual.iter().zip(expected).all(|(a, b)| a.to_bits() == b.to_bits()));
         }
     }
 }
@@ -331,13 +310,7 @@ fn full_level_mix_matches_the_stereo_fade_loop_bit_for_bit() {
 #[test]
 fn stereo_ramps_match_the_scalar_loop_at_block_boundaries() {
     let source = [-0.75, 0.6, 0.4, -0.5, 0., -0., 0.71, 0.47, 0.9];
-    for (start, delta) in [
-        (0.8, 0.1),
-        (0.25, -0.125),
-        (0., 0.001),
-        (1., -0.01),
-        (0.71, 0.),
-    ] {
+    for (start, delta) in [(0.8, 0.1), (0.25, -0.125), (0., 0.001), (1., -0.01), (0.71, 0.)] {
         for input in 0..=source.len() {
             for length in 0..=source.len() {
                 for suppress in [false, true] {
@@ -366,21 +339,9 @@ fn stereo_ramps_match_the_scalar_loop_at_block_boundaries() {
                         }
                     }
                     let (mut level, mut rate) = (start, delta);
-                    let result = playback::fade(
-                        &mut actual,
-                        &source[..input],
-                        &mut level,
-                        &mut rate,
-                        volume,
-                        suppress,
-                    );
+                    let result = playback::fade(&mut actual, &source[..input], &mut level, &mut rate, volume, suppress);
                     assert_eq!((result, level, rate), (playing, gain, speed));
-                    assert!(
-                        actual
-                            .iter()
-                            .zip(expected)
-                            .all(|(a, b)| a.to_bits() == b.to_bits())
-                    );
+                    assert!(actual.iter().zip(expected).all(|(a, b)| a.to_bits() == b.to_bits()));
                 }
             }
         }

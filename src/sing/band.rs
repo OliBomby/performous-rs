@@ -13,20 +13,15 @@ pub struct Band {
 
 /// Read mute before running any graph. Graph callbacks can change the
 /// selected track, pause playback or change the screen for the next frame.
-pub(crate) fn play_stage(
-    stage: &mut Stage,
-    host: &mut impl super::Host,
-    time: f64,
-) -> super::StageResult {
+pub(crate) fn play_stage(stage: &mut Stage, host: &mut impl super::Host, time: f64) -> super::StageResult {
     stage.begin_mix();
     let mute = host.option("audio/mute_vocals_track")?;
-    if host.chart()?.has_controllers() {
-        let paused = host.output().paused();
+    let session = host.session();
+    if session.chart()?.has_controllers() {
+        let paused = session.output.paused();
         match stage.begin_band(time, paused) {
-            BandAction::TogglePause => host.output().pause(!host.output().paused()),
-            BandAction::Help => {
-                host.paint(stage, &super::StagePass::Help(super::help_alpha(time)))?
-            }
+            BandAction::TogglePause => session.output.pause(!session.output.paused()),
+            BandAction::Help => host.paint(stage, &super::StagePass::Help(super::help_alpha(time)))?,
             _ => {}
         }
         if !stage.instruments.empty() {
@@ -99,14 +94,7 @@ impl Stage {
         self.band_action(time, !self.instruments.empty(), open, paused)
     }
 
-    fn draw_band(
-        &mut self,
-        BandCanvas {
-            mut window,
-            mut frame,
-        }: BandCanvas<'_>,
-        time: f64,
-    ) -> DrawResult {
+    fn draw_band(&mut self, BandCanvas { mut window, mut frame }: BandCanvas<'_>, time: f64) -> DrawResult {
         let count = self.instruments.size();
         for (index, view) in self.instruments.views.iter_mut().enumerate() {
             view.engine(&mut frame)?;

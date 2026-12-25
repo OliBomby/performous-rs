@@ -9,12 +9,9 @@ use crate::menu::{
     settings_key,
     types::{Shortcut, Style},
 };
-use crate::settings::types::Control;
 
 use super::types::Route;
-use crate::{
-    game::types::ScreenInput, graph::AssetResult, menu::types::PanelHost, settings::Binding,
-};
+use crate::{game::types::ScreenInput, graph::AssetResult, menu::types::PanelHost, settings::Binding};
 
 // The stream restart replaces the session's routes. Borrow them only
 // after music has resumed and release them before posting a notice.
@@ -31,8 +28,8 @@ pub(crate) trait Panel {
 
 impl Panel for PanelHost<'_> {
     fn notice(&mut self, message: &str) -> AssetResult<()> {
-        let text = self.painter.translate(message)?;
-        self.banners.open_dialog(self.painter, text.as_bytes())
+        let text = self.system.painter.translate(message);
+        self.banners.open_dialog(self.system.painter, text.as_bytes())
     }
     fn intro(&mut self) {
         self.desktop.activate(ScreenId::Intro);
@@ -41,7 +38,7 @@ impl Panel for PanelHost<'_> {
         self.performance.audio.toggle_pause();
     }
     fn preferences(&self) -> Binding {
-        self.painter.settings().setting("audio/devices")
+        self.system.painter.settings().setting("audio/devices")
     }
     fn save(&mut self) -> AssetResult<()> {
         self.save_config(false)
@@ -49,10 +46,10 @@ impl Panel for PanelHost<'_> {
     fn restart(&mut self) -> AssetResult<()> {
         self.performance
             .audio
-            .restart_audio(self.discovery, self.painter.settings())
+            .restart_audio(self.discovery, self.system.painter.settings())
     }
     fn music(&mut self) -> AssetResult<()> {
-        self.performance.audio.menu_music(self.painter.settings())
+        self.performance.audio.menu_music(self.system.painter.settings())
     }
     fn routes(&mut self) -> &[Route] {
         self.performance.audio.inputs().routes()
@@ -67,9 +64,9 @@ const MANUAL_WARNING: &str = concat!(
     "Your other options changes will be saved too.",
 );
 
-fn set_lines(control: &mut Control, lines: Vec<String>) {
-    control.text.clear();
-    control.text.extend(lines.into_iter().map(|line| Field {
+fn set_lines(fields: &mut Vec<Field>, lines: Vec<String>) {
+    fields.clear();
+    fields.extend(lines.into_iter().map(|line| Field {
         bytes: line.into_bytes(),
     }));
 }
@@ -84,10 +81,8 @@ impl Assignment {
         let binding = panel.preferences();
         let item = binding.get();
         if !item.at_default(false)? {
-            item.check_list()?;
             let lines = item
-                .value
-                .text
+                .list()?
                 .iter()
                 .map(|field| std::str::from_utf8(&field.bytes).map(str::to_owned))
                 .collect::<Result<Vec<_>, _>>()?;
@@ -110,11 +105,7 @@ impl Assignment {
         Ok(ok)
     }
 
-    pub(crate) fn dispatch(
-        &mut self,
-        panel: &mut impl Panel,
-        button: NavButton,
-    ) -> AssetResult<()> {
+    pub(crate) fn dispatch(&mut self, panel: &mut impl Panel, button: NavButton) -> AssetResult<()> {
         match self.navigate(button) {
             Action::Cancel => panel.intro(),
             Action::Pause => panel.pause(),
@@ -122,8 +113,7 @@ impl Assignment {
                 {
                     let binding = panel.preferences();
                     let mut item = binding.edit();
-                    item.check_list()?;
-                    set_lines(&mut item.value, self.config());
+                    set_lines(item.list_mut()?, self.config());
                 }
                 if self.reopen(panel)? {
                     panel.intro();
@@ -134,11 +124,7 @@ impl Assignment {
         Ok(())
     }
 
-    pub(crate) fn key(
-        &mut self,
-        panel: &mut impl Panel,
-        event: &ScreenInput<'_>,
-    ) -> AssetResult<()> {
+    pub(crate) fn key(&mut self, panel: &mut impl Panel, event: &ScreenInput<'_>) -> AssetResult<()> {
         if event.pressed && !self.grid.rows.is_empty() {
             let cmd = settings_key(Style::Audio, 0, event);
             if cmd.action == Shortcut::Reset {
@@ -153,17 +139,17 @@ impl Assignment {
 
 #[test]
 fn replacing_audio_routes_preserves_the_reset_targets() {
-    let mut control = Control::default();
-    control.append(b"old");
-    control.factory_text = control.text.clone();
-    control.system_text = control.text.clone();
-    set_lines(&mut control, vec!["out=2".into(), "mic=Blue".into()]);
-    assert_eq!(control.text.len(), 2);
-    assert_eq!(control.text[1].bytes, b"mic=Blue");
-    set_lines(&mut control, Vec::new());
-    assert!(control.text.is_empty());
-    assert_eq!(control.system_text[0].bytes, b"old");
-    assert_eq!(control.factory_text, control.system_text);
+    let mut control = crate::settings::blank_item("string_list");
+    control.list_mut().unwrap().push(Field { bytes: b"old".to_vec() });
+    control.factory = control.current.clone();
+    control.make_system();
+    set_lines(control.list_mut().unwrap(), vec!["out=2".into(), "mic=Blue".into()]);
+    assert_eq!(control.current.fields().len(), 2);
+    assert_eq!(control.current.fields()[1].bytes, b"mic=Blue");
+    set_lines(control.list_mut().unwrap(), Vec::new());
+    assert!(control.current.fields().is_empty());
+    assert_eq!(control.system.fields()[0].bytes, b"old");
+    assert_eq!(control.factory, control.system);
 }
 
 #[cfg(test)]
@@ -257,7 +243,7 @@ mod tests {
         assert_eq!(panel.calls, ["missing", "intro"]);
         panel.calls.clear();
         set_lines(
-            &mut panel.item.edit().value,
+            panel.item.edit().list_mut().unwrap(),
             vec!["out=1".into(), "out=2".into()],
         );
         panel.opened.push(output());
@@ -271,21 +257,14 @@ mod tests {
         let mut view = usb();
         panel.opened.push(output());
         view.enter(&mut panel).unwrap();
-        panel.item.edit().value.factory_text.push(Field {
-            bytes: b"F".to_vec(),
-        });
-        panel.item.edit().value.system_text.push(Field {
-            bytes: b"S".to_vec(),
-        });
+        panel.item.edit().factory = crate::settings::types::Setting::TextList(vec![Field { bytes: b"F".to_vec() }]);
+        panel.item.edit().system = crate::settings::types::Setting::TextList(vec![Field { bytes: b"S".to_vec() }]);
         panel.opened.clear();
         panel.calls.clear();
         view.dispatch(&mut panel, NavButton::Start).unwrap();
+        assert_eq!(panel.calls, ["write", "restart", "music", "routes", "failed"]);
         assert_eq!(
-            panel.calls,
-            ["write", "restart", "music", "routes", "failed"]
-        );
-        assert_eq!(
-            panel.item.edit().value.text,
+            panel.item.edit().current.fields(),
             [Field {
                 bytes: br#"dev="USB" out=2"#.to_vec()
             }]
@@ -297,7 +276,7 @@ mod tests {
             view.key(&mut panel, &key).unwrap();
             assert_eq!(panel.calls, ["write", "restart", "music", "routes"]);
             assert_eq!(
-                panel.item.edit().value.text,
+                panel.item.edit().current.fields(),
                 [Field {
                     bytes: expected.to_vec()
                 }]
@@ -305,10 +284,7 @@ mod tests {
         }
         panel.calls.clear();
         view.dispatch(&mut panel, NavButton::Start).unwrap();
-        assert_eq!(
-            panel.calls,
-            ["write", "restart", "music", "routes", "intro"]
-        );
+        assert_eq!(panel.calls, ["write", "restart", "music", "routes", "intro"]);
     }
 
     #[test]

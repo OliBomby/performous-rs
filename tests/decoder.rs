@@ -1,6 +1,4 @@
-use performous::playback::{
-    GainSource, TimestampMode, gain, seek_timestamp, timeline, timestamp_mode,
-};
+use performous::playback::{GainSource, TimestampMode, gain, seek_timestamp, timeline, timestamp_mode};
 
 #[test]
 fn r128_precedes_replaygain_except_for_zero_and_non_normal_tags() {
@@ -17,10 +15,7 @@ fn r128_precedes_replaygain_except_for_zero_and_non_normal_tags() {
     }
     assert_eq!(gain(0., &bytes[..3]).source, GainSource::NoneFound);
     assert_eq!(gain(0., &[]).factor, 1.);
-    assert_eq!(
-        gain(0., &i32::MIN.to_ne_bytes()).source,
-        GainSource::NoneFound
-    );
+    assert_eq!(gain(0., &i32::MIN.to_ne_bytes()).source, GainSource::NoneFound);
     assert_eq!(gain(0., &0i32.to_ne_bytes()).source, GainSource::Replay);
     assert_eq!(gain(-1280., &[]).db, 0.);
     assert_eq!(gain(f64::MAX, &[]).factor, 1.);
@@ -92,18 +87,9 @@ fn avi_packet_slots_only_apply_to_h264_video() {
     assert_eq!(timestamp_mode("avi", true, true), TimestampMode::AviH264);
     assert_eq!(timestamp_mode("avi", true, false), TimestampMode::Normal);
     assert_eq!(timestamp_mode("avi", false, true), TimestampMode::Normal);
-    assert_eq!(
-        timestamp_mode("matroska", true, true),
-        TimestampMode::Normal
-    );
-    assert_eq!(
-        timestamp_mode("mpegts", false, false),
-        TimestampMode::Normal
-    );
-    assert_eq!(
-        timestamp_mode("mpegts", true, false),
-        TimestampMode::Transport
-    );
+    assert_eq!(timestamp_mode("matroska", true, true), TimestampMode::Normal);
+    assert_eq!(timestamp_mode("mpegts", false, false), TimestampMode::Normal);
+    assert_eq!(timestamp_mode("mpegts", true, false), TimestampMode::Transport);
 }
 
 #[test]

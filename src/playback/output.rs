@@ -84,11 +84,7 @@ impl Synth {
         // Preserve the first matching syllable in overlapping or malformed
         // tracks, including the original treatment of unordered floats.
         let ordered = notes.is_sorted_by(|left, right| left.end <= right.end);
-        Self {
-            notes,
-            ordered,
-            rate,
-        }
+        Self { notes, ordered, rate }
     }
 
     fn mix(&self, output: &mut [f32], position: f64, phase: &mut f64) {
@@ -226,11 +222,7 @@ impl Output {
     // switching from a pending preview to the next song.
     pub fn ended(&self) -> bool {
         let controls = self.controls();
-        controls.pending.is_none()
-            && controls
-                .playing
-                .first()
-                .is_none_or(|t| t.position() > t.duration())
+        controls.pending.is_none() && controls.playing.first().is_none_or(|t| t.position() > t.duration())
     }
 
     pub fn pause(&self, state: bool) {
@@ -271,10 +263,7 @@ impl Output {
     }
 
     pub(crate) fn generate_off_vocal(&self, chart: &crate::library::types::Chart) -> String {
-        self.generator
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .start(chart)
+        self.generator.lock().unwrap_or_else(|e| e.into_inner()).start(chart)
     }
 
     pub(crate) fn off_vocal_notice(&self) -> Option<(&'static str, bool)> {
@@ -300,19 +289,13 @@ impl Output {
         match result.chart {
             Ok(created) => Some((message, created)),
             Err(error) => {
-                use crate::logging::{
-                    record_message,
-                    types::{Level, System},
-                };
+                use crate::logging::{Level, System, record_message};
                 record_message(
                     System::Audio,
                     Level::Warning,
                     format!("Off-vocal chart failed: {error}"),
                 );
-                Some((
-                    "Off-vocal audio ready, but could not create the song file.",
-                    false,
-                ))
+                Some(("Off-vocal audio ready, but could not create the song file.", false))
             }
         }
     }
@@ -332,12 +315,7 @@ impl Output {
             time.toggle_center();
         }
     }
-    pub fn mix_stage(
-        &self,
-        stage: &mut crate::sing::Stage,
-        chart: &crate::library::types::Chart,
-        mute: bool,
-    ) {
+    pub fn mix_stage(&self, stage: &mut crate::sing::Stage, chart: &crate::library::types::Chart, mute: bool) {
         self.apply_mix(stage.plan_mix(chart, mute));
     }
 
@@ -350,14 +328,10 @@ impl Output {
     }
 
     pub fn track_level(&self, track: String, level: f64) {
-        self.pending_controls()
-            .commands
-            .push(Command::Fade(track, level));
+        self.pending_controls().commands.push(Command::Fade(track, level));
     }
     pub fn pitch_bend(&self, track: String, pitch: f64) {
-        self.pending_controls()
-            .commands
-            .push(Command::Bend(track, pitch));
+        self.pending_controls().commands.push(Command::Bend(track, pitch));
     }
     pub fn fade_out(&self, rate: f64, duration: f64) {
         self.pending_controls()
@@ -393,10 +367,7 @@ impl Output {
     pub fn remove_sample(&self, name: &str) {
         let removed = {
             let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
-            samples
-                .iter()
-                .position(|s| s.name == name)
-                .map(|i| samples.remove(i))
+            samples.iter().position(|s| s.name == name).map(|i| samples.remove(i))
         };
         // A file can have a decoder asleep at EOF. Join it only after
         // releasing the bank so the device can keep mixing other effects.
@@ -425,12 +396,9 @@ impl Output {
             Shortcut::Synth => self.toggle_voice(&chart.vocals.named(LEAD).line.notes, rate),
             Shortcut::Home => self.seek_to(0.),
             Shortcut::Forward | Shortcut::Backward => {
-                let (position, gap) = current(&self.controls, |t| (t.position(), t.gap.seconds()))
-                    .unwrap_or((f64::NAN, 0.));
-                match chart
-                    .timeline
-                    .seek(position - gap, key == Shortcut::Forward)
-                {
+                let (position, gap) =
+                    current(&self.controls, |t| (t.position(), t.gap.seconds())).unwrap_or((f64::NAN, 0.));
+                match chart.timeline.seek(position - gap, key == Shortcut::Forward) {
                     Seek::Relative(offset) => self.skip_by(offset),
                     Seek::Section(section) => {
                         self.seek_to((section.begin + gap).max(0.));
@@ -477,9 +445,7 @@ impl Output {
     /// Called by the device after checking the pending decoder buffers.
     /// If controls are busy, leave the entire command batch for the next block.
     pub fn update(&self, ready: bool) -> bool {
-        let (Ok(mut render), Ok(mut controls)) =
-            (self.renderer.try_lock(), self.controls.try_lock())
-        else {
+        let (Ok(mut render), Ok(mut controls)) = (self.renderer.try_lock(), self.controls.try_lock()) else {
             return false;
         };
         let mut started = false;
@@ -524,8 +490,7 @@ impl Output {
                     }
                 }
                 (Command::Mix(stream), Some(song)) => {
-                    song.mixer
-                        .mix_track(&stream.name, stream.volume, Some(stream.bend));
+                    song.mixer.mix_track(&stream.name, stream.volume, Some(stream.bend));
                 }
                 (Command::Fade(track, level), Some(song)) => song.mixer.track_level(track, *level),
                 (Command::Bend(track, pitch), Some(song)) => song.mixer.pitch_bend(track, *pitch),
@@ -537,8 +502,7 @@ impl Output {
             debug_assert!(controls.completed.is_empty());
             controls.completed = std::mem::take(&mut controls.commands);
         }
-        self.work_pending
-            .store(controls.pending.is_some(), Ordering::Release);
+        self.work_pending.store(controls.pending.is_some(), Ordering::Release);
         started
     }
 
@@ -554,9 +518,7 @@ impl Output {
         let mut index = 0;
         while index < render.playing.len() {
             let song = &mut render.playing[index];
-            if !song
-                .mixer
-                .render(&song.time, output, music_volume(song.time.preview()))
+            if !song.mixer.render(&song.time, output, music_volume(song.time.preview()))
                 && let Ok(mut controls) = self.controls.try_lock()
             {
                 controls.playing.remove(index);
@@ -575,9 +537,7 @@ impl Output {
             let volume = effect_volume();
             let mut active = false;
             for sample in samples.iter_mut() {
-                sample
-                    .effect
-                    .render_effect(sample.source.stream(), output, volume);
+                sample.effect.render_effect(sample.source.stream(), output, volume);
                 active |= sample.effect.active();
             }
             if !active {
@@ -680,12 +640,7 @@ mod tests {
         assert_eq!(updates.frames[499].feedback.score, 0.);
         assert!(updates.frames[..500].iter().all(|f| f.frequency.is_nan()));
         assert!((updates.frames[599].feedback.score - 1. / 6.).abs() < 1e-12);
-        let stars: Vec<_> = updates
-            .lights
-            .iter()
-            .filter(|l| l.star)
-            .map(|l| l.index)
-            .collect();
+        let stars: Vec<_> = updates.lights.iter().filter(|l| l.star).map(|l| l.index).collect();
         assert_eq!(stars, [1]);
     }
 
@@ -800,11 +755,7 @@ mod tests {
 
     #[test]
     fn guide_matches_the_linear_mix_after_seeks_ties_rests_and_unordered_ends() {
-        for ends in [
-            [0., 1., 1., 2., 4.],
-            [2., 1., 1., 0., 4.],
-            [0., f64::NAN, 1., 2., 4.],
-        ] {
+        for ends in [[0., 1., 1., 2., 4.], [2., 1., 1., 0., 4.], [0., f64::NAN, 1., 2., 4.]] {
             let guide = Synth::new(
                 ends.into_iter()
                     .enumerate()
@@ -822,13 +773,7 @@ mod tests {
             for position in [-1., 0., 0.25, 1., 1.5, 5., 1., 3., 2., f64::NAN] {
                 let mut expected = [0.25; 17];
                 let mut actual = expected;
-                synth(
-                    &mut expected,
-                    &guide.notes,
-                    position,
-                    &mut first,
-                    guide.rate,
-                );
+                synth(&mut expected, &guide.notes, position, &mut first, guide.rate);
                 guide.mix(&mut actual, position, &mut second);
                 assert_eq!(actual.map(f32::to_bits), expected.map(f32::to_bits));
                 assert_eq!(first.to_bits(), second.to_bits());

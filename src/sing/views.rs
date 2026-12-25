@@ -100,11 +100,7 @@ impl VocalScene {
             return &[];
         }
         lyrics.prepare_lines_with(notes, self.time, layout, self.progressive, |row| {
-            if self.lyric_wrap {
-                wrap(row)
-            } else {
-                Vec::new()
-            }
+            if self.lyric_wrap { wrap(row) } else { Vec::new() }
         });
         lyrics.visible()
     }
@@ -153,12 +149,9 @@ impl VocalViews {
     pub(super) fn skip_with_gap(&self, parts: &VocalParts, time: f64, gap: f64) -> f64 {
         skip_to(
             time,
-            self.0.iter().map(|singer| {
-                singer
-                    .lyrics
-                    .next_begin(&parts.track(singer.index).line.notes)
-                    + gap
-            }),
+            self.0
+                .iter()
+                .map(|singer| singer.lyrics.next_begin(&parts.track(singer.index).line.notes) + gap),
         )
     }
 
@@ -179,14 +172,9 @@ impl VocalViews {
             let position = singer_position(index, count, scene.instruments);
             let track = parts.track(singer.index);
             if scene.karaoke == 0 {
-                singer.art.staff(
-                    painter,
-                    window,
-                    (singer.index, track),
-                    singers,
-                    &frame,
-                    position,
-                )?;
+                singer
+                    .art
+                    .staff(window, (singer.index, track), singers, &frame, position)?;
             }
             let layout = grid
                 .as_ref()
@@ -200,26 +188,17 @@ impl VocalViews {
                 theme.wrap_lyrics(&track.line, row, layout.width)
             });
             let mut draw = |window: &mut DrawState| {
-                theme.draw_lyrics(
-                    painter,
-                    window,
-                    &track.line,
-                    lines,
-                    index,
-                    scene.lyric_shadow,
-                )
+                theme.draw_lyrics(painter, window, &track.line, lines, index, scene.lyric_shadow)
             };
             if let Some(grid) = &grid {
                 let (x, y) = grid.center(index);
                 let transform = display::positioned(x, y, 0., grid.scale);
-                painter.transformed(window, Layer::Model, &transform, draw)?;
+                window.transformed(Layer::Model, &transform, draw)?;
             } else {
                 draw(window)?;
             }
             if scene.karaoke == 0 {
-                singer
-                    .art
-                    .score(painter, window, singers, &track.name, position)?;
+                singer.art.score(window, singers, &track.name, position)?;
             }
         }
         Ok(())
@@ -233,11 +212,7 @@ pub struct PlayerScore {
     art: VocalArt,
 }
 
-pub(crate) fn player_score(
-    painter: &Painter,
-    parts: &VocalParts,
-    mode: u32,
-) -> crate::graph::AssetResult<PlayerScore> {
+pub(crate) fn player_score(painter: &Painter, parts: &VocalParts, mode: u32) -> crate::graph::AssetResult<PlayerScore> {
     Ok(PlayerScore {
         _theme: graph::sing_theme(painter)?,
         art: VocalArt::load(painter, parts.track(0), mode)?,
@@ -247,18 +222,12 @@ pub(crate) fn player_score(
 impl PlayerScore {
     pub(crate) fn draw(
         &mut self,
-        painter: &Painter,
         window: &mut DrawState,
         singers: &mut Singers,
         parts: &VocalParts,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        self.art.score(
-            painter,
-            window,
-            singers,
-            &parts.track(0).name,
-            SingerPosition::Top,
-        )
+        self.art
+            .score(window, singers, &parts.track(0).name, SingerPosition::Top)
     }
 }
 

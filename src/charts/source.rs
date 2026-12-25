@@ -63,9 +63,7 @@ pub fn read_chart(name: &Path) -> Result<Vec<u8>, ReadError> {
 // Encoding conversion has already checked complete UTF-8 code points,
 // even if the byte limit lands in the middle of a character.
 fn text_prefix(text: &str, limit: usize) -> bool {
-    text.bytes()
-        .take(limit)
-        .all(|b| b >= 32 || matches!(b, b'\t'..=b'\r'))
+    text.bytes().take(limit).all(|b| b >= 32 || matches!(b, b'\t'..=b'\r'))
 }
 
 pub fn format(raw: &[u8], text: &str) -> Result<Format, &'static str> {
@@ -77,13 +75,11 @@ pub fn format(raw: &[u8], text: &str) -> Result<Format, &'static str> {
     }
     if matches!(text.as_bytes(), [b'#', b'A'..=b'Z', ..]) {
         // A semicolon before the first newline takes precedence over TXT.
-        return Ok(
-            if text.split('\n').next().is_some_and(|s| s.contains(';')) {
-                Format::Sm
-            } else {
-                Format::Txt
-            },
-        );
+        return Ok(if text.split('\n').next().is_some_and(|s| s.contains(';')) {
+            Format::Sm
+        } else {
+            Format::Txt
+        });
     }
     if is_ini(text) {
         return Ok(Format::Ini);
@@ -164,10 +160,7 @@ mod tests {
         assert_eq!(fields[1].key, "artist");
         assert_eq!(fields[1].value, "äÖÜ");
         assert_eq!(fields.iter().map(|f| f.line).collect::<Vec<_>>(), [2, 3]);
-        assert_eq!(
-            fields.iter().rev().map(|f| f.line).collect::<Vec<_>>(),
-            [3, 2]
-        );
+        assert_eq!(fields.iter().rev().map(|f| f.line).collect::<Vec<_>>(), [3, 2]);
         let fields = crate::charts::ini_fields("empty=\nname=a<br>b", &mut 0);
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0].value, "a\nb");

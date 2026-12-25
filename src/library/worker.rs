@@ -44,19 +44,10 @@ impl Loader {
     fn configured_folders(settings: &crate::settings::Registry) -> Result<Vec<Name>, String> {
         let system = settings.setting("paths/system-songs");
         let system = system.get();
-        system.check_list()?;
+        let system = system.list()?;
         let user = settings.setting("paths/songs");
         let user = user.get();
-        user.check_list()?;
-        Ok(system
-            .value
-            .text
-            .iter()
-            .chain(&user.value.text)
-            .map(|field| Name {
-                bytes: field.bytes.clone(),
-            })
-            .collect())
+        Ok(system.iter().chain(user.list()?).cloned().collect())
     }
 
     fn launch(
@@ -82,25 +73,21 @@ impl Loader {
         let songs = self.songs.clone();
         let export = self.export.clone();
         let pending = self.pending.clone();
-        self.worker = Some(
-            thread::Builder::new()
-                .name("Song loader".into())
-                .spawn(move || {
-                    loop {
-                        scan(&mut request, &songs, &export);
-                        let mut next = pending.lock().unwrap_or_else(|e| e.into_inner());
-                        if request.state.running()
-                            && let Some(folders) = next.take()
-                        {
-                            request.folders = folders;
-                        } else {
-                            // Only the last pass publishes completion and releases the web snapshot.
-                            drop(request);
-                            break;
-                        }
-                    }
-                })?,
-        );
+        self.worker = Some(thread::Builder::new().name("Song loader".into()).spawn(move || {
+            loop {
+                scan(&mut request, &songs, &export);
+                let mut next = pending.lock().unwrap_or_else(|e| e.into_inner());
+                if request.state.running()
+                    && let Some(folders) = next.take()
+                {
+                    request.folders = folders;
+                } else {
+                    // Only the last pass publishes completion and releases the web snapshot.
+                    drop(request);
+                    break;
+                }
+            }
+        })?);
         Ok(())
     }
 }
@@ -124,48 +111,36 @@ mod tests {
     fn busy_worker_runs_only_the_latest_folder_request_before_notifying() {
         let mut loader = loader(&SongIndex::default(), b"");
         let mut settings = crate::settings::registry();
-        for (key, folder) in [
-            ("paths/system-songs", "installed"),
-            ("paths/songs", "custom"),
-        ] {
+        for (key, folder) in [("paths/system-songs", "installed"), ("paths/songs", "custom")] {
             let item = settings.setup_item(key.into());
             *item = crate::settings::blank_item("string_list");
-            item.value.text.push(Field {
+            item.list_mut().unwrap().push(Field {
                 bytes: folder.as_bytes().to_vec(),
             });
         }
         let (seen, passes) = channel();
         let (resume, wait) = channel();
         loader
-            .launch(
-                Loader::configured_folders(&settings).unwrap(),
-                move |request, _, _| {
-                    seen.send(
-                        request
-                            .folders
-                            .iter()
-                            .map(|name| name.bytes.clone())
-                            .collect::<Vec<_>>(),
-                    )
-                    .unwrap();
-                    wait.recv().unwrap();
-                },
-            )
+            .launch(Loader::configured_folders(&settings).unwrap(), move |request, _, _| {
+                seen.send(
+                    request
+                        .folders
+                        .iter()
+                        .map(|name| name.bytes.clone())
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap();
+                wait.recv().unwrap();
+            })
             .unwrap();
-        assert_eq!(
-            passes.recv().unwrap(),
-            [b"installed".to_vec(), b"custom".to_vec()]
-        );
+        assert_eq!(passes.recv().unwrap(), [b"installed".to_vec(), b"custom".to_vec()]);
         for folder in ["intermediate", "latest"] {
-            settings.setup_item("paths/songs".into()).value.text[0].bytes = folder.into();
+            settings.setup_item("paths/songs".into()).list_mut().unwrap()[0].bytes = folder.into();
             loader.reload_configured(&settings).unwrap();
         }
-        settings.setup_item("paths/songs".into()).value.text.clear();
+        settings.setup_item("paths/songs".into()).list_mut().unwrap().clear();
         resume.send(()).unwrap();
-        assert_eq!(
-            passes.recv().unwrap(),
-            [b"installed".to_vec(), b"latest".to_vec()]
-        );
+        assert_eq!(passes.recv().unwrap(), [b"installed".to_vec(), b"latest".to_vec()]);
         assert!(loader.progress.running());
         assert!(!loader.progress.take_notice());
         resume.send(()).unwrap();

@@ -35,9 +35,7 @@ impl Separator {
         let mut planner = FftPlanner::new();
         let forward = planner.plan_fft_forward(FFT);
         let inverse = planner.plan_fft_inverse(FFT);
-        let scratch_len = forward
-            .get_inplace_scratch_len()
-            .max(inverse.get_inplace_scratch_len());
+        let scratch_len = forward.get_inplace_scratch_len().max(inverse.get_inplace_scratch_len());
         Self {
             forward,
             inverse,
@@ -62,8 +60,7 @@ impl Separator {
                 for (i, v) in self.frame.iter_mut().enumerate() {
                     *v = Complex32::new(self.input[2 * (t * HOP + i) + channel] * self.hann[i], 0.);
                 }
-                self.forward
-                    .process_with_scratch(&mut self.frame, &mut self.scratch);
+                self.forward.process_with_scratch(&mut self.frame, &mut self.scratch);
                 // UVR omits Nyquist and suppresses the lowest three bins.
                 for (f, bin) in self.frame[..BINS].iter().enumerate().skip(3) {
                     let k = channel * 2 * PLANE + f * FRAMES + t;
@@ -90,8 +87,7 @@ impl Separator {
                         self.frame[FFT - f] = bin.conj();
                     }
                 }
-                self.inverse
-                    .process_with_scratch(&mut self.frame, &mut self.scratch);
+                self.inverse.process_with_scratch(&mut self.frame, &mut self.scratch);
                 for (i, bin) in self.frame.iter().enumerate() {
                     self.output[2 * (t * HOP + i) + channel] += bin.re * self.hann[i] * SCALE;
                 }
@@ -108,8 +104,7 @@ impl Separator {
         mut write: impl FnMut(&[f32]) -> Result<()>,
     ) -> Result<()> {
         self.input.extend_from_slice(block);
-        while self.input.len() >= 2 * WINDOW || (block.is_empty() && self.input.len() > 2 * MARGIN)
-        {
+        while self.input.len() >= 2 * WINDOW || (block.is_empty() && self.input.len() > 2 * MARGIN) {
             let valid = self.input.len();
             let count = (valid - 2 * MARGIN).min(2 * STEP);
             if self.input.len() < 2 * WINDOW {
@@ -125,8 +120,7 @@ impl Separator {
             }
             write(&body[..count])?;
             self.tail.clear();
-            self.tail
-                .extend_from_slice(&body[2 * STEP..2 * (STEP + BLEND)]);
+            self.tail.extend_from_slice(&body[2 * STEP..2 * (STEP + BLEND)]);
             self.input.truncate(valid);
             self.input.drain(..count);
         }

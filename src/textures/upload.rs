@@ -206,13 +206,7 @@ impl Storage {
         premultiplied: bool,
         levels: u8,
     ) -> Result<Transfer, &'static str> {
-        let plan = self.upload(
-            frame.width,
-            frame.height,
-            frame.format,
-            premultiplied,
-            levels,
-        )?;
+        let plan = self.upload(frame.width, frame.height, frame.format, premultiplied, levels)?;
         self.area = frame.drawn_area();
         Ok(plan)
     }
@@ -242,18 +236,11 @@ impl Storage {
         } else {
             Blend::Alpha
         };
-        let reuse = blend != Blend::Empty
-            && self.width == width
-            && self.height == height
-            && self.blend == blend;
+        let reuse = blend != Blend::Empty && self.width == width && self.height == height && self.blend == blend;
         // Filter and mip settings live on the texture, whereas byte order
         // belongs to the individual upload. A resized window may change the
         // mip limit even while we reuse the same base image.
-        let levels = if premultiplied {
-            0
-        } else {
-            levels.min(MAX_LEVEL)
-        };
+        let levels = if premultiplied { 0 } else { levels.min(MAX_LEVEL) };
         let configure = !reuse || self.levels != levels;
         *self = Self {
             area: self.area,
@@ -265,11 +252,7 @@ impl Storage {
         // Only direct Cairo text is premultiplied and linear. Cached SVGs
         // follow the same sRGB path as other queued images and movies.
         Ok(Transfer {
-            internal_format: if premultiplied {
-                RGBA as i32
-            } else {
-                SRGB_ALPHA
-            },
+            internal_format: if premultiplied { RGBA as i32 } else { SRGB_ALPHA },
             set_max_level: configure && !premultiplied,
             channels,
             element,
@@ -277,11 +260,7 @@ impl Storage {
             reuse,
             configure,
             anisotropy: if configure { ANISOTROPY.get() } else { 0 },
-            min_filter: if premultiplied {
-                LINEAR
-            } else {
-                LINEAR_MIPMAP_NEAREST
-            },
+            min_filter: if premultiplied { LINEAR } else { LINEAR_MIPMAP_NEAREST },
             mag_filter: if premultiplied { NEAREST } else { LINEAR },
         })
     }
@@ -323,10 +302,7 @@ mod tests {
             let msg = diagnostic(D::Enter, "draw", 0x0500);
             diagnostic(D::Leave, "", 0);
             diagnostic(D::Leave, "", 0);
-            assert_eq!(
-                msg,
-                format!("quad after {stage}: draw before starting: Invalid enum")
-            );
+            assert_eq!(msg, format!("quad after {stage}: draw before starting: Invalid enum"));
         }
     }
     #[test]
@@ -353,14 +329,8 @@ mod tests {
     fn texture_wrap_retries_after_failed_bind_or_parameter_change() {
         use crate::display::{diagnostic, types::Diagnostic as D};
         for errors in [
-            WrapErrors {
-                bound: 0x0502,
-                wrap: 0,
-            },
-            WrapErrors {
-                bound: 0,
-                wrap: 0x0500,
-            },
+            WrapErrors { bound: 0x0502, wrap: 0 },
+            WrapErrors { bound: 0, wrap: 0x0500 },
         ] {
             let sampler = Sampler::default();
             diagnostic(D::Enter, "quad", 0);
@@ -463,11 +433,7 @@ mod tests {
             raster.pixels[..row * 3].fill(123);
             raster.align_jpeg(row);
             for y in 0..3 {
-                assert!(
-                    raster.pixels[y * stride..y * stride + row]
-                        .iter()
-                        .all(|&b| b == 123)
-                );
+                assert!(raster.pixels[y * stride..y * stride + row].iter().all(|&b| b == 123));
                 assert!(
                     raster.pixels[y * stride + row..(y + 1) * stride]
                         .iter()
@@ -486,10 +452,7 @@ mod tests {
         bitmap.resize(1, 1).unwrap();
         bitmap.pixels[0] = 45;
         bitmap.resize(2, 1).unwrap();
-        assert_eq!(
-            bitmap.resize(32768, 32769).unwrap_err(),
-            "Image too large: 32768x32769"
-        );
+        assert_eq!(bitmap.resize(32768, 32769).unwrap_err(), "Image too large: 32768x32769");
         assert_eq!(bitmap.pixels, [45, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(bitmap.aspect, 2.);
     }

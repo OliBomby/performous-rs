@@ -20,18 +20,16 @@ fn output(command: &mut Command) -> Result<String> {
 fn bundle_version(release: &str) -> Result<String> {
     // Finder needs a numeric version even for release candidates and development builds.
     let numeric = release.split(['-', '+']).next().unwrap();
-    if numeric.split('.').count() == 3 && numeric.split('.').all(|part| part.parse::<u32>().is_ok())
-    {
+    if numeric.split('.').count() == 3 && numeric.split('.').all(|part| part.parse::<u32>().is_ok()) {
         return Ok(numeric.to_owned());
     }
     // Local builds can use arbitrary version labels.
-    let metadata: serde_json::Value =
-        serde_json::from_str(&output(Command::new(env!("CARGO")).args([
-            "metadata",
-            "--locked",
-            "--no-deps",
-            "--format-version=1",
-        ]))?)?;
+    let metadata: serde_json::Value = serde_json::from_str(&output(Command::new(env!("CARGO")).args([
+        "metadata",
+        "--locked",
+        "--no-deps",
+        "--format-version=1",
+    ]))?)?;
     let version = metadata["packages"]
         .as_array()
         .into_iter()
@@ -97,11 +95,7 @@ fn relink(target: &Path) -> Result {
 
 fn verify_links(target: &Path, libraries: &str) -> Result {
     for line in libraries.lines().skip(1) {
-        let path = line
-            .trim()
-            .split(" (compatibility version ")
-            .next()
-            .unwrap();
+        let path = line.trim().split(" (compatibility version ").next().unwrap();
         if !["@executable_path/", "/usr/lib/", "/System/"]
             .iter()
             .any(|prefix| path.starts_with(prefix))
@@ -190,9 +184,7 @@ pub(super) fn package(cargo: &mut Command, dir: &Path, dmg: bool) -> Result {
     let contents = app.join("Contents");
     let resources = contents.join("Resources");
     copy(&game.executable, &contents.join("MacOS/Performous"))?;
-    install_data(&resources, &resources.join("Locale"), || {
-        Command::new("msgfmt")
-    })?;
+    install_data(&resources, &resources.join("Locale"), || Command::new("msgfmt"))?;
     copy(
         "osx-utils/resources/performous.icns",
         &resources.join("performous.icns"),
@@ -275,11 +267,7 @@ mod tests {
         for release in ["2.3.4", "2.3.4-rc1", "2.3.4+5-git-abc1234"] {
             write_plist(contents.path(), release)?;
             let plist = fs::read_to_string(contents.path().join("Info.plist"))?;
-            assert_eq!(
-                plist.matches("<string>2.3.4</string>").count(),
-                2,
-                "{release}"
-            );
+            assert_eq!(plist.matches("<string>2.3.4</string>").count(), 2, "{release}");
         }
         Ok(())
     }
@@ -287,9 +275,7 @@ mod tests {
     #[test]
     fn only_repeated_rpaths_are_removed() {
         let entry = "cmd LC_RPATH\n cmdsize 48\n path /a b (offset 12)\n";
-        let commands = format!(
-            "{entry}cmd LC_LOAD_DYLIB\n cmdsize 48\n path /a b (offset 12)\n{entry}{entry}"
-        );
+        let commands = format!("{entry}cmd LC_LOAD_DYLIB\n cmdsize 48\n path /a b (offset 12)\n{entry}{entry}");
         assert_eq!(duplicate_rpaths(&commands), ["/a b", "/a b"]);
     }
 

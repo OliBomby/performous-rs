@@ -36,7 +36,7 @@ pub(crate) fn stage_input(
     if !stage.ready() {
         return Ok(());
     }
-    let dance = !host.chart()?.dance.tracks.is_empty();
+    let dance = !host.session().chart()?.dance.tracks.is_empty();
     let shortcut = stage.key(event, dance);
     if shortcut == Shortcut::Ignore {
         return Ok(());
@@ -46,12 +46,12 @@ pub(crate) fn stage_input(
             return Ok(());
         }
         if shortcut == Shortcut::Suppress {
-            host.output().toggle_center();
+            host.session().output.toggle_center();
         }
         host.settings().setting(name).edit().apply(change)?;
         if shortcut == Shortcut::Vocals {
             let gain = if host.option(name)? { 0. } else { 1. };
-            host.output().track_level("Vocals".into(), gain);
+            host.session().output.track_level("Vocals".into(), gain);
         }
         host.flash(name)?;
         if shortcut == Shortcut::Webcam {
@@ -69,29 +69,32 @@ pub(crate) fn stage_input(
         host.notice(&format!("{label} {gap:+} ms"));
     } else if shortcut == Shortcut::GenerateOffVocal {
         if !event.repeat {
-            let message = host.output().generate_off_vocal(&*host.chart()?);
+            let session = host.session();
+            let message = session.output.generate_off_vocal(&*session.chart()?);
             host.notice(&message);
         }
     } else if shortcut == Shortcut::CycleAudio {
         if !event.repeat
-            && let Some(file) = host.output().cycle_audio()
+            && let Some(file) = host.session().output.cycle_audio()
         {
             host.notice(&file);
         }
     } else if shortcut == Shortcut::Reload {
-        let start = super::Start::Reload(host.output().position());
+        let start = super::Start::Reload(host.session().output.position());
         super::load_stage(stage, host, start)?;
         if stage.ready() {
-            host.output().pause(false);
+            host.session().output.pause(false);
         }
     } else if shortcut == Shortcut::Restart {
         super::load_stage(stage, host, super::Start::Restart)?;
-    } else if host.output().playback_shortcut(
-        &*host.chart()?,
-        shortcut,
-        crate::playback::MIX_RATE.into(),
-    ) {
-        host.update(stage, &super::StageUpdate::ResetLyrics)?;
+    } else {
+        let session = host.session();
+        if session
+            .output
+            .playback_shortcut(&*session.chart()?, shortcut, crate::playback::MIX_RATE.into())
+        {
+            stage.singers.reset();
+        }
     }
     Ok(())
 }
@@ -109,13 +112,7 @@ impl From<&Chart> for Tracks {
 impl Stage {
     // The device registration attempt can change the instrument count.
     // Read it after processing the batch, using the original audio position.
-    pub(crate) fn after_join(
-        &self,
-        control: &Control,
-        state: Playback,
-        instruments: bool,
-        singers: bool,
-    ) -> Command {
+    pub(crate) fn after_join(&self, control: &Control, state: Playback, instruments: bool, singers: bool) -> Command {
         if control.command != Command::Start {
             return control.command;
         }
@@ -129,13 +126,7 @@ impl Stage {
         }
     }
 
-    pub(crate) fn band_action(
-        &self,
-        time: f64,
-        instruments: bool,
-        menu: bool,
-        paused: bool,
-    ) -> BandAction {
+    pub(crate) fn band_action(&self, time: f64, instruments: bool, menu: bool, paused: bool) -> BandAction {
         if !instruments {
             return if time < -0.5 {
                 BandAction::Help
@@ -153,24 +144,13 @@ impl Stage {
     fn key(&mut self, event: &ScreenInput<'_>, dance: bool) -> Shortcut {
         // Even a mouse event cancels automatic duet selection.
         self.interact();
-        if !event.pressed
-            || !event.modified
-            || self.has_results()
-            || self.menu_open()
-            || self.instruments.playing()
-        {
+        if !event.pressed || !event.modified || self.has_results() || self.menu_open() || self.instruments.playing() {
             return Shortcut::Ignore;
         }
         super::shortcut(event.code, event.shift, dance)
     }
 
-    pub fn control(
-        &mut self,
-        tracks: Tracks,
-        playback: Playback,
-        event: &Action,
-        timeout: u32,
-    ) -> Control {
+    pub fn control(&mut self, tracks: Tracks, playback: Playback, event: &Action, timeout: u32) -> Control {
         self.interact();
         self.arm_results(timeout);
         let participant = tracks.participates(event.device);
@@ -244,21 +224,13 @@ mod tests {
             playing: true,
             ..Default::default()
         };
-        assert!(
-            !stage
-                .control(Tracks::from(&chart), state, &event, 5)
-                .try_join
-        );
+        assert!(!stage.control(Tracks::from(&chart), state, &event, 5).try_join);
         chart.band = cached_band(false, false, true);
         let start = stage.control(Tracks::from(&chart), state, &event, 5);
         assert!(start.try_join);
         assert_eq!(start.command, Command::Start);
         event.repeat = 1;
-        assert!(
-            !stage
-                .control(Tracks::from(&chart), state, &event, 5)
-                .try_join
-        );
+        assert!(!stage.control(Tracks::from(&chart), state, &event, 5).try_join);
         event.repeat = 0;
         state.results = true;
         let finish = stage.control(Tracks::from(&chart), state, &event, 5);
@@ -271,17 +243,9 @@ mod tests {
         assert_eq!(cancel.command, Command::Playlist);
         assert!(!cancel.try_join);
         state.menu = true;
-        assert!(
-            !stage
-                .control(Tracks::from(&chart), state, &event, 5)
-                .try_join
-        );
+        assert!(!stage.control(Tracks::from(&chart), state, &event, 5).try_join);
         event.button = NavButton::Start;
-        assert!(
-            stage
-                .control(Tracks::from(&chart), state, &event, 5)
-                .try_join
-        );
+        assert!(stage.control(Tracks::from(&chart), state, &event, 5).try_join);
     }
 
     #[test]
@@ -358,10 +322,8 @@ mod tests {
             (45, "audio/round-trip"),
             (47, "audio/controller_delay"),
         ] {
-            let (first, earlier) =
-                shortcut_edit(crate::sing::shortcut(code, false, false)).unwrap();
-            let (second, later) =
-                shortcut_edit(crate::sing::shortcut(code + 1, true, true)).unwrap();
+            let (first, earlier) = shortcut_edit(crate::sing::shortcut(code, false, false)).unwrap();
+            let (second, later) = shortcut_edit(crate::sing::shortcut(code + 1, true, true)).unwrap();
             assert_eq!((first, second), (name, name));
             option.set_decimal(0.0).unwrap();
             option.apply(earlier).unwrap();
@@ -392,38 +354,17 @@ mod stage_tests {
             try_join: true,
         };
         let mut playback = Playback::default();
-        assert_eq!(
-            stage.after_join(&press, playback, false, true),
-            Command::Skip
-        );
-        assert_eq!(
-            stage.after_join(&press, playback, true, true),
-            Command::Ignore
-        );
-        assert_eq!(
-            stage.after_join(&press, playback, false, false),
-            Command::Ignore
-        );
+        assert_eq!(stage.after_join(&press, playback, false, true), Command::Skip);
+        assert_eq!(stage.after_join(&press, playback, true, true), Command::Ignore);
+        assert_eq!(stage.after_join(&press, playback, false, false), Command::Ignore);
         playback.time = 3.;
-        assert_eq!(
-            stage.after_join(&press, playback, false, true),
-            Command::Ignore
-        );
+        assert_eq!(stage.after_join(&press, playback, false, true), Command::Ignore);
         playback.time = 9.001;
-        assert_eq!(
-            stage.after_join(&press, playback, false, true),
-            Command::Grade
-        );
+        assert_eq!(stage.after_join(&press, playback, false, true), Command::Grade);
         playback.menu = true;
-        assert_eq!(
-            stage.after_join(&press, playback, false, true),
-            Command::Ignore
-        );
+        assert_eq!(stage.after_join(&press, playback, false, true), Command::Ignore);
         press.command = Command::Select;
-        assert_eq!(
-            stage.after_join(&press, playback, true, true),
-            Command::Select
-        );
+        assert_eq!(stage.after_join(&press, playback, true, true), Command::Select);
     }
 
     #[test]
@@ -469,27 +410,12 @@ mod stage_tests {
     fn only_a_live_instrument_can_pause_the_band() {
         let mut stage = Stage::default();
         stage.set_menu(false);
-        assert_eq!(
-            stage.band_action(-0.75, false, false, true),
-            BandAction::Help
-        );
-        assert_eq!(
-            stage.band_action(-0.5, false, false, true),
-            BandAction::None
-        );
-        assert_eq!(
-            stage.band_action(-0.75, true, false, true),
-            BandAction::TogglePause
-        );
-        assert_eq!(
-            stage.band_action(-0.75, true, true, false),
-            BandAction::TogglePause
-        );
+        assert_eq!(stage.band_action(-0.75, false, false, true), BandAction::Help);
+        assert_eq!(stage.band_action(-0.5, false, false, true), BandAction::None);
+        assert_eq!(stage.band_action(-0.75, true, false, true), BandAction::TogglePause);
+        assert_eq!(stage.band_action(-0.75, true, true, false), BandAction::TogglePause);
         stage.set_menu(true);
-        assert_eq!(
-            stage.band_action(0., true, false, false),
-            BandAction::TogglePause
-        );
+        assert_eq!(stage.band_action(0., true, false, false), BandAction::TogglePause);
         assert_eq!(stage.band_action(0., true, false, true), BandAction::None);
         assert_eq!(stage.band_action(0., false, false, false), BandAction::None);
     }

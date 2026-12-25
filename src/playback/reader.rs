@@ -8,10 +8,7 @@ use super::{
 };
 use crate::av::{Decoder as Codec, Resampler, VideoScaler};
 use crate::library::types::Chart;
-use crate::logging::{
-    record_message,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record_message};
 use crate::textures::types::Raster;
 use std::ffi::{CStr, CString};
 use std::io;
@@ -52,13 +49,11 @@ impl Track {
             return Err(read.stream);
         }
         // A keyframe on another stream cannot resume a transport seek.
-        Ok(
-            if read.stream == self.index && time.accept_packet(read.keyframe) {
-                Packet::Send(read.dts)
-            } else {
-                Packet::Skip
-            },
-        )
+        Ok(if read.stream == self.index && time.accept_packet(read.keyframe) {
+            Packet::Send(read.dts)
+        } else {
+            Packet::Skip
+        })
     }
 
     // The first EAGAIN asks us to drain the codec. A retry must succeed,
@@ -104,11 +99,7 @@ impl Codec<'_> {
     #[cold]
     pub(super) fn codec_failure(&self, code: i32, operation: &str) -> io::Error {
         let details = self.error_details(code);
-        let message = details
-            .message
-            .split(|&byte| byte == 0)
-            .next()
-            .unwrap_or_default();
+        let message = details.message.split(|&byte| byte == 0).next().unwrap_or_default();
         match codec_error(details.path, code, message, operation) {
             Ok(bytes) => io::Error::other(String::from_utf8_lossy(&bytes).into_owned()),
             Err(error) => error,
@@ -160,11 +151,7 @@ trait FrameSink {
 }
 
 trait Sink: FrameSink + Send + Sync + 'static {
-    fn start(
-        codec: &mut Codec,
-        buffer: &Self::Buffer,
-        quit: &DecoderStop,
-    ) -> io::Result<(Track, TimestampMode)>;
+    fn start(codec: &mut Codec, buffer: &Self::Buffer, quit: &DecoderStop) -> io::Result<(Track, TimestampMode)>;
     fn request(&self, eof: bool) -> Request;
     fn stop(&self);
 }
@@ -234,11 +221,7 @@ impl From<super::startup::AudioInfo> for AudioConversion {
 }
 
 impl Sink for Stream {
-    fn start(
-        _: &mut Codec,
-        buffer: &Self::Buffer,
-        _: &DecoderStop,
-    ) -> io::Result<(Track, TimestampMode)> {
+    fn start(_: &mut Codec, buffer: &Self::Buffer, _: &DecoderStop) -> io::Result<(Track, TimestampMode)> {
         // Audio has to be ready before publishing its length and gain.
         Ok((buffer.track, TimestampMode::Normal))
     }
@@ -270,11 +253,7 @@ impl<T: AudioTarget> FrameSink for T {
             AudioStatus::MissingPlane => return Err("Missing decoded audio plane".into()),
             _ => return Err("Invalid decoded audio frame".into()),
         }
-        let AudioConversion {
-            track,
-            resampler,
-            pcm,
-        } = buffer;
+        let AudioConversion { track, resampler, pcm } = buffer;
         let mut capacity = frame.capacity;
         let frame = AudioFrame {
             input: frame.input,
@@ -328,17 +307,8 @@ impl<T: AudioTarget> FrameSink for T {
 
 // Every decoder keeps its own conversion context across packets and
 // seeks. Padded output widths can coincide for different source sizes.
-struct VideoConversion {
-    source: (i32, i32, i32),
-    scaler: VideoScaler,
-}
-
 impl Sink for Video {
-    fn start(
-        codec: &mut Codec,
-        _: &Self::Buffer,
-        quit: &DecoderStop,
-    ) -> io::Result<(Track, TimestampMode)> {
+    fn start(codec: &mut Codec, _: &Self::Buffer, quit: &DecoderStop) -> io::Result<(Track, TimestampMode)> {
         // Publish the picture queue before opening a potentially slow file.
         codec.open_video(quit)
     }
@@ -351,7 +321,7 @@ impl Sink for Video {
 }
 
 impl FrameSink for Video {
-    type Buffer = Option<VideoConversion>;
+    type Buffer = Option<VideoScaler>;
     fn receive(codec: &mut Codec, _: &mut Self::Buffer) -> io::Result<DecodedFrame> {
         codec.receive_video()
     }
@@ -366,22 +336,12 @@ impl FrameSink for Video {
         conversion: &mut Self::Buffer,
     ) -> DecodeResult<()> {
         if let Some(mut rgb) = self.acquire(frame.width, frame.height, time.position)? {
-            let source = (frame.width, frame.height, frame.pixel_format);
-            if conversion
-                .as_ref()
-                .is_none_or(|current| current.source != source)
-            {
+            if conversion.as_ref().is_none_or(|current| !current.matches(frame)) {
                 // Release the old context first, including on allocation failure.
                 *conversion = None;
-                *conversion = Some(VideoConversion {
-                    source,
-                    scaler: codec.video_scaler()?,
-                });
+                *conversion = Some(codec.video_scaler()?);
             }
-            let scaler = conversion
-                .as_mut()
-                .map(|current| &mut current.scaler)
-                .ok_or("Cannot initialize video conversion")?;
+            let scaler = conversion.as_mut().ok_or("Cannot initialize video conversion")?;
             let rows = codec.convert_video(scaler, &mut rgb.pixels, rgb.width * 3)?;
             // This picture already consumed its presentation timestamp.
             // Never publish a partial conversion or reuse its slot.
@@ -431,11 +391,7 @@ impl<Q: Sink> Drop for Reader<Q> {
 
 /// Only the backing file determines the song length displayed in the
 /// playlist. The mix can have longer stems and can change length at EOF.
-fn duration_with(
-    chart: &Chart,
-    opened: Option<f64>,
-    probe: impl FnOnce(&[u8]) -> io::Result<f64>,
-) -> f64 {
+fn duration_with(chart: &Chart, opened: Option<f64>, probe: impl FnOnce(&[u8]) -> io::Result<f64>) -> f64 {
     let cached = chart.cached_duration();
     if cached >= 1. || cached.is_nan() {
         return cached;
@@ -443,15 +399,11 @@ fn duration_with(
     let duration = match opened.map_or_else(|| probe(chart.music.backing_audio()), Ok) {
         Ok(value) => value,
         Err(error) => {
-            use crate::logging::{
-                record,
-                types::{Level, System},
-            };
+            use crate::logging::{Level, System, record};
             record(
                 System::Songs,
                 Level::Warning,
-                format!("Couldn't open file for calculating duration. FFMPEG error={error}")
-                    .as_bytes(),
+                format!("Couldn't open file for calculating duration. FFMPEG error={error}").as_bytes(),
             );
             return 0.;
         }
@@ -515,28 +467,16 @@ impl<Q: Sink> Reader<Q> {
             // The worker alone owns the codec. Discard it on unwind and
             // notify either the waiting opener or the already attached mixer.
             use std::panic::AssertUnwindSafe;
-            match crate::cli::catch_task(AssertUnwindSafe(open))
-                .unwrap_or_else(|e| Err(io::Error::other(e)))
-            {
+            match crate::cli::catch_task(AssertUnwindSafe(open)).unwrap_or_else(|e| Err(io::Error::other(e))) {
                 Ok((mut codec, buffer, queue)) => {
                     if ready.send(Ok(Arc::clone(&queue))).is_err() {
                         return;
                     }
                     if let Err(error) = crate::cli::catch_task(AssertUnwindSafe(|| {
-                        run(
-                            &mut codec,
-                            buffer,
-                            queue.as_ref(),
-                            &cancel,
-                            filename.to_bytes(),
-                        );
+                        run(&mut codec, buffer, queue.as_ref(), &cancel, filename.to_bytes());
                     })) {
                         queue.stop();
-                        record_message(
-                            System::Ffmpeg,
-                            Level::Error,
-                            format!("{name} decoder stopped: {error}"),
-                        );
+                        record_message(System::Ffmpeg, Level::Error, format!("{name} decoder stopped: {error}"));
                     }
                 }
                 Err(error) => {
@@ -638,8 +578,7 @@ impl VideoReader {
     }
 
     pub(crate) fn finish_upload(&mut self, frame: Raster, uploaded: bool) {
-        self.picture
-            .finish_upload(&self.reader.queue, frame, uploaded);
+        self.picture.finish_upload(&self.reader.queue, frame, uploaded);
     }
 
     pub fn opacity(&mut self, time: f64) -> f32 {
@@ -669,13 +608,7 @@ fn error_message(message: &str, video: Option<&[u8]>) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn run<Q: Sink>(
-    codec: &mut Codec,
-    mut buffer: Q::Buffer,
-    out: &Q,
-    quit: &DecoderStop,
-    filename: &[u8],
-) {
+fn run<Q: Sink>(codec: &mut Codec, mut buffer: Q::Buffer, out: &Q, quit: &DecoderStop, filename: &[u8]) {
     // Resolve display paths only on errors. Keep platform path bytes intact
     // even when a native filename is not valid UTF-8.
     let report = |message: &str| {
@@ -781,8 +714,7 @@ fn decode<Q: FrameSink>(
                 match track.check(codec, frame.result, false, "avcodec_receive_frame")? {
                     Status::End => return Ok(Status::End),
                     Status::Ready => {
-                        let scale =
-                            super::decoder::seconds_per_tick(frame.numerator, frame.denominator);
+                        let scale = super::decoder::seconds_per_tick(frame.numerator, frame.denominator);
                         time.timestamp(frame.pts, frame.start, scale);
                         out.convert(codec, time, &frame, scale, buffer)?;
                     }
@@ -790,11 +722,7 @@ fn decode<Q: FrameSink>(
                 }
             }
             if status != Status::Again || quit.stopped() {
-                return Ok(if dts.is_none() {
-                    Status::End
-                } else {
-                    Status::Ready
-                });
+                return Ok(if dts.is_none() { Status::End } else { Status::Ready });
             }
             retry = true;
         }
@@ -829,8 +757,7 @@ mod tests {
 
     #[test]
     fn resampling_tracks_channel_and_sample_rate_changes() {
-        let reader =
-            AudioReader::open(b"tests/replays/channel-change.aac", 144_000, 48_000).unwrap();
+        let reader = AudioReader::open(b"tests/replays/channel-change.aac", 144_000, 48_000).unwrap();
         let mut pcm = [0.0; 33_000];
         wait_for(|| {
             reader.samples().preview(&mut pcm, 1.0);
@@ -842,10 +769,7 @@ mod tests {
                 .windows(2)
                 .filter(|s| s[0] < 0.0 && s[1] >= 0.0)
                 .count();
-            assert!(
-                crossings.abs_diff(expected) <= 2,
-                "{crossings} crossings at {start}"
-            );
+            assert!(crossings.abs_diff(expected) <= 2, "{crossings} crossings at {start}");
         }
     }
 
@@ -957,10 +881,7 @@ mod tests {
             codec_error(b"clip\xfe.ogg", -22, b"invalid", "av_seek_frame").unwrap(),
             b"Error processing file=clip\xfe.ogg, error=-22(invalid), in function=av_seek_frame."
         );
-        assert_eq!(
-            error_message("bad packet", None).unwrap(),
-            b"Error=bad packet."
-        );
+        assert_eq!(error_message("bad packet", None).unwrap(), b"Error=bad packet.");
         assert_eq!(
             error_message("bad packet", Some(b"demo.avi")).unwrap(),
             b"Error=bad packet, reading file=demo.avi."

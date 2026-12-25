@@ -7,6 +7,12 @@ pub(crate) struct VideoScaler {
     format: i32,
 }
 
+impl VideoScaler {
+    pub(crate) fn matches(&self, frame: &DecodedFrame) -> bool {
+        self.width == frame.width && self.height == frame.height && self.format == frame.pixel_format
+    }
+}
+
 // SAFETY: camera mode is queried after the decoder has opened its
 // selected stream. All plane accesses use the current decoded frame.
 #[allow(unsafe_code)]
@@ -15,11 +21,7 @@ unsafe extern "C" {
     safe fn performous_av_has_pixels(frame: Handle<'_, Frame>) -> i32;
     safe fn performous_av_codec_width(codec: Handle<'_, CodecContext>) -> i32;
     safe fn performous_av_codec_height(codec: Handle<'_, CodecContext>) -> i32;
-    safe fn av_guess_frame_rate(
-        input: Handle<'_, Input>,
-        stream: Handle<'_, Stream>,
-        frame: Null,
-    ) -> Rational;
+    safe fn av_guess_frame_rate(input: Handle<'_, Input>, stream: Handle<'_, Stream>, frame: Null) -> Rational;
     safe fn performous_av_record_camera() -> i32;
 }
 
@@ -63,10 +65,8 @@ impl Decoder<'_> {
         const BGR24: i32 = 3;
         const POINT: i32 = 0x10;
         let output = if self.driver.is_some() { BGR24 } else { RGB24 };
-        let scaler = sws_getContext(
-            width, height, format, width, height, output, POINT, NONE, NONE, NONE,
-        )
-        .ok_or_else(|| Error::other("Cannot initialize video conversion"))?;
+        let scaler = sws_getContext(width, height, format, width, height, output, POINT, NONE, NONE, NONE)
+            .ok_or_else(|| Error::other("Cannot initialize video conversion"))?;
         Ok(VideoScaler {
             scaler,
             width,
@@ -89,8 +89,7 @@ impl Decoder<'_> {
         {
             return Err(Error::other("Invalid RGB frame buffer"));
         }
-        if performous_av_has_pixels(frame) == 0 || conversion.format != performous_av_format(frame)
-        {
+        if performous_av_has_pixels(frame) == 0 || conversion.format != performous_av_format(frame) {
             return Err(Error::other("Invalid video pixel format"));
         }
         // Keep all four plane entries available, including null unused

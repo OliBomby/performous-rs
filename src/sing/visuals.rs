@@ -86,38 +86,22 @@ impl Stage {
         Ok(())
     }
 
-    pub(crate) fn reset_lyrics(&mut self) {
-        self.singers.reset();
-    }
-
-    pub(crate) fn borders(
-        &self,
-        painter: &Painter,
-        window: &mut DrawState,
-        offset: f32,
-    ) -> Result<()> {
+    pub(crate) fn borders(&self, painter: &Painter, window: &mut DrawState, offset: f32) -> Result<()> {
         let Some(theme) = &self.visuals.theme else {
             return Ok(());
         };
         let mut bottom = painter.area(&theme.bg_bottom);
         bottom.fixed_width(1.).bottom_at(offset);
-        painter.image_at(window, &theme.bg_bottom, &bottom)?;
+        window.image_at(&theme.bg_bottom, &bottom);
         let mut top = painter.area(&theme.bg_top);
         top.fixed_width(1.).top_at(-offset);
-        painter.image_at(window, &theme.bg_top, &top)?;
+        window.image_at(&theme.bg_top, &top);
         Ok(())
     }
 
-    pub(crate) fn draw_help(
-        &self,
-        painter: &Painter,
-        window: &mut DrawState,
-        alpha: f32,
-    ) -> Result<()> {
+    pub(crate) fn draw_help(&self, painter: &Painter, window: &mut DrawState, alpha: f32) -> Result<()> {
         if let Some(help) = self.visuals.help.as_ref() {
-            painter.alpha(window, alpha, |window| {
-                painter.image_at(window, help, &painter.area(help))
-            })?;
+            window.alpha(alpha, |window| window.image_at(help, &painter.area(help)));
         }
         Ok(())
     }
@@ -130,14 +114,8 @@ impl Stage {
         singers: &mut Singers,
         frame: VocalFrame,
     ) -> Result<()> {
-        if let Some(theme) = self
-            .visuals
-            .lyrics
-            .as_deref_mut()
-            .or(self.visuals.theme.as_deref_mut())
-        {
-            self.singers
-                .draw(painter, window, parts, singers, theme, frame)?;
+        if let Some(theme) = self.visuals.lyrics.as_deref_mut().or(self.visuals.theme.as_deref_mut()) {
+            self.singers.draw(painter, window, parts, singers, theme, frame)?;
         }
         Ok(())
     }
@@ -149,8 +127,7 @@ impl Stage {
         chart: &Chart,
         hud: &Hud,
     ) -> Result<()> {
-        let (Some(theme), Some(progress)) = (&mut self.visuals.theme, &mut self.visuals.progress)
-        else {
+        let (Some(theme), Some(progress)) = (&mut self.visuals.theme, &mut self.visuals.progress) else {
             return Ok(());
         };
         place_hud(
@@ -164,18 +141,14 @@ impl Stage {
         progress.paint(painter, window, hud.timer.progress, hud.timer.ready)?;
         self.prepare_labels(chart, hud);
         if let Some(theme) = &mut self.visuals.theme {
-            theme
-                .timer
-                .draw_bytes(painter, window, self.clock.as_bytes())?;
+            theme.timer.draw_bytes(painter, window, self.clock.as_bytes())?;
         }
         Ok(())
     }
 
     pub(crate) fn draw_title(&mut self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if let Some(theme) = &mut self.visuals.theme {
-            theme
-                .songinfo
-                .draw_bytes(painter, window, self.song_info.as_bytes())?;
+            theme.songinfo.draw_bytes(painter, window, self.song_info.as_bytes())?;
         }
         Ok(())
     }

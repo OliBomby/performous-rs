@@ -68,8 +68,7 @@ impl Stem {
     }
 
     fn current(&self) -> bool {
-        Self::read(&self.path)
-            .is_ok_and(|s| s.size == self.size && s.modified_ns == self.modified_ns)
+        Self::read(&self.path).is_ok_and(|s| s.size == self.size && s.modified_ns == self.modified_ns)
     }
 }
 
@@ -116,9 +115,8 @@ impl Cache {
             file: Some(path.to_owned()),
             ..Self::default()
         };
-        let rows = fs::read(path).and_then(|bytes| {
-            serde_json::from_slice::<Vec<Measurement>>(&bytes).map_err(io::Error::from)
-        });
+        let rows = fs::read(path)
+            .and_then(|bytes| serde_json::from_slice::<Vec<Measurement>>(&bytes).map_err(io::Error::from));
         match rows {
             Ok(rows) => {
                 for row in rows {
@@ -164,9 +162,7 @@ impl Cache {
                 }
             }
         }
-        measurement
-            .stems
-            .retain(|s| !tagged.contains(&s.path.as_path()));
+        measurement.stems.retain(|s| !tagged.contains(&s.path.as_path()));
         let measurement = Arc::new(measurement);
         for stem in &measurement.stems {
             entries.insert(stem.path.clone(), Arc::clone(&measurement));

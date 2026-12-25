@@ -2,12 +2,7 @@
 pub(crate) fn numeric_prefix(value: &str, decimal: bool) -> Option<&str> {
     let value = value.trim_ascii_start();
     let mut tail = value.strip_prefix(['+', '-']).unwrap_or(value);
-    let digits = |s: &str| {
-        s.as_bytes()
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .count()
-    };
+    let digits = |s: &str| s.as_bytes().iter().take_while(|b| b.is_ascii_digit()).count();
     let before = digits(tail);
     tail = &tail[before..];
     if decimal && tail.starts_with('.') {
@@ -138,10 +133,7 @@ mod tests {
         assert_eq!(Decimal(1.23e-6_f32).to_string(), "1.23e-06");
         assert_eq!(Decimal(1.23e14_f32).to_string(), "123000000000000");
         assert_eq!(Decimal(1.2_f32).to_string(), "1.2");
-        assert_eq!(
-            Decimal(f64::from(1.2_f32)).to_string(),
-            "1.2000000476837158"
-        );
+        assert_eq!(Decimal(f64::from(1.2_f32)).to_string(), "1.2000000476837158");
     }
 
     #[test]

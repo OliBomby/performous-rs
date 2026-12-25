@@ -153,25 +153,14 @@ fn shutdown(reason: Shutdown<'_>) -> bool {
         }
     };
     if report {
-        send(
-            Level::Notice,
-            b"More details might be available in ",
-            &worker.info_path,
-        );
+        send(Level::Notice, b"More details might be available in ", &worker.info_path);
     }
     drop(worker.sender);
     let _ = worker.thread.join();
     true
 }
 
-pub fn start(
-    info: &[u8],
-    profiler: &[u8],
-    package: &str,
-    version: &str,
-    date: &str,
-    level: Level,
-) -> io::Result<()> {
+pub fn start(info: &[u8], profiler: &[u8], package: &str, version: &str, date: &str, level: Level) -> io::Result<()> {
     let mut lock = WORKER.write().unwrap_or_else(|e| e.into_inner());
     if lock.is_some() {
         return Err(io::Error::other("Logger already running"));
@@ -315,14 +304,7 @@ impl Output {
         }
     }
 
-    fn line(
-        &mut self,
-        at: SystemTime,
-        name: &str,
-        level: Level,
-        bytes: &[u8],
-        target: Destination,
-    ) {
+    fn line(&mut self, at: SystemTime, name: &str, level: Level, bytes: &[u8], target: Destination) {
         let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
         if self.second != Some(since.as_secs()) {
             types::local_clock(since.as_secs() as i64, &mut self.clock);
@@ -333,12 +315,7 @@ impl Output {
         line.push(b'[');
         let label = if target == Destination::Profiler && self.dated {
             line.extend_from_slice(&self.clock[..19]);
-            let _ = write!(
-                line,
-                ".{:03}] [{name}] [{}] ",
-                since.subsec_millis(),
-                level.name()
-            );
+            let _ = write!(line, ".{:03}] [{name}] [{}] ", since.subsec_millis(), level.name());
             None
         } else {
             line.extend_from_slice(&self.clock[11..19]);

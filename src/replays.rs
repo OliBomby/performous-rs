@@ -33,11 +33,7 @@ fn index(v: &Value) -> usize {
 // A decoder that has not acquired its audio clock yet reports NaN.
 // Both game recorders serialize that value as a JSON null.
 fn song_time(value: &Value) -> f64 {
-    if value.is_null() {
-        f64::NAN
-    } else {
-        number(value)
-    }
+    if value.is_null() { f64::NAN } else { number(value) }
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -139,13 +135,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
     let mut expected = State::default();
     let mut frame_time = 0.;
     let end = serde_json::json!(["end"]);
-    for (entry, event) in player["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .chain([&end])
-        .enumerate()
-    {
+    for (entry, event) in player["events"].as_array().unwrap().iter().chain([&end]).enumerate() {
         let kind = event[0].as_str().unwrap();
         if matches!(kind, "f" | "s" | "d" | "end")
             && let Some(time) = frame.take()
@@ -193,8 +183,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
                 } else {
                     let level = index(&chart["level"]);
                     let name = ["kids", "easy", "medium", "hard", "expert"][level];
-                    settings.miss_volume_percent[level] =
-                        index(&config[format!("audio/miss_volume_{name}")]) as u32;
+                    settings.miss_volume_percent[level] = index(&config[format!("audio/miss_volume_{name}")]) as u32;
                     let lanes: Vec<_> = chart["notes"]
                         .as_object()
                         .unwrap()
@@ -261,11 +250,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
             _ => panic!("unexpected event {event}"),
         }
     }
-    for step in dance
-        .steps()
-        .iter()
-        .filter(|s| !s.mine && s.hit && s.score > 0)
-    {
+    for step in dance.steps().iter().filter(|s| !s.mine && s.hit && s.score > 0) {
         trace
             .hits
             .push(((step.begin * 1000.).round() as u32, step.panel as usize));
@@ -273,9 +258,7 @@ fn check_player(report: &Value, player: &Value) -> Trace {
     for chord in guitar.chords() {
         for (fret, &hit) in chord.event.iter().enumerate() {
             if hit != 0 {
-                trace
-                    .hits
-                    .push(((chord.begin * 1000.).round() as u32, fret));
+                trace.hits.push(((chord.begin * 1000.).round() as u32, fret));
             }
         }
     }
@@ -299,11 +282,7 @@ fn matches_recorded_frame_hashes() {
         assert_eq!((trace.frames, trace.hash), (frames, hash), "{name}");
         remove_input_times(&mut report);
         let legacy = check_player(&report, &report["players"][0]);
-        assert_eq!(
-            (legacy.frames, legacy.hash),
-            (frames, legacy_hash),
-            "{name}"
-        );
+        assert_eq!((legacy.frames, legacy.hash), (frames, legacy_hash), "{name}");
     }
 }
 
@@ -420,10 +399,7 @@ fn input_times_restore_all_32_notes_missed_at_frame_time() {
                 (46600, 2),
             ],
         ),
-        (
-            "D-dance-solo-medium-sloppy.json",
-            &[(4800, 5), (32400, 1), (47200, 0)],
-        ),
+        ("D-dance-solo-medium-sloppy.json", &[(4800, 5), (32400, 1), (47200, 0)]),
     ];
     let mut restored = 0;
     for &(name, notes) in cases {
@@ -432,10 +408,7 @@ fn input_times_restore_all_32_notes_missed_at_frame_time() {
         remove_input_times(&mut report);
         let legacy = check_player(&report, &report["players"][0]);
         for note in notes {
-            assert!(
-                !legacy.hits.contains(note),
-                "{name} {note:?} was already hit"
-            );
+            assert!(!legacy.hits.contains(note), "{name} {note:?} was already hit");
             assert!(timed.hits.contains(note), "{name} {note:?} still missed");
             restored += 1;
         }

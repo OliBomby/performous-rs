@@ -6,10 +6,7 @@ use super::{
 };
 use crate::database::{decode, types::Records};
 use crate::library::{Live, Song};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 use crate::profiles::Profiles;
 use crate::{profiles::ScoreEntry, settings::Registry};
 use std::{io, path::PathBuf};
@@ -102,13 +99,7 @@ impl Book {
 
     /// Rankings mix tracks, but each track has its own high-score cutoff.
     /// Check again after each award because it may have filled the last slot.
-    pub fn seek_eligible(
-        &self,
-        board: &mut Board,
-        song: u32,
-        level: u16,
-        minimum: u32,
-    ) -> Result<bool, String> {
+    pub fn seek_eligible(&self, board: &mut Board, song: u32, level: u16, minimum: u32) -> Result<bool, String> {
         while let Some(row) = board.rows().first() {
             if row.eligible(&self.history, song, level, minimum)? {
                 return Ok(true);
@@ -118,13 +109,7 @@ impl Book {
         Ok(false)
     }
 
-    pub fn credit(
-        &mut self,
-        board: &Board,
-        song: u32,
-        level: u16,
-        minimum: u32,
-    ) -> Result<bool, String> {
+    pub fn credit(&mut self, board: &Board, song: u32, level: u16, minimum: u32) -> Result<bool, String> {
         let Some(row) = board.rows().first() else {
             return Ok(false);
         };
@@ -194,7 +179,9 @@ impl Book {
             } else {
                 dates.display(entry.timestamp, false)?
             };
-            crate::catalog::NUMBERS.score_column(&mut score, entry.score);
+            use std::fmt::Write;
+            score.clear();
+            write!(score, "{:>10}", entry.score).unwrap();
             line.append(
                 text,
                 entry,
@@ -286,11 +273,7 @@ impl Book {
         record(
             System::Database,
             Level::Error,
-            format!(
-                "Cannot find player id for player={}",
-                self.players.current_name()
-            )
-            .as_bytes(),
+            format!("Cannot find player id for player={}", self.players.current_name()).as_bytes(),
         );
     }
 }
@@ -315,11 +298,7 @@ fn rankings_survive_playing_an_older_copy_of_a_rescanned_chart() {
 
     // Score entry still sees the queued chart. A rescan can replace either
     // object in the catalog while the browser is holding its snapshot.
-    let id = book
-        .songs
-        .lookup(&queued.song.read(), &Text)
-        .unwrap()
-        .unwrap();
+    let id = book.songs.lookup(&queued.song.read(), &Text).unwrap().unwrap();
     book.history
         .insert(
             crate::database::types::Score {
@@ -374,7 +353,6 @@ fn returning_to_the_browser_reorders_rankings_after_scoring() {
         let access = SongAccess {
             store: &store,
             book: &book,
-            charts: &Text,
         };
         browser.refresh(&access).unwrap();
         browser.update(&access).unwrap();
@@ -384,7 +362,6 @@ fn returning_to_the_browser_reorders_rankings_after_scoring() {
         let access = SongAccess {
             store: &store,
             book: &book,
-            charts: &Text,
         };
         browser.search(&access, "").unwrap();
         browser.update(&access).unwrap();

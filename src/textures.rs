@@ -241,10 +241,7 @@ impl Jobs {
             }
             return Ok(ticket);
         }
-        let ticket = state
-            .last
-            .checked_add(1)
-            .ok_or("Texture tickets exhausted")?;
+        let ticket = state.last.checked_add(1).ok_or("Texture tickets exhausted")?;
         state.last = ticket;
         if path.is_empty() {
             // The host treats an empty path as an already completed bitmap.
@@ -288,9 +285,7 @@ impl Jobs {
     pub fn wait(&self) -> Load {
         let mut state = self
             .wake
-            .wait_while(self.lock(), |state| {
-                !state.stopped && state.pending.is_empty()
-            })
+            .wait_while(self.lock(), |state| !state.stopped && state.pending.is_empty())
             .unwrap_or_else(|e| e.into_inner());
         if !state.stopped
             && let Some((ticket, path)) = state.next_request()

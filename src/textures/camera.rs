@@ -62,13 +62,7 @@ impl Camera {
         self.lock().running
     }
 
-    pub fn submit(
-        &self,
-        width: u32,
-        height: u32,
-        stride: usize,
-        pixels: &[u8],
-    ) -> Result<(), &'static str> {
+    pub fn submit(&self, width: u32, height: u32, stride: usize, pixels: &[u8]) -> Result<(), &'static str> {
         self.submit_frame(
             None,
             Captured {
@@ -80,11 +74,7 @@ impl Camera {
         )
     }
 
-    pub(super) fn submit_frame(
-        &self,
-        expected: Option<u64>,
-        frame: Captured<'_>,
-    ) -> Result<(), &'static str> {
+    pub(super) fn submit_frame(&self, expected: Option<u64>, frame: Captured<'_>) -> Result<(), &'static str> {
         let Captured {
             width,
             height,
@@ -118,8 +108,7 @@ impl Camera {
             dst.copy_from_slice(&pixels[..row * rows]);
         } else {
             for y in 0..rows {
-                dst[y * pitch..y * pitch + row]
-                    .copy_from_slice(&pixels[y * stride..y * stride + row]);
+                dst[y * pitch..y * pitch + row].copy_from_slice(&pixels[y * stride..y * stride + row]);
             }
         }
         let image = Raster {

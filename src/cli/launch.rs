@@ -1,14 +1,13 @@
 use super::{
-    audio_usage, parse,
-    types::{Argument, AudioProbe, Features, Options},
+    audio_usage,
+    desktop::{Desktop, DesktopBuild, desktop_probe},
+    parse,
+    types::{Argument, Options},
     usage,
 };
-use crate::logging::{
-    self,
-    types::{Level, System},
-};
+use crate::logging::{self, Level, System};
 
-use crate::{game::Running, graph::AssetResult, settings::Registry};
+use crate::graph::AssetResult;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Exit {
@@ -43,95 +42,9 @@ fn feature_report(package: &str, version: &str, midi: bool, webcam: bool, server
     )
 }
 
-// PortAudio requires one termination per successful initialization.
-// Keep the library alive until every stream and the log have closed.
-pub(super) trait Driver {
-    fn initialize(&self) -> i32;
-    fn error_text(&self, code: i32) -> &str;
-    fn terminate(&self);
-}
-
-struct AudioLibrary<D: Driver>(D);
-
-impl<D: Driver> AudioLibrary<D> {
-    fn open(driver: D) -> Result<Self, String> {
-        let code = driver.initialize();
-        if code != 0 {
-            let error = driver.error_text(code);
-            return Err(format!("Pa_Initialize failed: {error} ({code})\n"));
-        }
-        Ok(Self(driver))
-    }
-}
-
-impl<D: Driver> Drop for AudioLibrary<D> {
-    fn drop(&mut self) {
-        self.0.terminate();
-    }
-}
-
-pub(super) trait Host {
-    type Audio: Driver;
-
-    fn print(&mut self, error: bool, bytes: &[u8]);
-    fn audio_driver(&mut self) -> Self::Audio;
-    fn start_log(&mut self, console: Level, package: &str, version: &str) -> AssetResult<()>;
-    fn features(&self) -> Features;
-    fn configure(&mut self) -> AssetResult<()>;
-    fn settings(&self) -> &Registry;
-    fn audio_probe(&mut self) -> AssetResult<AudioProbe<'_>>;
-    fn joystick(&mut self, title: &str) -> AssetResult<()>;
-    fn load_catalog(&mut self) -> AssetResult<()> {
-        crate::settings::open_desktop_catalog(&mut self.settings().setting("game/language").edit())
-    }
-    fn open_game(&mut self, directory: &[u8], title: &str) -> AssetResult<Running>;
-}
-
-// Keep a failed game alive through its diagnostic. On normal teardown
-// close the game before the host's log and terminate PortAudio last.
-pub(super) struct Startup<H: Host> {
-    game: Option<Running>,
-    host: H,
-    audio: Option<AudioLibrary<H::Audio>>,
-}
-
-impl<H: Host> Startup<H> {
-    pub(super) fn new(host: H) -> Self {
-        Self {
-            game: None,
-            host,
-            audio: None,
-        }
-    }
-}
-
-fn initialize(
-    startup: &mut Startup<impl Host>,
-    level: &[u8],
-    package: &str,
-    version: &str,
-) -> AssetResult<bool> {
-    let app = &mut startup.host;
-    let upper = crate::encoding::map_case(level, crate::encoding::types::Mapping::Upper)?;
-    let console = logging::level(&upper);
-    match AudioLibrary::open(app.audio_driver()) {
-        Ok(audio) => startup.audio = Some(audio),
-        Err(message) => {
-            app.print(true, message.as_bytes());
-            return Ok(false);
-        }
-    }
-    app.start_log(console, package, version)?;
-    Ok(true)
-}
-
-pub(super) fn run(
-    startup: &mut Startup<impl Host>,
-    args: Vec<Argument>,
-    package: &str,
-    version: &str,
-) -> Result<bool, Box<dyn std::error::Error>> {
-    let app = &mut startup.host;
+pub(super) fn run(app: &mut Desktop, args: Vec<Argument>, build: &DesktopBuild) -> AssetResult<bool> {
+    let package = build.package;
+    let version = build.version;
     let options = parse(args);
     if !options.diagnostic.is_empty() {
         app.print(true, &options.diagnostic);
@@ -146,40 +59,35 @@ pub(super) fn run(
             }
         });
     }
-    if !initialize(startup, &options.log.bytes, package, &diagnostic_version)? {
+    if !app.initialize(&options.log.bytes, build, &diagnostic_version)? {
         return Ok(false);
     }
-    let app = &mut startup.host;
-    let features = app.features();
     let report = feature_report(
         package,
         &diagnostic_version,
-        features.midi,
-        features.webcam,
-        features.server,
+        build.midi,
+        build.webcam,
+        cfg!(feature = "webserver"),
     );
     logging::record(System::Logger, Level::Notice, report.as_bytes());
-    app.configure()?;
+    crate::settings::load_desktop()?;
+    let settings = crate::settings::desktop_settings();
     if options.audiohelp {
         let message = b"Starting the audio subsystem for audiohelp (errors printed on console may be ignored).";
         logging::record(System::Logger, Level::Notice, message);
         // Keep the probed streams open until stdout has flushed.
-        let probe = app.audio_probe()?;
+        let probe = desktop_probe();
         let _session = crate::devices::open_audio(probe.devices, probe.settings())?;
         let mut report = crate::devices::discover_report(probe.devices)?;
         report.push_str(audio_usage());
         app.print(false, report.as_bytes());
         return Ok(true);
     }
-    for (name, list) in [
-        ("paths/songs", options.folders),
-        ("audio/devices", options.devices),
-    ] {
+    for (name, list) in [("paths/songs", options.folders), ("audio/devices", options.devices)] {
         if !list.is_empty() {
-            let binding = app.settings().setting(name);
+            let binding = settings.setting(name);
             let mut item = binding.edit();
-            item.check_list()?;
-            let fields = &mut item.value.text;
+            let fields = item.list_mut()?;
             fields.clear();
             fields.extend(
                 list.into_iter()
@@ -204,10 +112,10 @@ pub(super) fn run(
         }
     } else {
         logging::record(System::Logger, Level::Info, b"Loading assets...");
-        app.load_catalog()?;
-        let game = app.open_game(&options.songlist.bytes, &title)?;
-        startup.game.insert(game).run(features.webcam)?;
-        startup.game = None;
+        crate::settings::open_desktop_catalog(&mut settings.setting("game/language").edit())?;
+        let game = crate::game::open_game(&options.songlist.bytes, &title, version, desktop_probe())?;
+        app.game.insert(game).run(build.webcam)?;
+        app.game = None;
     }
     logging::record(System::Logger, Level::Info, b"Exiting normally.");
     Ok(true)
@@ -221,10 +129,7 @@ mod tests {
     #[test]
     fn early_exits_do_not_create_audio_or_load_configuration() {
         for (args, expected) in [
-            (
-                vec!["--help", "--version", "--jstest"],
-                Exit::Print("Game v\n".into()),
-            ),
+            (vec!["--help", "--version", "--jstest"], Exit::Print("Game v\n".into())),
             (vec!["--help", "--audiohelp"], Exit::Print(usage().into())),
             (vec!["--audio", "-v"], Exit::Failure),
         ] {

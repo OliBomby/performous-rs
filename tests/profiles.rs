@@ -112,7 +112,9 @@ fn player_portrait_and_reflection_keep_the_image_aspect_ratio() {
 fn empty_picture_and_zero_player_id_survive_database_loading() {
     use performous::{database::decode, settings::Registry};
     let mut players = new_profiles();
-    let rows = decode(r#"<performous><players><player name="Singer" id="0"><picture/></player></players></performous>"#).unwrap();
+    let rows =
+        decode(r#"<performous><players><player name="Singer" id="0"><picture/></player></players></performous>"#)
+            .unwrap();
     players.load(rows.players, &Registry::default()).unwrap();
     assert_eq!(players.current_name(), "Singer");
     assert!(players.picture(0).is_empty());

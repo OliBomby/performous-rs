@@ -5,7 +5,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const MISSING: &str = "Unable to find Performous data files. Install properly or set environment variable PERFORMOUS_ROOT.";
+const MISSING: &str =
+    "Unable to find Performous data files. Install properly or set environment variable PERFORMOUS_ROOT.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Platform {
@@ -67,11 +68,7 @@ fn locale(platform: Platform, base: &Path, installed: &Path) -> PathBuf {
     if dir.exists() { dir } else { PathBuf::new() }
 }
 
-pub(crate) fn system_paths(
-    shared: &str,
-    installed_locale: &str,
-    roaming: &[u8],
-) -> io::Result<SystemPaths> {
+pub(crate) fn system_paths(shared: &str, installed_locale: &str, roaming: &[u8]) -> io::Result<SystemPaths> {
     let platform = Platform::host();
     let exe = env::current_exe()?;
     let root = env::var_os("PERFORMOUS_ROOT").map(PathBuf::from);
@@ -165,10 +162,7 @@ mod tests {
         assert_eq!(Platform::Unix.start(binary, Some(root)).unwrap(), root);
         let path = Path::new("opt/bin/performous");
         assert_eq!(Platform::Mac.start(path, None).unwrap(), Path::new("opt"));
-        assert_eq!(
-            Platform::Windows.start(path, None).unwrap(),
-            Path::new("opt/bin")
-        );
+        assert_eq!(Platform::Windows.start(path, None).unwrap(), Path::new("opt/bin"));
     }
     #[test]
     fn searches_upward_and_prefers_build_catalogues_and_the_first_schema() {

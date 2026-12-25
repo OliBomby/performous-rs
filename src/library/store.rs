@@ -94,12 +94,11 @@ impl Progress {
     pub fn start(&self) -> bool {
         let mut state = self.0.status.load(Ordering::Acquire);
         while matches!(state, IDLE | FINISHED | NOTIFIED) {
-            match self.0.status.compare_exchange(
-                state,
-                SCANNING,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
+            match self
+                .0
+                .status
+                .compare_exchange(state, SCANNING, Ordering::AcqRel, Ordering::Acquire)
+            {
                 Ok(_) => return true,
                 Err(actual) => state = actual,
             }
@@ -113,12 +112,10 @@ impl Progress {
         self.0.status.store(CANCELLED, Ordering::Release);
     }
     pub fn finish(&self) {
-        let _ = self.0.status.compare_exchange(
-            SCANNING,
-            FINISHED,
-            Ordering::Release,
-            Ordering::Relaxed,
-        );
+        let _ = self
+            .0
+            .status
+            .compare_exchange(SCANNING, FINISHED, Ordering::Release, Ordering::Relaxed);
     }
     pub fn done(&self) -> bool {
         matches!(self.0.status.load(Ordering::Acquire), FINISHED | NOTIFIED)
@@ -163,13 +160,7 @@ impl Progress {
 impl Drop for Reload {
     fn drop(&mut self) {
         #[cfg(feature = "webserver")]
-        let _retired = self
-            .state
-            .0
-            .previous
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        let _retired = self.state.0.previous.lock().unwrap_or_else(|e| e.into_inner()).take();
         self.state.finish();
     }
 }
@@ -178,14 +169,8 @@ impl Drop for Reload {
 // only the live handle and the timestamp used to check the file again.
 pub enum Cached {
     Stale,
-    Saved {
-        header: Box<Header>,
-        random_index: i32,
-    },
-    Live {
-        chart: Song,
-        mtime: i64,
-    },
+    Saved { header: Box<Header>, random_index: i32 },
+    Live { chart: Song, mtime: i64 },
 }
 
 impl Cached {
@@ -238,10 +223,7 @@ impl Refresh {
             Candidate::Stale(path) => (path, Cached::Stale),
             Candidate::Saved(header) => (
                 header.filename.as_bytes().to_vec(),
-                Cached::Saved {
-                    header,
-                    random_index,
-                },
+                Cached::Saved { header, random_index },
             ),
         };
         self.previous.insert(key, entry);
@@ -257,9 +239,7 @@ impl Refresh {
 
     pub fn save(&mut self, path: impl AsRef<std::path::Path>, state: &Progress) -> io::Result<()> {
         if state.running() {
-            save_while(path.as_ref(), std::mem::take(&mut self.headers), || {
-                state.running()
-            })?;
+            save_while(path.as_ref(), std::mem::take(&mut self.headers), || state.running())?;
         }
         Ok(())
     }
@@ -378,10 +358,7 @@ impl Refresh {
                 Err(error) => {
                     // The iterator has consumed this child. Its siblings
                     // are still reachable even if the child could not open.
-                    use crate::logging::{
-                        record,
-                        types::{Level, System},
-                    };
+                    use crate::logging::{Level, System, record};
                     record(
                         System::Songs,
                         Level::Warning,

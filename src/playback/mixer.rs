@@ -74,10 +74,7 @@ impl Transport {
     }
 
     pub(super) fn scoring_position(&self) -> (f64, f64) {
-        (
-            self.position(),
-            f64::from_bits(self.seek_start.load(Ordering::Acquire)),
-        )
+        (self.position(), f64::from_bits(self.seek_start.load(Ordering::Acquire)))
     }
 
     pub fn duration(&self) -> f64 {
@@ -114,8 +111,7 @@ impl Transport {
 
     fn advance(&self, count: usize) -> i64 {
         let position = self.cursor.fetch_add(count as i64, Ordering::AcqRel);
-        self.clock
-            .sync(self.seconds(position), self.seconds(count as i64));
+        self.clock.sync(self.seconds(position), self.seconds(count as i64));
         position
     }
 }
@@ -214,9 +210,7 @@ impl Mixer {
             && self.level == 1.
             && self.speed == 0.
         {
-            let playing = track
-                .stream
-                .mix_direct(output, position, track.level as f32, volume);
+            let playing = track.stream.mix_direct(output, position, track.level as f32, volume);
             if suppress() {
                 super::suppress_center(output);
             }
@@ -242,12 +236,8 @@ impl Mixer {
                     }
                     live
                 }
-                Mix::Chart => track
-                    .stream
-                    .read(&mut self.samples, position, track.level as f32),
-                Mix::Instrumental(selected) if selected == index => {
-                    track.stream.read(&mut self.samples, position, 1.)
-                }
+                Mix::Chart => track.stream.read(&mut self.samples, position, track.level as f32),
+                Mix::Instrumental(selected) if selected == index => track.stream.read(&mut self.samples, position, 1.),
                 _ => {
                     // A zero-gain read can still clear the shared buffer at a
                     // seek or countdown boundary. Move past this block silently.
@@ -316,12 +306,7 @@ mod tests {
         }
         let check = |files: &crate::library::types::Music, mode, expected: &[(&str, f64)]| {
             let song = read_music(files, MIX_RATE, mode, false, 1., 0.).unwrap();
-            let levels: Vec<_> = song
-                .mixer
-                .tracks
-                .iter()
-                .map(|t| (t.name.as_str(), t.level))
-                .collect();
+            let levels: Vec<_> = song.mixer.tracks.iter().map(|t| (t.name.as_str(), t.level)).collect();
             assert_eq!(levels, expected);
         };
         let muted = PlaybackMode::Stage { mute_vocals: true };
@@ -438,9 +423,7 @@ mod tests {
                 let make = || {
                     let mut source = stream(257, 512);
                     source.configure(0.55, 1.5848932);
-                    let pcm = (0..257)
-                        .map(|i| (i * 11909 + 32768) as i16)
-                        .collect::<Vec<_>>();
+                    let pcm = (0..257).map(|i| (i * 11909 + 32768) as i16).collect::<Vec<_>>();
                     source.write(&pcm, 0);
                     source
                 };
@@ -461,9 +444,7 @@ mod tests {
                     (562, 8, 77),
                 ] {
                     time.seek(at as f64 / 1024.);
-                    let mut expected = (0..n)
-                        .map(|j| [-0., 0., -0.07, 0.241][j % 4])
-                        .collect::<Vec<f32>>();
+                    let mut expected = (0..n).map(|j| [-0., 0., -0.07, 0.241][j % 4]).collect::<Vec<f32>>();
                     let mut actual = expected.clone();
                     let mut scratch = vec![0.; n];
                     let playing = reference.read(&mut scratch, at, level as f32);
@@ -477,10 +458,7 @@ mod tests {
                     );
                     assert_eq!(mix.render(&time, &mut actual, volume), playing);
                     assert!(
-                        actual
-                            .iter()
-                            .zip(expected)
-                            .all(|(a, b)| a.to_bits() == b.to_bits()),
+                        actual.iter().zip(expected).all(|(a, b)| a.to_bits() == b.to_bits()),
                         "at {at}, level {level}, volume {volume}, preview {preview}, suppress {suppress}"
                     );
                 }
@@ -491,10 +469,7 @@ mod tests {
 
     #[test]
     fn effects_mix_without_per_hit_storage() {
-        assert_eq!(
-            std::mem::size_of::<Effect>(),
-            std::mem::size_of::<Option<i64>>()
-        );
+        assert_eq!(std::mem::size_of::<Effect>(), std::mem::size_of::<Option<i64>>());
     }
 
     #[test]
@@ -505,9 +480,7 @@ mod tests {
                 let make = || {
                     let mut source = stream(257, 512);
                     source.configure(0.55, gain);
-                    let pcm = (0..257)
-                        .map(|i| (i * 11909 + 32768) as i16)
-                        .collect::<Vec<_>>();
+                    let pcm = (0..257).map(|i| (i * 11909 + 32768) as i16).collect::<Vec<_>>();
                     source.write(&pcm, 0);
                     source
                 };
@@ -522,9 +495,7 @@ mod tests {
                         hit.trigger();
                         position = Some(0);
                     }
-                    let mut expected = (0..n)
-                        .map(|j| [-0.0, 0., -0.07, 0.241][j % 4])
-                        .collect::<Vec<_>>();
+                    let mut expected = (0..n).map(|j| [-0.0, 0., -0.07, 0.241][j % 4]).collect::<Vec<_>>();
                     let mut actual = expected.clone();
                     if let Some(at) = position.take() {
                         let mut scratch = vec![0.; n];
@@ -536,10 +507,7 @@ mod tests {
                     hit.render_effect(&source, &mut actual, volume);
                     assert_eq!(hit.position, position);
                     assert!(
-                        actual
-                            .iter()
-                            .zip(expected)
-                            .all(|(a, b)| a.to_bits() == b.to_bits()),
+                        actual.iter().zip(expected).all(|(a, b)| a.to_bits() == b.to_bits()),
                         "block {i}, gain {gain}, volume {volume}"
                     );
                 }

@@ -34,9 +34,7 @@ impl Images for Buffer {
             }
             _ => panic!("unexpected attachment {part:?}"),
         };
-        self.events
-            .borrow_mut()
-            .push(if depth { "depth" } else { "color" });
+        self.events.borrow_mut().push(if depth { "depth" } else { "color" });
         if depth && self.fail_depth {
             return Err("Depth failed".into());
         }
@@ -102,27 +100,11 @@ impl Draw {
             failure: "",
         }
     }
-    fn frame(
-        &mut self,
-        layer: SceneLayer,
-        enabled: bool,
-        supported: bool,
-        mode: u16,
-        full: bool,
-    ) -> AssetResult<()> {
-        self.config
-            .setting("graphic/stereo3d")
-            .edit()
-            .set_flag(enabled)?;
-        self.config
-            .setting("graphic/stereo3dtype")
-            .edit()
-            .set_count(mode)?;
+    fn frame(&mut self, layer: SceneLayer, enabled: bool, supported: bool, mode: u16, full: bool) -> AssetResult<()> {
+        self.config.setting("graphic/stereo3d").edit().set_flag(enabled)?;
+        self.config.setting("graphic/stereo3dtype").edit().set_count(mode)?;
         self.supported = supported;
-        self.config
-            .setting("graphic/fullscreen")
-            .edit()
-            .set_flag(full)?;
+        self.config.setting("graphic/fullscreen").edit().set_flag(full)?;
         let result = render(self, layer);
         assert_eq!(self.depth, 0);
         self.check_restored();
@@ -172,10 +154,7 @@ impl Target for Draw {
         })
     }
     fn restore_program(&mut self, saved: &Change) {
-        assert_eq!(
-            (saved.previous, saved.generation, saved.changed),
-            (13, 7, true)
-        );
+        assert_eq!((saved.previous, saved.generation, saved.changed), (13, 7, true));
         assert!(self.stack.borrow().colors.is_empty());
         assert_eq!(self.stack.borrow().projections.len(), 1);
         self.released += 1;
@@ -331,17 +310,11 @@ fn one_scene_per_frame_and_left_eye_first() -> AssetResult<()> {
 fn restores_bindings_and_recovers_after_failed_draws() -> AssetResult<()> {
     let mut draw = Draw::new();
     draw.failure = "scene";
-    assert!(
-        draw.frame(SceneLayer::Screen, true, true, 1, false)
-            .is_err()
-    );
+    assert!(draw.frame(SceneLayer::Screen, true, true, 1, false).is_err());
     assert_eq!(draw.released, 0);
     for (failure, released) in [("bind", 0), ("setup", 1)] {
         draw.failure = failure;
-        assert!(
-            draw.frame(SceneLayer::Screen, true, true, 1, false)
-                .is_err()
-        );
+        assert!(draw.frame(SceneLayer::Screen, true, true, 1, false).is_err());
         assert_eq!(draw.released, released);
     }
     draw.failure = "right";
@@ -354,10 +327,7 @@ fn restores_bindings_and_recovers_after_failed_draws() -> AssetResult<()> {
     assert_eq!(draw.steps.last(), Some(&"banners"));
     draw.slot = Buffer::default();
     draw.failure = "depth";
-    assert!(
-        draw.frame(SceneLayer::Loading, true, true, 1, false)
-            .is_err()
-    );
+    assert!(draw.frame(SceneLayer::Loading, true, true, 1, false).is_err());
     assert!(!draw.slot.ready());
     draw.failure = "";
     draw.frame(SceneLayer::Loading, true, true, 1, false)?;
@@ -367,16 +337,14 @@ fn restores_bindings_and_recovers_after_failed_draws() -> AssetResult<()> {
 }
 
 #[test]
-fn nested_loading_frame_releases_drawing_borrows_and_restores_outer_projection() -> AssetResult<()>
-{
+fn nested_loading_frame_releases_drawing_borrows_and_restores_outer_projection() -> AssetResult<()> {
     let mut draw = Draw::new();
     draw.nested = true;
     draw.frame(SceneLayer::Screen, false, false, 0, false)?;
     assert_eq!(
         draw.steps,
         [
-            "clear", "mono", "direct", "screen", "clear", "mono", "direct", "loading", "swap",
-            "banners",
+            "clear", "mono", "direct", "screen", "clear", "mono", "direct", "loading", "swap", "banners",
         ]
     );
     Ok(())
@@ -384,10 +352,7 @@ fn nested_loading_frame_releases_drawing_borrows_and_restores_outer_projection()
 
 #[test]
 fn stereo_storage_uses_distinct_color_and_depth_textures() {
-    let names = Attachments {
-        color: 13,
-        depth: 31,
-    };
+    let names = Attachments { color: 13, depth: 31 };
     assert_eq!(*names.image(Attachment::COLOR), 13);
     assert_eq!(*names.image(Attachment::DEPTH), 31);
 }

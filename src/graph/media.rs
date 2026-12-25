@@ -206,8 +206,7 @@ impl Media {
         if !frame.pixels.is_empty() {
             let height = painter.screen_height();
             let area = movie_area(frame.aspect, height);
-            let blur = has_bars(area, height)
-                && BarStyle::from_setting(movie.bars.get().count()?) == BarStyle::Blurred;
+            let blur = has_bars(area, height) && BarStyle::from_setting(movie.bars.get().count()?) == BarStyle::Blurred;
             let levels = movie.levels(painter, frame.width, area)?;
             let uploaded = movie.image.upload(&frame, false, levels)?;
             if uploaded {
@@ -245,8 +244,7 @@ impl Media {
         if style == BarStyle::Blurred && movie.blur.is_none() {
             style = BarStyle::Darkened;
         }
-        let show_background =
-            matches!(style, BarStyle::Background | BarStyle::Darkened) && has_bars(area, height);
+        let show_background = matches!(style, BarStyle::Background | BarStyle::Darkened) && has_bars(area, height);
         let backdrop = if self.camera.is_some() {
             None
         } else if show_background {
@@ -268,7 +266,7 @@ impl Media {
             if show_background && bg.aspect > 0. {
                 bg.resize(Sizing::Outside, 1., height);
             }
-            painter.image_at(window, backdrop, &bg)?;
+            window.image_at(backdrop, &bg);
         }
         if alpha != 0. && !storage.empty() {
             // A window resize can expose a different mip level even while paused.
@@ -281,19 +279,19 @@ impl Media {
                         if let Some(blur) = &movie.blur
                             && style == BarStyle::Blurred
                         {
-                            painter.paint_quad(window, &blur.image, &bar)?;
+                            window.paint_quad(&blur.image, &bar);
                         } else {
                             painter.solid_strip(window, &bar.vertices)?;
                         }
                     }
                 }
-                painter.image_at(window, image, &area)?;
+                window.image_at(image, &area);
                 Ok(())
             };
             if alpha == 1. {
                 draw(window)?;
             } else {
-                painter.alpha(window, alpha, draw)?;
+                window.alpha(alpha, draw)?;
             }
         }
         Ok(())
@@ -339,9 +337,9 @@ impl Media {
             frames.recycle(frame.pixels);
         }
         let mirror = display::scale(-1., 1., 1.);
-        painter.transformed(window, Layer::Model, &mirror, |window| {
-            painter.image_at(window, &camera.image, &painter.area(&camera.image))
-        })?;
+        window.transformed(Layer::Model, &mirror, |window| {
+            window.image_at(&camera.image, &painter.area(&camera.image))
+        });
         Ok(())
     }
 
@@ -350,9 +348,7 @@ impl Media {
     }
 
     pub(crate) fn picture_aspect(&self, painter: &Painter) -> f32 {
-        self.picture
-            .as_ref()
-            .map_or(0., |image| painter.area(image).aspect)
+        self.picture.as_ref().map_or(0., |image| painter.area(image).aspect)
     }
 
     pub(crate) fn load_picture(&mut self, painter: &Painter, file: &[u8]) -> Result<()> {
@@ -371,7 +367,7 @@ impl Media {
 
     pub(crate) fn draw_picture(&self, painter: &Painter, window: &mut DrawState) -> Result<()> {
         if let Some(image) = self.picture.as_ref() {
-            painter.image_at(window, image, &painter.area(image))?;
+            window.image_at(image, &painter.area(image));
         }
         Ok(())
     }

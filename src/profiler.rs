@@ -59,11 +59,7 @@ impl Profile {
         }
         // The desktop sorted the name-ordered map by decreasing total time.
         let points = &mut self.checkpoints[..std::mem::take(&mut self.active)];
-        points.sort_unstable_by(|a, b| {
-            b.total
-                .total_cmp(&a.total)
-                .then_with(|| a.name.cmp(&b.name))
-        });
+        points.sort_unstable_by(|a, b| b.total.total_cmp(&a.total).then_with(|| a.name.cmp(&b.name)));
         let mut output = String::with_capacity(16 + name.len() + 32 * points.len());
         write!(output, "PROFILING {name}::: ").unwrap();
         for p in points {
@@ -91,11 +87,7 @@ mod tests {
         let mut profile = Profile::default();
         for width in [3, 1, 0, 3] {
             profile.begin_frame(0);
-            for (i, label) in ["draw", "swap", "events"]
-                .into_iter()
-                .take(width)
-                .enumerate()
-            {
+            for (i, label) in ["draw", "swap", "events"].into_iter().take(width).enumerate() {
                 profile.checkpoint(label, (i as i64 + 1) * 1_000_000);
             }
             assert_eq!(profile.checkpoint_count(), width);

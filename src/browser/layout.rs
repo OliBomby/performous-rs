@@ -35,11 +35,7 @@ pub fn pulse(idle: f64, seconds: f64, beats: &[f64], controllers: bool, quarter:
     (1.0 + (PI * phase).cos().abs().powf(10.0)) as f32
 }
 
-pub(crate) fn jukebox_cover(
-    cover: &mut super::types::Layout,
-    label: &super::types::Layout,
-    height: f32,
-) {
+pub(crate) fn jukebox_cover(cover: &mut super::types::Layout, label: &super::types::Layout, height: f32) {
     cover
         .left_at(label.left())
         .top_at(label.bottom_edge(height) + 0.05)
@@ -81,30 +77,14 @@ impl Screen {
             layout.controllers,
             layout.quarter,
         );
-        let selected = if self.menu == 1 {
-            layout.current
-        } else {
-            layout.total
-        };
-        let mut out = covers(
-            layout.current as f64,
-            selected,
-            layout.total,
-            layout.height,
-            beat,
-        );
+        let selected = if self.menu == 1 { layout.current } else { layout.total };
+        let mut out = covers(layout.current as f64, selected, layout.total, layout.height, beat);
         out.queue_brightness = if self.menu == 0 { beat } else { 1.0 };
         out
     }
 }
 
-pub fn covers(
-    position: f64,
-    selected: usize,
-    total: usize,
-    height: f32,
-    brightness: f32,
-) -> Covers {
+pub fn covers(position: f64, selected: usize, total: usize, height: f32, brightness: f32) -> Covers {
     let mut out = Covers::default();
     let base = position + 1.5 - 1.0;
     let shift = position - base;
@@ -179,11 +159,7 @@ pub fn icons(chart: &Chart, mut x: f32, width: f32) -> Icons {
 
 pub fn jukebox_title(position: f64, length: f64, has_background: bool) -> bool {
     let remaining = length - position;
-    let distance = if position < remaining {
-        position
-    } else {
-        remaining
-    };
+    let distance = if position < remaining { position } else { remaining };
     !has_background || distance < 3.0
 }
 

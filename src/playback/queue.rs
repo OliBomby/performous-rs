@@ -5,10 +5,7 @@ use super::types::Preparation;
 use super::{AudioReader, Mixer, Output, Ticket, Transport, mixer, transport};
 use super::{Preview, tempo::Detector};
 use crate::library::types::Music as Files;
-use crate::logging::{
-    self,
-    types::{Level, System},
-};
+use crate::logging::{self, Level, System};
 
 pub struct Music {
     time: Transport,
@@ -72,8 +69,7 @@ impl Music {
     }
 
     pub(super) fn attach_file(&mut self, name: String, reader: AudioReader) {
-        self.mixer
-            .attach(&mut self.time, name.clone(), reader.samples());
+        self.mixer.attach(&mut self.time, name.clone(), reader.samples());
         self.tracks.push(Track { name, reader });
     }
 }

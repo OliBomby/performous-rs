@@ -23,10 +23,7 @@ fn ensemble_order(tracks: &VocalParts) -> Vec<u16> {
     order.sort_by_key(|&index| match tracks.track(index.into()).id.as_str() {
         LEAD => 1,
         SECOND => 2,
-        id => id
-            .strip_prefix('P')
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(u32::MAX),
+        id => id.strip_prefix('P').and_then(|n| n.parse().ok()).unwrap_or(u32::MAX),
     });
     order
 }
@@ -58,11 +55,7 @@ fn part_names(tracks: &VocalParts) -> Vec<String> {
 impl Parts {
     fn new(players: usize, tracks: &VocalParts, labels: VoiceLabels, karaoke: bool) -> Self {
         let together = tracks.index_of(TOGETHER);
-        let ensemble = if karaoke
-            && tracks.tracks.len() >= 3
-            && together.is_none()
-            && tracks.index_of(BOTH).is_none()
-        {
+        let ensemble = if karaoke && tracks.tracks.len() >= 3 && together.is_none() && tracks.index_of(BOTH).is_none() {
             ensemble_order(tracks)
         } else {
             Vec::new()
@@ -76,11 +69,7 @@ impl Parts {
         } else {
             [LEAD, SECOND, BOTH].map(|id| tracks.resolve(id) as u16)
         };
-        let slots = if ensemble.is_empty() {
-            players.max(1)
-        } else {
-            players
-        };
+        let slots = if ensemble.is_empty() { players.max(1) } else { players };
         Self {
             labels,
             names: part_names(tracks),
@@ -154,11 +143,7 @@ impl Parts {
                 action: MenuAction::Track,
                 player,
                 caption: MenuCaption {
-                    name: self
-                        .names
-                        .get(usize::from(index))
-                        .cloned()
-                        .unwrap_or_default(),
+                    name: self.names.get(usize::from(index)).cloned().unwrap_or_default(),
                     comment: help.clone(),
                 },
             });
@@ -226,12 +211,7 @@ impl Default for StageMenu {
 
 impl Stage {
     /// Returns true for songs which can bypass the selector.
-    pub fn choose_parts(
-        &mut self,
-        players: usize,
-        tracks: &VocalParts,
-        labels: VoiceLabels,
-    ) -> bool {
+    pub fn choose_parts(&mut self, players: usize, tracks: &VocalParts, labels: VoiceLabels) -> bool {
         self.choose_parts_for_mode(players, tracks, labels, false)
     }
 
@@ -331,10 +311,7 @@ impl Stage {
         {
             let height = painter.screen_height();
             let grid = LyricGrid::new(parts.ensemble.len(), height);
-            let mut display =
-                self.visuals
-                    .popup
-                    .grid(painter, window, self.visuals.player.as_ref())?;
+            let mut display = self.visuals.popup.grid(painter, window, self.visuals.player.as_ref())?;
             // Use the song's row and column order, but pack the popup around
             // the widest caption and one mic icon instead of a whole phrase.
             let mut widest = 0_f32;
@@ -382,15 +359,10 @@ impl Stage {
                     &icons,
                 )?;
             }
-            return display.grid_hint(
-                &current.caption.comment,
-                panel_height * 0.5 + 0.04,
-                controls.1,
-            );
+            return display.grid_hint(&current.caption.comment, panel_height * 0.5 + 0.04, controls.1);
         }
         let rows = self.menu.rows.iter().map(|row| {
-            let color = (row.player < inputs.count())
-                .then(|| crate::playback::mic_color(inputs.name(row.player)));
+            let color = (row.player < inputs.count()).then(|| crate::playback::mic_color(inputs.name(row.player)));
             (row.caption.name.as_str(), color)
         });
         self.visuals.popup.draw(
@@ -433,10 +405,7 @@ impl Stage {
     }
 
     pub(super) fn activate(&mut self, decrease: bool) -> MenuAction {
-        use crate::logging::{
-            self,
-            types::{Level, System},
-        };
+        use crate::logging::{self, Level, System};
         let cursor = self.cursor();
         let Some(item) = self.menu.rows.get_mut(cursor) else {
             return MenuAction::Idle;
@@ -444,10 +413,9 @@ impl Stage {
         // Changing tracks can rebuild the menu and replace the caption.
         let debug = |line: String| logging::record(System::Logger, Level::Debug, line.as_bytes());
         match item.action {
-            MenuAction::Mode | MenuAction::Track => debug(format!(
-                "Trying to change value for menu option={}",
-                item.caption.name
-            )),
+            MenuAction::Mode | MenuAction::Track => {
+                debug(format!("Trying to change value for menu option={}", item.caption.name))
+            }
             MenuAction::Begin | MenuAction::Abort | MenuAction::Quit => {
                 debug(format!("Selected menu option={}", item.caption.name))
             }
@@ -492,10 +460,7 @@ mod tests {
         }
         stage.choose_parts(3, &tracks, VoiceLabels::default());
         let voices = stage.start_parts(&tracks);
-        assert_eq!(
-            voices.visible,
-            [LEAD, SECOND].map(|id| tracks.find(id) as u16)
-        );
+        assert_eq!(voices.visible, [LEAD, SECOND].map(|id| tracks.find(id) as u16));
     }
 
     #[test]
@@ -546,16 +511,10 @@ mod tests {
             assert_eq!(current.action, MenuAction::Track);
             assert_eq!(current.caption.name, id);
         }
-        assert_eq!(
-            stage.navigation(menu, NavButton::Right, false),
-            Command::Select
-        );
+        assert_eq!(stage.navigation(menu, NavButton::Right, false), Command::Select);
         stage.activate(false);
         assert_eq!(stage.selected_parts().selected, [order[7], order[1]]);
-        assert_eq!(
-            stage.navigation(menu, NavButton::Left, false),
-            Command::Decrease
-        );
+        assert_eq!(stage.navigation(menu, NavButton::Left, false), Command::Decrease);
         stage.activate(true);
         let voices = stage.start_parts(&tracks);
         assert_eq!(voices.selected, [order[1], order[7]]);
@@ -588,10 +547,7 @@ mod tests {
         for &part in &order[1..] {
             stage.activate(false);
             let voices = stage.selected_parts();
-            assert_eq!(
-                voices.selected,
-                [part, order[1], order[2], order[3], order[0]]
-            );
+            assert_eq!(voices.selected, [part, order[1], order[2], order[3], order[0]]);
             assert_eq!(voices.visible, order);
         }
     }
@@ -636,11 +592,7 @@ mod tests {
     fn xml_duets_default_to_distinct_parts_and_wait_for_both_singers() {
         let mut stage = stage();
         let mut tracks = vocal_parts(0);
-        for (id, name, end) in [
-            ("P1", "Alice", 2.),
-            ("P2", "Bob", 6.),
-            ("Together", "Alice & Bob", 2.),
-        ] {
+        for (id, name, end) in [("P1", "Alice", 2.), ("P2", "Bob", 6.), ("Together", "Alice & Bob", 2.)] {
             let mut part = vocal_part(id, name);
             part.line.notes.push(crate::charts::types::SungNote {
                 end,
@@ -763,11 +715,7 @@ mod tests {
             stage.move_menu(Command::Previous);
             assert_eq!(
                 stage.activate(false),
-                if skip {
-                    MenuAction::Skip
-                } else {
-                    MenuAction::Restart
-                }
+                if skip { MenuAction::Skip } else { MenuAction::Restart }
             );
             assert!(stage.rows().is_empty());
         }

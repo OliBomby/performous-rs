@@ -74,11 +74,7 @@ pub(super) struct DesktopCapture {
 impl DesktopCapture {
     #[cfg(windows)]
     pub(super) fn diagnostic(&self, bytes: &[u8]) -> bool {
-        let Some(installed) = self
-            ._stderr
-            .as_ref()
-            .and_then(|capture| capture.installed.as_ref())
-        else {
+        let Some(installed) = self._stderr.as_ref().and_then(|capture| capture.installed.as_ref()) else {
             return false;
         };
         installed.diagnostic(bytes);
@@ -94,11 +90,7 @@ impl DesktopCapture {
         match capture(InstalledStderr::install) {
             Ok(capture) if capture.installed.is_some() => {
                 log._stderr = Some(capture);
-                record(
-                    System::Stderr,
-                    Level::Info,
-                    b"Standard error output redirected here.",
-                );
+                record(System::Stderr, Level::Info, b"Standard error output redirected here.");
             }
             Ok(_) => {}
             Err(error) => {
@@ -123,11 +115,7 @@ fn consume(mut reader: PipeReader) -> u32 {
         while lines.advance() {
             message.truncate(prefix);
             message.extend_from_slice(lines.text());
-            let level = if lines.warning() {
-                Level::Warning
-            } else {
-                Level::Info
-            };
+            let level = if lines.warning() { Level::Warning } else { Level::Info };
             record(System::Stderr, level, &message);
         }
     }
@@ -175,8 +163,7 @@ impl Redirect {
             if line.get(9..13) == Some(b"]:::") || line.windows(8).any(|s| s == b" / ERROR") {
                 continue;
             }
-            self.warning = line.windows(4).any(|s| s == b"rror")
-                || (self.warning && line.first() == Some(&b' '));
+            self.warning = line.windows(4).any(|s| s == b"rror") || (self.warning && line.first() == Some(&b' '));
             self.count = self.count.wrapping_add(1);
             return true;
         }
@@ -240,11 +227,7 @@ mod tests {
         assert_eq!(child.stderr, b"console restored\n");
         #[cfg(windows)]
         assert_eq!(child.stderr, b"original\nconsole restored\r\n");
-        assert!(
-            child.status.success(),
-            "{}",
-            String::from_utf8_lossy(&child.stdout)
-        );
+        assert!(child.status.success(), "{}", String::from_utf8_lossy(&child.stdout));
     }
 
     #[cfg(unix)]
@@ -272,7 +255,10 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "logging::redirect::tests::library_exit_preserves_pending_diagnostics_and_reports_failure"])
+            .args([
+                "--exact",
+                "logging::redirect::tests::library_exit_preserves_pending_diagnostics_and_reports_failure",
+            ])
             .env(CHILD, dir.path())
             .output()
             .unwrap();

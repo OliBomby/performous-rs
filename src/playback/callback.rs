@@ -100,14 +100,10 @@ impl Inputs {
     // all resamplers here and publish them together after the last open.
     pub fn activate(&self, output: &Output) {
         if !self.mics.is_empty() {
-            output.monitors.0.get_or_init(|| {
-                Mutex::new(
-                    self.mics
-                        .iter()
-                        .map(|m| (m.mic.clone(), new_monitor(m.rate)))
-                        .collect(),
-                )
-            });
+            output
+                .monitors
+                .0
+                .get_or_init(|| Mutex::new(self.mics.iter().map(|m| (m.mic.clone(), new_monitor(m.rate))).collect()));
         }
     }
 }

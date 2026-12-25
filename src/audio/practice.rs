@@ -67,7 +67,7 @@ impl PracticePanel {
         let Some(theme) = &mut self.theme else {
             return Ok(());
         };
-        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
+        window.image_at(&theme.bg, &painter.area(&theme.bg));
         let mut note = painter.area(&theme.note);
         let mut sharp = painter.area(&theme.sharp);
         note.fixed_height(0.03);
@@ -89,13 +89,11 @@ impl PracticePanel {
                     (&mut note, &theme.note)
                 };
                 position(area, accidental, x, y);
-                painter.image_at(window, image, area)?;
+                window.image_at(image, area);
             }
         }
         if count != 0 && frame.frequency > 0. {
-            theme
-                .caption
-                .draw_bytes(painter, window, frame.caption().as_bytes())?;
+            theme.caption.draw_bytes(painter, window, frame.caption().as_bytes())?;
         }
         Ok(())
     }
@@ -104,8 +102,7 @@ impl PracticePanel {
 impl Practice {
     fn glyphs(&self) -> impl Iterator<Item = (bool, f32, f32)> + '_ {
         self.notes.iter().flat_map(|note| {
-            std::iter::once((false, note.x, note.y))
-                .chain(note.sharp.then_some((true, note.x, note.y)))
+            std::iter::once((false, note.x, note.y)).chain(note.sharp.then_some((true, note.x, note.y)))
         })
     }
 }

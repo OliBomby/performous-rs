@@ -125,21 +125,17 @@ impl Drop for Listener {
 pub fn listener(local: bool, port: u16, fallback: u16) -> std::io::Result<Box<Listener>> {
     let (tx, rx) = mpsc::channel(32);
     let (stop, mut shutdown) = watch::channel(false);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let worker = thread::Builder::new()
-        .name("performous-http".into())
-        .spawn(move || {
-            // Dropping the server future also cancels a pending bind retry.
-            // Dropping the runtime closes idle sockets and pending body reads.
-            runtime.block_on(async move {
-                tokio::select! {
-                    _ = shutdown.changed() => {}
-                    _ = serve(tx,local,port,fallback) => {}
-                }
-            });
-        })?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let worker = thread::Builder::new().name("performous-http".into()).spawn(move || {
+        // Dropping the server future also cancels a pending bind retry.
+        // Dropping the runtime closes idle sockets and pending body reads.
+        runtime.block_on(async move {
+            tokio::select! {
+                _ = shutdown.changed() => {}
+                _ = serve(tx,local,port,fallback) => {}
+            }
+        });
+    })?;
     Ok(Box::new(Listener {
         incoming: Mutex::new(rx),
         stop,
@@ -181,11 +177,7 @@ async fn serve(tx: mpsc::Sender<Event>, local: bool, port: u16, fallback: u16) {
         for attempt in 1..=3 {
             let mode = if local { "local" } else { "public" };
             let start = format!("Starting {mode} server on IP=http://{host}:{port}");
-            if tx
-                .send(Event::message(Kind::Starting, start))
-                .await
-                .is_err()
-            {
+            if tx.send(Event::message(Kind::Starting, start)).await.is_err() {
                 return;
             }
             match TcpListener::bind((host, port)).await {
@@ -203,14 +195,10 @@ async fn serve(tx: mpsc::Sender<Event>, local: bool, port: u16, fallback: u16) {
                             .await
                             .unwrap_or_else(|_| "localhost".into())
                     };
-                    let _ = tx
-                        .send(Event::message(Kind::Ready, format!("{ip}:{port}")))
-                        .await;
+                    let _ = tx.send(Event::message(Kind::Ready, format!("{ip}:{port}"))).await;
                     let router = Router::new().fallback(dispatch).with_state(tx.clone());
                     if let Err(error) = axum::serve(socket, router).await {
-                        let _ = tx
-                            .send(Event::message(Kind::Error, error.to_string()))
-                            .await;
+                        let _ = tx.send(Event::message(Kind::Error, error.to_string())).await;
                     }
                     return;
                 }
@@ -218,10 +206,7 @@ async fn serve(tx: mpsc::Sender<Event>, local: bool, port: u16, fallback: u16) {
         }
     }
     let _ = tx
-        .send(Event::message(
-            Kind::Error,
-            "Couldn't start webserver.".into(),
-        ))
+        .send(Event::message(Kind::Error, "Couldn't start webserver.".into()))
         .await;
 }
 
@@ -262,11 +247,7 @@ async fn dispatch(State(queue): State<mpsc::Sender<Event>>, request: Request) ->
         }
         Ok(Content::File(path, mime)) => match tokio::fs::read(path).await {
             Ok(bytes) => ([(header::CONTENT_TYPE, mime)], Body::from(bytes)).into_response(),
-            Err(error) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("INTERNAL ERROR: {error}"),
-            )
-                .into_response(),
+            Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, format!("INTERNAL ERROR: {error}")).into_response(),
         },
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

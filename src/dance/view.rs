@@ -1,7 +1,5 @@
 //! Dance pad lights, arrow strips and the transient judgement above each hit.
-use super::types::{
-    Arrow, Feedback, Icon, Layout, RenderedArrow, Scene, Sprite, Step, Tail, Vertex,
-};
+use super::types::{Arrow, DanceNote, Feedback, Icon, Layout, Run, Scene, Step, Tail, Vertex};
 use super::{ARROW_SIZE, Dance, PANELS, points};
 use crate::animation::Animation;
 use crate::display::dance_note;
@@ -18,69 +16,87 @@ pub(crate) fn new_view() -> Box<View> {
     })
 }
 
+impl Scene {
+    // Indices are local to the vertex slice uploaded for one texture run.
+    // A judgement uses a different shader and must precede the next arrow.
+    pub(super) fn push(
+        &mut self,
+        block: DanceNote,
+        panel: i32,
+        hold: Option<&Arrow>,
+        feedback: Feedback,
+        translate_rank: bool,
+    ) -> Result<(), &'static str> {
+        if self
+            .runs
+            .last()
+            .is_none_or(|run| run.kind != block.kind || !run.feedback.label.is_empty())
+        {
+            self.runs.push(Run {
+                kind: block.kind,
+                draws: self.draws.len()..self.draws.len(),
+                vertices: self.vertices.len()..self.vertices.len(),
+                feedback: Feedback::default(),
+                translate_rank: false,
+            });
+        }
+        let run = self.runs.last_mut().unwrap();
+        let start = run.vertices.len();
+        self.vertices.extend_from_slice(&icon(panel, block.kind == 2).vertices);
+        if let Some(arrow) = hold {
+            self.vertices.extend_from_slice(&tail(panel, arrow).vertices);
+        }
+        run.vertices.end = self.vertices.len();
+        i32::try_from(run.vertices.len()).map_err(|_| "Too many dance vertices")?;
+        self.draws.push(crate::graph::types::SpriteDraw {
+            block,
+            first: [start as i32, start as i32 + 4],
+            counts: [4, if hold.is_some() { 6 } else { 0 }],
+        });
+        run.draws.end = self.draws.len();
+        if !feedback.label.is_empty() {
+            run.feedback = feedback;
+            run.translate_rank = translate_rank;
+        }
+        Ok(())
+    }
+}
+
 impl View {
     /// Arrows, the beat strip and cursor uniforms use chart time. Glow
     /// animations keep advancing on the wall clock during a chart stop.
-    pub fn prepare(
+    pub(super) fn prepare(
         &mut self,
         game: &Dance,
         song_time: f64,
         layout: &Layout,
         beats: &[f64],
         scene: &mut Scene,
-    ) {
+    ) -> Result<(), &'static str> {
         let time = game.chart_time(song_time);
         // A beat half a second behind the cursor is above the pad.
         let first = crate::instrument::first_beat(beats, time - 0.5);
         strip_from(time, beats, first, layout, &mut scene.beats);
-        scene.cursors.clear();
+        scene.vertices.clear();
+        scene.draws.clear();
+        scene.runs.clear();
         for (i, &x) in layout.x.iter().take(layout.panels as usize).enumerate() {
-            scene.cursors.push(Sprite {
-                block: dance_note(
-                    0,
-                    self.brightness(i as u32),
-                    time,
-                    layout.scale,
-                    x,
-                    layout.cursor,
-                ),
-                icon: icon(i as i32, false),
-            });
+            let block = dance_note(0, self.brightness(i as u32), time, layout.scale, x, layout.cursor);
+            scene.push(block, i as i32, None, Feedback::default(), false)?;
         }
-        scene.notes.clear();
-        scene.tails.clear();
         game.visit_arrows(time, layout, |step, arrow| {
             let feedback = self.feedback(step, &arrow, layout.scale);
             let hold = arrow.kind == 2;
-            let panel = if step.mine && !hold {
-                -1
-            } else {
-                step.panel as i32
-            };
-            let sprite = Sprite {
-                block: dance_note(
-                    arrow.kind,
-                    feedback.glow,
-                    time,
-                    layout.scale,
-                    arrow.x,
-                    arrow.y,
-                ),
-                icon: icon(panel, hold),
-            };
-            let has_tail = hold && arrow.length > 0.;
-            let tail_index = scene.tails.len();
-            if has_tail {
-                scene.tails.push(tail(panel, &arrow));
-            }
-            scene.notes.push(RenderedArrow {
-                sprite,
-                has_tail,
-                tail_index,
-                translate_rank: step.score != 0 && !arrow.holding,
+            let panel = if step.mine && !hold { -1 } else { step.panel as i32 };
+            let block = dance_note(arrow.kind, feedback.glow, time, layout.scale, arrow.x, arrow.y);
+            scene.push(
+                block,
+                panel,
+                (hold && arrow.length > 0.).then_some(&arrow),
                 feedback,
-            });
-        });
+                step.score != 0 && !arrow.holding,
+            )
+        })
     }
 
     pub(crate) fn reset_hits(&mut self, count: usize) {
@@ -99,9 +115,7 @@ impl View {
     }
 
     pub fn brightness(&self, panel: u32) -> f32 {
-        self.pressed
-            .get(panel as usize)
-            .map_or(0., |v| v.get() as f32)
+        self.pressed.get(panel as usize).map_or(0., |v| v.get() as f32)
     }
 
     pub fn feedback(&mut self, step: &Step, arrow: &Arrow, scale: f32) -> Feedback {
@@ -126,11 +140,7 @@ impl View {
             result.label = "HOLD";
             (1., 1.)
         } else if glow > 0. {
-            result.label = if step.score == 0 {
-                "FAIL!"
-            } else {
-                rank(step.error)
-            };
+            result.label = if step.score == 0 { "FAIL!" } else { rank(step.error) };
             (glow, 1. - glow)
         } else {
             return result;
@@ -176,18 +186,13 @@ fn pair(panel: i32, y: f32, v: f32) -> [Vertex; 2] {
     } else {
         (panel as f32 / 8., (panel as f32 + 1.) / 8.)
     };
-    [
-        vertex(-ARROW_SIZE, y, left, v),
-        vertex(ARROW_SIZE, y, right, v),
-    ]
+    [vertex(-ARROW_SIZE, y, left, v), vertex(ARROW_SIZE, y, right, v)]
 }
 
 pub fn icon(panel: i32, hold: bool) -> Icon {
     let [a, b] = pair(panel, -ARROW_SIZE, 0.);
     let [c, d] = pair(panel, ARROW_SIZE, if hold { 1. / 3. } else { 1. });
-    Icon {
-        vertices: [a, b, c, d],
-    }
+    Icon { vertices: [a, b, c, d] }
 }
 
 pub fn tail(panel: i32, arrow: &Arrow) -> Tail {
@@ -244,7 +249,7 @@ mod tests {
         let beats: Vec<f64> = (0..4096).map(|i| f64::from(i) * 0.25).collect();
         for time in [990.52, 1.5, 0., -3., 122.0, 1100.] {
             beat_strip(time, &beats, &layout, &mut all);
-            view.prepare(&game, time, &layout, &beats, &mut scene);
+            view.prepare(&game, time, &layout, &beats, &mut scene).unwrap();
             let strip = &scene.beats;
             assert!(strip.len() <= 26);
             let offset = all.len() - strip.len();
@@ -267,10 +272,7 @@ mod tests {
             types::{Scene, Stop},
         };
         WALL.set(0);
-        let mut game = new_dance(vec![Stop {
-            time: 1.,
-            duration: 1.,
-        }]);
+        let mut game = new_dance(vec![Stop { time: 1., duration: 1. }]);
         game.set_steps(vec![
             Step {
                 begin: 1.,
@@ -300,35 +302,32 @@ mod tests {
         view.light(2, true);
         let mut scene = Scene::default();
         let layout = layout("dance-single");
-        view.prepare(&game, 1.25, &layout, &[0., 1., 2.], &mut scene);
-        assert_eq!(scene.cursors.len(), 4);
-        assert_eq!(scene.cursors[2].block.glow, 1.);
-        assert_eq!(
-            scene.cursors[2].block.position,
-            [layout.x[2], layout.cursor]
-        );
-        assert_eq!(scene.cursors[2].block.clock, 1.);
-        assert_eq!(scene.notes.len(), 3);
-        assert_eq!(scene.notes[0].sprite.block.kind, 1);
-        assert_eq!(scene.notes[1].sprite.block.kind, 3);
-        assert_eq!(scene.notes[1].sprite.icon.vertices[1].uv[0], 1.);
-        assert_eq!(scene.notes[2].sprite.block.kind, 2);
-        assert_eq!(scene.notes[2].feedback.label, "HOLD");
-        assert!(!scene.notes[2].translate_rank);
-        assert!(scene.notes[2].has_tail);
-        assert_eq!(scene.tails.len(), 1);
-        let addr = scene.notes.as_ptr();
+        view.prepare(&game, 1.25, &layout, &[0., 1., 2.], &mut scene).unwrap();
+        assert_eq!(scene.runs[0].draws.len(), 4);
+        assert_eq!(scene.draws[2].block.glow, 1.);
+        assert_eq!(scene.draws[2].block.position, [layout.x[2], layout.cursor]);
+        assert_eq!(scene.draws[2].block.clock, 1.);
+        assert_eq!(scene.draws.len(), 7);
+        assert_eq!(scene.draws[4].block.kind, 1);
+        assert_eq!(scene.draws[5].block.kind, 3);
+        assert_eq!(scene.vertices[scene.runs[2].vertices.start + 1].uv[0], 1.);
+        assert_eq!(scene.draws[6].block.kind, 2);
+        assert_eq!(scene.runs[3].feedback.label, "HOLD");
+        assert!(!scene.runs[3].translate_rank);
+        assert_eq!(scene.draws[6].counts, [4, 6]);
+        assert_eq!(scene.runs[3].vertices.len(), 10);
+        let addr = scene.vertices.as_ptr();
         WALL.set(100_000_000);
-        view.prepare(&game, 1.75, &layout, &[0., 1., 2.], &mut scene);
-        assert_eq!(scene.notes.as_ptr(), addr);
-        assert_eq!(scene.notes[0].sprite.block.clock, 1.);
-        assert_eq!(scene.notes[0].feedback.label, "Perfect!");
-        assert!(scene.notes[0].translate_rank);
-        assert_eq!(scene.tails.len(), 1);
-        view.prepare(&game, 6., &layout, &[], &mut scene);
-        assert_eq!(scene.cursors.len(), 4);
-        assert!(scene.notes.is_empty());
-        assert!(scene.tails.is_empty());
+        view.prepare(&game, 1.75, &layout, &[0., 1., 2.], &mut scene).unwrap();
+        assert_eq!(scene.vertices.as_ptr(), addr);
+        assert_eq!(scene.draws[4].block.clock, 1.);
+        assert_eq!(scene.runs[1].feedback.label, "Perfect!");
+        assert!(scene.runs[1].translate_rank);
+        assert_eq!(scene.runs[3].vertices.len(), 10);
+        view.prepare(&game, 6., &layout, &[], &mut scene).unwrap();
+        assert_eq!(scene.runs[0].draws.len(), 4);
+        assert_eq!(scene.runs.len(), 1);
+        assert_eq!(scene.vertices.len(), 16);
     }
 
     #[test]
@@ -352,10 +351,7 @@ mod tests {
         assert_eq!(feedback.label, "Excellent!-");
         assert_eq!(feedback.depth, 0.25);
         assert_eq!(feedback.alpha, 0.5f64.sqrt() as f32);
-        assert_eq!(
-            feedback.width,
-            (2. * 0.6 * f64::from(ARROW_SIZE) * 3.5) as f32
-        );
+        assert_eq!(feedback.width, (2. * 0.6 * f64::from(ARROW_SIZE) * 3.5) as f32);
         arrow.holding = true;
         let hold = view.feedback(&note, &arrow, 2.);
         assert_eq!((hold.label, hold.depth, hold.alpha), ("HOLD", 0.5, 1.));

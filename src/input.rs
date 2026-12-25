@@ -181,8 +181,7 @@ pub mod types {
     }
     pub struct Definition {
         pub index: usize,
-        /// The filter needs native expression semantics (for example
-        /// backreferences). Both matchers run in Rust.
+        /// Retained for callers of the old API. All accepted filters now use Rust regex.
         pub native: bool,
         pub replaced: bool,
     }
@@ -283,15 +282,7 @@ impl Router {
         };
         batch.mapped = true;
         let v = event.value;
-        let mut values = [
-            v,
-            v.clamp(0.0, 1.0),
-            (-v).clamp(0.0, 1.0),
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-        ];
+        let mut values = [v, v.clamp(0.0, 1.0), (-v).clamp(0.0, 1.0), 0.0, 0.0, 0.0, 0.0];
         let count = if (HAT..=HAT + 0xffff).contains(&event.hw) {
             for (slot, mask) in values[3..].iter_mut().zip([1, 4, 8, 2]) {
                 *slot = f64::from((v as u32 & mask) != 0);

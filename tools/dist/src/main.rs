@@ -14,12 +14,9 @@ mod windows;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn run(command: &mut Command) -> Result {
-    let status = command.status().map_err(|e| {
-        format!(
-            "Cannot run {}: {e}",
-            command.get_program().to_string_lossy()
-        )
-    })?;
+    let status = command
+        .status()
+        .map_err(|e| format!("Cannot run {}: {e}", command.get_program().to_string_lossy()))?;
     if !status.success() {
         return Err(format!("Command failed: {command:?}").into());
     }
@@ -42,15 +39,7 @@ fn copy(src: impl AsRef<Path>, dest: &Path) -> Result {
 }
 
 fn install_data(data: &Path, locales: &Path, msgfmt: impl Fn() -> Command) -> Result {
-    for name in [
-        "config",
-        "backgrounds",
-        "fonts",
-        "shaders",
-        "sounds",
-        "themes",
-        "xsl",
-    ] {
+    for name in ["config", "backgrounds", "fonts", "shaders", "sounds", "themes", "xsl"] {
         copy(Path::new("data").join(name), &data.join(name))?;
     }
     copy("LICENSE.md", &data.join("LICENSE.md"))?;
@@ -100,11 +89,7 @@ fn build(cargo: &mut Command) -> Result<Build> {
     // Use the same version as the executable, including Git and release overrides.
     let mut version = None;
     let mut executable = None;
-    for line in output
-        .stdout
-        .split(|&b| b == b'\n')
-        .filter(|l| !l.is_empty())
-    {
+    for line in output.stdout.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
         let item: Value = serde_json::from_slice(line)?;
         if item["target"]["name"] == "performous"
             && let Some(path) = item["executable"].as_str()
@@ -142,9 +127,7 @@ fn main() -> Result {
     let option = extra.as_deref().map(|s| s.to_str().unwrap_or_default());
     if !matches!(
         (system, option),
-        ("windows", None | Some("--installer" | "--setup"))
-            | ("macos", None | Some("--dmg"))
-            | ("linux", None)
+        ("windows", None | Some("--installer" | "--setup")) | ("macos", None | Some("--dmg")) | ("linux", None)
     ) || (option == Some("--setup") && dir.is_some())
         || (system != env::consts::OS && !(cfg!(target_os = "linux") && system == "windows"))
     {
@@ -152,10 +135,7 @@ fn main() -> Result {
     }
     #[cfg(any(windows, target_os = "linux"))]
     if option == Some("--setup") {
-        println!(
-            "Windows build tools ready in {}",
-            windows::setup()?.display()
-        );
+        println!("Windows build tools ready in {}", windows::setup()?.display());
         return Ok(());
     }
     let dir = dir.unwrap_or_else(|| Path::new("target/dist").join(system));
@@ -170,11 +150,7 @@ fn main() -> Result {
         "macos" => macos::package(&mut cargo, &dir, option == Some("--dmg"))?,
         _ => {
             copy(build(&mut cargo)?.executable, &dir.join("bin/performous"))?;
-            install_data(
-                &dir.join("share/games/performous"),
-                &dir.join("share/locale"),
-                msgfmt,
-            )?;
+            install_data(&dir.join("share/games/performous"), &dir.join("share/locale"), msgfmt)?;
             copy(
                 "data/performous.desktop",
                 &dir.join("share/applications/performous.desktop"),

@@ -39,10 +39,7 @@ pub(crate) fn with_input<T, R>(
     call: impl for<'a> FnOnce(Input<'a, T>, Capacity<'a>) -> Result<R, String>,
 ) -> Result<R, String> {
     let len = i32::try_from(bytes.len()).map_err(|_| TOO_LONG)?;
-    call(
-        Input(bytes.as_ptr(), PhantomData),
-        Capacity(len, PhantomData),
-    )
+    call(Input(bytes.as_ptr(), PhantomData), Capacity(len, PhantomData))
 }
 
 // SAFETY: u_errorName maps a status to a static ICU error string.
@@ -52,7 +49,5 @@ unsafe extern "C" {
     safe fn error_name(status: i32) -> CStrPtr<'static>;
 }
 pub(crate) fn diagnostic(status: i32) -> &'static str {
-    error_name(status)
-        .to_str()
-        .expect("ICU error names are ASCII")
+    error_name(status).to_str().expect("ICU error names are ASCII")
 }

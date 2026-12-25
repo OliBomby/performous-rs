@@ -53,14 +53,14 @@ impl PlayerScreen {
         drop(song);
         host.performance.audio.fade_music(settings)?;
         self.entry.localize(super::types::Labels {
-            empty: painter.translate("No Players found!")?,
-            hint: painter.translate("Enter a name to create a new player.")?,
-            create: painter.translate("Press enter to create player!")?,
-            no_score: painter.translate("No players worth mentioning!")?,
-            change: painter.translate("Change player with arrow keys.")?,
-            name: painter.translate("Name:")?,
-            type_hint: painter.translate("Type text to filter or create a new player.")?,
-            query: painter.translate("Search Text:")?,
+            empty: painter.translate("No Players found!"),
+            hint: painter.translate("Enter a name to create a new player."),
+            create: painter.translate("Press enter to create player!"),
+            no_score: painter.translate("No players worth mentioning!"),
+            change: painter.translate("Change player with arrow keys."),
+            name: painter.translate("Name:"),
+            type_hint: painter.translate("Type text to filter or create a new player."),
+            query: painter.translate("Search Text:"),
         });
         let timeout = settings.read("game/highscore_timeout", Item::count)?;
         let mut scores = host.song_scores();
@@ -72,8 +72,7 @@ impl PlayerScreen {
     }
 
     fn finish(host: &PanelHost<'_>) {
-        host.desktop
-            .activate(host.performance.playing.after_song(host.queue));
+        host.desktop.activate(host.performance.playing.after_song(host.queue));
     }
 
     pub(crate) fn leave(&mut self, host: &mut PanelHost<'_>) {
@@ -88,22 +87,15 @@ impl PlayerScreen {
     ) -> DrawResult<()> {
         let frame = host.song_scores();
         drop(frame.playing.score_chart()?);
-        self.entry
-            .type_name(frame.store.players(), input.text, input.backspace);
+        self.entry.type_name(frame.store.players(), input.text, input.backspace);
         Ok(())
     }
 
-    pub(crate) fn navigate(
-        &mut self,
-        host: &mut PanelHost<'_>,
-        button: NavButton,
-    ) -> DrawResult<()> {
+    pub(crate) fn navigate(&mut self, host: &mut PanelHost<'_>, button: NavButton) -> DrawResult<()> {
         let mut frame = host.song_scores();
         drop(frame.playing.score_chart()?);
-        let has_scores = !frame.store.scores().rows().is_empty();
-        let action = self
-            .entry
-            .control(button, frame.store.players(), has_scores);
+        let has_scores = !frame.results.board.rows().is_empty();
+        let action = self.entry.control(button, frame.store.players(), has_scores);
         match action {
             Action::Songs => host.desktop.activate(ScreenId::Songs),
             Action::Pause => host.performance.audio.toggle_pause(),
@@ -120,10 +112,9 @@ impl PlayerScreen {
         host: &mut PanelHost<'_>,
         painter: &Painter,
         window: &mut DrawState,
-        labels: &crate::settings::types::Labels,
     ) -> DrawResult<()> {
         let art = self.art.as_mut().ok_or("Missing player theme")?;
-        if art.draw(painter, window, &mut self.entry, host.song_scores(), labels)? {
+        if art.draw(painter, window, &mut self.entry, host.song_scores())? {
             Self::finish(host);
         }
         Ok(())
@@ -144,11 +135,7 @@ pub struct PlayerArt {
     theme: SongsTheme,
 }
 
-pub(crate) fn player_art(
-    painter: &Painter,
-    parts: &VocalParts,
-    mode: u32,
-) -> DrawResult<PlayerArt> {
+pub(crate) fn player_art(painter: &Painter, parts: &VocalParts, mode: u32) -> DrawResult<PlayerArt> {
     let score = sing::player_score(painter, parts, mode)?;
     let theme = graph::songs_theme(painter)?;
     let empty = painter.image("no_player_image.svg")?;
@@ -168,16 +155,15 @@ impl PlayerArt {
         window: &mut DrawState,
         entry: &mut ScoreEntry,
         frame: SongScores<'_>,
-        labels: &crate::settings::types::Labels,
     ) -> DrawResult<bool> {
         let song = frame.playing.score_chart()?;
         let parts = &song.vocals;
         let theme = &mut self.theme;
-        painter.image_at(window, &theme.bg, &painter.area(&theme.bg))?;
+        window.image_at(&theme.bg, &painter.area(&theme.bg));
         let view = entry.view(
             frame.store.history().profiles(),
-            frame.store.scores().rows().first(),
-            |score| labels.count_message("You reached {0} points!", score as usize),
+            frame.results.board.rows().first(),
+            |score| crate::settings::types::Labels.count_message("You reached {0} points!", score as usize),
         )?;
         for avatar in &view.avatars.items[..view.avatars.count] {
             let path = frame.store.players().picture(avatar.index);
@@ -192,25 +178,18 @@ impl PlayerArt {
             }
             let mut area = storage.area;
             avatar.place(&mut area);
-            painter.image_at(window, image, &area)?;
+            window.image_at(image, &area);
             let uv = avatar.reflect(&mut area);
             // The front draw established the blend mode for this image.
             let quad = area.quad(painter.screen_height(), uv, false, &[]);
-            painter.alpha(window, 0.4, |window| {
-                painter.paint_quad(window, image, &quad)
-            })?;
+            window.alpha(0.4, |window| window.paint_quad(image, &quad));
         }
-        theme
-            .song
-            .draw_bytes(painter, window, view.song.as_bytes())?;
-        theme
-            .order
-            .draw_bytes(painter, window, view.order.as_bytes())?;
+        theme.song.draw_bytes(painter, window, view.song.as_bytes())?;
+        theme.order.draw_bytes(painter, window, view.order.as_bytes())?;
         if entry.expired() {
             return Ok(true);
         }
-        self.score
-            .draw(painter, window, frame.store.singers(), parts)?;
+        self.score.draw(window, &mut frame.results.singers, parts)?;
         Ok(false)
     }
 }

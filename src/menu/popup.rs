@@ -63,14 +63,7 @@ impl Popup {
             return Ok(());
         };
         let labels = captions.iter().map(|row| (row.name.as_str(), None));
-        self.draw(
-            painter,
-            window,
-            None,
-            labels,
-            selected,
-            (&current.comment, -0.12),
-        )
+        self.draw(painter, window, None, labels, selected, (&current.comment, -0.12))
     }
 
     pub(crate) fn draw<'a>(
@@ -137,15 +130,9 @@ impl Display<'_> {
             let player = self.player.ok_or("Missing menu player icon")?;
             let mut area = self.painter.area(player);
             area.right_at(x - measured * 0.5 - icon * i as f32)
-                .fixed_height(if selected && !active {
-                    icon * 0.68
-                } else {
-                    icon
-                })
+                .fixed_height(if selected && !active { icon * 0.68 } else { icon })
                 .center(y);
-            self.painter.tinted(self.window, color, |window| {
-                self.painter.image_at(window, player, &area)
-            })?;
+            self.window.tinted(color, |window| window.image_at(player, &area));
         }
         Ok(())
     }
@@ -169,7 +156,7 @@ impl Surface for Display<'_> {
     fn backdrop(&mut self, width: f32, height: f32) -> Result<()> {
         let mut area = layout(0.);
         area.centered(0., 0.).stretch(width, height);
-        self.painter.image_at(self.window, &self.theme.bg, &area)?;
+        self.window.image_at(&self.theme.bg, &area);
         Ok(())
     }
 
@@ -193,18 +180,12 @@ impl Surface for Display<'_> {
         let player = self.player.ok_or("Missing menu player icon")?;
         let mut area = self.painter.area(player);
         area.right_at(x).fixed_height(0.04).center(y);
-        self.painter.tinted(self.window, color, |window| {
-            self.painter.image_at(window, player, &area)
-        })?;
+        self.window.tinted(color, |window| window.image_at(player, &area));
         Ok(())
     }
 
     fn hint(&mut self, text: &str, bottom: f32) -> Result<()> {
-        self.theme
-            .comment
-            .dimensions
-            .middle(0.)
-            .screen_bottom(bottom);
+        self.theme.comment.dimensions.middle(0.).screen_bottom(bottom);
         self.theme
             .comment
             .draw_bytes(self.painter, self.window, text.as_bytes())?;
@@ -269,11 +250,7 @@ mod tests {
             let expected = if self.rows == 0 { -0.0425 } else { 0.0425 };
             assert!((y - expected).abs() < 1e-6);
             self.rows += 1;
-            self.calls.push(if selected {
-                format!("*{text}")
-            } else {
-                text.into()
-            });
+            self.calls.push(if selected { format!("*{text}") } else { text.into() });
             Ok(if selected { 0.35 } else { 0.1 })
         }
         fn icon(&mut self, color: StarColor, x: f32, y: f32) -> Result<()> {
@@ -318,9 +295,6 @@ mod tests {
         };
         let labels = [("Resume", None), ("Voice", Some(red))];
         paint(&mut panel, width, labels.into_iter(), 1, "Player", -0.08).unwrap();
-        assert_eq!(
-            panel.calls,
-            ["backdrop", "Resume", "*Voice", "icon", "Player"]
-        );
+        assert_eq!(panel.calls, ["backdrop", "Resume", "*Voice", "icon", "Player"]);
     }
 }

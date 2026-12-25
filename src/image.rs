@@ -143,10 +143,7 @@ pub struct Png {
 pub fn open_png(filename: &[u8]) -> io::Result<Box<Png>> {
     let path = path(filename)?;
     if !path.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Expected a regular file",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Expected a regular file"));
     }
     read_png(BufReader::new(File::open(path)?))
 }
@@ -155,9 +152,7 @@ pub(crate) fn read_png(file: BufReader<File>) -> io::Result<Box<Png>> {
     let mut decoder = png::Decoder::new(file);
     decoder.set_ignore_text_chunk(true);
     decoder.set_ignore_iccp_chunk(true);
-    decoder.set_transformations(
-        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
-    );
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let reader = decoder.read_info()?;
     let size = checked_size(reader.info().width, reader.info().height)?;
     Ok(Box::new(Png { reader, size }))
@@ -173,20 +168,11 @@ impl Png {
     pub fn decode(&mut self, pixels: &mut [u8]) -> io::Result<()> {
         let count = self.size.width as usize * self.size.height as usize;
         if pixels.len() != count * 4 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "Wrong PNG buffer size",
-            ));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Wrong PNG buffer size"));
         }
         let info = self.reader.next_frame(pixels)?;
-        if info.width != self.size.width
-            || info.height != self.size.height
-            || info.bit_depth != png::BitDepth::Eight
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Invalid PNG frame layout",
-            ));
+        if info.width != self.size.width || info.height != self.size.height || info.bit_depth != png::BitDepth::Eight {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid PNG frame layout"));
         }
         use png::ColorType;
         match info.color_type {
@@ -206,10 +192,7 @@ impl Png {
                 }
             }
             ColorType::Indexed => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Unexpanded palette",
-                ));
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "Unexpanded palette"));
             }
         }
         Ok(())
@@ -254,10 +237,7 @@ impl Size {
 
     fn validate(self, pixels: &[u8], stride: usize) -> io::Result<()> {
         if pixels.len() != stride * self.height as usize {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "Wrong pixel buffer size",
-            ));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Wrong pixel buffer size"));
         }
         Ok(())
     }
@@ -346,12 +326,7 @@ pub fn save_svg_cache(filename: &[u8], size: Size, pixels: &[u8]) -> io::Result<
     })
 }
 
-pub fn svg_cache_path(
-    root: &[u8],
-    relative: &[u8],
-    source: &[u8],
-    factor: f32,
-) -> io::Result<Vec<u8>> {
+pub fn svg_cache_path(root: &[u8], relative: &[u8], source: &[u8], factor: f32) -> io::Result<Vec<u8>> {
     let source = path(source)?;
     let mut filename = source
         .file_name()

@@ -134,12 +134,7 @@ impl Grid {
         output.fixed_width(self.width);
     }
 
-    pub fn size_rows(
-        &self,
-        mic: &types::Layout,
-        background: &mut types::Layout,
-        selector: &mut types::Layout,
-    ) -> bool {
+    pub fn size_rows(&self, mic: &types::Layout, background: &mut types::Layout, selector: &mut types::Layout) -> bool {
         if self.rows.is_empty() {
             return false;
         }
@@ -150,12 +145,7 @@ impl Grid {
 }
 
 impl Channel {
-    pub fn place(
-        &self,
-        icon: &mut types::Layout,
-        selector: &mut types::Layout,
-        screen_height: f32,
-    ) {
+    pub fn place(&self, icon: &mut types::Layout, selector: &mut types::Layout, screen_height: f32) {
         icon.centered(self.x, self.y);
         if self.selected {
             // Derive the center from the actual edges after sizing, preserving
@@ -196,10 +186,7 @@ pub fn assignment(devices: Vec<Device>, colors: Vec<String>) -> Assignment {
             alpha: 1.0,
         });
     }
-    for (i, name) in std::iter::once(String::from("OUT"))
-        .chain(colors)
-        .enumerate()
-    {
+    for (i, name) in std::iter::once(String::from("OUT")).chain(colors).enumerate() {
         grid.channels.push(Channel {
             output: name == "OUT",
             name,
@@ -228,16 +215,8 @@ impl Assignment {
 
     pub fn incompatible(&self, lines: &[String]) -> bool {
         self.grid.channels.iter().any(|channel| {
-            let needle = if channel.output {
-                "out="
-            } else {
-                &channel.name
-            };
-            lines
-                .iter()
-                .filter(|line| line.contains(needle))
-                .nth(1)
-                .is_some()
+            let needle = if channel.output { "out=" } else { &channel.name };
+            lines.iter().filter(|line| line.contains(needle)).nth(1).is_some()
         })
     }
 
@@ -364,11 +343,7 @@ impl Assignment {
             let row = &mut self.grid.rows[index];
             let device = &self.devices[index];
             row.y = self.top + i as f32 * step;
-            let enabled = if output {
-                device.outputs
-            } else {
-                device.inputs
-            };
+            let enabled = if output { device.outputs } else { device.inputs };
             row.alpha = if enabled == 0 { 0.5 } else { 1.0 };
         }
         for (i, channel) in self.grid.channels.iter_mut().enumerate() {
@@ -426,14 +401,11 @@ fn lookup(devices: &[Device], name: &str, output: bool, channels: i32) -> Option
     if name.is_empty() {
         return devices.iter().position(fits);
     }
-    devices
-        .iter()
-        .position(|d| fits(d) && d.name == name)
-        .or_else(|| {
-            devices
-                .iter()
-                .position(|d| fits(d) && (d.name.contains(name) || d.flex.contains(name)))
-        })
+    devices.iter().position(|d| fits(d) && d.name == name).or_else(|| {
+        devices
+            .iter()
+            .position(|d| fits(d) && (d.name.contains(name) || d.flex.contains(name)))
+    })
 }
 
 /// Filter legacy ALSA aliases, then shorten a name only if looking it up
@@ -462,8 +434,7 @@ pub fn enumerate(mut devices: Vec<Device>) -> Vec<Device> {
         for (regex, replacement) in [(&*HW, "(hw:,"), (&*PARENS, "")] {
             let candidate = regex.replace_all(&devices[i].flex, replacement);
             if candidate != devices[i].flex
-                && lookup(&devices, &candidate, false, 0)
-                    .is_none_or(|j| devices[j].id == devices[i].id)
+                && lookup(&devices, &candidate, false, 0).is_none_or(|j| devices[j].id == devices[i].id)
             {
                 devices[i].flex = candidate.into_owned();
             }
@@ -629,10 +600,7 @@ mod tests {
         ui.navigate(NavButton::Down);
         assert_eq!(ui.grid.visible, 0..count);
         assert!(!ui.grid.channels[0].visible);
-        assert_eq!(
-            ui.config(),
-            ["dev=\"USB 0\" mics=blue", "dev=\"USB 32\" out=2"]
-        );
+        assert_eq!(ui.config(), ["dev=\"USB 0\" mics=blue", "dev=\"USB 32\" out=2"]);
         for _ in 0..count {
             ui.navigate(NavButton::Down);
         }
@@ -658,10 +626,7 @@ mod tests {
             assert_eq!(ui.grid.visible.end, 33);
             let rows = &ui.grid.rows[ui.grid.visible.clone()];
             assert!(rows[0].y - 0.03 * selector >= -height * 0.5 + 0.11);
-            assert!(
-                rows.windows(2)
-                    .all(|pair| pair[1].y - pair[0].y >= clearance)
-            );
+            assert!(rows.windows(2).all(|pair| pair[1].y - pair[0].y >= clearance));
             let unassigned = ui.grid.channels[1].y;
             assert!(unassigned - rows.last().unwrap().y >= clearance);
             assert!(unassigned + 0.03 * selector <= height * 0.5 - HELP_BOTTOM - HELP_HEIGHT);

@@ -6,10 +6,6 @@ use crate::fields::substitute_count;
 
 pub struct Labels;
 
-pub(crate) fn config_labels() -> std::io::Result<&'static Labels> {
-    Ok(&Labels)
-}
-
 impl Labels {
     pub(crate) fn translate(&self, key: &[u8]) -> Vec<u8> {
         super::messages::bytes(key)
@@ -21,7 +17,8 @@ impl Labels {
         if !template.contains(['{', '}']) {
             return Ok(template);
         }
-        substitute_count(&template, count)
+        // Old third-party catalogs can contain unsupported format directives.
+        substitute_count(&template, count).or_else(|_| substitute_count(key, count))
     }
 }
 
@@ -35,7 +32,7 @@ impl Item {
         match value.mode {
             DisplayMode::Enabled => translate(b"Enabled"),
             DisplayMode::Disabled => translate(b"Disabled"),
-            DisplayMode::Count => count(self.value.text.len()),
+            DisplayMode::Count => count(self.current.fields().len()),
             DisplayMode::Number => {
                 let mut bytes = value.bytes;
                 bytes.extend(translate(self.unit.as_bytes())?);
@@ -48,18 +45,14 @@ impl Item {
     pub fn label(&self, labels: &Labels) -> Result<Vec<u8>, String> {
         self.localized(
             |key| Ok(labels.translate(key)),
-            |n| {
-                labels
-                    .count_message("{:d} items", n)
-                    .map(String::into_bytes)
-            },
+            |n| labels.count_message("{:d} items", n).map(String::into_bytes),
         )
     }
 
     // The configuration menu looks up the completed label too, including
     // enum names. Flash messages use just the first translation pass.
-    pub(crate) fn menu_label(&self, labels: &Labels) -> Result<Vec<u8>, String> {
-        Ok(labels.translate(&self.label(labels)?))
+    pub(crate) fn menu_label(&self) -> Result<Vec<u8>, String> {
+        Ok(Labels.translate(&self.label(&Labels)?))
     }
 }
 
@@ -77,29 +70,10 @@ mod tests {
     }
 
     #[test]
-    fn localized_counts_use_the_same_decimal_digits_in_all_menus() {
-        let template = "{0:L} {0:LX} {0:Ld}";
-        assert_eq!(
-            substitute_count(template, 12345).unwrap(),
-            "12345 12345 12345"
-        );
-    }
-
-    #[test]
     fn translated_counts_use_the_catalogs_field_spelling() {
         for (template, expected) in [
             ("{:d} items", "23 items"),
-            ("{0:>8d}", "      23"),
-            ("{:06d}", "000023"),
-            ("{0:*>7d}", "*****23"),
-            ("{0:*^7}!", "**23***!"),
-            ("{0:#06X} {0:#o} {0:b}", "0X0017 027 10111"),
-            ("{0:0{0}d}", "00000000000000000000023"),
-            ("{0:🟩<4}", "23🟩🟩"),
-            (
-                "Du hast {0} Punkte erreicht!",
-                "Du hast 23 Punkte erreicht!",
-            ),
+            ("Du hast {0} Punkte erreicht!", "Du hast 23 Punkte erreicht!"),
             (
                 "Laden beendet!\n{0} Songs geladen.",
                 "Laden beendet!\n23 Songs geladen.",
@@ -115,7 +89,7 @@ mod tests {
         ] {
             assert_eq!(substitute_count(template, 23).as_deref(), Ok(expected));
         }
-        for extended in ["{0} {}", "{1}", "{", "unmatched }", "{} {}"] {
+        for extended in ["{0:>8d}", "{0:L}", "{0} {}", "{1}", "{", "unmatched }", "{} {}"] {
             assert!(substitute_count(extended, 23).is_err());
         }
     }
@@ -132,9 +106,13 @@ mod tests {
         assert_eq!(localized(&toggle), b"_Enabled");
         let mut list = blank_item("string_list");
         assert_eq!(localized(&list), b"N=0");
-        list.value.append(b"path\xff");
+        list.list_mut().unwrap().push(crate::settings::types::Field {
+            bytes: b"path\xff".to_vec(),
+        });
         assert_eq!(localized(&list), b"{path\xff}");
-        list.value.append(b"second");
+        list.list_mut().unwrap().push(crate::settings::types::Field {
+            bytes: b"second".to_vec(),
+        });
         assert_eq!(localized(&list), b"N=2");
     }
 }

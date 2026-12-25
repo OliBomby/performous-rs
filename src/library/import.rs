@@ -19,17 +19,11 @@ impl Chart {
         }
     }
 
-    pub(crate) fn read_ini(
-        &mut self,
-        text: &str,
-        root: &[u8],
-        line: &mut u32,
-    ) -> Result<(), String> {
+    pub(crate) fn read_ini(&mut self, text: &str, root: &[u8], line: &mut u32) -> Result<(), String> {
         self.vocals.tracks.clear();
         self.band.parts.clear();
         let mut meta = charts::ini_header(text, line)?;
-        self.import_metadata(root, &mut meta)
-            .map_err(|e| e.to_string())?;
+        self.import_metadata(root, &mut meta).map_err(|e| e.to_string())?;
         self.check_title()
     }
 
@@ -37,8 +31,7 @@ impl Chart {
         let full = self.status == LoadStatus::Header;
         let mut dance = charts::stepmania(text, line, &self.timeline.tempos, full)?;
         if !full {
-            self.import_metadata(root, &mut dance.meta)
-                .map_err(|e| e.to_string())?;
+            self.import_metadata(root, &mut dance.meta).map_err(|e| e.to_string())?;
         }
         self.check_title()?;
         self.timeline.tempos = dance.tempos;
@@ -80,11 +73,7 @@ impl Chart {
         Ok(())
     }
 
-    pub fn read_xml_notes(
-        &mut self,
-        xml: &str,
-        changes: &mut Vec<Adjustment>,
-    ) -> Result<(), String> {
+    pub fn read_xml_notes(&mut self, xml: &str, changes: &mut Vec<Adjustment>) -> Result<(), String> {
         let (singers, tracks) = charts::xml_score(
             xml,
             &self.timeline.tempos,
@@ -116,19 +105,13 @@ impl Chart {
         let mut meta = charts::txt_header(text, line, full, turkic)?;
         self.vocals.txt_singers(&meta);
         if !full {
-            self.import_metadata(root, &mut meta)
-                .map_err(|e| e.to_string())?;
+            self.import_metadata(root, &mut meta).map_err(|e| e.to_string())?;
             self.check_title()?;
         }
         Ok(meta)
     }
 
-    pub fn read_txt_notes(
-        &mut self,
-        text: &str,
-        meta: &Metadata,
-        line: &mut u32,
-    ) -> Result<Lyrics, String> {
+    pub fn read_txt_notes(&mut self, text: &str, meta: &Metadata, line: &mut u32) -> Result<Lyrics, String> {
         let body = text.get(meta.body..).ok_or("Invalid song body offset")?;
         let mut lyrics = charts::ultrastar(body, line, meta)?;
         self.timeline.tempos = std::mem::take(&mut lyrics.tempos);
@@ -138,18 +121,12 @@ impl Chart {
         Ok(lyrics)
     }
 
-    pub fn install_lyrics(
-        &mut self,
-        lyrics: Lyrics,
-        changes: &mut Vec<Adjustment>,
-    ) -> Result<(), &'static str> {
+    pub fn install_lyrics(&mut self, lyrics: Lyrics, changes: &mut Vec<Adjustment>) -> Result<(), &'static str> {
         for (number, voice) in lyrics.voices {
             let index = self.vocals.txt_part(number);
             self.import_part(index, voice, changes)?;
         }
-        self.vocals
-            .tracks
-            .retain(|part| !part.line.notes.is_empty());
+        self.vocals.tracks.retain(|part| !part.line.notes.is_empty());
         if !lyrics.duet.notes.is_empty() {
             self.vocals.duet();
             self.import_part(self.vocals.find(BOTH), lyrics.duet, changes)?;

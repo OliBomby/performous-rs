@@ -9,16 +9,13 @@ pub use screen::{Avatar, Avatars, PlayerArt};
 use std::collections::BTreeMap;
 
 pub mod types {
-    pub(crate) use crate::{
-        catalog::types::Text, database::types::Player, playlist::NowPlaying, scores::Store,
-        settings::Registry,
-    };
+    pub(crate) use crate::{database::types::Player, playlist::NowPlaying, scores::Store, settings::Registry};
 
     // The live chart and the chart retained for player entry can differ.
     pub(crate) struct SongScores<'a> {
         pub store: &'a mut Store,
         pub playing: &'a NowPlaying,
-        pub text: &'a Text,
+        pub results: &'a mut crate::menu::Results,
     }
 
     pub(crate) use crate::graph::types::{DrawState, Painter};
@@ -73,11 +70,7 @@ pub fn new_profiles() -> Profiles {
 }
 
 impl Profile {
-    fn picture_path(
-        &self,
-        installation: &crate::assets::Installation,
-        theme: &str,
-    ) -> std::io::Result<Vec<u8>> {
+    fn picture_path(&self, installation: &crate::assets::Installation, theme: &str) -> std::io::Result<Vec<u8>> {
         use crate::{
             assets,
             logging::{
@@ -85,8 +78,7 @@ impl Profile {
                 types::{Level, System},
             },
         };
-        let name =
-            std::path::Path::new("pictures").join(assets::from_narrow(self.picture.as_bytes())?);
+        let name = std::path::Path::new("pictures").join(assets::from_narrow(self.picture.as_bytes())?);
         if name.is_absolute() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -109,19 +101,14 @@ impl Profile {
 }
 
 impl Profiles {
-    pub fn load(
-        &mut self,
-        players: Vec<types::Player>,
-        settings: &types::Registry,
-    ) -> std::io::Result<()> {
+    pub fn load(&mut self, players: Vec<types::Player>, settings: &types::Registry) -> std::io::Result<()> {
         let start = self.entries.len();
         self.restore(players);
         for player in &mut self.entries[start..] {
             if !player.picture.is_empty() {
                 let theme = settings.setting("game/theme");
                 let theme = theme.get();
-                player.path =
-                    player.picture_path(crate::assets::installation()?, theme.enum_name())?;
+                player.path = player.picture_path(crate::assets::installation()?, theme.enum_name())?;
             }
         }
         self.show_all();
@@ -158,10 +145,7 @@ impl Profiles {
         let id = if has_id && !self.by_id.contains_key(&requested) {
             requested
         } else {
-            let mut next = self
-                .by_id
-                .last_key_value()
-                .map_or(0, |(&id, _)| id.wrapping_add(1));
+            let mut next = self.by_id.last_key_value().map_or(0, |(&id, _)| id.wrapping_add(1));
             // An imported profile can already have u32::MAX. Skip occupied IDs after wraparound.
             while self.by_id.contains_key(&next) {
                 next = next.wrapping_add(1);
@@ -240,11 +224,7 @@ impl Profiles {
             self.show_all();
         }
         // Prefer an exact name even if a longer name was highlighted before typing.
-        if let Some(position) = self
-            .visible
-            .iter()
-            .position(|&i| self.entries[i].name == text)
-        {
+        if let Some(position) = self.visible.iter().position(|&i| self.entries[i].name == text) {
             self.selection = position;
             NameChoice::Existing
         } else {
@@ -288,23 +268,13 @@ impl Profiles {
 
     // Reuse the visible list on each keystroke. Keep the selected name
     // borrowed from the entries so the first matching ID wins on ties.
-    fn refill(
-        &mut self,
-        fill: impl FnOnce(&[Profile], &BTreeMap<u32, usize>, &mut Vec<usize>),
-    ) -> usize {
-        let old = self
-            .visible
-            .get(self.selection)
-            .map(|&i| self.entries[i].name.as_str());
+    fn refill(&mut self, fill: impl FnOnce(&[Profile], &BTreeMap<u32, usize>, &mut Vec<usize>)) -> usize {
+        let old = self.visible.get(self.selection).map(|&i| self.entries[i].name.as_str());
         self.visible.clear();
         fill(&self.entries, &self.by_id, &mut self.visible);
         self.selection = old
             .filter(|s| !s.is_empty())
-            .and_then(|name| {
-                self.visible
-                    .iter()
-                    .position(|&i| self.entries[i].name == name)
-            })
+            .and_then(|name| self.visible.iter().position(|&i| self.entries[i].name == name))
             .unwrap_or(0);
         self.dirty = false;
         self.selection
@@ -324,8 +294,7 @@ impl Profiles {
 
     pub fn advance(&mut self, delta: isize) -> usize {
         if !self.visible.is_empty() {
-            self.selection = (self.selection as i128 + delta as i128)
-                .rem_euclid(self.visible.len() as i128) as usize;
+            self.selection = (self.selection as i128 + delta as i128).rem_euclid(self.visible.len() as i128) as usize;
         }
         self.selection
     }
@@ -422,12 +391,7 @@ impl ScoreEntry {
             }
             (Prompt::Player, Some(score)) => {
                 view.song = format!("{}\n{}", score.track, points(score.score)?);
-                view.order = format!(
-                    "{}\n{} {}\n\n",
-                    labels.change,
-                    labels.name,
-                    players.current_name()
-                );
+                view.order = format!("{}\n{} {}\n\n", labels.change, labels.name, players.current_name());
                 if self.search.is_empty() {
                     view.order.push_str(&labels.type_hint);
                 } else {
@@ -616,12 +580,7 @@ mod tests {
             query: "Search:".into(),
         });
         let mut board = crate::scores::Board::default();
-        board.instrument(
-            4500,
-            crate::input::types::DevType::Guitar,
-            "Bass Hard".into(),
-            "Bass",
-        );
+        board.instrument(4500, crate::input::types::DevType::Guitar, "Bass Hard".into(), "Bass");
         let row = board.rows().first();
         let points = |n| Ok::<_, ()>(format!("{n} pts"));
         let view = entry.view(&players, row, points).unwrap();
@@ -645,10 +604,7 @@ mod tests {
         assert_eq!(view.order, "Change\nName: Zoë\n\nType");
         entry.next_score(false, &mut players);
         let view = entry.view(&players, None, points).unwrap();
-        assert_eq!(
-            (&*view.song, &*view.order, view.avatars.count),
-            ("Done", "", 0)
-        );
+        assert_eq!((&*view.song, &*view.order, view.avatars.count), ("Done", "", 0));
     }
 
     #[test]
@@ -680,12 +636,7 @@ mod tests {
         crate::collation::publish("en", "en").unwrap();
         let mut book = crate::scores::Book::new("unused");
         let mut board = crate::scores::Board::default();
-        board.instrument(
-            4500,
-            crate::input::types::DevType::Guitar,
-            "Bass Hard".into(),
-            "Bass",
-        );
+        board.instrument(4500, crate::input::types::DevType::Guitar, "Bass Hard".into(), "Bass");
         board.rank();
         let mut entry = score_entry();
         let players = book.players();
@@ -797,13 +748,7 @@ mod matching {
     fn profile_picture_search_prefers_the_selected_theme_and_keeps_saved_names() {
         use crate::assets::{open_installation, types::SystemPaths};
         let root = tempfile::tempdir().unwrap();
-        let image = |theme: &str| {
-            root.path()
-                .join("themes")
-                .join(theme)
-                .join("pictures")
-                .join("Sam.png")
-        };
+        let image = |theme: &str| root.path().join("themes").join(theme).join("pictures").join("Sam.png");
         for theme in ["custom", "default"] {
             std::fs::create_dir_all(image(theme).parent().unwrap()).unwrap();
             std::fs::write(image(theme), b"").unwrap();

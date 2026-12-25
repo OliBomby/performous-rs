@@ -12,6 +12,7 @@ pub(crate) use windows::crt::connect_console;
 
 pub use redirect::Redirect;
 use std::sync::Mutex;
+pub(crate) use types::Level;
 pub(crate) use worker::record_message;
 pub use worker::{active, fatal, finish, level, profile, record, start, stop, writing_file};
 
@@ -103,9 +104,7 @@ pub(crate) fn local_clock(seconds: i64, text: &mut [u8]) {
     if text.len() < 20 {
         return;
     }
-    let Some([year, month, day, hour, minute, second]) =
-        crate::calendar::local_fields(seconds, text)
-    else {
+    let Some([year, month, day, hour, minute, second]) = crate::calendar::local_fields(seconds, text) else {
         return;
     };
     write!(
@@ -126,11 +125,7 @@ static CAPTURE: Mutex<Option<DesktopCapture>> = Mutex::new(None);
 
 pub(crate) struct DesktopLog(());
 
-pub(crate) fn start_desktop(
-    package: &str,
-    version: &str,
-    level: types::Level,
-) -> std::io::Result<DesktopLog> {
+pub(crate) fn start_desktop(package: &str, version: &str, level: types::Level) -> std::io::Result<DesktopLog> {
     let mut capture = CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     if capture.is_some() {
         return Err(std::io::Error::other("Logger already running"));
@@ -230,9 +225,6 @@ mod desktop_tests {
 
     #[test]
     fn banner_uses_legacy_date_and_time() {
-        assert_eq!(
-            super::banner_time(b"2026-02-13 09:08:07\0"),
-            "2026/02/13 @ 09:08:07"
-        );
+        assert_eq!(super::banner_time(b"2026-02-13 09:08:07\0"), "2026/02/13 @ 09:08:07");
     }
 }

@@ -19,12 +19,7 @@ impl AudioTarget for Pending {
         frame: &AudioFrame,
         samples: &[i16],
     ) -> Result<Option<AudioIssue>, &'static str> {
-        let at = time.audio_block(
-            self.rate,
-            frame.input,
-            (samples.len() / 2) as i32,
-            frame.time_base,
-        )?;
+        let at = time.audio_block(self.rate, frame.input, (samples.len() / 2) as i32, frame.time_base)?;
         if at >= 0 {
             self.samples.borrow_mut().extend(samples);
         }
@@ -142,8 +137,7 @@ fn measured_gain(meter: &EbuR128) -> DecodeResult<(f64, f64)> {
 #[test]
 fn silence_and_short_clips_do_not_get_boosted() {
     for block in [vec![0.; 96000], vec![0.4; 9600]] {
-        let mut meter =
-            EbuR128::new(2, MIX_RATE, Mode::I | Mode::HISTOGRAM | Mode::SAMPLE_PEAK).unwrap();
+        let mut meter = EbuR128::new(2, MIX_RATE, Mode::I | Mode::HISTOGRAM | Mode::SAMPLE_PEAK).unwrap();
         meter.add_frames_f32(&block).unwrap();
         assert_eq!(measured_gain(&meter).unwrap().0, 0.);
     }

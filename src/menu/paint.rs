@@ -2,7 +2,7 @@
 //! previous frame. A selected value does not contribute to the width.
 use super::{
     Intro, rotation,
-    types::{Item, ItemKind, Layout, Row},
+    types::{Item, Layout, Row},
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -18,13 +18,7 @@ struct Choice<'a> {
 }
 
 trait View {
-    fn header(
-        &mut self,
-        picture: Option<usize>,
-        comment: &str,
-        help: bool,
-        width: f32,
-    ) -> Result<()>;
+    fn header(&mut self, picture: Option<usize>, comment: &str, help: bool, width: f32) -> Result<()>;
     fn row(&mut self, list: &Layout, row: &Row, choice: Choice<'_>) -> Result<f32>;
 }
 
@@ -32,17 +26,7 @@ impl Intro {
     fn visit(&self, view: &mut impl View) -> Result<f32> {
         let items = self.items();
         let current = items.get(self.selected()).ok_or("Missing intro item")?;
-        let setting = |row: &super::types::IntroItem| {
-            (row.kind == ItemKind::Setting)
-                .then(|| {
-                    self.bindings
-                        .get(row.binding)
-                        .map(|value| value.get())
-                        .ok_or("Missing intro setting")
-                })
-                .transpose()
-        };
-        match setting(current)? {
+        match current.binding().map(|binding| binding.get()) {
             Some(item) => view.header(None, &item.long_desc, self.level() > 0, self.width)?,
             None => view.header(
                 Some(current.image),
@@ -55,7 +39,7 @@ impl Intro {
         let mut width = 0_f32;
         for row in &list.rows[..list.count] {
             let item = &items[row.index];
-            let binding = setting(item)?;
+            let binding = item.binding().map(|binding| binding.get());
             let value = binding.as_deref();
             let active = item.enabled && value.is_none_or(|v| v.adjustable());
             let title = match value {
@@ -78,7 +62,7 @@ impl Intro {
     }
 }
 
-use super::types::{DrawState, Labels, Painter};
+use super::types::{DrawState, Painter};
 use crate::graph::IntroTheme;
 use crate::{
     display::{self, types::Layer},
@@ -123,7 +107,6 @@ fn qr_texture(painter: &Painter, url: &str) -> Result<Option<crate::textures::Te
 struct MenuView<'a> {
     painter: &'a Painter,
     window: &'a mut DrawState,
-    labels: &'a Labels,
     theme: &'a mut IntroTheme,
     highlight: crate::textures::types::Layout,
 }
@@ -165,36 +148,25 @@ impl Intro {
         const SIZE: f32 = 0.10;
         const GAP: f32 = 0.008;
         let height = painter.screen_height();
-        let y = label
-            .dimensions
-            .top(height)
-            .min(height * 0.5 - 0.055 - SIZE * 0.5);
+        let y = label.dimensions.top(height).min(height * 0.5 - 0.055 - SIZE * 0.5);
         label.text.prepare(painter, text)?;
         let area = label.text.area().fit_inside(0.34, 0.06);
-        let x = label.dimensions.left().clamp(
-            -0.48 + area.width * 0.5,
-            0.48 - SIZE - GAP - area.width * 0.5,
-        );
+        let x = label
+            .dimensions
+            .left()
+            .clamp(-0.48 + area.width * 0.5, 0.48 - SIZE - GAP - area.width * 0.5);
         area.centered(x, y);
         let mut code = layout(1.);
-        code.fixed_width(SIZE)
-            .left_at(area.right_edge() + GAP)
-            .center(y);
-        label.text.draw_simple(painter, window)?;
-        painter.image_at(window, qr, &code)?;
+        code.fixed_width(SIZE).left_at(area.right_edge() + GAP).center(y);
+        label.text.draw_simple(window);
+        window.image_at(qr, &code);
         Ok(())
     }
 
-    pub(crate) fn paint(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        labels: &Labels,
-        ticks: u32,
-    ) -> Result<()> {
+    pub(crate) fn paint(&mut self, painter: &Painter, window: &mut DrawState, ticks: u32) -> Result<()> {
         // Keep the theme across failed draws as well as successful ones.
         let mut theme = self.theme.take().ok_or("Missing intro theme")?;
-        let result = self.paint_page(painter, window, &mut theme, labels, ticks);
+        let result = self.paint_page(painter, window, &mut theme, ticks);
         self.theme = Some(theme);
         result
     }
@@ -204,17 +176,15 @@ impl Intro {
         painter: &Painter,
         window: &mut DrawState,
         theme: &mut IntroTheme,
-        labels: &Labels,
         ticks: u32,
     ) -> Result<()> {
         let hue = display::hue_rotation(rotation(ticks));
-        painter.transformed(window, Layer::Color, &hue, |window| {
-            painter.image_at(window, &theme.bg, &painter.area(&theme.bg))
-        })?;
+        window.transformed(Layer::Color, &hue, |window| {
+            window.image_at(&theme.bg, &painter.area(&theme.bg))
+        });
         self.width = self.visit(&mut MenuView {
             painter,
             window,
-            labels,
             highlight: painter.area(&theme.back_h),
             theme,
         })?;
@@ -223,46 +193,30 @@ impl Intro {
 }
 
 impl View for MenuView<'_> {
-    fn header(
-        &mut self,
-        picture: Option<usize>,
-        comment: &str,
-        help: bool,
-        width: f32,
-    ) -> Result<()> {
+    fn header(&mut self, picture: Option<usize>, comment: &str, help: bool, width: f32) -> Result<()> {
         let painter = self.painter;
         let theme = &mut self.theme;
         if let Some(index) = picture {
             let image = theme.images.get(index).ok_or("Missing intro picture")?;
-            painter.image_at(self.window, image, &painter.area(image))?;
+            self.window.image_at(image, &painter.area(image));
         }
         let mut area = painter.area(&theme.comment_bg);
         area.center(0.).screen_bottom(-0.01);
-        painter.image_at(self.window, &theme.comment_bg, &area)?;
+        self.window.image_at(&theme.comment_bg, &area);
+        theme.comment.dimensions.left_at(-0.48).screen_bottom(-0.028);
         theme
             .comment
-            .dimensions
-            .left_at(-0.48)
-            .screen_bottom(-0.028);
-        theme
-            .comment
-            .draw_bytes(painter, self.window, painter.translate(comment)?.as_bytes())?;
+            .draw_bytes(painter, self.window, painter.translate(comment).as_bytes())?;
         if help {
             // The help panel also uses the previous frame's text extent.
             let mut area = painter.area(&theme.short_comment_bg);
             area.stretch(theme.short_comment.size.width + 0.065, 0.025)
                 .left_at(-0.54)
                 .screen_bottom(-0.054);
-            painter.image_at(self.window, &theme.short_comment_bg, &area)?;
-            theme
-                .short_comment
-                .dimensions
-                .left_at(-0.48)
-                .screen_bottom(-0.067);
-            let text = painter.translate("Ctrl + S to save, Ctrl + R to reset defaults")?;
-            theme
-                .short_comment
-                .draw_bytes(painter, self.window, text.as_bytes())?;
+            self.window.image_at(&theme.short_comment_bg, &area);
+            theme.short_comment.dimensions.left_at(-0.48).screen_bottom(-0.067);
+            let text = painter.translate("Ctrl + S to save, Ctrl + R to reset defaults");
+            theme.short_comment.draw_bytes(painter, self.window, text.as_bytes())?;
         }
         self.highlight.stretch(width, 0.038);
         Ok(())
@@ -271,35 +225,27 @@ impl View for MenuView<'_> {
     fn row(&mut self, list: &Layout, row: &Row, choice: Choice<'_>) -> Result<f32> {
         let painter = self.painter;
         let theme = &mut self.theme;
-        painter.alpha(self.window, list.alpha, |window| {
+        self.window.alpha(list.alpha, |window| {
             if row.selected {
                 let mut area = self.highlight;
                 area.left_at(list.x - list.margin).center(list.highlight);
-                painter.image_at(window, &theme.back_h, &area)?;
+                window.image_at(&theme.back_h, &area);
             }
-            let width = painter.alpha(window, choice.opacity, |window| -> Result<f32> {
+            let width = window.alpha(choice.opacity, |window| -> Result<f32> {
                 let title = match choice.title {
-                    Title::Key(key) => painter.translate(key)?.into_bytes(),
-                    Title::Value(item) => item.menu_label(self.labels)?,
+                    Title::Key(key) => painter.translate(key).into_bytes(),
+                    Title::Value(item) => item.menu_label()?,
                 };
                 if row.selected {
-                    theme
-                        .option_selected
-                        .dimensions
-                        .left_at(list.x)
-                        .center(row.y);
+                    theme.option_selected.dimensions.left_at(list.x).center(row.y);
                     theme.option_selected.draw_bytes(painter, window, &title)?;
                     Ok(theme.option_selected.size.width)
                 } else {
                     let mut area = layout(0.);
                     area.left_at(list.x).center(row.y);
-                    Ok(theme.options.draw_option(
-                        painter,
-                        window,
-                        &title,
-                        &area,
-                        painter.screen_height(),
-                    )?)
+                    Ok(theme
+                        .options
+                        .draw_option(painter, window, &title, &area, painter.screen_height())?)
                 }
             })?;
             if let Some(item) = choice.value {
@@ -308,7 +254,7 @@ impl View for MenuView<'_> {
                     .dimensions
                     .left_at(list.x + list.margin)
                     .center(list.value_y);
-                let mut value = item.menu_label(self.labels)?;
+                let mut value = item.menu_label()?;
                 value.splice(..0, *b"<  ");
                 value.extend_from_slice(b"  >");
                 theme.option_selected.draw_bytes(painter, window, &value)?;
@@ -321,7 +267,6 @@ impl View for MenuView<'_> {
 #[test]
 fn previous_title_widths_and_disabled_settings() {
     use super::types::NavButton as B;
-    use crate::settings::Binding;
     use crate::settings::types::Menu;
 
     #[derive(Default)]
@@ -333,13 +278,7 @@ fn previous_title_widths_and_disabled_settings() {
         values: usize,
     }
     impl View for Capture {
-        fn header(
-            &mut self,
-            picture: Option<usize>,
-            comment: &str,
-            help: bool,
-            width: f32,
-        ) -> Result<()> {
+        fn header(&mut self, picture: Option<usize>, comment: &str, help: bool, width: f32) -> Result<()> {
             self.widths.push(width);
             self.pictures += usize::from(picture.is_some());
             self.hints += usize::from(help);
@@ -381,8 +320,10 @@ fn previous_title_widths_and_disabled_settings() {
         items: vec![backend.name.clone(), language.name.clone()],
         ..Default::default()
     };
-    intro.configure(Default::default(), &[section]);
-    intro.bindings = vec![Binding::new(backend), Binding::new(language)];
+    let mut registry = crate::settings::registry();
+    *registry.setup_item("audio/backend".into()) = backend;
+    *registry.setup_item("game/language".into()) = language;
+    intro.bind(Default::default(), &[section], &registry);
 
     let mut capture = Capture::default();
     intro.width = intro.visit(&mut capture).unwrap();
@@ -394,12 +335,7 @@ fn previous_title_widths_and_disabled_settings() {
     intro.width = intro.visit(&mut capture).unwrap();
     assert_eq!(capture.widths, [0., 0.36, 0.16]);
     assert_eq!(
-        (
-            capture.pictures,
-            capture.hints,
-            capture.highlights,
-            capture.values
-        ),
+        (capture.pictures, capture.hints, capture.highlights, capture.values),
         (2, 2, 3, 1)
     );
 }

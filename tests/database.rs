@@ -88,10 +88,7 @@ fn failed_write_preserves_existing_database_and_removes_temporary_file() {
     });
     records.save(path).unwrap();
     let bytes = read_xml(path).unwrap();
-    assert_eq!(
-        decode(std::str::from_utf8(&bytes).unwrap()).unwrap(),
-        records
-    );
+    assert_eq!(decode(std::str::from_utf8(&bytes).unwrap()).unwrap(), records);
     records.songs[0].title.push('\0');
     assert!(records.save(path).is_err());
     assert_eq!(read_xml(path).unwrap(), bytes);

@@ -33,10 +33,7 @@ fn with_bytes(bytes: &[u8], write: impl for<'a> FnOnce(Data<'a>, Count<'a>)) {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     safe fn GetStdHandle(kind: u32) -> Option<Output>;
-    safe fn GetConsoleScreenBufferInfo(
-        handle: Output,
-        info: &mut CONSOLE_SCREEN_BUFFER_INFO,
-    ) -> i32;
+    safe fn GetConsoleScreenBufferInfo(handle: Output, info: &mut CONSOLE_SCREEN_BUFFER_INFO) -> i32;
     safe fn SetConsoleTextAttribute(handle: Output, color: u16) -> i32;
     safe fn WriteConsoleA<'a>(
         handle: Output,
@@ -58,11 +55,7 @@ pub(super) fn write_console(error: bool, color: u16, line: &[u8], begin: usize, 
     let Some(label) = line.get(begin..end) else {
         return;
     };
-    let Some(out) = GetStdHandle(if error {
-        STD_ERROR_HANDLE
-    } else {
-        STD_OUTPUT_HANDLE
-    }) else {
+    let Some(out) = GetStdHandle(if error { STD_ERROR_HANDLE } else { STD_OUTPUT_HANDLE }) else {
         return;
     };
     if out.0.as_ptr() == INVALID_HANDLE_VALUE {
@@ -72,26 +65,14 @@ pub(super) fn write_console(error: bool, color: u16, line: &[u8], begin: usize, 
     let mut written = 0;
     if GetConsoleScreenBufferInfo(out, &mut info) == 0 {
         with_bytes(line, |bytes, len| {
-            WriteFile(
-                out,
-                bytes,
-                len,
-                &mut written,
-                Synchronous(std::ptr::null_mut()),
-            );
+            WriteFile(out, bytes, len, &mut written, Synchronous(std::ptr::null_mut()));
         });
         return;
     }
     let mut print = |part: &[u8]| {
         if !part.is_empty() {
             with_bytes(part, |bytes, len| {
-                WriteConsoleA(
-                    out,
-                    bytes,
-                    len,
-                    &mut written,
-                    Synchronous(std::ptr::null_mut()),
-                );
+                WriteConsoleA(out, bytes, len, &mut written, Synchronous(std::ptr::null_mut()));
             });
         }
     };
@@ -110,14 +91,7 @@ fn write_all(out: Output, mut bytes: &[u8]) {
     while !bytes.is_empty() {
         let mut written = 0;
         with_bytes(bytes, |data, len| {
-            if WriteFile(
-                out,
-                data,
-                len,
-                &mut written,
-                Synchronous(std::ptr::null_mut()),
-            ) == 0
-            {
+            if WriteFile(out, data, len, &mut written, Synchronous(std::ptr::null_mut())) == 0 {
                 written = 0;
             }
         });

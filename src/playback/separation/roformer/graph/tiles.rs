@@ -59,22 +59,12 @@ fn split(input: &str, outputs: &[Value], axis: usize) -> Bytes {
 
 fn tiles(name: &str, count: usize, height: usize, width: usize) -> Vec<Value> {
     (0..count)
-        .map(|i| {
-            Value::float(
-                &format!("{name}_{i}"),
-                &[height as i64, width as i64, FEATURES as i64],
-            )
-        })
+        .map(|i| Value::float(&format!("{name}_{i}"), &[height as i64, width as i64, FEATURES as i64]))
         .collect()
 }
 
 fn grid() -> Vec<Value> {
-    tiles(
-        "tile",
-        BAND_GROUPS * FRAME_GROUPS,
-        BANDS_PER_TILE,
-        FRAMES_PER_TILE,
-    )
+    tiles("tile", BAND_GROUPS * FRAME_GROUPS, BANDS_PER_TILE, FRAMES_PER_TILE)
 }
 
 impl Graph {
@@ -102,17 +92,11 @@ impl Graph {
     }
 
     pub(super) fn tile_transformer(&mut self, batch: usize, width: usize) {
-        let count = if width == FRAMES {
-            FRAME_GROUPS
-        } else {
-            BAND_GROUPS
-        };
+        let count = if width == FRAMES { FRAME_GROUPS } else { BAND_GROUPS };
         let inputs = tiles("in_tile", count, batch, width / count);
-        self.nodes
-            .insert(0, concat(&inputs, &self.inputs[0].name, 1));
+        self.nodes.insert(0, concat(&inputs, &self.inputs[0].name, 1));
         self.inputs.splice(..1, inputs);
-        self.nodes
-            .push(transpose(&self.outputs[0].name, "transposed"));
+        self.nodes.push(transpose(&self.outputs[0].name, "transposed"));
         self.outputs = tiles("out_tile", count, width / count, batch);
         self.nodes.push(split("transposed", &self.outputs, 0));
     }

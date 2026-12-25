@@ -1,12 +1,9 @@
 //! Progress updates can draw the stage or dispatch input. Release chart
 //! borrows before each update and admit input only at the final one.
-use super::{Stage, StageResult, StageUpdate, types::Chart};
+use super::{Stage, StageResult, types::Chart};
 use crate::game::ScreenId;
 use crate::library::types::LoadPass;
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Start {
@@ -38,17 +35,14 @@ impl Stage {
 }
 
 pub(super) fn open_camera(stage: &mut Stage, host: &mut impl super::Host) -> bool {
-    host.camera_enabled()
-        && crate::textures::camera_available(
-            host.update(stage, &StageUpdate::Camera).map(|()| true),
-        )
+    host.camera_enabled() && crate::textures::camera_available(host.camera(stage).map(|()| true))
 }
 
 pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start) -> StageResult {
     if !matches!(start, Start::Enter) {
         super::leave_stage(stage, host)?;
         host.load(LoadPass::Reload)?;
-        let broken = host.chart()?.is_broken();
+        let broken = host.session().chart()?.is_broken();
         host.mark_broken(broken);
     }
     stage.start();
@@ -58,10 +52,10 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
     }
 
     host.progress(stage, "Loading video...", 0.2)?;
-    let video = !host.chart()?.video.bytes.is_empty();
+    let video = !host.session().chart()?.video.bytes.is_empty();
     if video
         && host.option("graphic/video")?
-        && let Err(error) = host.update(stage, &StageUpdate::Movie)
+        && let Err(error) = host.movie(stage)
     {
         record(
             System::Singing,
@@ -69,7 +63,7 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
             format!("Skipping video: {error}").as_bytes(),
         );
     }
-    host.update(stage, &StageUpdate::Graphics)?;
+    host.graphics(stage)?;
 
     host.progress(stage, "Loading song...", 0.4)?;
     let notes = host.load(LoadPass::Notes);
@@ -82,7 +76,7 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
         host.activate(ScreenId::Songs);
     }
     let warning = {
-        let song = host.chart()?;
+        let song = host.session().chart()?;
         if song.warnings.is_empty() {
             None
         } else {
@@ -97,18 +91,19 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
         return Ok(());
     }
 
-    let controllers = host.chart()?.has_controllers();
+    let session = host.session();
+    let controllers = session.chart()?.has_controllers();
     if controllers {
-        for stem in &host.chart()?.music.stems {
+        for stem in &session.chart()?.music.stems {
             stage.translate_stem(&stem.name, host.label(&stem.name)?);
         }
         stage.translate_stem("Instrumental", host.label("Instrumental")?);
     }
-    host.output().pause(true);
+    session.output.pause(true);
     let suppress = host.option("audio/suppress_center_channel")?;
     let mute_vocals = host.option("audio/mute_vocals_track")?;
     let music = crate::playback::read_music(
-        &host.chart()?.music,
+        &session.chart()?.music,
         crate::playback::MIX_RATE,
         crate::playback::PlaybackMode::Stage { mute_vocals },
         suppress,
@@ -117,10 +112,10 @@ pub(super) fn enter(stage: &mut Stage, host: &mut impl super::Host, start: Start
     )?;
     stage.gap = music.song_gap();
     stage.gap.set_ms(host.song_gap_ms()?);
-    host.output().play_music(music);
+    session.output.play_music(music);
 
     host.progress(stage, "Loading menu...", 0.7)?;
-    host.update(stage, &StageUpdate::ChooseVoices)?;
+    host.vocals(stage, true)?;
     stage.ready = true;
     host.progress(stage, "Loading complete", 1.)
 }

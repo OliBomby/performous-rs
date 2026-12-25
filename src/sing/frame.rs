@@ -1,6 +1,6 @@
 //! Keep the audio and song state from the end of the instrument pass until
 //! the timer has been drawn. The results countdown advances during drawing.
-use super::{Stage, StagePass, StageUpdate, advance, select_menu, timer, types::*};
+use super::{Stage, StagePass, advance, select_menu, timer, types::*};
 use crate::{settings::Binding, textures::types::Layout};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -13,12 +13,7 @@ enum BackgroundLayer {
 }
 
 impl Backdrop {
-    fn layers(
-        &self,
-        image: bool,
-        camera: bool,
-        video: bool,
-    ) -> impl Iterator<Item = BackgroundLayer> {
+    fn layers(&self, image: bool, camera: bool, video: bool) -> impl Iterator<Item = BackgroundLayer> {
         use BackgroundLayer::*;
         [
             self.fill.then_some(Fill),
@@ -95,12 +90,7 @@ impl FrameSettings {
     }
 }
 
-fn playback(
-    stage: &Stage,
-    output: &Output,
-    settings: &FrameSettings,
-    time: f64,
-) -> super::StageResult<Playback> {
+fn playback(stage: &Stage, output: &Output, settings: &FrameSettings, time: f64) -> super::StageResult<Playback> {
     Ok(Playback {
         time,
         paused: output.paused(),
@@ -111,21 +101,12 @@ fn playback(
     })
 }
 
-pub(crate) fn stage_event(
-    stage: &mut Stage,
-    host: &mut impl super::Host,
-    event: &Action,
-) -> super::StageResult {
+pub(crate) fn stage_event(stage: &mut Stage, host: &mut impl super::Host, event: &Action) -> super::StageResult {
     if !stage.ready() {
         return Ok(());
     }
-    let output = host.output();
-    let state = playback(
-        stage,
-        output,
-        stage.frame_settings(&*host),
-        output.position(),
-    )?;
+    let output = host.session().output;
+    let state = playback(stage, output, stage.frame_settings(&*host), output.position())?;
     let timeout = host.results_timeout()?;
     super::stage_action(stage, host, state, event, timeout)
 }
@@ -134,16 +115,17 @@ pub(crate) fn prepare_stage(stage: &mut Stage, host: &mut impl super::Host) -> s
     if !stage.ready() {
         return Ok(());
     }
-    let enabled = stage.controller_events(&*host.chart()?, stage.has_results());
+    let enabled = stage.controller_events(&*host.session().chart()?, stage.has_results());
     host.router().enable_devices(enabled);
     // Preparation tracks the audio clock even with a nonzero video delay.
-    let time = if let Some((time, seek, length)) = host.output().stage_progress() {
-        host.queue().progress(time, seek, length);
+    let session = host.session();
+    let time = if let Some((time, seek, length)) = session.output.stage_progress() {
+        session.queue.progress(time, seek, length);
         time
     } else {
-        host.output().position()
+        session.output.position()
     };
-    host.update(stage, &StageUpdate::Prepare(time))?;
+    host.prepare_media(stage, time)?;
     stage.prepare_band(time - stage.gap.seconds());
     Ok(())
 }
@@ -159,16 +141,14 @@ impl Stage {
         use crate::display::{self, types::Layer};
         use BackgroundLayer::*;
         let transform = display::configured_background(painter.settings())?;
-        painter.transformed(window, Layer::Model, &transform, |window| {
+        window.transformed(Layer::Model, &transform, |window| {
             self.media.fallback(painter, choices)?;
             let image = self.media.has_picture();
             let video = self.media.has_movie();
             let bg = super::backdrop(image, self.media.picture_aspect(painter), video);
             for layer in bg.layers(image, self.media.has_camera(), video) {
                 match layer {
-                    Fill => {
-                        painter.fill_background(window, &bg.fill_quad(painter.screen_height()))?
-                    }
+                    Fill => painter.fill_background(window, &bg.fill_quad(painter.screen_height()))?,
                     Picture if video && !self.media.has_camera() => {
                         // The adjacent movie pass draws the visible part of this picture.
                     }
@@ -187,28 +167,27 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
     if !stage.ready() {
         return Ok(());
     }
-    let length = host.output().duration();
-    let time = host.output().position()
-        - f64::from(stage.frame_settings(&*host).video_delay.get().decimal()?);
+    let output = host.session().output;
+    let length = output.duration();
+    let time = output.position() - f64::from(stage.frame_settings(&*host).video_delay.get().decimal()?);
     host.paint(stage, &StagePass::Backdrop(time))?;
     let chart_time = time - stage.gap.seconds();
 
     // Instruments can toggle pause. Lyrics see the value before the
     // instrument pass, but the timer and end-of-song logic see it after.
-    let paused = host.output().paused();
+    let paused = host.session().output.paused();
     super::play_stage(stage, host, chart_time)?;
     if !stage.has_results() {
         host.update_scoring();
         let instruments = !stage.instruments.empty();
-        let frame = stage
-            .frame_settings(&*host)
-            .vocals(chart_time, paused, instruments)?;
+        let frame = stage.frame_settings(&*host).vocals(chart_time, paused, instruments)?;
         host.paint(stage, &StagePass::Singers(frame))?;
     }
     // The vocal pass can change the stage. Sample it again for the timer.
     let settings = stage.frame_settings(&*host);
-    let mut playback = playback(stage, host.output(), settings, time)?;
-    playback.autoplay &= host.playing().allows_autoplay();
+    let session = host.session();
+    let mut playback = playback(stage, session.output, settings, time)?;
+    playback.autoplay &= session.playing.allows_autoplay();
     let scene = Scene {
         playback,
         length,
@@ -217,7 +196,7 @@ pub(crate) fn render_stage(stage: &mut Stage, host: &mut impl super::Host) -> su
         singers: !stage.singers.empty(),
         microphones: host.has_microphones(),
     };
-    let hud = stage.hud(&*host.chart()?, scene);
+    let hud = stage.hud(&*session.chart()?, scene);
     if !hud.scene.playback.results {
         host.paint(stage, &StagePass::Timer(&hud))?;
     }
@@ -236,30 +215,26 @@ pub enum Outcome {
 
 /// The score window appears one frame after grading. A screen transition
 /// skips all overlays, including the automatic selection of vocal parts.
-pub(crate) fn finish_stage(
-    stage: &mut Stage,
-    host: &mut impl super::Host,
-    hud: &Hud,
-) -> super::StageResult {
+pub(crate) fn finish_stage(stage: &mut Stage, host: &mut impl super::Host, hud: &Hud) -> super::StageResult {
     let empty = hud.scene.playback.results && host.empty_results(stage);
     let outcome = stage.finish_frame(hud, empty);
     match outcome {
         Outcome::Continue => {}
         Outcome::Playlist => {
-            host.activate(host.after_song());
+            host.activate(host.session().after_song());
             return Ok(());
         }
         Outcome::Advance => return advance(host),
         Outcome::Fade | Outcome::Draw => {
             if outcome == Outcome::Fade {
-                host.output().fade_out(crate::playback::MIX_RATE.into(), 1.);
+                host.session().output.fade_out(crate::playback::MIX_RATE.into(), 1.);
             }
             host.paint(stage, &StagePass::Results)?;
         }
         Outcome::Grade => {
             let seconds = host.results_timeout()?;
             stage.arm_results(seconds);
-            host.update(stage, &StageUpdate::Grade)?;
+            host.grade(stage)?;
         }
     }
 
@@ -312,12 +287,7 @@ impl Stage {
             .timeline
             .write_clock(hud.timer.seconds, self.gap.seconds(), &mut self.clock);
         let prompt = if scene.singers && !scene.instruments && !scene.playback.results {
-            self.prompt(
-                hud.phase,
-                scene.karaoke,
-                scene.playback.autoplay,
-                scene.microphones,
-            )
+            self.prompt(hud.phase, scene.karaoke, scene.playback.autoplay, scene.microphones)
         } else {
             Prompt::None
         };
@@ -371,10 +341,7 @@ mod tests {
             [Fill, Picture, Borders]
         );
         let empty = crate::sing::backdrop(false, 0., false);
-        assert_eq!(
-            empty.layers(false, true, false).collect::<Vec<_>>(),
-            [Camera, Borders]
-        );
+        assert_eq!(empty.layers(false, true, false).collect::<Vec<_>>(), [Camera, Borders]);
     }
 
     #[test]
@@ -383,15 +350,7 @@ mod tests {
         let fill = backdrop.fill_quad(0.5625);
         let height = 0.5f32 / 1.33;
         let points = fill.vertices.map(|v| (v.position[0], v.position[1]));
-        assert_eq!(
-            points,
-            [
-                (-0.5, -height),
-                (0.5, -height),
-                (-0.5, height),
-                (0.5, height)
-            ]
-        );
+        assert_eq!(points, [(-0.5, -height), (0.5, -height), (-0.5, height), (0.5, height)]);
     }
 
     #[test]
@@ -457,10 +416,7 @@ mod tests {
             (progress.x, progress.y, progress.width, progress.height),
             (-0.5, 0., 0.4, 0.2)
         );
-        assert_eq!(
-            (progress.screen, progress.horizontal),
-            (Anchor::Start, Anchor::Start)
-        );
+        assert_eq!((progress.screen, progress.horizontal), (Anchor::Start, Anchor::Start));
         assert_eq!((timer.screen, timer.y), (Anchor::Start, 0.1));
         assert_eq!((song.screen, song.y), (Anchor::End, -0.01));
     }

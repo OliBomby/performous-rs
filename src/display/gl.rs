@@ -124,8 +124,7 @@ impl Surface {
         // or binds a pixel pack buffer. GL completes readback synchronously.
         #[allow(unsafe_code)]
         unsafe extern "C" {
-            safe fn performous_glReadPixels()
-            -> extern "system" fn(i32, i32, i32, i32, u32, u32, Pixels<'_>);
+            safe fn performous_glReadPixels() -> extern "system" fn(i32, i32, i32, i32, u32, u32, Pixels<'_>);
         }
         const RGB: u32 = 0x1907;
         const UNSIGNED_BYTE: u32 = 0x1401;

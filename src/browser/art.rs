@@ -85,10 +85,7 @@ pub(crate) struct CoverCache {
 }
 
 fn carousel_area(mut area: Layout) -> Layout {
-    area.middle(0.)
-        .screen_center(0.)
-        .bottom_at(0.)
-        .fit_inside(0.17, 0.17);
+    area.middle(0.).screen_center(0.).bottom_at(0.).fit_inside(0.17, 0.17);
     area
 }
 
@@ -133,18 +130,12 @@ impl CoverCache {
         Ok(image)
     }
 
-    pub fn queued(
-        &mut self,
-        painter: &Painter,
-        window: &mut DrawState,
-        song: &Chart,
-        matrix: &Matrix,
-    ) -> Result<()> {
+    pub fn queued(&mut self, painter: &Painter, window: &mut DrawState, song: &Chart, matrix: &Matrix) -> Result<()> {
         let image = self.image(painter, song)?;
-        painter.transformed(window, Layer::Model, matrix, |window| {
+        window.transformed(Layer::Model, matrix, |window| {
             let area = queue_area(painter.area(image));
-            painter.place_image(window, image, &area)
-        })?;
+            window.place_image(image, &area)
+        });
         Ok(())
     }
 
@@ -158,15 +149,13 @@ impl CoverCache {
     ) -> Result<()> {
         let image = self.image(painter, song)?;
         let tint = display::diagonal(brightness, brightness, brightness, 1.);
-        painter.tinted_model(window, matrix, &tint, |window| {
+        window.tinted_model(matrix, &tint, |window| {
             let area = carousel_area(painter.area(image));
-            painter.place_image(window, image, &area)?;
+            window.place_image(image, &area);
             let mirror = display::scale(1., -1., 1.);
             let fade = display::diagonal(0.4, 0.4, 0.4, 0.4);
-            painter.tinted_model(window, &mirror, &fade, |window| {
-                painter.image_at(window, image, &area)
-            })
-        })?;
+            window.tinted_model(&mirror, &fade, |window| window.image_at(image, &area))
+        });
         Ok(())
     }
 }

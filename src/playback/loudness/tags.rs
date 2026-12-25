@@ -24,13 +24,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 // Most tagged files need only a metadata read. Leave missing, malformed
 // and unsupported tags to FFmpeg, which also sees stream side data and R128.
 fn has_track_gain(path: &Path) -> Result<bool> {
-    let options = ParseOptions::new()
-        .read_properties(false)
-        .read_cover_art(false);
-    let file = Probe::open(path)?
-        .options(options)
-        .guess_file_type()?
-        .read()?;
+    let options = ParseOptions::new().read_properties(false).read_cover_art(false);
+    let file = Probe::open(path)?.options(options).guess_file_type()?.read()?;
     Ok(file.tags().iter().any(|tag| {
         let Some(gain) = tag.get_string(ItemKey::ReplayGainTrackGain) else {
             return false;
@@ -59,15 +54,9 @@ impl MetadataTag {
         input.rewind()?;
         Ok(match file.file_type() {
             FileType::Flac => Self::Flac(Box::new(FlacFile::read_from(input, options)?)),
-            FileType::Vorbis => {
-                Self::Comments(VorbisFile::read_from(input, options)?.remove_vorbis_comments())
-            }
-            FileType::Opus => {
-                Self::Comments(OpusFile::read_from(input, options)?.remove_vorbis_comments())
-            }
-            FileType::Speex => {
-                Self::Comments(SpeexFile::read_from(input, options)?.remove_vorbis_comments())
-            }
+            FileType::Vorbis => Self::Comments(VorbisFile::read_from(input, options)?.remove_vorbis_comments()),
+            FileType::Opus => Self::Comments(OpusFile::read_from(input, options)?.remove_vorbis_comments()),
+            FileType::Speex => Self::Comments(SpeexFile::read_from(input, options)?.remove_vorbis_comments()),
             _ => {
                 let kind = file.primary_tag_type();
                 Self::Other(file.remove(kind).unwrap_or_else(|| Tag::new(kind)))
@@ -161,13 +150,7 @@ impl<'a> Target<'a> {
         Ok(())
     }
 
-    fn write(
-        mut self,
-        gain: &str,
-        peak: &str,
-        stop: &DecoderStop,
-        writing: fn() -> bool,
-    ) -> Result<bool> {
+    fn write(mut self, gain: &str, peak: &str, stop: &DecoderStop, writing: fn() -> bool) -> Result<bool> {
         let enabled = || active(stop) && writing();
         if !enabled() {
             return Ok(false);
@@ -213,9 +196,7 @@ impl<'a> Target<'a> {
 
 fn verify_tags(copy: &mut File, gain: &str, peak: &str) -> Result<()> {
     copy.rewind()?;
-    let options = ParseOptions::new()
-        .read_properties(false)
-        .read_cover_art(false);
+    let options = ParseOptions::new().read_properties(false).read_cover_art(false);
     let check = Probe::new(BufReader::new(copy))
         .options(options)
         .guess_file_type()?
@@ -230,12 +211,7 @@ fn verify_tags(copy: &mut File, gain: &str, peak: &str) -> Result<()> {
 }
 
 // Keep each writable file open during analysis to detect replacement.
-pub(super) fn process(
-    paths: &[PathBuf],
-    stop: &DecoderStop,
-    cache: &Cache,
-    writing: fn() -> bool,
-) -> bool {
+pub(super) fn process(paths: &[PathBuf], stop: &DecoderStop, cache: &Cache, writing: fn() -> bool) -> bool {
     if !writing() && cache.matching(paths).is_some() {
         return false;
     }
@@ -264,10 +240,7 @@ pub(super) fn process(
             }
             Ok(None) => (),
             Err(_) if !active(stop) => return false,
-            Err(e) => warn(format!(
-                "Cannot inspect {} for ReplayGain: {e}",
-                path.display()
-            )),
+            Err(e) => warn(format!("Cannot inspect {} for ReplayGain: {e}", path.display())),
         }
     }
     let Some((measured, changed)) = cache.measure(stems, stop) else {
@@ -281,9 +254,7 @@ pub(super) fn process(
             let path = target.path;
             match target.write(&gain, &peak, stop, writing) {
                 Ok(true) => tagged.push(path),
-                Err(error) if active(stop) => {
-                    warn(format!("Cannot tag {}: {error}", path.display()))
-                }
+                Err(error) if active(stop) => warn(format!("Cannot tag {}: {error}", path.display())),
                 _ => (),
             }
         }
@@ -327,9 +298,7 @@ mod tests {
         let target = Target::open(&path).unwrap().unwrap();
         stop.request();
         fs::remove_file(&path).unwrap();
-        target
-            .write("+2.00 dB", "0.50000000", &stop, || true)
-            .unwrap();
+        target.write("+2.00 dB", "0.50000000", &stop, || true).unwrap();
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
@@ -364,11 +333,7 @@ mod tests {
             .unwrap()
             .set_modified(target.original.modified().unwrap())
             .unwrap();
-        assert!(
-            target
-                .write("+2.00 dB", "0.50000000", &stop, || true)
-                .is_err()
-        );
+        assert!(target.write("+2.00 dB", "0.50000000", &stop, || true).is_err());
         assert_eq!(fs::read(&path).unwrap(), fs::read(&original).unwrap());
     }
 
@@ -380,11 +345,7 @@ mod tests {
         let mut edited = fs::read(&path).unwrap();
         edited.extend(b"external edit");
         fs::write(&path, &edited).unwrap();
-        assert!(
-            target
-                .write("+2.00 dB", "0.50000000", &stop, || true)
-                .is_err()
-        );
+        assert!(target.write("+2.00 dB", "0.50000000", &stop, || true).is_err());
         assert_eq!(fs::read(&path).unwrap(), edited);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }

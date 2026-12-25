@@ -35,34 +35,16 @@ unsafe extern "C" {
     safe fn performous_av_set_audio(frame: Handle<'_, Frame>, format: i32, rate: i32);
     safe fn performous_av_rate(frame: Handle<'_, Frame>) -> i32;
     safe fn av_opt_set_int(swr: Handle<'_, Swr>, name: CStrPtr<'_>, value: i64, flags: i32) -> i32;
-    safe fn av_opt_set_sample_fmt(
-        swr: Handle<'_, Swr>,
-        name: CStrPtr<'_>,
-        value: i32,
-        flags: i32,
-    ) -> i32;
+    safe fn av_opt_set_sample_fmt(swr: Handle<'_, Swr>, name: CStrPtr<'_>, value: i32, flags: i32) -> i32;
     safe fn swr_init(swr: Handle<'_, Swr>) -> i32;
-    safe fn swr_config_frame(
-        swr: Handle<'_, Swr>,
-        output: Handle<'_, Frame>,
-        input: Handle<'_, Frame>,
-    ) -> i32;
-    safe fn swr_convert_frame(
-        swr: Handle<'_, Swr>,
-        output: Handle<'_, Frame>,
-        input: Handle<'_, Frame>,
-    ) -> i32;
+    safe fn swr_config_frame(swr: Handle<'_, Swr>, output: Handle<'_, Frame>, input: Handle<'_, Frame>) -> i32;
+    safe fn swr_convert_frame(swr: Handle<'_, Swr>, output: Handle<'_, Frame>, input: Handle<'_, Frame>) -> i32;
     safe fn swr_get_out_samples(swr: Handle<'_, Swr>, count: i32) -> i32;
     safe fn av_get_bytes_per_sample(format: i32) -> i32;
     safe fn av_sample_fmt_is_planar(format: i32) -> i32;
     safe fn performous_av_has_data(frame: Handle<'_, Frame>) -> i32;
     safe fn performous_av_has_plane(frame: Handle<'_, Frame>, index: i32) -> i32;
-    safe fn performous_av_sample_buffer(
-        frame: Handle<'_, Frame>,
-        data: Samples<'_>,
-        bytes: i32,
-        count: i32,
-    );
+    safe fn performous_av_sample_buffer(frame: Handle<'_, Frame>, data: Samples<'_>, bytes: i32, count: i32);
 }
 
 const S16: i32 = 1;
@@ -156,46 +138,38 @@ impl Resampler {
 impl Decoder<'_> {
     pub(crate) fn resampler(&mut self, rate: i32) -> Result<Resampler> {
         self.context()?;
-        let context =
-            swr_alloc().ok_or_else(|| Error::other("Cannot create resampling context"))?;
+        let context = swr_alloc().ok_or_else(|| Error::other("Cannot create resampling context"))?;
         let output = allocated(av_frame_alloc())?;
         performous_av_set_audio(output.handle(), S16, rate);
         Ok(Resampler { context, output })
     }
-    pub(crate) fn set_audio_option(
-        &mut self,
-        audio: &mut Resampler,
-        option: AudioOption,
-    ) -> Result<i32> {
+    pub(crate) fn set_audio_options(&self, audio: &mut Resampler, check: impl Fn(i32) -> Result<()>) -> Result<()> {
         let ctx = self.context()?;
         let swr = audio.context.handle();
         let out = audio.output.handle();
-        Ok(match option {
-            AudioOption::InputLayout => layout::input(swr, ctx)?,
-            AudioOption::OutputLayout => layout::output(swr, out),
-            AudioOption::InputRate => av_opt_set_int(
-                swr,
-                c"in_sample_rate".into(),
-                performous_av_audio_rate(ctx).into(),
-                0,
-            ),
-            AudioOption::OutputRate => av_opt_set_int(
-                swr,
-                c"out_sample_rate".into(),
-                performous_av_rate(out).into(),
-                0,
-            ),
-            AudioOption::InputFormat => av_opt_set_sample_fmt(
-                swr,
-                c"in_sample_fmt".into(),
-                performous_av_audio_format(ctx),
-                0,
-            ),
-            AudioOption::OutputFormat => {
-                av_opt_set_sample_fmt(swr, c"out_sample_fmt".into(), S16, 0)
-            }
-        })
+        check(layout::input(swr, ctx)?)?;
+        check(layout::output(swr, out))?;
+        check(av_opt_set_int(
+            swr,
+            c"in_sample_rate".into(),
+            performous_av_audio_rate(ctx).into(),
+            0,
+        ))?;
+        check(av_opt_set_int(
+            swr,
+            c"out_sample_rate".into(),
+            performous_av_rate(out).into(),
+            0,
+        ))?;
+        check(av_opt_set_sample_fmt(
+            swr,
+            c"in_sample_fmt".into(),
+            performous_av_audio_format(ctx),
+            0,
+        ))?;
+        check(av_opt_set_sample_fmt(swr, c"out_sample_fmt".into(), S16, 0))
     }
+
     fn audio_frame(&self) -> Result<Handle<'_, Frame>> {
         self.frame
             .as_ref()
@@ -244,16 +218,9 @@ impl Decoder<'_> {
         }
         Ok(decoded)
     }
-    pub(crate) fn convert_audio(
-        &mut self,
-        audio: &mut Resampler,
-        stereo: &mut [i16],
-    ) -> Result<i32> {
+    pub(crate) fn convert_audio(&mut self, audio: &mut Resampler, stereo: &mut [i16]) -> Result<i32> {
         let frame = self.audio_frame()?;
-        if stereo.is_empty()
-            || !stereo.len().is_multiple_of(2)
-            || size_of_val(stereo) > i32::MAX as usize
-        {
+        if stereo.is_empty() || !stereo.len().is_multiple_of(2) || size_of_val(stereo) > i32::MAX as usize {
             return Err(Error::other("Invalid converted audio frame"));
         }
         let out = audio.output.handle();

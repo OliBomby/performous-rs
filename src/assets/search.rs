@@ -1,13 +1,8 @@
 //! Installation paths are fixed before logging starts. Resource directories
 //! can change after configuration is read. Hold a snapshot only for one
 //! operation, without locking out path changes during directory walks.
-use super::{
-    Backgrounds, Lookup, Name, Roots, backgrounds, roots, system_paths, types::SystemPaths,
-};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use super::{Backgrounds, Lookup, Name, Roots, backgrounds, roots, system_paths, types::SystemPaths};
+use crate::logging::{Level, System, record};
 use std::io;
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -78,35 +73,21 @@ impl SystemPaths {
 }
 
 impl Installation {
-    pub fn configure(
-        &self,
-        settings: &crate::settings::Registry,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn configure(&self, settings: &crate::settings::Registry) -> Result<(), Box<dyn std::error::Error>> {
         let info = |message: &[u8]| record(System::Filesystem, Level::Info, message);
         info(&self.paths.report()?);
         let mut blank = b"Testing a blank path: ".to_vec();
         blank.extend(self.paths.label(&Name::default())?);
         info(&blank);
         if self.paths.migrated {
-            let mut message =
-                b"Successfully moved configuration files to their new location, path=".to_vec();
+            let mut message = b"Successfully moved configuration files to their new location, path=".to_vec();
             message.extend(
                 self.paths
                     .label_bytes(self.paths.config.as_os_str().as_encoded_bytes())?,
             );
             info(&message);
         }
-        let extra = settings.read("paths/system", |list| {
-            list.check_list()?;
-            Ok(list
-                .value
-                .text
-                .iter()
-                .map(|dir| Name {
-                    bytes: dir.bytes.clone(),
-                })
-                .collect())
-        })?;
+        let extra = settings.read("paths/system", |item| Ok(item.list()?.to_vec()))?;
         let mut message = b"Determining data dirs (search path):".to_vec();
         for dir in self.refresh(extra)? {
             message.extend_from_slice(BRANCH);
@@ -157,8 +138,7 @@ impl Installation {
     }
 
     pub fn candidates(&self, extra: Vec<Name>) -> io::Result<Vec<Name>> {
-        self.snapshot()
-            .directories(&self.paths.data, &self.paths.share, extra)
+        self.snapshot().directories(&self.paths.data, &self.paths.share, extra)
     }
 
     pub fn refresh(&self, extra: Vec<Name>) -> io::Result<Vec<Name>> {
@@ -233,13 +213,10 @@ mod tests {
         let search = Installation::new(SystemPaths::default()).unwrap();
         search.publish([name("data")]).unwrap();
         assert_eq!(
-            super::super::path(&search.theme_path("default", "sing_score_text.svg").unwrap())
-                .unwrap(),
+            super::super::path(&search.theme_path("default", "sing_score_text.svg").unwrap()).unwrap(),
             PathBuf::from("data").join("themes/default/sing_score_text.svg"),
         );
-        let missing = search
-            .theme_path("default", "no-such-performous-art.svg")
-            .unwrap_err();
+        let missing = search.theme_path("default", "no-such-performous-art.svg").unwrap_err();
         assert_eq!(
             missing.to_string(),
             "Cannot find file \"no-such-performous-art.svg\" in Performous theme or data folders"
@@ -271,10 +248,7 @@ mod tests {
                 search.publish(vec![name("new")]).unwrap();
             });
         });
-        assert_eq!(
-            held.directories,
-            [PathBuf::from("old"), PathBuf::from("extra")]
-        );
+        assert_eq!(held.directories, [PathBuf::from("old"), PathBuf::from("extra")]);
         assert_eq!(search.snapshot().directories, [PathBuf::from("new")]);
         assert_eq!(search.snapshot().home, PathBuf::from("home"));
     }

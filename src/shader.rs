@@ -46,11 +46,7 @@ pub struct Binding {
 
 const TEXTURE: &str = "#define ENABLE_TEXTURING\n#define ENABLE_VERTEX_COLOR\n";
 const PROGRAMS: [(&str, &str, &str); 4] = [
-    (
-        "color",
-        "shaders/core.vert",
-        "#define ENABLE_VERTEX_COLOR\n",
-    ),
+    ("color", "shaders/core.vert", "#define ENABLE_VERTEX_COLOR\n"),
     ("texture", "shaders/core.vert", TEXTURE),
     ("3dobject", "shaders/core.vert", "#define ENABLE_LIGHTING\n"),
     ("dancenote", "shaders/dancenote.vert", TEXTURE),
@@ -58,9 +54,7 @@ const PROGRAMS: [(&str, &str, &str); 4] = [
 
 // The driver compiles all geometry stages before applying program defines.
 fn source_plan(stereo: bool) -> impl Iterator<Item = Source> {
-    let geometry = PROGRAMS
-        .into_iter()
-        .take(if stereo { PROGRAMS.len() } else { 0 });
+    let geometry = PROGRAMS.into_iter().take(if stereo { PROGRAMS.len() } else { 0 });
     geometry
         .map(|(program, _, _)| Source {
             program,
@@ -99,9 +93,7 @@ impl Source {
             bytes.truncate(end);
         }
         const MARKER: &[u8] = b"//DEFINES";
-        bytes
-            .try_reserve(self.defines.len() + 1)
-            .map_err(io::Error::other)?;
+        bytes.try_reserve(self.defines.len() + 1).map_err(io::Error::other)?;
         if !self.defines.is_empty()
             && let Some(start) = bytes.windows(MARKER.len()).position(|w| w == MARKER)
         {
@@ -114,8 +106,7 @@ impl Source {
 
 pub fn diagnostic(program: &str, text: &[u8], indent: &str) -> String {
     // Older Radeon drivers report a prefix of this message on successful links.
-    const SUCCESS: &[u8] =
-        b"Vertex shader(s) linked, fragment shader(s) linked, geometry shader(s) linked.";
+    const SUCCESS: &[u8] = b"Vertex shader(s) linked, fragment shader(s) linked, geometry shader(s) linked.";
     if SUCCESS.starts_with(text) {
         return String::new();
     }
@@ -233,10 +224,7 @@ mod tests {
             gl.blend.blend(previous);
             gl.prepare(&mut view, Program::Color);
             assert!(view.set_blend);
-            assert_eq!(
-                (view.factors.source, view.factors.destination),
-                (0x302, 0x303)
-            );
+            assert_eq!((view.factors.source, view.factors.destination), (0x302, 0x303));
             gl.prepare(&mut view, Program::Texture);
             assert!(!view.set_blend);
         }

@@ -5,12 +5,10 @@ mod date;
 mod matching;
 pub(crate) use date::DateColumn;
 mod prefixes;
-mod score;
 use crate::library::Song;
 use crate::library::types::Chart;
 pub use prefixes::Prefixes;
 pub(crate) use prefixes::prefixes;
-pub(crate) use score::NUMBERS;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -57,11 +55,7 @@ impl Text {
         crate::settings::desktop_settings()
     }
 
-    pub(crate) fn keys<'a>(
-        &self,
-        artist: &'a str,
-        title: &'a str,
-    ) -> Result<crate::encoding::Keys<'a>, String> {
+    pub(crate) fn keys<'a>(&self, artist: &'a str, title: &'a str) -> Result<crate::encoding::Keys<'a>, String> {
         crate::encoding::sort_keys(self.settings(), artist.as_bytes(), title.as_bytes())
             .map_err(|error| error.to_string())
     }
@@ -101,13 +95,11 @@ impl SongIndex {
         requested: u32,
         text: &Text,
     ) -> Result<u32, String> {
-        self.write()
-            .add(artist, title, broken, has_id, requested, text)
+        self.write().add(artist, title, broken, has_id, requested, text)
     }
 
     pub fn lookup(&self, chart: &Chart, text: &Text) -> Result<Option<u32>, String> {
-        self.read()
-            .matching_id(chart, |key, value| text.equal(key, value))
+        self.read().matching_id(chart, |key, value| text.equal(key, value))
     }
 
     pub fn link(&self, song: Song, text: &Text) -> Result<u32, String> {
@@ -124,9 +116,7 @@ impl SongIndex {
 
     pub(crate) fn gap_ms(&self, song: &Song) -> i32 {
         let catalog = self.read();
-        catalog
-            .song_row(song)
-            .map_or(0, |i| catalog.records[i].gap_ms)
+        catalog.song_row(song).map_or(0, |i| catalog.records[i].gap_ms)
     }
 
     pub(crate) fn set_gap_ms(&self, song: &Song, gap_ms: i32) {
@@ -196,13 +186,7 @@ impl Catalog {
             let id = if row.filename.is_empty() {
                 self.add(&row.artist, &row.title, row.broken, true, row.id, text)?
             } else {
-                self.insert(
-                    row.artist.clone(),
-                    row.title.clone(),
-                    row.broken,
-                    true,
-                    row.id,
-                )?
+                self.insert(row.artist.clone(), row.title.clone(), row.broken, true, row.id)?
             };
             self.assign_filename(id, &row.filename);
             self.records[self.by_id[&id]].gap_ms = row.gap_ms;
@@ -220,17 +204,10 @@ impl Catalog {
         text: &Text,
     ) -> Result<u32, String> {
         let keys = text.keys(artist, title)?;
-        let field = |key: std::borrow::Cow<'_, [u8]>| {
-            String::from_utf8(key.into_owned()).map_err(|_| "Invalid UTF-8 string")
-        };
-        self.insert(
-            field(keys.artist)?,
-            field(keys.title)?,
-            broken,
-            has_id,
-            requested,
-        )
-        .map_err(String::from)
+        let field =
+            |key: std::borrow::Cow<'_, [u8]>| String::from_utf8(key.into_owned()).map_err(|_| "Invalid UTF-8 string");
+        self.insert(field(keys.artist)?, field(keys.title)?, broken, has_id, requested)
+            .map_err(String::from)
     }
 
     fn matching_id(
@@ -244,14 +221,8 @@ impl Catalog {
         // Only rows without a path are eligible for legacy matching. Once
         // claimed, their scores must never appear on a second version.
         let keys = &chart.cache;
-        let artist = keys
-            .by_artist()
-            .get(..keys.artist_len)
-            .ok_or("Invalid artist key")?;
-        let title = keys
-            .by_title()
-            .get(..keys.title_len)
-            .ok_or("Invalid title key")?;
+        let artist = keys.by_artist().get(..keys.artist_len).ok_or("Invalid artist key")?;
+        let title = keys.by_title().get(..keys.title_len).ok_or("Invalid title key")?;
         let equal = |key: &[u8], value: &str| {
             if key == value.as_bytes() {
                 Ok(true)
@@ -270,10 +241,7 @@ impl Catalog {
             if ascii.is_some_and(|id| id < record.id) {
                 break;
             }
-            if record.filename.is_empty()
-                && equal(artist, &record.artist)?
-                && equal(title, &record.title)?
-            {
+            if record.filename.is_empty() && equal(artist, &record.artist)? && equal(title, &record.title)? {
                 return Ok(Some(record.id));
             }
         }
@@ -296,13 +264,7 @@ impl Catalog {
             None if chart.filename.as_os_str().is_empty() => {
                 self.add(&chart.info.artist, &chart.info.title, false, false, 0, text)?
             }
-            None => self.insert(
-                chart.info.artist.clone(),
-                chart.info.title.clone(),
-                false,
-                false,
-                0,
-            )?,
+            None => self.insert(chart.info.artist.clone(), chart.info.title.clone(), false, false, 0)?,
         };
         self.assign_filename(id, chart.filename_bytes());
         drop(chart);
@@ -347,10 +309,7 @@ impl Catalog {
             filename: Arc::default(),
             song: None,
         });
-        self.by_length
-            .entry(lengths)
-            .or_default()
-            .insert(&self.records, index);
+        self.by_length.entry(lengths).or_default().insert(&self.records, index);
         Ok(id)
     }
 
@@ -429,8 +388,7 @@ mod tests {
             let chart = live.clone();
             scope.spawn(move || {
                 let mut rows = scanner.write();
-                rows.insert("Band".into(), "Title".into(), false, true, 3)
-                    .unwrap();
+                rows.insert("Band".into(), "Title".into(), false, true, 3).unwrap();
                 assert!(rows.attach(3, chart));
             });
         });
@@ -450,9 +408,7 @@ mod tests {
         let shared = Song::new(empty_chart(1));
         let other = Song::new(empty_chart(2));
         for id in [29, 1, 15, 7, 0, u32::MAX] {
-            catalog
-                .insert("Band".into(), id.to_string(), false, true, id)
-                .unwrap();
+            catalog.insert("Band".into(), id.to_string(), false, true, id).unwrap();
             assert!(catalog.attach(id, shared.clone()));
             assert!(catalog.attach(id, shared.clone()));
         }
@@ -465,12 +421,7 @@ mod tests {
             assert_eq!(catalog.identify(&other), Ok(0));
         }
         catalog.set_broken(&other, false);
-        assert!(
-            catalog
-                .records()
-                .iter()
-                .all(|row| row.broken == (row.id == u32::MAX))
-        );
+        assert!(catalog.records().iter().all(|row| row.broken == (row.id == u32::MAX)));
         assert!(catalog.attach(u32::MAX, other));
         assert!(catalog.identify(&shared).is_err());
     }
@@ -481,8 +432,7 @@ mod tests {
         let old = Song::new(empty_chart(1));
         let current = Song::new(empty_chart(2));
         let mut rows = index.write();
-        rows.insert("Band".into(), "Title".into(), true, true, 7)
-            .unwrap();
+        rows.insert("Band".into(), "Title".into(), true, true, 7).unwrap();
         assert!(rows.attach(7, old.clone()));
         assert!(old.read().is_broken());
         assert!(rows.attach(7, current.clone()));
@@ -507,9 +457,7 @@ mod tests {
                 .unwrap();
         }
         let mut add = |id, title: &str| {
-            songs
-                .insert("Band".into(), title.into(), false, true, id)
-                .unwrap();
+            songs.insert("Band".into(), title.into(), false, true, id).unwrap();
         };
         add(50, "ss");
         add(60, "ß");
@@ -523,9 +471,7 @@ mod tests {
         };
         assert_eq!(songs.matching_id(&chart, fold).unwrap(), Some(40));
         assert_eq!(visit.take(), ["ø"]);
-        songs
-            .insert("Band".into(), "ß".into(), false, true, 35)
-            .unwrap();
+        songs.insert("Band".into(), "ß".into(), false, true, 35).unwrap();
         assert_eq!(songs.matching_id(&chart, fold).unwrap(), Some(35));
         assert_eq!(visit.take(), ["ø", "ß"]);
         chart.collate(b"band", "ß".as_bytes(), b"");
@@ -538,14 +484,8 @@ mod tests {
         let mut songs = Catalog::default();
         let mut chart = empty_chart(0);
         chart.collate(b"A__B", b"track", &[0xff]);
-        for (id, artist, title) in [
-            (7, "A__B", "track"),
-            (1, "A__C", "track"),
-            (3, "a__b", "TRACK"),
-        ] {
-            songs
-                .insert(artist.into(), title.into(), false, true, id)
-                .unwrap();
+        for (id, artist, title) in [(7, "A__B", "track"), (1, "A__C", "track"), (3, "a__b", "TRACK")] {
+            songs.insert(artist.into(), title.into(), false, true, id).unwrap();
         }
         let found = songs
             .matching_id(&chart, |_, _| panic!("unneeded ICU comparison"))
@@ -577,12 +517,10 @@ fn same_metadata_has_independent_scores_and_song_gaps_after_reverse_rescan() {
     // A legacy database has no way to distinguish the two paths. Only
     // the first chart should inherit its ID, scores and broken flag.
     let mut rows = index.write();
-    rows.insert("Band".into(), "Title".into(), true, true, 12)
-        .unwrap();
+    rows.insert("Band".into(), "Title".into(), true, true, 12).unwrap();
     // Exercise the indexed metadata lookup as well as native filename bytes.
     for i in 0..35 {
-        rows.insert("Band".into(), format!("T{i:04}"), false, false, 0)
-            .unwrap();
+        rows.insert("Band".into(), format!("T{i:04}"), false, false, 0).unwrap();
     }
     drop(rows);
     let first = make(b"/one & two/song.ini");

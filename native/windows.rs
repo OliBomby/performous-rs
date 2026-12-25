@@ -12,22 +12,10 @@ pub fn configure(version: &str, windows: bool, msvc: bool) {
         String::new()
     };
     super::configure("time32", headers.contains("performous_time32"));
-    let needs_accessors = headers.contains("performous_get_timezone");
-    super::configure("mingw_time", needs_accessors);
-    if needs_accessors {
-        cc::Build::new()
-            .file("native/mingw_time.c")
-            .compile("performous-time");
-    }
     if !windows {
         return;
     }
-    for file in [
-        "graphics.def",
-        "performous.ico",
-        "performous.manifest",
-        "performous.rc",
-    ] {
+    for file in ["graphics.def", "performous.ico", "performous.manifest", "performous.rc"] {
         println!("cargo:rerun-if-changed=win32/{file}");
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("win32");
@@ -37,10 +25,7 @@ pub fn configure(version: &str, windows: bool, msvc: bool) {
         .replace("@PROJECT_VERSION@", version);
     let mut parts = version.split(['.', '-']);
     for field in ["MAJOR", "MINOR", "PATCH", "TWEAK"] {
-        let number = parts
-            .next()
-            .and_then(|p| p.parse::<u16>().ok())
-            .unwrap_or_default();
+        let number = parts.next().and_then(|p| p.parse::<u16>().ok()).unwrap_or_default();
         rc = rc.replace(&format!("@VERSION_{field}@"), &number.to_string());
     }
     let source = out.join("performous.rc");
@@ -52,10 +37,7 @@ pub fn configure(version: &str, windows: bool, msvc: bool) {
         resource = out.join("performous.res");
         command = Command::new("rc.exe");
         command.arg("/fo").arg(&resource).arg(&source);
-        println!(
-            "cargo:rustc-link-arg-bin=performous=/DEF:{}",
-            exports.display()
-        );
+        println!("cargo:rustc-link-arg-bin=performous=/DEF:{}", exports.display());
         println!("cargo:rustc-link-arg-bin=performous=/MANIFEST:NO");
     } else {
         resource = out.join("performous.o");
@@ -123,9 +105,6 @@ pub fn aubio(dir: &Path) {
     // The Rust aubio wrapper comes after this crate in the link order.
     // Keep its definitions available until the final link.
     build.cargo_metadata(false).compile("aubio");
-    println!(
-        "cargo:rustc-link-search=native={}",
-        env::var("OUT_DIR").unwrap()
-    );
+    println!("cargo:rustc-link-search=native={}", env::var("OUT_DIR").unwrap());
     println!("cargo:rustc-link-lib=static:+whole-archive=aubio");
 }

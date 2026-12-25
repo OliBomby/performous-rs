@@ -13,7 +13,7 @@ mod session;
 
 pub(crate) use session::open_game;
 mod views;
-use views::View;
+use crate::menu::View;
 mod events;
 pub(crate) use events::EventSource;
 pub(crate) use events::Source;
@@ -146,7 +146,7 @@ enum Transition {
 #[derive(Default)]
 pub struct Desktop {
     pub(crate) camera_enabled: bool,
-    screens: [Option<RefCell<View>>; ScreenId::ALL.len()],
+    screens: Option<[RefCell<View>; ScreenId::ALL.len()]>,
     pending: Cell<Option<ScreenId>>,
     active: Cell<Option<ScreenId>>,
     finished: Cell<bool>,
@@ -158,20 +158,19 @@ pub fn desktop() -> Box<Desktop> {
 }
 
 impl Desktop {
+    fn create_screens(&mut self) {
+        self.screens = Some(ScreenId::ALL.map(|id| RefCell::new(View::new(id))));
+    }
+
     pub(crate) fn has_stage(&self) -> bool {
-        self.screens[ScreenId::Sing as usize].is_some()
+        self.screens.is_some()
     }
 
     pub(crate) fn is_intro(&self) -> bool {
         self.active.get() == Some(ScreenId::Intro)
     }
 
-    pub(crate) fn practice(
-        &self,
-        router: &mut Router,
-        output: &crate::playback::Output,
-        event: &Action,
-    ) {
+    pub(crate) fn practice(&self, router: &mut Router, output: &crate::playback::Output, event: &Action) {
         use crate::menu::{practice_action, types::Action as MenuAction};
         match practice_action(event.button) {
             MenuAction::ReturnHome => self.activate(ScreenId::Intro),
@@ -305,13 +304,7 @@ impl Desktop {
     }
 }
 
-const DRUMS: [&str; 5] = [
-    "drum bass",
-    "drum snare",
-    "drum hi-hat",
-    "drum tom1",
-    "drum cymbal",
-];
+const DRUMS: [&str; 5] = ["drum bass", "drum snare", "drum hi-hat", "drum tom1", "drum cymbal"];
 
 const GUITAR_MISSES: [&str; 6] = [
     "guitar fail1",
@@ -337,11 +330,7 @@ fn next_practice_sample(claim: &mut crate::input::types::Claim) -> &'static str 
     ""
 }
 
-pub(crate) fn practice_sample(
-    device: crate::input::types::DevType,
-    button: u32,
-    value: f64,
-) -> &'static str {
+pub(crate) fn practice_sample(device: crate::input::types::DevType, button: u32, value: f64) -> &'static str {
     if device == crate::input::types::DevType::Drums && value != 0.0 {
         miss_sample(true, button & 0xff)
     } else {
@@ -465,13 +454,7 @@ mod tests {
         use Transition::{Enter, Leave};
         assert_eq!(
             events,
-            [
-                Enter(Intro),
-                Leave(Intro),
-                Enter(Songs),
-                Leave(Songs),
-                Enter(Sing)
-            ]
+            [Enter(Intro), Leave(Intro), Enter(Songs), Leave(Songs), Enter(Sing)]
         );
         assert_eq!(game.active.get(), Some(Sing));
     }
@@ -505,23 +488,17 @@ mod tests {
         game.update_screen().unwrap();
         assert_eq!(game.active.get(), Some(Sing));
         game.activate(Songs);
-        assert_eq!(
-            game.volume(NavButton::VolumeDown),
-            Some(("audio/music_volume", -1))
-        );
+        assert_eq!(game.volume(NavButton::VolumeDown), Some(("audio/music_volume", -1)));
         game.update_screen().unwrap();
-        assert_eq!(
-            game.volume(NavButton::VolumeUp),
-            Some(("audio/preview_volume", 1))
-        );
+        assert_eq!(game.volume(NavButton::VolumeUp), Some(("audio/preview_volume", 1)));
         assert!(game.pending.get().is_none());
     }
 
     #[test]
     fn screen_can_request_a_transition_and_finish_while_its_slot_is_borrowed() {
         let mut game = desktop();
-        game.screens[Sing as usize] = Some(RefCell::new(View::Stage(crate::sing::stage())));
-        let _view = game.screens[Sing as usize].as_ref().unwrap().borrow_mut();
+        game.create_screens();
+        let _view = game.screens.as_ref().unwrap()[Sing as usize].borrow_mut();
         game.activate(Songs);
         game.finish();
         assert!(game.finished());
@@ -603,11 +580,7 @@ mod tests {
         game.loading("Done", 1.0);
         let bar = game.loading_bar();
         assert_eq!(game.loading_vertices().len(), 126);
-        for (x, group) in bar
-            .centers
-            .iter()
-            .zip(game.loading_vertices().as_chunks::<6>().0)
-        {
+        for (x, group) in bar.centers.iter().zip(game.loading_vertices().as_chunks::<6>().0) {
             let r = bar.radius;
             let old = crate::textures::solid(x - r, r, x + r, -r);
             for (next, i) in group.iter().zip([0, 1, 2, 2, 1, 3]) {
@@ -663,14 +636,8 @@ mod tests {
         let release = game.screen_input(0x301, 42, 0x903, 0xc00, text);
         assert!(!release.pressed && !release.backspace && !release.typed);
         assert_eq!(release.action, Key::Forward);
-        assert_eq!(
-            game.screen_input(0x300, 40, 0x100, 0xc0, &[]).action,
-            Key::Fullscreen
-        );
-        assert_eq!(
-            game.screen_input(0x300, 69, 0x80, 0xc0, &[]).action,
-            Key::Handled
-        );
+        assert_eq!(game.screen_input(0x300, 40, 0x100, 0xc0, &[]).action, Key::Fullscreen);
+        assert_eq!(game.screen_input(0x300, 69, 0x80, 0xc0, &[]).action, Key::Handled);
         assert!(game.take_screenshot());
         assert_eq!(game.screen_input(0x100, 0, 0, 0, &[]).action, Key::Forward);
         assert!(game.finished());

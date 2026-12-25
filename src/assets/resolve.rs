@@ -8,9 +8,7 @@ use std::path::{Component, Path, PathBuf};
 fn existing(input: &Path) -> io::Result<Option<PathBuf>> {
     match dunce::canonicalize(input) {
         Ok(real) => Ok(Some(real)),
-        Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(None)
-        }
+        Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(err) => Err(err),
     }
 }
@@ -52,8 +50,8 @@ fn resolve(input: &Path) -> io::Result<PathBuf> {
 
     let raw = input.as_os_str().as_encoded_bytes();
     let separator = |b: u8| std::path::is_separator(char::from(b));
-    let trailing = separator(raw[raw.len() - 1])
-        || (raw.len() >= 2 && raw.ends_with(b".") && separator(raw[raw.len() - 2]));
+    let trailing =
+        separator(raw[raw.len() - 1]) || (raw.len() >= 2 && raw.ends_with(b".") && separator(raw[raw.len() - 2]));
     if output.as_os_str().is_empty() {
         output.push(".");
     } else if output.file_name().is_some() && (directory || trailing) {
@@ -129,21 +127,10 @@ pub fn display_path(input: &[u8], base: &Path) -> io::Result<Name> {
         });
     }
     let path_name = path(input)?;
-    let has_parent = path_name
-        .parent()
-        .is_some_and(|p| !p.as_os_str().is_empty())
-        || input
-            .iter()
-            .any(|b| std::path::is_separator(char::from(*b)));
-    let target = if has_parent {
-        resolve(&path_name)?
-    } else {
-        path_name
-    };
-    let result = if !base.as_os_str().is_empty()
-        && target.as_os_str() != base.as_os_str()
-        && target.starts_with(base)
-    {
+    let has_parent = path_name.parent().is_some_and(|p| !p.as_os_str().is_empty())
+        || input.iter().any(|b| std::path::is_separator(char::from(*b)));
+    let target = if has_parent { resolve(&path_name)? } else { path_name };
+    let result = if !base.as_os_str().is_empty() && target.as_os_str() != base.as_os_str() && target.starts_with(base) {
         // A missing component followed by ".." can leave a newly
         // resolvable file. Native relative() resolves that path again.
         relative(&resolve(&target)?, base.parent().unwrap_or(Path::new("")))

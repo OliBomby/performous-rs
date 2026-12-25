@@ -99,12 +99,7 @@ fn backend_report(backends: &[Backend]) -> String {
     const BRANCH: &str = "             └---";
     let mut text = String::from("PortAudio backends:\n");
     for b in backends {
-        writeln!(
-            text,
-            "{BRANCH}#{}: {} ({} devices):",
-            b.index, b.name, b.count
-        )
-        .unwrap();
+        writeln!(text, "{BRANCH}#{}: {} ({} devices):", b.index, b.name, b.count).unwrap();
         for d in &b.devices {
             writeln!(text, "      {BRANCH}#{}: {}", d.id, d.description()).unwrap();
         }

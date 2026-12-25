@@ -107,18 +107,13 @@ impl History {
             return Err("No track given".into());
         }
         if score > MAX_SCORE {
-            return Err(format!(
-                "Invalid score value, maximum is {MAX_SCORE} but got {score}"
-            ));
+            return Err(format!("Invalid score value, maximum is {MAX_SCORE} but got {score}"));
         }
         Ok(())
     }
 
     pub fn saved_scores(&self) -> Vec<Entry> {
-        self.sorted()
-            .into_iter()
-            .map(|i| self.entries[i].clone())
-            .collect()
+        self.sorted().into_iter().map(|i| self.entries[i].clone()).collect()
     }
 
     pub fn entries(&self) -> &[Entry] {
@@ -132,9 +127,7 @@ impl History {
     }
 
     pub fn for_song(&self, song: u32, level: u16) -> &[usize] {
-        self.by_song
-            .get(&(song, level))
-            .map_or(&[], |scores| &scores.order)
+        self.by_song.get(&(song, level)).map_or(&[], |scores| &scores.order)
     }
 
     pub fn panel(&self, song: u32, level: u16) -> &[types::PanelRow] {
@@ -160,19 +153,10 @@ impl History {
     }
 
     pub fn top(&self, song: u32, level: u16) -> u32 {
-        self.for_song(song, level)
-            .first()
-            .map_or(0, |&i| self.entries[i].score)
+        self.for_song(song, level).first().map_or(0, |&i| self.entries[i].score)
     }
 
-    pub fn qualifies(
-        &self,
-        score: u32,
-        song: u32,
-        level: u16,
-        track: &str,
-        minimum: u32,
-    ) -> Result<bool, String> {
+    pub fn qualifies(&self, score: u32, song: u32, level: u16, track: &str, minimum: u32) -> Result<bool, String> {
         Self::validate(score, track)?;
         Ok(score >= minimum
             && self
@@ -233,15 +217,7 @@ impl History {
 
 impl types::PanelRow {
     // The caller supplies the localized columns for this row.
-    pub fn append(
-        &self,
-        text: &mut String,
-        entry: &Entry,
-        score: &str,
-        known: bool,
-        player: &str,
-        date: &str,
-    ) {
+    pub fn append(&self, text: &mut String, entry: &Entry, score: &str, known: bool, player: &str, date: &str) {
         use std::fmt::Write;
         if self.first {
             text.push_str(&entry.track);
@@ -266,12 +242,7 @@ impl types::PanelRow {
 }
 
 pub fn active(score: u32, category: Category) -> bool {
-    score
-        >= if category == Category::Singing {
-            500
-        } else {
-            100
-        }
+    score >= if category == Category::Singing { 500 } else { 100 }
 }
 
 fn award(best: Option<(Category, u32)>) -> Award {

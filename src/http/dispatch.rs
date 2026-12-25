@@ -25,16 +25,13 @@ impl Listener {
             // A request owns its reply. Discard any partial sort on panic
             // and never retry a playlist edit that may already have applied.
             let result =
-                crate::cli::catch_task(std::panic::AssertUnwindSafe(|| event.handle(host)))
-                    .unwrap_or_else(|error| {
-                        host.view = browser::WebView::default();
-                        Err(error.into())
-                    });
+                crate::cli::catch_task(std::panic::AssertUnwindSafe(|| event.handle(host))).unwrap_or_else(|error| {
+                    host.view = browser::WebView::default();
+                    Err(error.into())
+                });
             if let Err(error) = result {
                 log(Level::Error, &format!("Request failed: {error}"));
-                event
-                    .reply
-                    .text(500, "INTERNAL ERROR: Unknown Exception".into());
+                event.reply.text(500, "INTERNAL ERROR: Unknown Exception".into());
             }
         }
     }
@@ -70,19 +67,12 @@ impl Event {
         );
         match web::get(path) {
             Get::Library => {
-                self.reply.json(host.browse(
-                    List::Library,
-                    "",
-                    &browser::web_order(&self.query),
-                )?);
+                self.reply
+                    .json(host.browse(List::Library, "", &browser::web_order(&self.query))?);
             }
-            Get::Playlist => self
-                .reply
-                .json(web::songs(List::Playlist, &host.playlist())?),
+            Get::Playlist => self.reply.json(web::songs(List::Playlist, &host.playlist())?),
             Get::Language => self.reply.json(web::translations(host.language()?)?),
-            Get::Timeout => self
-                .reply
-                .text(200, settings::playlist_timeout().to_string()),
+            Get::Timeout => self.reply.text(200, settings::playlist_timeout().to_string()),
             Get::Index => self.reply.asset(host, "index.html"),
             _ => self.reply.asset(host, path),
         }
@@ -111,12 +101,10 @@ impl Event {
                 let applied = if cmd.operation == Operation::Remove {
                     host.queue.remove_at(index, cmd.entry_id)
                 } else {
-                    host.queue
-                        .move_from(index, cmd.position as usize, cmd.entry_id)
+                    host.queue.move_from(index, cmd.position as usize, cmd.entry_id)
                 };
                 if !applied {
-                    self.reply
-                        .text(409, "Playlist changed. Refresh and retry.".into());
+                    self.reply.text(409, "Playlist changed. Refresh and retry.".into());
                     return Ok(());
                 }
             }
@@ -150,10 +138,7 @@ impl Reply {
                 self.file(&file, mime);
             }
             Err(error) => {
-                log(
-                    Level::Error,
-                    &format!("HandleFile() File Not Found. {error}"),
-                );
+                log(Level::Error, &format!("HandleFile() File Not Found. {error}"));
                 self.text(404, format!("INTERNAL ERROR, MISSING FILE: {error}"));
             }
         }

@@ -4,10 +4,7 @@ use super::types::*;
 use super::render::Images;
 
 use super::{context, drawable, window_placement};
-use crate::logging::{
-    record,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record};
 
 use sdl2::{
     hint::{self, Hint},
@@ -20,12 +17,7 @@ impl Registry {
         let height = self.read("graphic/window_height", Item::integer)?;
         let x = self.read("graphic/window_pos_x", Item::integer)?;
         let y = self.read("graphic/window_pos_y", Item::integer)?;
-        Ok(Rect {
-            x,
-            y,
-            width,
-            height,
-        })
+        Ok(Rect { x, y, width, height })
     }
 }
 
@@ -41,10 +33,7 @@ fn with_attributes<T>(
 ) -> T {
     for &attr in setup.attributes {
         if !set(attr) {
-            log(
-                Level::Warning,
-                format!("Error setting GLattr {}", attr.label),
-            );
+            log(Level::Warning, format!("Error setting GLattr {}", attr.label));
         }
     }
     let result = create();
@@ -193,11 +182,7 @@ impl crate::sdl::System {
         // These are driver strings. Preserve their bytes in the log.
         let context = self.context.as_ref().ok_or("OpenGL context unavailable")?;
         let mut info = Vec::new();
-        for (field, label) in [
-            (0x1f00, "GL_VENDOR"),
-            (0x1f02, "GL_VERSION"),
-            (0x1f01, "GL_RENDERER"),
-        ] {
+        for (field, label) in [(0x1f00, "GL_VENDOR"), (0x1f02, "GL_VERSION"), (0x1f01, "GL_RENDERER")] {
             info.extend_from_slice("\n             └---".as_bytes());
             info.extend_from_slice(label.as_bytes());
             info.extend_from_slice(b": ");
@@ -219,11 +204,7 @@ impl crate::sdl::System {
             return Ok(());
         };
         if plan.toggle {
-            let mode = if fullscreen {
-                "FULL SCREEN"
-            } else {
-                "WINDOWED"
-            };
+            let mode = if fullscreen { "FULL SCREEN" } else { "WINDOWED" };
             log(Level::Info, format!("Toggle into {mode} MODE"));
             let mode = if fullscreen {
                 FullscreenType::Desktop
@@ -258,14 +239,8 @@ impl crate::sdl::System {
             self.video.disable_screen_saver();
         } else {
             self.video.enable_screen_saver();
-            settings
-                .setting("graphic/window_width")
-                .edit()
-                .set_integer(width)?;
-            settings
-                .setting("graphic/window_height")
-                .edit()
-                .set_integer(height)?;
+            settings.setting("graphic/window_width").edit().set_integer(width)?;
+            settings.setting("graphic/window_height").edit().set_integer(height)?;
             (self.events.window.x, self.events.window.y) = window.position();
         }
         let (nw, nh) = self.native_size();

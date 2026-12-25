@@ -2,8 +2,8 @@
 use super::lyrics::MAX_ZOOM;
 use super::text::{LabelStyle, TextLayout};
 use super::types::{
-    Align, DrawState, Glyph, Layout, Line, LyricColors, Painter, SingTheme, TextPart, TextRun,
-    TextSize, TextTheme, Texture, VocalLine,
+    Align, DrawState, Glyph, Layout, Line, LyricColors, Painter, SingTheme, TextPart, TextRun, TextSize, TextTheme,
+    Texture, VocalLine,
 };
 use crate::textures::{
     layout, rectangle,
@@ -26,11 +26,7 @@ pub(crate) fn menu_labels(instrument: bool) -> Box<MenuLabels> {
 }
 
 impl MenuLabels {
-    fn get<E>(
-        &mut self,
-        bytes: &[u8],
-        load: impl FnOnce(bool) -> Result<Box<Text>, E>,
-    ) -> Result<&mut Text, E> {
+    fn get<E>(&mut self, bytes: &[u8], load: impl FnOnce(bool) -> Result<Box<Text>, E>) -> Result<&mut Text, E> {
         if !self.labels.contains_key(bytes) {
             self.labels.insert(bytes.to_vec(), load(self.instrument)?);
         }
@@ -57,10 +53,7 @@ impl MenuLabels {
                 "mainmenu_option.svg"
             };
             let factor = painter.text_lod().map_err(|e| e.to_string())?;
-            Ok::<_, String>(text(
-                painter.style(file).map_err(|e| e.to_string())?,
-                factor,
-            ))
+            Ok::<_, String>(text(painter.style(file).map_err(|e| e.to_string())?, factor))
         })
     }
 }
@@ -129,14 +122,7 @@ fn bounds(part: &TextPart, y: f32) -> Layout {
     rectangle(part.center, y, part.width, part.height)
 }
 
-fn quads(
-    out: &mut Vec<Vertex>,
-    parts: &[TextPart],
-    y: f32,
-    first_lift: f32,
-    height: f32,
-    layer: LyricLayer,
-) {
+fn quads(out: &mut Vec<Vertex>, parts: &[TextPart], y: f32, first_lift: f32, height: f32, layer: LyricLayer) {
     out.clear();
     out.reserve(4 * parts.len());
     for (i, part) in parts.iter().enumerate() {
@@ -261,11 +247,7 @@ fn rebuild<T: Clone, E>(
             }
             (image, size)
         };
-        glyph.width = if run.lyrics && bytes.is_empty() {
-            0.
-        } else {
-            size.width
-        };
+        glyph.width = if run.lyrics && bytes.is_empty() { 0. } else { size.width };
         glyph.height = size.height;
         images.push(image);
         start = glyph.end;
@@ -317,12 +299,7 @@ impl Text {
         self.colors.premultiply();
     }
 
-    fn upload(
-        &mut self,
-        painter: &Painter,
-        changed: bool,
-        voice: Option<usize>,
-    ) -> Result<(), String> {
+    fn upload(&mut self, painter: &Painter, changed: bool, voice: Option<usize>) -> Result<(), String> {
         // A cache hit needs no native layout. Open it on the first miss.
         let mut previous = take_label(&self.run, &mut self.images, changed);
         let dynamic_label = previous.is_some();
@@ -350,9 +327,7 @@ impl Text {
                         .map_err(|e| e.to_string())?,
                 ),
             };
-            let (size, bitmap) = renderer
-                .rasterize(bytes, voice.is_some())
-                .map_err(|e| e.to_string())?;
+            let (size, bitmap) = renderer.rasterize(bytes, voice.is_some()).map_err(|e| e.to_string())?;
             let image = match previous.take() {
                 Some(image) => image,
                 None => std::rc::Rc::new(painter.blank_texture()),
@@ -381,41 +356,24 @@ impl Text {
         self.upload(painter, changed, None)
     }
 
-    fn draw_label(
-        &self,
-        painter: &Painter,
-        window: &mut DrawState,
-        area: &Layout,
-    ) -> std::io::Result<()> {
-        if let (Some(image), Some(glyph), Ok(style)) =
-            (self.images.first(), self.run.glyphs.first(), &self.style)
-        {
-            let (width, height) =
-                glyph.padded_size(&image.storage(), style.font.scale, area.width, area.height);
+    fn draw_label(&self, window: &mut DrawState, area: &Layout) {
+        if let (Some(image), Some(glyph), Ok(style)) = (self.images.first(), self.run.glyphs.first(), &self.style) {
+            let (width, height) = glyph.padded_size(&image.storage(), style.font.scale, area.width, area.height);
             let quad = rectangle(
                 area.center_x(),
-                area.center_y(painter.screen_height()),
+                area.center_y(Painter::current().screen_height()),
                 width,
                 height,
             );
-            painter.image_at(window, image, &quad)?;
+            window.image_at(image, &quad);
         }
-        Ok(())
     }
 
-    pub(crate) fn draw_simple(
-        &self,
-        painter: &Painter,
-        window: &mut DrawState,
-    ) -> std::io::Result<()> {
-        self.draw_label(painter, window, &self.area)
+    pub(crate) fn draw_simple(&self, window: &mut DrawState) {
+        self.draw_label(window, &self.area)
     }
 
-    pub(crate) fn label_size(
-        &mut self,
-        painter: &Painter,
-        bytes: &[u8],
-    ) -> Result<TextSize, String> {
+    pub(crate) fn label_size(&mut self, painter: &Painter, bytes: &[u8]) -> Result<TextSize, String> {
         self.prepare(painter, bytes)?;
         Ok(self.run.place_text(0., Align::Center as u8, 1366.))
     }
@@ -432,15 +390,12 @@ impl Text {
         if size.width == 0. || size.height == 0. {
             return Ok(0.);
         }
-        let scale = (slot.width / size.width)
-            .min(slot.height / size.height)
-            .min(1.);
+        let scale = (slot.width / size.width).min(slot.height / size.height).min(1.);
         let width = size.width * scale;
         let mut area = layout(0.);
         area.centered(slot.center_x(), slot.center_y(painter.screen_height()))
             .stretch(width, size.height * scale);
-        self.draw_label(painter, window, &area)
-            .map_err(|e| e.to_string())?;
+        self.draw_label(window, &area);
         Ok(width)
     }
 
@@ -456,8 +411,7 @@ impl Text {
         let size = self.run.place_text(area.left(), self.align as u8, 1366.);
         let part = &self.run.parts[0];
         if part.width != 0. && part.height != 0. {
-            self.draw_label(painter, window, &bounds(part, area.top(height)))
-                .map_err(|error| error.to_string())?;
+            self.draw_label(window, &bounds(part, area.top(height)));
         }
         Ok(size)
     }
@@ -500,42 +454,33 @@ impl Text {
         let style = self.style.as_ref().map_err(String::clone)?;
         // Layout uses advances. Expand the quads only after positioning,
         // so overhanging ink doesn't change spacing or highlight centers.
-        for ((part, glyph), image) in self
-            .run
-            .parts
-            .iter_mut()
-            .zip(&self.run.glyphs)
-            .zip(&self.images)
-        {
-            (part.width, part.height) =
-                glyph.padded_size(&image.storage(), style.font.scale, part.width, part.height);
+        for ((part, glyph), image) in self.run.parts.iter_mut().zip(&self.run.glyphs).zip(&self.images) {
+            (part.width, part.height) = glyph.padded_size(&image.storage(), style.font.scale, part.width, part.height);
         }
         Ok(size)
     }
 
     fn draw_line(
         &mut self,
-        painter: &Painter,
         window: &mut DrawState,
         y: f32,
         first_lift: f32,
         shadow: Option<&Quad>,
     ) -> Result<(), String> {
+        let painter = Painter::current();
         let height = painter.screen_height();
         let ink = &self.style.as_ref().map_err(String::clone)?.ink;
         paint_lyrics(
             window,
             &self.colors,
             shadow.is_some(),
-            |window, colors| painter.lyric_colors(window.binding.handles.blocks.lyrics, colors),
+            |window, colors| crate::gl::Uniform::upload(colors, window.binding.handles.blocks.lyrics),
             |window, layer| {
                 match layer {
                     LyricLayer::Shadow => {
                         if let Some(quad) = shadow {
                             painter.blend(window, Blend::Premultiplied);
-                            painter
-                                .solid_strip(window, &quad.vertices)
-                                .map_err(|e| e.to_string())?;
+                            painter.solid_strip(window, &quad.vertices).map_err(|e| e.to_string())?;
                         }
                         return Ok(());
                     }
@@ -543,14 +488,7 @@ impl Text {
                     LyricLayer::Fill if !ink.fill_enabled => return Ok(()),
                     _ => {}
                 }
-                quads(
-                    &mut self.vertices,
-                    &self.run.parts,
-                    y,
-                    first_lift,
-                    height,
-                    layer,
-                );
+                quads(&mut self.vertices, &self.run.parts, y, first_lift, height, layer);
                 painter.glyph_quads(window, &self.images, &self.vertices)
             },
         )
@@ -558,20 +496,10 @@ impl Text {
 }
 
 impl SingTheme {
-    pub(crate) fn wrap_lyrics(
-        &mut self,
-        track: &VocalLine,
-        row: Range<usize>,
-        width: f32,
-    ) -> Vec<usize> {
+    pub(crate) fn wrap_lyrics(&mut self, track: &VocalLine, row: Range<usize>, width: f32) -> Vec<usize> {
         let width = f64::from(width);
         let measure = |text: &mut Text| {
-            let phrase = text
-                .style
-                .as_ref()
-                .ok()?
-                .phrase(text.label_layout.take())
-                .ok()?;
+            let phrase = text.style.as_ref().ok()?.phrase(text.label_layout.take()).ok()?;
             let metrics = phrase.lyric_metrics(track, row.clone(), text.align);
             text.label_layout = Some(phrase.into_layout());
             metrics.ok()
@@ -592,9 +520,7 @@ impl SingTheme {
         let Some(next) = measure(preview) else {
             return Vec::new();
         };
-        super::wrap::breaks(track, row, |span| {
-            now.width(span.clone()).max(next.width(span)) / width
-        })
+        super::wrap::breaks(track, row, |span| now.width(span.clone()).max(next.width(span)) / width)
     }
 
     pub(crate) fn draw_lyrics(
@@ -626,9 +552,8 @@ impl SingTheme {
             None
         };
         for (row, line) in rows.into_iter().zip(lines) {
-            painter.alpha(window, line.alpha, |window| {
+            window.alpha(line.alpha, |window| {
                 row.text.draw_line(
-                    painter,
                     window,
                     row.dimensions.top(height),
                     line.first_lift_px / painter.screen_width(),
@@ -676,10 +601,7 @@ mod tests {
         // At 3x raster quality the logical area occupies 120 x 48 pixels.
         let (width, height) = glyph.padded_size(&storage, 3., 80., 16.);
         assert_eq!((width, height), (96., 20.));
-        assert_eq!(
-            Glyph::default().padded_size(&storage, 3., 0., 16.),
-            (0., 16.)
-        );
+        assert_eq!(Glyph::default().padded_size(&storage, 3., 0., 16.), (0., 16.));
     }
 
     #[test]
@@ -753,10 +675,7 @@ mod tests {
             let fading = panel(0.5);
             for (vertex, dim) in full.iter().zip(fading) {
                 let [left, right, next_left, next_right] = vertex.color;
-                assert_eq!(
-                    right - left < next_right - next_left,
-                    first[0].width < second[0].width
-                );
+                assert_eq!(right - left < next_right - next_left, first[0].width < second[0].width);
                 // Both masks reach across the midpoint, even in the widest duet layout.
                 assert!(2. * vertex.normal[0] > vertex.uv[0] - vertex.uv[1]);
                 assert_eq!(dim.position, vertex.position);
@@ -789,11 +708,7 @@ mod tests {
                 |enabled, layer| {
                     assert!(*enabled);
                     layers.push(layer);
-                    if failure == Some(layer) {
-                        Err(layer)
-                    } else {
-                        Ok(())
-                    }
+                    if failure == Some(layer) { Err(layer) } else { Ok(()) }
                 },
             );
             assert_eq!(result.err(), failure);
@@ -813,22 +728,16 @@ mod tests {
         });
         let mut uploads = 0;
         let mut textures = Vec::new();
-        rebuild(
-            &mut line,
-            &mut textures,
-            true,
-            &mut Syllables::new(),
-            |bytes| {
-                uploads += 1;
-                Ok::<_, ()>((
-                    uploads,
-                    TextSize {
-                        width: bytes.len() as f32,
-                        height: 7.,
-                    },
-                ))
-            },
-        )
+        rebuild(&mut line, &mut textures, true, &mut Syllables::new(), |bytes| {
+            uploads += 1;
+            Ok::<_, ()>((
+                uploads,
+                TextSize {
+                    width: bytes.len() as f32,
+                    height: 7.,
+                },
+            ))
+        })
         .unwrap();
         assert_eq!(uploads, 2);
         assert_eq!(textures, [1, 2, 1]);
@@ -918,13 +827,7 @@ mod tests {
             if word == "夏".as_bytes() {
                 return Err("upload");
             }
-            Ok((
-                word.to_vec(),
-                TextSize {
-                    width: 9.,
-                    height: 5.,
-                },
-            ))
+            Ok((word.to_vec(), TextSize { width: 9., height: 5. }))
         });
         assert_eq!(result, Err("upload"));
         assert!(cache.is_empty());
@@ -953,9 +856,7 @@ mod tests {
         assert!(run.update_label(b"100"));
         let previous = take_label(&run, &mut images, true);
         assert_eq!(previous, Some(17));
-        let result = rebuild(&mut run, &mut images, true, &mut Syllables::new(), |_| {
-            Err("upload")
-        });
+        let result = rebuild(&mut run, &mut images, true, &mut Syllables::new(), |_| Err("upload"));
         assert_eq!(result, Err("upload"));
         assert!(images.is_empty());
         assert!(!run.update_label(b"100"));

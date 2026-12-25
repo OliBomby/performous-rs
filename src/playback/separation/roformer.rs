@@ -69,11 +69,7 @@ impl Transform {
         }
     }
 
-    fn separate(
-        &mut self,
-        audio: &mut [f32],
-        predict: &mut impl FnMut(&mut [f32]) -> Result<()>,
-    ) -> Result<()> {
+    fn separate(&mut self, audio: &mut [f32], predict: &mut impl FnMut(&mut [f32]) -> Result<()>) -> Result<()> {
         for t in 0..FRAMES {
             for channel in 0..2 {
                 for (i, sample) in self.frame.iter_mut().enumerate() {
@@ -157,11 +153,7 @@ impl Separator {
             // One prediction suffices for a clip shorter than a window.
             let short = self.tail.is_empty() && remaining < WINDOW;
             let first = self.tail.is_empty() && !short;
-            let start = if first {
-                -(STEP as isize)
-            } else {
-                self.offset as isize
-            };
+            let start = if first { -(STEP as isize) } else { self.offset as isize };
             for (i, frame) in self.window.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                 let at = reflect(start + i as isize, frames);
                 frame.copy_from_slice(&self.input[2 * at..2 * at + 2]);
@@ -225,12 +217,7 @@ fn stereo_vocal_mask_preserves_timing_through_overlap_and_padding() -> Result<()
     }
     assert_eq!(predictions, 4);
     assert_eq!(input.len(), output.len());
-    for (source, result) in input
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .zip(output.as_chunks::<2>().0)
-    {
+    for (source, result) in input.as_chunks::<2>().0.iter().zip(output.as_chunks::<2>().0) {
         assert!((source[0] - result[0]).abs() < 1e-5);
         assert!(result[1].abs() < 1e-5);
     }

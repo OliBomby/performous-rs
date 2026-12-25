@@ -3,8 +3,7 @@
 use super::BandSession;
 use crate::graph::Image;
 use crate::guitar::{
-    TailRow, append_tail_strip, bar, fill_strip, fret_color, fret_x, fret_y, shake, tail,
-    tail_strip,
+    TailRow, append_tail_strip, bar, fill_strip, fret_color, fret_x, fret_y, shake, tail, tail_strip,
     types::{RenderedFret, Tint},
 };
 use crate::{
@@ -94,8 +93,7 @@ impl Tint {
 impl Neck {
     pub fn choose(&mut self, painter: &Painter, tracks: &Tracks) -> crate::graph::AssetResult<()> {
         self.board = painter.image(tracks.neck())?;
-        self.alternate =
-            crate::textures::prefetch_skin(painter.settings(), tracks.alternate_neck());
+        self.alternate = crate::textures::prefetch_skin(painter.settings(), tracks.alternate_neck());
         Ok(())
     }
 
@@ -116,14 +114,14 @@ impl Neck {
         let _check = DrawCheck(painter);
         let height = painter.screen_height();
         let view = display::projection(height, overlay.center(), 0., 0.75);
-        painter.transformed(window, Layer::Frustum, &view, |window| {
+        window.transformed(Layer::Frustum, &view, |window| {
             let jump = if session.game.drums() {
                 session.effects.jump()
             } else {
                 0.
             };
             let tilt = display::neck_transform(height, 1.4, overlay.neck_width(), jump);
-            painter.transformed(window, Layer::Projection, &tilt, |window| {
+            window.transformed(Layer::Projection, &tilt, |window| {
                 let mut pass = Pass {
                     painter,
                     window,
@@ -137,13 +135,11 @@ impl Neck {
 
             let glow = session.effects.neck_glow();
             if glow.channels[3] > 0. {
-                painter.transformed(window, Layer::Color, &glow.glow_matrix(), |window| {
+                window.transformed(Layer::Color, &glow.glow_matrix(), |window| {
                     let mut area = painter.area(&self.glow);
-                    area.screen_bottom(0.)
-                        .middle(0.)
-                        .fixed_width(overlay.neck_width());
-                    painter.image_at(window, &self.glow, &area)
-                })?;
+                    area.screen_bottom(0.).middle(0.).fixed_width(overlay.neck_width());
+                    window.image_at(&self.glow, &area)
+                });
             }
             art.band_info(
                 painter,
@@ -200,46 +196,27 @@ impl Pass<'_> {
     }
 
     fn bar(&mut self, color: Tint, vertices: &[Vertex]) -> DrawResult {
-        self.painter
-            .transformed(self.window, Layer::Color, &color.tint_matrix(), |window| {
-                self.painter.solid_strip(window, vertices)
-            })
+        self.window.transformed(Layer::Color, &color.tint_matrix(), |window| {
+            self.painter.solid_strip(window, vertices)
+        })
     }
 
-    fn button(
-        &mut self,
-        button: &Texture,
-        x: f32,
-        y: f32,
-        color: Tint,
-        level: f32,
-    ) -> std::io::Result<()> {
+    fn button(&mut self, button: &Texture, x: f32, y: f32, color: Tint, level: f32) {
         let mut area = self.painter.area(button);
         area.center(y).middle(x);
-        self.painter
-            .transformed(self.window, Layer::Color, &color.tint_matrix(), |window| {
-                self.painter.image_at(window, button, &area)
-            })?;
+        self.window.transformed(Layer::Color, &color.tint_matrix(), |window| {
+            window.image_at(button, &area)
+        });
         let tap = display::diagonal(level, level, level, 1.);
-        self.painter
-            .transformed(self.window, Layer::Color, &tap, |window| {
-                self.painter.image_at(window, &self.skin.tap, &area)
-            })
+        self.window
+            .transformed(Layer::Color, &tap, |window| window.image_at(&self.skin.tap, &area))
     }
 
-    fn model(
-        &mut self,
-        vertices: &[Vertex],
-        x: f32,
-        y: f32,
-        scale: f32,
-        color: Tint,
-    ) -> DrawResult {
+    fn model(&mut self, vertices: &[Vertex], x: f32, y: f32, scale: f32, color: Tint) -> DrawResult {
         let transform = display::positioned(x, y, 0., scale);
-        self.painter
-            .tinted_model(self.window, &transform, &color.tint_matrix(), |window| {
-                self.painter.object(window, vertices)
-            })
+        self.window.tinted_model(&transform, &color.tint_matrix(), |window| {
+            self.painter.object(window, vertices)
+        })
     }
 }
 
@@ -264,13 +241,7 @@ fn fill_lanes(drums: bool, rows: &[TailRow], vertices: &mut Vec<Vertex>) -> ([i3
     vertices.reserve(pads(drums).len() * rows.len() * 2);
     for (offset, fret) in first.iter_mut().zip(pads(drums)) {
         *offset = vertices.len() as i32;
-        append_tail_strip(
-            fret_x(fret, drums, false),
-            rows,
-            fret_color(fret, drums),
-            0.,
-            vertices,
-        );
+        append_tail_strip(fret_x(fret, drums, false), rows, fret_color(fret, drums), 0., vertices);
     }
     (first, count)
 }
@@ -288,13 +259,7 @@ fn first_neck_beat(tilt: &Matrix, height: f32, time: f64, beats: &[f64]) -> usiz
 }
 
 impl BandSession {
-    fn draw_neck(
-        &mut self,
-        frame: &NeckScene<'_>,
-        first: usize,
-        button: &Texture,
-        pass: &mut Pass<'_>,
-    ) -> DrawResult {
+    fn draw_neck(&mut self, frame: &NeckScene<'_>, first: usize, button: &Texture, pass: &mut Pass<'_>) -> DrawResult {
         let (time, joining, menu, lefty) = (frame.time, frame.joining, frame.menu, frame.lefty);
         let skin = pass.skin;
         let drums = self.game.drums();
@@ -304,8 +269,7 @@ impl BandSession {
             vertices,
         } = &mut self.buffers;
         pass.bind(&skin.board);
-        self.game
-            .neck_strip_from(time, frame.beats, first, vertices);
+        self.game.neck_strip_from(time, frame.beats, first, vertices);
         pass.painter.bound_strip(vertices)?;
         pass.release();
 
@@ -322,26 +286,19 @@ impl BandSession {
                 let x = fret_x(fret, drums, lefty);
                 let tap = self.effects.brightness(fret + u32::from(!drums));
                 let color = self.game.fret_tint(fret, time);
-                pass.button(button, x, fret_y(0.), color, tap)?;
+                pass.button(button, x, fret_y(0.), color, tap);
             }
         }
 
         pass.painter.depth_test(true, true);
         pass.depth = true;
-        let fill = self
-            .effects
-            .prepare_notes(&self.game, time, joining, visible);
+        let fill = self.effects.prepare_notes(&self.game, time, joining, visible);
         if fill.visible {
             fill_strip(fill.begin, fill.end, strip);
             let (first, count) = fill_lanes(drums, strip, vertices);
             let n = pads(drums).len();
-            pass.painter.strips(
-                pass.window,
-                &skin.fill,
-                vertices,
-                &first[..n],
-                &[count; 5][..n],
-            )?;
+            pass.painter
+                .strips(pass.window, &skin.fill, vertices, &first[..n], &[count; 5][..n])?;
         }
 
         for note in visible {
@@ -353,11 +310,7 @@ impl BandSession {
             let x = fret_x(note.fret, drums, lefty);
             let head = &note.head;
             let scale = if head.sustain {
-                let image = if note.glow {
-                    &skin.bright_tail
-                } else {
-                    &skin.tail
-                };
+                let image = if note.glow { &skin.bright_tail } else { &skin.tail };
                 pass.bind(image);
                 let now = frame.output.chart_position();
                 tail(head, note.glow, now, note.whammy, strip);

@@ -82,11 +82,7 @@ impl System {
         self.events.window.fullscreen
     }
 
-    pub(crate) fn reload_theme(
-        &self,
-        previous: &str,
-        current: &str,
-    ) -> crate::graph::AssetResult<()> {
+    pub(crate) fn reload_theme(&self, previous: &str, current: &str) -> crate::graph::AssetResult<()> {
         let assets = crate::assets::installation()?;
         let fonts = assets.files(previous, b"fonts")? != assets.files(current, b"fonts")?;
         let shaders = assets.files(previous, b"shaders")? != assets.files(current, b"shaders")?;
@@ -116,9 +112,7 @@ impl System {
         let mut programs = self.programs.try_borrow_mut()?;
         programs.reset();
         let enabled = crate::display::shader_stereo(
-            &mut crate::settings::desktop_settings()
-                .setting("graphic/stereo3d")
-                .edit(),
+            &mut crate::settings::desktop_settings().setting("graphic/stereo3d").edit(),
             self.viewport_array,
         )?;
         let assets = crate::assets::installation()?;
@@ -128,11 +122,9 @@ impl System {
         let binding = &mut drawing.binding;
         binding.handles = handles;
         binding.prepare(&mut view, crate::shader::Program::Color);
-        self.painter.upload_matrices(&drawing.layers.current);
-        self.painter.lyric_colors(
-            binding.handles.blocks.lyrics,
-            &crate::display::no_highlight(),
-        );
+        use crate::gl::Uniform;
+        drawing.layers.current.upload(0);
+        crate::display::no_highlight().upload(binding.handles.blocks.lyrics);
         view.apply(self.surface, self.painter).report();
         Ok(())
     }

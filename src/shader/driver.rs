@@ -1,5 +1,4 @@
-//! Calls use the current OpenGL context. A test can substitute a recorder
-//! to force GL errors at a particular point in program construction.
+//! Buffer and shader operations require the current OpenGL context.
 use abistr::CStrPtr;
 use std::{
     ffi::{CStr, c_void},
@@ -65,9 +64,13 @@ fn terminated<'a>(bytes: &'a [u8], kind: &str) -> Result<CStrPtr<'a>, String> {
     }
     // A name can contain a NUL before the final terminator. Keep using
     // the whole byte string as a cache key and pass just the prefix to GL.
-    Ok(CStr::from_bytes_until_nul(bytes)
-        .expect("terminated")
-        .into())
+    Ok(CStr::from_bytes_until_nul(bytes).expect("terminated").into())
+}
+
+pub(super) struct Buffers {
+    array: u32,
+    vertices: u32,
+    pub(super) uniforms: u32,
 }
 
 pub(super) struct Driver {
@@ -76,9 +79,7 @@ pub(super) struct Driver {
 
 impl Driver {
     pub(super) fn live() -> Self {
-        Self {
-            thread: PhantomData,
-        }
+        Self { thread: PhantomData }
     }
 
     pub(super) fn uniform_alignment(&self) -> u32 {
@@ -86,43 +87,48 @@ impl Driver {
         performous_glGetIntegerv()(Integer::UniformOffsetAlignment, &mut alignment);
         alignment as u32
     }
-    pub(super) fn new_array(&self) -> u32 {
-        let mut id = 0;
-        performous_glGenVertexArrays()(One::Object, &mut id);
-        id
-    }
-    pub(super) fn bind_array(&self, id: u32) {
-        performous_glBindVertexArray()(id);
-    }
-    pub(super) fn new_buffer(&self) -> u32 {
-        let mut id = 0;
-        performous_glGenBuffers()(One::Object, &mut id);
-        id
-    }
-    pub(super) fn reserve_uniforms(&self, bytes: usize) {
-        gl::reserve_uniforms(bytes);
-    }
-    pub(super) fn bind_vertices(&self, id: u32) {
-        performous_glBindBuffer()(ARRAY_BUFFER, id);
-    }
-    pub(super) fn attribute(&self, index: u32, components: i32, stride: i32, offset: usize) {
+    pub(super) fn create_buffers(&self, bytes: usize) -> Buffers {
         const FLOAT: u32 = 0x1406;
-        performous_glEnableVertexAttribArray()(index);
-        performous_glVertexAttribPointer()(
-            index,
-            components,
-            FLOAT,
-            0,
-            stride,
-            Offset(std::ptr::without_provenance(offset)),
-        );
+        let (mut array, mut vertices, mut uniforms) = (0, 0, 0);
+        performous_glGenVertexArrays()(One::Object, &mut array);
+        performous_glBindVertexArray()(array);
+        performous_glGenBuffers()(One::Object, &mut vertices);
+        performous_glGenBuffers()(One::Object, &mut uniforms);
+        self.bind_uniforms(uniforms);
+        gl::reserve_uniforms(bytes);
+        performous_glBindBuffer()(ARRAY_BUFFER, vertices);
+        let layout = crate::display::vertex_layout();
+        for (index, field) in layout.attributes.iter().enumerate() {
+            let index = index as u32;
+            performous_glEnableVertexAttribArray()(index);
+            performous_glVertexAttribPointer()(
+                index,
+                field.components,
+                FLOAT,
+                0,
+                layout.stride,
+                Offset(std::ptr::without_provenance(field.offset)),
+            );
+        }
+        Buffers {
+            array,
+            vertices,
+            uniforms,
+        }
     }
-    pub(super) fn delete_buffer(&self, id: u32) {
-        performous_glDeleteBuffers()(One::Object, &id);
+
+    pub(super) fn release_buffers(&self, buffers: Buffers) {
+        if buffers.array == 0 {
+            return;
+        }
+        performous_glBindBuffer()(ARRAY_BUFFER, 0);
+        self.bind_uniforms(0);
+        performous_glBindVertexArray()(0);
+        performous_glDeleteBuffers()(One::Object, &buffers.vertices);
+        performous_glDeleteBuffers()(One::Object, &buffers.uniforms);
+        performous_glDeleteVertexArrays()(One::Object, &buffers.array);
     }
-    pub(super) fn delete_array(&self, id: u32) {
-        performous_glDeleteVertexArrays()(One::Object, &id);
-    }
+
     pub(super) fn error(&self) -> u32 {
         gl::error()
     }
@@ -189,26 +195,14 @@ impl Driver {
         read(id, size, &mut length, Log(bytes.as_mut_ptr(), PhantomData));
         length
     }
-    pub(super) fn activate(&self, program: u32) {
-        gl::use_program(program);
-    }
     pub(super) fn bind_uniforms(&self, buffer: u32) {
         performous_glBindBuffer()(UNIFORM_BUFFER, buffer);
     }
     pub(super) fn block_index(&self, program: u32, name: &[u8]) -> Result<u32, String> {
-        Ok(performous_glGetUniformBlockIndex()(
-            program,
-            terminated(name, "name")?,
-        ))
+        Ok(performous_glGetUniformBlockIndex()(program, terminated(name, "name")?))
     }
     pub(super) fn bind_range(&self, buffer: u32, slot: u32, offset: usize, size: usize) {
-        performous_glBindBufferRange()(
-            UNIFORM_BUFFER,
-            slot,
-            buffer,
-            offset as isize,
-            size as isize,
-        );
+        performous_glBindBufferRange()(UNIFORM_BUFFER, slot, buffer, offset as isize, size as isize);
     }
     pub(super) fn bind_block(&self, program: u32, index: u32, slot: u32) {
         performous_glUniformBlockBinding()(program, index, slot);

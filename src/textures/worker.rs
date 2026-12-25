@@ -22,19 +22,17 @@ pub struct Worker {
 pub fn worker() -> io::Result<Box<Worker>> {
     let jobs = Arc::new(Jobs::default());
     let queue = Arc::clone(&jobs);
-    let thread = thread::Builder::new()
-        .name("texture loader".into())
-        .spawn(move || {
-            loop {
-                let request = queue.wait();
-                if request.ticket == 0 {
-                    break;
-                }
-                let mut frame = artwork::load(&request.path);
-                frame.ticket = request.ticket;
-                queue.finish(frame);
+    let thread = thread::Builder::new().name("texture loader".into()).spawn(move || {
+        loop {
+            let request = queue.wait();
+            if request.ticket == 0 {
+                break;
             }
-        })?;
+            let mut frame = artwork::load(&request.path);
+            frame.ticket = request.ticket;
+            queue.finish(frame);
+        }
+    })?;
     Ok(Box::new(Worker {
         jobs,
         thread: Some(thread),

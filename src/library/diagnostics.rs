@@ -3,10 +3,7 @@
 use super::types::{Chart, Discovery, ParseReport};
 use crate::assets;
 use crate::charts::types::Summary;
-use crate::logging::{
-    self,
-    types::{Level, System},
-};
+use crate::logging::{self, Level, System};
 use crate::number::Decimal;
 use std::{cell::OnceCell, io::Write};
 
@@ -45,10 +42,7 @@ fn basename_bytes(path: &[u8]) -> &[u8] {
         Err(_) => path,
     };
     #[cfg(all(windows, not(target_env = "gnu")))]
-    let path = match super::native_path(path)
-        .ok()
-        .and_then(|p| p.components().next())
-    {
+    let path = match super::native_path(path).ok().and_then(|p| p.components().next()) {
         Some(std::path::Component::Prefix(prefix)) => &path[prefix.as_os_str().len()..],
         _ => path,
     };
@@ -61,9 +55,7 @@ fn asset_label(paths: &assets::types::SystemPaths, path: &[u8], basename: bool) 
     let label = if basename {
         paths.label_bytes(basename_bytes(path))
     } else {
-        assets::narrow(assets::types::Name {
-            bytes: path.to_vec(),
-        })
+        assets::narrow(assets::types::Name { bytes: path.to_vec() })
     };
     label.unwrap_or_else(|_| path.to_vec())
 }
@@ -124,12 +116,10 @@ impl Diagnostics {
                 }
                 let mut line = heading();
                 write!(line, "\n  {CONTINUE}{caption}:").unwrap();
-                for entry in files.iter().flat_map(|winner| {
-                    earlier
-                        .iter()
-                        .filter(|a| a.slot == winner.slot)
-                        .chain([winner])
-                }) {
+                for entry in files
+                    .iter()
+                    .flat_map(|winner| earlier.iter().filter(|a| a.slot == winner.slot).chain([winner]))
+                {
                     write!(line, "\n    {CONTINUE}").unwrap();
                     line.extend_from_slice(&asset(&entry.file, true));
                 }
@@ -185,11 +175,7 @@ impl Diagnostics {
                 )
                 .unwrap();
                 if c.join {
-                    write!(
-                        line,
-                        "\n{CONTINUE}Resulting note too short, will combine them instead."
-                    )
-                    .unwrap();
+                    write!(line, "\n{CONTINUE}Resulting note too short, will combine them instead.").unwrap();
                 }
             }
             if summary.shift != 0. {
@@ -199,11 +185,7 @@ impl Diagnostics {
             log(Level::Debug, &line);
         }
         if self.reversed != 0 {
-            let mut line = format!(
-                "MIDI Parser -- Skipping {} reversed notes in ",
-                self.reversed
-            )
-            .into_bytes();
+            let mut line = format!("MIDI Parser -- Skipping {} reversed notes in ", self.reversed).into_bytes();
             line.extend_from_slice(&asset(&chart.midi.bytes, false));
             log(Level::Notice, &line);
         }
@@ -229,10 +211,7 @@ mod tests {
         assert_eq!(asset_label(b"album/.", true), b".");
         assert_eq!(asset_label(b"album/..", true), b"..");
         assert_eq!(asset_label(b"album/", true), b"<blank>");
-        assert_eq!(
-            asset_label(b"album/../song.ogg", false),
-            b"album/../song.ogg"
-        );
+        assert_eq!(asset_label(b"album/../song.ogg", false), b"album/../song.ogg");
         #[cfg(unix)]
         assert_eq!(asset_label(b"album/\xff.jpg", true), b"\xff.jpg");
         #[cfg(windows)]
@@ -242,22 +221,14 @@ mod tests {
             #[cfg(not(performous_libcxx))]
             assert_eq!(basename_bytes("Å:cover.jpg".as_bytes()), b"cover.jpg");
             #[cfg(performous_libcxx)]
-            assert_eq!(
-                basename_bytes("Å:cover.jpg".as_bytes()),
-                "Å:cover.jpg".as_bytes()
-            );
+            assert_eq!(basename_bytes("Å:cover.jpg".as_bytes()), "Å:cover.jpg".as_bytes());
             assert_eq!(basename_bytes(br"\\server\share"), b"share");
         }
     }
 
     #[test]
     fn successful_scan_does_not_format_paths() {
-        Diagnostics::default().emit(
-            &empty_chart(0),
-            || panic!(),
-            |_, _| panic!(),
-            |_, _| panic!(),
-        );
+        Diagnostics::default().emit(&empty_chart(0), || panic!(), |_, _| panic!(), |_, _| panic!());
     }
 
     #[test]
@@ -398,15 +369,16 @@ mod tests {
             b"TXT Parser (song\xff, line 13) -- Notes must have positive durations."
         );
         assert_eq!(lines[6], lines[7]);
-        assert!(lines[9].1.starts_with(
-            b"SongParser, processing song=artist - title(song\xff).Overlapping notes=(A, B)."
-        ));
-        assert!(lines[9].1.ends_with(
-            b"minimum pitch=-2. Will transpose the entire song by 1 octaves to compensate."
-        ));
-        assert_eq!(
-            lines[10].1,
-            b"MIDI Parser -- Skipping 3 reversed notes in notes.mid"
+        assert!(
+            lines[9]
+                .1
+                .starts_with(b"SongParser, processing song=artist - title(song\xff).Overlapping notes=(A, B).")
         );
+        assert!(
+            lines[9]
+                .1
+                .ends_with(b"minimum pitch=-2. Will transpose the entire song by 1 octaves to compensate.")
+        );
+        assert_eq!(lines[10].1, b"MIDI Parser -- Skipping 3 reversed notes in notes.mid");
     }
 }

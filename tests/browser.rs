@@ -141,17 +141,7 @@ fn all_track_combinations_and_function_key_cycles() {
     }
     browser.change_kind(-1);
     assert_eq!(browser.kind(), 6);
-    for (category, expected) in [
-        (2, 2),
-        (2, 3),
-        (2, 0),
-        (3, 4),
-        (3, 5),
-        (4, 6),
-        (4, 0),
-        (1, 1),
-        (1, 0),
-    ] {
+    for (category, expected) in [(2, 2), (2, 3), (2, 0), (3, 4), (3, 5), (4, 6), (4, 0), (1, 1), (1, 0)] {
         browser.cycle(category);
         assert_eq!(browser.kind(), expected);
     }
@@ -215,9 +205,7 @@ fn cancel_unwinds_jukebox_menu_search_and_filter_before_leaving() {
     assert_eq!(picker.menu, 1);
     for expected in [Action::ClearSearch, Action::Filter, Action::Intro] {
         assert_eq!(
-            picker
-                .handle(NavButton::Cancel, NavMenu::None, context)
-                .action,
+            picker.handle(NavButton::Cancel, NavMenu::None, context).action,
             expected
         );
         assert!(picker.search().is_empty());
@@ -246,10 +234,7 @@ fn cancelling_clear_playlist_returns_control_to_the_song_row() {
     assert_eq!(cancel.action, Action::Idle);
     assert!(!picker.popup_open());
     assert_eq!(picker.search(), "query");
-    assert_eq!(
-        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
-        Action::Play
-    );
+    assert_eq!(picker.handle(NavButton::Start, NavMenu::None, ctx).action, Action::Play);
 }
 
 #[test]
@@ -262,10 +247,7 @@ fn playlist_and_controller_input_priority() {
     let mut ctx = Context::default();
     picker.handle(NavButton::None, NavMenu::BNext, ctx);
     assert_eq!(picker.menu, 0);
-    assert_eq!(
-        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
-        Action::Idle
-    );
+    assert_eq!(picker.handle(NavButton::Start, NavMenu::None, ctx).action, Action::Idle);
     assert!(picker.popup_open());
     assert_eq!(
         picker.handle(NavButton::Start, NavMenu::ANext, ctx).action,
@@ -288,15 +270,9 @@ fn playlist_and_controller_input_priority() {
         Action::Queue
     );
     assert_eq!(picker.menu, 1);
-    assert_eq!(
-        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
-        Action::Play
-    );
+    assert_eq!(picker.handle(NavButton::Start, NavMenu::None, ctx).action, Action::Play);
     ctx.empty = true;
-    assert_eq!(
-        picker.handle(NavButton::Start, NavMenu::None, ctx).action,
-        Action::Idle
-    );
+    assert_eq!(picker.handle(NavButton::Start, NavMenu::None, ctx).action, Action::Idle);
 }
 
 #[test]
@@ -365,11 +341,7 @@ fn f4_routes_arrows_to_songs_from_every_menu_and_the_playlist_popup() {
         assert!(picker.jukebox);
         for (axis, delta) in [(NavMenu::ANext, 1), (NavMenu::APrev, -1)] {
             let cmd = picker.handle(NavButton::None, axis, context);
-            assert_eq!(
-                (cmd.action, cmd.amount),
-                (Action::Advance, delta),
-                "menu {menu}"
-            );
+            assert_eq!((cmd.action, cmd.amount), (Action::Advance, delta), "menu {menu}");
         }
         picker.shortcut(61, false);
         assert!(!picker.popup_open());
@@ -460,10 +432,7 @@ fn translated_prompts_keep_spacing_and_search_filter_sort_precedence() {
     labels.orders[2] = "artist".into();
     labels.kinds[1] = "dance".into();
     picker.enter(labels);
-    assert_eq!(
-        picker.prompt(false, 0, 0, true),
-        "zoek   ↔ liedjes    ↕ opties"
-    );
+    assert_eq!(picker.prompt(false, 0, 0, true), "zoek   ↔ liedjes    ↕ opties");
     assert_eq!(picker.prompt(false, 0, 2, true), "artist");
     assert_eq!(picker.prompt(false, 1, 2, true), "dance");
     picker.menu = 0;
@@ -492,8 +461,8 @@ fn path_order_compares_roots_components_and_trailing_separators() {
     // Includes non-UTF-8 bytes and aliases for the same path. A dot
     // component compares literally, as in std::filesystem::path::compare.
     let paths: [&[u8]; 17] = [
-        b"/a", b"b", b"a.", b"a/x", b"a///", b"a", b"//", b"/", b"a/", b"./a", b"a/.", b"//a",
-        b"a/\xff", b"", b"/aa", b"a//x", b"a!",
+        b"/a", b"b", b"a.", b"a/x", b"a///", b"a", b"//", b"/", b"a/", b"./a", b"a/.", b"//a", b"a/\xff", b"", b"/aa",
+        b"a//x", b"a!",
     ];
     let mut keys: Vec<_> = paths
         .iter()
@@ -575,10 +544,7 @@ fn playlist_popup_clamps_both_axes_and_keeps_browser_shortcuts() {
         for _ in index..4 {
             picker.handle(NavButton::None, NavMenu::BPrev, ctx);
         }
-        assert_eq!(
-            picker.handle(NavButton::End, NavMenu::None, ctx).action,
-            Action::Select
-        );
+        assert_eq!(picker.handle(NavButton::End, NavMenu::None, ctx).action, Action::Select);
         assert!(picker.popup_open());
         assert_eq!(picker.popup_index(), index);
         let selected = picker.handle(NavButton::Start, NavMenu::None, ctx);

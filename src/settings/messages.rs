@@ -20,11 +20,7 @@ fn parse(data: &[u8], encoding: &str) -> io::Result<Table> {
     let read = |bytes: &[u8]| word(bytes.first_chunk::<4>().copied().unwrap()) as usize;
     let header = data.first_chunk::<28>().ok_or_else(invalid)?;
     let len = read(&header[8..]).checked_mul(8).ok_or_else(invalid)?;
-    let rows = |offset: usize| {
-        data.get(offset..)?
-            .get(..len)
-            .map(|table| table.as_chunks::<8>().0)
-    };
+    let rows = |offset: usize| data.get(offset..)?.get(..len).map(|table| table.as_chunks::<8>().0);
     let ids = rows(read(&header[12..])).ok_or_else(invalid)?;
     let values = rows(read(&header[16..])).ok_or_else(invalid)?;
     let entry = |row: &[u8; 8]| {
@@ -212,10 +208,7 @@ mod tests {
     #[test]
     fn language_and_variant_before_unmodified_region() {
         let locale = Locale::new("FR-ca.utf8@EURO");
-        assert_eq!(
-            locale.directories(),
-            ["fr_CA@euro", "fr@euro", "fr_CA", "fr"]
-        );
+        assert_eq!(locale.directories(), ["fr_CA@euro", "fr@euro", "fr_CA", "fr"]);
         assert_eq!(Locale::new("pt").directories(), ["pt"]);
         assert_eq!(Locale::new("zh_CN.UTF-8").directories(), ["zh_CN", "zh"]);
     }

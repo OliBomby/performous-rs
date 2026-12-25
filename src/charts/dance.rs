@@ -28,12 +28,7 @@ impl DanceTracks {
 
     pub fn find_steps(&self, mode: &str, level: u32) -> usize {
         self.tracks
-            .binary_search_by(|t| {
-                t.mode
-                    .as_str()
-                    .cmp(mode)
-                    .then(u32::from(t.difficulty).cmp(&level))
-            })
+            .binary_search_by(|t| t.mode.as_str().cmp(mode).then(u32::from(t.difficulty).cmp(&level)))
             .unwrap_or(self.tracks.len())
     }
 }

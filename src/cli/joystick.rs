@@ -1,28 +1,11 @@
 //! Keep the device tester on the SDL main thread. Drain the queue before
 //! swapping, and remember the last raw axis sample across frame boundaries.
-use super::launch::Host;
+use super::desktop::Desktop;
 use super::{button, hat, keycode, types::*};
 use crate::game::{EventSource, Source};
 use crate::input::types::{JoyEvent, JoyKind};
 
 use std::time::Duration;
-
-pub(super) trait DiagnosticWindow {
-    fn input(&mut self) -> &mut EventSource;
-    fn present(&mut self) -> crate::graph::AssetResult<()>;
-}
-
-impl DiagnosticWindow for crate::sdl::System {
-    fn input(&mut self) -> &mut EventSource {
-        &mut self.events
-    }
-
-    fn present(&mut self) -> crate::graph::AssetResult<()> {
-        self.blank();
-        self.swap();
-        Ok(())
-    }
-}
 
 impl JoystickTest {
     pub fn joystick(&mut self, input: JoyEvent) -> String {
@@ -41,59 +24,28 @@ impl JoystickTest {
     }
 }
 
-pub(super) fn run(app: &mut impl Host, title: &str) -> Result<(), Box<dyn std::error::Error>> {
-    app.settings()
-        .setting("graphic/fullscreen")
-        .edit()
-        .set_flag(false)?;
-    app.settings()
-        .setting("graphic/window_width")
-        .edit()
-        .set_integer(640)?;
-    app.settings()
-        .setting("graphic/window_height")
-        .edit()
-        .set_integer(360)?;
-    app.joystick(title)
-}
-
-pub(super) fn live(app: &mut impl Host, title: &str) -> crate::graph::AssetResult<()> {
+pub(super) fn run(app: &mut Desktop, title: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let settings = crate::settings::desktop_settings();
+    settings.setting("graphic/fullscreen").edit().set_flag(false)?;
+    settings.setting("graphic/window_width").edit().set_integer(640)?;
+    settings.setting("graphic/window_height").edit().set_integer(360)?;
     let mut window = crate::sdl::initialize()?;
     window.start(title)?;
-    poll(app, &mut *window)
-}
-
-pub(super) fn poll(
-    app: &mut impl Host,
-    window: &mut impl DiagnosticWindow,
-) -> crate::graph::AssetResult<()> {
     // SDL must be initialized before opening devices. Drop the ports
     // before tearing down the window on Escape, close or a polling error.
-    let mut events = window.input();
-    let mut controls = match &events.source {
-        Source::Live(_) => crate::input::controllers(app.settings())?,
-        #[cfg(test)]
-        Source::Recorded(_) => crate::input::ControllerState::default(),
-    };
+    let mut controls = crate::input::controllers(settings)?;
     controls.router().enable_devices(true);
     let mut tester = JoystickTest::default();
-    while tester.drain(
-        || events.diagnostic(),
-        |line| app.print(false, line.as_bytes()),
-    ) {
-        window.present()?;
+    while tester.drain(|| window.events.diagnostic(), |line| app.print(false, line.as_bytes())) {
+        window.blank();
+        window.swap();
         std::thread::sleep(Duration::from_millis(10));
-        events = window.input();
     }
     Ok(())
 }
 
 impl JoystickTest {
-    pub(crate) fn drain(
-        &mut self,
-        mut poll: impl FnMut() -> Diagnostic,
-        mut print: impl FnMut(&str),
-    ) -> bool {
+    pub(crate) fn drain(&mut self, mut poll: impl FnMut() -> Diagnostic, mut print: impl FnMut(&str)) -> bool {
         loop {
             let mut line = match poll() {
                 Diagnostic::Close => return false,
@@ -139,11 +91,7 @@ impl EventSource {
                 Some(event) if !event.present => Diagnostic::Idle,
                 Some(event) if event.kind == 0x100 => Diagnostic::Close,
                 Some(event) if event.kind == 0x300 => {
-                    let end = event
-                        .text
-                        .iter()
-                        .position(|&b| b == 0)
-                        .unwrap_or(event.text.len());
+                    let end = event.text.iter().position(|&b| b == 0).unwrap_or(event.text.len());
                     let label = std::str::from_utf8(&event.text[..end]).unwrap_or("");
                     Diagnostic::key(event.code as i32, label, event.modifiers)
                 }

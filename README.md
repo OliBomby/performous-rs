@@ -19,6 +19,19 @@ as some dance pads.
 [Upstream wiki](https://github.com/performous/performous/wiki) ·
 [Performous Discord](https://discord.gg/NS3m3ad)
 
+## Upgrading from an earlier build
+
+The first scan rebuilds the song index from your charts in `songs-v2.jsonl`.
+The old `songs.json` stays in place. Your scores, playlists and XML settings
+keep their existing formats.
+
+The score display supports the four date choices in the settings menu and
+`%F %T`. Other date patterns fall back to `%c`. Translations can insert a count
+with `{}`, `{0}`, `{:d}` or `{0:d}`. Unsupported count directives fall back
+to the English message.
+
+The Rust interfaces for the cache, settings, menus and render batches have changed.
+
 ## Build from source
 
 ### Windows 11 x64
@@ -60,3 +73,18 @@ source or check [packaging runs](https://github.com/OliBomby/performous-rs/actio
 for development builds.
 
 macOS users may need to launch Performous from the Terminal to get microphones working. Be sure to launch `Performous.app/Contents/MacOS/Performous` not just the .app itself.
+
+## Custom device and sorting patterns
+
+Controller XML `device regex` attributes and the `game/midi_input` setting use
+[Rust byte regex syntax](https://docs.rs/regex/latest/regex/bytes/index.html).
+Matching is case-sensitive by default and works with non-UTF-8 device names.
+The `game/sorting_ignore` list accepts literal words and patterns with ASCII
+case-insensitive matching. Use noncapturing groups such as `(?:The|A)` to
+keep the article and title captures in their usual positions.
+
+When migrating a custom configuration, replace lookaround and backreferences.
+For example, the device filter `^Pad(?=1)` can be written as `^Pad1`.
+To match two equal digits, replace `([0-9])\1` with
+`(?:00|11|22|33|44|55|66|77|88|99)`. Unsupported expressions produce a
+configuration error. The bundled controller profiles need no changes.

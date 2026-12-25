@@ -35,10 +35,7 @@ impl LogPaths {
 
     /// Missing directories and symlink leaves need full path resolution.
     pub fn folder(&mut self, directory: &[u8]) -> Name {
-        match native_path(directory)
-            .ok()
-            .and_then(|dir| self.resolve(dir))
-        {
+        match native_path(directory).ok().and_then(|dir| self.resolve(dir)) {
             Some(()) => self.target.clone().into(),
             None => Name::default(),
         }
@@ -52,10 +49,7 @@ impl LogPaths {
         }
         // Check the final component without following a possible link. A
         // trailing slash or dot can force traversal even with symlink_metadata.
-        if !dir
-            .as_os_str()
-            .as_encoded_bytes()
-            .ends_with(leaf.as_encoded_bytes())
+        if !dir.as_os_str().as_encoded_bytes().ends_with(leaf.as_encoded_bytes())
             || dir.symlink_metadata().ok()?.is_symlink()
         {
             return None;

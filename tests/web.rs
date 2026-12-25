@@ -26,10 +26,7 @@ fn songs_have_distinct_library_search_and_playlist_shapes() {
         }])
     );
     let mut request = data[0].clone();
-    assert_eq!(
-        post("/api/add", request.to_string().as_bytes(), 0).status,
-        400
-    );
+    assert_eq!(post("/api/add", request.to_string().as_bytes(), 0).status, 400);
     request["RequestedBy"] = "Alice".into();
     let command = post("/api/add", request.to_string().as_bytes(), 0);
     assert_eq!(command.operation, Operation::Add);
@@ -98,10 +95,7 @@ fn playlist_commands_require_in_range_integer_indices() {
             assert_eq!(result.operation, Operation::Reply);
         }
     }
-    assert_eq!(
-        post("/api/remove", br#"{"songId":0}"#, 1).operation,
-        Operation::Remove
-    );
+    assert_eq!(post("/api/remove", br#"{"songId":0}"#, 1).operation, Operation::Remove);
     assert_eq!(post("/api/remove", b"{}", 0).message, "Playlist is empty.");
 }
 
@@ -115,10 +109,7 @@ fn invalid_bodies_produce_replies_and_do_not_mutate_the_queue() {
         }
     }
     assert_eq!(post("/other", b"{}", 2).status, 404);
-    assert_eq!(
-        post("/api/search", r#"{"query":"夏"}"#.as_bytes(), 2).query,
-        "夏"
-    );
+    assert_eq!(post("/api/search", r#"{"query":"夏"}"#.as_bytes(), 2).query, "夏");
 }
 
 #[test]

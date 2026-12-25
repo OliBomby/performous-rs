@@ -63,9 +63,7 @@ pub(super) fn find(
         return Vec::new();
     }
     candidates.sort_unstable();
-    candidates.retain(|file| {
-        !stop.stopped() && probe(file).is_some_and(|other| matches_duration(duration, other))
-    });
+    candidates.retain(|file| !stop.stopped() && probe(file).is_some_and(|other| matches_duration(duration, other)));
     candidates
 }
 
@@ -102,8 +100,7 @@ fn discover(
     // Reuse the chart reader without changing its vocal mute setting.
     if let Some((index, length)) = instrumental
         && matches_duration(duration, length)
-        && let Ok(path) =
-            library::native_path(files.track("Instrumental")).and_then(dunce::canonicalize)
+        && let Ok(path) = library::native_path(files.track("Instrumental")).and_then(dunce::canonicalize)
         && path != backing
         && path.parent() == backing.parent()
     {
@@ -245,12 +242,7 @@ pub(super) struct Alternates {
 }
 
 impl Alternates {
-    pub(super) fn start(
-        files: Music,
-        rate: u32,
-        duration: f64,
-        instrumental: Option<(usize, f64)>,
-    ) -> Option<Self> {
+    pub(super) fn start(files: Music, rate: u32, duration: f64, instrumental: Option<(usize, f64)>) -> Option<Self> {
         if !duration.is_finite() || duration <= 0. {
             return None;
         }
@@ -433,8 +425,7 @@ mod tests {
         }
         let mut files = Music::default();
         files.set_track("background", main.as_os_str().as_encoded_bytes());
-        let duration =
-            reader::probe_duration(files.backing_audio(), &DecoderStop::default()).unwrap();
+        let duration = reader::probe_duration(files.backing_audio(), &DecoderStop::default()).unwrap();
         let choices = Alternates::start(files, MIX_RATE, duration, None).unwrap();
         let loaded = || {
             let state = choices.pending.state.lock().unwrap();
@@ -442,9 +433,7 @@ mod tests {
                 .choices
                 .iter()
                 .enumerate()
-                .filter_map(|(i, choice)| {
-                    matches!(choice.source, Source::File(Some(_))).then_some(i)
-                })
+                .filter_map(|(i, choice)| matches!(choice.source, Source::File(Some(_))).then_some(i))
                 .collect::<Vec<_>>()
         };
         wait(|| loaded() == [1]);

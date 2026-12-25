@@ -27,10 +27,7 @@ unsafe extern "C" {
         name: CStrPtr<'_>,
         file: CStrPtr<'_>,
     ) -> i32;
-    safe fn avformat_new_stream(
-        output: Handle<'_, Format>,
-        codec: Null,
-    ) -> Option<Handle<'_, Stream>>;
+    safe fn avformat_new_stream(output: Handle<'_, Format>, codec: Null) -> Option<Handle<'_, Stream>>;
     safe fn performous_av_encoder_fields(
         ctx: Handle<'_, CodecContext>,
         width: i32,
@@ -39,17 +36,9 @@ unsafe extern "C" {
         time: Rational,
         gop: i32,
     );
-    safe fn performous_av_frame_fields(
-        frame: Handle<'_, Frame>,
-        width: i32,
-        height: i32,
-        format: i32,
-    );
+    safe fn performous_av_frame_fields(frame: Handle<'_, Frame>, width: i32, height: i32, format: i32);
     safe fn av_frame_get_buffer(frame: Handle<'_, Frame>, alignment: i32) -> i32;
-    safe fn avcodec_parameters_from_context(
-        params: Handle<'_, Parameters>,
-        ctx: Handle<'_, CodecContext>,
-    ) -> i32;
+    safe fn avcodec_parameters_from_context(params: Handle<'_, Parameters>, ctx: Handle<'_, CodecContext>) -> i32;
     safe fn performous_av_encoder_time_base(ctx: Handle<'_, CodecContext>) -> Rational;
     safe fn performous_av_set_stream_time_base(stream: Handle<'_, Stream>, time: Rational);
     safe fn performous_av_io(output: Handle<'_, Format>) -> IoSlot<'_>;
@@ -57,24 +46,11 @@ unsafe extern "C" {
     safe fn avformat_write_header(output: Handle<'_, Format>, options: Null) -> i32;
     safe fn av_frame_make_writable(frame: Handle<'_, Frame>) -> i32;
     safe fn performous_av_set_pts(frame: Handle<'_, Frame>, pts: i64);
-    safe fn avcodec_send_frame(
-        encoder: Handle<'_, CodecContext>,
-        frame: Option<Handle<'_, Frame>>,
-    ) -> i32;
-    safe fn avcodec_receive_packet(
-        encoder: Handle<'_, CodecContext>,
-        packet: Handle<'_, Packet>,
-    ) -> i32;
-    safe fn av_packet_rescale_ts(
-        packet: Handle<'_, Packet>,
-        source: Rational,
-        destination: Rational,
-    );
+    safe fn avcodec_send_frame(encoder: Handle<'_, CodecContext>, frame: Option<Handle<'_, Frame>>) -> i32;
+    safe fn avcodec_receive_packet(encoder: Handle<'_, CodecContext>, packet: Handle<'_, Packet>) -> i32;
+    safe fn av_packet_rescale_ts(packet: Handle<'_, Packet>, source: Rational, destination: Rational);
     safe fn performous_av_set_index(packet: Handle<'_, Packet>, index: i32);
-    safe fn av_interleaved_write_frame(
-        output: Handle<'_, Format>,
-        packet: Handle<'_, Packet>,
-    ) -> i32;
+    safe fn av_interleaved_write_frame(output: Handle<'_, Format>, packet: Handle<'_, Packet>) -> i32;
     safe fn av_write_trailer(output: Handle<'_, Format>) -> i32;
     safe fn avio_closep(slot: IoSlot<'_>) -> i32;
 }
@@ -123,18 +99,12 @@ impl Recorder {
         performous_av_frame_fields(frame.handle(), width, height, YUV420P);
         if avcodec_open2(encoder.handle(), Some(codec), NONE) < 0
             || av_frame_get_buffer(frame.handle(), 32) < 0
-            || avcodec_parameters_from_context(performous_av_parameters(stream), encoder.handle())
-                < 0
+            || avcodec_parameters_from_context(performous_av_parameters(stream), encoder.handle()) < 0
         {
             return None;
         }
-        performous_av_set_stream_time_base(
-            stream,
-            performous_av_encoder_time_base(encoder.handle()),
-        );
-        let scaler = sws_getContext(
-            width, height, BGR24, width, height, YUV420P, BICUBIC, NONE, NONE, NONE,
-        )?;
+        performous_av_set_stream_time_base(stream, performous_av_encoder_time_base(encoder.handle()));
+        let scaler = sws_getContext(width, height, BGR24, width, height, YUV420P, BICUBIC, NONE, NONE, NONE)?;
         if avio_open(performous_av_io(output.handle()), path, WRITE) < 0
             || avformat_write_header(output.handle(), NONE) < 0
         {
@@ -178,11 +148,7 @@ impl Recorder {
         }
     }
 
-    pub(crate) fn write_image(
-        &mut self,
-        image: &Captured<'_>,
-        pts: i64,
-    ) -> Result<(), &'static str> {
+    pub(crate) fn write_image(&mut self, image: &Captured<'_>, pts: i64) -> Result<(), &'static str> {
         let frame = self.frame.handle();
         if image.width != self.width as u32
             || image.height != self.height as u32

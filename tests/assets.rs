@@ -29,10 +29,7 @@ fn expands_only_leading_components_in_the_order_of_the_previous_search_path() {
         search.expand(b"DATADIR/songs").unwrap(),
         [Name::from(a.join("songs")), Name::from(b.join("songs"))]
     );
-    assert_eq!(
-        search.expand(b"abc/DATADIR").unwrap()[0].bytes,
-        b"abc/DATADIR"
-    );
+    assert_eq!(search.expand(b"abc/DATADIR").unwrap()[0].bytes, b"abc/DATADIR");
     assert_eq!(search.expand(b"~name").unwrap()[0].bytes, b"~name");
     let dirs = search
         .directories(
@@ -53,11 +50,7 @@ fn expands_only_leading_components_in_the_order_of_the_previous_search_path() {
 fn selected_theme_beats_default_and_web_assets_follow_the_theme_root() {
     let a = tempdir().unwrap();
     let b = tempdir().unwrap();
-    let search = roots(
-        Path::new(""),
-        [&a, &b].map(|dir| dir.path().to_path_buf().into()),
-    )
-    .unwrap();
+    let search = roots(Path::new(""), [&a, &b].map(|dir| dir.path().to_path_buf().into())).unwrap();
     let default = put(&a, "themes/default/card.svg");
     put(&a, "themes/Été/www/card.svg");
     let selected = put(&b, "themes/Été/card.svg");
@@ -75,10 +68,7 @@ fn selected_theme_beats_default_and_web_assets_follow_the_theme_root() {
     let result = search.lookup("Été", b"card.svg").unwrap();
     assert_eq!(result.found, Name::from(selected));
     assert!(result.tried.is_empty());
-    assert_eq!(
-        search.lookup("other", b"card.svg").unwrap().found,
-        Name::from(default)
-    );
+    assert_eq!(search.lookup("other", b"card.svg").unwrap().found, Name::from(default));
     let web = search.lookup("Été", b"app.js").unwrap();
     assert_eq!(web.found, Name::from(script));
     assert_eq!(
@@ -100,11 +90,7 @@ fn font_discovery_is_recursive_and_takes_the_first_file_per_basename() {
     let first = put(&a, "themes/default/fonts/nested/face.ttf");
     put(&b, "themes/default/fonts/face.ttf");
     let last = put(&b, "fonts/last.ttf");
-    let search = roots(
-        Path::new(""),
-        [&a, &b].map(|dir| dir.path().to_path_buf().into()),
-    )
-    .unwrap();
+    let search = roots(Path::new(""), [&a, &b].map(|dir| dir.path().to_path_buf().into())).unwrap();
     assert_eq!(
         search.files("default", b"fonts").unwrap(),
         [
@@ -163,10 +149,7 @@ fn unix_resource_names_retain_non_utf8_bytes() {
     let file = dir.path().join(std::ffi::OsStr::from_bytes(name));
     fs::write(&file, b"data").unwrap();
     let search = roots(Path::new(""), [dir.path().to_path_buf().into()]).unwrap();
-    assert_eq!(
-        search.lookup("default", name).unwrap().found.bytes,
-        bytes(&file)
-    );
+    assert_eq!(search.lookup("default", name).unwrap().found.bytes, bytes(&file));
 }
 
 #[test]
@@ -287,11 +270,7 @@ fn size_rollover_happens_after_three_mib_only_for_the_main_log() {
     use performous::logging::open_log;
     let temp = tempdir().unwrap();
     for rolling in [true, false] {
-        let live = temp.path().join(if rolling {
-            "infolog.txt"
-        } else {
-            "profiler.txt"
-        });
+        let live = temp.path().join(if rolling { "infolog.txt" } else { "profiler.txt" });
         let mut log = open_log(bytes(&live), b"header", rolling).unwrap();
         log.record(&vec![42; 3 * 1024 * 1024]).unwrap();
         let backup = live.with_extension("1.txt");
@@ -321,10 +300,7 @@ fn windows_reader_without_delete_sharing_keeps_its_log() {
     drop(reader);
     assert_eq!(fs::read(&live).unwrap(), b"infolog.txt");
     drop(open_log(bytes(&live), b"header", true).unwrap());
-    assert_eq!(
-        fs::read(live.with_extension("1.txt")).unwrap(),
-        b"infolog.txt"
-    );
+    assert_eq!(fs::read(live.with_extension("1.txt")).unwrap(), b"infolog.txt");
 }
 
 #[test]
@@ -364,9 +340,7 @@ fn search_roots_follow_links_before_normalizing_the_missing_tail() {
     assert_eq!(
         result,
         [Name::from(
-            dunce::canonicalize(temp.path().join("real"))
-                .unwrap()
-                .join("absent")
+            dunce::canonicalize(temp.path().join("real")).unwrap().join("absent")
         )]
     );
 }
@@ -383,10 +357,7 @@ fn displayed_paths_keep_basenames_and_shorten_installed_files() {
     assert_eq!(label(Path::new(".")).bytes, b".");
     assert_eq!(label(&base).bytes, base_bytes);
     let rel = PathBuf::from(base.file_name().unwrap()).join("missing");
-    assert_eq!(
-        label(&base.join("missing").join("")),
-        Name::from(rel.join(""))
-    );
+    assert_eq!(label(&base.join("missing").join("")), Name::from(rel.join("")));
     assert_eq!(label(&base.join("missing")), Name::from(rel));
     let outside = base.parent().unwrap().join("elsewhere");
     assert_eq!(label(&outside), Name::from(outside.clone()));

@@ -103,15 +103,20 @@ pub mod types {
         pub band: Band,
         pub dance: DanceTracks,
     }
-    #[derive(Default, Debug, Clone)]
+    #[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
     pub struct Header {
         pub info: SongInfo,
         pub folder: String,
         pub filename: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub cover: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub background: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub midi: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pub video: String,
+        #[serde(deserialize_with = "crate::library::nullable_time")]
         pub preview_start: f64,
         pub duration: f64,
         pub music: [String; 14],
@@ -124,10 +129,6 @@ pub mod types {
         pub dance: bool,
         pub guitars: bool,
         pub status: i32,
-        pub by_title: String,
-        pub title_only: String,
-        pub by_artist: String,
-        pub artist_only: String,
         pub mtime: i64,
     }
     #[derive(Debug, Clone)]
@@ -159,4 +160,9 @@ pub mod types {
     };
 
     pub use crate::catalog::types::{ChartText, Text};
+}
+
+// JSON null encodes an unset chart time, distinct from an explicit zero.
+pub(crate) fn nullable_time<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(<Option<f64> as serde::Deserialize>::deserialize(d)?.unwrap_or(f64::NAN))
 }

@@ -10,9 +10,7 @@ use std::{
 
 fn song(path: &Path) -> Song {
     let mut chart = empty_chart(0);
-    chart
-        .music
-        .set_track("background", path.as_os_str().as_encoded_bytes());
+    chart.music.set_track("background", path.as_os_str().as_encoded_bytes());
     Song::new(chart)
 }
 
@@ -20,8 +18,7 @@ fn song(path: &Path) -> Song {
 fn priorities_follow_queue_and_view_changes_before_the_rest_of_the_folder() {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();
-    let paths = ["first", "next", "selected", "new", "ordinary", "loose"]
-        .map(|name| root.join(format!("{name}.wav")));
+    let paths = ["first", "next", "selected", "new", "ordinary", "loose"].map(|name| root.join(format!("{name}.wav")));
     for file in &paths {
         fs::write(file, []).unwrap();
     }
@@ -96,10 +93,7 @@ fn queued_and_selected_alternates_get_independent_gain_before_library_tracks() {
     pass.for_each(&queue, &Mutex::new(Some(song(&selected))), |files| {
         groups.push(files.to_vec());
     });
-    assert_eq!(
-        groups[..5],
-        [queued, off, selected, other, ordinary].map(|p| vec![p])
-    );
+    assert_eq!(groups[..5], [queued, off, selected, other, ordinary].map(|p| vec![p]));
     assert_eq!(groups.len(), 8);
 }
 
@@ -155,16 +149,10 @@ fn full_mix_is_measured_separately_from_an_instrumental_and_vocals() {
             groups,
             [
                 vec![PathBuf::from("full.wav")],
-                vec![
-                    PathBuf::from("instrumental.wav"),
-                    PathBuf::from("vocals.wav")
-                ],
+                vec![PathBuf::from("instrumental.wav"), PathBuf::from("vocals.wav")],
             ]
         );
-        assert_eq!(
-            backing.as_deref(),
-            priority.then_some(Path::new("full.wav"))
-        );
+        assert_eq!(backing.as_deref(), priority.then_some(Path::new("full.wav")));
     }
 }
 
@@ -172,20 +160,13 @@ fn full_mix_is_measured_separately_from_an_instrumental_and_vocals() {
 fn chart_stems_stay_together_and_are_not_repeated_by_the_directory_scan() {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();
-    let [backing, vocals, loose] =
-        ["music.wav", "vocals.wav", "loose.wav"].map(|name| root.join(name));
+    let [backing, vocals, loose] = ["music.wav", "vocals.wav", "loose.wav"].map(|name| root.join(name));
     for path in [&backing, &vocals, &loose] {
         fs::write(path, []).unwrap();
     }
     let mut chart = empty_chart(0);
-    for (name, path) in [
-        ("background", &backing),
-        ("vocals", &vocals),
-        ("duplicate", &backing),
-    ] {
-        chart
-            .music
-            .set_track(name, path.as_os_str().as_encoded_bytes());
+    for (name, path) in [("background", &backing), ("vocals", &vocals), ("duplicate", &backing)] {
+        chart.music.set_track(name, path.as_os_str().as_encoded_bytes());
     }
     #[cfg(unix)]
     let outside = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
@@ -193,9 +174,7 @@ fn chart_stems_stay_together_and_are_not_repeated_by_the_directory_scan() {
     {
         let link = root.join("outside.wav");
         std::os::unix::fs::symlink(outside.path(), &link).unwrap();
-        chart
-            .music
-            .set_track("external", link.as_os_str().as_encoded_bytes());
+        chart.music.set_track("external", link.as_os_str().as_encoded_bytes());
     }
     let pass = Pass {
         roots: vec![root.clone(), root],
@@ -243,18 +222,12 @@ fn off_vocal_inherits_the_untagged_originals_measurement_and_cached_mix_gain() {
         ]
     };
     let original = reader::measure(std::iter::once(paths[0].as_path()), &stop).unwrap();
-    assert_eq!(
-        off_vocal_tags(&paths[0], &stop).unwrap(),
-        expected(original)
-    );
+    assert_eq!(off_vocal_tags(&paths[0], &stop).unwrap(), expected(original));
     let cache = cache::shared();
     assert!(tags::process(&paths, &stop, cache, || false));
     let mix = cache.matching(&paths).unwrap();
     assert_ne!(mix.peak, original.1);
-    assert_eq!(
-        off_vocal_tags(&paths[0], &stop).unwrap(),
-        expected((mix.db, mix.peak))
-    );
+    assert_eq!(off_vocal_tags(&paths[0], &stop).unwrap(), expected((mix.db, mix.peak)));
 }
 
 #[test]
@@ -288,9 +261,7 @@ fn measured_peak_prevents_clipping_and_stems_share_one_gain() {
     bytes[at..at + 2].copy_from_slice(&16384i16.to_le_bytes());
     fs::write(&file, bytes).unwrap();
     let stop = DecoderStop::default();
-    tags::process(std::slice::from_ref(&file), &stop, cache::shared(), || {
-        false
-    });
+    tags::process(std::slice::from_ref(&file), &stop, cache::shared(), || false);
     assert!((peak(&open(&file)) - 0.1).abs() < 0.001);
 
     let stems = ["vocals.wav", "music.wav"].map(|name| root.join(name));
@@ -321,10 +292,7 @@ fn background_worker_caches_unindexed_files_and_leaves_sources_alone() {
     tagger.update(&progress, None, true);
     let start = Instant::now();
     while cache::shared().factor(&file).is_none() {
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "worker did not measure WAV"
-        );
+        assert!(start.elapsed() < Duration::from_secs(10), "worker did not measure WAV");
         thread::sleep(Duration::from_millis(10));
     }
     drop(tagger);

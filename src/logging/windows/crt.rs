@@ -38,12 +38,7 @@ enum Unit {
 unsafe extern "C" {
     safe fn __acrt_iob_func(index: Channel) -> Option<Stream>;
     safe fn _fileno(stream: Stream) -> i32;
-    safe fn freopen_s(
-        out: &mut Option<Stream>,
-        name: CStrPtr<'_>,
-        mode: CStrPtr<'_>,
-        stream: Stream,
-    ) -> i32;
+    safe fn freopen_s(out: &mut Option<Stream>, name: CStrPtr<'_>, mode: CStrPtr<'_>, stream: Stream) -> i32;
     safe fn fwrite<'a>(data: Data<'a>, unit: Unit, size: Length<'a>, stream: Stream) -> usize;
     safe fn fflush(stream: Stream) -> i32;
     safe fn _dup(source: Destination) -> i32;
@@ -69,11 +64,7 @@ pub(crate) fn connect_console(attached: bool) {
 }
 
 pub(crate) fn print(error: bool, bytes: &[u8]) {
-    let Some(stream) = __acrt_iob_func(if error {
-        Channel::Stderr
-    } else {
-        Channel::Stdout
-    }) else {
+    let Some(stream) = __acrt_iob_func(if error { Channel::Stderr } else { Channel::Stdout }) else {
         return;
     };
     if !bytes.is_empty() {
@@ -104,10 +95,7 @@ impl Descriptor {
 
     fn pipe(writer: &PipeWriter) -> Option<Self> {
         let copy = writer.as_handle().try_clone_to_owned().ok()?;
-        let fd = Self::new(_open_osfhandle(
-            copy.as_handle(),
-            libc::O_BINARY | libc::O_WRONLY,
-        ))?;
+        let fd = Self::new(_open_osfhandle(copy.as_handle(), libc::O_BINARY | libc::O_WRONLY))?;
         // Only a successful open transfers ownership of this duplicate.
         let _ = copy.into_raw_handle();
         Some(fd)

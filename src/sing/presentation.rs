@@ -65,11 +65,7 @@ pub fn backdrop(image: bool, aspect: f32, video: bool) -> Backdrop {
 impl Backdrop {
     pub fn border(&self, video_aspect: f32) -> f32 {
         // Video dimensions become available only after rendering the frame.
-        let aspect = if video_aspect > 0.0 {
-            video_aspect
-        } else {
-            self.aspect
-        };
+        let aspect = if video_aspect > 0.0 { video_aspect } else { self.aspect };
         0.5 / aspect.clamp(MIN_ASPECT, MAX_ASPECT) + 0.2
     }
 }
@@ -114,20 +110,8 @@ impl Stage {
         self.timers.results.get() == 0.0
     }
 
-    pub fn prompt(
-        &mut self,
-        phase: Phase,
-        karaoke: bool,
-        autoplay: bool,
-        microphones: bool,
-    ) -> Prompt {
-        let caption = self.caption(
-            phase,
-            karaoke,
-            autoplay,
-            microphones,
-            self.timers.status.get() == 0.0,
-        );
+    pub fn prompt(&mut self, phase: Phase, karaoke: bool, autoplay: bool, microphones: bool) -> Prompt {
+        let caption = self.caption(phase, karaoke, autoplay, microphones, self.timers.status.get() == 0.0);
         if caption.restart_timer {
             self.timers.status.restart(1.0);
         }
@@ -157,15 +141,9 @@ mod tests {
         assert!(!stage.results_expired());
         WALL.set(12_000_000_000);
         assert!(stage.results_expired());
-        assert_eq!(
-            stage.prompt(Phase::Finished, false, true, false),
-            Prompt::Prepare
-        );
+        assert_eq!(stage.prompt(Phase::Finished, false, true, false), Prompt::Prepare);
         stage.reset();
         stage.start();
-        assert_eq!(
-            stage.prompt(Phase::Finished, false, true, false),
-            Prompt::Autoplay
-        );
+        assert_eq!(stage.prompt(Phase::Finished, false, true, false), Prompt::Autoplay);
     }
 }

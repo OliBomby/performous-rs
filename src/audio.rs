@@ -41,9 +41,7 @@ pub struct Tone {
 use crate::vocals::{frequency_to_note, types::Reading};
 
 const MIN_AGE: usize = 2;
-const NOTE_NAMES: [&str; 12] = [
-    "C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B ",
-];
+const NOTE_NAMES: [&str; 12] = ["C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B "];
 const NOTE_LINES: [i32; 12] = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 
 impl Practice {
@@ -121,9 +119,7 @@ impl Samples {
         {
             return false;
         }
-        let (head, tail) = self
-            .data
-            .split_at((start % self.data.len() as u64) as usize);
+        let (head, tail) = self.data.split_at((start % self.data.len() as u64) as usize);
         let (first, rest) = data.split_at_mut(tail.len().min(data.len()));
         for (samples, span) in [(first, tail), (rest, head)] {
             for (sample, slot) in samples.iter_mut().zip(span) {
@@ -137,10 +133,8 @@ impl Samples {
         let start = self.read.load(Ordering::Acquire);
         let end = self.written.load(Ordering::Acquire);
         if end > start {
-            self.read.fetch_max(
-                start.saturating_add(count as u64).min(end),
-                Ordering::AcqRel,
-            );
+            self.read
+                .fetch_max(start.saturating_add(count as u64).min(end), Ordering::AcqRel);
         }
     }
 }
@@ -158,11 +152,7 @@ fn capture_windows_preserve_channel_bits_through_wrap_and_overflow() {
                     .collect();
                 for channel in 0..channels {
                     ring.insert_channel(&input, channels, channel);
-                    expected.extend(
-                        input
-                            .chunks_exact(channels)
-                            .map(|row| row[channel].to_bits()),
-                    );
+                    expected.extend(input.chunks_exact(channels).map(|row| row[channel].to_bits()));
                     expected.drain(..expected.len().saturating_sub(capacity));
                     let mut out = vec![0.; expected.len()];
                     assert_eq!(ring.available(), expected.len());
@@ -309,23 +299,16 @@ static FFT: std::sync::LazyLock<FftPlan> = std::sync::LazyLock::new(|| {
     for stage in 1..=N.ilog2() {
         let width = 1 << stage;
         let (imag, real) = (-(TAU / width as f64) as f32).sin_cos();
-        let mut w = Bin {
-            real: 1.0,
-            imag: 0.0,
-        };
+        let mut w = Bin { real: 1.0, imag: 0.0 };
         for slot in &mut twiddles[width / 2..width] {
             *slot = w;
             w = w.product(Bin { real, imag });
         }
     }
     FftPlan {
-        window: std::array::from_fn(|i| {
-            (0.53836 - 0.46164 * (TAU * i as f64 / (N - 1) as f64).cos()) as f32
-        }),
+        window: std::array::from_fn(|i| (0.53836 - 0.46164 * (TAU * i as f64 / (N - 1) as f64).cos()) as f32),
         twiddles,
-        reversed: std::array::from_fn(|i| {
-            (i.reverse_bits() >> (usize::BITS + 1 - N.ilog2())) as u16
-        }),
+        reversed: std::array::from_fn(|i| (i.reverse_bits() >> (usize::BITS + 1 - N.ilog2())) as u16),
     }
 });
 
@@ -388,11 +371,7 @@ impl Analyzer {
             let half = width / 2;
             for block in self.bins.chunks_exact_mut(width) {
                 let (low, high) = block.split_at_mut(half);
-                for ((a, b), &w) in low
-                    .iter_mut()
-                    .zip(high)
-                    .zip(&self.plan.twiddles[half..width])
-                {
+                for ((a, b), &w) in low.iter_mut().zip(high).zip(&self.plan.twiddles[half..width]) {
                     a.butterfly(b, w);
                 }
             }
@@ -581,11 +560,7 @@ impl Analyzer {
     }
 
     pub fn find(&mut self, min: f64, max: f64) -> usize {
-        let db = self
-            .tones
-            .iter()
-            .map(|t| t.db)
-            .fold(f64::NEG_INFINITY, f64::max);
+        let db = self.tones.iter().map(|t| t.db).fold(f64::NEG_INFINITY, f64::max);
         let mut best = self.tones.len();
         let mut best_score = 0.0;
         for (i, t) in self.tones.iter().enumerate() {

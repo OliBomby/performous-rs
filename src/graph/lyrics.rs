@@ -60,12 +60,7 @@ impl Lyrics {
         self.advance_with(notes, time, |_| Vec::new());
     }
 
-    fn advance_with(
-        &mut self,
-        notes: &[Note],
-        time: f64,
-        mut wrap: impl FnMut(Range<usize>) -> Vec<usize>,
-    ) {
+    fn advance_with(&mut self, notes: &[Note], time: f64, mut wrap: impl FnMut(Range<usize>) -> Vec<usize>) {
         // A live timing adjustment may bring back a row we already discarded.
         // Keep the current fades and wrapping for smaller corrections.
         if self.last_expired.is_some_and(|end| time <= end) {
@@ -111,10 +106,7 @@ impl Lyrics {
             let mut fade = Animation::new(0.0, 0.6);
             fade.set_target(1.0);
             // Measure silence from the previous sung note, or song start for an intro.
-            let previous_end = notes[..start]
-                .iter()
-                .rfind(|n| n.kind != b'-')
-                .map_or(0., |n| n.end);
+            let previous_end = notes[..start].iter().rfind(|n| n.kind != b'-').map_or(0., |n| n.end);
             self.rows.push_back(Row {
                 start,
                 end,
@@ -143,25 +135,15 @@ impl Lyrics {
                 0.
             };
             line.zoom.clear();
-            line.zoom
-                .extend(words.iter().map(|note| zoom(note, time, progressive)));
+            line.zoom.extend(words.iter().map(|note| zoom(note, time, progressive)));
             line.alpha = row.fade.get() as f32;
             self.count += 1;
         }
     }
 
     #[cfg(test)]
-    fn prepare_lines(
-        &mut self,
-        notes: &[Note],
-        time: f64,
-        position: SingerPosition,
-        karaoke: u32,
-        progressive: bool,
-    ) {
-        self.prepare_lines_with(notes, time, layout(position, karaoke), progressive, |_| {
-            Vec::new()
-        });
+    fn prepare_lines(&mut self, notes: &[Note], time: f64, position: SingerPosition, karaoke: u32, progressive: bool) {
+        self.prepare_lines_with(notes, time, layout(position, karaoke), progressive, |_| Vec::new());
     }
 
     pub(crate) fn prepare_lines_with(
@@ -291,13 +273,7 @@ impl ScoreLayout {
     }
 }
 
-pub fn score_layout(
-    position: SingerPosition,
-    count: usize,
-    active: usize,
-    previous: f64,
-    fade: f64,
-) -> ScoreLayout {
+pub fn score_layout(position: SingerPosition, count: usize, active: usize, previous: f64, fade: f64) -> ScoreLayout {
     use SingerPosition as P;
     let rank = if fade <= 0.0 || fade.is_nan() {
         Rank::Hidden
@@ -317,13 +293,7 @@ pub fn score_layout(
     let j = active as f32;
     let right = matches!(position, P::Top | P::Bottom);
     let (icon_x, icon_size, score_x, score_size, y) = match position {
-        P::Full if count < 9 => (
-            -0.5 + 0.01 + 0.125 * j,
-            0.035,
-            -0.425 + 0.01 + 0.125 * j,
-            0.035,
-            0.055,
-        ),
+        P::Full if count < 9 => (-0.5 + 0.01 + 0.125 * j, 0.035, -0.425 + 0.01 + 0.125 * j, 0.035, 0.055),
         P::Full => (
             -0.506 + 0.01 + 0.0905 * j,
             0.028,
@@ -332,13 +302,7 @@ pub fn score_layout(
             0.053,
         ),
         P::Top | P::Bottom => (0.35, 0.05, 0.45, 0.05, 0.025 + 0.05 * j),
-        _ => (
-            -0.5 + 0.01 + 0.25 * j,
-            0.075,
-            -0.35 + 0.01 + 0.25 * j,
-            0.075,
-            0.055,
-        ),
+        _ => (-0.5 + 0.01 + 0.25 * j, 0.075, -0.35 + 0.01 + 0.25 * j, 0.075, 0.055),
     };
     let zoom = 3.0 / (2.0 + fade);
     ScoreLayout {
@@ -348,11 +312,7 @@ pub fn score_layout(
         score_x,
         score_size,
         y,
-        rank_x: if right {
-            0.30
-        } else {
-            -0.350 + 0.01 + 0.25 * j
-        },
+        rank_x: if right { 0.30 } else { -0.350 + 0.01 + 0.25 * j },
         rank_y: if right { y } else { 0.11 },
         rank_size: ((if right { 0.05 } else { 0.055 }) * zoom) as f32,
         rank_alpha: (fade * 2.0).clamp(0.0, 1.0) as f32,
@@ -395,11 +355,7 @@ mod tests {
         let mut lyrics = lyrics();
         for (start, expected) in [(3., 4.), (8.999, 0.), (12.5, 4.)] {
             lyrics.prepare_lines(&notes, start - 0.3, SingerPosition::Full, 1, false);
-            assert_eq!(
-                lyrics.visible()[0].first_lift_px,
-                expected,
-                "entry at {start}"
-            );
+            assert_eq!(lyrics.visible()[0].first_lift_px, expected, "entry at {start}");
         }
         lyrics.reset();
         lyrics.prepare_lines(&[syllable(2.99, 4.)], 2.69, SingerPosition::Full, 1, false);

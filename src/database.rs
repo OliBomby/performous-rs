@@ -59,20 +59,14 @@ fn unsigned(value: &str) -> Result<u32, String> {
 
 fn chart_filename(song: Node<'_, '_>) -> Result<Vec<u8>, String> {
     let Some(hex) = song.attribute("pathhex") else {
-        return Ok(song
-            .attribute("path")
-            .unwrap_or_default()
-            .as_bytes()
-            .to_vec());
+        return Ok(song.attribute("path").unwrap_or_default().as_bytes().to_vec());
     };
     if !hex.is_ascii() || hex.len() % 2 != 0 {
         return Err("Invalid chart path encoding".into());
     }
     (0..hex.len())
         .step_by(2)
-        .map(|i| {
-            u8::from_str_radix(&hex[i..i + 2], 16).map_err(|_| "Invalid chart path encoding".into())
-        })
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).map_err(|_| "Invalid chart path encoding".into()))
         .collect()
 }
 
@@ -154,10 +148,7 @@ fn section<T, W: Write>(
 
 impl Records {
     fn write(&self, out: &mut impl Write) -> io::Result<()> {
-        writeln!(
-            out,
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<performous>"
-        )?;
+        writeln!(out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<performous>")?;
         section(out, "players", &self.players, |out, p| {
             out.write_all(b"    <player name=\"")?;
             escape(out, &p.name, true)?;
@@ -176,8 +167,7 @@ impl Records {
             escape(out, &s.title, true)?;
             if !s.filename.is_empty() {
                 if let Ok(path) = std::str::from_utf8(&s.filename)
-                    && !path
-                        .contains(|c: char| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+                    && !path.contains(|c: char| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
                 {
                     out.write_all(b"\" path=\"")?;
                     escape(out, path, true)?;

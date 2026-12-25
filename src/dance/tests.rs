@@ -62,10 +62,7 @@ impl Player {
     }
 
     fn with_stops(arrows: Vec<Arrow>, stops: Vec<Stop>) -> Self {
-        let mut session = session(&DanceTracks {
-            tracks: vec![],
-            stops,
-        });
+        let mut session = session(&DanceTracks { tracks: vec![], stops });
         let notes = Steps {
             arrows,
             ..Steps::default()
@@ -102,9 +99,7 @@ impl Player {
     }
 
     fn run(&mut self, time: f64, event: Option<(u32, bool)>) -> f64 {
-        let state = self
-            .session
-            .start_frame(time, self.penalty, &mut self.participant);
+        let state = self.session.start_frame(time, self.penalty, &mut self.participant);
         if state.stopped {
             self.stops += 1;
         }
@@ -114,12 +109,9 @@ impl Player {
             event.button = button;
             self.device.events.push(event);
         }
-        let batch = self.session.events(
-            &mut self.device,
-            &mut self.participant,
-            &mut self.menu,
-            &self.tracks,
-        );
+        let batch = self
+            .session
+            .events(&mut self.device, &mut self.participant, &mut self.menu, &self.tracks);
         assert_eq!(batch.end, BatchEnd::Drained);
         let streak = self.session.end_frame(false, &mut self.participant);
         if streak != 0 {
@@ -138,12 +130,7 @@ fn countdown_targets_the_opening_hold_even_when_a_later_tap_ends_first() {
     let mut p = Player::new(vec![hold(0, 1., 8.), tap(1, 5.)]);
     let first = p.session.notes_begin();
     assert_eq!(first, 1.);
-    for (time, cue) in [
-        (-3., "- 3 -"),
-        (-2., "- 2 -"),
-        (-1., "- 1 -"),
-        (0., "Rock On!"),
-    ] {
+    for (time, cue) in [(-3., "- 3 -"), (-2., "- 2 -"), (-1., "- 1 -"), (0., "Rock On!")] {
         assert_eq!(p.participant.count(time, first), cue);
     }
 
@@ -355,9 +342,7 @@ fn the_chart_stands_still_during_a_stop() {
 
 #[test]
 fn reports_every_tenth_streak() {
-    let notes = (0..21)
-        .map(|i| tap(i % 4, 1. + 0.5 * f64::from(i)))
-        .collect();
+    let notes = (0..21).map(|i| tap(i % 4, 1. + 0.5 * f64::from(i))).collect();
     let mut p = Player::new(notes);
     for i in 0..21 {
         p.step(1. + 0.5 * f64::from(i), i % 4);

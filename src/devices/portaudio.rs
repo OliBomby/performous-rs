@@ -70,11 +70,7 @@ impl Discovery {
         })
     }
 
-    pub(super) fn device(
-        &self,
-        api: i32,
-        local: i32,
-    ) -> Result<Option<super::types::Device>, String> {
+    pub(super) fn device(&self, api: i32, local: i32) -> Result<Option<super::types::Device>, String> {
         let index = Pa_HostApiDeviceIndexToDeviceIndex(api, local);
         let Some(info) = Pa_GetDeviceInfo(self.index(index)) else {
             return Ok(None);

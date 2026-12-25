@@ -57,12 +57,9 @@ impl Preview {
             }
             state.pending.reverse();
         }
-        state.pending.extend(
-            detected
-                .iter()
-                .filter(|b| b.is_finite())
-                .map(|b| b + self.start),
-        );
+        state
+            .pending
+            .extend(detected.iter().filter(|b| b.is_finite()).map(|b| b + self.start));
         if !state.pending.is_empty() {
             state.has_beats = true;
             self.state.ready.store(true, Ordering::Release);

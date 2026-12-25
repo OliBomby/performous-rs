@@ -2,7 +2,7 @@
 //! Reserve a place for each stage before creating it, including on an error path.
 use super::{
     diagnostic,
-    driver::Driver,
+    driver::{Buffers, Driver},
     source_plan,
     types::{Handles, Source, Stage, Uniforms},
 };
@@ -18,45 +18,6 @@ use crate::{
     },
 };
 use std::{borrow::Cow, collections::BTreeMap};
-
-struct Buffers {
-    array: u32,
-    vertices: u32,
-    uniforms: u32,
-}
-
-impl Buffers {
-    fn create(driver: &Driver, bytes: usize) -> Self {
-        let array = driver.new_array();
-        driver.bind_array(array);
-        let vertices = driver.new_buffer();
-        let uniforms = driver.new_buffer();
-        driver.bind_uniforms(uniforms);
-        driver.reserve_uniforms(bytes);
-        driver.bind_vertices(vertices);
-        let layout = display::vertex_layout();
-        for (index, field) in layout.attributes.iter().enumerate() {
-            driver.attribute(index as u32, field.components, layout.stride, field.offset);
-        }
-        Self {
-            array,
-            vertices,
-            uniforms,
-        }
-    }
-
-    fn release(self, driver: &Driver) {
-        if self.array == 0 {
-            return;
-        }
-        driver.bind_vertices(0);
-        driver.bind_uniforms(0);
-        driver.bind_array(0);
-        driver.delete_buffer(self.vertices);
-        driver.delete_buffer(self.uniforms);
-        driver.delete_array(self.array);
-    }
-}
 
 // Each window owns its GL names and the operations used to release them.
 pub struct Programs {
@@ -103,8 +64,7 @@ impl<'a> Check<'a> {
             return Ok(());
         }
         let mut log = Vec::new();
-        log.try_reserve_exact(capacity as usize)
-            .map_err(|e| e.to_string())?;
+        log.try_reserve_exact(capacity as usize).map_err(|e| e.to_string())?;
         log.resize(capacity as usize, 0);
         let length = self.0.read_info(id, stage, &mut log);
         let text = &log[..length.clamp(0, capacity) as usize];
@@ -187,7 +147,7 @@ impl Program {
     }
 
     fn bind(&self, driver: &Driver, buffer: u32, blocks: &Uniforms) -> Result<(), String> {
-        driver.activate(self.id);
+        crate::gl::use_program(self.id);
         driver.bind_uniforms(buffer);
         for (name, slot, offset, size) in [
             (c"shaderMatrices", 7, 0, size_of::<Matrices>()),
@@ -232,25 +192,17 @@ impl Programs {
         let blocks = display::uniforms(self.driver.uniform_alignment());
         let buffers = {
             let _check = Check::enter(&self.driver, "Initializing buffers");
-            Buffers::create(&self.driver, blocks.size)
+            self.driver.create_buffers(blocks.size)
         };
         let uniforms = buffers.uniforms;
         self.buffers = Some((buffers, blocks));
         (uniforms, blocks)
     }
 
-    pub(crate) fn build(
-        &mut self,
-        stereo: bool,
-        assets: &Installation,
-        theme: &str,
-    ) -> Result<Handles, String> {
+    pub(crate) fn build(&mut self, stereo: bool, assets: &Installation, theme: &str) -> Result<Handles, String> {
         let (buffer, blocks) = self.init_buffers();
         for source in source_plan(stereo) {
-            let program = self
-                .entries
-                .entry(Cow::Borrowed(source.program))
-                .or_default();
+            let program = self.entries.entry(Cow::Borrowed(source.program)).or_default();
             let bytes = source.load(assets, theme).map_err(|e| e.to_string())?;
             program.compile(&self.driver, &source, &bytes)?;
             if source.stage == Stage::Fragment {
@@ -282,7 +234,7 @@ impl Programs {
 impl Drop for Programs {
     fn drop(&mut self) {
         if let Some((buffers, _)) = self.buffers.take() {
-            buffers.release(&self.driver);
+            self.driver.release_buffers(buffers);
         }
         self.reset();
     }

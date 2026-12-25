@@ -96,13 +96,7 @@ fn expands_palette_grayscale_and_rgb_without_premultiplying_and_strips_low_bits(
     ] {
         fs::write(&file, encode(color, depth, input)).unwrap();
         let mut png = open_png(name).unwrap();
-        assert_eq!(
-            png.size(),
-            Size {
-                width: 3,
-                height: 1
-            }
-        );
+        assert_eq!(png.size(), Size { width: 3, height: 1 });
         assert!(png.decode(&mut [0; 11]).is_err());
         let mut pixels = [0; 12];
         png.decode(&mut pixels).unwrap();
@@ -112,41 +106,21 @@ fn expands_palette_grayscale_and_rgb_without_premultiplying_and_strips_low_bits(
 
 #[test]
 fn incomplete_png_data_cannot_supply_a_frame() {
-    let bytes = encode(
-        ColorType::Rgb,
-        BitDepth::Eight,
-        &[1, 2, 3, 4, 5, 6, 7, 8, 9],
-    );
+    let bytes = encode(ColorType::Rgb, BitDepth::Eight, &[1, 2, 3, 4, 5, 6, 7, 8, 9]);
     let dir = tempdir().unwrap();
     let file = dir.path().join("input");
     let name = file.as_os_str().as_encoded_bytes();
     for len in 0..bytes.len() - 17 {
         fs::write(&file, &bytes[..len]).unwrap();
-        assert!(
-            open_png(name)
-                .and_then(|mut png| png.decode(&mut [0; 12]))
-                .is_err()
-        );
+        assert!(open_png(name).and_then(|mut png| png.decode(&mut [0; 12])).is_err());
     }
 }
 
 #[test]
 fn svg_scaling_and_channel_conversion_match_cairo_layout() {
     let size = svg_size(3., 7., 1.5, true).unwrap();
-    assert_eq!(
-        size,
-        Size {
-            width: 5,
-            height: 11
-        }
-    );
-    assert_eq!(
-        svg_size(3., 7., 1.5, false).unwrap(),
-        Size {
-            width: 4,
-            height: 10
-        }
-    );
+    assert_eq!(size, Size { width: 5, height: 11 });
+    assert_eq!(svg_size(3., 7., 1.5, false).unwrap(), Size { width: 4, height: 10 });
     for value in [f64::NAN, f64::INFINITY, 0., -1., 16385.] {
         assert!(svg_size(1., value, 1., true).is_err());
     }
@@ -157,10 +131,7 @@ fn svg_scaling_and_channel_conversion_match_cairo_layout() {
 
 #[test]
 fn crop_moves_overlapping_rows_in_place_and_rejects_bad_extents_before_writing() {
-    let size = Size {
-        width: 4,
-        height: 3,
-    };
+    let size = Size { width: 4, height: 3 };
     let area = Area {
         x: 1,
         y: 0,
@@ -170,15 +141,7 @@ fn crop_moves_overlapping_rows_in_place_and_rejects_bad_extents_before_writing()
     for channels in [3, 4] {
         let mut data = (0..12 * channels).collect::<Vec<_>>();
         let original = data.clone();
-        assert!(!crop(
-            &mut data,
-            size,
-            Area {
-                x: u32::MAX,
-                ..area
-            },
-            channels
-        ));
+        assert!(!crop(&mut data, size, Area { x: u32::MAX, ..area }, channels));
         assert!(!crop(
             &mut data,
             size,
@@ -219,10 +182,7 @@ fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
     let home = tempdir().unwrap();
     let first = home.path().join("Performous_1.png");
     fs::write(&first, b"saved").unwrap();
-    let size = Size {
-        width: 2,
-        height: 2,
-    };
+    let size = Size { width: 2, height: 2 };
     assert!(Screenshot::new(-1, 2).is_err());
     assert!(Screenshot::new(0, 2).is_err());
     assert!(Screenshot::new(16385, 2).is_err());
@@ -234,11 +194,7 @@ fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
     let second = home.path().join("Performous_2.png");
     assert_eq!(screenshot.save(home.path()).unwrap(), second);
     assert_eq!(fs::read(first).unwrap(), b"saved");
-    check_png(
-        &second,
-        ColorType::Rgb,
-        &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-    );
+    check_png(&second, ColorType::Rgb, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 }
 
 #[test]
@@ -262,10 +218,7 @@ fn cache_keeps_premultiplied_rgba_and_ignores_stale_or_missing_files() {
     fs::write(&source, b"<svg/>").unwrap();
     let source = source.as_os_str().as_encoded_bytes();
     assert!(!cache_current(source, &name));
-    let size = Size {
-        width: 1,
-        height: 2,
-    };
+    let size = Size { width: 1, height: 2 };
     let pixels = [0, 0, 0, 0, 1, 5, 7, 8];
     save_svg_cache(&name, size, &pixels).unwrap();
     assert!(cache_current(source, &name));

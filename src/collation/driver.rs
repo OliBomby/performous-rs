@@ -108,11 +108,9 @@ pub(crate) struct ArtistCollator(Collator);
 pub(crate) fn copy_collator() -> Result<ArtistCollator, String> {
     const ERROR: &str = "unicode/error: Cannot copy song list collator";
     let orders = ORDERS.read().unwrap_or_else(|e| e.into_inner());
-    let (locale, strength) = orders
-        .as_ref()
-        .map_or(("root", Strength::Secondary), |order| {
-            (order.sort.as_str(), order.strength)
-        });
+    let (locale, strength) = orders.as_ref().map_or(("root", Strength::Secondary), |order| {
+        (order.sort.as_str(), order.strength)
+    });
     Collator::open(locale, strength)
         .map(ArtistCollator)
         .map_err(|_| ERROR.into())
@@ -120,9 +118,7 @@ pub(crate) fn copy_collator() -> Result<ArtistCollator, String> {
 impl ArtistCollator {
     pub(crate) fn artist_key(&self, text: &[u16], bytes: &mut [u8]) -> Result<i32, String> {
         with_input(text, |text, len| {
-            with_buffer(bytes, |out, capacity| {
-                key(self.0.borrow(), text, len, out, capacity)
-            })
+            with_buffer(bytes, |out, capacity| key(self.0.borrow(), text, len, out, capacity))
         })
         .map_err(|_| "unicode/error: Sorting comparison error in CmpByField<std::string> ".into())
     }
@@ -239,12 +235,7 @@ impl Search {
                 status: &mut i32,
             ) -> Option<IteratorHandle>;
             #[link_name = concat!("usearch_setText", env!("PERFORMOUS_ICU_SUFFIX"))]
-            safe fn set_text<'a>(
-                cursor: Cursor<'_>,
-                text: Input<'a, u16>,
-                len: Capacity<'a>,
-                status: &mut i32,
-            );
+            safe fn set_text<'a>(cursor: Cursor<'_>, text: Input<'a, u16>, len: Capacity<'a>, status: &mut i32);
             #[link_name = concat!("usearch_first", env!("PERFORMOUS_ICU_SUFFIX"))]
             safe fn first(cursor: Cursor<'_>, status: &mut i32) -> i32;
         }
@@ -277,10 +268,7 @@ impl Search {
             return Ok(false);
         }
         self.candidate = candidate;
-        let found = first(
-            self.handle.as_mut().expect("open search").cursor(),
-            &mut status,
-        );
+        let found = first(self.handle.as_mut().expect("open search").cursor(), &mut status);
         self.failed = status > 0;
         Ok(found != -1)
     }

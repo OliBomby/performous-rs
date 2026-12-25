@@ -11,10 +11,7 @@ use crate::library::{
     native_path,
     types::{Chart, Music},
 };
-use crate::logging::{
-    record_message,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record_message};
 use crate::settings::OffVocalModel;
 use std::io::{self, BufWriter, Write};
 use std::num::{NonZeroU8, NonZeroU32};
@@ -118,36 +115,29 @@ impl Generator {
         let kind = crate::settings::off_vocal_model();
         let status = Arc::new(Status::default());
         let worker_status = Arc::clone(&status);
-        let worker = thread::Builder::new()
-            .name("off-vocal".into())
-            .spawn(move || {
-                super::loudness::performous_background_thread();
-                match crate::cli::catch_task(|| {
-                    generate(
-                        &music,
-                        kind,
-                        &worker_status,
-                        &crate::assets::locations().cache,
-                    )
+        let worker = thread::Builder::new().name("off-vocal".into()).spawn(move || {
+            super::loudness::performous_background_thread();
+            match crate::cli::catch_task(|| {
+                generate(&music, kind, &worker_status, &crate::assets::locations().cache)
                     .map(|path| Generated {
                         chart: chart::create(&filename, &path).map_err(|e| e.to_string()),
                         path,
                     })
                     .map_err(|e| e.to_string())
-                })
-                .and_then(|r| r)
-                {
-                    Ok(result) => Some(result),
-                    Err(message) => {
-                        record_message(
-                            System::Audio,
-                            Level::Warning,
-                            format!("Off-vocal generation failed: {message}"),
-                        );
-                        None
-                    }
+            })
+            .and_then(|r| r)
+            {
+                Ok(result) => Some(result),
+                Err(message) => {
+                    record_message(
+                        System::Audio,
+                        Level::Warning,
+                        format!("Off-vocal generation failed: {message}"),
+                    );
+                    None
                 }
-            });
+            }
+        });
         match worker {
             Ok(worker) => {
                 self.0 = Some(Job {
@@ -280,10 +270,7 @@ fn render(
             frames += count as u64;
         }
         let seconds = frames as f64 / f64::from(RATE);
-        progress.store(
-            (100. * seconds / duration).clamp(1., 99.) as u8,
-            Ordering::Relaxed,
-        );
+        progress.store((100. * seconds / duration).clamp(1., 99.) as u8, Ordering::Relaxed);
         Ok(())
     };
     let mut process = |block: &[f32]| match &mut separator {
@@ -297,8 +284,7 @@ fn render(
     if !alternates::matches_duration(duration, length) || stop.stopped() {
         return Err("Incomplete off-vocal audio".into());
     }
-    temp.persist_noclobber(output)
-        .map_err(|error| error.error)?;
+    temp.persist_noclobber(output).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -429,14 +415,8 @@ mod tests {
         music.set_track("background", source.as_os_str().as_encoded_bytes());
         let status = Status::default();
         let output = generate(&music, kind, &status, &cache)?;
-        assert!(reader::has_gain(
-            output.as_os_str().as_encoded_bytes(),
-            &stop
-        )?);
-        assert_eq!(
-            output,
-            dunce::canonicalize(dir.path())?.join("song.off-vocal.ogg")
-        );
+        assert!(reader::has_gain(output.as_os_str().as_encoded_bytes(), &stop)?);
+        assert_eq!(output, dunce::canonicalize(dir.path())?.join("song.off-vocal.ogg"));
         let mut ogg = vorbis_rs::VorbisDecoder::new(std::fs::File::open(&output)?)?;
         assert_eq!(ogg.sampling_frequency().get(), RATE);
         assert_eq!(ogg.channels().get(), 2);

@@ -40,11 +40,7 @@ impl Bend {
         self.next = position + audio.len() as i64;
         let hop = ((self.history.len() - 2) as f64 * 0.8).max(1.);
         // Positive deflection lowers the stem by up to two semitones.
-        let pitch = if pitch.is_finite() {
-            pitch.clamp(-1., 1.)
-        } else {
-            0.
-        };
+        let pitch = if pitch.is_finite() { pitch.clamp(-1., 1.) } else { 0. };
         let step = (1. - (-pitch / 6.).exp2()) / hop;
         let fade = (4. / hop) as f32;
         for frame in audio.as_chunks_mut::<2>().0 {

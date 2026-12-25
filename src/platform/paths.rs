@@ -43,10 +43,7 @@ pub(crate) fn drive_len(path: &str) -> usize {
     let Some(first) = path.chars().next() else {
         return 0;
     };
-    if first.len_utf16() == 1
-        && !matches!(first, '/' | '\\')
-        && path.as_bytes().get(first.len_utf8()) == Some(&b':')
-    {
+    if first.len_utf16() == 1 && !matches!(first, '/' | '\\') && path.as_bytes().get(first.len_utf8()) == Some(&b':') {
         first.len_utf8() + 1
     } else {
         0
@@ -55,9 +52,7 @@ pub(crate) fn drive_len(path: &str) -> usize {
 
 #[cfg(any(test, all(windows, target_env = "gnu", not(performous_libcxx))))]
 fn mingw_parent(path: &str) -> &[u8] {
-    parent(path.as_bytes(), drive_len(path), |b| {
-        matches!(b, b'/' | b'\\')
-    })
+    parent(path.as_bytes(), drive_len(path), |b| matches!(b, b'/' | b'\\'))
 }
 
 // MSVC treats only A: through Z: (in either case) as drive names.
@@ -172,18 +167,12 @@ pub(crate) fn libcxx_media_path(base: &str, hint: &str) -> std::path::PathBuf {
         return libcxx_join(base, hint).into();
     }
     let path = &base[libcxx_root(base)..];
-    let slash = if path.starts_with(sep) {
-        &path[..1]
-    } else {
-        ""
-    };
+    let slash = if path.starts_with(sep) { &path[..1] } else { "" };
     let folder = libcxx_join(&libcxx_join(drive, slash), path.trim_start_matches(sep));
     libcxx_join(&folder, tail).into()
 }
 #[cfg(windows)]
-pub(crate) fn order<'a>(
-    folders: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
-) -> Result<Vec<usize>, String> {
+pub(crate) fn order<'a>(folders: impl ExactSizeIterator<Item = Option<&'a [u8]>>) -> Result<Vec<usize>, String> {
     #[cfg(performous_libcxx)]
     return order_by(folders, libcxx_root);
     #[cfg(all(target_env = "gnu", not(performous_libcxx)))]
@@ -204,11 +193,7 @@ fn order_by<'a>(
     for (i, folder) in folders.enumerate() {
         let start = paths.len();
         if let Some(bytes) = folder {
-            append(
-                std::str::from_utf8(bytes).map_err(|e| e.to_string())?,
-                &mut paths,
-                root,
-            );
+            append(std::str::from_utf8(bytes).map_err(|e| e.to_string())?, &mut paths, root);
         }
         ranks.push((start..paths.len(), i));
     }
@@ -338,8 +323,8 @@ fn mingw_paths_keep_native_drive_separator_and_surrogate_order() {
     assert_eq!(
         order,
         [
-            0, 1, 2, 3, 4, 9, 6, 7, 8, 34, 32, 33, 5, 10, 11, 30, 31, 28, 29, 12, 13, 14, 15, 16,
-            27, 20, 21, 19, 22, 23, 24, 25, 17, 18, 26
+            0, 1, 2, 3, 4, 9, 6, 7, 8, 34, 32, 33, 5, 10, 11, 30, 31, 28, 29, 12, 13, 14, 15, 16, 27, 20, 21, 19, 22,
+            23, 24, 25, 17, 18, 26
         ]
     );
 }
@@ -364,10 +349,7 @@ fn folder_parent_keeps_the_lexical_directory_and_root() {
         ("./dir", "."),
     ] {
         assert_eq!(
-            folder_parent(Path::new(input))
-                .unwrap()
-                .as_os_str()
-                .as_encoded_bytes(),
+            folder_parent(Path::new(input)).unwrap().as_os_str().as_encoded_bytes(),
             expected.as_bytes(),
             "{input}"
         );
@@ -399,10 +381,7 @@ fn mingw_folder_steps_and_sorting_use_the_same_drive_boundary() {
         assert_eq!(mingw_parent(input), expected.as_bytes(), "{input}");
         #[cfg(all(windows, target_env = "gnu", not(performous_libcxx)))]
         assert_eq!(
-            folder_parent(Path::new(input))
-                .unwrap()
-                .as_os_str()
-                .as_encoded_bytes(),
+            folder_parent(Path::new(input)).unwrap().as_os_str().as_encoded_bytes(),
             expected.as_bytes()
         );
     }
@@ -465,11 +444,7 @@ fn msvc_compares_root_names_before_components() {
         Some("z"),
         Some("C:music/"),
     ];
-    let indices = order_by(
-        names.into_iter().map(|name| name.map(str::as_bytes)),
-        msvc_root,
-    )
-    .unwrap();
+    let indices = order_by(names.into_iter().map(|name| name.map(str::as_bytes)), msvc_root).unwrap();
     assert_eq!(indices, [10, 4, 11, 9, 6, 7, 0, 8, 2, 12, 1, 3, 5]);
 }
 
@@ -492,10 +467,7 @@ fn libcxx_windows_folders_keep_network_and_drive_roots() {
         assert_eq!(libcxx_parent(path), expected.as_bytes(), "{path:?}");
         #[cfg(all(windows, performous_libcxx))]
         assert_eq!(
-            folder_parent(Path::new(path))
-                .unwrap()
-                .as_os_str()
-                .as_encoded_bytes(),
+            folder_parent(Path::new(path)).unwrap().as_os_str().as_encoded_bytes(),
             expected.as_bytes()
         );
     }

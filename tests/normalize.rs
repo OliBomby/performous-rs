@@ -30,9 +30,7 @@ fn repairs_are_single_pass_and_transpose_both_slide_endpoints() {
         low: -12.0,
         high: 0.0,
     };
-    let result = track
-        .normalize(&[initial_tempo(120.0, 0.0).unwrap()])
-        .unwrap();
+    let result = track.normalize(&[initial_tempo(120.0, 0.0).unwrap()]).unwrap();
     assert_eq!(track.notes.len(), 4);
     assert_eq!(track.notes[0].text, "A-B");
     assert_eq!(track.notes[0].end, 0.75);
@@ -42,10 +40,7 @@ fn repairs_are_single_pass_and_transpose_both_slide_endpoints() {
     assert_eq!(result.end, 1.0);
     assert_eq!(result.factor, 1.0 / (0.75 + 0.375 + 0.75));
     assert_eq!(result.shift, 24.0);
-    assert_eq!(
-        (track.notes[0].pitch, track.notes[0].previous),
-        (12.0, 15.0)
-    );
+    assert_eq!((track.notes[0].pitch, track.notes[0].previous), (12.0, 15.0));
     assert_eq!((track.low, track.high), (12.0, 24.0));
     assert_eq!(result.corrections.len(), 2);
     assert!(result.corrections[0].join);
@@ -70,11 +65,7 @@ fn together_starts_with_first_track_and_skips_overlapping_syllables() {
     ]);
     let joined = together(&[a, b]);
     assert_eq!(
-        joined
-            .notes
-            .iter()
-            .map(|n| n.text.as_str())
-            .collect::<Vec<_>>(),
+        joined.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(),
         ["a", "b", "c"]
     );
 }

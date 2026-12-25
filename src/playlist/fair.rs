@@ -81,9 +81,7 @@ impl Fair {
     }
 
     pub fn first_start(&self, gap: f64) -> f64 {
-        self.playing
-            .as_ref()
-            .map_or(0., |song| song.remaining + gap)
+        self.playing.as_ref().map_or(0., |song| song.remaining + gap)
     }
 
     pub fn confirm(&mut self, entries: &[Entry], horizon: f64, gap: f64) {
@@ -108,11 +106,7 @@ impl Fair {
         let flexible = entries.len() - self.confirmed;
         for (slot, entry) in entries.drain(self.confirmed..).enumerate() {
             if let Some(name) = &entry.singer {
-                lines
-                    .entry(name.clone())
-                    .or_default()
-                    .songs
-                    .push_back(entry);
+                lines.entry(name.clone()).or_default().songs.push_back(entry);
             } else {
                 hosts.push((slot, entry));
             }

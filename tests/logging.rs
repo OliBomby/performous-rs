@@ -22,15 +22,7 @@ fn shutdown_drains_both_files_and_preserves_binary_messages_across_profiler_togg
     let prof = root.join("profiler.txt");
     let a = main.as_os_str().as_encoded_bytes();
     let b = prof.as_os_str().as_encoded_bytes();
-    start(
-        a,
-        b,
-        "Performous",
-        "1.3.1",
-        "2026/12/14 @ 09:08:07",
-        Level::Off,
-    )
-    .unwrap();
+    start(a, b, "Performous", "1.3.1", "2026/12/14 @ 09:08:07", Level::Off).unwrap();
     assert!(logging::active());
     assert_eq!(profile(false), ProfileAction::Stop);
     record(System::Profiler, Level::Debug, b"clock");
@@ -80,11 +72,7 @@ fn shutdown_drains_both_files_and_preserves_binary_messages_across_profiler_togg
     .unwrap();
     assert_eq!(profile(true), ProfileAction::Unavailable);
     stop();
-    assert!(
-        fs::read_to_string(&main)
-            .unwrap()
-            .contains("Cannot start logging to")
-    );
+    assert!(fs::read_to_string(&main).unwrap().contains("Cannot start logging to"));
     assert_eq!(fs::read(root.join("infolog.1.txt")).unwrap(), original);
     start(a, b, "P", "V", "T", Level::Off).unwrap();
     logging::finish();
@@ -95,10 +83,7 @@ fn shutdown_drains_both_files_and_preserves_binary_messages_across_profiler_togg
     assert!(!logging::active());
     let messages = fs::read(&main).unwrap();
     let error = b"Fatal error, exception=failure \xff";
-    let offset = messages
-        .windows(error.len())
-        .position(|msg| msg == error)
-        .unwrap();
+    let offset = messages.windows(error.len()).position(|msg| msg == error).unwrap();
     assert!(String::from_utf8_lossy(&messages[offset..]).contains(&notice));
     assert!(!logging::fatal(b"no logger"));
 }

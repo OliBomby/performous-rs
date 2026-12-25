@@ -2,10 +2,7 @@
 //! the analysis thread. The mixer hands off samples without waiting for it.
 use super::{PAGE_SAMPLES, Page, Preview, Stream};
 
-use crate::logging::{
-    self,
-    types::{Level, System},
-};
+use crate::logging::{self, Level, System};
 use std::{
     io,
     sync::{
@@ -88,11 +85,7 @@ impl Preview {
                 return Ok(());
             }
             downmix(stereo, &mut block, pcm.volume);
-            if tempo
-                .do_result(&block[..])
-                .map_err(|_| "Invalid preview tempo block")?
-                != 0.
-            {
+            if tempo.do_result(&block[..]).map_err(|_| "Invalid preview tempo block")? != 0. {
                 let time = tempo.get_last_s();
                 if detected.is_empty() {
                     first_period = f64::from(tempo.get_period_s());
@@ -123,10 +116,7 @@ impl Detector {
         .ok()
     }
 
-    fn start(
-        size: usize,
-        analyze: impl FnOnce(Snapshot, &AtomicBool) + Send + 'static,
-    ) -> io::Result<Self> {
+    fn start(size: usize, analyze: impl FnOnce(Snapshot, &AtomicBool) + Send + 'static) -> io::Result<Self> {
         let (send, receive) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
         let cancel = Arc::clone(&stop);
@@ -217,13 +207,9 @@ mod tests {
             s.write(&[12000, -700], pos + n as i64 - 2);
             reference[n - 2..].copy_from_slice(&[12000, -700]);
             let (send, receive) = mpsc::channel();
-            let mut detector =
-                Detector::start(n / 2, move |pcm, _| send.send(pcm.stereo).unwrap()).unwrap();
+            let mut detector = Detector::start(n / 2, move |pcm, _| send.send(pcm.stereo).unwrap()).unwrap();
             detector.submit(&s, 1.);
-            assert_eq!(
-                receive.recv_timeout(Duration::from_secs(2)).unwrap(),
-                reference
-            );
+            assert_eq!(receive.recv_timeout(Duration::from_secs(2)).unwrap(), reference);
             assert_eq!(s.lock().silent_pages, 1 + pass as usize);
         }
     }

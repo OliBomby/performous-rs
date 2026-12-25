@@ -251,9 +251,7 @@ impl Layout {
         let by_height = match sizing {
             Sizing::Height => true,
             Sizing::Inside => width / height > self.aspect,
-            Sizing::Outside => {
-                (width / height).partial_cmp(&self.aspect) != Some(std::cmp::Ordering::Greater)
-            }
+            Sizing::Outside => (width / height).partial_cmp(&self.aspect) != Some(std::cmp::Ordering::Greater),
             Sizing::Stretch => {
                 self.aspect = width / height;
                 self.width = width;
@@ -326,10 +324,7 @@ impl Layout {
                 vertex(x, bottom, uv.left, uv.bottom),
                 vertex(right, bottom, uv.right, uv.bottom),
             ],
-            wrap: if [uv.left, uv.top, uv.right, uv.bottom]
-                .iter()
-                .any(|&v| v < 0. || v > 1.)
-            {
+            wrap: if [uv.left, uv.top, uv.right, uv.bottom].iter().any(|&v| v < 0. || v > 1.) {
                 Wrap::Repeat
             } else {
                 Wrap::Clamp

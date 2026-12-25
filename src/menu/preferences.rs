@@ -1,7 +1,7 @@
 //! Apply settings on the input thread, before preferences are saved.
 use super::{
     Intro, settings_key,
-    types::{IntroAction, ItemKind, NavButton, PanelHost, ScreenInput, Shortcut, Style},
+    types::{IntroCommand, NavButton, PanelHost, ScreenInput, Shortcut, Style},
 };
 use crate::game::ScreenId;
 use crate::{
@@ -28,10 +28,10 @@ pub(super) trait Preferences {
 
 impl Preferences for PanelHost<'_> {
     fn settings(&self) -> &Registry {
-        self.painter.settings()
+        self.system.painter.settings()
     }
     fn display(&self, item: &Binding) -> AssetResult<String> {
-        Ok(String::from_utf8(item.get().label(self.labels)?)?)
+        Ok(String::from_utf8(item.get().label(&crate::settings::types::Labels)?)?)
     }
     fn language(&mut self, name: &str) -> AssetResult<()> {
         crate::settings::set_language(name, true)?;
@@ -41,7 +41,7 @@ impl Preferences for PanelHost<'_> {
         self.system.build_shaders()
     }
     fn reload_theme(&mut self, intro: &mut Intro, previous: &str) -> AssetResult<()> {
-        let painter = self.painter;
+        let painter = self.system.painter;
         let settings = painter.settings();
         let current = settings.setting("game/theme").get().enum_name().to_owned();
 
@@ -52,16 +52,14 @@ impl Preferences for PanelHost<'_> {
         self.system.reload_theme(previous, &current)?;
         intro.theme = Some(theme);
         *self.art = art;
-        self.performance
-            .audio
-            .reload_theme_audio(settings, previous);
+        self.performance.audio.reload_theme_audio(settings, previous);
         Ok(())
     }
     fn save(&mut self, system: bool) -> AssetResult<()> {
         self.save_config(system)
     }
     fn flash(&mut self, message: &str) -> AssetResult<()> {
-        let bytes = self.labels.translate(message.as_bytes());
+        let bytes = crate::settings::types::Labels.translate(message.as_bytes());
         self.banners.notice(&bytes);
         Ok(())
     }
@@ -106,12 +104,9 @@ impl Intro {
     fn change(
         &mut self,
         host: &mut impl Preferences,
-        binding: usize,
+        item: &Binding,
         edit: impl FnOnce(&mut crate::settings::types::Item, &str) -> Effect,
     ) -> AssetResult<()> {
-        let Some(item) = self.bindings.get(binding) else {
-            return Ok(());
-        };
         // Read through the bound handle only outside the mutable edit.
         let title = if item.get().short_desc.is_empty() {
             host.display(item)?
@@ -136,7 +131,7 @@ impl Intro {
             }
             Effect::Theme => {
                 if let Err(error) = host.reload_theme(self, &previous) {
-                    self.bindings[binding].edit().select_enum(&previous)?;
+                    item.edit().select_enum(&previous)?;
                     return Err(error);
                 }
             }
@@ -150,10 +145,7 @@ impl Intro {
                     record(
                         System::OpenGl,
                         Level::Error,
-                        format!(
-                            "Stereo 3D disabled because shader creation failed. Exception={error}"
-                        )
-                        .as_bytes(),
+                        format!("Stereo 3D disabled because shader creation failed. Exception={error}").as_bytes(),
                     );
                     item.edit().set_flag(false)?;
                     return Err(error);
@@ -164,23 +156,20 @@ impl Intro {
         Ok(())
     }
 
-    pub(super) fn key(
-        &mut self,
-        host: &mut impl Preferences,
-        event: &ScreenInput<'_>,
-    ) -> AssetResult<()> {
+    pub(super) fn key(&mut self, host: &mut impl Preferences, event: &ScreenInput<'_>) -> AssetResult<()> {
         if !event.pressed {
             return Ok(());
         }
         let edit = settings_key(Style::Intro, self.level(), event);
         match edit.action {
             Shortcut::Reset => {
-                if let Some(item) = self.items().get(self.selected())
-                    && item.kind == ItemKind::Setting
+                if let Some(binding) = self
+                    .items()
+                    .get(self.selected())
+                    .and_then(|item| item.binding())
+                    .cloned()
                 {
-                    self.change(host, item.binding, |item, previous| {
-                        item.menu_reset(edit.system, previous)
-                    })?;
+                    self.change(host, &binding, |item, previous| item.menu_reset(edit.system, previous))?;
                 }
             }
             Shortcut::Save => save(host, edit.system)?,
@@ -189,37 +178,27 @@ impl Intro {
         Ok(())
     }
 
-    pub(super) fn dispatch(
-        &mut self,
-        host: &mut impl Preferences,
-        button: NavButton,
-    ) -> AssetResult<()> {
-        let cmd = self.handle(button);
-        match cmd.action {
-            IntroAction::Pause => host.pause(),
-            IntroAction::Enter => record(
+    pub(super) fn dispatch(&mut self, host: &mut impl Preferences, button: NavButton) -> AssetResult<()> {
+        match self.handle(button) {
+            IntroCommand::Pause => host.pause(),
+            IntroCommand::Enter(name) => record(
                 System::Logger,
                 Level::Debug,
-                format!("Selected menu option={}", cmd.name).as_bytes(),
+                format!("Selected menu option={name}").as_bytes(),
             ),
-            IntroAction::Change => {
-                self.change(host, cmd.binding, |item, previous| {
-                    item.menu_change(cmd.direction, previous)
-                })?;
+            IntroCommand::Change(binding, direction) => {
+                self.change(host, &binding, |item, previous| item.menu_change(direction, previous))?
             }
-            IntroAction::Activate | IntroAction::Quit => {
+            IntroCommand::Activate(name) => {
                 record(
                     System::Logger,
                     Level::Debug,
-                    format!("Entering screen={}...", cmd.name).as_bytes(),
+                    format!("Entering screen={name}...").as_bytes(),
                 );
-                if cmd.action == IntroAction::Quit {
-                    host.finish();
-                } else {
-                    host.activate(ScreenId::named(&cmd.name)?);
-                }
+                host.activate(ScreenId::named(&name)?);
             }
-            _ => (),
+            IntroCommand::Quit => host.finish(),
+            IntroCommand::Idle => (),
         }
         Ok(())
     }
@@ -246,8 +225,7 @@ mod tests {
         }
         fn display(&self, item: &Binding) -> AssetResult<String> {
             Ok(String::from_utf8(
-                item.get()
-                    .localized(|s| Ok(s.to_vec()), |_| unreachable!())?,
+                item.get().localized(|s| Ok(s.to_vec()), |_| unreachable!())?,
             )?)
         }
         fn language(&mut self, name: &str) -> AssetResult<()> {
@@ -271,8 +249,7 @@ mod tests {
             Ok(())
         }
         fn save(&mut self, system: bool) -> AssetResult<()> {
-            self.calls
-                .push(if system { "save-system" } else { "save" }.into());
+            self.calls.push(if system { "save-system" } else { "save" }.into());
             Ok(())
         }
         fn flash(&mut self, text: &str) -> AssetResult<()> {
@@ -302,22 +279,14 @@ mod tests {
             theme.add_enum(name);
         }
         theme.select_enum("default")?;
-        theme.value.make_system();
+        theme.make_system();
         let mut intro = intro();
         let section = Menu {
             items: vec![STEREO.into(), THEME.into()],
             ..Default::default()
         };
         intro.bind(root_captions(), &[section], &host.config);
-        for button in [
-            B::Down,
-            B::Down,
-            B::Start,
-            B::Start,
-            B::Down,
-            B::Left,
-            B::Left,
-        ] {
+        for button in [B::Down, B::Down, B::Start, B::Start, B::Down, B::Left, B::Left] {
             intro.dispatch(&mut host, button)?;
         }
         assert_eq!(host.calls, ["default -> dark-green"]);
@@ -325,10 +294,7 @@ mod tests {
         let reset = desktop.screen_input(0x300, 21, 0x40, 0xc0, &[]);
         intro.key(&mut host, &reset)?;
         intro.key(&mut host, &reset)?;
-        assert_eq!(
-            host.calls,
-            ["default -> dark-green", "dark-green -> default"]
-        );
+        assert_eq!(host.calls, ["default -> dark-green", "dark-green -> default"]);
         assert!(intro.dispatch(&mut host, B::Right).is_err());
         assert_eq!(host.config.setting(THEME).get().enum_name(), "default");
         assert_eq!((intro.level(), intro.selected()), (2, 1));
@@ -355,7 +321,7 @@ mod tests {
         for path in paths {
             let item = host.config.setup_item(path.into());
             *item = settings::blank_item("string_list");
-            item.value.factory_text.push(Field { bytes: vec![b'F'] });
+            item.factory = crate::settings::types::Setting::TextList(vec![Field { bytes: vec![b'F'] }]);
         }
         let mut intro = intro();
         let section = Menu {
@@ -399,7 +365,7 @@ mod tests {
         );
         for path in paths {
             assert_eq!(
-                host.config.setting(path).get().value.text,
+                host.config.setting(path).get().current.fields(),
                 [Field { bytes: vec![b'F'] }]
             );
         }

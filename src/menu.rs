@@ -4,7 +4,7 @@
 mod folders;
 mod screens;
 pub(crate) use folders::folder_picker;
-pub(crate) use screens::PanelScreen;
+pub(crate) use screens::View;
 mod intro;
 mod paint;
 mod popup;
@@ -16,19 +16,15 @@ mod model;
 
 pub mod types {
     pub use super::model::*;
-    use crate::library::types::ChartText;
     pub(crate) use crate::{game::Banners, graph::types::Painter, settings::types::Labels};
 
     /// A single screen action borrows the session. Release chart and
     /// drawing guards before calling another screen.
     pub(crate) struct PanelHost<'a> {
-        pub(crate) painter: &'a Painter,
         pub(crate) performance: &'a mut super::Performance,
         pub(crate) library: &'a mut crate::browser::Library,
-        pub(crate) locale: &'a ChartText,
         pub(crate) queue: &'a crate::playlist::Queue,
         pub(crate) banners: &'a Banners,
-        pub(crate) labels: &'a Labels,
         pub(crate) desktop: &'a crate::game::Desktop,
         pub(crate) version: &'a str,
         pub(crate) discovery: &'a crate::devices::types::Discovery,
@@ -49,7 +45,6 @@ pub struct Intro {
     theme: Option<Box<crate::graph::IntroTheme>>,
     nav: State,
     pages: Vec<Vec<types::IntroItem>>,
-    bindings: Vec<crate::settings::Binding>,
     first: bool,
     selection: Animation,
     depth: Animation,
@@ -61,7 +56,6 @@ pub fn intro() -> Box<Intro> {
         theme: None,
         nav: state(),
         pages: Vec::new(),
-        bindings: Vec::new(),
         first: true,
         selection: Animation::new(0.0, 10.0),
         depth: Animation::new(0.0, 3.0),
@@ -109,8 +103,7 @@ pub(crate) fn practice_action(button: NavButton) -> Action {
 
 pub fn settings_key(style: Style, depth: u32, event: &ScreenInput<'_>) -> SettingsKey {
     use sdl2::keyboard::Scancode;
-    let enabled =
-        matches!(style, Style::Paths | Style::Audio) || (style == Style::Intro && depth > 0);
+    let enabled = matches!(style, Style::Paths | Style::Audio) || (style == Style::Intro && depth > 0);
     let action = match Scancode::from_i32(event.code as i32) {
         _ if !enabled || !event.modified => Shortcut::Ignore,
         Some(Scancode::R) => Shortcut::Reset,
@@ -213,9 +206,7 @@ impl State {
         // Level two reserves an extra line for the current config value.
         // A list exactly as long as the viewport always starts at zero.
         let first = if count > slots {
-            selected
-                .saturating_sub(1)
-                .min(count - slots + usize::from(depth == 2))
+            selected.saturating_sub(1).min(count - slots + usize::from(depth == 2))
         } else {
             0
         };
@@ -231,13 +222,7 @@ impl State {
                     } else {
                         0.065
                     }) as f32,
-            value_y: (-0.1
-                + (cursor + 1.0)
-                    * if style == Style::Playlist {
-                        0.08
-                    } else {
-                        0.065
-                    }) as f32,
+            value_y: (-0.1 + (cursor + 1.0) * if style == Style::Playlist { 0.08 } else { 0.065 }) as f32,
             ..Layout::default()
         };
         let mut slot = 0;
@@ -366,10 +351,19 @@ mod tests {
     }
 }
 
+// Keep the last performance alive through player entry, even when the
+// queue has already selected another song.
+#[derive(Default)]
+pub(crate) struct Results {
+    pub(crate) board: crate::scores::Board,
+    pub(crate) singers: crate::playback::Singers,
+}
+
 // Keep the selected chart and input devices alive until the last screen
 // exits, then release them before shutting down the audio streams.
 #[cfg_attr(test, derive(Default))]
 pub struct Performance {
+    pub(crate) results: Results,
     pub(crate) playing: crate::playlist::NowPlaying,
     pub(crate) controllers: crate::input::ControllerState,
     pub(crate) audio: crate::devices::Session,
@@ -384,14 +378,8 @@ impl<'host> types::PanelHost<'host> {
 
     #[cfg(feature = "webserver")]
     fn status_text(&self) -> (Vec<u8>, Option<std::sync::Arc<str>>) {
-        let mut text = self
-            .labels
-            .translate(b"Webserver active!\n connect to this computer\nusing: ");
-        let notice = self
-            .library
-            .notice
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut text = types::Labels.translate(b"Webserver active!\n connect to this computer\nusing: ");
+        let notice = self.library.notice.lock().unwrap_or_else(|e| e.into_inner());
         text.extend_from_slice(notice.text.as_bytes());
         (text, notice.url.clone())
     }
@@ -404,14 +392,26 @@ impl<'host> types::PanelHost<'host> {
         crate::profiles::types::SongScores {
             store: &mut self.library.history,
             playing: &self.performance.playing,
-            text: self.locale,
+            results: &mut self.performance.results,
         }
     }
 
     pub(crate) fn save_config(&mut self, system: bool) -> crate::graph::AssetResult<()> {
-        self.painter
-            .settings()
-            .store(system, &mut self.performance.audio, self.discovery)
+        use crate::logging::{
+            record,
+            types::{Level, System},
+        };
+        let settings = self.system.painter.settings();
+        settings.store(system, || {
+            record(
+                System::Audio,
+                Level::Info,
+                b"Audio backend changed; will now restart audio subsystem.",
+            );
+            self.performance.audio.restart_audio(self.discovery, settings)?;
+            self.performance.audio.menu_music(settings)?;
+            Ok(())
+        })
     }
 
     pub(crate) fn progress(&mut self, message: &str, value: f32) -> crate::graph::AssetResult<()> {

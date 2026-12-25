@@ -48,15 +48,8 @@ struct Live {
 impl Live {
     fn stop(&mut self) {
         if !self.worker.stop() {
-            use crate::logging::{
-                record,
-                types::{Level, System},
-            };
-            record(
-                System::Singing,
-                Level::Error,
-                b"Singing engine stopped unexpectedly",
-            );
+            use crate::logging::{Level, System, record};
+            record(System::Singing, Level::Error, b"Singing engine stopped unexpectedly");
         }
     }
 }
@@ -112,11 +105,7 @@ pub fn singers() -> Box<Singers> {
 }
 
 impl Singers {
-    pub fn select_parts(
-        &mut self,
-        stage: &mut crate::sing::Stage,
-        vocals: &VocalParts,
-    ) -> crate::sing::types::Voices {
+    pub fn select_parts(&mut self, stage: &mut crate::sing::Stage, vocals: &VocalParts) -> crate::sing::types::Voices {
         self.clear();
         let mut voices = stage.start_parts(vocals);
         for &index in &voices.visible {
@@ -183,25 +172,13 @@ impl Singers {
         self.updates = Updates::default();
     }
 
-    pub fn join(
-        &mut self,
-        session: &mut Session,
-        vocals: &VocalParts,
-        part: u16,
-        color: StarColor,
-    ) -> f64 {
+    pub fn join(&mut self, session: &mut Session, vocals: &VocalParts, part: u16, color: StarColor) -> f64 {
         let track = vocals.track(usize::from(part));
         session.add_voice(&track.line.notes, track.factor, track.end);
         self.add_player(vocals, part, color, true)
     }
 
-    fn add_player(
-        &mut self,
-        vocals: &VocalParts,
-        part: u16,
-        color: StarColor,
-        reset_power: bool,
-    ) -> f64 {
+    fn add_player(&mut self, vocals: &VocalParts, part: u16, color: StarColor, reset_power: bool) -> f64 {
         let part = usize::from(part).min(vocals.tracks.len());
         let track = vocals.track(part);
         if self.highlights.len() <= part {
@@ -230,9 +207,7 @@ impl Singers {
     }
 
     pub(crate) fn highlights(&self, part: usize) -> &[Highlight] {
-        self.highlights
-            .get(part)
-            .map_or(&[], |lights| &lights.notes)
+        self.highlights.get(part).map_or(&[], |lights| &lights.notes)
     }
 
     fn apply_updates(&mut self) {
@@ -247,10 +222,7 @@ impl Singers {
             if frame.feedback.flash {
                 player.flash.restart(1.);
             }
-            self.highlights[player.part].apply(
-                &self.updates.lights[begin..frame.light_end],
-                player.wave.color,
-            );
+            self.highlights[player.part].apply(&self.updates.lights[begin..frame.light_end], player.wave.color);
             begin = frame.light_end;
         }
         if !self.updates.frames.is_empty() {
@@ -329,8 +301,7 @@ impl Singers {
     }
 
     pub(crate) fn finish(&mut self) -> impl ExactSizeIterator<Item = (u32, StarColor)> {
-        self.players
-            .retain(|p| active(p.score(), Category::Singing));
+        self.players.retain(|p| active(p.score(), Category::Singing));
         self.order.clear();
         self.order.extend(0..self.players.len());
         self.sort_waves();
@@ -470,11 +441,7 @@ mod tests {
         assert_eq!(rows[2].slot, 2);
         players.prepare_scores("Other", SingerPosition::Full);
         assert!(players.score_rows().is_empty());
-        assert_eq!(
-            players.rows.len(),
-            3,
-            "keep text buffers for the next vocal view"
-        );
+        assert_eq!(players.rows.len(), 3, "keep text buffers for the next vocal view");
         let score = players.players[0].feedback.score;
         players.players[0].feedback.score = 0.0007;
         players.prepare_scores("Écho", SingerPosition::Full);
@@ -523,31 +490,20 @@ mod tests {
         parts.insert(vocal_part("B", "Second"));
         let output = output();
         let mut singers = singers();
-        assert!(
-            singers
-                .start_scoring(&inputs, &parts, &[0], &output)
-                .is_err()
-        );
+        assert!(singers.start_scoring(&inputs, &parts, &[0], &output).is_err());
         assert!(singers.wave_order().is_empty());
         for selected in [[1, 0], [0, 0]] {
-            singers
-                .start_scoring(&inputs, &parts, &selected, &output)
-                .unwrap();
+            singers.start_scoring(&inputs, &parts, &selected, &output).unwrap();
             assert_eq!(singers.wave_order(), [0, 1]);
             assert_eq!(singers.wave(0).color, mic_color("blue"));
             assert_eq!(singers.wave(1).color, mic_color("custom"));
-            assert_eq!(
-                singers.wave(0).name,
-                if selected[0] == 1 { "Second" } else { "Lead" }
-            );
+            assert_eq!(singers.wave(0).name, if selected[0] == 1 { "Second" } else { "Lead" });
             singers.update_scoring(false);
             singers.update_scoring(true);
             assert!(singers.live.is_none());
             singers.update_scoring(true);
         }
-        singers
-            .start_scoring(&inputs, &parts, &[1, 0], &output)
-            .unwrap();
+        singers.start_scoring(&inputs, &parts, &[1, 0], &output).unwrap();
         singers.clear();
         assert!(singers.live.is_none());
         assert!(singers.wave_order().is_empty());
@@ -558,8 +514,7 @@ mod tests {
         assert_eq!(
             mic_names(),
             [
-                "blue", "red", "green", "yellow", "fuchsia", "orange", "purple", "aqua", "white",
-                "gray", "black"
+                "blue", "red", "green", "yellow", "fuchsia", "orange", "purple", "aqua", "white", "gray", "black"
             ]
         );
         for (name, [r, g, b]) in [

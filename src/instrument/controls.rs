@@ -1,8 +1,8 @@
 //! Map a device event before passing it on to the menu or scoring engine.
 use super::types::{Action, BatchEnd, Control, Dispatch, EventBatch, Panel, Participation, Route};
 use crate::input::{
-    GENERIC_CANCEL, GENERIC_START, GUITAR_GODMODE, GUITAR_GREEN, GUITAR_PICK_DOWN, GUITAR_PICK_UP,
-    GUITAR_RED, GUITAR_WHAMMY,
+    GENERIC_CANCEL, GENERIC_START, GUITAR_GODMODE, GUITAR_GREEN, GUITAR_PICK_DOWN, GUITAR_PICK_UP, GUITAR_RED,
+    GUITAR_WHAMMY,
     types::{Claim, DevType, NavButton, SourceType},
 };
 
@@ -55,11 +55,7 @@ impl EventBatch {
 }
 
 impl Panel {
-    pub(crate) fn process_menu(
-        &mut self,
-        route: &Route,
-        tracks: &super::Tracks,
-    ) -> Option<EventBatch> {
+    pub(crate) fn process_menu(&mut self, route: &Route, tracks: &super::Tracks) -> Option<EventBatch> {
         // Only menu adjustments can trigger an external action. A Start
         // press may open the pad menu and still play the same event.
         let adjust = route.dispatch == Dispatch::Adjust;
@@ -133,9 +129,7 @@ impl Participation {
         let number = event.button & 255;
         if drums {
             // The kick and green cymbal keep their positions. MIDI is already mapped.
-            if event.lefty
-                && event.source != SourceType::Midi
-                && matches!((layer, number), (0..=1, 1..=4) | (2, 2..=3))
+            if event.lefty && event.source != SourceType::Midi && matches!((layer, number), (0..=1, 1..=4) | (2, 2..=3))
             {
                 route.button = layer << 8 | (5 - number);
             }
@@ -164,8 +158,7 @@ impl Participation {
                     };
                 }
             }
-        } else if time < -2.0 && pressed && !matches!(route.button, GUITAR_WHAMMY | GUITAR_GODMODE)
-        {
+        } else if time < -2.0 && pressed && !matches!(route.button, GUITAR_WHAMMY | GUITAR_GODMODE) {
             route.dispatch = Dispatch::Reopen;
         } else if !event.keyboard {
             match route.button {

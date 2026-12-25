@@ -33,11 +33,7 @@ fn corner(token: &str) -> Option<Corner> {
 fn components<const N: usize>(fields: &mut std::str::SplitAsciiWhitespace<'_>) -> Option<[f32; N]> {
     let mut result = [0.; N];
     for component in &mut result {
-        *component = fields
-            .next()?
-            .parse::<f32>()
-            .ok()
-            .filter(|v| v.is_finite())?;
+        *component = fields.next()?.parse::<f32>().ok().filter(|v| v.is_finite())?;
     }
     Some(result)
 }
@@ -53,12 +49,7 @@ pub(crate) fn load_obj(filename: &[u8], scale: f32, out: &mut Vec<Vertex>) -> io
     parse(BufReader::new(File::open(&file)?), &file, scale, out)
 }
 
-fn parse(
-    mut input: impl BufRead,
-    file: &Path,
-    scale: f32,
-    out: &mut Vec<Vertex>,
-) -> io::Result<()> {
+fn parse(mut input: impl BufRead, file: &Path, scale: f32, out: &mut Vec<Vertex>) -> io::Result<()> {
     let error = |msg: &str, line: usize| {
         io::Error::new(
             io::ErrorKind::InvalidData,
@@ -88,21 +79,16 @@ fn parse(
         fields.next();
         match prefix {
             b"v " => {
-                let point =
-                    components::<3>(&mut fields).ok_or_else(|| error("Invalid vertex", line))?;
+                let point = components::<3>(&mut fields).ok_or_else(|| error("Invalid vertex", line))?;
                 let scaled = point.map(|x| x * scale);
                 if !scaled.iter().all(|v| v.is_finite()) {
                     return Err(error("Invalid vertex", line));
                 }
                 positions.push(scaled);
             }
-            b"vt" => uvs.push(
-                components::<2>(&mut fields)
-                    .ok_or_else(|| error("Invalid texture coordinate", line))?,
-            ),
+            b"vt" => uvs.push(components::<2>(&mut fields).ok_or_else(|| error("Invalid texture coordinate", line))?),
             b"vn" => {
-                let n =
-                    components::<3>(&mut fields).ok_or_else(|| error("Invalid normal", line))?;
+                let n = components::<3>(&mut fields).ok_or_else(|| error("Invalid normal", line))?;
                 // Keep the original sum-of-magnitudes normalization.
                 let sum = n[0].abs() + n[1].abs() + n[2].abs();
                 if sum == 0. || !sum.is_finite() {
@@ -121,10 +107,10 @@ fn parse(
                 if fields.next().is_some() {
                     return Err(error("Only triangle faces allowed", line));
                 }
-                if face.iter().any(|c| {
-                    c.uv.is_some() != face[0].uv.is_some()
-                        || c.normal.is_some() != face[0].normal.is_some()
-                }) {
+                if face
+                    .iter()
+                    .any(|c| c.uv.is_some() != face[0].uv.is_some() || c.normal.is_some() != face[0].normal.is_some())
+                {
                     return Err(error("Invalid face", line));
                 }
                 faces.push((line, face));

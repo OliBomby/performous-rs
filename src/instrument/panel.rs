@@ -62,23 +62,9 @@ impl Panel {
 
     /// Lay out all labels with last frame's width. The selected label has
     /// up to four arrows followed by their corresponding keyboard hints.
-    pub fn arrange(
-        &mut self,
-        device: DevType,
-        keyboard: bool,
-        available: f64,
-        text_height: f32,
-    ) -> Menu {
+    pub fn arrange(&mut self, device: DevType, keyboard: bool, available: f64, text_height: f32) -> Menu {
         let count = self.rows.len();
-        let geometry = super::menu(
-            device,
-            keyboard,
-            self.lefty,
-            self.width,
-            available,
-            text_height,
-            count,
-        );
+        let geometry = super::menu(device, keyboard, self.lefty, self.width, available, text_height, count);
         self.marks.clear();
         let mut y = geometry.y;
         for (index, row) in self.rows.iter_mut().enumerate() {
@@ -104,33 +90,22 @@ impl Panel {
         keyboard: bool,
     ) -> DrawResult {
         let view = display::projection(painter.screen_height(), overlay.center(), 0., 0.75);
-        painter.transformed(window, Layer::Frustum, &view, |window| {
+        window.transformed(Layer::Frustum, &view, |window| {
             if self.rows.is_empty() {
                 return Ok(());
             }
-            let menu = self.arrange(
-                device,
-                keyboard,
-                overlay.width(),
-                art.theme.option_selected.size.height,
-            );
+            let menu = self.arrange(device, keyboard, overlay.width(), art.theme.option_selected.size.height);
             let transform = display::scale(menu.scale, menu.scale, menu.scale);
-            painter.transformed(window, Layer::Model, &transform, |window| {
+            window.transformed(Layer::Model, &transform, |window| {
                 let mut background = layout(0.);
                 background.centered(0., 0.).stretch(self.width, menu.height);
-                painter.image_at(window, &art.theme.bg, &background)?;
+                window.image_at(&art.theme.bg, &background);
                 self.paint(&menu, painter, window, art)
             })
         })
     }
 
-    fn paint(
-        &mut self,
-        menu: &Menu,
-        painter: &Painter,
-        window: &mut DrawState,
-        art: &mut Artwork,
-    ) -> DrawResult {
+    fn paint(&mut self, menu: &Menu, painter: &Painter, window: &mut DrawState, art: &mut Artwork) -> DrawResult {
         let Some(current) = self.rows.get(self.nav.selected as usize) else {
             return Ok(());
         };
@@ -143,26 +118,19 @@ impl Panel {
                 for mark in &self.marks {
                     let area = mark.area();
                     if mark.key == 0 {
-                        let arrow = art
-                            .arrows
-                            .get(mark.kind as usize)
-                            .ok_or("Unknown menu arrow")?;
-                        painter.image_at(window, arrow, &area)?;
+                        let arrow = art.arrows.get(mark.kind as usize).ok_or("Unknown menu arrow")?;
+                        window.image_at(arrow, &area);
                     } else {
-                        theme.options.draw_option(
-                            painter,
-                            window,
-                            &[mark.key],
-                            &area,
-                            painter.screen_height(),
-                        )?;
+                        theme
+                            .options
+                            .draw_option(painter, window, &[mark.key], &area, painter.screen_height())?;
                     }
                 }
             }
             let mut area = layout(0.);
             area.centered(menu.text, row.y);
             let text = row.caption.name.as_bytes();
-            let width = painter.alpha(window, row.alpha, |window| {
+            let width = window.alpha(row.alpha, |window| {
                 if row.selected {
                     let label = &mut theme.option_selected;
                     label.dimensions = area;
@@ -196,66 +164,51 @@ impl Panel {
         self.nav.reset();
     }
 
-    fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> std::io::Result<String> {
+    fn lefty_comment(&self, painter: &Painter, tracks: &Tracks) -> String {
         if tracks.device() == DevType::DancePad {
-            return Ok(String::new());
+            return String::new();
         }
-        let title = painter.translate("Toggle lefty-mode")?;
-        let state = painter.translate(if self.lefty { "ON" } else { "OFF" })?;
-        Ok(format!("{title}\n ({state})"))
+        let title = painter.translate("Toggle lefty-mode");
+        let state = painter.translate(if self.lefty { "ON" } else { "OFF" });
+        format!("{title}\n ({state})")
     }
 
-    pub(crate) fn setup_join(
-        &mut self,
-        painter: &Painter,
-        tracks: &Tracks,
-        level: i32,
-    ) -> std::io::Result<bool> {
+    pub(crate) fn setup_join(&mut self, painter: &Painter, tracks: &Tracks, level: i32) -> bool {
         let labels = JoinLabels {
-            ready: painter.caption("Ready!", "Start performing!")?,
-            track: painter.caption(tracks.current(), "Select track")?,
-            level: painter.caption(
-                super::level_name(tracks.device(), level),
-                "Select difficulty",
-            )?,
+            ready: painter.caption("Ready!", "Start performing!"),
+            track: painter.caption(tracks.current(), "Select track"),
+            level: painter.caption(super::level_name(tracks.device(), level), "Select difficulty"),
             lefty: Caption {
-                name: painter.translate("Lefty-mode")?,
-                comment: self.lefty_comment(painter, tracks)?,
+                name: painter.translate("Lefty-mode"),
+                comment: self.lefty_comment(painter, tracks),
             },
-            quit: painter.caption("Quit", "Exit to song browser")?,
+            quit: painter.caption("Quit", "Exit to song browser"),
         };
-        Ok(self.join(tracks, level, labels))
+        self.join(tracks, level, labels)
     }
 
-    pub(crate) fn refresh_join(
-        &mut self,
-        painter: &Painter,
-        tracks: &Tracks,
-        level: i32,
-    ) -> std::io::Result<()> {
+    pub(crate) fn refresh_join(&mut self, painter: &Painter, tracks: &Tracks, level: i32) {
         self.refresh(
-            painter.translate(tracks.current())?,
-            painter.translate(super::level_name(tracks.device(), level))?,
-            self.lefty_comment(painter, tracks)?,
+            painter.translate(tracks.current()),
+            painter.translate(super::level_name(tracks.device(), level)),
+            self.lefty_comment(painter, tracks),
         );
-        Ok(())
     }
 
-    pub(crate) fn setup_pause(&mut self, painter: &Painter, report: bool) -> std::io::Result<()> {
+    pub(crate) fn setup_pause(&mut self, painter: &Painter, report: bool) {
         self.pause(
             report,
             PauseLabels {
-                resume: painter.caption("Resume", "Back to performing!")?,
+                resume: painter.caption("Resume", "Back to performing!"),
                 report: painter.caption(
                     "Save for a bug report",
                     "Save this game so that it\ncan be attached to a bug report",
-                )?,
-                rejoin: painter.caption("Rejoin", "Change selections")?,
-                restart: painter.caption("Restart", "Start the song\nfrom the beginning")?,
-                quit: painter.caption("Quit", "Exit to song browser")?,
+                ),
+                rejoin: painter.caption("Rejoin", "Change selections"),
+                restart: painter.caption("Restart", "Start the song\nfrom the beginning"),
+                quit: painter.caption("Quit", "Exit to song browser"),
             },
         );
-        Ok(())
     }
 
     pub fn join(&mut self, tracks: &Tracks, level: i32, labels: JoinLabels) -> bool {
@@ -323,12 +276,8 @@ impl Panel {
                 response.effect = PanelEffect::Changed;
                 response.name.clone_from(&row.caption.name);
                 match item {
-                    Item::Track => {
-                        self.track = step_option(self.track, dir, tracks.entries().len())
-                    }
-                    Item::Difficulty => {
-                        self.difficulty = step_option(self.difficulty, dir, tracks.levels().len())
-                    }
+                    Item::Track => self.track = step_option(self.track, dir, tracks.entries().len()),
+                    Item::Difficulty => self.difficulty = step_option(self.difficulty, dir, tracks.levels().len()),
                     Item::Lefty => self.lefty = !self.lefty,
                     Item::Rejoin => self.rejoin = !self.rejoin,
                     _ => {}
@@ -368,17 +317,11 @@ impl EventBatch {
     /// Navigation can trigger a command before the same input's fret
     /// action. Save the original selection before changing tracks.
     pub(super) fn deliver(&self, mut run: impl FnMut(Command) -> DrawResult) -> DrawResult {
-        use crate::logging::{
-            self,
-            types::{Level, System},
-        };
+        use crate::logging::{self, Level, System};
         let debug = |line: String| logging::record(System::Logger, Level::Debug, line.as_bytes());
         for response in &self.responses {
             match response.effect {
-                PanelEffect::Changed => debug(format!(
-                    "Trying to change value for menu option={}",
-                    response.name
-                )),
+                PanelEffect::Changed => debug(format!("Trying to change value for menu option={}", response.name)),
                 PanelEffect::Report => {
                     debug(format!("Selected menu option={}", response.name));
                     run(Command::Report)?;
@@ -422,10 +365,7 @@ fn keyboard_hints_are_edge_aligned_while_arrow_textures_are_centered() {
         key: b'I',
     };
     let area = mark.area();
-    assert_eq!(
-        (area.horizontal, area.x, area.y),
-        (Anchor::Start, -0.5, 0.125)
-    );
+    assert_eq!((area.horizontal, area.x, area.y), (Anchor::Start, -0.5, 0.125));
     mark.kind = MarkKind::RightKey;
     mark.x = 0.5;
     let area = mark.area();
@@ -433,10 +373,7 @@ fn keyboard_hints_are_edge_aligned_while_arrow_textures_are_centered() {
     mark.kind = MarkKind::Right;
     mark.key = 0;
     let area = mark.area();
-    assert_eq!(
-        (area.horizontal, area.width, area.height),
-        (Anchor::Center, 0.05, 0.05)
-    );
+    assert_eq!((area.horizontal, area.width, area.height), (Anchor::Center, 0.05, 0.05));
     assert_eq!((area.x, area.y), (0.5, 0.125));
 }
 
@@ -460,17 +397,9 @@ fn commands_precede_selection_and_refresh() {
         commands(PanelEffect::Report, PanelEffect::Report),
         [Report, Report, Adjust, Refresh]
     );
-    assert_eq!(
-        commands(PanelEffect::Changed, PanelEffect::Idle),
-        [Adjust, Refresh]
-    );
+    assert_eq!(commands(PanelEffect::Changed, PanelEffect::Idle), [Adjust, Refresh]);
     assert_eq!(
         commands(PanelEffect::Restart, PanelEffect::Quit),
-        [
-            Activate(ScreenId::Sing),
-            Activate(ScreenId::Songs),
-            Adjust,
-            Refresh
-        ]
+        [Activate(ScreenId::Sing), Activate(ScreenId::Songs), Adjust, Refresh]
     );
 }

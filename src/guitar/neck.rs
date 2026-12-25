@@ -19,8 +19,7 @@ pub struct Fret {
 
 impl Guitar {
     pub(super) fn visible_fill(&self, time: f64) -> Option<Span> {
-        self.fill_span()
-            .filter(|s| s.begin - time <= f64::from(FUTURE))
+        self.fill_span().filter(|s| s.begin - time <= f64::from(FUTURE))
     }
 
     pub fn visible(&self, time: f64, out: &mut Vec<Fret>) {
@@ -33,28 +32,12 @@ impl Guitar {
             return;
         }
         let fill = self.visible_fill(time);
-        for (index, c) in self
-            .chart
-            .chords
-            .iter()
-            .enumerate()
-            .skip(self.first_visible)
-        {
-            let begin = (c.begin - time) as f32;
-            if begin > FUTURE {
+        for (index, c) in self.chart.chords.iter().enumerate().skip(self.first_visible) {
+            let Some((begin, end)) = c.visible_bounds(time, self.mode.drums) else {
                 break;
-            }
-            let end = if self.mode.drums {
-                begin
-            } else {
-                (c.end - time) as f32
             };
             let rewind = f64::from(begin) > WINDOW;
-            if end < PAST
-                || c.passed
-                || (rewind && c.status > 0)
-                || fill.is_some_and(|s| c.begin >= s.begin - WINDOW && c.begin <= s.end + WINDOW)
-            {
+            if end < PAST || c.passed || (rewind && c.status > 0) || fill.is_some_and(|s| s.in_window(c.begin)) {
                 continue;
             }
             for (fret, &active) in c.fret.iter().enumerate() {
@@ -67,16 +50,8 @@ impl Guitar {
                     fret: fret as u32,
                     begin,
                     end: end.min(FUTURE),
-                    tap: if self.mode.drums {
-                        c.cymbal[fret]
-                    } else {
-                        c.tappable
-                    },
-                    release: if released {
-                        c.releases[fret] - time
-                    } else {
-                        f64::NAN
-                    },
+                    tap: if self.mode.drums { c.cymbal[fret] } else { c.tappable },
+                    release: if released { c.releases[fret] - time } else { f64::NAN },
                 });
             }
         }
@@ -128,11 +103,7 @@ pub(super) fn visit_beats(time: f64, beats: &[f64], first: usize, mut emit: impl
 
 pub fn head(begin: f64, end: f64, hit: bool, animation: f64, release: f64) -> Head {
     let y = fret_y(begin as f32);
-    let mut y = if hit || animation > 0.0 {
-        fret_y(0.0).min(y)
-    } else {
-        y
-    };
+    let mut y = if hit || animation > 0.0 { fret_y(0.0).min(y) } else { y };
     let mut last = fret_y(end as f32);
     let sustain = y - 2.0 * HALF >= last;
     let mut alpha = (fret_alpha(begin as f32) * 2.0).clamp(0.0, 1.0);

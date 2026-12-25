@@ -1,7 +1,5 @@
 //! One live dancer. Resolve stops separately for each input and the frame.
-use super::types::{
-    DanceTracks, DrawState, Feedback, Frame, Layout, Painter, Scene, Step, Viewport,
-};
+use super::types::{DanceTracks, DrawState, Feedback, Frame, Layout, Painter, Scene, Step, Viewport};
 use super::{Dance, View, new_view, player};
 use crate::input::types::Claim;
 use crate::instrument::{
@@ -67,12 +65,7 @@ impl Session {
         &self.recorder
     }
 
-    pub fn start_frame(
-        &mut self,
-        song_time: f64,
-        penalty: bool,
-        participant: &mut Participation,
-    ) -> Frame {
+    pub fn start_frame(&mut self, song_time: f64, penalty: bool, participant: &mut Participation) -> Frame {
         self.clock = InputClock::new(song_time);
         self.recorder.frame(song_time);
         self.penalty = penalty;
@@ -119,8 +112,7 @@ impl Session {
             participant.active();
         }
         let score = self.game.score();
-        self.recorder
-            .state(score.points, score.streak, score.longest, 0.);
+        self.recorder.state(score.points, score.streak, score.longest, 0.);
         streak
     }
 
@@ -149,18 +141,18 @@ impl Session {
         displayed_score(self.game.score().points, self.game.factor())
     }
 
-    pub fn prepare_track(
+    pub(super) fn prepare_track(
         &mut self,
         song_time: f64,
         layout: &Layout,
         beats: &[f64],
         overlay: &crate::instrument::Overlay,
         height: f32,
-    ) -> Viewport {
+    ) -> Result<Viewport, &'static str> {
         self.view
-            .prepare(&self.game, song_time, layout, beats, &mut self.scene);
+            .prepare(&self.game, song_time, layout, beats, &mut self.scene)?;
         self.cursor = layout.cursor;
-        viewport(overlay.center(), overlay.width() as f32, height)
+        Ok(viewport(overlay.center(), overlay.width() as f32, height))
     }
 }
 
@@ -206,11 +198,7 @@ fn closing_the_dance_menu_yields_to_selection_before_the_next_release() {
         },
         events: queue(),
     };
-    for (nav, value) in [
-        (NavButton::Start, 1.),
-        (NavButton::Start, 1.),
-        (NavButton::None, 0.),
-    ] {
+    for (nav, value) in [(NavButton::Start, 1.), (NavButton::Start, 1.), (NavButton::None, 0.)] {
         device.events.push(InputEvent {
             source: device.source,
             device: device.device,
@@ -242,10 +230,7 @@ impl Session {
     ) -> Result<(), Box<dyn std::error::Error>> {
         if !menu {
             for row in self.counters(width) {
-                art.detail
-                    .dimensions
-                    .screen_bottom(row.bottom)
-                    .middle(row.x);
+                art.detail.dimensions.screen_bottom(row.bottom).middle(row.x);
                 art.detail.draw_bytes(painter, window, &row.text)?;
             }
         }
@@ -264,15 +249,12 @@ impl Feedback {
         translate: bool,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let depth = display::translation(0., 0., self.depth);
-        painter.transformed(window, Layer::Model, &depth, |window| {
-            painter.alpha(window, self.alpha, |window| {
+        window.transformed(Layer::Model, &depth, |window| {
+            window.alpha(self.alpha, |window| {
                 // The original step rating passes through translation twice.
                 let rating = art.ratings.prepare(painter, self.label, translate)?;
-                rating
-                    .area()
-                    .centered(x, y)
-                    .stretch(self.width, self.height);
-                rating.draw_simple(painter, window)?;
+                rating.area().centered(x, y).stretch(self.width, self.height);
+                rating.draw_simple(window);
                 Ok(())
             })
         })

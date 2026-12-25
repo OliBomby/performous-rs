@@ -157,13 +157,7 @@ fn ultrastar_player_change_restores_the_header_tempo_and_gap() {
 
 #[test]
 fn ultrastar_shared_break_follows_each_singers_last_note() {
-    let meta = charts::txt_header(
-        "#VERSION:1.1.0\n#BPM:120\n#P1:A\n#P2:B\n",
-        &mut 0,
-        true,
-        false,
-    )
-    .unwrap();
+    let meta = charts::txt_header("#VERSION:1.1.0\n#BPM:120\n#P1:A\n#P2:B\n", &mut 0, true, false).unwrap();
     let body = "P1\n: 2 2 9 a\nP2\n: 4 3 10 b\nP3\n-\nG 9 2 4 c\nE";
     let lyrics = charts::ultrastar(body, &mut 0, &meta).unwrap();
     for (number, end) in [(1, 0.5), (2, 0.875)] {
@@ -360,16 +354,9 @@ fn midi_instrument_arrangement_obeys_header_threshold_and_end_time() {
 
 #[test]
 fn ini_finds_song_after_unrelated_sections_and_long_comments() {
-    for prefix in [
-        "[other]\nname=Wrong\n".to_string(),
-        format!(";{}\n", "x".repeat(1500)),
-    ] {
-        let text =
-            format!("{prefix}[sONg] ; chart\nname=Right\nartist=Band\n[extra]\nartist=Wrong");
-        assert_eq!(
-            charts::format(text.as_bytes(), &text),
-            Ok(charts::types::Format::Ini)
-        );
+    for prefix in ["[other]\nname=Wrong\n".to_string(), format!(";{}\n", "x".repeat(1500))] {
+        let text = format!("{prefix}[sONg] ; chart\nname=Right\nartist=Band\n[extra]\nartist=Wrong");
+        assert_eq!(charts::format(text.as_bytes(), &text), Ok(charts::types::Format::Ini));
         let header = charts::ini_header(&text, &mut 0).unwrap();
         assert_eq!(header.title, "Right");
         assert_eq!(header.artist, "Band");

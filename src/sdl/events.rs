@@ -21,23 +21,13 @@ const _: () = {
 
 fn joystick(event: &Event) -> Option<JoyEvent> {
     let (kind, id, index, value) = match *event {
-        Event::JoyButtonDown {
-            which, button_idx, ..
-        } => (JoyKind::Press, which, button_idx, 1),
-        Event::JoyButtonUp {
-            which, button_idx, ..
-        } => (JoyKind::Release, which, button_idx, 0),
+        Event::JoyButtonDown { which, button_idx, .. } => (JoyKind::Press, which, button_idx, 1),
+        Event::JoyButtonUp { which, button_idx, .. } => (JoyKind::Release, which, button_idx, 0),
         Event::JoyAxisMotion {
-            which,
-            axis_idx,
-            value,
-            ..
+            which, axis_idx, value, ..
         } => (JoyKind::Axis, which, axis_idx, value),
         Event::JoyHatMotion {
-            which,
-            hat_idx,
-            state,
-            ..
+            which, hat_idx, state, ..
         } => (JoyKind::Hat, which, hat_idx, i16::from(state.to_raw())),
         _ => return None,
     };
@@ -136,24 +126,12 @@ fn window_event(
     match state.event(id, cfg!(target_os = "macos")) {
         WindowAction::SavePosition => {
             if let W::Moved(x, y) = event {
-                settings
-                    .setting("graphic/window_pos_x")
-                    .edit()
-                    .set_integer(x)?;
-                settings
-                    .setting("graphic/window_pos_y")
-                    .edit()
-                    .set_integer(y)?;
+                settings.setting("graphic/window_pos_x").edit().set_integer(x)?;
+                settings.setting("graphic/window_pos_y").edit().set_integer(y)?;
             }
         }
-        WindowAction::Maximize => settings
-            .setting("graphic/fullscreen")
-            .edit()
-            .set_flag(true)?,
-        WindowAction::Restore => settings
-            .setting("graphic/fullscreen")
-            .edit()
-            .set_flag(false)?,
+        WindowAction::Maximize => settings.setting("graphic/fullscreen").edit().set_flag(true)?,
+        WindowAction::Restore => settings.setting("graphic/fullscreen").edit().set_flag(false)?,
         WindowAction::Ignore => (),
     }
     Ok(())
@@ -177,12 +155,7 @@ pub(crate) fn poll_input(
         } else if let Event::Window { win_event, .. } = event {
             window_event(state, settings, win_event).map_err(|e| e.to_string())?;
         }
-        if !keys_only
-            || matches!(
-                event,
-                Event::Quit { .. } | Event::KeyDown { .. } | Event::KeyUp { .. }
-            )
-        {
+        if !keys_only || matches!(event, Event::Quit { .. } | Event::KeyDown { .. } | Event::KeyUp { .. }) {
             return Ok(translate(event, time));
         }
     }
@@ -193,9 +166,7 @@ pub(crate) fn diagnostic(event: Option<Event>) -> Diagnostic {
     match event {
         None => Diagnostic::Idle,
         Some(Event::Quit { .. }) => Diagnostic::Close,
-        Some(Event::KeyDown {
-            scancode, keymod, ..
-        }) => {
+        Some(Event::KeyDown { scancode, keymod, .. }) => {
             let (code, name) = scancode.map_or((0, ""), |key| (key as i32, key.name()));
             Diagnostic::key(code, name, keymod.bits())
         }
@@ -230,12 +201,7 @@ mod tests {
         };
         let mut router = input::router();
         for (scan, symbol, mods, expected) in [
-            (
-                Scancode::Grave,
-                Keycode::ESCAPE,
-                Mod::NOMOD,
-                input::GENERIC_CANCEL,
-            ),
+            (Scancode::Grave, Keycode::ESCAPE, Mod::NOMOD, input::GENERIC_CANCEL),
             (
                 Scancode::Escape,
                 Keycode::BACKQUOTE,
@@ -247,15 +213,9 @@ mod tests {
             let raw = key(scan, symbol, mods);
             let mut press = raw.key_press().unwrap();
             press.shortcut = 0xc0;
-            assert_eq!(
-                router.key_event(press, Modes::default()).event.button,
-                expected
-            );
+            assert_eq!(router.key_event(press, Modes::default()).event.button, expected);
             press.down = false;
-            assert_eq!(
-                router.key_event(press, Modes::default()).event.button,
-                expected
-            );
+            assert_eq!(router.key_event(press, Modes::default()).event.button, expected);
         }
         let reload = key(Scancode::P, Keycode::R, Mod::LCTRLMOD);
         assert_eq!(reload.code, Scancode::R as u32);
@@ -267,10 +227,7 @@ mod tests {
             ..Modes::default()
         };
         assert_eq!(
-            router
-                .key_event(fret.key_press().unwrap(), modes)
-                .event
-                .button,
+            router.key_event(fret.key_press().unwrap(), modes).event.button,
             input::GUITAR_GREEN
         );
     }
@@ -354,10 +311,7 @@ mod tests {
             button_idx: 14,
         })
         .unwrap();
-        assert_eq!(
-            (release.instance, release.index, release.value),
-            (78, 14, 0)
-        );
+        assert_eq!((release.instance, release.index, release.value), (78, 14, 0));
     }
 }
 
@@ -387,10 +341,7 @@ fn diagnostic_sequence_preserves_axis_filter_across_swaps_and_exits_on_escape() 
         vec![axis(), key(Scancode::Escape), key(Scancode::B)],
     ] {
         let mut events = frame.into_iter();
-        if !tester.drain(
-            || diagnostic(events.next()),
-            |line| output.push(line.to_owned()),
-        ) {
+        if !tester.drain(|| diagnostic(events.next()), |line| output.push(line.to_owned())) {
             break;
         }
         output.push("swap".into());

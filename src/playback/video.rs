@@ -106,8 +106,7 @@ impl State {
 
     fn can_keep(&self, size: usize) -> bool {
         // Keep at most a queue and one in-flight upload.
-        self.frames.len() + self.spares.len() <= MAX_FRAMES
-            && self.bytes + self.spare_bytes + size <= MAX_BYTES
+        self.frames.len() + self.spares.len() <= MAX_FRAMES && self.bytes + self.spare_bytes + size <= MAX_BYTES
     }
 
     fn keep(&mut self, pixels: &mut Vec<u8>) {
@@ -127,9 +126,7 @@ impl State {
         let mut retired = Vec::new();
         self.bytes += frame.pixels.len();
         self.frames.push_back(frame);
-        while self.bytes + self.spare_bytes > MAX_BYTES
-            || self.frames.len() + self.spares.len() > MAX_FRAMES + 1
-        {
+        while self.bytes + self.spare_bytes > MAX_BYTES || self.frames.len() + self.spares.len() > MAX_FRAMES + 1 {
             let Some(pixels) = self.spare(None) else {
                 break;
             };
@@ -242,11 +239,7 @@ impl Video {
         }
         // At an exact timestamp the previous frame is still eligible. Keep
         // the strict comparison used by the desktop renderer, including EOF.
-        while s
-            .frames
-            .get(1)
-            .is_some_and(|next| next.timestamp < position)
-        {
+        while s.frames.get(1).is_some_and(|next| next.timestamp < position) {
             s.discard();
         }
         if s.frames.front().is_some_and(|f| f.timestamp <= position) {
@@ -260,12 +253,7 @@ impl Video {
 
     // A backward keyframe seek may land seconds before the preview. Decode
     // dependencies, but avoid RGB conversion outside the visible interval.
-    pub(super) fn acquire(
-        &self,
-        width: i32,
-        height: i32,
-        timestamp: f64,
-    ) -> Result<Option<Raster>, &'static str> {
+    pub(super) fn acquire(&self, width: i32, height: i32, timestamp: f64) -> Result<Option<Raster>, &'static str> {
         let mut state = self.lock();
         if state.quit || state.seek || timestamp < state.position - 0.4 {
             return Ok(None);
@@ -371,10 +359,7 @@ mod tests {
             .map(|_| queue.acquire(32, 2, 9.).unwrap().unwrap())
             .collect();
         assert!(next.iter().all(|frame| frame.pixels[0] == 42));
-        assert!(
-            next.iter()
-                .all(|frame| buffers.contains(&frame.pixels.as_ptr()))
-        );
+        assert!(next.iter().all(|frame| buffers.contains(&frame.pixels.as_ptr())));
         assert_eq!(queue.lock().bytes, 0);
     }
 
@@ -452,13 +437,7 @@ mod tests {
         let frame = queue.acquire(32, 2, 0.).unwrap().unwrap();
         let pointer = frame.pixels.as_ptr();
         queue.recycle(frame.pixels);
-        assert!(
-            queue
-                .lock()
-                .spares
-                .iter()
-                .any(|buffer| buffer.as_ptr() == pointer)
-        );
+        assert!(queue.lock().spares.iter().any(|buffer| buffer.as_ptr() == pointer));
     }
 
     #[test]

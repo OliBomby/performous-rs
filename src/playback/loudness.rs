@@ -2,10 +2,7 @@
 //! A reader keeps the gain it found when it opened the file.
 use super::{DecoderStop, alternates, reader};
 use crate::library::{self, Live, Progress, Song, types::Music};
-use crate::logging::{
-    record_message,
-    types::{Level, System},
-};
+use crate::logging::{Level, System, record_message};
 use crate::playlist::Queue;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -54,14 +51,8 @@ pub(super) fn off_vocal_tags(
             ("REPLAYGAIN_TRACK_GAIN", tags.track_gain),
             ("REPLAYGAIN_TRACK_PEAK", tags.track_peak),
             ("R128_TRACK_GAIN", tags.r128),
-            (
-                "REPLAYGAIN_ALBUM_GAIN",
-                codec.metadata(c"REPLAYGAIN_ALBUM_GAIN")?,
-            ),
-            (
-                "REPLAYGAIN_ALBUM_PEAK",
-                codec.metadata(c"REPLAYGAIN_ALBUM_PEAK")?,
-            ),
+            ("REPLAYGAIN_ALBUM_GAIN", codec.metadata(c"REPLAYGAIN_ALBUM_GAIN")?),
+            ("REPLAYGAIN_ALBUM_PEAK", codec.metadata(c"REPLAYGAIN_ALBUM_PEAK")?),
             ("R128_ALBUM_GAIN", codec.metadata(c"R128_ALBUM_GAIN")?),
         ] {
             if let Ok(value) = std::str::from_utf8(value)
@@ -87,8 +78,7 @@ pub(super) fn off_vocal_tags(
             Some(m) => (m.db, m.peak),
             None => reader::measure(std::iter::once(backing), stop)?,
         };
-        comments
-            .retain(|(key, _)| !matches!(*key, "REPLAYGAIN_TRACK_GAIN" | "REPLAYGAIN_TRACK_PEAK"));
+        comments.retain(|(key, _)| !matches!(*key, "REPLAYGAIN_TRACK_GAIN" | "REPLAYGAIN_TRACK_PEAK"));
         comments.push(("REPLAYGAIN_TRACK_GAIN", format!("{db:+.2} dB")));
         comments.push(("REPLAYGAIN_TRACK_PEAK", format!("{peak:.8}")));
     }
@@ -110,8 +100,7 @@ impl Tagger {
                 performous_background_thread();
                 let cache = cache::shared();
                 for pass in receiver {
-                    if let Err(message) = crate::cli::catch_task(|| pass.run(&queue, &view, cache))
-                    {
+                    if let Err(message) = crate::cli::catch_task(|| pass.run(&queue, &view, cache)) {
                         warn(format!("ReplayGain scan failed: {message}"));
                     }
                 }
@@ -175,12 +164,7 @@ impl Pass {
         let mut pending = 0;
         self.for_each(queue, view, |paths| {
             match crate::cli::catch_task(|| {
-                tags::process(
-                    paths,
-                    &self.stop,
-                    cache,
-                    crate::settings::write_replaygain_tags,
-                )
+                tags::process(paths, &self.stop, cache, crate::settings::write_replaygain_tags)
             }) {
                 Ok(true) => {
                     pending += 1;
@@ -205,10 +189,7 @@ impl Pass {
     // Resolve links before checking folder boundaries and duplicates.
     fn in_library(&self, file: &Path) -> Option<PathBuf> {
         let path = dunce::canonicalize(file).ok()?;
-        self.roots
-            .iter()
-            .any(|root| path.starts_with(root))
-            .then_some(path)
+        self.roots.iter().any(|root| path.starts_with(root)).then_some(path)
     }
 
     fn loose_files(&self) -> impl Iterator<Item = walkdir::DirEntry> {
@@ -224,12 +205,7 @@ impl Pass {
             .filter(|file| file.file_type().is_file() && alternates::is_audio(file.path()))
     }
 
-    fn for_each(
-        &self,
-        queue: &Queue,
-        view: &Mutex<Option<Song>>,
-        mut process: impl FnMut(&[PathBuf]),
-    ) {
+    fn for_each(&self, queue: &Queue, view: &Mutex<Option<Song>>, mut process: impl FnMut(&[PathBuf])) {
         let mut tried = HashSet::new();
         let mut visited = HashSet::new();
         let mut durations = HashMap::new();
@@ -273,9 +249,9 @@ impl Pass {
                 && active(&self.stop)
             {
                 let mixes = alternates::find(&music, &backing, &self.stop, |file| {
-                    *durations.entry(file.to_owned()).or_insert_with(|| {
-                        reader::probe_duration(file.as_os_str().as_encoded_bytes(), &self.stop).ok()
-                    })
+                    *durations
+                        .entry(file.to_owned())
+                        .or_insert_with(|| reader::probe_duration(file.as_os_str().as_encoded_bytes(), &self.stop).ok())
                 });
                 for file in mixes {
                     if !active(&self.stop) {

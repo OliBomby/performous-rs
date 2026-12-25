@@ -5,12 +5,7 @@ use performous::display::{
 };
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect {
-        x,
-        y,
-        width,
-        height,
-    }
+    Rect { x, y, width, height }
 }
 
 #[test]
@@ -51,13 +46,7 @@ fn aspect_caps_hdmi_frame_packing_and_regular_top_bottom() {
             height: 640.
         }
     );
-    assert_eq!(
-        drawable(0, 0),
-        Extent {
-            width: 1.,
-            height: 1.
-        }
-    );
+    assert_eq!(drawable(0, 0), Extent { width: 1., height: 1. });
     let v = viewports(2561, 720, drawable(2561, 720), false);
     assert_eq!(v.x, 637.5);
     assert_eq!(v.y, 0.);
@@ -131,16 +120,9 @@ fn desktop_gl_context_keeps_attribute_order_and_undefined_axes() {
     let setup = context(false);
     assert_eq!(setup.flags, 0x2a);
     assert_eq!(context(true).flags, 0x202a);
+    assert_eq!((setup.min_width, setup.min_height, setup.version), (640, 360, 33));
     assert_eq!(
-        (setup.min_width, setup.min_height, setup.version),
-        (640, 360, 33)
-    );
-    assert_eq!(
-        setup
-            .attributes
-            .iter()
-            .map(|a| (a.id, a.value))
-            .collect::<Vec<_>>(),
+        setup.attributes.iter().map(|a| (a.id, a.value)).collect::<Vec<_>>(),
         [
             (15, 1),
             (17, 3),

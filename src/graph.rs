@@ -10,8 +10,8 @@ pub use skins::Image;
 mod meter;
 pub(crate) use meter::{score_progress, song_progress};
 pub(crate) use skins::{
-    FeedbackLabels, IntroTheme, audio_devices_theme, counters, instrument_menu_theme, intro_theme,
-    load_label, playlist_screen_theme, popup_text, result_text, sing_theme, songs_theme,
+    FeedbackLabels, IntroTheme, audio_devices_theme, counters, instrument_menu_theme, intro_theme, load_label,
+    playlist_screen_theme, popup_text, result_text, sing_theme, songs_theme,
 };
 pub(crate) type AssetResult<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -149,9 +149,7 @@ impl types::Staff {
                 break;
             }
         }
-        let visible = notes
-            .get(self.first)
-            .is_some_and(|note| note.begin <= time + 3.);
+        let visible = notes.get(self.first).is_some_and(|note| note.begin <= time + 3.);
         // At 60 Hz the staff used to fade by 0.02 per frame. Snap on rewind.
         let target = f64::from(visible);
         self.alpha = if elapsed < 0. {
@@ -200,10 +198,7 @@ impl WaveCursor {
             self.first = 0;
         }
         self.time = time;
-        while notes
-            .get(self.first)
-            .is_some_and(|n| n.kind == b'-' || time > n.end)
-        {
+        while notes.get(self.first).is_some_and(|n| n.kind == b'-' || time > n.end) {
             self.first += 1;
         }
         self.first
@@ -232,9 +227,7 @@ impl View {
             x: self.left(n) + w - (offset + 1.2) * -self.unit,
             y: self.base_y + (n.pitch + 0.4) * self.unit,
             rotation,
-            zoom: (((rotation - 180.0) / 360.0).abs() * 0.8 + 0.6)
-                * (if small { 2.3 } else { 2.0 })
-                * -self.unit,
+            zoom: (((rotation - 180.0) / 360.0).abs() * 0.8 + 0.6) * (if small { 2.3 } else { 2.0 }) * -self.unit,
         }
     }
 
@@ -277,14 +270,7 @@ impl View {
     ) {
         mesh.vertices.clear();
         mesh.strips.clear();
-        self.append_wave(
-            (notes, &mut WaveCursor::default()),
-            pitch,
-            tuning,
-            width,
-            color,
-            mesh,
-        );
+        self.append_wave((notes, &mut WaveCursor::default()), pitch, tuning, width, color, mesh);
     }
 
     fn append_wave(
@@ -346,9 +332,7 @@ impl View {
             }
             let previous = &notes[prev];
             let target = match notes.get(next) {
-                Some(n) if previous.kind != b'-' && t >= previous.begin => {
-                    0.5 * f64::from(n.pitch + previous.pitch)
-                }
+                Some(n) if previous.kind != b'-' && t >= previous.begin => 0.5 * f64::from(n.pitch + previous.pitch),
                 Some(n) => f64::from(n.pitch),
                 None => f64::from(previous.pitch),
             };
@@ -360,8 +344,7 @@ impl View {
                 mesh.vertices.push(vertex(x, y, u, 0.5));
             } else {
                 let mut h = (1.0 + s.db / 60.0).clamp(0.0, 1.0) + 0.5;
-                h *=
-                    f64::from(width) * (1.0 + 0.2 * (f64::from(u) - 2.0 * f64::from(offset)).sin());
+                h *= f64::from(width) * (1.0 + 0.2 * (f64::from(u) - 2.0 * f64::from(offset)).sin());
                 h *= f64::from(-self.unit);
                 mesh.vertices.push(vertex(x, y - h as f32, u, 0.));
                 mesh.vertices.push(vertex(x, y + h as f32, u, 1.));

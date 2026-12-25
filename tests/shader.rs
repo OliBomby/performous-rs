@@ -15,10 +15,7 @@ fn stereo_compiles_unmodified_geometry_then_pairs_of_expanded_sources() {
         for (i, pair) in other.as_chunks::<2>().0.iter().enumerate() {
             assert_eq!(pair[0].stage, Stage::Vertex);
             assert_eq!(pair[1].stage, Stage::Fragment);
-            assert_eq!(
-                pair[0].program,
-                ["color", "texture", "3dobject", "dancenote"][i]
-            );
+            assert_eq!(pair[0].program, ["color", "texture", "3dobject", "dancenote"][i]);
             assert_eq!(pair[1].program, pair[0].program);
             assert_eq!(
                 pair[0].file,
@@ -57,11 +54,7 @@ fn first_marker_and_first_nul_bound_the_expansion() {
 #[test]
 fn driver_messages_have_no_extra_indent_after_a_final_newline() {
     assert_eq!(
-        diagnostic(
-            "texture",
-            b"Vertex shader(s) linked, fragment shader(s) linked",
-            " > "
-        ),
+        diagnostic("texture", b"Vertex shader(s) linked, fragment shader(s) linked", " > "),
         ""
     );
     assert_eq!(
