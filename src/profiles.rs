@@ -767,7 +767,8 @@ mod matching {
         };
         for theme in ["custom", "default"] {
             player.path = player.picture_path(&search, "custom").unwrap();
-            assert_eq!(player.path, image(theme).as_os_str().as_encoded_bytes());
+            let expected = dunce::canonicalize(image(theme)).unwrap();
+            assert_eq!(player.path, expected.as_os_str().as_encoded_bytes());
             std::fs::remove_file(image(theme)).unwrap();
         }
         assert!(player.picture_path(&search, "custom").unwrap().is_empty());

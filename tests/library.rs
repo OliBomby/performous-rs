@@ -206,7 +206,11 @@ fn folder_picker_follows_native_name_order_and_hidden_setting() {
 fn folder_picker_preserves_unix_bytes_and_skips_broken_links() {
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
     let dir = tempdir().unwrap();
-    let name = std::ffi::OsStr::from_bytes(b"\xfe");
+    let name = std::ffi::OsStr::from_bytes(if cfg!(target_os = "macos") {
+        "歌".as_bytes()
+    } else {
+        b"\xfe"
+    });
     fs::create_dir(dir.path().join(name)).unwrap();
     symlink("missing", dir.path().join("broken")).unwrap();
     symlink(dir.path(), dir.path().join("loop")).unwrap();

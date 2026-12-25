@@ -305,10 +305,11 @@ fn background_worker_caches_unindexed_files_and_leaves_sources_alone() {
 fn cached_mix_survives_reload_and_invalidates_together() {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();
-    #[cfg(unix)]
+    // APFS requires valid UTF-8 filenames.
+    #[cfg(all(unix, not(target_os = "macos")))]
     let vocals = library::native_path(b"vocals-\xff.wav").unwrap();
-    #[cfg(not(unix))]
-    let vocals = "vocals.wav";
+    #[cfg(any(not(unix), target_os = "macos"))]
+    let vocals = "vocals-歌.wav";
     let stems = [root.join("music.wav"), root.join(vocals)];
     for path in &stems {
         tone(path, 0.2, 1);

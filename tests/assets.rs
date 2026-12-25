@@ -142,10 +142,14 @@ fn background_worker_hands_off_once_then_preincrements_and_wraps() {
 
 #[cfg(unix)]
 #[test]
-fn unix_resource_names_retain_non_utf8_bytes() {
+fn unix_resource_names_retain_native_bytes() {
     use std::os::unix::ffi::OsStrExt;
     let dir = tempdir().unwrap();
-    let name = b"\xff.png";
+    let name: &[u8] = if cfg!(target_os = "macos") {
+        "歌.png".as_bytes()
+    } else {
+        b"\xff.png"
+    };
     let file = dir.path().join(std::ffi::OsStr::from_bytes(name));
     fs::write(&file, b"data").unwrap();
     let search = roots(Path::new(""), [dir.path().to_path_buf().into()]).unwrap();
@@ -200,7 +204,11 @@ fn file_time_labels_recheck_links_on_each_sort_and_keep_native_bytes() {
     let tmp = tempdir().unwrap();
     let base = dunce::canonicalize(tmp.path()).unwrap();
     let link = base.join("library");
-    let leaf = std::ffi::OsStr::from_bytes(b"song\xff");
+    let leaf = std::ffi::OsStr::from_bytes(if cfg!(target_os = "macos") {
+        "song歌".as_bytes()
+    } else {
+        b"song\xff"
+    });
     for parent in ["one", "two"] {
         fs::create_dir_all(base.join(parent).join(leaf)).unwrap();
         symlink(parent, &link).unwrap();
