@@ -806,11 +806,17 @@ mod tests {
         let mut paths = crate::assets::LogPaths::new(&crate::assets::locations().base);
         assert_eq!(
             original.read().search_folder(&mut paths).unwrap(),
-            paths.label(first.as_os_str().as_encoded_bytes()).unwrap()
+            paths
+                .label(first.as_os_str().as_encoded_bytes())
+                .unwrap()
+                .as_ref()
         );
         assert_eq!(
             scan().read().search_folder(&mut paths).unwrap(),
-            paths.label(second.as_os_str().as_encoded_bytes()).unwrap()
+            paths
+                .label(second.as_os_str().as_encoded_bytes())
+                .unwrap()
+                .as_ref()
         );
     }
 

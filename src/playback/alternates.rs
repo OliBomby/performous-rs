@@ -133,11 +133,23 @@ fn discover(
 #[derive(Default)]
 struct State {
     choices: Vec<Choice>,
+    generated: Option<PathBuf>,
     requested: usize,
     playing: usize,
 }
 
 impl State {
+    fn add_file(&mut self, path: PathBuf) {
+        if self.choices.is_empty() {
+            self.generated = Some(path);
+        } else if !self.choices.iter().any(|choice| choice.path == path) {
+            self.choices.push(Choice {
+                path,
+                source: Source::File(None),
+            });
+        }
+    }
+
     // When the user presses Ctrl+B faster than we can open files, skip
     // directly to the requested choice. Otherwise keep just one mix warm.
     fn target(&self) -> usize {
@@ -169,13 +181,16 @@ struct Pending {
 
 impl Pending {
     fn load(&self, choices: Vec<Choice>, rate: u32) {
-        if choices.len() < 2 || self.stop.stopped() {
+        if choices.is_empty() || self.stop.stopped() {
             return;
         }
         {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.requested %= choices.len();
             state.choices = choices;
+            if let Some(path) = state.generated.take() {
+                state.add_file(path);
+            }
         }
         while !self.stop.stopped() {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -214,18 +229,14 @@ impl Pending {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             match result {
                 Ok(reader) => state.choices[target].source = Source::File(Some(reader)),
-                Err(_) => {
-                    state.remove_failed(target);
-                    if state.choices.len() == 1 {
-                        return;
-                    }
-                }
+                Err(_) => state.remove_failed(target),
             }
         }
     }
 }
 
 pub(super) struct Alternates {
+    backing: Vec<u8>,
     pending: Arc<Pending>,
     worker: Option<JoinHandle<()>>,
 }
@@ -240,6 +251,7 @@ impl Alternates {
         if !duration.is_finite() || duration <= 0. {
             return None;
         }
+        let backing = files.backing_audio().to_vec();
         let pending = Arc::new(Pending::default());
         let job = Arc::clone(&pending);
         let worker = thread::Builder::new()
@@ -251,9 +263,23 @@ impl Alternates {
             })
             .ok()?;
         Some(Self {
+            backing,
             pending,
             worker: Some(worker),
         })
+    }
+
+    pub(super) fn generated(&self, backing: &[u8], path: PathBuf) -> bool {
+        if backing != self.backing {
+            return false;
+        }
+        self.pending
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .add_file(path);
+        self.wake();
+        true
     }
 
     fn wake(&self) {
@@ -270,6 +296,9 @@ impl Alternates {
     pub(super) fn cycle(&self) -> Option<String> {
         let mut state = self.pending.state.lock().unwrap_or_else(|e| e.into_inner());
         // Keep early presses during discovery without waiting on filesystem I/O.
+        if state.choices.len() == 1 {
+            return None;
+        }
         state.requested = state.requested.wrapping_add(1);
         if state.choices.len() < 2 {
             return None;
@@ -461,10 +490,11 @@ mod tests {
             },
         ];
         let mixes = Alternates {
+            backing: Vec::new(),
             pending: job,
             worker: Some(thread::spawn(move || worker.load(choices, MIX_RATE))),
         };
-        wait(|| mixes.worker.as_ref().unwrap().is_finished());
+        wait(|| mixes.pending.state.lock().unwrap().choices.len() == 1);
         assert_eq!(mixes.cycle(), None);
         let mut mix = Mix::Chart;
         mixes.update(&mut mix, 0, 2);

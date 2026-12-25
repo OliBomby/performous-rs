@@ -19,12 +19,43 @@ as some dance pads.
 [Upstream wiki](https://github.com/performous/performous/wiki) ·
 [Performous Discord](https://discord.gg/NS3m3ad)
 
+## Create an off-vocal version
+
+Highlight a song in the browser or start singing, then press **Ctrl+Shift+B**
+to remove vocals from the full backing track. Press it again on the same
+song to check progress. When the file is ready, use **Ctrl+B** on the
+singing screen to switch mixes without restarting. For example, `song.mp3`
+gets a sibling `song.off-vocal.ogg` (stereo Vorbis, about 192 kbps). The
+song folder must be writable. Performous never overwrites an existing file.
+
+The new file inherits the original's ReplayGain and R128 tags so the first
+switch uses the same gain. If the original is untagged and normalization
+is enabled, Performous uses the original's cached loudness or measures it.
+
+Performous reuses matching mixes labeled off-vocal, instrumental, no vocals
+or karaoke. For charts with separate vocals, **Ctrl+V** mutes them directly.
+One separation runs at a time and can continue after you leave the song.
+Closing Performous cancels unfinished work.
+
+The first request that needs separation downloads and verifies
+[UVR MDX-Net Inst HQ 3](https://github.com/Anjok07/ultimatevocalremovergui)
+by the Ultimate Vocal Remover developers Anjok07 and aufr33, and
+[ONNX Runtime](https://onnxruntime.ai/). Allow about 80 MB of downloads on
+Windows or 190 MB on Linux and macOS. Subsequent runs use the Performous
+cache. Processing is local and requires no Python installation.
+
+Performous tries DirectML on Windows and Core ML on macOS, with CPU
+fallback. Linux uses the CPU by default. To use an installed CUDA-enabled
+ONNX Runtime, set `ORT_DYLIB_PATH` to the absolute path of its shared
+library (version 1.24.2 recommended). Older PCs may take longer than the
+song to finish. Some vocals or separation artifacts may remain.
+
 ## Build from source
 
 ### Windows 11 x64
 
 From PowerShell on Windows or a shell on x86-64 Linux, use a working Rust
-1.88+ toolchain installed with rustup and run
+1.89+ toolchain installed with rustup and run
 
 ```sh
 cargo dist windows
@@ -38,7 +69,7 @@ See the [Windows build guide](.github/CONTRIBUTING.md#windows) for details.
 
 ### Linux and macOS
 
-Install [the desktop dependencies](.github/CONTRIBUTING.md) and Rust 1.88 or later.
+Install [the desktop dependencies](.github/CONTRIBUTING.md) and Rust 1.89 or later.
 Run these commands from the project root.
 
 ```sh

@@ -269,25 +269,24 @@ impl<'a> Decoder<'a> {
         self.input()
             .map_or(0, |input| performous_av_duration(input))
     }
-    pub(crate) fn gain_tags(&self) -> Result<GainTags<'_>> {
-        let stream = self.stream()?;
+    pub(crate) fn metadata(&self, key: &'static CStr) -> Result<&[u8]> {
         let dictionaries = [
-            performous_av_metadata(stream),
+            performous_av_metadata(self.stream()?),
             performous_av_file_metadata(self.input()?),
         ];
-        let value = |key: &'static CStr| {
-            dictionaries
-                .into_iter()
-                .flatten()
-                .find_map(|dict| av_dict_get(dict, key.into(), NONE, 0))
-                .map(|entry| performous_av_value(entry).to_units())
-                .unwrap_or_default()
-        };
+        Ok(dictionaries
+            .into_iter()
+            .flatten()
+            .find_map(|dict| av_dict_get(dict, key.into(), NONE, 0))
+            .map(|entry| performous_av_value(entry).to_units())
+            .unwrap_or_default())
+    }
+    pub(crate) fn gain_tags(&self) -> Result<GainTags<'_>> {
         Ok(GainTags {
-            r128: value(c"R128_TRACK_GAIN"),
-            replay: performous_av_replay(stream).as_slice(),
-            track_gain: value(c"REPLAYGAIN_TRACK_GAIN"),
-            track_peak: value(c"REPLAYGAIN_TRACK_PEAK"),
+            r128: self.metadata(c"R128_TRACK_GAIN")?,
+            replay: performous_av_replay(self.stream()?).as_slice(),
+            track_gain: self.metadata(c"REPLAYGAIN_TRACK_GAIN")?,
+            track_peak: self.metadata(c"REPLAYGAIN_TRACK_PEAK")?,
         })
     }
     pub(crate) fn error_details(&self, code: i32) -> ErrorDetails<'_> {

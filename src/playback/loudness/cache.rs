@@ -173,7 +173,7 @@ impl Cache {
         }
     }
 
-    fn get(&self, path: &Path) -> Option<Arc<Measurement>> {
+    pub(super) fn get(&self, path: &Path) -> Option<Arc<Measurement>> {
         let m = self.entries.read().unwrap().get(path).cloned()?;
         m.current().then_some(m)
     }

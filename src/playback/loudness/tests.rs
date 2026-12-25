@@ -194,6 +194,36 @@ fn peak(reader: &AudioReader) -> f32 {
 }
 
 #[test]
+fn off_vocal_inherits_the_untagged_originals_measurement_and_cached_mix_gain() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let paths = ["song.aac", "other.aac"].map(|name| root.join(name));
+    for path in &paths {
+        fs::copy("tests/replays/channel-change.aac", path).unwrap();
+    }
+    let stop = DecoderStop::default();
+    let expected = |(db, peak): (f64, f64)| {
+        vec![
+            ("REPLAYGAIN_TRACK_GAIN", format!("{db:+.2} dB")),
+            ("REPLAYGAIN_TRACK_PEAK", format!("{peak:.8}")),
+        ]
+    };
+    let original = reader::measure(std::iter::once(paths[0].as_path()), &stop).unwrap();
+    assert_eq!(
+        off_vocal_tags(&paths[0], &stop).unwrap(),
+        expected(original)
+    );
+    let cache = cache::shared();
+    assert!(tags::process(&paths, &stop, cache, || false));
+    let mix = cache.matching(&paths).unwrap();
+    assert_ne!(mix.peak, original.1);
+    assert_eq!(
+        off_vocal_tags(&paths[0], &stop).unwrap(),
+        expected((mix.db, mix.peak))
+    );
+}
+
+#[test]
 fn tagging_preserves_the_open_reader_and_normalizes_the_next_play() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("song.wav");

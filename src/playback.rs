@@ -26,6 +26,7 @@ pub(crate) use mixer::SongGap;
 mod output;
 mod preview;
 mod queue;
+mod separation;
 mod singers;
 mod startup;
 mod stems;

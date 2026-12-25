@@ -65,28 +65,33 @@ pub fn timestamp_mode(format: &str, video: bool, h264: bool) -> TimestampMode {
     }
 }
 
-/// FFmpeg exposes ReplayGain as native-endian, signed four-byte track gain
-/// in units of 1/100000 dB. R128 metadata is a signed Q7.8 value.
-pub fn gain(r128: f64, replay: &[u8]) -> Gain {
-    let (source, db) = if r128.is_normal() {
-        (GainSource::R128, r128 / 256.0 + 5.0)
-    } else if let Some(bytes) = replay.first_chunk() {
-        // FFmpeg uses INT32_MIN when only album gain is available.
-        let track = i32::from_ne_bytes(*bytes);
-        if track == i32::MIN {
-            return Gain::default();
-        }
-        (GainSource::Replay, f64::from(track) / 100000.0)
-    } else {
-        return Gain::default();
-    };
+/// Read the original gain and peak before playback applies peak limiting.
+pub(super) fn replay_values(replay: &[u8]) -> (Option<f64>, f64) {
+    // FFmpeg uses INT32_MIN when only album gain is available.
+    let db = replay
+        .first_chunk()
+        .map(|bytes| i32::from_ne_bytes(*bytes))
+        .filter(|&track| track != i32::MIN)
+        .map(|track| f64::from(track) / 100_000.);
     // AVReplayGain stores the unsigned track peak after track gain.
     // 100000 is full scale. A missing or zero peak means unknown.
     let peak = replay
         .get(4..)
         .and_then(|tail| tail.first_chunk())
         .map_or(0., |bytes| f64::from(u32::from_ne_bytes(*bytes)) / 100_000.);
-    limited_gain(source, db, peak)
+    (db, peak)
+}
+
+/// R128 metadata is a signed Q7.8 value and takes priority over ReplayGain.
+pub fn gain(r128: f64, replay: &[u8]) -> Gain {
+    let (db, peak) = replay_values(replay);
+    if r128.is_normal() {
+        limited_gain(GainSource::R128, r128 / 256.0 + 5.0, peak)
+    } else if let Some(db) = db {
+        limited_gain(GainSource::Replay, db, peak)
+    } else {
+        Gain::default()
+    }
 }
 
 impl super::types::GainTags<'_> {

@@ -60,6 +60,7 @@ pub mod types {
         Backspace,
         Search,
         Reload,
+        GenerateOffVocal,
         Sort,
         Vocals,
         Band,

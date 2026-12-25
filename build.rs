@@ -124,8 +124,14 @@ fn main() {
     if os != "windows" {
         package("sdl2");
     }
+    // Rust 1.89's GNU linker can discard libepoxy under --as-needed if
+    // it appears before the driver archive that references its symbols.
+    let epoxy = pkg_config::Config::new()
+        .cargo_metadata(false)
+        .probe("epoxy")
+        .expect("Missing development package epoxy");
+    native.includes(epoxy.include_paths);
     for name in [
-        "epoxy",
         "portaudio-2.0",
         "libavcodec",
         "libswscale",
@@ -170,4 +176,5 @@ fn main() {
             "native/portaudio.c",
         ])
         .compile("performous-drivers");
+    package("epoxy");
 }

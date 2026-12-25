@@ -79,6 +79,11 @@ Cycle through the song sort orders.
 \fBCtrl+R\fR
 Rescan the song folders and keep the current search.
 .TP
+\fBCtrl+Shift+B\fR
+Create an off-vocal version of the highlighted song's full backing track.
+You can keep browsing. Press the shortcut again on the same song to check
+progress. Use \fBCtrl+B\fR on the singing screen to switch mixes when ready.
+.TP
 \fBF4\fR
 Toggle jukebox mode. In this mode, songs play in full, the browser is
 hidden and \fBUp\fR/\fBDown\fR seek in five-second steps.
@@ -110,6 +115,18 @@ within two seconds of the original. Performous also includes the
 chart's instrumental track if it meets these conditions.
 The current mix plays until the next one is ready.
 After the last choice, playback returns to the original mix.
+.TP
+\fBCtrl+Shift+B\fR
+Create an off-vocal version of the current backing track in the background.
+Press again to check progress. On the first use Performous downloads the
+separation model and ONNX Runtime. Audio stays on this computer.
+For \fBsong.mp3\fR the result is \fBsong.off-vocal.ogg\fR in the same folder.
+The new Ogg Vorbis file inherits the original's loudness tags. If the
+original is untagged and normalization is enabled, Performous uses the
+original's cached or measured loudness.
+Existing files are never overwritten. Press \fBCtrl+B\fR to switch when ready.
+Processing can take longer than the song on older CPUs. You can leave the
+song, but keep Performous open until the job finishes.
 .TP
 \fBCtrl+V\fR
 Mute or restore the separate vocals track, if available.

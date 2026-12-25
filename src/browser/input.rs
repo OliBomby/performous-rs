@@ -121,6 +121,15 @@ impl Screen {
         if event.typed {
             self.edit(event.text);
             Shortcut::Search
+        } else if event.pressed
+            && event.code == 5
+            && event.modified
+            && event.shift
+            && !event.repeat
+            && !self.jukebox
+            && !self.popup_open()
+        {
+            Shortcut::GenerateOffVocal
         } else if event.pressed {
             self.shortcut(event.code, event.modified)
         } else {
@@ -250,6 +259,25 @@ impl Browser {
         }
         Ok(save)
     }
+}
+
+#[test]
+fn generate_off_vocal_requires_a_fresh_shortcut_in_the_picker() {
+    let desktop = crate::game::desktop();
+    let mut picker = super::screen();
+    picker.edit(b"song");
+    let key = |kind, mods| desktop.screen_input(kind, 5, mods, 0xc0, &[]);
+    let mut generate = key(0x300, 0x41);
+    assert_eq!(picker.key_action(&generate), Shortcut::GenerateOffVocal);
+    assert_eq!(picker.search(), "song");
+    assert_eq!(picker.key_action(&key(0x300, 0x40)), Shortcut::Ignore);
+    assert_eq!(picker.key_action(&key(0x300, 1)), Shortcut::Ignore);
+    assert_eq!(picker.key_action(&key(0x301, 0x41)), Shortcut::Ignore);
+    generate.repeat = true;
+    assert_eq!(picker.key_action(&generate), Shortcut::Ignore);
+    generate.repeat = false;
+    picker.enter_jukebox();
+    assert_eq!(picker.key_action(&generate), Shortcut::Ignore);
 }
 
 #[test]

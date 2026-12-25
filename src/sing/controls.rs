@@ -67,6 +67,11 @@ pub(crate) fn stage_input(
         host.save_song_gap(gap)?;
         let label = host.label("Song timing")?;
         host.notice(&format!("{label} {gap:+} ms"));
+    } else if shortcut == Shortcut::GenerateOffVocal {
+        if !event.repeat {
+            let message = host.output().generate_off_vocal(&host.chart()?.music);
+            host.notice(&message);
+        }
     } else if shortcut == Shortcut::CycleAudio {
         if !event.repeat
             && let Some(file) = host.output().cycle_audio()

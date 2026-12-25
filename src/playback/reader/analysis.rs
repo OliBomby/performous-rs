@@ -7,8 +7,10 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::Path;
 
-#[derive(Default)]
-struct Pending(RefCell<VecDeque<i16>>);
+struct Pending {
+    samples: RefCell<VecDeque<i16>>,
+    rate: i32,
+}
 
 impl AudioTarget for Pending {
     fn publish_pcm(
@@ -18,13 +20,13 @@ impl AudioTarget for Pending {
         samples: &[i16],
     ) -> Result<Option<AudioIssue>, &'static str> {
         let at = time.audio_block(
-            MIX_RATE as i32,
+            self.rate,
             frame.input,
             (samples.len() / 2) as i32,
             frame.time_base,
         )?;
         if at >= 0 {
-            self.0.borrow_mut().extend(samples);
+            self.samples.borrow_mut().extend(samples);
         }
         Ok(None)
     }
@@ -39,20 +41,23 @@ struct Stem<'a> {
 }
 
 impl<'a> Stem<'a> {
-    fn open(path: &'a CStr, stop: &'a DecoderStop) -> io::Result<Self> {
+    fn open(path: &'a CStr, stop: &'a DecoderStop, rate: u32) -> io::Result<Self> {
         let mut codec = make_codec(path, stop);
-        let info = codec.open_audio(MIX_RATE as i32)?;
+        let info = codec.open_audio(rate as i32)?;
         Ok(Self {
             codec,
             conversion: info.into(),
             time: timeline(),
-            pending: Pending::default(),
+            pending: Pending {
+                samples: RefCell::default(),
+                rate: rate as i32,
+            },
             eof: false,
         })
     }
 
     fn mix(&mut self, block: &mut [f32], stop: &DecoderStop) -> DecodeResult<usize> {
-        while !self.eof && self.pending.0.get_mut().len() < block.len() {
+        while !self.eof && self.pending.samples.get_mut().len() < block.len() {
             if stop.stopped() {
                 return Err(io::Error::from(io::ErrorKind::Interrupted).into());
             }
@@ -66,12 +71,33 @@ impl<'a> Stem<'a> {
                 &mut self.conversion,
             )? == Status::End;
         }
-        let pending = self.pending.0.get_mut();
+        let pending = self.pending.samples.get_mut();
         let count = block.len().min(pending.len());
         for (out, sample) in block.iter_mut().zip(pending.drain(..count)) {
             *out += crate::playback::sample(sample);
         }
         Ok(count)
+    }
+}
+
+/// Decode stereo blocks without applying playback gain or buffering the song.
+pub(in crate::playback) fn read_blocks(
+    file: &Path,
+    stop: &DecoderStop,
+    rate: u32,
+    frames: usize,
+    mut consume: impl FnMut(&[f32]) -> DecodeResult<()>,
+) -> DecodeResult<()> {
+    let path = media_path(file.as_os_str().as_encoded_bytes())?;
+    let mut stem = Stem::open(&path, stop, rate)?;
+    let mut block = vec![0.; frames * 2];
+    loop {
+        block.fill(0.);
+        let count = stem.mix(&mut block, stop)?;
+        if count == 0 {
+            return Ok(());
+        }
+        consume(&block[..count])?;
     }
 }
 
@@ -84,7 +110,7 @@ pub(in crate::playback) fn measure<'a>(
         .collect::<io::Result<Vec<_>>>()?;
     let mut stems = paths
         .iter()
-        .map(|path| Stem::open(path, stop))
+        .map(|path| Stem::open(path, stop, MIX_RATE))
         .collect::<io::Result<Vec<_>>>()?;
     let mut meter = EbuR128::new(2, MIX_RATE, Mode::I | Mode::HISTOGRAM | Mode::SAMPLE_PEAK)?;
     let mut block = vec![0.; MIX_RATE as usize / 5];

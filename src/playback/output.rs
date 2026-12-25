@@ -105,6 +105,7 @@ impl Synth {
 pub struct Output {
     pub(super) monitors: super::callback::Monitors,
     preload: Mutex<super::Queue>,
+    generator: Mutex<super::separation::Generator>,
     work_pending: AtomicBool,
     controls: Arc<Mutex<Controls>>,
     renderer: Mutex<Renderer>,
@@ -267,6 +268,32 @@ impl Output {
             .as_ref()
             .and_then(|song| song.time.alternates.as_ref())
             .is_some_and(|mixes| mixes.discovered())
+    }
+
+    pub(crate) fn generate_off_vocal(&self, files: &crate::library::types::Music) -> String {
+        self.generator
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .start(files)
+    }
+
+    pub(crate) fn off_vocal_notice(&self) -> Option<&'static str> {
+        let (backing, path) = self.generator.try_lock().ok()?.finished()?;
+        let Some(path) = path else {
+            return Some("Off-vocal generation failed. See log for details.");
+        };
+        let controls = self.controls();
+        let current = controls
+            .pending
+            .as_ref()
+            .map(|song| &song.time)
+            .or_else(|| controls.playing.first());
+        if let Some(mixes) = current.and_then(|time| time.alternates.as_ref())
+            && mixes.generated(&backing, path)
+        {
+            return Some("Off-vocal audio ready (Ctrl+B)");
+        }
+        Some("Off-vocal audio ready")
     }
 
     pub(crate) fn cycle_audio(&self) -> Option<String> {

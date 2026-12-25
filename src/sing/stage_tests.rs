@@ -767,3 +767,48 @@ fn song_gap_shortcuts_adjust_the_live_chart_and_reset_to_file_timing() -> StageR
     assert_eq!(stage.phase(5.05, false), Phase::Finished);
     Ok(())
 }
+
+#[test]
+fn generate_shortcut_reuses_a_late_off_vocal_without_reloading_or_switching() -> StageResult {
+    let dir = tempfile::tempdir()?;
+    let main = dir.path().join("main.aac");
+    std::fs::copy("tests/replays/channel-change.aac", &main)?;
+    let mut host = Driver::default();
+    host.current
+        .edit_stage()?
+        .music
+        .set_track("background", main.as_os_str().as_encoded_bytes());
+    let mut stage = stage();
+    host.enter(&mut stage)?;
+    stage.set_menu(false);
+    let start = std::time::Instant::now();
+    while !host.sound.pending_mixes_discovered() {
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(host.sound.cycle_audio(), None);
+    let existing = dir.path().join("Off Vocal.AAC");
+    std::fs::copy(&main, &existing)?;
+    let desktop = crate::game::desktop();
+    let mut key = desktop.screen_input(0x300, 5, 0x41, 0xc0, &[]);
+    host.events.take();
+    key.repeat = true;
+    stage_input(&mut stage, &mut host, &key)?;
+    host.check(&[]);
+    key.repeat = false;
+    stage_input(&mut stage, &mut host, &key)?;
+    host.check(&["Preparing off-vocal audio…"]);
+    loop {
+        if let Some(notice) = host.sound.off_vocal_notice() {
+            assert_eq!(notice, "Off-vocal audio ready (Ctrl+B)");
+            break;
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(host.sound.cycle_audio().as_deref(), Some("Off Vocal.AAC"));
+    assert_eq!(host.sound.cycle_audio().as_deref(), Some("main.aac"));
+    assert_eq!(std::fs::read(main)?, std::fs::read(existing)?);
+    assert_eq!(std::fs::read_dir(dir.path())?.count(), 2);
+    Ok(())
+}

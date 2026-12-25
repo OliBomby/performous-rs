@@ -115,6 +115,12 @@ impl Screen {
 }
 
 impl Browser {
+    pub(super) fn generate_off_vocal(&self, output: &Output) -> Option<String> {
+        // The preview may still be playing the previous selection.
+        let song = self.selection()?;
+        Some(output.generate_off_vocal(&song.read().music))
+    }
+
     /// Returns true only when the new preview needs its artwork loaded.
     pub(crate) fn update_player(
         &mut self,
@@ -163,6 +169,52 @@ impl Browser {
         }
         Ok(true)
     }
+}
+
+#[test]
+fn off_vocal_uses_the_highlighted_song_even_before_preview_starts() -> AssetResult<()> {
+    use super::types::Live;
+    let mut browser = super::new_browser(0);
+    let output = crate::playback::output();
+    assert_eq!(browser.generate_off_vocal(&output), None);
+
+    let dir = tempfile::tempdir()?;
+    let main = dir.path().join("main.aac");
+    std::fs::copy("tests/replays/channel-change.aac", &main)?;
+    std::fs::copy(&main, dir.path().join("off-vocal.aac"))?;
+    for index in 0..2 {
+        let mut chart = crate::library::empty_chart(index);
+        if index == 1 {
+            chart
+                .music
+                .set_track("background", main.as_os_str().as_encoded_bytes());
+        }
+        std::sync::Arc::make_mut(&mut browser.rows).push(Live {
+            id: 0,
+            song: Song::new(chart),
+        });
+    }
+    browser.visible = vec![1, 0];
+    assert_eq!(
+        browser.generate_off_vocal(&output).as_deref(),
+        Some("Preparing off-vocal audio…")
+    );
+    browser.navigate(1, true);
+    assert_eq!(
+        browser.generate_off_vocal(&output).as_deref(),
+        Some("Generating off-vocal audio for another song")
+    );
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(message) = output.off_vocal_notice() {
+            assert_eq!(message, "Off-vocal audio ready");
+            break;
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(output.cycle_audio(), None);
+    Ok(())
 }
 
 #[test]

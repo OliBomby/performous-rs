@@ -44,6 +44,13 @@ impl Picker {
         event: &ScreenInput<'_>,
     ) -> AssetResult<()> {
         let shortcut = self.screen.key_action(event);
+        if shortcut == Shortcut::GenerateOffVocal {
+            let output = host.performance.audio.output();
+            if let Some(message) = host.library.view.generate_off_vocal(output) {
+                host.banners.notice_text(&message);
+            }
+            return Ok(());
+        }
         if shortcut == Shortcut::Reload {
             host.rescan()?;
         }

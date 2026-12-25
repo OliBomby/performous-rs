@@ -23,7 +23,7 @@ use std::sync::{
 use std::thread::{self, JoinHandle};
 
 mod analysis;
-pub(super) use analysis::measure;
+pub(super) use analysis::{measure, read_blocks};
 
 type DecodeResult<T = Status> = Result<T, Box<dyn std::error::Error>>;
 
@@ -567,12 +567,22 @@ pub struct VideoReader {
     picture: Picture,
 }
 
-pub(super) fn has_gain(filename: &[u8], stop: &DecoderStop) -> io::Result<bool> {
+pub(super) fn inspect_audio<T>(
+    filename: &[u8],
+    stop: &DecoderStop,
+    inspect: impl FnOnce(&Codec<'_>) -> io::Result<T>,
+) -> io::Result<T> {
     let path = media_path(filename)?;
     let mut codec = make_codec(&path, stop);
     codec.probe_duration()?;
-    let tags = codec.gain_tags()?;
-    Ok(!tags.r128.is_empty() || tags.gain().source != super::GainSource::NoneFound)
+    inspect(&codec)
+}
+
+pub(super) fn has_gain(filename: &[u8], stop: &DecoderStop) -> io::Result<bool> {
+    inspect_audio(filename, stop, |codec| {
+        let tags = codec.gain_tags()?;
+        Ok(!tags.r128.is_empty() || tags.gain().source != super::GainSource::NoneFound)
+    })
 }
 
 impl AudioReader {

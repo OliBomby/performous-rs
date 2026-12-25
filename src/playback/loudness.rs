@@ -19,7 +19,7 @@ mod tags;
 // SAFETY: this takes no pointers and changes scheduling only for the caller.
 #[allow(unsafe_code)]
 unsafe extern "C" {
-    safe fn performous_background_thread();
+    pub(super) safe fn performous_background_thread();
 }
 
 struct Pass {
@@ -38,6 +38,61 @@ pub(crate) struct Tagger {
 
 fn active(stop: &DecoderStop) -> bool {
     !stop.stopped() && crate::settings::normalize_songs()
+}
+
+/// Keep both mixes on the same volume scale. The alternate reader takes
+/// its gain on open, which can be long before the next library scan.
+pub(super) fn off_vocal_tags(
+    backing: &Path,
+    stop: &DecoderStop,
+) -> Result<Vec<(&'static str, String)>, Box<dyn std::error::Error>> {
+    let filename = backing.as_os_str().as_encoded_bytes();
+    let (mut comments, tagged) = reader::inspect_audio(filename, stop, |codec| {
+        let tags = codec.gain_tags()?;
+        let mut comments = Vec::new();
+        for (name, value) in [
+            ("REPLAYGAIN_TRACK_GAIN", tags.track_gain),
+            ("REPLAYGAIN_TRACK_PEAK", tags.track_peak),
+            ("R128_TRACK_GAIN", tags.r128),
+            (
+                "REPLAYGAIN_ALBUM_GAIN",
+                codec.metadata(c"REPLAYGAIN_ALBUM_GAIN")?,
+            ),
+            (
+                "REPLAYGAIN_ALBUM_PEAK",
+                codec.metadata(c"REPLAYGAIN_ALBUM_PEAK")?,
+            ),
+            ("R128_ALBUM_GAIN", codec.metadata(c"R128_ALBUM_GAIN")?),
+        ] {
+            if let Ok(value) = std::str::from_utf8(value)
+                && !value.is_empty()
+            {
+                comments.push((name, value.to_owned()));
+            }
+        }
+        // Some demuxers expose ReplayGain only as AVReplayGain side data.
+        let (db, peak) = super::decoder::replay_values(tags.replay);
+        if tags.track_gain.is_empty()
+            && let Some(db) = db
+        {
+            comments.push(("REPLAYGAIN_TRACK_GAIN", format!("{db:+.5} dB")));
+        }
+        if tags.track_peak.is_empty() && peak > 0. {
+            comments.push(("REPLAYGAIN_TRACK_PEAK", format!("{peak:.5}")));
+        }
+        Ok((comments, tags.gain().source != super::GainSource::NoneFound))
+    })?;
+    if !tagged && active(stop) {
+        let (db, peak) = match cache::shared().get(backing) {
+            Some(m) => (m.db, m.peak),
+            None => reader::measure(std::iter::once(backing), stop)?,
+        };
+        comments
+            .retain(|(key, _)| !matches!(*key, "REPLAYGAIN_TRACK_GAIN" | "REPLAYGAIN_TRACK_PEAK"));
+        comments.push(("REPLAYGAIN_TRACK_GAIN", format!("{db:+.2} dB")));
+        comments.push(("REPLAYGAIN_TRACK_PEAK", format!("{peak:.8}")));
+    }
+    Ok(comments)
 }
 
 fn warn(message: String) {

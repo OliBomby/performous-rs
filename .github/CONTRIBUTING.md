@@ -3,7 +3,7 @@
 ## Building
 
 For Windows builds on either host, skip to [Windows](#windows).
-For native Linux and macOS builds, use Rust 1.88 or later, Cargo, pkg-config,
+For native Linux and macOS builds, use Rust 1.89 or later, Cargo, pkg-config,
 a C compiler and the development packages for the desktop libraries.
 Use a matching set of FFmpeg packages.
 The web interface ships in the default theme.
@@ -37,7 +37,7 @@ export PKG_CONFIG_PATH="$(brew --prefix icu4c)/lib/pkgconfig:$PKG_CONFIG_PATH"
 
 ### Windows
 
-Use a working x64 Rust 1.88+ toolchain with rustup, including the host linker
+Use a working x64 Rust 1.89+ toolchain with rustup, including the host linker
 needed to run Cargo programs. On Windows 11, use PowerShell with the system
 `curl.exe`. On x86-64 Linux, use curl, dpkg-deb and pkg-config. For example,
 on Ubuntu 24.04 install `build-essential curl dpkg pkg-config`.
