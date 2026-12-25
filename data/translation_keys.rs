@@ -178,6 +178,7 @@ pub const KEYS: &[&str] = &[
     translate_noop("Normal mode"),
     translate_noop("Switch between duet and regular singing mode"),
     translate_noop("Change vocal track"),
+    translate_noop("Change microphone"),
     translate_noop("Resume"),
     translate_noop("Back to performing!"),
     translate_noop("Restart"),

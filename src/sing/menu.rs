@@ -84,6 +84,22 @@ impl Parts {
         }
     }
 
+    // With fewer microphones than parts, navigate the fixed grid and move
+    // mics between parts. Otherwise keep the original per-microphone controls.
+    fn by_part(&self) -> bool {
+        self.duet && !self.choices.is_empty() && self.choices.len() < self.ensemble.len()
+    }
+
+    fn slots(&self) -> &[u16] {
+        if self.by_part() {
+            &self.ensemble
+        } else if self.duet {
+            &self.choices
+        } else {
+            &self.choices[..1]
+        }
+    }
+
     fn rebuild(&mut self, rows: &mut Vec<StageRow>) {
         rows.clear();
         let options = voice_menu(self.choices.len(), self.track_count, self.duet);
@@ -102,13 +118,9 @@ impl Parts {
                 MenuAction::Mode,
             ));
         }
-        for (player, default) in options
-            .defaults
-            .into_iter()
-            .take(self.choices.len())
-            .enumerate()
+        for (player, (choice, default)) in self.choices.iter_mut().zip(options.defaults).enumerate()
         {
-            let index = match default {
+            *choice = match default {
                 _ if self.duet && !self.ensemble.is_empty() => {
                     self.ensemble[player % self.ensemble.len()]
                 }
@@ -117,7 +129,13 @@ impl Parts {
                 Voice::Together => self.defaults[2],
                 _ => 0,
             };
-            self.choices[player] = index;
+        }
+        let help = if self.by_part() {
+            crate::settings::translate("Change microphone")
+        } else {
+            self.labels.track_help.clone()
+        };
+        for (player, &index) in self.slots().iter().enumerate() {
             rows.push(StageRow {
                 action: MenuAction::Track,
                 player,
@@ -127,7 +145,7 @@ impl Parts {
                         .get(usize::from(index))
                         .cloned()
                         .unwrap_or_default(),
-                    comment: self.labels.track_help.clone(),
+                    comment: help.clone(),
                 },
             });
         }
@@ -135,6 +153,24 @@ impl Parts {
     }
 
     fn change(&mut self, item: &mut StageRow, direction: i32) {
+        if self.by_part() {
+            let part = self.ensemble[item.player];
+            let count = self.choices.len();
+            let current = self.choices.iter().position(|&choice| choice == part);
+            // Enter an empty slot from either end of the microphone list.
+            let next = match (current, direction < 0) {
+                (None, false) => 0,
+                (None, true) => count - 1,
+                (Some(i), false) => (i + 1) % count,
+                (Some(i), true) => (i + count - 1) % count,
+            };
+            if let Some(previous) = current {
+                self.choices.swap(previous, next);
+            } else {
+                self.choices[next] = part;
+            }
+            return;
+        }
         let selection = &mut self.choices[item.player];
         let last = self.names.len().saturating_sub(1) as i32;
         // Walk the same order the user sees, even when P10 sorts before P3.
@@ -315,20 +351,21 @@ impl Stage {
                 display.grid_label(&row.caption.name, index == cursor, (0., y), controls, &[])?;
             }
             let mut icons = Vec::with_capacity(parts.choices.len());
+            let focused = parts.slots().get(current.player);
             for (index, &part) in parts.ensemble.iter().enumerate() {
                 icons.clear();
                 for (player, &choice) in parts.choices.iter().enumerate() {
                     if choice == part && player < inputs.count() {
                         icons.push((
                             crate::playback::mic_color(inputs.name(player)),
-                            current.player == player,
+                            parts.by_part() || current.player == player,
                         ));
                     }
                 }
                 let (x, y) = grid.center_in(index, cell, step);
                 display.grid_label(
                     &parts.names[usize::from(part)],
-                    parts.choices.get(current.player) == Some(&part),
+                    focused == Some(&part),
                     (x, y + 0.5 * mode * step),
                     (cell - 2. * icon, icon),
                     &icons,
@@ -476,34 +513,76 @@ mod tests {
     }
 
     #[test]
-    fn karaoke_grid_keeps_parts_in_place_when_mics_change_tracks() {
+    fn two_mics_can_reach_all_eight_karaoke_parts_without_reordering_them() {
+        use crate::input::types::NavButton;
         let mut stage = stage();
         let mut tracks = vocal_parts(0);
-        let ids = [LEAD, SECOND, "P3", "P4", "P5", "P6", "P7", "P8", "P9"];
+        let ids = [LEAD, SECOND, "P3", "P4", "P5", "P6", "P7", "P8"];
         for id in ids {
             tracks.insert(vocal_part(id, id));
         }
         let order = ids.map(|id| tracks.find(id) as u16);
-        stage.choose_parts_for_mode(4, &tracks, VoiceLabels::default(), true);
-        stage.move_menu(Command::Next);
-        stage.move_menu(Command::Next);
-        assert_eq!(stage.rows()[stage.cursor()].player, 0);
-        for &part in &order[1..] {
-            stage.activate(false);
-            let voices = stage.selected_parts();
-            assert_eq!(voices.selected, [part, order[1], order[2], order[3]]);
-            assert_eq!(voices.visible, order);
+        stage.choose_parts_for_mode(2, &tracks, VoiceLabels::default(), true);
+        let menu = Playback {
+            menu: true,
+            paused: true,
+            ..Default::default()
+        };
+        stage.navigation(menu, NavButton::Down, false);
+        for id in ids {
+            stage.navigation(menu, NavButton::Down, false);
+            let current = &stage.rows()[stage.cursor()];
+            assert_eq!(current.action, MenuAction::Track);
+            assert_eq!(current.caption.name, id);
         }
+        assert_eq!(
+            stage.navigation(menu, NavButton::Right, false),
+            Command::Select
+        );
+        stage.activate(false);
+        assert_eq!(stage.selected_parts().selected, [order[7], order[1]]);
+        assert_eq!(
+            stage.navigation(menu, NavButton::Left, false),
+            Command::Decrease
+        );
         stage.activate(true);
-        assert_eq!(stage.selected_parts().selected[0], order[7]);
-        stage.move_menu(Command::Next);
-        assert_eq!(stage.rows()[stage.cursor()].player, 1);
-        stage.move_menu(Command::Last);
+        let voices = stage.start_parts(&tracks);
+        assert_eq!(voices.selected, [order[1], order[7]]);
+        assert_eq!(voices.visible, order);
+        assert_eq!(stage.rows()[stage.cursor()].caption.name, "P8");
+        stage.navigation(menu, NavButton::Up, false);
+        stage.activate(true);
+        assert_eq!(stage.selected_parts().selected, [order[1], order[6]]);
+        stage.navigation(menu, NavButton::Down, false);
+        stage.navigation(menu, NavButton::Down, false);
         assert_eq!(stage.rows()[stage.cursor()].action, MenuAction::Leave);
         stage.choose_parts_for_mode(0, &tracks, VoiceLabels::default(), true);
         stage.move_menu(Command::Next);
         assert_eq!(stage.rows()[stage.cursor()].action, MenuAction::Leave);
         assert_eq!(stage.selected_parts().visible, order);
+    }
+
+    #[test]
+    fn extra_mics_can_still_share_a_part_and_cycle_in_chart_order() {
+        let mut stage = stage();
+        let mut tracks = vocal_parts(0);
+        let ids = [LEAD, SECOND, "P3", "P10"];
+        for id in ids {
+            tracks.insert(vocal_part(id, id));
+        }
+        let order = ids.map(|id| tracks.find(id) as u16);
+        stage.choose_parts_for_mode(5, &tracks, VoiceLabels::default(), true);
+        stage.move_menu(Command::Next);
+        stage.move_menu(Command::Next);
+        for &part in &order[1..] {
+            stage.activate(false);
+            let voices = stage.selected_parts();
+            assert_eq!(
+                voices.selected,
+                [part, order[1], order[2], order[3], order[0]]
+            );
+            assert_eq!(voices.visible, order);
+        }
     }
 
     #[test]
