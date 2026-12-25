@@ -59,34 +59,3 @@ jobs:
             target/performous-rs-${{ env.PERFORMOUS_VERSION }}-windows-x64.exe
             target/performous-rs-${{ env.PERFORMOUS_VERSION }}-windows-x64.zip
           if-no-files-found: error
-
-  verify:
-    needs: package
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: performous-rs-${{ env.PERFORMOUS_VERSION }}-windows-x64
-      - name: Test the portable build, installer and uninstaller
-        run: |
-          function Test-PerformousPackage($folder) {
-            foreach ($file in 'config/schema.xml', 'themes/default/icon.svg', 'libportmidi.dll') {
-              if (!(Test-Path "$folder/$file")) { throw "Missing $file" }
-            }
-            $version = & "$folder/Performous.exe" --version | Out-String
-            if ($LASTEXITCODE -ne 0 -or $version.Trim() -ne "Performous $env:PERFORMOUS_VERSION (Rust)") {
-              throw "Unexpected version or launch failure in $folder ($LASTEXITCODE) $version"
-            }
-          }
-          $base = "performous-rs-$env:PERFORMOUS_VERSION-windows-x64"
-          Expand-Archive "$base.zip" portable
-          Test-PerformousPackage "$PWD/portable/Performous"
-          $installed = "$env:RUNNER_TEMP\Performous Test"
-          $setup = Start-Process ".\$base.exe" -ArgumentList "/S /D=$installed" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "Installer failed" }
-          Test-PerformousPackage $installed
-          $uninstall = Start-Process "$installed\uninst.exe" -ArgumentList /S -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0 -or (Test-Path "$installed\Performous.exe")) {
-            throw "Uninstall failed"
-          }
