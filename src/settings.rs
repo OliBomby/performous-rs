@@ -31,8 +31,8 @@ pub use language::language_id;
 #[cfg(test)]
 use language::languages;
 pub(crate) use language::{language_setting, language_value};
+pub(crate) use live::{OffVocalModel, confirmation_horizon, off_vocal_model, playlist_timeout};
 pub(crate) use live::{attenuate, effect_volume, round_trip, svg_lod};
-pub(crate) use live::{confirmation_horizon, playlist_timeout};
 pub use live::{difficulty, music_volume, normalize_songs, publish, write_replaygain_tags};
 pub use pending::{PendingSave, pending_save};
 

@@ -39,6 +39,7 @@ abistr = "0.2.0-rc3"
 ebur128 = "0.1.11"
 vorbis_rs = "0.5.6"
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["load-dynamic", "api-21"] }
+prost = "0.14"
 rustfft = "6.4"
 sha2 = "0.10"
 ureq = { version = "~3.1.4", default-features = false, features = ["rustls"] }
@@ -57,6 +58,7 @@ pkg-config = "0.3"
 rustix = { version = "1.1.4", features = ["stdio"] }
 
 [target."cfg(windows)".dependencies]
+windows = { version = "0.62", default-features = false, features = ["Win32_Graphics_Dxgi"] }
 windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_System_Console", "Win32_UI_Shell"] }
 
 [workspace]

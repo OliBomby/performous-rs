@@ -83,6 +83,7 @@ Rescan the song folders and keep the current search.
 Create an off-vocal version of the highlighted song's full backing track.
 You can keep browsing. Press the shortcut again on the same song to check
 progress. Use \fBCtrl+B\fR on the singing screen to switch mixes when ready.
+See \fBOff-vocal generation\fR for model choices and downloads.
 .TP
 \fBF4\fR
 Toggle jukebox mode. In this mode, songs play in full, the browser is
@@ -118,15 +119,8 @@ After the last choice, playback returns to the original mix.
 .TP
 \fBCtrl+Shift+B\fR
 Create an off-vocal version of the current backing track in the background.
-Press again to check progress. On the first use Performous downloads the
-separation model and ONNX Runtime. Audio stays on this computer.
-For \fBsong.mp3\fR the result is \fBsong.off-vocal.ogg\fR in the same folder.
-The new Ogg Vorbis file inherits the original's loudness tags. If the
-original is untagged and normalization is enabled, Performous uses the
-original's cached or measured loudness.
-Existing files are never overwritten. Press \fBCtrl+B\fR to switch when ready.
-Processing can take longer than the song on older CPUs. You can leave the
-song, but keep Performous open until the job finishes.
+Press again to check progress. Press \fBCtrl+B\fR to switch when ready.
+See \fBOff-vocal generation\fR for model choices and downloads.
 .TP
 \fBCtrl+V\fR
 Mute or restore the separate vocals track, if available.
@@ -304,6 +298,57 @@ in the calculation. The quarter-length adjustment only helps decide
 the next position. Only playback changes the lasting balance.
 A new request or cancellation causes the flexible part to be
 calculated again. A solo singer can keep going as long as they like.
+
+[off-vocal generation]
+Press \fBCtrl+Shift+B\fR in the song browser or on the singing screen
+to remove vocals from the full backing track. Performous reuses matching
+mixes labeled off-vocal, instrumental, no vocals or karaoke. If the chart
+has a separate vocals track, use \fBCtrl+V\fR to mute it while singing.
+.PP
+To choose a model, open \fBConfigure\fR, then \fBAudio\fR and select
+\fBOff-vocal generation model\fR.
+.TP
+\fBMDX-Net HQ 3\fR (67 MB)
+The faster option and the default. It uses UVR Inst HQ 3 by Anjok07
+and aufr33 (https://github.com/Anjok07/ultimatevocalremovergui).
+.TP
+\fBBS-RoFormer\fR (645 MB)
+This option needs several GB of memory and can take much longer on CPU.
+It uses ViperX's EP317 model, exported by xycld and packaged by clementoeee
+(https://huggingface.co/clementoeee/bs-roformer-ep317-onnx).
+.PP
+Changing the setting leaves existing mixes in place and downloads nothing.
+When \fBCtrl+Shift+B\fR needs to create a new mix, Performous downloads,
+verifies and caches the selected model and the shared ONNX Runtime
+(https://onnxruntime.ai/). The runtime download is about 13 MB on Windows
+or 125 MB on Linux and macOS. Audio stays on your computer.
+No Python installation is needed.
+.PP
+Performous tries DirectML on Windows and Core ML on macOS, with CPU
+fallback. On Windows, BS-RoFormer uses larger batches when the graphics
+adapter has at least 6 GiB of local memory budget remaining. Performous
+first tries mixed precision with fused attention on DirectML. This mode
+keeps intermediate results on the GPU and needs no CUDA installation.
+Performous checks the GPU's accuracy before processing the song. If the
+check or calculation fails, it retries in full precision on the GPU,
+then with CPU processing between layers, smaller batches and finally
+CPU alone.
+Press \fBCtrl+Shift+B\fR again to see the current mode and progress.
+Linux uses the CPU by default. To use an installed CUDA-enabled
+ONNX Runtime, set \fBORT_DYLIB_PATH\fR to the absolute path of its shared
+library (version 1.24.2 recommended).
+.PP
+Performous processes one song at a time. You can leave the song while
+it runs. Closing Performous cancels unfinished work. On older computers,
+processing can take longer than the song. Some vocals or separation
+artifacts may remain.
+.PP
+The song folder must be writable. For \fBsong.mp3\fR, Performous creates
+\fBsong.off-vocal.ogg\fR in the same folder (stereo Vorbis at about
+192 kbps). It never overwrites an existing file. The new mix inherits
+the original's ReplayGain and R128 tags. If the original is untagged and
+normalization is enabled, Performous uses the original's cached loudness
+or measures it.
 
 [song loudness]
 In \fBConfigure\fR, open \fBAudio\fR to adjust both loudness settings.

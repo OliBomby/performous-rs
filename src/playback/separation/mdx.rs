@@ -4,7 +4,6 @@ use super::Result;
 use rustfft::{Fft, FftPlanner, num_complex::Complex32};
 use std::sync::Arc;
 
-pub(super) const RATE: u32 = 44_100;
 const FFT: usize = 6144;
 const BINS: usize = FFT / 2;
 const HOP: usize = 1024;

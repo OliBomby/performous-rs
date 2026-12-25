@@ -8,7 +8,7 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
         .unwrap();
     assert!(warnings.is_empty());
     let data = loader.finish();
-    assert_eq!(data.items.len(), 75);
+    assert_eq!(data.items.len(), 76);
     assert_eq!(data.menus[0].name, "game");
     let field = |name: &str| data.items.iter().find(|e| e.name == name).unwrap();
     let horizon = field("game/confirmation_horizon");
@@ -21,6 +21,14 @@ fn shipped_schema_imports_limits_units_and_menu_order() {
     assert_eq!(field("game/lyric_shadow").factory.numeric, 1.);
     assert_eq!(field("game/webserver_url").factory.strings, [""]);
     assert_eq!(field("audio/normalize_songs").factory.numeric, 1.);
+    let model = field("audio/off_vocal_model");
+    assert_eq!(model.factory.numeric, 0.);
+    assert_eq!(model.labels, ["MDX-Net HQ 3", "BS-RoFormer"]);
+    assert!(
+        data.menus
+            .iter()
+            .any(|menu| menu.name == "audio" && menu.items.contains(&model.name))
+    );
     assert_eq!(
         field("audio/video_delay").factory.numeric,
         f64::from(0.06f32)

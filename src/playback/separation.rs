@@ -3,6 +3,7 @@
 mod assets;
 mod mdx;
 mod model;
+mod roformer;
 
 use super::{DecoderStop, alternates, reader};
 use crate::library::{native_path, types::Music};
@@ -10,26 +11,47 @@ use crate::logging::{
     record_message,
     types::{Level, System},
 };
+use crate::settings::OffVocalModel;
 use std::io::{self, BufWriter, Write};
 use std::num::{NonZeroU8, NonZeroU32};
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicU8, Ordering},
 };
 use std::thread::{self, JoinHandle};
 use tempfile::NamedTempFile;
 use vorbis_rs::{VorbisBitrateManagementStrategy, VorbisEncoderBuilder};
 
+const RATE: u32 = 44_100;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
 pub(super) struct Generator(Option<Job>);
 
+#[derive(Default)]
+struct Status {
+    progress: AtomicU8,
+    stop: DecoderStop,
+    device: Mutex<Option<&'static str>>,
+}
+
+impl Status {
+    fn message(&self) -> String {
+        let device = *self.device.lock().unwrap_or_else(|e| e.into_inner());
+        match (self.progress.load(Ordering::Relaxed), device) {
+            (0, None) => "Preparing off-vocal model…".into(),
+            (percent, None) => format!("Generating off-vocal audio… {percent}%"),
+            (0, Some(device)) => format!("Preparing BS-RoFormer ({device})…"),
+            (percent, Some(device)) => format!("BS-RoFormer ({device})… {percent}%"),
+        }
+    }
+}
+
 struct Job {
     backing: Vec<u8>,
-    progress: Arc<AtomicU8>,
-    stop: Arc<DecoderStop>,
+    status: Arc<Status>,
     worker: JoinHandle<Option<PathBuf>>,
 }
 
@@ -39,10 +61,7 @@ impl Generator {
             if job.backing != music.backing_audio() {
                 return "Generating off-vocal audio for another song".into();
             }
-            return match job.progress.load(Ordering::Relaxed) {
-                0 => "Preparing off-vocal model…".into(),
-                percent => format!("Generating off-vocal audio… {percent}%"),
-            };
+            return job.status.message();
         }
         if music.backing_audio().is_empty() {
             return "No backing audio to separate".into();
@@ -55,17 +74,21 @@ impl Generator {
         }
         let backing = music.backing_audio().to_vec();
         let music = music.clone();
-        let stop = Arc::new(DecoderStop::default());
-        let progress = Arc::new(AtomicU8::new(0));
-        let cancel = Arc::clone(&stop);
-        let status = Arc::clone(&progress);
+        let kind = crate::settings::off_vocal_model();
+        let status = Arc::new(Status::default());
+        let worker_status = Arc::clone(&status);
         let worker = thread::Builder::new()
             .name("off-vocal".into())
             .spawn(move || {
                 super::loudness::performous_background_thread();
                 match crate::cli::catch_task(|| {
-                    generate(&music, &cancel, &status, &crate::assets::locations().cache)
-                        .map_err(|e| e.to_string())
+                    generate(
+                        &music,
+                        kind,
+                        &worker_status,
+                        &crate::assets::locations().cache,
+                    )
+                    .map_err(|e| e.to_string())
                 })
                 .and_then(|r| r)
                 {
@@ -84,8 +107,7 @@ impl Generator {
             Ok(worker) => {
                 self.0 = Some(Job {
                     backing,
-                    progress,
-                    stop,
+                    status,
                     worker,
                 });
                 "Preparing off-vocal audio…".into()
@@ -106,7 +128,7 @@ impl Generator {
 impl Drop for Generator {
     fn drop(&mut self) {
         if let Some(job) = self.0.take() {
-            job.stop.request();
+            job.status.stop.request();
             let _ = job.worker.join();
         }
     }
@@ -127,12 +149,8 @@ fn off_vocal(path: &Path) -> bool {
         .any(|marker| name.contains(marker))
 }
 
-fn generate(
-    music: &Music,
-    stop: &DecoderStop,
-    progress: &AtomicU8,
-    cache: &Path,
-) -> Result<PathBuf> {
+fn generate(music: &Music, kind: OffVocalModel, status: &Status, cache: &Path) -> Result<PathBuf> {
+    let stop = &status.stop;
     let backing = dunce::canonicalize(native_path(music.backing_audio())?)?;
     let duration = reader::probe_duration(music.backing_audio(), stop)?;
     if !duration.is_finite() || duration <= 0. {
@@ -162,10 +180,11 @@ fn generate(
         return Err("Missing Performous cache path".into());
     }
     let cache = cache.join("separation/1.24.2");
-    let mut model = model::Model::open(assets::prepare(&cache, stop)?)?;
-    progress.store(1, Ordering::Relaxed);
-    render(&backing, duration, temp, &output, stop, progress, |data| {
-        model.predict(data)
+    let path = assets::prepare(&cache, kind, stop)?;
+    let mut model = model::Model::open(path, kind, status)?;
+    status.progress.store(1, Ordering::Relaxed);
+    render(&backing, duration, temp, &output, kind, status, |data| {
+        model.predict(data, status)
     })?;
     Ok(output)
 }
@@ -175,13 +194,14 @@ fn render(
     duration: f64,
     mut temp: NamedTempFile,
     output: &Path,
-    stop: &DecoderStop,
-    progress: &AtomicU8,
+    kind: OffVocalModel,
+    status: &Status,
     mut predict: impl FnMut(&mut [f32]) -> Result<()>,
 ) -> Result<()> {
+    let Status { stop, progress, .. } = status;
     let tags = super::loudness::off_vocal_tags(backing, stop)?;
     let mut encoder = VorbisEncoderBuilder::new(
-        NonZeroU32::new(mdx::RATE).unwrap(),
+        NonZeroU32::new(RATE).unwrap(),
         NonZeroU8::new(2).unwrap(),
         BufWriter::new(temp.as_file_mut()),
     )?
@@ -192,33 +212,42 @@ fn render(
     .build()?;
     let mut frames = 0u64;
     let mut channels = [[0f32; 4096]; 2];
-    let mut separator = mdx::Separator::new();
-    let mut process = |block: &[f32]| {
-        separator.push(block, &mut predict, |samples| {
-            if stop.stopped() {
-                return Err(io::Error::from(io::ErrorKind::Interrupted).into());
-            }
-            // Deinterleave in bounded blocks and apply Inst HQ 3 compensation.
-            for block in samples.as_chunks::<2>().0.chunks(channels[0].len()) {
-                let count = block.len();
-                for (i, &[left, right]) in block.iter().enumerate() {
-                    channels[0][i] = left * 1.022;
-                    channels[1][i] = right * 1.022;
-                }
-                encoder.encode_audio_block([&channels[0][..count], &channels[1][..count]])?;
-                frames += count as u64;
-            }
-            let seconds = frames as f64 / f64::from(mdx::RATE);
-            progress.store(
-                (100. * seconds / duration).clamp(1., 99.) as u8,
-                Ordering::Relaxed,
-            );
-            Ok(())
-        })
+    enum Separator {
+        Mdx(mdx::Separator),
+        BsRoformer(roformer::Separator),
+    }
+    // Only the Inst HQ 3 instrumental estimate needs gain compensation.
+    let (mut separator, gain) = match kind {
+        OffVocalModel::Mdx => (Separator::Mdx(mdx::Separator::new()), 1.022),
+        OffVocalModel::BsRoformer => (Separator::BsRoformer(roformer::Separator::new()), 1.),
     };
-    reader::read_blocks(backing, stop, mdx::RATE, 32768, &mut process)?;
+    let mut write = |samples: &[f32]| {
+        if stop.stopped() {
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+        }
+        for block in samples.as_chunks::<2>().0.chunks(channels[0].len()) {
+            let count = block.len();
+            for (i, &[left, right]) in block.iter().enumerate() {
+                channels[0][i] = left * gain;
+                channels[1][i] = right * gain;
+            }
+            encoder.encode_audio_block([&channels[0][..count], &channels[1][..count]])?;
+            frames += count as u64;
+        }
+        let seconds = frames as f64 / f64::from(RATE);
+        progress.store(
+            (100. * seconds / duration).clamp(1., 99.) as u8,
+            Ordering::Relaxed,
+        );
+        Ok(())
+    };
+    let mut process = |block: &[f32]| match &mut separator {
+        Separator::Mdx(m) => m.push(block, &mut predict, &mut write),
+        Separator::BsRoformer(m) => m.push(block, &mut predict, &mut write),
+    };
+    reader::read_blocks(backing, stop, RATE, 32768, &mut process)?;
     process(&[])?;
-    let length = frames as f64 / f64::from(mdx::RATE);
+    let length = frames as f64 / f64::from(RATE);
     encoder.finish()?.flush()?;
     if !alternates::matches_duration(duration, length) || stop.stopped() {
         return Err("Incomplete off-vocal audio".into());
@@ -231,6 +260,22 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_mix_skips_model_setup_for_either_selection() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let source = dir.path().join("song.aac");
+        let existing = dir.path().join("song.off-vocal.aac");
+        std::fs::copy("tests/replays/channel-change.aac", &source)?;
+        std::fs::copy(&source, &existing)?;
+        let mut music = Music::default();
+        music.set_track("background", source.as_os_str().as_encoded_bytes());
+        for kind in [OffVocalModel::Mdx, OffVocalModel::BsRoformer] {
+            let path = generate(&music, kind, &Status::default(), Path::new(""))?;
+            assert_eq!(path, dunce::canonicalize(&existing)?);
+        }
+        Ok(())
+    }
 
     #[test]
     fn first_switch_to_a_generated_ogg_uses_the_original_gain() -> Result<()> {
@@ -267,8 +312,8 @@ mod tests {
             duration,
             NamedTempFile::new_in(dir.path())?,
             &output,
-            &stop,
-            &AtomicU8::default(),
+            OffVocalModel::Mdx,
+            &Status::default(),
             |_| Ok(()),
         )?;
         assert_eq!(std::fs::read(&backing)?, original);
@@ -300,6 +345,16 @@ mod tests {
     #[test]
     #[ignore = "downloads the pinned ONNX runtime and UVR weights"]
     fn native_inference() -> Result<()> {
+        check_native(OffVocalModel::Mdx)
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned ONNX runtime and BS-RoFormer weights"]
+    fn bs_roformer_native_inference() -> Result<()> {
+        check_native(OffVocalModel::BsRoformer)
+    }
+
+    fn check_native(kind: OffVocalModel) -> Result<()> {
         let dir = tempfile::tempdir()?;
         let stop = DecoderStop::default();
         let cache = std::env::var_os("PERFORMOUS_TEST_MODEL_CACHE")
@@ -309,8 +364,8 @@ mod tests {
         std::fs::copy("tests/replays/channel-change.aac", &source)?;
         let mut music = Music::default();
         music.set_track("background", source.as_os_str().as_encoded_bytes());
-        let progress = AtomicU8::default();
-        let output = generate(&music, &stop, &progress, &cache)?;
+        let status = Status::default();
+        let output = generate(&music, kind, &status, &cache)?;
         assert!(reader::has_gain(
             output.as_os_str().as_encoded_bytes(),
             &stop
@@ -320,7 +375,7 @@ mod tests {
             dunce::canonicalize(dir.path())?.join("song.off-vocal.ogg")
         );
         let mut ogg = vorbis_rs::VorbisDecoder::new(std::fs::File::open(&output)?)?;
-        assert_eq!(ogg.sampling_frequency().get(), mdx::RATE);
+        assert_eq!(ogg.sampling_frequency().get(), RATE);
         assert_eq!(ogg.channels().get(), 2);
         let mut peak = 0f32;
         while let Some(block) = ogg.decode_audio_block()? {
@@ -330,7 +385,7 @@ mod tests {
         }
         assert!(peak > 0.);
         // A second request must work without the model or any network access.
-        assert_eq!(generate(&music, &stop, &progress, Path::new(""))?, output);
+        assert_eq!(generate(&music, kind, &status, Path::new(""))?, output);
         Ok(())
     }
 
@@ -347,8 +402,8 @@ mod tests {
                 duration,
                 NamedTempFile::new_in(dir.path())?,
                 &output,
-                &stop,
-                &AtomicU8::default(),
+                OffVocalModel::Mdx,
+                &Status::default(),
                 |_| {
                     if !race {
                         return Err("inference failed".into());

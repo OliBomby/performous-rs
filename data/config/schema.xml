@@ -468,6 +468,14 @@ to save the current settings to XML.
 		<short>Mute the vocals track</short>
 		<long>Mute the vocals track if a vocals.ogg is found.</long>
 	</entry>
+	<entry name="audio/off_vocal_model" type="uint" value="0">
+		<limits>
+			<enum>MDX-Net HQ 3</enum>
+			<enum>BS-RoFormer</enum>
+		</limits>
+		<short>Off-vocal generation model</short>
+		<long>Ctrl+Shift+B downloads the selected model only when a new mix is needed. MDX-Net is faster (67 MB). BS-RoFormer requires a powerful computer (645 MB).</long>
+	</entry>
 	<entry name="audio/normalize_songs" type="bool" value="true">
 		<short>Normalize loudness of songs</short>
 		<long>Use ReplayGain or R128 tags to even out playback volume. Measure untagged audio in the background and cache the results locally.</long>
