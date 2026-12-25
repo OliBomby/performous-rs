@@ -19,9 +19,7 @@ $("#refresh-playlist").click(function () {
             var errorMeta = songObject.HasError ? "⚠️" : "";
             var row = $("<a>", {
                 href: "#",
-                "class": "list-group-item",
-                "data-toggle": "modal",
-                "data-target": "#dynamic-modal"
+                "class": "list-group-item"
             });
             var requester = songObject.RequestedBy ? "[" + songObject.RequestedBy + "] " : "";
             var description = errorMeta + position + " " + requester + songObject.Artist + " - " +
@@ -39,7 +37,8 @@ $("#refresh-playlist").click(function () {
     });
 });
 
-$("#playlist-songs, #playlist-songs-sortable").on("click", "a", function () {
+$("#playlist-songs, #playlist-songs-sortable").on("click", "a", function (event) {
+    event.preventDefault();
     var jsonSongObject = $(this).data("modal-songObject");
     var songObject = JSON.parse(jsonSongObject);
     var title = songObject.PositionStr + " " + songObject.Artist + " - " + songObject.Title;
@@ -53,6 +52,7 @@ $("#playlist-songs, #playlist-songs-sortable").on("click", "a", function () {
         $.getScript("js/playlist-song-modal-body.js", function () {
             $("#modal-title").text(title);
             $("#modal-body").html(data);
+            document.getElementById("dynamic-modal").showModal();
         });
     });
 });
@@ -80,7 +80,7 @@ $("#refresh-playlist-toggle").change(function () {
     Whenever the user clicks on the tab playlist it automaticly updates the (maybe) old playlist with the current playlist.
     This is triggered by the refresh playlist button.
 */
-$("a[href='#playlist']").on("shown.bs.tab", function () {
+$("a[href='#playlist']").on("click", function () {
     if (!window.document.refreshToggleIsOn && !window.document.userTurnedToggleOff) {
         $("#refresh-playlist-toggle").bootstrapToggle("on");
         window.document.refreshToggleIsOn = true;
