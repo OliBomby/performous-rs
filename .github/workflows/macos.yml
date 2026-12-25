@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, macos-26]
+        os: [macos-26-intel, macos-15]
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
@@ -44,17 +44,20 @@ jobs:
       - run: cargo test --locked
       - run: cargo dist macos --dmg
       - name: Verify the disk image
+        timeout-minutes: 5
         run: |
+          set -x
           name="performous-rs-${PERFORMOUS_VERSION}-macos-$(uname -m).dmg"
           image="$PWD/target/dist/$name"
           volume=$(mktemp -d)
-          hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$image"
+          hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$image" </dev/null
           trap 'hdiutil detach "$volume"' EXIT
           test "$(readlink "$volume/Applications")" = /Applications
           test -s "$volume/.DS_Store"
           test -s "$volume/.background/background.tiff"
           test -s "$volume/.VolumeIcon.icns"
-          "$volume/Performous.app/Contents/MacOS/Performous" --version
+          ditto "$volume/Performous.app" "$RUNNER_TEMP/Performous.app"
+          "$RUNNER_TEMP/Performous.app/Contents/MacOS/Performous" --version
           echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
           echo "ARTIFACT_PATH=$image" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
