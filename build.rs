@@ -103,6 +103,10 @@ fn main() {
     let clang = compiler.is_like_clang();
     let msvc = os == "windows" && env::var("CARGO_CFG_TARGET_ENV").unwrap() != "gnu";
     let apple = os == "macos";
+    if apple {
+        // Leave room for dylibbundler to replace Homebrew paths with longer app-relative names.
+        println!("cargo:rustc-link-arg-bin=performous=-Wl,-headerpad_max_install_names");
+    }
     let libcxx = apple
         || (os == "windows"
             && !msvc
