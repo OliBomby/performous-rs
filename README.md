@@ -2,7 +2,7 @@
 
 # Performous (Rust Edition)
 
-[![Rust checks](https://github.com/OliBomby/performous-rs/actions/workflows/rust.yml/badge.svg?branch=rust-rewrite-2)](https://github.com/OliBomby/performous-rs/actions/workflows/rust.yml)
+[![Rust checks](https://github.com/OliBomby/performous-rs/actions/workflows/rust.yml/badge.svg?branch=master)](https://github.com/OliBomby/performous-rs/actions/workflows/rust.yml)
 
 Performous-rs is an independent Rust rewrite of [Performous](https://github.com/performous/performous),
 an open-source karaoke, band and dance game. The game and executable keep the
@@ -68,8 +68,8 @@ and Linux installation.
 ## Precompiled builds
 
 Check [Performous-rs releases](https://github.com/OliBomby/performous-rs/releases)
-for Windows, macOS and Linux downloads. Until the first release, build from
-source or check [packaging runs](https://github.com/OliBomby/performous-rs/actions/workflows/build_and_release.yml)
+for Windows, macOS and Linux downloads. Check
+[packaging runs](https://github.com/OliBomby/performous-rs/actions/workflows/build_and_release.yml)
 for development builds.
 
 macOS users may need to launch Performous from the Terminal to get microphones working. Be sure to launch `Performous.app/Contents/MacOS/Performous` not just the .app itself.

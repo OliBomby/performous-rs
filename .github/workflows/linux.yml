@@ -40,6 +40,23 @@ jobs:
           name="performous-rs-${PERFORMOUS_VERSION}-${DISTRO}_$VERSION.${package##*.}"
           cp "$package" "$name"
           echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
+      - name: Install and run the package on a clean system
+        env:
+          DISTRO: ${{ matrix.system }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          docker run --rm -e PERFORMOUS_VERSION -v "$PWD/$ARTIFACT_NAME:/tmp/${ARTIFACT_NAME}:ro" \
+            "$DISTRO:$VERSION" bash -ec '
+              if command -v apt-get >/dev/null; then
+                apt-get update
+                DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/*.deb
+              else
+                dnf install -y /tmp/*.rpm
+              fi
+              test -s /usr/share/games/performous/config/schema.xml
+              test -s /usr/share/games/performous/themes/default/icon.svg
+              test "$(performous --version)" = "Performous $PERFORMOUS_VERSION (Rust)"
+            '
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARTIFACT_NAME }}

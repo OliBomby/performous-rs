@@ -43,9 +43,14 @@ if [[ "$TAG" == *-rc* ]]; then
   prerelease=true
 fi
 
+notes=(-F generate_release_notes=true)
+if [[ -s "../.github/releases/$TAG.md" ]]; then
+  notes=(-f body="$(cat "../.github/releases/$TAG.md")")
+fi
+
 id=$(gh api "$repo/releases" -f tag_name="$TAG" -f target_commitish="$REVISION" \
   -f name="Performous-rs $TAG" -F draft=true -F prerelease="$prerelease" \
-  -F generate_release_notes=true --jq .id)
+  "${notes[@]}" --jq .id)
 gh release upload "$TAG" "${packages[@]}" SHA256SUMS
 
 # Check GitHub's stored digests, including the checksum file, before locking the release.
