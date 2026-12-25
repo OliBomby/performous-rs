@@ -270,17 +270,17 @@ impl Output {
             .is_some_and(|mixes| mixes.discovered())
     }
 
-    pub(crate) fn generate_off_vocal(&self, files: &crate::library::types::Music) -> String {
+    pub(crate) fn generate_off_vocal(&self, chart: &crate::library::types::Chart) -> String {
         self.generator
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .start(files)
+            .start(chart)
     }
 
-    pub(crate) fn off_vocal_notice(&self) -> Option<&'static str> {
-        let (backing, path) = self.generator.try_lock().ok()?.finished()?;
-        let Some(path) = path else {
-            return Some("Off-vocal generation failed. See log for details.");
+    pub(crate) fn off_vocal_notice(&self) -> Option<(&'static str, bool)> {
+        let (backing, result) = self.generator.try_lock().ok()?.finished()?;
+        let Some(result) = result else {
+            return Some(("Off-vocal generation failed. See log for details.", false));
         };
         let controls = self.controls();
         let current = controls
@@ -288,12 +288,33 @@ impl Output {
             .as_ref()
             .map(|song| &song.time)
             .or_else(|| controls.playing.first());
-        if let Some(mixes) = current.and_then(|time| time.alternates.as_ref())
-            && mixes.generated(&backing, path)
-        {
-            return Some("Off-vocal audio ready (Ctrl+B)");
+        let active = current
+            .and_then(|time| time.alternates.as_ref())
+            .is_some_and(|mixes| mixes.generated(&backing, result.path));
+        drop(controls);
+        let message = if active {
+            "Off-vocal audio ready (Ctrl+B)"
+        } else {
+            "Off-vocal audio ready"
+        };
+        match result.chart {
+            Ok(created) => Some((message, created)),
+            Err(error) => {
+                use crate::logging::{
+                    record_message,
+                    types::{Level, System},
+                };
+                record_message(
+                    System::Audio,
+                    Level::Warning,
+                    format!("Off-vocal chart failed: {error}"),
+                );
+                Some((
+                    "Off-vocal audio ready, but could not create the song file.",
+                    false,
+                ))
+            }
         }
-        Some("Off-vocal audio ready")
     }
 
     pub(crate) fn cycle_audio(&self) -> Option<String> {

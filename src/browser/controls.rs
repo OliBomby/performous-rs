@@ -123,7 +123,7 @@ impl Browser {
     pub(super) fn generate_off_vocal(&self, output: &Output) -> Option<String> {
         // The preview may still be playing the previous selection.
         let song = self.selection()?;
-        Some(output.generate_off_vocal(&song.read().music))
+        Some(output.generate_off_vocal(&song.read()))
     }
 
     /// Returns true only when the new preview needs its artwork loaded.
@@ -187,9 +187,13 @@ fn off_vocal_uses_the_highlighted_song_even_before_preview_starts() -> AssetResu
     let main = dir.path().join("main.aac");
     std::fs::copy("tests/replays/channel-change.aac", &main)?;
     std::fs::copy(&main, dir.path().join("off-vocal.aac"))?;
+    let source = dir.path().join("Track.txt");
+    let original = "#TITLE:Track\n#ARTIST:Artist\n#MP3:main.aac\n#BPM:120\n: 0 1 4 hi\nE";
+    std::fs::write(&source, original)?;
     for index in 0..2 {
         let mut chart = crate::library::empty_chart(index);
         if index == 1 {
+            chart.filename = source.clone();
             chart
                 .music
                 .set_track("background", main.as_os_str().as_encoded_bytes());
@@ -212,12 +216,17 @@ fn off_vocal_uses_the_highlighted_song_even_before_preview_starts() -> AssetResu
     let start = std::time::Instant::now();
     loop {
         if let Some(message) = output.off_vocal_notice() {
-            assert_eq!(message, "Off-vocal audio ready");
+            assert_eq!(message, ("Off-vocal audio ready", true));
             break;
         }
         assert!(start.elapsed() < std::time::Duration::from_secs(5));
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    assert_eq!(std::fs::read_to_string(source)?, original);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("Track.off-vocal.txt"))?,
+        "#TITLE:Track (Off-vocal)\n#ARTIST:Artist\n#MP3:off-vocal.aac\n#BPM:120\n: 0 1 4 hi\nE"
+    );
     assert_eq!(output.cycle_audio(), None);
     Ok(())
 }

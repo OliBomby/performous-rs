@@ -846,7 +846,7 @@ fn generate_shortcut_reuses_a_late_off_vocal_without_reloading_or_switching() ->
     host.check(&["Preparing off-vocal audio…"]);
     loop {
         if let Some(notice) = host.sound.off_vocal_notice() {
-            assert_eq!(notice, "Off-vocal audio ready (Ctrl+B)");
+            assert_eq!(notice, ("Off-vocal audio ready (Ctrl+B)", false));
             break;
         }
         assert!(start.elapsed() < std::time::Duration::from_secs(5));

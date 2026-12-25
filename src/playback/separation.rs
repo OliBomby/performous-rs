@@ -1,12 +1,16 @@
 //! One low-priority job per desktop. It owns its decoder, so seeking,
 //! restarting or leaving the stage doesn't interrupt a long CPU render.
 mod assets;
+mod chart;
 mod mdx;
 mod model;
 mod roformer;
 
 use super::{DecoderStop, alternates, reader};
-use crate::library::{native_path, types::Music};
+use crate::library::{
+    native_path,
+    types::{Chart, Music},
+};
 use crate::logging::{
     record_message,
     types::{Level, System},
@@ -72,14 +76,20 @@ impl Status {
     }
 }
 
+pub(super) struct Generated {
+    pub path: PathBuf,
+    pub chart: std::result::Result<bool, String>,
+}
+
 struct Job {
     backing: Vec<u8>,
     status: Arc<Status>,
-    worker: JoinHandle<Option<PathBuf>>,
+    worker: JoinHandle<Option<Generated>>,
 }
 
 impl Generator {
-    pub(super) fn start(&mut self, music: &Music) -> String {
+    pub(super) fn start(&mut self, song: &Chart) -> String {
+        let music = &song.music;
         if let Some(job) = &self.0 {
             if job.backing != music.backing_audio() {
                 return "Generating off-vocal audio for another song".into();
@@ -95,6 +105,14 @@ impl Generator {
         if music.has_track("Vocals") {
             return "Separate vocals available (Ctrl+V)".into();
         }
+        if song
+            .filename
+            .file_stem()
+            .is_some_and(|stem| stem.as_encoded_bytes().ends_with(b".off-vocal"))
+        {
+            return "Off-vocal audio already selected".into();
+        }
+        let filename = song.filename.clone();
         let backing = music.backing_audio().to_vec();
         let music = music.clone();
         let kind = crate::settings::off_vocal_model();
@@ -111,11 +129,15 @@ impl Generator {
                         &worker_status,
                         &crate::assets::locations().cache,
                     )
+                    .map(|path| Generated {
+                        chart: chart::create(&filename, &path).map_err(|e| e.to_string()),
+                        path,
+                    })
                     .map_err(|e| e.to_string())
                 })
                 .and_then(|r| r)
                 {
-                    Ok(path) => Some(path),
+                    Ok(result) => Some(result),
                     Err(message) => {
                         record_message(
                             System::Audio,
@@ -139,7 +161,7 @@ impl Generator {
         }
     }
 
-    pub(super) fn finished(&mut self) -> Option<(Vec<u8>, Option<PathBuf>)> {
+    pub(super) fn finished(&mut self) -> Option<(Vec<u8>, Option<Generated>)> {
         if !self.0.as_ref()?.worker.is_finished() {
             return None;
         }

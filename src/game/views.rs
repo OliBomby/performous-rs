@@ -96,7 +96,10 @@ impl PanelHost<'_> {
     }
 
     pub(super) fn prepare(&mut self) -> AssetResult<()> {
-        if let Some(message) = self.performance.audio.output().off_vocal_notice() {
+        if let Some((message, created)) = self.performance.audio.output().off_vocal_notice() {
+            if created {
+                self.rescan()?;
+            }
             self.banners.notice_text(&self.painter.translate(message)?);
         }
         self.dispatch(self.desktop.active.get(), Request::Prepare)

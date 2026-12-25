@@ -69,7 +69,7 @@ pub(crate) fn stage_input(
         host.notice(&format!("{label} {gap:+} ms"));
     } else if shortcut == Shortcut::GenerateOffVocal {
         if !event.repeat {
-            let message = host.output().generate_off_vocal(&host.chart()?.music);
+            let message = host.output().generate_off_vocal(&*host.chart()?);
             host.notice(&message);
         }
     } else if shortcut == Shortcut::CycleAudio {

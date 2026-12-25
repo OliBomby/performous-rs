@@ -356,6 +356,16 @@ The song folder must be writable. For \fBsong.mp3\fR, Performous creates
 the original's ReplayGain and R128 tags. If the original is untagged and
 normalization is enabled, Performous uses the original's cached loudness
 or measures it.
+.PP
+For UltraStar songs, Performous also creates a second chart beside the
+original. For example, \fBTrack.off-vocal.txt\fR appears as
+\fBTrack (Off-vocal)\fR in the song browser and web interface.
+The library refreshes automatically. Refresh the database on an open web page
+to see the new song.
+.PP
+If you already have a matching off-vocal mix, select the original song
+and press \fBCtrl+Shift+B\fR to create just the missing chart. Performous
+leaves existing charts and audio files untouched.
 
 [song loudness]
 In \fBConfigure\fR, open \fBAudio\fR to adjust both loudness settings.
