@@ -172,9 +172,8 @@ mod tests {
     }
     #[test]
     fn searches_upward_and_prefers_build_catalogues_and_the_first_schema() {
-        let temp = env::temp_dir().join(format!("performous-bootstrap-{}", std::process::id()));
-        fs::create_dir(&temp).unwrap();
-        let base = temp.join("x64-Release-install");
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("x64-Release-install");
         let start = base.join("bin/tools");
         fs::create_dir_all(&start).unwrap();
         for dir in ["data", "share/games/performous", ""] {
@@ -195,15 +194,13 @@ mod tests {
             locale(Platform::Unix, &base, Path::new("share/locale")),
             base.join("share/locale")
         );
-        fs::remove_dir_all(temp).unwrap();
     }
     #[test]
     fn mac_migration_leaves_other_apps_and_existing_preferences_alone() {
-        let temp = env::temp_dir().join(format!("performous-migration-{}", std::process::id()));
-        fs::create_dir(&temp).unwrap();
-        let dir = temp.join("xdg");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("xdg");
         let old = dir.join("performous");
-        let config = temp.join("Library/Preferences/Performous");
+        let config = temp.path().join("Library/Preferences/Performous");
         fs::create_dir_all(&old).unwrap();
         fs::write(dir.join("unrelated"), b"keep").unwrap();
         fs::write(old.join("config.xml"), b"first").unwrap();
@@ -215,6 +212,5 @@ mod tests {
         assert_eq!(fs::read(config.join("config.xml")).unwrap(), b"first");
         assert_eq!(fs::read(old.join("config.xml")).unwrap(), b"second");
         assert_eq!(fs::read(dir.join("unrelated")).unwrap(), b"keep");
-        fs::remove_dir_all(temp).unwrap();
     }
 }

@@ -111,8 +111,12 @@ impl VocalParts {
         }
     }
 
+    pub(crate) fn index_of(&self, id: &str) -> Option<usize> {
+        self.locate(id).ok()
+    }
+
     pub fn find(&self, id: &str) -> usize {
-        self.locate(id).unwrap_or(self.tracks.len())
+        self.index_of(id).unwrap_or(self.tracks.len())
     }
 
     pub fn resolve(&self, id: &str) -> usize {

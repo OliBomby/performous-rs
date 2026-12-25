@@ -140,7 +140,8 @@ mod tests {
 
     #[test]
     fn system_save_precedes_resetting_live_defaults_and_removing_the_user_override() {
-        let dir = std::env::temp_dir().join(format!("performous-overrides-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("settings");
         let user = dir.join("user");
         let system = dir.join("system");
         let paths = SystemPaths {
@@ -184,6 +185,5 @@ mod tests {
                 .unwrap()
         );
         assert!(!system.join("config.xml").exists());
-        fs::remove_dir_all(dir).unwrap();
     }
 }

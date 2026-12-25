@@ -26,14 +26,12 @@ pub fn voices(choices: &[u16], duet: bool, tracks: usize) -> Voices {
     }
     // With no microphones the lyrics still use one display track. Each mic
     // scores independently even when several share a single lyric line.
-    let first = choices.first().copied().unwrap_or_default();
-    for &choice in if choices.is_empty() {
-        std::slice::from_ref(&first)
-    } else {
-        choices
-    } {
-        let selection = if duet { choice } else { first };
-        result.selected.push(selection);
+    result.selected = match choices {
+        [] => vec![0],
+        [first, ..] if !duet => vec![*first; choices.len()],
+        _ => choices.to_vec(),
+    };
+    for &selection in &result.selected {
         if !result.visible.contains(&selection) {
             result.visible.push(selection);
         }

@@ -4,54 +4,33 @@ mod midi_files;
 use performous::library::{Cached, Event, read_cache, save_cache, scan, types::Header};
 use serde_json::Value;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-struct Temp(PathBuf);
-
-impl Temp {
-    fn new() -> Temp {
-        static ID: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "performous-{}-{}",
-            std::process::id(),
-            ID.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&path).unwrap();
-        Temp(path)
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use std::path::Path;
+use tempfile::tempdir;
 
 #[test]
 fn cache_write_leaves_prior_runs_temporary_files_alone() {
-    let dir = Temp::new();
-    let path = dir.0.join("songs.json");
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("songs.json");
     let pid = std::process::id();
     let files = [
         format!("songs.json.{pid}.tmp"),
         format!("songs.json.{pid}.1.tmp"),
     ];
     for file in &files {
-        fs::write(dir.0.join(file), "old data").unwrap();
+        fs::write(dir.path().join(file), "old data").unwrap();
     }
     save_cache(&path, Vec::new()).unwrap();
     assert_eq!(fs::read(path).unwrap(), b"[]");
     for file in files {
-        assert_eq!(fs::read(dir.0.join(file)).unwrap(), b"old data");
+        assert_eq!(fs::read(dir.path().join(file)).unwrap(), b"old data");
     }
-    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 3);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
 }
 
 #[test]
 fn cached_preview_preserves_automatic_and_explicit_start_times() {
-    let dir = Temp::new();
-    let file = dir.0.join("songs.json");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("songs.json");
     for (cue, band, expected) in [
         (f64::NAN, false, 30.),
         (f64::NAN, true, 5.),
@@ -72,8 +51,8 @@ fn cached_preview_preserves_automatic_and_explicit_start_times() {
 
 #[test]
 fn legacy_cache_fields_and_precise_timestamps_round_trip() {
-    let dir = Temp::new();
-    let file = dir.0.join("songs.json");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("songs.json");
     let path = file.to_str().unwrap();
     assert!(read_cache(path).unwrap().songs.is_empty());
     let h = Header {
@@ -123,8 +102,8 @@ fn legacy_cache_fields_and_precise_timestamps_round_trip() {
 
 #[test]
 fn cache_keys_use_last_values_and_skip_non_object_rows() {
-    let dir = Temp::new();
-    let file = dir.0.join("songs.json");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("songs.json");
     fs::write(
         &file,
         br#"[
@@ -147,8 +126,8 @@ fn cache_keys_use_last_values_and_skip_non_object_rows() {
 
 #[test]
 fn malformed_entries_do_not_poison_neighbors_or_expand_absurd_track_counts() {
-    let dir = Temp::new();
-    let file = dir.0.join("songs.json");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("songs.json");
     let path = file.to_str().unwrap();
     fs::write(
         path,
@@ -174,7 +153,7 @@ fn malformed_entries_do_not_poison_neighbors_or_expand_absurd_track_counts() {
 
 #[test]
 fn walk_recognizes_the_original_names_and_depth_limit() {
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     for file in [
         "song.INI",
         "track.TxT",
@@ -187,15 +166,15 @@ fn walk_recognizes_the_original_names_and_depth_limit() {
         "title.txt.bak",
         "song.ogg",
     ] {
-        fs::write(dir.0.join(file), "").unwrap();
+        fs::write(dir.path().join(file), "").unwrap();
     }
-    let mut folder = dir.0.clone();
+    let mut folder = dir.path().to_path_buf();
     for i in 1..=11 {
         folder.push("sub");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join(format!("song{i}.txt")), "").unwrap();
     }
-    let scanner = scan(&dir.0).unwrap();
+    let scanner = scan(dir.path()).unwrap();
     let (mut charts, mut ignored, mut depth) = (0, 0, 0);
     for entry in scanner {
         match entry.unwrap() {
@@ -211,10 +190,10 @@ fn walk_recognizes_the_original_names_and_depth_limit() {
 #[cfg(unix)]
 #[test]
 fn directory_symlinks_preserve_duplicates_and_stop_at_ten() {
-    let dir = Temp::new();
-    fs::write(dir.0.join("song.ini"), "").unwrap();
-    std::os::unix::fs::symlink(&dir.0, dir.0.join("same")).unwrap();
-    let mut scanner = scan(&dir.0).unwrap();
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("song.ini"), "").unwrap();
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("same")).unwrap();
+    let mut scanner = scan(dir.path()).unwrap();
     let mut count = 0;
     for _ in 0..15 {
         match scanner.next().transpose().unwrap() {
@@ -232,12 +211,12 @@ fn directory_symlinks_preserve_duplicates_and_stop_at_ten() {
 
 #[test]
 fn folder_picker_follows_native_name_order_and_hidden_setting() {
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     for name in ["z", "z2", "A", ".hidden", "Cø", "日本語"] {
-        fs::create_dir(dir.0.join(name)).unwrap();
+        fs::create_dir(dir.path().join(name)).unwrap();
     }
-    fs::write(dir.0.join("file.txt"), "").unwrap();
-    let root = &dir.0;
+    fs::write(dir.path().join("file.txt"), "").unwrap();
+    let root = dir.path();
     let names = |hidden| {
         performous::library::folders(root, hidden)
             .unwrap()
@@ -247,7 +226,7 @@ fn folder_picker_follows_native_name_order_and_hidden_setting() {
     };
     assert_eq!(names(false), ["A", "Cø", "z", "z2", "日本語"]);
     assert_eq!(names(true), [".hidden", "A", "Cø", "z", "z2", "日本語"]);
-    let missing = dir.0.join("missing");
+    let missing = dir.path().join("missing");
     assert!(performous::library::folders(&missing, true).is_err());
 }
 
@@ -255,12 +234,12 @@ fn folder_picker_follows_native_name_order_and_hidden_setting() {
 #[test]
 fn folder_picker_preserves_unix_bytes_and_skips_broken_links() {
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     let name = std::ffi::OsStr::from_bytes(b"\xfe");
-    fs::create_dir(dir.0.join(name)).unwrap();
-    symlink("missing", dir.0.join("broken")).unwrap();
-    symlink(&dir.0, dir.0.join("loop")).unwrap();
-    let names = performous::library::folders(&dir.0, false).unwrap();
+    fs::create_dir(dir.path().join(name)).unwrap();
+    symlink("missing", dir.path().join("broken")).unwrap();
+    symlink(dir.path(), dir.path().join("loop")).unwrap();
+    let names = performous::library::folders(dir.path(), false).unwrap();
     assert_eq!(names.len(), 2);
     assert_eq!(names[0], "loop");
     assert_eq!(names[1], name);
@@ -269,7 +248,7 @@ fn folder_picker_preserves_unix_bytes_and_skips_broken_links() {
 #[test]
 fn media_priority_explicit_paths_and_fallbacks() {
     use performous::library::{discover, types::MediaPath};
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     for file in [
         "album.png",
         "X [CO].JPG",
@@ -291,12 +270,12 @@ fn media_priority_explicit_paths_and_fallbacks() {
         "song.ogg",
         "z.ogg",
     ] {
-        fs::write(dir.0.join(file), "").unwrap();
+        fs::write(dir.path().join(file), "").unwrap();
     }
     let mut fields = std::array::from_fn::<_, 17, _>(|_| MediaPath { bytes: &[] });
-    let missing = dir.0.join("missing.avi");
+    let missing = dir.path().join("missing.avi");
     fields[2].bytes = missing.as_os_str().as_encoded_bytes();
-    let result = discover(dir.0.as_os_str().as_encoded_bytes(), &fields).unwrap();
+    let result = discover(dir.path().as_os_str().as_encoded_bytes(), &fields).unwrap();
     assert_eq!(result.missing.len(), 1);
     assert_eq!(result.missing[0].slot, 2);
     assert_eq!(result.missing[0].file, fields[2].bytes);
@@ -317,7 +296,7 @@ fn media_priority_explicit_paths_and_fallbacks() {
     ] {
         assert_eq!(
             result.found.iter().find(|f| f.slot == slot).unwrap().file,
-            dir.0.join(name).as_os_str().as_encoded_bytes()
+            dir.path().join(name).as_os_str().as_encoded_bytes()
         );
     }
     assert!(result.found.iter().all(|asset| asset.slot != 2));
@@ -326,7 +305,7 @@ fn media_priority_explicit_paths_and_fallbacks() {
 #[test]
 fn media_candidates_use_the_last_extension_and_keep_original_names() {
     use performous::library::{discover, types::MediaPath};
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     for file in [
         "Song Name [co].WeBp",
         "Z.BG.JpEg",
@@ -342,10 +321,10 @@ fn media_candidates_use_the_last_extension_and_keep_original_names() {
         "Z.png~",
         "no-extension",
     ] {
-        fs::write(dir.0.join(file), "").unwrap();
+        fs::write(dir.path().join(file), "").unwrap();
     }
     let fields = std::array::from_fn::<_, 17, _>(|_| MediaPath { bytes: &[] });
-    let result = discover(dir.0.as_os_str().as_encoded_bytes(), &fields).unwrap();
+    let result = discover(dir.path().as_os_str().as_encoded_bytes(), &fields).unwrap();
     assert_eq!(result.found.len(), 6);
     for (asset, (slot, file)) in result.found.iter().zip([
         (0, "Song Name [co].WeBp"),
@@ -356,15 +335,18 @@ fn media_candidates_use_the_last_extension_and_keep_original_names() {
         (16, "A Song.OpUs"),
     ]) {
         assert_eq!(asset.slot, slot);
-        assert_eq!(asset.file, dir.0.join(file).as_os_str().as_encoded_bytes());
+        assert_eq!(
+            asset.file,
+            dir.path().join(file).as_os_str().as_encoded_bytes()
+        );
     }
 }
 
 #[test]
 fn chart_open_errors_have_no_line_number() {
     use performous::library::{empty_chart, types::ParseReport};
-    let dir = Temp::new();
-    let file = dir.0.join("song.txt");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("song.txt");
     let mut chart = empty_chart(0);
     chart.filename = file.clone();
     let mut report = ParseReport::default();
@@ -385,8 +367,8 @@ fn chart_open_errors_have_no_line_number() {
 #[test]
 fn chart_read_size_and_format_precedence() {
     use performous::charts::{format, read_chart, types::Format};
-    let dir = Temp::new();
-    let file = dir.0.join("song.txt");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("song.txt");
     let path = file.as_path();
     for len in [0, 9, 10, 100000, 100001] {
         fs::write(&file, vec![b'a'; len]).unwrap();
@@ -403,11 +385,11 @@ fn chart_read_size_and_format_precedence() {
 #[test]
 fn exported_cover_resolves_relative_to_the_songlist_even_after_reexport() {
     use performous::library::{export_songs, types::ExportSong};
-    let root = Temp::new();
-    let dest = root.0.join("export");
+    let root = tempdir().unwrap();
+    let dest = root.path().join("export");
     let folder = dest.to_str().unwrap().as_bytes();
     for name in ["first.png", "replacement.png"] {
-        let cover = root.0.join(name);
+        let cover = root.path().join(name);
         fs::write(&cover, name).unwrap();
         let song = ExportSong {
             cover: cover.to_str().unwrap().as_bytes().to_vec(),
@@ -424,8 +406,8 @@ fn exported_cover_resolves_relative_to_the_songlist_even_after_reexport() {
 #[test]
 fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
     use performous::library::{export_songs, types::ExportSong};
-    let root = Temp::new();
-    let folder = root.0.to_str().unwrap().as_bytes();
+    let root = tempdir().unwrap();
+    let folder = root.path().to_str().unwrap().as_bytes();
     let song = ExportSong {
         artist_key: "Band,The__Song".into(),
         title_key: "Song__Band,The".into(),
@@ -434,8 +416,8 @@ fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
         cover: Vec::new(),
     };
     assert!(export_songs(folder, &[song]).unwrap().is_empty());
-    assert!(root.0.join("covers").is_dir());
-    let path = root.0.join("songlist.xml");
+    assert!(root.path().join("covers").is_dir());
+    let path = root.path().join("songlist.xml");
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -462,8 +444,8 @@ fn songlist_export_keeps_the_xml_layout_and_supplied_sort_keys() {
 #[test]
 fn refresh_keeps_last_duplicate_and_does_not_replace_cache_on_shutdown() {
     use performous::library::{progress, refresh};
-    let temp = Temp::new();
-    let path = temp.0.join("songs.json");
+    let temp = tempdir().unwrap();
+    let path = temp.path().join("songs.json");
     let file = path.to_str().unwrap();
     let state = progress();
     assert!(state.start());
@@ -540,9 +522,9 @@ fn library_clear_invalidates_view_even_when_the_new_scan_is_empty() {
 #[test]
 fn folder_menu_keeps_parent_and_settings_when_the_directory_disappears() {
     use performous::library::{directory, types::FolderAction as A};
-    let temp = Temp::new();
-    let base = temp.0.as_path();
-    let path = temp.0.join("Sub");
+    let temp = tempdir().unwrap();
+    let base = temp.path();
+    let path = temp.path().join("Sub");
     fs::create_dir(&path).unwrap();
     fs::create_dir(path.join("Music")).unwrap();
     fs::create_dir(path.join(".Hidden")).unwrap();
@@ -749,9 +731,9 @@ fn discovery_reserves_explicit_audio_before_matching_stem_names() {
         ("INSTRUMENTAL", "Instrumental", "guitar.ogg"),
         ("VOCALS", "Vocals", "bass.ogg"),
     ] {
-        let dir = Temp::new();
-        let root = dir.0.as_os_str().as_encoded_bytes();
-        fs::write(dir.0.join(file), "").unwrap();
+        let dir = tempdir().unwrap();
+        let root = dir.path().as_os_str().as_encoded_bytes();
+        fs::write(dir.path().join(file), "").unwrap();
         let mut chart = performous::library::empty_chart(0);
         let text = format!("#TITLE:T\n#ARTIST:A\n#BPM:120\n#{tag}:{file}\n: 0 1 4 hi\nE");
         chart.read_txt_header(&text, root, &mut 0, false).unwrap();
@@ -771,8 +753,8 @@ fn discovery_reserves_explicit_audio_before_matching_stem_names() {
 
 #[test]
 fn discovery_reserves_audio_by_file_identity() {
-    let dir = Temp::new();
-    let folder = dir.0.join("Album");
+    let dir = tempdir().unwrap();
+    let folder = dir.path().join("Album");
     fs::create_dir(&folder).unwrap();
     let root = folder.as_os_str().as_encoded_bytes();
     let vocals = folder.join("vocals.ogg");
@@ -807,22 +789,24 @@ fn discovery_reserves_audio_by_file_identity() {
 #[test]
 fn scanned_music_keeps_explicit_stems_and_retires_preview() {
     use performous::library::types::{MediaPath, Music};
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     for file in [
         "song.ogg",
         "preview.mp3",
         "drums_3.ogg",
+        "guitar_coop.ogg",
+        "guitar_rhythm.ogg",
         "vocals_2.ogg",
         "other.mp3",
     ] {
-        fs::write(dir.0.join(file), "").unwrap();
+        fs::write(dir.path().join(file), "").unwrap();
     }
     let mut music = Music::default();
-    let explicit = dir.0.join("other.mp3");
+    let explicit = dir.path().join("other.mp3");
     music.set_track("Vocals", explicit.as_os_str().as_encoded_bytes());
     let fields = std::array::from_fn::<_, 4, _>(|_| MediaPath { bytes: &[] });
     let discovered = music
-        .discover(dir.0.as_os_str().as_encoded_bytes(), &fields)
+        .discover(dir.path().as_os_str().as_encoded_bytes(), &fields)
         .unwrap();
     assert!(discovered.found.iter().any(|a| a.slot == 4));
     assert_eq!(music.stems.len(), 13);
@@ -830,12 +814,14 @@ fn scanned_music_keeps_explicit_stems_and_retires_preview() {
     for (name, file) in [
         ("background", "song.ogg"),
         ("Drums cymbals", "drums_3.ogg"),
+        ("Coop guitar", "guitar_coop.ogg"),
+        ("Rhythm guitar", "guitar_rhythm.ogg"),
         ("Vocals backing", "vocals_2.ogg"),
         ("Vocals", "other.mp3"),
     ] {
         assert_eq!(
             music.track(name),
-            dir.0.join(file).as_os_str().as_encoded_bytes()
+            dir.path().join(file).as_os_str().as_encoded_bytes()
         );
     }
 }
@@ -852,8 +838,8 @@ fn music_opens_native_names_and_checks_utf8_at_cache_write() {
 #[test]
 fn explicit_and_discovered_media_survive_cache_and_export() {
     use performous::{charts::types::Metadata, library::empty_chart};
-    let dir = Temp::new();
-    let root = dir.0.as_os_str().as_encoded_bytes();
+    let dir = tempdir().unwrap();
+    let root = dir.path().as_os_str().as_encoded_bytes();
     for file in [
         "song.ogg",
         "my clip.avi",
@@ -862,13 +848,13 @@ fn explicit_and_discovered_media_survive_cache_and_export() {
         "背景.jpg",
         "notes.mid",
     ] {
-        fs::write(dir.0.join(file), "").unwrap();
+        fs::write(dir.path().join(file), "").unwrap();
     }
     let mut meta = Metadata {
         title: "Test".into(),
         audio: "song.ogg".into(),
         video: "my clip.avi".into(),
-        background: dir.0.join("背景.jpg").to_str().unwrap().into(),
+        background: dir.path().join("背景.jpg").to_str().unwrap().into(),
         preview_start: 17.5,
         video_gap: 1.25,
         ..Default::default()
@@ -889,24 +875,27 @@ fn explicit_and_discovered_media_survive_cache_and_export() {
         (&restored.video, "my clip.avi"),
         (&restored.midi, "notes.mid"),
     ] {
-        assert_eq!(name.bytes, dir.0.join(file).as_os_str().as_encoded_bytes());
+        assert_eq!(
+            name.bytes,
+            dir.path().join(file).as_os_str().as_encoded_bytes()
+        );
     }
     assert_eq!(restored.export_row().unwrap().cover, restored.cover.bytes);
     assert_eq!(
         restored.music.backing_audio(),
-        dir.0.join("song.ogg").as_os_str().as_encoded_bytes()
+        dir.path().join("song.ogg").as_os_str().as_encoded_bytes()
     );
 }
 
 #[test]
 fn missing_explicit_movie_is_reported_without_picking_a_different_movie() {
-    let dir = Temp::new();
-    fs::write(dir.0.join("other.avi"), "").unwrap();
-    let missing = dir.0.join("specified.avi");
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("other.avi"), "").unwrap();
+    let missing = dir.path().join("specified.avi");
     let mut chart = performous::library::empty_chart(0);
     chart.video.bytes = missing.as_os_str().as_encoded_bytes().to_vec();
     let result = chart
-        .discover_media(dir.0.as_os_str().as_encoded_bytes())
+        .discover_media(dir.path().as_os_str().as_encoded_bytes())
         .unwrap();
     assert_eq!(result.missing.len(), 1);
     assert_eq!(result.missing[0].file, chart.video.bytes);
@@ -933,8 +922,8 @@ fn windows_media_resolves_drive_relative_root_relative_and_absolute_names() {
 #[test]
 fn midi_browser_and_gameplay_use_the_same_chart_and_reopen_the_file() {
     use performous::{library::empty_chart, midi};
-    let dir = Temp::new();
-    let file = dir.0.join("notes.mid");
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("notes.mid");
     let mut chart = empty_chart(17);
     chart.midi.bytes = file.as_os_str().as_encoded_bytes().to_vec();
     chart.info.start = 0.125;
@@ -1103,11 +1092,11 @@ fn live_txt_preserves_duet_ids_and_discards_empty_singer_slots() {
 #[test]
 fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
     use performous::library::{progress, types::Cache};
-    let temp = Temp::new();
-    let root = temp.0.as_path();
-    let filename = temp.0.join("notes.xml");
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let filename = root.join("notes.xml");
     fs::write(&filename, "").unwrap();
-    fs::write(temp.0.join("._chart.txt"), "").unwrap();
+    fs::write(root.join("._chart.txt"), "").unwrap();
     let state = progress();
     assert!(state.start());
     let data = Cache {
@@ -1158,7 +1147,7 @@ fn refresh_visits_repeated_roots_in_order_and_stops_before_the_next_file() {
         .unwrap();
         assert_eq!((files, ignored), (1, 1));
     }
-    let file = temp.0.join("songs.json");
+    let file = temp.path().join("songs.json");
     scan.save(file.to_str().unwrap(), &state).unwrap();
     assert_eq!(read_cache(file.to_str().unwrap()).unwrap().songs.len(), 2);
     let mut visits = 0;
@@ -1204,8 +1193,8 @@ fn folder_picker_updates_live_paths_without_duplicating_or_removing_stale_rows()
 #[test]
 fn songlist_follows_the_collator_and_preserves_the_file_on_invalid_order() {
     use performous::library::{export_ordered, types::ExportSong};
-    let root = Temp::new();
-    let folder = root.0.to_str().unwrap().as_bytes();
+    let root = tempdir().unwrap();
+    let folder = root.path().to_str().unwrap().as_bytes();
     let songs = [
         ExportSong {
             title: "second".into(),
@@ -1218,7 +1207,7 @@ fn songlist_follows_the_collator_and_preserves_the_file_on_invalid_order() {
     ];
     let errors = export_ordered(folder, &songs, &[1, 0]).unwrap();
     assert!(errors.is_empty());
-    let path = root.0.join("songlist.xml");
+    let path = root.path().join("songlist.xml");
     let xml = fs::read_to_string(&path).unwrap();
     assert!(xml.find("<title>first").unwrap() < xml.find("<title>second").unwrap());
     for order in [&[0, 3][..], &[0, 0], &[1]] {

@@ -263,17 +263,14 @@ mod tests {
     #[test]
     fn autodetection_lists_every_match_and_leaves_earlier_files_for_fallbacks() {
         use crate::library::{discover, types::MediaPath};
-        let root =
-            std::env::temp_dir().join(format!("performous-candidates-{}", std::process::id()));
-        std::fs::create_dir(&root).unwrap();
+        let root = tempfile::tempdir().unwrap();
         for file in ["album.png", "banner.jpg", "z-cover.png", "a.avi", "b.mp4"] {
-            std::fs::write(root.join(file), []).unwrap();
+            std::fs::write(root.path().join(file), []).unwrap();
         }
         let mut fields = std::array::from_fn::<_, 17, _>(|_| MediaPath { bytes: &[] });
-        let missing = root.join("missing.mid");
+        let missing = root.path().join("missing.mid");
         fields[3].bytes = missing.as_os_str().as_encoded_bytes();
-        let files = discover(root.as_os_str().as_encoded_bytes(), &fields).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
+        let files = discover(root.path().as_os_str().as_encoded_bytes(), &fields).unwrap();
         assert_eq!(files.found.len(), 3);
         assert!(files.found[0].file.ends_with(b"z-cover.png"));
         assert!(files.found[1].file.ends_with(b"banner.jpg"));

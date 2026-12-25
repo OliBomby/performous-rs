@@ -42,6 +42,11 @@ impl Order {
     }
 }
 
+enum TieBreak {
+    ScanOrder,
+    ScreenOrder,
+}
+
 impl Browser {
     pub fn rows(&self) -> &[Live] {
         &self.rows
@@ -103,96 +108,79 @@ impl Browser {
         };
         // Keep the previous rows alive until the new order is committed.
         // Selection follows the same live song even across duplicate roots.
-        self.sort_rows(&rows, access, true, false)?;
+        self.sort_rows(&rows, access, TieBreak::ScanOrder)?;
         self.rows = rows;
         Ok(())
     }
 
-    pub(crate) fn sort_view(
-        &mut self,
-        access: &SongAccess<'_>,
-        descending: bool,
-    ) -> Result<(), String> {
-        let rows = Arc::clone(&self.rows);
-        self.sort_rows(&rows, access, false, descending)
-    }
-
-    fn keys<'a>(
-        &self,
-        count: usize,
-        refresh: bool,
-        make: impl Fn(usize) -> Key<'a>,
-    ) -> Vec<Key<'a>> {
-        if refresh {
-            (0..count).map(make).collect()
-        } else {
-            self.visible.iter().copied().map(make).collect()
+    pub(super) fn sort_view(&mut self, access: &SongAccess<'_>) -> Result<(), String> {
+        if self.rows.len() != self.visible.len() {
+            return Err("Song list changed during sorting".into());
         }
+        let rows = Arc::clone(&self.rows);
+        self.sort_rows(&rows, access, TieBreak::ScreenOrder)
     }
 
     fn sort_rows(
         &mut self,
         rows: &[Live],
         access: &SongAccess<'_>,
-        refresh: bool,
-        descending: bool,
+        ties: TieBreak,
     ) -> Result<(), String> {
-        if !refresh && rows.len() != self.visible.len() {
-            return Err("Song list changed during sorting".into());
-        }
         let selected = self.selection();
-        let mode = self.order();
-        if matches!(
-            mode,
-            Order::Title
-                | Order::Artist
-                | Order::Edition
-                | Order::Genre
-                | Order::Language
-                | Order::Creator
-        ) {
-            let sensitive = access
-                .charts
-                .settings()
-                .read("game/case-sorting", Item::flag)?;
-            crate::collation::set_strength(sensitive);
-            let mut sort = crate::collation::SortKeys::new();
-            let mut keys = self.keys(rows.len(), refresh, |index| Key {
-                index,
-                selected: selected == Some(&rows[index].song),
-                number: 0,
-                text: &[],
-            });
-            keys.sort_by_cached_key(|key| mode.sort_key(&rows[key.index].song.read(), &mut sort));
-            self.store(keys.iter(), descending);
-            return Ok(());
-        }
-        let charts: Vec<_> = if mode == Order::Path {
-            rows.iter().map(|row| row.song.read()).collect()
-        } else {
-            Vec::new()
+        let make_key = |index: usize| Key {
+            index,
+            selected: selected == Some(&rows[index].song),
+            number: 0,
+            text: &[],
         };
-        let mut keys = self.keys(rows.len(), refresh, |index| {
-            let mut key = Key {
-                index,
-                selected: false,
-                number: 0,
-                text: &[],
-            };
-            let handle = &rows[index].song;
-            key.selected = selected == Some(handle);
-            match mode {
-                Order::Random => key.number = i64::from(handle.read().random_index),
-                Order::FileTime | Order::MostSung | Order::Score => (),
-                Order::Path => {
-                    key.text = charts[index].folder_bytes();
-                }
-                _ => unreachable!("text fields were sorted above"),
-            }
-            key
-        });
+        let mut keys: Vec<_> = match ties {
+            TieBreak::ScanOrder => (0..rows.len()).map(make_key).collect(),
+            TieBreak::ScreenOrder => self.visible.iter().copied().map(make_key).collect(),
+        };
+
+        // Path keys borrow the folder bytes until arrange finishes.
+        let charts: Vec<_>;
+        let mode = self.order();
         match mode {
-            Order::Score | Order::MostSung if !keys.is_empty() => {
+            Order::Title
+            | Order::Artist
+            | Order::Edition
+            | Order::Genre
+            | Order::Language
+            | Order::Creator => {
+                let sensitive = access
+                    .charts
+                    .settings()
+                    .read("game/case-sorting", Item::flag)?;
+                crate::collation::set_strength(sensitive);
+                let mut sort = crate::collation::SortKeys::new();
+                keys.sort_by_cached_key(|key| {
+                    mode.sort_key(&rows[key.index].song.read(), &mut sort)
+                });
+                self.store(keys.iter(), false);
+                return Ok(());
+            }
+            Order::Path => {
+                charts = rows.iter().map(|row| row.song.read()).collect();
+                for key in &mut keys {
+                    key.text = charts[key.index].folder_bytes();
+                }
+                #[cfg(windows)]
+                {
+                    let ranks =
+                        crate::platform::paths::order(keys.iter().map(|key| Some(key.text)))?;
+                    self.store(ranks.into_iter().map(|i| &keys[i]), false);
+                    return Ok(());
+                }
+            }
+            Order::Random => {
+                for key in &mut keys {
+                    key.number = i64::from(rows[key.index].song.read().random_index);
+                }
+            }
+            Order::Score | Order::MostSung if keys.is_empty() => {}
+            Order::Score | Order::MostSung => {
                 let book = access.book;
                 let level = access
                     .charts
@@ -215,15 +203,8 @@ impl Browser {
                 // Capture all timestamps before waking the asynchronous logger.
                 log_times(rows, &keys).map_err(|e| e.to_string())?;
             }
-            #[cfg(windows)]
-            Order::Path => {
-                let ranks = crate::platform::paths::order(keys.iter().map(|key| Some(key.text)))?;
-                self.store(ranks.into_iter().map(|i| &keys[i]), descending);
-                return Ok(());
-            }
-            _ => {}
         }
-        self.arrange(&mut keys, descending);
+        self.arrange(&mut keys, false);
         Ok(())
     }
 }
@@ -459,27 +440,37 @@ mod tests {
 
     #[test]
     fn refresh_uses_scan_order_and_resort_uses_the_previous_screen_order() {
-        let mut browser = new_browser(0);
-        let mut numbers = [19, 3, 10, 4];
-        let key = |n: &[i64; 4], i: usize| Key {
-            index: i,
-            selected: i == 0 || i == 1,
-            number: n[i],
-            text: &[],
+        use crate::{
+            catalog::types::Text,
+            library::{Song, store},
+            scores::Book,
         };
-        let mut keys = browser.keys(numbers.len(), true, |i| key(&numbers, i));
-        browser.arrange(&mut keys, false);
+        let store = store();
+        for (id, random) in [19, 3, 10, 4].into_iter().enumerate() {
+            store.publish(id as u32, Song::new(empty_chart(random)));
+        }
+        let access = SongAccess {
+            store: &store,
+            book: &Book::new("unused"),
+            charts: &Text,
+        };
+        let mut browser = new_browser(Order::Random as u16);
+        browser.refresh(&access).unwrap();
         assert_eq!(browser.visible(), [1, 3, 2, 0]);
-        numbers.fill(0);
-        keys = browser.keys(numbers.len(), false, |i| key(&numbers, i));
-        browser.arrange(&mut keys, true);
-        assert_eq!(browser.visible(), [0, 2, 3, 1]);
-        assert_eq!(browser.target(), 0);
-        keys = browser.keys(2, true, |i| key(&numbers, i));
-        browser.arrange(&mut keys, false);
-        assert_eq!(browser.visible(), [0, 1]);
-        keys = browser.keys(0, true, |i| key(&numbers, i));
-        browser.arrange(&mut keys, false);
+        browser.navigate(1, false);
+
+        // Every chart has the same folder, so the path sort ties all four.
+        browser.change_order(Order::Path as i32);
+        browser.sort_view(&access).unwrap();
+        assert_eq!(browser.visible(), [1, 3, 2, 0]);
+        assert_eq!(browser.target(), 1);
+
+        browser.refresh(&access).unwrap();
+        assert_eq!(browser.visible(), [0, 1, 2, 3]);
+        assert_eq!(browser.target(), 3);
+
+        store.clear();
+        browser.refresh(&access).unwrap();
         assert!(browser.visible().is_empty());
         assert_eq!(browser.target(), 0);
     }

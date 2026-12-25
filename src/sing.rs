@@ -526,33 +526,36 @@ pub fn join(device: DevType, button: u32, previous: Join) -> Join {
 }
 
 pub fn shortcut(scancode: u32, shift: bool, dance: bool) -> Shortcut {
-    use Shortcut as S;
-    match scancode {
-        5 if shift => S::GenerateOffVocal,
-        5 => S::CycleAudio,
-        6 => S::Suppress,
-        22 => S::Synth,
-        25 => S::Vocals,
-        14 => S::Karaoke,
-        11 => S::Text,
-        15 => S::LyricShadow,
-        26 => S::Pitch,
-        4 => S::Webcam,
-        54 => S::VideoEarlier,
-        55 => S::VideoLater,
-        62 => S::AdjustGap(if shift { -100 } else { -10 }),
-        63 => S::AdjustGap(if shift { 100 } else { 10 }),
-        64 => S::ResetGap,
-        45 => S::RoundTripDown,
-        46 => S::RoundTripUp,
-        47 => S::ControllerEarlier,
-        48 => S::ControllerLater,
-        74 if !dance => S::Home,
-        80 if !dance => S::Backward,
-        79 => S::Forward,
-        21 if shift => S::Reload,
-        21 => S::Restart,
-        _ => S::Ignore,
+    use sdl2::keyboard::Scancode;
+    let Some(key) = Scancode::from_i32(scancode as i32) else {
+        return Shortcut::Ignore;
+    };
+    match key {
+        Scancode::B if shift => Shortcut::GenerateOffVocal,
+        Scancode::B => Shortcut::CycleAudio,
+        Scancode::C => Shortcut::Suppress,
+        Scancode::S => Shortcut::Synth,
+        Scancode::V => Shortcut::Vocals,
+        Scancode::K => Shortcut::Karaoke,
+        Scancode::H => Shortcut::Text,
+        Scancode::L => Shortcut::LyricShadow,
+        Scancode::W => Shortcut::Pitch,
+        Scancode::A => Shortcut::Webcam,
+        Scancode::Comma => Shortcut::VideoEarlier,
+        Scancode::Period => Shortcut::VideoLater,
+        Scancode::F5 => Shortcut::AdjustGap(if shift { -100 } else { -10 }),
+        Scancode::F6 => Shortcut::AdjustGap(if shift { 100 } else { 10 }),
+        Scancode::F7 => Shortcut::ResetGap,
+        Scancode::Minus => Shortcut::RoundTripDown,
+        Scancode::Equals => Shortcut::RoundTripUp,
+        Scancode::LeftBracket => Shortcut::ControllerEarlier,
+        Scancode::RightBracket => Shortcut::ControllerLater,
+        Scancode::Home if !dance => Shortcut::Home,
+        Scancode::Left if !dance => Shortcut::Backward,
+        Scancode::Right => Shortcut::Forward,
+        Scancode::R if shift => Shortcut::Reload,
+        Scancode::R => Shortcut::Restart,
+        _ => Shortcut::Ignore,
     }
 }
 

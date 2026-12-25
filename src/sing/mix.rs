@@ -96,9 +96,9 @@ impl Stage {
             mute,
             single: false,
         };
-        let names: &[&str] = if !music.track("Instrumental").is_empty() {
+        let names: &[&str] = if music.has_track("Instrumental") {
             &["background", "Instrumental", "Vocals"]
-        } else if !music.track("Vocals").is_empty() {
+        } else if music.has_track("Vocals") {
             &["Vocals"]
         } else {
             &[]
@@ -110,7 +110,7 @@ impl Stage {
     }
 
     pub fn band_mix(&mut self, music: &Music, mute: bool) -> &[Stream] {
-        let stems = music.stems.iter().filter(|stem| !stem.file.is_empty());
+        let stems = music.playable_stems();
         let count = stems.clone().count();
         let mix = Mix {
             inactive: inactive_backing(music, mute),

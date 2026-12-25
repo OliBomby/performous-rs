@@ -105,7 +105,8 @@ pub(crate) fn numbered(
 
 #[test]
 fn overlapping_saves_only_remove_their_own_temporary_file() {
-    let dir = std::env::temp_dir().join(format!("performous-overlap-{}", std::process::id()));
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("scores");
     let file = dir.join("scores.xml");
     let result = replace_file(&file, |outer| {
         outer.write_all(b"partial")?;
@@ -114,7 +115,6 @@ fn overlapping_saves_only_remove_their_own_temporary_file() {
     });
     let saved = fs::read(&file);
     let count = fs::read_dir(&dir).unwrap().count();
-    fs::remove_dir_all(dir).unwrap();
     assert_eq!(result.unwrap_err().to_string(), "abandoned save");
     assert_eq!(saved.unwrap(), b"complete");
     assert_eq!(count, 1);

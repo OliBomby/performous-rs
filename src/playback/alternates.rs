@@ -4,7 +4,7 @@ use crate::library::{self, types::Music};
 use lofty::file::FileType;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
 pub(super) fn is_audio(path: &Path) -> bool {
@@ -43,12 +43,11 @@ pub(super) fn find(
         .map(|entry| entry.path())
         .filter(|file| file != backing && is_audio(file) && !Music::reserved_stem(file))
         .collect();
-    for stem in &files.stems {
+    for stem in files.playable_stems() {
         if candidates.is_empty() || stop.stopped() {
             return Vec::new();
         }
         if stem.name != "background"
-            && !stem.file.is_empty()
             && let Ok(path) = library::native_path(&stem.file).and_then(dunce::canonicalize)
         {
             candidates.retain(|file| file != &path);
@@ -160,6 +159,20 @@ impl State {
         }
     }
 
+    fn take_unused_reader(&mut self, target: usize) -> Option<AudioReader> {
+        for (index, choice) in self.choices.iter_mut().enumerate() {
+            if index == target || index == self.playing {
+                continue;
+            }
+            if let Source::File(reader) = &mut choice.source
+                && let Some(unused) = reader.take()
+            {
+                return Some(unused);
+            }
+        }
+        None
+    }
+
     fn remove_failed(&mut self, index: usize) {
         self.choices.remove(index);
         if self.playing > index {
@@ -180,12 +193,16 @@ struct Pending {
 }
 
 impl Pending {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn load(&self, choices: Vec<Choice>, rate: u32) {
         if choices.is_empty() || self.stop.stopped() {
             return;
         }
         {
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut state = self.lock();
             state.requested %= choices.len();
             state.choices = choices;
             if let Some(path) = state.generated.take() {
@@ -193,25 +210,11 @@ impl Pending {
             }
         }
         while !self.stop.stopped() {
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut state = self.lock();
             let target = state.target();
-            let playing = state.playing;
             // Do not open a third reader even transiently. Release the lock
             // before joining, opening a file or waiting for the next switch.
-            if let Some(old) = state
-                .choices
-                .iter_mut()
-                .enumerate()
-                .find_map(|(i, choice)| {
-                    if i != target
-                        && i != playing
-                        && let Source::File(reader) = &mut choice.source
-                    {
-                        return reader.take();
-                    }
-                    None
-                })
-            {
+            if let Some(old) = state.take_unused_reader(target) {
                 drop(state);
                 drop(old);
                 continue;
@@ -226,7 +229,7 @@ impl Pending {
             let file = state.choices[target].path.clone();
             drop(state);
             let result = stems::open_audio(file.as_os_str().as_encoded_bytes(), rate);
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut state = self.lock();
             match result {
                 Ok(reader) => state.choices[target].source = Source::File(Some(reader)),
                 Err(_) => state.remove_failed(target),
@@ -273,11 +276,7 @@ impl Alternates {
         if backing != self.backing {
             return false;
         }
-        self.pending
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .add_file(path);
+        self.pending.lock().add_file(path);
         self.wake();
         true
     }
@@ -294,7 +293,7 @@ impl Alternates {
     }
 
     pub(super) fn cycle(&self) -> Option<String> {
-        let mut state = self.pending.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.pending.lock();
         // Keep early presses during discovery without waiting on filesystem I/O.
         if state.choices.len() == 1 {
             return None;

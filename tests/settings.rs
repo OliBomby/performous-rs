@@ -174,7 +174,8 @@ fn changes_snap_to_step_clamp_and_wrap_without_overflow() {
 
 #[test]
 fn saved_settings_promote_the_selected_option_and_escape_values() {
-    let path = std::env::temp_dir().join(format!("performous-settings-{}.xml", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.xml");
     let entries = [
         Output {
             name: "game/list".into(),

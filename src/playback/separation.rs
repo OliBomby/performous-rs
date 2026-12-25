@@ -47,10 +47,10 @@ impl Generator {
         if music.backing_audio().is_empty() {
             return "No backing audio to separate".into();
         }
-        if !music.track("Instrumental").is_empty() {
+        if music.has_track("Instrumental") {
             return "Instrumental already available".into();
         }
-        if !music.track("Vocals").is_empty() {
+        if music.has_track("Vocals") {
             return "Separate vocals available (Ctrl+V)".into();
         }
         let backing = music.backing_audio().to_vec();

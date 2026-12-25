@@ -4,33 +4,14 @@ use performous::image::{
 };
 use png::{BitDepth, ColorType};
 use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-struct Temp(PathBuf);
-impl Temp {
-    fn new() -> Temp {
-        static ID: AtomicUsize = AtomicUsize::new(0);
-        Temp(std::env::temp_dir().join(format!(
-            "performous-image-{}-{}",
-            std::process::id(),
-            ID.fetch_add(1, Ordering::Relaxed)
-        )))
-    }
-    fn name(&self) -> &[u8] {
-        self.0.as_os_str().as_encoded_bytes()
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
+use tempfile::tempdir;
 
 #[test]
 fn signatures_require_twelve_bytes_and_svg_can_span_reads() {
-    let file = Temp::new();
-    assert_eq!(identify(file.name()), Kind::Unknown);
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("input");
+    let name = file.as_os_str().as_encoded_bytes();
+    assert_eq!(identify(name), Kind::Unknown);
     for (header, kind) in [
         (b"\xff\xd8".as_slice(), Kind::Jpeg),
         (b"\x89PNG\r\n\x1a\n", Kind::Png),
@@ -43,16 +24,16 @@ fn signatures_require_twelve_bytes_and_svg_can_span_reads() {
     ] {
         let mut bytes = header.to_vec();
         bytes.resize(12, 0);
-        fs::write(&file.0, &bytes).unwrap();
-        assert_eq!(identify(file.name()), kind);
-        fs::write(&file.0, &bytes[..11]).unwrap();
-        assert_eq!(identify(file.name()), Kind::Unknown);
+        fs::write(&file, &bytes).unwrap();
+        assert_eq!(identify(name), kind);
+        fs::write(&file, &bytes[..11]).unwrap();
+        assert_eq!(identify(name), Kind::Unknown);
     }
     for pad in [0, 9, 10, 11, 8198, 8200, 8201, 90000] {
         let mut data = vec![b' '; pad];
         data.extend_from_slice(b"<svg width=\"4\"/>");
-        fs::write(&file.0, data).unwrap();
-        assert_eq!(identify(file.name()), Kind::Svg);
+        fs::write(&file, data).unwrap();
+        assert_eq!(identify(name), Kind::Svg);
     }
     assert_eq!(mime(Kind::Jpeg), "image/jpg");
     assert_eq!(mime(Kind::Unknown), "application/octet-stream");
@@ -76,7 +57,9 @@ fn encode(color: ColorType, depth: BitDepth, data: &[u8]) -> Vec<u8> {
 
 #[test]
 fn expands_palette_grayscale_and_rgb_without_premultiplying_and_strips_low_bits() {
-    let file = Temp::new();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("input");
+    let name = file.as_os_str().as_encoded_bytes();
     for (color, depth, input, expected) in [
         (
             ColorType::Indexed,
@@ -111,8 +94,8 @@ fn expands_palette_grayscale_and_rgb_without_premultiplying_and_strips_low_bits(
             [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
         ),
     ] {
-        fs::write(&file.0, encode(color, depth, input)).unwrap();
-        let mut png = open_png(file.name()).unwrap();
+        fs::write(&file, encode(color, depth, input)).unwrap();
+        let mut png = open_png(name).unwrap();
         assert_eq!(
             png.size(),
             Size {
@@ -134,11 +117,13 @@ fn incomplete_png_data_cannot_supply_a_frame() {
         BitDepth::Eight,
         &[1, 2, 3, 4, 5, 6, 7, 8, 9],
     );
-    let file = Temp::new();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("input");
+    let name = file.as_os_str().as_encoded_bytes();
     for len in 0..bytes.len() - 17 {
-        fs::write(&file.0, &bytes[..len]).unwrap();
+        fs::write(&file, &bytes[..len]).unwrap();
         assert!(
-            open_png(file.name())
+            open_png(name)
                 .and_then(|mut png| png.decode(&mut [0; 12]))
                 .is_err()
         );
@@ -231,9 +216,8 @@ fn check_png(file: &std::path::Path, color: ColorType, expected: &[u8]) {
 #[test]
 fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
     use performous::image::{Screenshot, save_screenshot};
-    let home = Temp::new();
-    fs::create_dir(&home.0).unwrap();
-    let first = home.0.join("Performous_1.png");
+    let home = tempdir().unwrap();
+    let first = home.path().join("Performous_1.png");
     fs::write(&first, b"saved").unwrap();
     let size = Size {
         width: 2,
@@ -246,39 +230,45 @@ fn screenshots_skip_used_numbers_and_drop_rgb_padding_before_writing() {
     assert_eq!(screenshot.size(), size);
     let pixels = screenshot.pixels();
     pixels.copy_from_slice(&[7, 8, 9, 10, 11, 12, 77, 88, 1, 2, 3, 4, 5, 6, 99, 111]);
-    assert!(save_screenshot(&home.0, size, &pixels[..15]).is_err());
-    let second = home.0.join("Performous_2.png");
-    assert_eq!(screenshot.save(&home.0).unwrap(), second);
+    assert!(save_screenshot(home.path(), size, &pixels[..15]).is_err());
+    let second = home.path().join("Performous_2.png");
+    assert_eq!(screenshot.save(home.path()).unwrap(), second);
     assert_eq!(fs::read(first).unwrap(), b"saved");
     check_png(
         &second,
         ColorType::Rgb,
         &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     );
-    fs::remove_dir_all(&home.0).unwrap();
 }
 
 #[test]
 fn cache_keeps_premultiplied_rgba_and_ignores_stale_or_missing_files() {
     use performous::image::{cache_current, save_svg_cache, svg_cache_path};
-    let root = Temp::new();
-    let source = Temp::new();
-    let name = svg_cache_path(root.name(), b"theme", "art/星.svg".as_bytes(), 1.2751).unwrap();
+    let root = tempdir().unwrap();
+    let source = root.path().join("art.svg");
+    let name = svg_cache_path(
+        root.path().as_os_str().as_encoded_bytes(),
+        b"theme",
+        "art/星.svg".as_bytes(),
+        1.2751,
+    )
+    .unwrap();
     let file = root
-        .0
+        .path()
         .join("misc")
         .join("theme")
         .join("星.svg.cache_1.28.premul.png");
     assert_eq!(name, file.as_os_str().as_encoded_bytes());
-    fs::write(&source.0, b"<svg/>").unwrap();
-    assert!(!cache_current(source.name(), &name));
+    fs::write(&source, b"<svg/>").unwrap();
+    let source = source.as_os_str().as_encoded_bytes();
+    assert!(!cache_current(source, &name));
     let size = Size {
         width: 1,
         height: 2,
     };
     let pixels = [0, 0, 0, 0, 1, 5, 7, 8];
     save_svg_cache(&name, size, &pixels).unwrap();
-    assert!(cache_current(source.name(), &name));
+    assert!(cache_current(source, &name));
     assert!(save_svg_cache(&name, size, &pixels[..7]).is_err());
     check_png(&file, ColorType::Rgba, &pixels);
     fs::File::options()
@@ -287,8 +277,7 @@ fn cache_keeps_premultiplied_rgba_and_ignores_stale_or_missing_files() {
         .unwrap()
         .set_modified(std::time::UNIX_EPOCH)
         .unwrap();
-    assert!(!cache_current(source.name(), &name));
+    assert!(!cache_current(source, &name));
     save_svg_cache(&name, size, &[128; 8]).unwrap();
     check_png(&file, ColorType::Rgba, &[128; 8]);
-    fs::remove_dir_all(&root.0).unwrap();
 }

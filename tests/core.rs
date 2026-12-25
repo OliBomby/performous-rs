@@ -144,6 +144,18 @@ fn ultrastar_duets_and_invalid_rows() {
 }
 
 #[test]
+fn ultrastar_player_change_restores_the_header_tempo_and_gap() {
+    let meta = Metadata {
+        bpm: 120.,
+        gap: 0.5,
+        ..Default::default()
+    };
+    let lyrics = charts::ultrastar("B 0 60\n: 4 2 9 a\nP2\n: 4 2 9 b\nE", &mut 1, &meta).unwrap();
+    assert_eq!(lyrics.voices[&1].notes[0].begin, 1.5);
+    assert_eq!(lyrics.voices[&2].notes[0].begin, 1.0);
+}
+
+#[test]
 fn ultrastar_shared_break_follows_each_singers_last_note() {
     let meta = charts::txt_header(
         "#VERSION:1.1.0\n#BPM:120\n#P1:A\n#P2:B\n",

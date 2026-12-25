@@ -466,10 +466,17 @@ pub fn steps(
     Ok(tracks)
 }
 
-fn tempo(map: &mut Vec<Tempo>, tick: f64, bpm: f32, gap: f64) -> Result<(), &'static str> {
-    if !(1.0..1e12).contains(&f64::from(bpm)) {
+// A chart tick is a quarter of a beat.
+fn seconds_per_tick(bpm: f32) -> Result<f64, &'static str> {
+    let bpm = f64::from(bpm);
+    if !(1.0..1e12).contains(&bpm) {
         return Err("Invalid BPM value");
     }
+    Ok(15.0 / bpm)
+}
+
+fn tempo(map: &mut Vec<Tempo>, tick: f64, bpm: f32, gap: f64) -> Result<(), &'static str> {
+    let step = seconds_per_tick(bpm)?;
     if map.last().is_some_and(|t| t.tick >= tick) {
         map.pop();
     }
@@ -478,21 +485,14 @@ fn tempo(map: &mut Vec<Tempo>, tick: f64, bpm: f32, gap: f64) -> Result<(), &'st
     } else {
         seconds(map, tick)?
     };
-    map.push(Tempo {
-        tick,
-        begin,
-        step: 15.0 / f64::from(bpm),
-    });
+    map.push(Tempo { tick, begin, step });
     Ok(())
 }
 
 pub fn initial_tempo(bpm: f32, gap: f64) -> Result<Tempo, &'static str> {
-    if !(1.0..1e12).contains(&f64::from(bpm)) {
-        return Err("Invalid BPM value");
-    }
     Ok(Tempo {
         tick: 0.0,
         begin: gap,
-        step: 15.0 / f64::from(bpm),
+        step: seconds_per_tick(bpm)?,
     })
 }

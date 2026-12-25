@@ -92,8 +92,7 @@ impl Chart {
             &crate::settings::translate("Together"),
         )?;
         self.vocals.xml_singers(&singers);
-        let joint = self.vocals.find(TOGETHER);
-        if joint < self.vocals.tracks.len() {
+        if let Some(joint) = self.vocals.index_of(TOGETHER) {
             // Normalization consumes the original syllables, so combine first.
             self.import_part(joint, charts::together(&tracks), changes)?;
         }

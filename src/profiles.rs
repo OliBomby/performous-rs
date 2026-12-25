@@ -796,10 +796,10 @@ mod matching {
     #[test]
     fn profile_picture_search_prefers_the_selected_theme_and_keeps_saved_names() {
         use crate::assets::{open_installation, types::SystemPaths};
-        let root = std::env::temp_dir().join(format!("performous-pictures-{}", std::process::id()));
-        std::fs::create_dir(&root).unwrap();
+        let root = tempfile::tempdir().unwrap();
         let image = |theme: &str| {
-            root.join("themes")
+            root.path()
+                .join("themes")
                 .join(theme)
                 .join("pictures")
                 .join("Sam.png")
@@ -809,8 +809,8 @@ mod matching {
             std::fs::write(image(theme), b"").unwrap();
         }
         let search = open_installation(SystemPaths {
-            base: root.clone(),
-            share: root.clone(),
+            base: root.path().to_path_buf(),
+            share: root.path().to_path_buf(),
             ..Default::default()
         })
         .unwrap();
@@ -827,7 +827,6 @@ mod matching {
         }
         assert!(player.picture_path(&search, "custom").unwrap().is_empty());
         assert_eq!(player.picture, "Sam.png");
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

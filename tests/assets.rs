@@ -2,35 +2,14 @@ use performous::assets::{backgrounds, read_file, roots, types::Name};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use tempfile::{TempDir, tempdir};
 
-struct Temp(PathBuf);
-
-impl Temp {
-    fn new() -> Temp {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static ID: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "performous-assets-{}-{}",
-            std::process::id(),
-            ID.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&path).unwrap();
-        Temp(path)
-    }
-
-    fn put(&self, file: &str) -> PathBuf {
-        let mut path = self.0.clone();
-        path.extend(file.split('/'));
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, file.as_bytes()).unwrap();
-        path
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+fn put(dir: &TempDir, file: &str) -> PathBuf {
+    let mut path = dir.path().to_path_buf();
+    path.extend(file.split('/'));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, file.as_bytes()).unwrap();
+    path
 }
 
 fn bytes(path: &Path) -> &[u8] {
@@ -72,14 +51,18 @@ fn expands_only_leading_components_in_the_order_of_the_previous_search_path() {
 
 #[test]
 fn selected_theme_beats_default_and_web_assets_follow_the_theme_root() {
-    let a = Temp::new();
-    let b = Temp::new();
-    let search = roots(Path::new(""), vec![a.0.clone().into(), b.0.clone().into()]).unwrap();
-    let default = a.put("themes/default/card.svg");
-    a.put("themes/Été/www/card.svg");
-    let selected = b.put("themes/Été/card.svg");
-    let script = a.put("themes/Été/www/js/app.js");
-    a.put("app.js");
+    let a = tempdir().unwrap();
+    let b = tempdir().unwrap();
+    let search = roots(
+        Path::new(""),
+        [&a, &b].map(|dir| dir.path().to_path_buf().into()),
+    )
+    .unwrap();
+    let default = put(&a, "themes/default/card.svg");
+    put(&a, "themes/Été/www/card.svg");
+    let selected = put(&b, "themes/Été/card.svg");
+    let script = put(&a, "themes/Été/www/js/app.js");
+    put(&a, "app.js");
     assert_eq!(
         search
             .themes()
@@ -102,22 +85,26 @@ fn selected_theme_beats_default_and_web_assets_follow_the_theme_root() {
         read_file(&web.found.bytes).unwrap(),
         "themes/Été/www/js/app.js".as_bytes()
     );
-    assert!(search.lookup("Été", bytes(&a.0)).is_err());
+    assert!(search.lookup("Été", bytes(a.path())).is_err());
     let missing = search.lookup("Été", b"missing").unwrap();
     assert!(missing.found.bytes.is_empty());
     assert_eq!(missing.tried.len(), 9);
-    assert!(read_file(bytes(&a.0)).is_err());
-    assert!(read_file(bytes(&a.0.join("missing"))).is_err());
+    assert!(read_file(bytes(a.path())).is_err());
+    assert!(read_file(bytes(&a.path().join("missing"))).is_err());
 }
 
 #[test]
 fn font_discovery_is_recursive_and_takes_the_first_file_per_basename() {
-    let a = Temp::new();
-    let b = Temp::new();
-    let first = a.put("themes/default/fonts/nested/face.ttf");
-    b.put("themes/default/fonts/face.ttf");
-    let last = b.put("fonts/last.ttf");
-    let search = roots(Path::new(""), vec![a.0.clone().into(), b.0.clone().into()]).unwrap();
+    let a = tempdir().unwrap();
+    let b = tempdir().unwrap();
+    let first = put(&a, "themes/default/fonts/nested/face.ttf");
+    put(&b, "themes/default/fonts/face.ttf");
+    let last = put(&b, "fonts/last.ttf");
+    let search = roots(
+        Path::new(""),
+        [&a, &b].map(|dir| dir.path().to_path_buf().into()),
+    )
+    .unwrap();
     assert_eq!(
         search.files("default", b"fonts").unwrap(),
         [
@@ -130,8 +117,8 @@ fn font_discovery_is_recursive_and_takes_the_first_file_per_basename() {
 
 #[test]
 fn background_worker_hands_off_once_then_preincrements_and_wraps() {
-    let dir = Temp::new();
-    let search = roots(Path::new(""), vec![dir.0.clone().into()]).unwrap();
+    let dir = tempdir().unwrap();
+    let search = roots(Path::new(""), [dir.path().to_path_buf().into()]).unwrap();
     let mut empty = backgrounds(&search).unwrap();
     assert!(empty.collect_ready().is_empty());
     assert!(empty.advance().is_empty());
@@ -145,7 +132,7 @@ fn background_worker_hands_off_once_then_preincrements_and_wraps() {
         "song.ogg",
         "bad.png~",
     ] {
-        dir.put(&format!("backgrounds/{f}"));
+        put(&dir, &format!("backgrounds/{f}"));
     }
     let mut list = backgrounds(&search).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -171,11 +158,11 @@ fn background_worker_hands_off_once_then_preincrements_and_wraps() {
 #[test]
 fn unix_resource_names_retain_non_utf8_bytes() {
     use std::os::unix::ffi::OsStrExt;
-    let dir = Temp::new();
+    let dir = tempdir().unwrap();
     let name = b"\xff.png";
-    let file = dir.0.join(std::ffi::OsStr::from_bytes(name));
+    let file = dir.path().join(std::ffi::OsStr::from_bytes(name));
     fs::write(&file, b"data").unwrap();
-    let search = roots(Path::new(""), vec![dir.0.clone().into()]).unwrap();
+    let search = roots(Path::new(""), [dir.path().to_path_buf().into()]).unwrap();
     assert_eq!(
         search.lookup("default", name).unwrap().found.bytes,
         bytes(&file)
@@ -185,27 +172,27 @@ fn unix_resource_names_retain_non_utf8_bytes() {
 #[test]
 fn profiler_rotates_five_generations_and_truncates_the_live_file() {
     use performous::logging::open_log;
-    let temp = Temp::new();
-    let live = temp.0.join("profiler.txt");
+    let temp = tempdir().unwrap();
+    let live = temp.path().join("profiler.txt");
     for id in 0..7 {
         fs::write(&live, [id]).unwrap();
         drop(open_log(bytes(&live), b"header", false).unwrap());
         assert_eq!(fs::read(&live).unwrap(), b"header\n");
     }
     for i in 1..=5 {
-        let data = fs::read(temp.0.join(format!("profiler.{i}.txt"))).unwrap();
+        let data = fs::read(temp.path().join(format!("profiler.{i}.txt"))).unwrap();
         assert_eq!(data, [7 - i]);
     }
-    assert!(!temp.0.join("profiler.6.txt").exists());
+    assert!(!temp.path().join("profiler.6.txt").exists());
 }
 
 #[test]
 fn file_time_labels_keep_the_install_folder_and_respect_component_boundaries() {
-    let tmp = Temp::new();
-    let base = dunce::canonicalize(&tmp.0).unwrap().join("game");
-    let child = tmp.put("game/music/first/song.txt");
-    let next = tmp.put("game/music/second/song.txt");
-    let outside = tmp.put("game-extra/music/song.txt");
+    let tmp = tempdir().unwrap();
+    let base = dunce::canonicalize(tmp.path()).unwrap().join("game");
+    let child = put(&tmp, "game/music/first/song.txt");
+    let next = put(&tmp, "game/music/second/song.txt");
+    let outside = put(&tmp, "game-extra/music/song.txt");
     let mut names = performous::assets::LogPaths::new(&base);
     assert_eq!(names.folder(bytes(&base)), Name::from(base.clone()));
     for (file, name) in [(child, "first"), (next, "second")] {
@@ -227,8 +214,8 @@ fn file_time_labels_keep_the_install_folder_and_respect_component_boundaries() {
 #[test]
 fn file_time_labels_recheck_links_on_each_sort_and_keep_native_bytes() {
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
-    let tmp = Temp::new();
-    let base = dunce::canonicalize(&tmp.0).unwrap();
+    let tmp = tempdir().unwrap();
+    let base = dunce::canonicalize(tmp.path()).unwrap();
     let link = base.join("library");
     let leaf = std::ffi::OsStr::from_bytes(b"song\xff");
     for parent in ["one", "two"] {
@@ -267,8 +254,8 @@ fn song_folders_keep_system_priority_and_repeated_roots() {
 #[test]
 fn rotating_desktop_log_keeps_five_backups_and_preserves_binary_messages() {
     use performous::logging::open_log;
-    let temp = Temp::new();
-    let live = temp.0.join("é/infolog.txt");
+    let temp = tempdir().unwrap();
+    let live = temp.path().join("é/infolog.txt");
     for id in 0..7 {
         let mut log = open_log(bytes(&live), b"header\n", true).unwrap();
         log.record(&[id, 0xff]).unwrap();
@@ -288,8 +275,8 @@ fn rotating_desktop_log_keeps_five_backups_and_preserves_binary_messages() {
 #[test]
 fn blocked_log_rotation_leaves_the_live_file_intact() {
     use performous::logging::open_log;
-    let temp = Temp::new();
-    let live = temp.put("infolog.txt");
+    let temp = tempdir().unwrap();
+    let live = put(&temp, "infolog.txt");
     fs::create_dir(live.with_extension("1.txt")).unwrap();
     assert!(open_log(bytes(&live), b"header", true).is_err());
     assert_eq!(fs::read(&live).unwrap(), b"infolog.txt");
@@ -298,9 +285,9 @@ fn blocked_log_rotation_leaves_the_live_file_intact() {
 #[test]
 fn size_rollover_happens_after_three_mib_only_for_the_main_log() {
     use performous::logging::open_log;
-    let temp = Temp::new();
+    let temp = tempdir().unwrap();
     for rolling in [true, false] {
-        let live = temp.0.join(if rolling {
+        let live = temp.path().join(if rolling {
             "infolog.txt"
         } else {
             "profiler.txt"
@@ -323,8 +310,8 @@ fn size_rollover_happens_after_three_mib_only_for_the_main_log() {
 fn windows_reader_without_delete_sharing_keeps_its_log() {
     use performous::logging::open_log;
     use std::os::windows::fs::OpenOptionsExt;
-    let temp = Temp::new();
-    let live = temp.put("infolog.txt");
+    let temp = tempdir().unwrap();
+    let live = put(&temp, "infolog.txt");
     let reader = fs::OpenOptions::new()
         .read(true)
         .share_mode(3) // FILE_SHARE_READ | FILE_SHARE_WRITE
@@ -343,9 +330,9 @@ fn windows_reader_without_delete_sharing_keeps_its_log() {
 #[test]
 fn search_roots_resolve_existing_prefixes_and_keep_the_first_occurrence() {
     use performous::assets::resolve_roots;
-    let temp = Temp::new();
-    let dir = dunce::canonicalize(&temp.0).unwrap();
-    let name = |s: &str| Name::from(temp.0.join(s));
+    let temp = tempdir().unwrap();
+    let dir = dunce::canonicalize(temp.path()).unwrap();
+    let name = |s: &str| Name::from(temp.path().join(s));
     let roots = resolve_roots(vec![
         name(""),
         name("missing/../data"),
@@ -368,16 +355,16 @@ fn search_roots_resolve_existing_prefixes_and_keep_the_first_occurrence() {
 #[test]
 fn search_roots_follow_links_before_normalizing_the_missing_tail() {
     use performous::assets::resolve_roots;
-    let temp = Temp::new();
-    let target = temp.0.join("real/a");
+    let temp = tempdir().unwrap();
+    let target = temp.path().join("real/a");
     fs::create_dir_all(&target).unwrap();
-    std::os::unix::fs::symlink(&target, temp.0.join("link")).unwrap();
+    std::os::unix::fs::symlink(&target, temp.path().join("link")).unwrap();
     let names = ["link/../absent", "link/b/../../absent", "real/absent"];
-    let result = resolve_roots(names.map(|s| Name::from(temp.0.join(s))).into()).unwrap();
+    let result = resolve_roots(names.map(|s| Name::from(temp.path().join(s))).into()).unwrap();
     assert_eq!(
         result,
         [Name::from(
-            dunce::canonicalize(temp.0.join("real"))
+            dunce::canonicalize(temp.path().join("real"))
                 .unwrap()
                 .join("absent")
         )]
@@ -387,8 +374,8 @@ fn search_roots_follow_links_before_normalizing_the_missing_tail() {
 #[test]
 fn displayed_paths_keep_basenames_and_shorten_installed_files() {
     use performous::assets::display_path;
-    let temp = Temp::new();
-    let base = dunce::canonicalize(&temp.0).unwrap();
+    let temp = tempdir().unwrap();
+    let base = dunce::canonicalize(temp.path()).unwrap();
     let base_bytes = base.as_os_str().as_encoded_bytes();
     let label = |input: &Path| display_path(input.as_os_str().as_encoded_bytes(), &base).unwrap();
     assert_eq!(label(Path::new("")).bytes, b"<blank>");

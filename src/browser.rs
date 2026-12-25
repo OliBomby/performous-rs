@@ -3,7 +3,6 @@
 mod art;
 pub(crate) use art::{BrowserArt, CoverCache};
 mod controls;
-mod cycle;
 mod input;
 mod layout;
 mod paint;
@@ -14,7 +13,6 @@ mod preview;
 mod prompts;
 mod view;
 use crate::{animation::Animation, library::Loader};
-use cycle::Cycle;
 pub use layout::{covers, icons, jukebox_title, pulse};
 pub(crate) use layout::{jukebox_cover, queued_cover};
 pub use preview::{Artwork, artwork, background, cover_art};
@@ -170,8 +168,8 @@ pub struct Browser {
     refresh: Animation,
     first: bool,
     filter: String,
-    order: Cycle<u16>,
-    kind: Cycle<u16>,
+    order: Order,
+    kind: u16,
     rows: Arc<Vec<types::Live>>,
     visible: Vec<usize>,
     target: usize,
@@ -246,12 +244,23 @@ pub fn new_browser(order: u16) -> Box<Browser> {
         refresh: Animation::timer(),
         first: true,
         filter: String::new(),
-        order: Cycle::selector(order, ORDERS.len()),
-        kind: Cycle::selector(0, CATEGORIES.len()),
+        order: ORDERS
+            .get(usize::from(order))
+            .copied()
+            .unwrap_or(Order::Random),
+        kind: 0,
         rows: Arc::default(),
         visible: Vec::new(),
         target: 0,
     })
+}
+
+// Zero resets the selector. Other steps wrap, including negative page jumps.
+fn cycle_index(current: u16, steps: i32, count: usize) -> usize {
+    if steps == 0 {
+        return 0;
+    }
+    (i64::from(current) + i64::from(steps)).rem_euclid(count as i64) as usize
 }
 
 impl Browser {
@@ -280,31 +289,31 @@ impl Browser {
     }
 
     pub fn order(&self) -> Order {
-        ORDERS[usize::from(self.order.get())]
+        self.order
     }
 
     pub fn change_order(&mut self, direction: i32) {
-        self.order.navigate(direction);
+        self.order = ORDERS[cycle_index(self.order as u16, direction, ORDERS.len())];
     }
 
     pub fn kind(&self) -> u16 {
-        self.kind.get()
+        self.kind
     }
 
     pub fn change_kind(&mut self, direction: i32) {
-        self.kind.navigate(direction);
+        self.kind = cycle_index(self.kind, direction, CATEGORIES.len()) as u16;
     }
 
     pub fn cycle(&mut self, category: u16) {
-        let start = if CATEGORIES[usize::from(self.kind())] == category {
-            usize::from(self.kind()) + 1
+        let current = usize::from(self.kind);
+        let start = if CATEGORIES[current] == category {
+            current + 1
         } else {
             0
         };
-        let index = (start..CATEGORIES.len())
+        self.kind = (start..CATEGORIES.len())
             .find(|&i| CATEGORIES[i] == category)
             .unwrap_or(0) as u16;
-        self.kind.select(index);
     }
 
     pub fn accepts(&self, chart: &Chart) -> bool {
@@ -446,6 +455,39 @@ pub fn web_order(query: &str) -> types::WebOrder {
 mod tests {
     use super::*;
     use crate::animation::WALL;
+
+    #[test]
+    fn every_sort_order_round_trips_through_its_saved_index() {
+        for order in ORDERS {
+            assert_eq!(new_browser(order as u16).order(), order);
+        }
+    }
+
+    #[test]
+    fn invalid_saved_order_and_zero_steps_reset_the_selectors() {
+        let mut browser = new_browser(u16::MAX);
+        assert_eq!(browser.order(), Order::Random);
+        browser.change_order(-1);
+        browser.change_kind(-1);
+        assert_eq!(browser.order(), Order::Creator);
+        assert_eq!(browser.kind(), 6);
+        browser.change_order(0);
+        browser.change_kind(0);
+        assert_eq!(browser.order(), Order::Random);
+        assert_eq!(browser.kind(), 0);
+    }
+
+    #[test]
+    fn order_and_filter_wrap_even_for_extreme_steps() {
+        let mut browser = new_browser(Order::Artist as u16);
+        browser.change_kind(2);
+        for steps in [i32::MAX, i32::MIN] {
+            browser.change_order(steps);
+            browser.change_kind(steps);
+        }
+        assert_eq!(browser.order(), Order::Title);
+        assert_eq!(browser.kind(), 1);
+    }
 
     #[test]
     fn refresh_waits_half_a_second_from_the_latest_filter_change() {

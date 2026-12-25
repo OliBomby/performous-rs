@@ -108,12 +108,13 @@ pub(crate) fn practice_action(button: NavButton) -> Action {
 }
 
 pub fn settings_key(style: Style, depth: u32, event: &ScreenInput<'_>) -> SettingsKey {
+    use sdl2::keyboard::Scancode;
     let enabled =
         matches!(style, Style::Paths | Style::Audio) || (style == Style::Intro && depth > 0);
-    let action = match event.code {
+    let action = match Scancode::from_i32(event.code as i32) {
         _ if !enabled || !event.modified => Shortcut::Ignore,
-        21 => Shortcut::Reset,                         // SDL_SCANCODE_R
-        22 if style != Style::Audio => Shortcut::Save, // SDL_SCANCODE_S
+        Some(Scancode::R) => Shortcut::Reset,
+        Some(Scancode::S) if style != Style::Audio => Shortcut::Save,
         _ => Shortcut::Ignore,
     };
     SettingsKey {

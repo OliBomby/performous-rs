@@ -34,6 +34,7 @@ const MOVIES: &[&str] = &[
 
 // Repeated fields are deliberate. A more specific rule gets first pick of
 // the available files after all explicit paths have been reserved.
+#[derive(Clone, Copy)]
 enum Pattern {
     Image(&'static [&'static str]),
     Audio(&'static [&'static str]),
@@ -42,8 +43,7 @@ enum Pattern {
 }
 use Pattern::*;
 
-const PREVIEW_SLOT: usize = 4;
-const MATCHES: &[(usize, Pattern)] = &[
+const VISUALS_AND_MIDI: &[(usize, Pattern)] = &[
     (
         0,
         Image(&["cover", "album", "label", "banner", "bn", "[co]"]),
@@ -54,22 +54,36 @@ const MATCHES: &[(usize, Pattern)] = &[
     (2, Video),
     (3, Midi(true)),
     (3, Midi(false)),
-    (PREVIEW_SLOT, Audio(&["preview"])),
-    (5, Audio(&["guitar"])),
-    (6, Audio(&["bass", "rhythm"])),
-    (7, Audio(&["drums", "drums_1"])),
-    (8, Audio(&["drums_2"])),
-    (9, Audio(&["drums_3"])),
-    (10, Audio(&["drums_4"])),
-    (11, Audio(&["keyboard", "keys"])),
-    (12, Audio(&["guitar_coop"])),
-    (13, Audio(&["guitar_rhythm"])),
-    (14, Audio(&["vocals_1"])),
-    (14, Audio(&["vocals"])),
-    (15, Audio(&["vocals_2"])),
-    (16, Audio(&["song", "songs"])),
-    (16, Audio(&[])),
 ];
+
+// Audio slots follow the four picture, video and MIDI fields. Try the
+// patterns for each stem in priority order before moving to the next stem.
+const FIRST_AUDIO_SLOT: usize = 4;
+// Preview reserves its filename but is discarded before playback.
+const FIRST_PLAYABLE_SLOT: usize = FIRST_AUDIO_SLOT + 1;
+const STEM_RULES: &[(&str, &[Pattern])] = &[
+    ("Preview", &[Audio(&["preview"])]),
+    ("Guitar", &[Audio(&["guitar"])]),
+    ("Bass", &[Audio(&["bass", "rhythm"])]),
+    ("Drums", &[Audio(&["drums", "drums_1"])]),
+    ("Drums snare", &[Audio(&["drums_2"])]),
+    ("Drums cymbals", &[Audio(&["drums_3"])]),
+    ("Drums toms", &[Audio(&["drums_4"])]),
+    ("Keyboard", &[Audio(&["keyboard", "keys"])]),
+    ("Coop guitar", &[Audio(&["guitar_coop"])]),
+    ("Rhythm guitar", &[Audio(&["guitar_rhythm"])]),
+    ("Vocals", &[Audio(&["vocals_1"]), Audio(&["vocals"])]),
+    ("Vocals backing", &[Audio(&["vocals_2"])]),
+    ("background", &[Audio(&["song", "songs"]), Audio(&[])]),
+];
+const FIELD_COUNT: usize = FIRST_AUDIO_SLOT + STEM_RULES.len();
+
+fn discovery_rules() -> impl Iterator<Item = (usize, Pattern)> {
+    let audio = (FIRST_AUDIO_SLOT..)
+        .zip(STEM_RULES)
+        .flat_map(|(slot, (_, patterns))| patterns.iter().map(move |&pattern| (slot, pattern)));
+    VISUALS_AND_MIDI.iter().copied().chain(audio)
+}
 
 enum Kind {
     Picture(Vec<u8>),
@@ -113,7 +127,7 @@ impl Candidate {
         })
     }
 
-    fn matches(&self, pattern: &Pattern) -> bool {
+    fn matches(&self, pattern: Pattern) -> bool {
         match (&self.kind, pattern) {
             (Kind::Picture(stem), Image(names)) => {
                 names.is_empty() || names.iter().any(|n| stem.ends_with(n.as_bytes()))
@@ -194,12 +208,12 @@ fn discover_with_instrumental(
     fields: &[MediaPath<'_>],
     instrumental: &[u8],
 ) -> io::Result<Discovery> {
-    if fields.len() != 17 {
+    if fields.len() != FIELD_COUNT {
         return Err(io::Error::other("Invalid media field count"));
     }
     let mut result = Discovery::default();
-    let mut explicit = [None; 17];
-    let mut missing = [false; 17];
+    let mut explicit = [None; FIELD_COUNT];
+    let mut missing = [false; FIELD_COUNT];
     for (slot, field) in fields.iter().enumerate() {
         if field.bytes.is_empty() {
             result.scanned = true;
@@ -215,7 +229,7 @@ fn discover_with_instrumental(
     }
 
     // Repeated rules log a missing explicit file in each position.
-    for &(slot, _) in MATCHES {
+    for (slot, _) in discovery_rules() {
         if missing[slot] {
             result.missing.push(Asset {
                 slot,
@@ -239,15 +253,15 @@ fn discover_with_instrumental(
                 .zip(file.file.file_name())
                 .is_some_and(|(dir, name)| reserved(&Path::new(dir).join(name)))
     });
-    let mut claimed: HashSet<_> = explicit[PREVIEW_SLOT + 1..]
+    let mut claimed: HashSet<_> = explicit[FIRST_PLAYABLE_SLOT..]
         .iter()
         .flatten()
         .copied()
         .chain((!instrumental.as_os_str().is_empty()).then_some(instrumental))
         .filter_map(audio_identity)
         .collect();
-    let mut assigned = [false; 17];
-    for &(slot, ref rule) in MATCHES {
+    let mut assigned = [false; FIELD_COUNT];
+    for (slot, rule) in discovery_rules() {
         if files.is_empty() {
             break;
         }
@@ -258,7 +272,7 @@ fn discover_with_instrumental(
         // The preview slot is discarded, so only playable stems claim files.
         let Some(i) = files.iter().rposition(|file| {
             file.matches(rule)
-                && (slot <= PREVIEW_SLOT
+                && (slot < FIRST_PLAYABLE_SLOT
                     || audio_identity(&file.file).is_none_or(|id| claimed.insert(id)))
         }) else {
             continue;
@@ -298,21 +312,6 @@ const CACHE_TRACKS: [&str; 14] = [
     "Coop guitar",
     "Rhythm guitar",
 ];
-const SCANNED: [&str; 13] = [
-    "Preview",
-    "Guitar",
-    "Bass",
-    "Drums",
-    "Drums snare",
-    "Drums cymbals",
-    "Drums toms",
-    "Keyboard",
-    "Coop guitar",
-    "Rhythm guitar",
-    "Vocals",
-    "Vocals backing",
-    "background",
-];
 
 impl Music {
     // The preview slot is cleared after discovery. Reserve its name and the
@@ -321,9 +320,14 @@ impl Music {
         let Some(stem) = path.file_stem() else {
             return false;
         };
-        MATCHES.iter().any(|(slot, rule)| {
-            *slot != 16 && matches!(rule, Audio(names) if names.iter().any(|name| stem.eq_ignore_ascii_case(name)))
-        })
+        STEM_RULES
+            .iter()
+            .filter(|(track, _)| *track != "background")
+            .flat_map(|(_, patterns)| *patterns)
+            .any(|rule| match rule {
+                Audio(names) => names.iter().any(|name| stem.eq_ignore_ascii_case(name)),
+                _ => false,
+            })
     }
 
     fn index(&self, name: &str) -> Result<usize, usize> {
@@ -338,6 +342,15 @@ impl Music {
     pub fn track(&self, name: &str) -> &[u8] {
         self.index(name)
             .map_or(&[], |i| self.stems[i].file.as_slice())
+    }
+
+    pub(crate) fn has_track(&self, name: &str) -> bool {
+        !self.track(name).is_empty()
+    }
+
+    // Empty slots matter for preview identity but never open a decoder.
+    pub(crate) fn playable_stems(&self) -> impl Iterator<Item = &Stem> + Clone {
+        self.stems.iter().filter(|stem| !stem.file.is_empty())
     }
 
     // Keep entries in the original map's lexical order for decoder creation,
@@ -395,27 +408,29 @@ impl Music {
         root: &[u8],
         pictures_and_midi: &[MediaPath<'_>],
     ) -> io::Result<Discovery> {
-        if pictures_and_midi.len() != 4 {
+        if pictures_and_midi.len() != FIRST_AUDIO_SLOT {
             return Err(io::Error::other(
                 "Expected cover, background, video and MIDI paths",
             ));
         }
-        self.stems.reserve(13usize.saturating_sub(self.stems.len()));
-        for name in SCANNED {
+        self.stems
+            .reserve(STEM_RULES.len().saturating_sub(self.stems.len()));
+        for &(name, _) in STEM_RULES {
             self.entry(name);
         }
-        let fields = std::array::from_fn::<_, 17, _>(|slot| MediaPath {
-            bytes: if slot < 4 {
+        let fields = std::array::from_fn::<_, FIELD_COUNT, _>(|slot| MediaPath {
+            bytes: if slot < FIRST_AUDIO_SLOT {
                 pictures_and_midi[slot].bytes
             } else {
-                self.track(SCANNED[slot - 4])
+                self.track(STEM_RULES[slot - FIRST_AUDIO_SLOT].0)
             },
         });
         let result = discover_with_instrumental(root, &fields, self.track("Instrumental"))?;
         if result.scanned {
             for asset in &result.found {
-                if asset.slot >= 4 {
-                    self.set_track(SCANNED[asset.slot - 4], &asset.file);
+                if asset.slot >= FIRST_AUDIO_SLOT {
+                    let (track, _) = STEM_RULES[asset.slot - FIRST_AUDIO_SLOT];
+                    self.set_track(track, &asset.file);
                 }
             }
             // Reserve preview files during discovery so they never become

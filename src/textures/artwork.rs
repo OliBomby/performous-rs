@@ -451,10 +451,8 @@ mod tests {
 
     #[test]
     fn svg_draws_intrinsic_and_viewbox_sizes_with_premultiplied_color() {
-        let dir =
-            std::env::temp_dir().join(format!("performous-svg-render-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("曲.svg");
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("曲.svg");
         let path = file.as_os_str().as_encoded_bytes();
         for dimensions in [r#"width="8" height="4""#, r#"viewBox="0 0 8 4""#] {
             fs::write(
@@ -484,15 +482,13 @@ mod tests {
                 .unwrap_err()
                 .starts_with("Unable to load ")
         );
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn damaged_svg_cache_is_replaced_then_reused_without_rendering() {
-        let dir = std::env::temp_dir().join(format!("performous-svg-cache-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let source = dir.join("logo.svg");
-        let cache = dir.join("logo.png");
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("logo.svg");
+        let cache = dir.path().join("logo.png");
         fs::write(&source, b"<svg></svg>").unwrap();
         fs::write(&cache, b"truncated").unwrap();
         let source = source.as_os_str().as_encoded_bytes();
@@ -512,6 +508,5 @@ mod tests {
         let direct = decode(cache).unwrap();
         assert_eq!(hit.pixels, direct.pixels);
         assert_eq!(hit.format, direct.format);
-        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -64,7 +64,8 @@ fn invalid_xml_or_missing_mandatory_fields_are_rejected() {
 
 #[test]
 fn failed_write_preserves_existing_database_and_removes_temporary_file() {
-    let dir = std::env::temp_dir().join(format!("performous-db-{}", std::process::id()));
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("database");
     let file = dir.join("歌.xml");
     let path = file.as_path();
     let mut records = Records::default();
@@ -95,7 +96,6 @@ fn failed_write_preserves_existing_database_and_removes_temporary_file() {
     assert!(records.save(path).is_err());
     assert_eq!(read_xml(path).unwrap(), bytes);
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

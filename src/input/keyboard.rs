@@ -1,4 +1,5 @@
 use super::*;
+use sdl2::keyboard::Scancode;
 
 #[derive(Debug)]
 pub struct Key {
@@ -132,10 +133,10 @@ impl Keyboard {
             // Either side of Ctrl (Command on macOS) is enough. Exclude Alt chords.
             (
                 DevType::Generic,
-                match code {
-                    UP => GENERIC_VOLUME_UP,
-                    DOWN => GENERIC_VOLUME_DOWN,
-                    P => GENERIC_PAUSE,
+                match Scancode::from_i32(code as i32) {
+                    Some(Scancode::Up) => GENERIC_VOLUME_UP,
+                    Some(Scancode::Down) => GENERIC_VOLUME_DOWN,
+                    Some(Scancode::P) => GENERIC_PAUSE,
                     _ => GENERIC_UNASSIGNED,
                 },
             )
@@ -158,51 +159,42 @@ impl Keyboard {
     }
 }
 
-// SDL2 scancodes are USB keyboard usage IDs, independent of the keyboard layout.
-const P: u32 = 19;
-const ENTER: u32 = 40;
-const RIGHT: u32 = 79;
-const LEFT: u32 = 80;
-const DOWN: u32 = 81;
-const UP: u32 = 82;
-const KP_ENTER: u32 = 88;
-
 impl Modes {
     fn instrument(self, code: u32) -> Option<(DevType, u32)> {
         if !self.enabled {
             return None;
         }
+        let key = Scancode::from_i32(code as i32)?;
         if self.guitar {
-            let button = match code {
-                42 => GUITAR_WHAMMY,       // Backspace
-                49 | 56 => GUITAR_GODMODE, // Backslash or slash
-                229 => GUITAR_PICK_UP,     // Right shift
-                ENTER | KP_ENTER => GUITAR_PICK_DOWN,
-                58 | 30 | 29 => GUITAR_GREEN, // F1, 1, Z
-                59 | 31 | 27 => GUITAR_RED,   // F2, 2, X
-                60 | 32 | 6 => GUITAR_YELLOW, // F3, 3, C
-                61 | 33 | 25 => GUITAR_BLUE,  // F4, 4, V
-                62 | 34 | 5 => GUITAR_ORANGE, // F5, 5, B
+            let button = match key {
+                Scancode::Backspace => GUITAR_WHAMMY,
+                Scancode::Backslash | Scancode::Slash => GUITAR_GODMODE,
+                Scancode::RShift => GUITAR_PICK_UP,
+                Scancode::Return | Scancode::KpEnter => GUITAR_PICK_DOWN,
+                Scancode::F1 | Scancode::Num1 | Scancode::Z => GUITAR_GREEN,
+                Scancode::F2 | Scancode::Num2 | Scancode::X => GUITAR_RED,
+                Scancode::F3 | Scancode::Num3 | Scancode::C => GUITAR_YELLOW,
+                Scancode::F4 | Scancode::Num4 | Scancode::V => GUITAR_BLUE,
+                Scancode::F5 | Scancode::Num5 | Scancode::B => GUITAR_ORANGE,
                 _ => GENERIC_UNASSIGNED,
             };
             if button != GENERIC_UNASSIGNED {
                 return Some((DevType::Guitar, button));
             }
         }
-        if self.keytar && (64..=69).contains(&code) {
-            // F7..F12
-            return Some((DevType::Keytar, code - 64));
+        if self.keytar && (Scancode::F7 as u32..=Scancode::F12 as u32).contains(&code) {
+            return Some((DevType::Keytar, code - Scancode::F7 as u32));
         }
         if self.drumkit {
-            let button = match code {
-                37 => DRUMS_YELLOW_CYMBAL, // 8
-                38 => DRUMS_BLUE_CYMBAL,   // 9
-                39 => DRUMS_GREEN_CYMBAL,  // 0
-                24 => DRUMS_RED,           // U
-                12 => DRUMS_YELLOW_TOM,    // I
-                18 => DRUMS_BLUE_TOM,      // O
-                P => DRUMS_GREEN_TOM,
-                44 => DRUMS_KICK, // Space
+            let button = match key {
+                Scancode::Num8 => DRUMS_YELLOW_CYMBAL,
+                Scancode::Num9 => DRUMS_BLUE_CYMBAL,
+                Scancode::Num0 => DRUMS_GREEN_CYMBAL,
+                Scancode::U => DRUMS_RED,
+                Scancode::I => DRUMS_YELLOW_TOM,
+                Scancode::O => DRUMS_BLUE_TOM,
+                Scancode::P => DRUMS_GREEN_TOM,
+                Scancode::Space => DRUMS_KICK,
                 _ => GENERIC_UNASSIGNED,
             };
             if button != GENERIC_UNASSIGNED {
@@ -210,15 +202,15 @@ impl Modes {
             }
         }
         if self.dancepad {
-            let button = match code {
-                LEFT | 92 => DANCEPAD_LEFT,
-                DOWN | 90 | 93 => DANCEPAD_DOWN,
-                UP | 96 => DANCEPAD_UP,
-                RIGHT | 94 => DANCEPAD_RIGHT,
-                89 => DANCEPAD_DOWN_LEFT,
-                91 => DANCEPAD_DOWN_RIGHT,
-                95 => DANCEPAD_UP_LEFT,
-                97 => DANCEPAD_UP_RIGHT,
+            let button = match key {
+                Scancode::Left | Scancode::Kp4 => DANCEPAD_LEFT,
+                Scancode::Down | Scancode::Kp2 | Scancode::Kp5 => DANCEPAD_DOWN,
+                Scancode::Up | Scancode::Kp8 => DANCEPAD_UP,
+                Scancode::Right | Scancode::Kp6 => DANCEPAD_RIGHT,
+                Scancode::Kp1 => DANCEPAD_DOWN_LEFT,
+                Scancode::Kp3 => DANCEPAD_DOWN_RIGHT,
+                Scancode::Kp7 => DANCEPAD_UP_LEFT,
+                Scancode::Kp9 => DANCEPAD_UP_RIGHT,
                 _ => return None,
             };
             return Some((DevType::DancePad, button));
@@ -228,18 +220,21 @@ impl Modes {
 }
 
 fn navigation(code: u32) -> u32 {
-    match code {
-        UP => GENERIC_UP,
-        DOWN => GENERIC_DOWN,
-        LEFT => GENERIC_LEFT,
-        RIGHT => GENERIC_RIGHT,
-        ENTER | KP_ENTER => GENERIC_START,
-        41 => GENERIC_CANCEL,
-        75 => GENERIC_MOREUP,
-        78 => GENERIC_MOREDOWN,
-        72 => GENERIC_PAUSE,
-        74 => GENERIC_HOME,
-        77 => GENERIC_END,
+    let Some(key) = Scancode::from_i32(code as i32) else {
+        return GENERIC_UNASSIGNED;
+    };
+    match key {
+        Scancode::Up => GENERIC_UP,
+        Scancode::Down => GENERIC_DOWN,
+        Scancode::Left => GENERIC_LEFT,
+        Scancode::Right => GENERIC_RIGHT,
+        Scancode::Return | Scancode::KpEnter => GENERIC_START,
+        Scancode::Escape => GENERIC_CANCEL,
+        Scancode::PageUp => GENERIC_MOREUP,
+        Scancode::PageDown => GENERIC_MOREDOWN,
+        Scancode::Pause => GENERIC_PAUSE,
+        Scancode::Home => GENERIC_HOME,
+        Scancode::End => GENERIC_END,
         _ => GENERIC_UNASSIGNED,
     }
 }

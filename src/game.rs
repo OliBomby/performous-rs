@@ -6,6 +6,7 @@ use crate::{
         types::{Action, NavButton},
     },
 };
+use sdl2::keyboard::Scancode;
 use std::cell::{Cell, RefCell};
 
 mod session;
@@ -256,7 +257,7 @@ impl Desktop {
             modified: pressed && modifiers & shortcut != 0,
             alt: pressed && modifiers & 0x300 != 0,
             shift: pressed && modifiers & 3 != 0,
-            backspace: pressed && code == 42,
+            backspace: pressed && code == Scancode::Backspace as u32,
             text: if typed { text } else { &[] },
         }
     }
@@ -265,15 +266,19 @@ impl Desktop {
         const CTRL: u16 = 0xc0;
         const ALT: u16 = 0x300;
         const GUI: u16 = 0xc00;
-        match code {
-            40 | 88 if modifiers & ALT != 0 => Key::Fullscreen,
-            9 if modifiers & CTRL != 0 && modifiers & GUI != 0 => Key::Fullscreen,
-            68 => Key::Fullscreen,
-            70 | 69 if code == 70 || modifiers & shortcut != 0 => {
+        let Some(key) = Scancode::from_i32(code as i32) else {
+            return Key::Forward;
+        };
+        match key {
+            Scancode::Return | Scancode::KpEnter if modifiers & ALT != 0 => Key::Fullscreen,
+            Scancode::F if modifiers & CTRL != 0 && modifiers & GUI != 0 => Key::Fullscreen,
+            Scancode::F11 => Key::Fullscreen,
+            Scancode::F12 if modifiers & shortcut == 0 => Key::Forward,
+            Scancode::PrintScreen | Scancode::F12 => {
                 self.screenshot.set(true);
                 Key::Handled
             }
-            61 if modifiers & ALT != 0 => {
+            Scancode::F4 if modifiers & ALT != 0 => {
                 self.finish();
                 Key::Handled
             }

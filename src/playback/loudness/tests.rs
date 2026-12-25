@@ -135,6 +135,40 @@ fn ordinary_charts_keep_their_stems_even_when_another_backing_has_the_same_lengt
 }
 
 #[test]
+fn full_mix_is_measured_separately_from_an_instrumental_and_vocals() {
+    let mut music = Music::default();
+    music.set_track("background", b"full.wav");
+    music.set_track("Instrumental", b"instrumental.wav");
+    music.set_track("Vocals", b"vocals.wav");
+    music.set_track("Guitar", b"");
+    for priority in [false, true] {
+        let mut groups = Vec::new();
+        let backing = process_stems(
+            &music,
+            priority,
+            |path| Some(path.to_owned()),
+            |paths| {
+                groups.push(paths.to_vec());
+            },
+        );
+        assert_eq!(
+            groups,
+            [
+                vec![PathBuf::from("full.wav")],
+                vec![
+                    PathBuf::from("instrumental.wav"),
+                    PathBuf::from("vocals.wav")
+                ],
+            ]
+        );
+        assert_eq!(
+            backing.as_deref(),
+            priority.then_some(Path::new("full.wav"))
+        );
+    }
+}
+
+#[test]
 fn chart_stems_stay_together_and_are_not_repeated_by_the_directory_scan() {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();

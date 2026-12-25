@@ -1,6 +1,6 @@
 //! UltraStar note rows, relative timing and singer assignment.
 use super::types::{Lyrics, Metadata, Syllable, Voice};
-use super::{seconds, tempo};
+use super::{initial_tempo, seconds, tempo};
 
 const LAST_TICK: u32 = 262_144;
 const MAX_LENGTH: u32 = 2048;
@@ -107,6 +107,37 @@ pub(super) fn player_number(text: &str) -> Option<u32> {
     text.parse().ok().filter(|&n| n != 0)
 }
 
+// A declared P3 means singer three. Without a declaration the same
+// marker is a bitmask selecting singers one and two.
+fn select_players(row: &str, meta: &Metadata, players: &mut Vec<u32>) -> Result<(), String> {
+    if meta.relative {
+        return Err("Relative note timing not supported with multiple singers".into());
+    }
+    let marker = row.split_once(':').map_or(row, |(id, _)| id);
+    let Some(number) = marker
+        .strip_prefix('P')
+        .and_then(|id| player_number(id.trim_ascii()))
+    else {
+        let reason = if row.len() < 3 {
+            "too short"
+        } else {
+            "malformed"
+        };
+        return Err(format!("Invalid player info line [{reason}]: {row}"));
+    };
+    players.clear();
+    if meta.singers.contains_key(&number) {
+        players.push(number);
+    } else {
+        for bit in 0..u32::BITS {
+            if number & (1 << bit) != 0 {
+                players.push(bit + 1);
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Lyrics {
     fn push_note(&mut self, player: u32, mut note: Syllable) -> Result<(), &'static str> {
         let voice = self.voices.entry(player).or_default();
@@ -136,13 +167,15 @@ impl Lyrics {
 }
 
 pub fn ultrastar(input: &str, line: &mut u32, meta: &Metadata) -> Result<Lyrics, String> {
-    let (bpm, gap, relative) = (meta.bpm, meta.gap, meta.relative);
+    let initial = if meta.bpm == 0.0 {
+        None
+    } else {
+        Some(initial_tempo(meta.bpm, meta.gap)?)
+    };
     let mut track = Lyrics::default();
     let mut players = vec![1];
     let mut state = Timing::default();
-    if bpm != 0.0 {
-        tempo(&mut track.tempos, 0.0, bpm, gap)?;
-    }
+    track.tempos.extend(initial);
     for (index, row) in input.split_terminator('\n').enumerate() {
         if index > 0 {
             *line += 1;
@@ -164,44 +197,22 @@ pub fn ultrastar(input: &str, line: &mut u32, meta: &Metadata) -> Result<Lyrics,
                     .filter(|&t| t <= LAST_TICK)
                     .ok_or(INVALID)?;
                 let value = word(&mut rest).parse().map_err(|_| INVALID)?;
-                tempo(&mut track.tempos, f64::from(ts), value, gap)?;
+                tempo(&mut track.tempos, f64::from(ts), value, meta.gap)?;
                 continue;
             }
             b'P' => {
-                if relative {
-                    return Err("Relative note timing not supported with multiple singers".into());
-                }
-                let token = rest.split_once(':').map_or(rest, |(id, _)| id).trim_ascii();
-                let number = player_number(token).ok_or_else(|| {
-                    let reason = if row.len() < 3 {
-                        "too short"
-                    } else {
-                        "malformed"
-                    };
-                    format!("Invalid player info line [{reason}]: {row}")
-                })?;
-                players.clear();
-                // Resolve each marker independently. A declared P3 means singer
-                // three, while an undeclared P3 still selects singers one and two.
-                if meta.singers.contains_key(&number) {
-                    players.push(number);
-                } else {
-                    players.extend(
-                        (0..u32::BITS)
-                            .filter_map(|bit| (number & (1 << bit) != 0).then_some(bit + 1)),
-                    );
-                }
+                select_players(row, meta, &mut players)?;
+                // A new part starts with the header tempo, even if a BPM
+                // change replaced the first entry of the previous part.
                 state = Timing::default();
                 track.tempos.clear();
-                if bpm != 0.0 {
-                    tempo(&mut track.tempos, 0.0, bpm, gap)?;
-                }
+                track.tempos.extend(initial);
                 continue;
             }
             _ => {}
         }
-        let (start, mut n) = note(kind, rest, &mut state, relative, &mut track, *line)?;
-        if relative
+        let (start, mut n) = note(kind, rest, &mut state, meta.relative, &mut track, *line)?;
+        if meta.relative
             && track
                 .voices
                 .get(&1)

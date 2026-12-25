@@ -41,7 +41,8 @@ fn stereo_compiles_unmodified_geometry_then_pairs_of_expanded_sources() {
 
 #[test]
 fn first_marker_and_first_nul_bound_the_expansion() {
-    let path = std::env::temp_dir().join(format!("performous-shader-{}", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shader");
     fs::write(&path, b"\xff//DEFINES//DEFINES\0ignored").unwrap();
     let name = path.as_os_str().as_encoded_bytes();
     let source = &sources(false)[0];

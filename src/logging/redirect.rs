@@ -270,15 +270,13 @@ mod tests {
             std::process::exit(13);
         }
 
-        let dir = std::env::temp_dir().join(format!("performous-exit-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "logging::redirect::tests::library_exit_preserves_pending_diagnostics_and_reports_failure"])
-            .env(CHILD, &dir)
+            .env(CHILD, dir.path())
             .output()
             .unwrap();
-        let log = fs::read_to_string(dir.join("infolog.txt")).unwrap();
-        fs::remove_dir_all(dir).unwrap();
+        let log = fs::read_to_string(dir.path().join("infolog.txt")).unwrap();
         assert_eq!(child.status.code(), Some(libc::EXIT_FAILURE));
         let message = log.find("stderr redirect: last native message").unwrap();
         assert!(log[message..].contains("A library ended Performous"));

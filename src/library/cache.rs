@@ -449,9 +449,8 @@ fn legacy_zero_cues_are_rechecked_once_against_the_chart() {
 
 #[test]
 fn cancelled_cache_writes_keep_the_old_file_and_remove_incomplete_output() {
-    let dir = std::env::temp_dir().join(format!("performous-cancel-write-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    let path = dir.join("songs.json");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("songs.json");
     fs::write(&path, b"[]").unwrap();
     for stop_after in [1, 3] {
         let mut checks = 0;
@@ -461,9 +460,8 @@ fn cancelled_cache_writes_keep_the_old_file_and_remove_incomplete_output() {
         })
         .unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"[]");
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

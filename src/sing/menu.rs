@@ -10,64 +10,72 @@ use crate::{menu, settings::step_integer};
 struct Parts {
     labels: VoiceLabels,
     names: Vec<String>,
-    track_count: usize,
     defaults: [u16; 3],
     ensemble: Vec<u16>,
     choices: Vec<u16>,
     duet: bool,
 }
 
+// The library sorts by internal ID. Restore chart order for ensembles,
+// including multi-digit singer numbers such as P10.
+fn ensemble_order(tracks: &VocalParts) -> Vec<u16> {
+    let mut order: Vec<_> = (0..tracks.tracks.len() as u16).collect();
+    order.sort_by_key(|&index| match tracks.track(index.into()).id.as_str() {
+        LEAD => 1,
+        SECOND => 2,
+        id => id
+            .strip_prefix('P')
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(u32::MAX),
+    });
+    order
+}
+
+// Choices index the original track list. Disambiguate labels without
+// merging distinct parts that share a performer name.
+fn part_names(tracks: &VocalParts) -> Vec<String> {
+    let mut counts = std::collections::HashMap::new();
+    for track in &tracks.tracks {
+        *counts.entry(&track.name).or_insert(0usize) += 1;
+    }
+    tracks
+        .tracks
+        .iter()
+        .map(|track| {
+            if counts[&track.name] == 1 {
+                return track.name.clone();
+            }
+            let part = match track.id.as_str() {
+                LEAD => "P1",
+                SECOND => "P2",
+                id => id,
+            };
+            format!("{} ({part})", track.name)
+        })
+        .collect()
+}
+
 impl Parts {
     fn new(players: usize, tracks: &VocalParts, labels: VoiceLabels, karaoke: bool) -> Self {
-        let track_count = tracks.tracks.len();
-        let together = tracks.find(TOGETHER);
-        // The library sorts by internal ID. Restore chart order for ensembles.
-        let mut ensemble = Vec::new();
-        if karaoke
-            && track_count >= 3
-            && together == track_count
-            && tracks.find(BOTH) == track_count
+        let together = tracks.index_of(TOGETHER);
+        let ensemble = if karaoke
+            && tracks.tracks.len() >= 3
+            && together.is_none()
+            && tracks.index_of(BOTH).is_none()
         {
-            ensemble.extend(0..track_count as u16);
-            ensemble.sort_by_key(|&index| match tracks.track(index.into()).id.as_str() {
-                LEAD => 1,
-                SECOND => 2,
-                id => id
-                    .strip_prefix('P')
-                    .and_then(|n| n.parse().ok())
-                    .unwrap_or(u32::MAX),
-            });
-        }
-        let defaults = if together < track_count {
+            ensemble_order(tracks)
+        } else {
+            Vec::new()
+        };
+        let defaults = if let Some(together) = together {
             // XML singer IDs are chart-defined.
-            let mut solo = (0..track_count).filter(|&i| i != together);
+            let mut solo = (0..tracks.tracks.len()).filter(|&i| i != together);
             let first = solo.next().unwrap_or_default();
             let second = solo.next().unwrap_or(first);
             [first as u16, second as u16, together as u16]
         } else {
             [LEAD, SECOND, BOTH].map(|id| tracks.resolve(id) as u16)
         };
-        // Choices index the original track list. Disambiguate labels
-        // without merging distinct parts that share a performer name.
-        let mut counts = std::collections::HashMap::new();
-        for track in &tracks.tracks {
-            *counts.entry(&track.name).or_insert(0usize) += 1;
-        }
-        let names = tracks
-            .tracks
-            .iter()
-            .map(|track| {
-                if counts[&track.name] == 1 {
-                    return track.name.clone();
-                }
-                let part = match track.id.as_str() {
-                    LEAD => "P1",
-                    SECOND => "P2",
-                    id => id,
-                };
-                format!("{} ({part})", track.name)
-            })
-            .collect();
         let slots = if ensemble.is_empty() {
             players.max(1)
         } else {
@@ -75,13 +83,16 @@ impl Parts {
         };
         Self {
             labels,
-            names,
-            track_count,
+            names: part_names(tracks),
             defaults,
             choices: vec![0; slots],
             ensemble,
             duet: true,
         }
+    }
+
+    fn show_ensemble(&self) -> bool {
+        self.duet && !self.ensemble.is_empty()
     }
 
     // With fewer microphones than parts, navigate the fixed grid and move
@@ -102,7 +113,7 @@ impl Parts {
 
     fn rebuild(&mut self, rows: &mut Vec<StageRow>) {
         rows.clear();
-        let options = voice_menu(self.choices.len(), self.track_count, self.duet);
+        let options = voice_menu(self.choices.len(), self.names.len(), self.duet);
         rows.push(row(self.labels.start.clone(), MenuAction::Begin));
         if options.choose_mode {
             let mode = if self.duet {
@@ -118,17 +129,20 @@ impl Parts {
                 MenuAction::Mode,
             ));
         }
-        for (player, (choice, default)) in self.choices.iter_mut().zip(options.defaults).enumerate()
-        {
-            *choice = match default {
-                _ if self.duet && !self.ensemble.is_empty() => {
-                    self.ensemble[player % self.ensemble.len()]
-                }
-                Voice::Lead => self.defaults[0],
-                Voice::Second => self.defaults[1],
-                Voice::Together => self.defaults[2],
-                _ => 0,
-            };
+        if self.show_ensemble() {
+            for (choice, &part) in self.choices.iter_mut().zip(self.ensemble.iter().cycle()) {
+                *choice = part;
+            }
+        } else {
+            let [lead, second, together] = self.defaults;
+            for (choice, default) in self.choices.iter_mut().zip(options.defaults) {
+                *choice = match default {
+                    Voice::Lead => lead,
+                    Voice::Second => second,
+                    Voice::Together => together,
+                    Voice::Default => 0,
+                };
+            }
         }
         let help = if self.by_part() {
             crate::settings::translate("Change microphone")
@@ -229,7 +243,7 @@ impl Stage {
         karaoke: bool,
     ) -> bool {
         let mut parts = Parts::new(players, tracks, labels, karaoke);
-        let start = parts.track_count <= 1;
+        let start = parts.names.len() <= 1;
         self.menu.nav = menu::state();
         parts.rebuild(&mut self.menu.rows);
         self.menu.parts = Some(parts);
@@ -237,26 +251,24 @@ impl Stage {
     }
 
     fn selected_parts(&self) -> Voices {
-        self.menu
-            .parts
-            .as_ref()
-            .map_or_else(Voices::default, |parts| {
-                if parts.duet && !parts.ensemble.is_empty() {
-                    // Display order is independent of the number of microphones.
-                    return Voices {
-                        selected: parts.choices.clone(),
-                        visible: parts.ensemble.clone(),
-                        combined: true,
-                        ..Default::default()
-                    };
-                }
-                voices(&parts.choices, parts.duet, parts.track_count)
-            })
+        let Some(parts) = &self.menu.parts else {
+            return Voices::default();
+        };
+        if !parts.show_ensemble() {
+            return voices(&parts.choices, parts.duet, parts.names.len());
+        }
+        // Display order is independent of the number of microphones.
+        Voices {
+            selected: parts.choices.clone(),
+            visible: parts.ensemble.clone(),
+            combined: true,
+            ..Default::default()
+        }
     }
 
     pub(crate) fn start_parts(&mut self, tracks: &VocalParts) -> Voices {
         let voices = self.selected_parts();
-        if voices.combined && tracks.find(BOTH) == tracks.tracks.len() {
+        if voices.combined && tracks.index_of(BOTH).is_none() {
             // Ensembles have no combined track, and SingStar's combined
             // melody drops overlaps. Use the union for skips and grading.
             let mut notes: Vec<_> = voices
@@ -315,8 +327,7 @@ impl Stage {
         // The pause menu reuses the same cursor and retains the song's parts.
         if self.menu.rows[0].action == MenuAction::Begin
             && let Some(parts) = &self.menu.parts
-            && parts.duet
-            && !parts.ensemble.is_empty()
+            && parts.show_ensemble()
         {
             let height = painter.screen_height();
             let grid = LyricGrid::new(parts.ensemble.len(), height);

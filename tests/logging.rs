@@ -16,8 +16,8 @@ fn warn_and_warning_select_the_same_log_level() {
 #[test]
 fn shutdown_drains_both_files_and_preserves_binary_messages_across_profiler_toggles() {
     use logging::{profile, record, start, stop};
-    let root = std::env::temp_dir().join(format!("performous-worker-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     let main = root.join("infolog.txt");
     let prof = root.join("profiler.txt");
     let a = main.as_os_str().as_encoded_bytes();
@@ -101,5 +101,4 @@ fn shutdown_drains_both_files_and_preserves_binary_messages_across_profiler_togg
         .unwrap();
     assert!(String::from_utf8_lossy(&messages[offset..]).contains(&notice));
     assert!(!logging::fatal(b"no logger"));
-    fs::remove_dir_all(&root).unwrap();
 }

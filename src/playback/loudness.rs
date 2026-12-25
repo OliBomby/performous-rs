@@ -1,7 +1,7 @@
 //! Background loudness measurement, with optional ReplayGain tag export.
 //! A reader keeps the gain it found when it opened the file.
 use super::{DecoderStop, alternates, reader};
-use crate::library::{self, Live, Progress, Song};
+use crate::library::{self, Live, Progress, Song, types::Music};
 use crate::logging::{
     record_message,
     types::{Level, System},
@@ -211,6 +211,19 @@ impl Pass {
             .then_some(path)
     }
 
+    fn loose_files(&self) -> impl Iterator<Item = walkdir::DirEntry> {
+        self.roots
+            .iter()
+            .flat_map(walkdir::WalkDir::new)
+            .take_while(|_| active(&self.stop))
+            .filter_map(|entry| {
+                entry
+                    .inspect_err(|e| warn(format!("ReplayGain directory scan: {e}")))
+                    .ok()
+            })
+            .filter(|file| file.file_type().is_file() && alternates::is_audio(file.path()))
+    }
+
     fn for_each(
         &self,
         queue: &Queue,
@@ -225,15 +238,7 @@ impl Pass {
             visited.insert(path.clone()).then_some(path)
         };
         let mut library = self.songs.iter();
-        let entries = self.roots.iter().flat_map(walkdir::WalkDir::new);
-        let mut loose = entries
-            .take_while(|_| active(&self.stop))
-            .filter_map(|entry| {
-                entry
-                    .inspect_err(|e| warn(format!("ReplayGain directory scan: {e}")))
-                    .ok()
-            })
-            .filter(|file| file.file_type().is_file() && alternates::is_audio(file.path()));
+        let mut loose = self.loose_files();
 
         while active(&self.stop) {
             // Recheck the queue and selection between groups of stems.
@@ -259,31 +264,7 @@ impl Pass {
 
             // Release the chart lock before filesystem access or decoding.
             let music = song.read().music.clone();
-            let mut backing = None;
-            let mut stems = Vec::new();
-            for stem in &music.stems {
-                if stem.file.is_empty() {
-                    continue;
-                }
-                let Some(path) = library::native_path(&stem.file).ok().and_then(&mut visit) else {
-                    continue;
-                };
-                if stem.name == "background" {
-                    if priority {
-                        backing = Some(path.clone());
-                    }
-                    // With a declared instrumental, the full mix never plays
-                    // alongside the instrumental and vocal stems.
-                    if !music.track("Instrumental").is_empty() {
-                        process(&[path]);
-                        continue;
-                    }
-                }
-                stems.push(path);
-            }
-            if !stems.is_empty() {
-                process(&stems);
-            }
+            let backing = process_stems(&music, priority, &mut visit, &mut process);
 
             // Only queued and selected songs need their alternates early.
             // The folder walk picks up all other mixes after chart stems
@@ -307,6 +288,38 @@ impl Pass {
             }
         }
     }
+}
+
+// Measure stems together when they play together. Priority songs also
+// need the full mix path to look up their alternate mixes immediately.
+fn process_stems(
+    music: &Music,
+    priority: bool,
+    mut visit: impl FnMut(&Path) -> Option<PathBuf>,
+    mut process: impl FnMut(&[PathBuf]),
+) -> Option<PathBuf> {
+    let mut backing = None;
+    let mut stems = Vec::new();
+    for stem in music.playable_stems() {
+        let Some(path) = library::native_path(&stem.file).ok().and_then(&mut visit) else {
+            continue;
+        };
+        if stem.name == "background" {
+            if priority {
+                backing = Some(path.clone());
+            }
+            // A full mix never plays alongside a declared instrumental.
+            if music.has_track("Instrumental") {
+                process(&[path]);
+                continue;
+            }
+        }
+        stems.push(path);
+    }
+    if !stems.is_empty() {
+        process(&stems);
+    }
+    backing
 }
 
 #[cfg(test)]

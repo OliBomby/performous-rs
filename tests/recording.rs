@@ -8,13 +8,13 @@ use performous::{
     recording::{Instrument, Options, Recorder, recorder},
 };
 use serde_json::{Value, json};
-use std::fs;
+use std::{fs, path::Path};
+use tempfile::tempdir;
 
 #[test]
 fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
-    let dir = std::env::temp_dir().join(format!("performous-record-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    let notes = dir.join("private song.sm");
+    let dir = tempdir().unwrap();
+    let notes = dir.path().join("private song.sm");
     fs::write(&notes, b"a").unwrap();
     let mut rec = recorder();
     rec.chart("dance-single", 4);
@@ -43,7 +43,7 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
         duration: 0.5,
     }];
     assert!(
-        rec.save_dance(&dir, &notes, "test", options(), &Default::default())
+        rec.save_dance(dir.path(), &notes, "test", options(), &Default::default())
             .is_err()
     );
     let charts = dance_tracks(
@@ -71,9 +71,9 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
         stops,
     );
     let name = rec
-        .save_dance(&dir, &notes, "test", options(), &charts)
+        .save_dance(dir.path(), &notes, "test", options(), &charts)
         .unwrap();
-    let report = dir.join("reports").join("performous-report-1.json");
+    let report = dir.path().join("reports").join("performous-report-1.json");
     assert_eq!(name, report);
     let data = fs::read_to_string(report).unwrap();
     assert!(!data.contains("private song"));
@@ -110,7 +110,6 @@ fn dance_report_keeps_raw_clock_stops_and_switches_without_disclosing_paths() {
         .as_array()
         .unwrap()
     );
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -136,8 +135,7 @@ fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
         rec.chart(name, level);
     }
 
-    let dir = std::env::temp_dir().join(format!("performous-band-report-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
+    let dir = tempdir().unwrap();
     let options = || Options {
         instrument: Instrument::Guitar,
         source: SourceType::Joystick,
@@ -147,15 +145,9 @@ fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
         pro: false,
         bre: true,
     };
-    rec.save_band(
-        &dir,
-        std::path::Path::new("song.mid"),
-        "test",
-        options(),
-        &band,
-    )
-    .unwrap();
-    let output = fs::read(dir.join("reports/performous-report-1.json")).unwrap();
+    rec.save_band(dir.path(), Path::new("song.mid"), "test", options(), &band)
+        .unwrap();
+    let output = fs::read(dir.path().join("reports/performous-report-1.json")).unwrap();
     let value: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(
         value["players"][0]["charts"][0]["notes"],
@@ -171,53 +163,24 @@ fn band_reports_borrow_only_the_selected_difficulty_and_special_lanes() {
     assert!(band.has("Guitar") && band.parts.iter().all(|p| p.frets.is_empty()));
     rec.chart("missing", 3);
     assert!(
-        rec.save_band(
-            &dir,
-            std::path::Path::new("song.mid"),
-            "test",
-            options(),
-            &band
-        )
-        .is_err()
+        rec.save_band(dir.path(), Path::new("song.mid"), "test", options(), &band)
+            .is_err()
     );
-    fs::remove_dir_all(dir).unwrap();
 }
 
-struct Reports(std::path::PathBuf);
-
-impl Reports {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "performous-recording-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn save(&self, rec: &Recorder, source: &std::path::Path, band: &Band) -> Value {
-        let options = Options {
-            instrument: Instrument::Guitar,
-            source: SourceType::None,
-            delay: 0.,
-            settings: Settings::default(),
-            lefty: false,
-            pro: false,
-            bre: false,
-        };
-        let name = rec
-            .save_band(&self.0, source, "test", options, band)
-            .unwrap();
-        let data = fs::read(name).unwrap();
-        serde_json::from_slice(&data).unwrap()
-    }
-}
-
-impl Drop for Reports {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+fn save_report(dir: &Path, rec: &Recorder, source: &Path, band: &Band) -> Value {
+    let options = Options {
+        instrument: Instrument::Guitar,
+        source: SourceType::None,
+        delay: 0.,
+        settings: Settings::default(),
+        lefty: false,
+        pro: false,
+        bre: false,
+    };
+    let name = rec.save_band(dir, source, "test", options, band).unwrap();
+    let data = fs::read(name).unwrap();
+    serde_json::from_slice(&data).unwrap()
 }
 
 fn events(rec: &Recorder) -> Vec<Value> {
@@ -225,7 +188,7 @@ fn events(rec: &Recorder) -> Vec<Value> {
     for selection in rec.charts() {
         band.add_header(&selection.track);
     }
-    let report = Reports::new().save(rec, std::path::Path::new(""), &band);
+    let report = save_report(tempdir().unwrap().path(), rec, Path::new(""), &band);
     report["players"][0]["events"].as_array().unwrap().clone()
 }
 
@@ -290,7 +253,7 @@ fn expert_chart_keeps_solos_and_excludes_hard_notes() {
         };
         band.parts[0].lane_mut(pitch).notes.push(note);
     }
-    let report = Reports::new().save(&rec, std::path::Path::new(""), &band);
+    let report = save_report(tempdir().unwrap().path(), &rec, Path::new(""), &band);
     assert_eq!(
         report["players"][0]["charts"][0]["notes"],
         json!({"96":[[1.,1.5]],"103":[[0.,10.]]})
@@ -299,18 +262,23 @@ fn expert_chart_keeps_solos_and_excludes_hard_notes() {
 
 #[test]
 fn matching_note_contents_get_the_same_fingerprint_and_separate_reports() {
-    let reports = Reports::new();
+    let reports = tempdir().unwrap();
     let rec = recorder();
     let band = Band::default();
     let save = |name: &str| {
-        let path = reports.0.join(name);
+        let path = reports.path().join(name);
         fs::write(&path, b"a").unwrap();
-        reports.save(&rec, &path, &band)
+        save_report(reports.path(), &rec, &path, &band)
     };
     let first = save("performous_fingerprint_a.txt");
     let second = save("performous_fingerprint_b.txt");
     assert_eq!(first["song"]["fingerprint"], "fnv1a64:af63dc4c8601ec8c");
     assert_eq!(first["song"], second["song"]);
     assert!(!first.to_string().contains("performous_fingerprint"));
-    assert!(reports.0.join("reports/performous-report-2.json").is_file());
+    assert!(
+        reports
+            .path()
+            .join("reports/performous-report-2.json")
+            .is_file()
+    );
 }

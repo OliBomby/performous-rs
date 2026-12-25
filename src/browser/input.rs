@@ -3,6 +3,7 @@ use super::types::{Action, Command, Context, Order, Shortcut};
 use super::types::{ScreenInput, SongAccess};
 use super::{Browser, Screen};
 use crate::input::types::{NavButton, NavMenu};
+use sdl2::keyboard::Scancode;
 
 fn command(action: Action, amount: i32) -> Command {
     Command { action, amount }
@@ -122,7 +123,7 @@ impl Screen {
             self.edit(event.text);
             Shortcut::Search
         } else if event.pressed
-            && event.code == 5
+            && event.code == Scancode::B as u32
             && event.modified
             && event.shift
             && !event.repeat
@@ -138,8 +139,11 @@ impl Screen {
     }
 
     pub fn shortcut(&mut self, scancode: u32, modifier: bool) -> Shortcut {
-        match scancode {
-            61 => {
+        let Some(key) = Scancode::from_i32(scancode as i32) else {
+            return Shortcut::Ignore;
+        };
+        match key {
+            Scancode::F4 => {
                 if self.jukebox {
                     self.leave_jukebox();
                 } else {
@@ -147,17 +151,17 @@ impl Screen {
                 }
                 Shortcut::Ignore
             }
-            42 => {
+            Scancode::Backspace => {
                 self.search.pop();
                 Shortcut::Backspace
             }
             _ if self.jukebox => Shortcut::Ignore,
-            21 if modifier => Shortcut::Reload,
-            43 => Shortcut::Sort,
-            62 => Shortcut::Vocals,
-            63 => Shortcut::Band,
-            64 => Shortcut::FullBand,
-            65 => Shortcut::Dance,
+            Scancode::R if modifier => Shortcut::Reload,
+            Scancode::Tab => Shortcut::Sort,
+            Scancode::F5 => Shortcut::Vocals,
+            Scancode::F6 => Shortcut::Band,
+            Scancode::F7 => Shortcut::FullBand,
+            Scancode::F8 => Shortcut::Dance,
             _ => Shortcut::Ignore,
         }
     }
@@ -170,7 +174,7 @@ impl Browser {
         } else if matches!(self.order(), Order::Score | Order::MostSung) {
             // Re-entering the picker reapplies the same search. A new score
             // or difficulty can change the ranking without a library scan.
-            self.sort_view(access, false)?;
+            self.sort_view(access)?;
         }
         Ok(())
     }
@@ -180,15 +184,16 @@ impl Browser {
         self.refresh(access)
     }
 
-    fn reorder(&mut self, access: &SongAccess<'_>, descending: bool) -> Result<(), String> {
+    fn reorder(&mut self, access: &SongAccess<'_>, direction: i32) -> Result<(), String> {
+        self.change_order(direction);
         // Expose the new setting before sorting, even if a sort key fails.
         access
             .charts
             .settings()
             .setting("songs/sort-order")
             .edit()
-            .set_count(self.order.get())?;
-        self.sort_view(access, descending)
+            .set_count(self.order as u16)?;
+        self.sort_view(access)
     }
 
     /// Apply list operations against the same snapshot used for the menu
@@ -215,8 +220,7 @@ impl Browser {
                 self.navigate(cmd.amount, cmd.action == Action::Advance)
             }
             Action::Sort => {
-                self.change_order(cmd.amount);
-                self.reorder(access, false)?;
+                self.reorder(access, cmd.amount)?;
                 return Ok(cmd);
             }
             Action::Filter => self.filter_kind(access, cmd.amount)?,
@@ -239,8 +243,7 @@ impl Browser {
                 self.search(access, picker.search())?;
             }
             Shortcut::Sort => {
-                self.change_order(1);
-                self.reorder(access, false)?;
+                self.reorder(access, 1)?;
                 save = true;
             }
             Shortcut::Vocals | Shortcut::Band | Shortcut::FullBand | Shortcut::Dance => {

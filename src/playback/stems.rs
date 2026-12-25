@@ -20,9 +20,7 @@ fn open_stems<T>(
     mut open: impl FnMut(&[u8]) -> io::Result<T>,
 ) -> io::Result<Vec<(&str, T)>> {
     files
-        .stems
-        .iter()
-        .filter(|s| !s.file.is_empty())
+        .playable_stems()
         .map(|s| Ok((s.name.as_str(), open(&s.file)?)))
         .collect()
 }
@@ -56,9 +54,9 @@ pub(crate) enum PlaybackMode {
 // A full mix and an instrumental are alternatives. Prefer the latter
 // when vocals are separate, so they can be muted independently.
 pub(crate) fn inactive_backing(files: &Files, mute_vocals: bool) -> Option<&'static str> {
-    if files.track("Instrumental").is_empty() || files.backing_audio().is_empty() {
+    if !files.has_track("Instrumental") || files.backing_audio().is_empty() {
         None
-    } else if mute_vocals || !files.track("Vocals").is_empty() {
+    } else if mute_vocals || files.has_track("Vocals") {
         Some("background")
     } else {
         Some("Instrumental")
