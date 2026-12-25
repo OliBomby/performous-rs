@@ -27,6 +27,29 @@ const RATE: u32 = 44_100;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+fn available_threads() -> usize {
+    let available = thread::available_parallelism().map_or(1, usize::from);
+    #[cfg(windows)]
+    {
+        // Rust can report the whole machine even with a process affinity mask.
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessAffinityMask};
+        let (mut process, mut system) = (0, 0);
+        // SAFETY: Both masks are writable and the pseudo-handle is for this process.
+        #[allow(unsafe_code)]
+        let ok = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut process, &mut system) };
+        if ok != 0 && process != 0 {
+            return available.min(process.count_ones() as usize);
+        }
+    }
+    available
+}
+
+// Leave one thread per four for gameplay. On small CPUs rounding up avoids
+// falling back to single-threaded inference when two threads are available.
+fn inference_threads(available: usize, limit: usize) -> usize {
+    (available - available / 4).clamp(1, limit)
+}
+
 #[derive(Default)]
 pub(super) struct Generator(Option<Job>);
 
@@ -260,6 +283,24 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inference_scales_down_to_one_thread() {
+        for (available, mdx, roformer) in [
+            (1, 1, 1),
+            (2, 2, 2),
+            (3, 3, 3),
+            (4, 3, 3),
+            (6, 5, 5),
+            (8, 6, 6),
+            (12, 9, 8),
+            (16, 12, 8),
+            (64, 12, 8),
+        ] {
+            assert_eq!(inference_threads(available, 12), mdx);
+            assert_eq!(inference_threads(available, 8), roformer);
+        }
+    }
 
     #[test]
     fn existing_mix_skips_model_setup_for_either_selection() -> Result<()> {

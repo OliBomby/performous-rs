@@ -333,7 +333,14 @@ Performous checks the GPU's accuracy before processing the song. If the
 check or calculation fails, it retries in full precision on the GPU,
 then with CPU processing between layers, smaller batches and finally
 CPU alone.
-Press \fBCtrl+Shift+B\fR again to see the current mode and progress.
+.PP
+Both models scale down to a single CPU thread when needed.
+MDX-Net uses up to 12 CPU threads and reuses working memory
+across windows. BS-RoFormer processes independent bands and frames
+in parallel with up to eight background workers. If either model fails
+in parallel mode, Performous retries with lower memory usage.
+Press \fBCtrl+Shift+B\fR again to see the progress and, for BS-RoFormer,
+the current processing mode.
 Linux uses the CPU by default. To use an installed CUDA-enabled
 ONNX Runtime, set \fBORT_DYLIB_PATH\fR to the absolute path of its shared
 library (version 1.24.2 recommended).

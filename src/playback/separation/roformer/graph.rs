@@ -275,7 +275,7 @@ impl Export {
             ("view_8", "add_11", FRAMES, BANDS)
         };
         if layout.fused() {
-            return self.fused(axis, batch, width);
+            return self.fused(axis, batch, width, layout.device().is_some());
         }
         let shape = [batch as i64, width as i64, FEATURES as i64];
         let range = self.block(axis)?;

@@ -1,7 +1,7 @@
-//! Use one session per transformer axis. With device bindings the GPU
+//! Use one session per transformer axis and worker. With device bindings the GPU
 //! also runs the encoder and decoder. The host-transfer paths keep those on
 //! the CPU for providers without compatible device memory.
-use super::super::DecoderStop;
+use super::super::{DecoderStop, available_threads, inference_threads};
 use super::{
     BANDS, FEATURES, FRAMES, INPUT, Result,
     graph::{BAND_GROUPS, Export, FRAME_GROUPS},
@@ -12,7 +12,7 @@ use ort::{
     session::{IoBinding, Session, SessionInputValue, builder::SessionBuilder},
     value::{DynValue, Tensor, TensorRef},
 };
-use std::path::Path;
+use std::{path::Path, sync::Mutex, thread};
 
 const PAIRS: usize = 12;
 const ACTIVATIONS: usize = BANDS * FRAMES * FEATURES;
@@ -26,6 +26,7 @@ const FREQ_BATCH: usize = 89;
 #[derive(Clone, Copy)]
 pub(in crate::playback::separation) enum Layout {
     Small,
+    Parallel,
     #[cfg(any(windows, test))]
     Wide,
     #[cfg(any(windows, test))]
@@ -38,6 +39,9 @@ impl Layout {
     fn batches(self) -> (usize, usize) {
         match self {
             Self::Small => (TIME_BATCH, FREQ_BATCH),
+            // A worker processes an entire attention sequence. Small
+            // independent batches keep its intermediate tensors cacheable.
+            Self::Parallel => (1, 3),
             #[cfg(any(windows, test))]
             Self::Wide | Self::Fused | Self::Tiled(_) => {
                 (BANDS / BAND_GROUPS, FRAMES / FRAME_GROUPS)
@@ -58,10 +62,10 @@ impl Layout {
     pub(super) fn fused(self) -> bool {
         #[cfg(any(windows, test))]
         {
-            matches!(self, Self::Fused)
+            matches!(self, Self::Fused | Self::Parallel)
         }
         #[cfg(not(any(windows, test)))]
-        false
+        matches!(self, Self::Parallel)
     }
 }
 
@@ -69,8 +73,8 @@ pub(in crate::playback::separation) struct Network {
     layout: Layout,
     memory: Option<MemoryInfo>,
     encoder: Session,
-    time: Session,
-    frequency: Session,
+    time: Vec<Session>,
+    frequency: Vec<Session>,
     decoder: Session,
     parameters: Vec<Vec<Tensor<f32>>>,
 }
@@ -107,9 +111,30 @@ impl Network {
         let decoder = endpoints.commit_from_memory(&export.decoder(tiled)?)?;
         check_stop(stop)?;
         let (bands, frames) = layout.batches();
-        let time = device.commit_from_memory(&export.transformer(0, bands, layout)?)?;
-        check_stop(stop)?;
-        let frequency = device.commit_from_memory(&export.transformer(1, frames, layout)?)?;
+        let workers = if matches!(layout, Layout::Parallel) {
+            // Distribute independent sequences across background workers.
+            // Keep each session single-threaded and reuse its scratch arena.
+            device = Session::builder()?
+                .with_independent_thread_pool()?
+                .with_intra_threads(1)?
+                .with_execution_providers([ort::ep::CPU::default()
+                    .with_arena_allocator(true)
+                    .build()])?;
+            inference_threads(available_threads(), 8)
+        } else {
+            1
+        };
+        let mut sessions = |axis, batch| -> Result<Vec<Session>> {
+            let graph = export.transformer(axis, batch, layout)?;
+            (0..workers)
+                .map(|_| {
+                    check_stop(stop)?;
+                    Ok(device.commit_from_memory(&graph)?)
+                })
+                .collect()
+        };
+        let time = sessions(0, bands)?;
+        let frequency = sessions(1, frames)?;
         Ok(Self {
             layout,
             memory,
@@ -135,9 +160,9 @@ impl Network {
             };
             for (i, weights) in self.parameters.iter().enumerate() {
                 let (session, groups) = if i % 2 == 0 {
-                    (&mut self.time, BAND_GROUPS)
+                    (&mut self.time[0], BAND_GROUPS)
                 } else {
-                    (&mut self.frequency, FRAME_GROUPS)
+                    (&mut self.frequency[0], FRAME_GROUPS)
                 };
                 tiles = run_layer(session, memory, &tiles, groups, weights, stop)?;
             }
@@ -163,41 +188,20 @@ impl Network {
         let mut next = vec![0.; ACTIVATIONS];
         let (bands, frames) = self.layout.batches();
         for (i, weights) in self.parameters.iter().enumerate() {
-            let (session, batch, width) = if i % 2 == 0 {
+            let (sessions, batch, width) = if i % 2 == 0 {
                 (&mut self.time, bands, FRAMES)
             } else {
                 (&mut self.frequency, frames, BANDS)
             };
-            let rows = ACTIVATIONS / (width * FEATURES);
-            let block = batch * width * FEATURES;
-            for (j, chunk) in current.chunks(block).enumerate() {
-                check_stop(stop)?;
-                // Only the last time batch is short. Padding cannot affect
-                // other rows because attention operates along width alone.
-                let mut padded;
-                let data = if chunk.len() == block {
-                    chunk
-                } else {
-                    padded = vec![0.; block];
-                    padded[..chunk.len()].copy_from_slice(chunk);
-                    &padded
-                };
-                let input = TensorRef::from_array_view(([batch, width, FEATURES], data))?;
-                let mut inputs = Vec::<SessionInputValue>::with_capacity(weights.len() + 1);
-                inputs.push(input.into());
-                inputs.extend(weights.iter().map(SessionInputValue::from));
-                let outputs = session.run(inputs.as_slice())?;
-                let (_, values) = outputs[0].try_extract_tensor::<f32>()?;
-                if values.len() != block {
-                    return Err("Invalid BS-RoFormer transformer output".into());
-                }
-                let start = j * block;
-                if i + 1 == self.parameters.len() {
-                    next[start..start + chunk.len()].copy_from_slice(&values[..chunk.len()]);
-                } else {
-                    transpose(&values[..chunk.len()], &mut next, j * batch, rows, width);
-                }
-            }
+            host_layer(
+                sessions,
+                &current,
+                &mut next,
+                [batch, width],
+                weights,
+                i + 1 == self.parameters.len(),
+                stop,
+            )?;
             std::mem::swap(&mut current, &mut next);
         }
         check_stop(stop)?;
@@ -210,6 +214,74 @@ impl Network {
             .ok_or("Missing mask")?
             .1)
     }
+}
+
+// Workers share read-only activations and weights. Only the short scatter
+// into the next axis is serialized. No worker holds a lock during inference.
+fn host_layer(
+    sessions: &mut [Session],
+    current: &[f32],
+    next: &mut [f32],
+    [batch, width]: [usize; 2],
+    weights: &[Tensor<f32>],
+    last: bool,
+    stop: &DecoderStop,
+) -> Result<()> {
+    let rows = ACTIVATIONS / (width * FEATURES);
+    let block = batch * width * FEATURES;
+    let chunks = Mutex::new(current.chunks(block).enumerate());
+    let next = Mutex::new(next);
+    let work = |session: &mut Session| -> Result<()> {
+        loop {
+            check_stop(stop)?;
+            let Some((j, chunk)) = chunks.lock().unwrap().next() else {
+                return Ok(());
+            };
+            // Padding cannot affect other rows because attention operates along width alone.
+            let mut padded;
+            let data = if chunk.len() == block {
+                chunk
+            } else {
+                padded = vec![0.; block];
+                padded[..chunk.len()].copy_from_slice(chunk);
+                &padded
+            };
+            let input = TensorRef::from_array_view(([batch, width, FEATURES], data))?;
+            let mut inputs = Vec::<SessionInputValue>::with_capacity(weights.len() + 1);
+            inputs.push(input.into());
+            inputs.extend(weights.iter().map(SessionInputValue::from));
+            let outputs = session.run(inputs.as_slice())?;
+            let (_, values) = outputs[0].try_extract_tensor::<f32>()?;
+            if values.len() != block {
+                return Err("Invalid BS-RoFormer transformer output".into());
+            }
+            let mut next = next.lock().unwrap();
+            if last {
+                let start = j * block;
+                next[start..start + chunk.len()].copy_from_slice(&values[..chunk.len()]);
+            } else {
+                transpose(&values[..chunk.len()], &mut next, j * batch, rows, width);
+            }
+        }
+    };
+    let (main, others) = sessions.split_first_mut().ok_or("Missing transformer")?;
+    if others.is_empty() {
+        return work(main);
+    }
+    thread::scope(|scope| {
+        let mut jobs = Vec::new();
+        for session in others {
+            jobs.push(thread::Builder::new().spawn_scoped(scope, || {
+                crate::playback::loudness::performous_background_thread();
+                work(session).map_err(|e| e.to_string())
+            })?);
+        }
+        work(main)?;
+        for job in jobs {
+            job.join().map_err(|_| "BS-RoFormer worker panicked")??;
+        }
+        Ok(())
+    })
 }
 
 // Request fresh outputs for each row so the next run cannot overwrite

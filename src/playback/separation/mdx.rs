@@ -23,6 +23,7 @@ pub(super) struct Separator {
     inverse: Arc<dyn Fft<f32>>,
     hann: Vec<f32>,
     frame: Vec<Complex32>,
+    scratch: Vec<Complex32>,
     spectrum: Vec<f32>,
     input: Vec<f32>,
     output: Vec<f32>,
@@ -32,13 +33,19 @@ pub(super) struct Separator {
 impl Separator {
     pub(super) fn new() -> Self {
         let mut planner = FftPlanner::new();
+        let forward = planner.plan_fft_forward(FFT);
+        let inverse = planner.plan_fft_inverse(FFT);
+        let scratch_len = forward
+            .get_inplace_scratch_len()
+            .max(inverse.get_inplace_scratch_len());
         Self {
-            forward: planner.plan_fft_forward(FFT),
-            inverse: planner.plan_fft_inverse(FFT),
+            forward,
+            inverse,
             hann: (0..FFT)
                 .map(|i| (std::f32::consts::PI * i as f32 / FFT as f32).sin().powi(2))
                 .collect(),
             frame: vec![Complex32::default(); FFT],
+            scratch: vec![Complex32::default(); scratch_len],
             spectrum: vec![0.; 4 * PLANE],
             input: vec![0.; 2 * MARGIN],
             output: vec![0.; 2 * WINDOW],
@@ -55,7 +62,8 @@ impl Separator {
                 for (i, v) in self.frame.iter_mut().enumerate() {
                     *v = Complex32::new(self.input[2 * (t * HOP + i) + channel] * self.hann[i], 0.);
                 }
-                self.forward.process(&mut self.frame);
+                self.forward
+                    .process_with_scratch(&mut self.frame, &mut self.scratch);
                 // UVR omits Nyquist and suppresses the lowest three bins.
                 for (f, bin) in self.frame[..BINS].iter().enumerate().skip(3) {
                     let k = channel * 2 * PLANE + f * FRAMES + t;
@@ -82,7 +90,8 @@ impl Separator {
                         self.frame[FFT - f] = bin.conj();
                     }
                 }
-                self.inverse.process(&mut self.frame);
+                self.inverse
+                    .process_with_scratch(&mut self.frame, &mut self.scratch);
                 for (i, bin) in self.frame.iter().enumerate() {
                     self.output[2 * (t * HOP + i) + channel] += bin.re * self.hann[i] * SCALE;
                 }

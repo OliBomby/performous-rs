@@ -148,7 +148,7 @@ pub(super) fn prepare(cache: &Path, kind: OffVocalModel, stop: &DecoderStop) -> 
     // All transformer blocks run sequentially. Share the same few worker
     // threads across their sessions and let them sleep between requests.
     let runtime = ort::init_from(library)?;
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let cores = super::available_threads();
     let pool = ort::environment::GlobalThreadPoolOptions::default()
         .with_intra_threads((cores / 2).clamp(1, 4))?
         .with_inter_threads(1)?

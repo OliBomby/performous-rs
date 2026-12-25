@@ -1,6 +1,5 @@
-//! DirectML execution of one EP317 transformer. Keep the residual stream
-//! and both normalizations in float32. Only the two branches between
-//! normalization and residual addition use float16.
+//! Fused EP317 transformer shared by DirectML and the parallel CPU path.
+//! Only DirectML uses float16, and only inside the two residual branches.
 use super::{Attribute, Export, FEATURES, FRAMES, Graph, Network, Node, Result, Value, Weight};
 use prost::Message;
 
@@ -70,7 +69,7 @@ impl Graph {
         }
     }
 
-    fn normalize(&mut self, input: &str, gamma: &str, out: &str) {
+    fn normalize(&mut self, input: &str, gamma: &str, out: &str, precision: usize) {
         let norm = format!("{out}_norm");
         let length = format!("{out}_length");
         let factor = format!("{out}_factor");
@@ -83,7 +82,7 @@ impl Graph {
         self.op("Div", &["scale", &length], &factor);
         self.op("Mul", &[input, &factor], &scaled);
         self.op("Mul", &[&scaled, gamma], &full);
-        self.cast(&full, out, HALF);
+        self.cast(&full, out, precision);
     }
 
     // Keep [batch, position, head, feature] throughout. Swapping adjacent
@@ -109,7 +108,14 @@ impl Graph {
 }
 
 impl Export {
-    pub(super) fn fused(&self, axis: usize, batch: usize, width: usize) -> Result<Vec<u8>> {
+    pub(super) fn fused(
+        &self,
+        axis: usize,
+        batch: usize,
+        width: usize,
+        tiled: bool,
+    ) -> Result<Vec<u8>> {
+        let precision = if tiled { HALF } else { FLOAT };
         let shape = [batch as i64, width as i64, FEATURES as i64];
         let mut g = Graph {
             name: "EP317".into(),
@@ -133,7 +139,7 @@ impl Export {
         let mut parameters = self.weights(self.block(axis)?).filter(|w| w.parameter());
         for name in names {
             let w = parameters.next().ok_or("Missing EP317 parameter")?;
-            if name.ends_with("_gamma") {
+            if precision == FLOAT || name.ends_with("_gamma") {
                 g.inputs.push(Value::float(name, &w.dims));
             } else {
                 let full = format!("{name}_full");
@@ -166,10 +172,10 @@ impl Export {
                 kind: 1,
                 raw: self.rotary_table(width, sine)?.into(),
             });
-            g.cast(&full, name, HALF);
+            g.cast(&full, name, precision);
         }
 
-        g.normalize("x", "attention_gamma", "a");
+        g.normalize("x", "attention_gamma", "a", precision);
         g.op("MatMul", &["a", "qkv_w"], "qkv");
         g.slices("qkv", &["q", "k", "v"], d);
         g.rotate("q", "query");
@@ -190,7 +196,7 @@ impl Export {
         g.op("MatMul", &["merged", "out_w"], "projection");
         g.cast("projection", "delta", FLOAT);
         g.op("Add", &["delta", "x"], "residual");
-        g.normalize("residual", "ff_gamma", "ff");
+        g.normalize("residual", "ff_gamma", "ff", precision);
         g.op("MatMul", &["ff", "up_w"], "up");
         g.op("Add", &["up", "up_b"], "hidden");
         g.op("Gelu", &["hidden"], "activated");
@@ -198,7 +204,9 @@ impl Export {
         g.op("Add", &["down", "down_b"], "branch");
         g.cast("branch", "update", FLOAT);
         g.op("Add", &["update", "residual"], "y");
-        g.tile_transformer(batch, width);
+        if tiled {
+            g.tile_transformer(batch, width);
+        }
         let mut opsets = self.net.opsets.clone();
         opsets.push(
             Opset {
