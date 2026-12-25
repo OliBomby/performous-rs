@@ -39,6 +39,12 @@ impl Drop for Capture {
 }
 
 pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
+    open_camera_with(id, enabled, |id, stop| Device::open(id, stop))
+}
+
+type OpenDevice = fn(i32, &DecoderStop) -> Option<Device<'_>>;
+
+fn open_camera_with(id: i32, enabled: bool, open: OpenDevice) -> Result<Box<Capture>, String> {
     let frames = Arc::new(Camera::default());
     let stop = Arc::new(DecoderStop::default());
     if !enabled {
@@ -55,7 +61,7 @@ pub fn open_camera(id: i32, enabled: bool) -> Result<Box<Capture>, String> {
     let worker = thread::Builder::new()
         .name("webcam".into())
         .spawn(move || {
-            let mut source = match connect(id, &cancel) {
+            let mut source = match connect(id, &cancel, open) {
                 Ok(source) => source,
                 Err(error) => {
                     let _ = sender.send(Err(error));
@@ -162,15 +168,25 @@ impl<'a> Device<'a> {
     }
 }
 
-fn connect(id: i32, stop: &DecoderStop) -> Result<Device<'_>, String> {
-    let mut device = Device::open(id, stop);
+fn connect(id: i32, stop: &DecoderStop, open: OpenDevice) -> Result<Device<'_>, String> {
+    let mut device = open(id, stop);
     if device.is_none() && id != 0 {
         warn(format!("Failed opening webcam id={id}. Trying autoddection..."));
-        device = Device::open(0, stop);
+        device = open(0, stop);
     }
     let mut device = device.ok_or("Could not initialize webcam capturing!")?;
     device.configure().map_err(|e| e.to_string())?;
     Ok(device)
+}
+
+#[test]
+fn camera_worker_joins_failed_startup_without_accessing_real_devices() {
+    for id in [0, 3] {
+        let Err(message) = open_camera_with(id, true, |_, _| None) else {
+            panic!("No capture device was supplied");
+        };
+        assert_eq!(message, "Could not initialize webcam capturing!");
+    }
 }
 
 // MPEG-1 stores a frame-rate code. Recover the exact NTSC rational

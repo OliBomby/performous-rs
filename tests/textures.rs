@@ -294,17 +294,11 @@ fn texture_worker_returns_failed_tickets_and_joins_cleanly() {
 }
 
 #[test]
-fn the_camera_worker_leaves_disabled_desktops_idle_and_joins_failed_startup() {
+fn the_camera_worker_leaves_disabled_desktops_idle() {
     use performous::textures::open_camera;
     let inactive = open_camera(4, false).unwrap();
     inactive.frames().pause(false);
     assert!(!inactive.frames().running());
-    for id in [0, 3] {
-        let Err(message) = open_camera(id, true) else {
-            panic!("Standalone tests have no native camera");
-        };
-        assert_eq!(message, "Could not initialize webcam capturing!");
-    }
 }
 
 #[test]
