@@ -25,6 +25,8 @@ fn probe(source: &str, dirs: &[PathBuf]) -> String {
 
 fn icu() {
     let lib = package("icu-i18n");
+    // Fedora's icu-i18n.pc does not link the common APIs we call directly.
+    package("icu-uc");
     let headers = probe("native/icu.c", &lib.include_paths);
     let value = |key: &str| {
         headers

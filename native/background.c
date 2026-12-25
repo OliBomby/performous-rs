@@ -50,12 +50,16 @@ void performous_background_thread(void) {
     prefer_small_cores();
 }
 #elif defined(_WIN32)
+// MinGW hides SetThreadInformation when targeting older Windows versions.
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
 #include <windows.h>
 void performous_background_thread(void) {
     HANDLE thread = GetCurrentThread();
     if (!SetThreadPriority(thread, THREAD_MODE_BACKGROUND_BEGIN))
         SetThreadPriority(thread, THREAD_PRIORITY_LOWEST);
-#ifdef THREAD_POWER_THROTTLING_EXECUTION_SPEED
+#if defined(THREAD_POWER_THROTTLING_EXECUTION_SPEED) && _WIN32_WINNT >= 0x0602
     THREAD_POWER_THROTTLING_STATE eco = {
         THREAD_POWER_THROTTLING_CURRENT_VERSION,
         THREAD_POWER_THROTTLING_EXECUTION_SPEED,
