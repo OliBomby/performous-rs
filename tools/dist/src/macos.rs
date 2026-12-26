@@ -155,6 +155,22 @@ fn bundle(app: &Path) -> Result {
         .arg("-d")
         .arg(&lib)
         .args(["-p", "@executable_path/../Resources/lib/"]))?;
+    // Homebrew's SDL2 compatibility layer opens SDL3 at runtime. It is
+    // invisible to dylibbundler and must sit beside SDL2 under this name.
+    if Command::new("pkg-config")
+        .args(["--exists", "sdl2-compat"])
+        .status()?
+        .success()
+    {
+        let dir = output(Command::new("pkg-config").args(["--variable=libdir", "sdl3"]))?;
+        let sdl3 = lib.join("libSDL3.dylib");
+        copy(Path::new(dir.trim()).join("libSDL3.dylib"), &sdl3)?;
+        run(Command::new("chmod").arg("u+w").arg(&sdl3))?;
+        run(Command::new("install_name_tool")
+            .args(["-id", "@executable_path/../Resources/lib/libSDL3.dylib"])
+            .arg(&sdl3))?;
+        run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&sdl3))?;
+    }
     let mut targets = vec![exe.clone()];
     for entry in fs::read_dir(lib)? {
         let path = entry?.path();
