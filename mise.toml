@@ -1,17 +1,4 @@
+# The development sandbox uses Python to regenerate replay fixtures.
 [tools]
-cmake = "3.31.12"
-ninja = "1.13.2"
+rust = "stable"
 python = "3.14.2"
-
-[tasks."windows:deps"]
-description = "Provision the Windows x64 cross-compiler and libraries on Linux"
-run = "python win32/mingw64/linux-deps.py"
-
-[tasks."windows:build"]
-description = "Cross-compile the Windows 11 x64 build from Linux"
-depends = ["windows:deps"]
-run = [
-  "cmake --preset windows-x64-linux",
-  "cmake --build --preset windows-x64-linux",
-  "cmake --install build/windows-x64-linux",
-]

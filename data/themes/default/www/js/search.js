@@ -4,36 +4,67 @@
 */
 "use strict";
 
-/*
-    Whenever click upon the search tab we will load the current database.
-    Once successfully retrieved this will be the source of the autocompleter.
-    The autocomplete function shows 10 items and doesn"t select items per default.
-    If an item from the autocomplete is clicked "addSong" will be called to add the clicked song.
-    After this the search field will be cleared and if the result is successful the player will be redirected to the playlist tab.
-    If the API call failed an alert will show up.
-    The autocomplete makes use of the TypeAhead library.
-*/
-$("#search-tab").click(function (){
-    $.get("api/getDataBase.json?sort=artist&order=ascending", function (data) {
-        var database = data;
-        var input = $("#search-field");
-        input.typeahead({
-            source: database,
-            autoSelect: false,
-            items: 10,
-            select: function (e) {
-                var val = this.$menu.find(".active").data("value");
-                if(val) {
-                    addSong(JSON.stringify(val));
-                    $("#search-field").val("");
-                } else {
-                    $("#search-database").click();
-                    $(".typeahead.dropdown-menu").hide();
+// Initialize once, before the first database response. The typeahead
+// plugin ignores new options after it has attached to the input.
+(function () {
+    var input = $("#search-field");
+    var latestRequest = 0;
+    var limit = 10;
+    var songs = [];
+    var names = [];
+
+    // Match the plugin's stable ranking without sorting every hit. Only
+    // prefix matches are guaranteed to survive later, higher-ranked hits.
+    function suggest(query, process) {
+        var term = query.toLowerCase();
+        var prefixes = [], exactCase = [], other = [];
+        for (var i = 0; i < names.length; ++i) {
+            var position = names[i].indexOf(term);
+            if (position === 0) {
+                prefixes.push(songs[i]);
+                if (prefixes.length === limit) break;
+            } else if (position > 0 && exactCase.length < limit) {
+                if (songs[i].name.indexOf(query) !== -1) {
+                    exactCase.push(songs[i]);
+                } else if (other.length < limit) {
+                    other.push(songs[i]);
                 }
+            }
+        }
+        process(prefixes.concat(exactCase, other).slice(0, limit));
+    }
+
+    input.typeahead({
+        source: suggest,
+        autoSelect: false,
+        items: limit,
+        select: function () {
+            var val = this.$menu.find(".active").data("value");
+            if (val) {
+                if (addSong(JSON.stringify(val))) {
+                    input.val("");
+                }
+            } else {
+                $("#search-database").click();
+            }
+            this.hide();
+        }
+    });
+
+    $("#search-tab").click(function () {
+        var request = ++latestRequest;
+        $.get("api/getDataBase.json?sort=artist&order=ascending", function (data) {
+            if (request !== latestRequest) {
+                return;
+            }
+            songs = data;
+            names = songs.map(function (song) { return song.name.toLowerCase(); });
+            if (input.is(":focus")) {
+                input.typeahead("lookup");
             }
         });
     });
-});
+})();
 
 /*
     When the search button is pressed an API call will be made with the given query.
@@ -86,9 +117,7 @@ $("#search-database").click(function (e, callback) {
                 var songMeta = "";
                 songMeta += songObject.Language.length > 0 ? " | " + escapeHtml(songObject.Language) : "";
                 songMeta += songObject.Edition.length > 0 ? " | " + escapeHtml(songObject.Edition) : "";
-                songMeta += songObject.Source.length > 0 ? " | " + escapeHtml(songObject.Source) : "";
-                songMeta += songObject.App.length > 0 ? " | " + escapeHtml(songObject.App) : "";
-                songMeta += songObject.AppVersion.length > 0 ? " | " + escapeHtml(songObject.AppVersion) : "";
+                songMeta += songObject.ProvidedBy.length > 0 ? " | " + escapeHtml(songObject.ProvidedBy) : "";
                 songMeta += songObject.Comment.length > 0 ? " | " + escapeHtml(songObject.Comment) : "";
                 var errorMeta = songObject.HasError ? "⚠️" : "";
                 $("#searched-songs").append("<a href=\"#\" id=\"searched-songs-" + iterator + "\" class=\"list-group-item\" >" + errorMeta + escapeHtml(songObject.Artist) + " - " + escapeHtml(songObject.Title) + songMeta + "<span class=\"glyphicon glyphicon-plus\"></span></a>");

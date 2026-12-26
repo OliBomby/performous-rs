@@ -1,0 +1,309 @@
+//! Window placement, drawable bounds, stereo eye selection and projection.
+//! Matrix elements follow GLM's column-major order and single-precision arithmetic.
+mod context;
+
+mod gl;
+
+mod render;
+mod viewport;
+
+pub(crate) use render::DisplaySettings;
+pub(crate) use viewport::canvas;
+
+pub(crate) use viewport::{Pass, draw_view};
+
+mod surface;
+pub use context::{composite_eye, context, window_placement};
+pub(crate) use viewport::configured_background;
+
+pub(crate) use viewport::shader_stereo;
+mod window;
+pub(crate) use window::window_state;
+mod transforms;
+pub(crate) use transforms::{
+    cover_transform, hue_rotation, neck_transform, positioned, star_transform, transforms, translation,
+};
+pub use transforms::{diagonal, scale};
+mod uniforms;
+pub use uniforms::diagnostic;
+pub(crate) use uniforms::{Marker, report_marker, report_operation, report_step};
+pub(crate) use uniforms::{dance_note, no_highlight, report_gl, stereo_params, uniforms, vertex_layout};
+
+use types::{Extent, Matrix, Placement, Rect};
+
+#[derive(Debug, Default)]
+pub struct Viewports {
+    pub canvas: Extent,
+    pub eye: Extent,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Default)]
+pub struct Stereo {
+    pub enabled: bool,
+    pub warn: bool,
+    pub composite: bool,
+}
+
+pub struct Eye {
+    pub matrix: Matrix,
+    pub quad: crate::textures::types::Quad,
+    pub additive: bool,
+}
+
+pub(crate) use render::StereoBuffer;
+
+// Uniform layouts are shared with the theme shaders.
+const _: () = {
+    use types::{DanceNote, LyricColors, Matrices, StereoParams};
+    assert!(size_of::<Matrices>() == 256 && std::mem::offset_of!(Matrices, color) == 192);
+    assert!(size_of::<StereoParams>() == 16 && size_of::<LyricColors>() == 64);
+    assert!(size_of::<DanceNote>() == 32 && std::mem::offset_of!(DanceNote, position) == 16);
+};
+
+pub mod types {
+    #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
+    pub struct Rect {
+        pub x: i32,
+        pub y: i32,
+        pub width: i32,
+        pub height: i32,
+    }
+    #[derive(Debug, Default, PartialEq, Clone, Copy)]
+    pub struct Extent {
+        pub width: f32,
+        pub height: f32,
+    }
+    #[derive(Clone, Copy, Debug, Default)]
+    #[repr(C)]
+    pub struct Matrix {
+        pub values: [f32; 16],
+    }
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct Uniforms {
+        pub color: usize,
+        pub stereo: usize,
+        pub lyrics: usize,
+        pub dance: usize,
+        pub size: usize,
+    }
+    #[derive(Default)]
+    #[repr(C)]
+    pub struct Matrices {
+        pub projection: Matrix,
+        pub model_view: Matrix,
+        pub normal: Matrix,
+        pub color: Matrix,
+    }
+    #[repr(C)]
+    pub struct StereoParams {
+        pub separation: f32,
+        pub depth: f32,
+        pub padding: [f32; 2],
+    }
+    #[repr(C)]
+    pub struct LyricColors {
+        pub fill: [f32; 4],
+        pub stroke: [f32; 4],
+        pub new_fill: [f32; 4],
+        pub new_stroke: [f32; 4],
+    }
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    pub struct DanceNote {
+        pub kind: i32,
+        pub glow: f32,
+        pub clock: f32,
+        pub scale: f32,
+        pub position: [f32; 2],
+        pub padding: [f32; 2],
+    }
+
+    pub(crate) use super::gl::Surface;
+    #[derive(Default, PartialEq, Eq)]
+    pub struct ViewErrors {
+        pub entry: u32,
+        pub setup: u32,
+        pub bind: u32,
+        pub bound: u32,
+        pub finish: u32,
+    }
+
+    #[derive(Debug, Default)]
+    pub struct DrawView {
+        pub program: u32,
+        pub bind: bool,
+        pub set_blend: bool,
+        pub factors: crate::textures::types::BlendState,
+        pub initialize: bool,
+        pub screen: Rect,
+        // Two contiguous XYWH rectangles for the viewport array.
+        pub eyes: [f32; 8],
+        pub set_screen: bool,
+        pub set_eyes: bool,
+    }
+    pub use super::{
+        Stereo, Viewports,
+        context::{Context, GlAttribute},
+        transforms::{Layer, Transforms},
+        uniforms::{Attribute, Diagnostic, VertexLayout},
+        window::{Placement, Resize, WindowAction, WindowState},
+    };
+    pub(crate) use crate::game::types::Layer as SceneLayer;
+    pub(crate) use crate::settings::{Registry, types::Item};
+}
+
+pub use transforms::{Layer, Transforms};
+pub use uniforms::Diagnostic;
+
+pub fn place(monitors: &[Rect], requested: Rect) -> Result<Placement, &'static str> {
+    let mut displays = monitors.iter().filter(|r| r.width > 0 && r.height > 0);
+    let first = displays.next().ok_or("No usable display bounds")?;
+    let mut left = i64::from(first.x);
+    let mut top = i64::from(first.y);
+    let mut right = left + i64::from(first.width);
+    let mut bottom = top + i64::from(first.height);
+    for r in displays {
+        left = left.min(i64::from(r.x));
+        top = top.min(i64::from(r.y));
+        right = right.max(i64::from(r.x) + i64::from(r.width));
+        bottom = bottom.max(i64::from(r.y) + i64::from(r.height));
+    }
+    let coord = |n: i64| i32::try_from(n).map_err(|_| "Window coordinates out of range");
+    let width = i64::from(requested.width).min(right - left);
+    let height = i64::from(requested.height).min(bottom - top);
+    let window = Rect {
+        x: coord(i64::from(requested.x).clamp(left, right - width))?,
+        y: coord(i64::from(requested.y).clamp(top, bottom - height))?,
+        width: coord(width)?,
+        height: coord(height)?,
+    };
+    Ok(Placement {
+        window,
+        moved: window.x != requested.x || window.y != requested.y,
+        resized: window.width != requested.width || window.height != requested.height,
+        origin_x: window.x,
+        origin_y: window.y,
+    })
+}
+
+pub fn drawable(width: i32, height: i32) -> Extent {
+    // A minimized window may report zero drawable pixels. Keep the
+    // projection and aspect ratio finite until a valid resize arrives.
+    let mut width = width.max(1) as f32;
+    let mut height = height.max(1) as f32;
+    if height < 0.56 * width {
+        width = (height / 0.56).round();
+    }
+    if height > 0.8 * width {
+        height = (0.8 * width).round();
+    }
+    Extent { width, height }
+}
+
+pub fn viewports(width: i32, height: i32, canvas: Extent, split: bool) -> Viewports {
+    if !split {
+        return Viewports {
+            canvas,
+            eye: canvas,
+            x: 0.5 * (width as f32 - canvas.width),
+            y: 0.5 * (height as f32 - canvas.height),
+        };
+    }
+    // HDMI frame packing leaves a gap between the eyes.
+    let (canvas, eye, y) = match (width, height) {
+        (1280, 1470) | (1920, 2205) => {
+            let eye = Extent {
+                width: width as f32,
+                height: if width == 1280 { 720.0 } else { 1080.0 },
+            };
+            (eye, eye, height as f32 - eye.height)
+        }
+        _ => {
+            let eye = Extent {
+                width: canvas.width,
+                height: canvas.height * 0.5,
+            };
+            (canvas, eye, eye.height)
+        }
+    };
+    Viewports { canvas, eye, x: 0.0, y }
+}
+
+pub fn stereo(requested: bool, supported: bool, mode: u32, fullscreen: bool, warned: &mut bool) -> Stereo {
+    if !requested {
+        *warned = false;
+    }
+    let warn = requested && !supported && !*warned;
+    *warned |= warn;
+    let over_under = mode == 2;
+    let enabled = requested && supported && (!over_under || fullscreen);
+    Stereo {
+        enabled,
+        warn,
+        composite: enabled && !over_under,
+    }
+}
+
+pub fn channels(mode: u32, right: bool) -> Matrix {
+    let color = 2.0f32 / 3.0;
+    let gray = 0.5 * (1.0 - color);
+    let mut matrix = Matrix::default();
+    for row in 0..3 {
+        let active = match mode {
+            0 => (row == 0) != right, // Red/cyan
+            1 => (row == 1) != right, // Green/magenta
+            _ => false,
+        };
+        if active {
+            for column in 0..3 {
+                matrix.values[4 * column + row] = if column == row { color } else { gray };
+            }
+        }
+    }
+    matrix.values[15] = 1.0;
+    matrix
+}
+
+const NEAR: f32 = 0.1;
+const FAR: f32 = 110.0;
+const Z0: f32 = 1.5;
+
+pub(crate) fn stereo_depth() -> f32 {
+    Z0 - 2.0 * NEAR
+}
+
+pub fn separation(enabled: bool, percent: f32) -> f32 {
+    if enabled { 0.001 * percent } else { 0.0 }
+}
+
+pub fn background(separation: f32) -> Matrix {
+    let z = FAR - 0.1;
+    let scale = (z / Z0) * (1.0 + 2.0 * separation);
+    let mut matrix = Matrix::default();
+    for i in [0, 5, 10] {
+        matrix.values[i] = scale;
+    }
+    matrix.values[14] = -z + Z0;
+    matrix.values[15] = 1.0;
+    matrix
+}
+
+pub fn projection(height: f32, x: f32, y: f32, fraction: f32) -> Matrix {
+    let (px, py) = (fraction * x, fraction * y);
+    let f = NEAR / Z0;
+    let (left, right) = (f * (-0.5 - px), f * (0.5 - px));
+    let (bottom, top) = (f * (0.5 * height - py), f * (-0.5 * height - py));
+    let mut matrix = Matrix::default();
+    let m = &mut matrix.values;
+    m[0] = 2.0 * NEAR / (right - left);
+    m[5] = 2.0 * NEAR / (top - bottom);
+    m[8] = (right + left) / (right - left);
+    m[9] = (top + bottom) / (top - bottom);
+    m[10] = -(FAR + NEAR) / (FAR - NEAR);
+    m[11] = -1.0;
+    m[14] = -(2.0 * FAR * NEAR) / (FAR - NEAR);
+    // Keep zero terms in the eye-space product, including for centered views.
+    matrix.product(&translation(x - px, y - py, -Z0))
+}

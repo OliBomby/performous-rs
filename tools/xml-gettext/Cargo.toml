@@ -1,0 +1,10 @@
+[package]
+name = "xml-gettext"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+indexmap = "2"
+roxmltree = "0.21.1"

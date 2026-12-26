@@ -1,0 +1,428 @@
+//! One decoder serves ordered texture requests. A cancelled request can never
+//! deliver its pixels to a later texture, including one with the same filename.
+mod artwork;
+mod camera;
+
+mod canvas;
+mod capture;
+mod display;
+mod driver;
+pub(crate) use capture::camera_available;
+
+pub use capture::{Capture, open_camera};
+pub(crate) use display::prefetch_skin;
+
+pub use display::{DisplayLoader, Ticket};
+pub(crate) use display::{display_loader, upload_frame};
+mod geometry;
+
+pub(crate) use geometry::append_quad;
+pub(crate) use geometry::rectangle;
+pub use geometry::{layout, solid, song_icon};
+mod mesh;
+mod resident;
+
+pub(crate) use resident::GlTexture;
+pub use resident::Texture;
+mod upload;
+
+mod worker;
+pub use camera::{Camera, camera};
+pub(crate) use mesh::load_obj;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use types::{Format, Load, Raster};
+
+pub(crate) use upload::placeholder;
+pub(crate) use upload::set_anisotropy;
+pub use upload::video_levels;
+
+pub use worker::{Loader, Worker, worker};
+
+pub mod types {
+    #[derive(Debug, Copy, Clone, Default)]
+    #[repr(C)]
+    pub struct Vertex {
+        pub position: [f32; 3],
+        pub uv: [f32; 2],
+        pub normal: [f32; 3],
+        pub color: [f32; 4],
+    }
+    #[derive(Default)]
+    pub struct WrapErrors {
+        pub bound: u32,
+        pub wrap: u32,
+    }
+    #[repr(i32)]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Wrap {
+        Clamp = 0x812f,
+        Repeat = 0x2901,
+    }
+    #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+    pub enum Format {
+        Argb,
+        #[default]
+        Rgba,
+        Rgb,
+        Bgr,
+    }
+    #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+    pub enum Blend {
+        #[default]
+        Empty,
+        Alpha,
+        Premultiplied,
+        Additive,
+        ModulateAdd,
+    }
+    #[derive(Debug, Default, Copy, Clone)]
+    pub struct BlendState {
+        pub source: u32,
+        pub destination: u32,
+    }
+
+    pub struct Transfer {
+        pub internal_format: i32,
+        pub set_max_level: bool,
+        pub channels: u32,
+        pub element: u32,
+        pub swap: bool,
+        pub reuse: bool,
+        pub configure: bool,
+        pub anisotropy: u8,
+        pub min_filter: i32,
+        pub mag_filter: i32,
+    }
+    #[derive(Debug, Default)]
+    pub struct Raster {
+        pub ticket: u64,
+        pub pixels: Vec<u8>,
+        pub width: u32,
+        pub height: u32,
+        pub aspect: f32,
+        pub timestamp: f64,
+        pub format: Format,
+    }
+
+    pub struct Recording {
+        pub file: Vec<u8>,
+        pub codec: [u8; 4],
+        pub fps: f32,
+        pub rate: [i32; 2],
+        pub width: i32,
+        pub height: i32,
+    }
+
+    pub struct Captured<'a> {
+        pub width: u32,
+        pub height: u32,
+        pub stride: usize,
+        pub pixels: &'a [u8],
+    }
+
+    pub(crate) use super::driver::TextureDriver;
+    pub use super::{
+        geometry::{Anchor, Direction, Fill, Gauge, Layout, Quad, Sizing, Uv},
+        upload::Storage,
+        worker::Load,
+    };
+}
+
+// Only one decoder thread can have a ticket in flight.
+#[derive(Default)]
+struct State {
+    last: u64,
+    pending: BTreeMap<u64, Vec<u8>>,
+    decoding: Option<u64>,
+    ready: BTreeMap<u64, Raster>,
+    stopped: bool,
+    reserved: BTreeMap<u64, Reserved>,
+}
+
+struct Reserved {
+    path: Vec<u8>,
+    frame: Option<Raster>,
+}
+
+/// A graph can request the alternate fretboard before it owns an OpenGL
+/// texture for it. Dropping the reservation after a claim must leave the
+/// real texture's ticket intact.
+pub struct Prefetch {
+    jobs: Arc<Jobs>,
+    ticket: u64,
+}
+
+impl Drop for Prefetch {
+    fn drop(&mut self) {
+        let mut state = self.jobs.lock();
+        let Some(reserved) = state.reserved.remove(&self.ticket) else {
+            return; // A screen has claimed the request.
+        };
+        let ready = state.cancel(self.ticket);
+        drop(state);
+        drop((reserved, ready));
+    }
+}
+
+impl State {
+    fn next_request(&mut self) -> Option<(u64, Vec<u8>)> {
+        // Preserve ticket order within each priority. Speculative work
+        // must not delay queued images already needed for drawing.
+        if !self.reserved.is_empty()
+            && let Some(&ticket) = self.pending.keys().find(|t| !self.reserved.contains_key(t))
+        {
+            return self.pending.remove_entry(&ticket);
+        }
+        self.pending.pop_first()
+    }
+
+    fn cancel(&mut self, ticket: u64) -> Option<Raster> {
+        if self.decoding == Some(ticket) {
+            self.decoding = None;
+        }
+        self.pending.remove(&ticket);
+        self.ready.remove(&ticket)
+    }
+}
+
+#[derive(Default)]
+pub struct Jobs {
+    // Only writers holding state change this flag. An idle display can
+    // skip the lock even while the decoder is picking its next ticket.
+    has_ready: AtomicBool,
+    state: Mutex<State>,
+    wake: Condvar,
+}
+
+pub fn new_jobs() -> Box<Jobs> {
+    Box::default()
+}
+
+impl Jobs {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn prefetch(self: &Arc<Self>, path: &[u8]) -> Result<Box<Prefetch>, &'static str> {
+        if path.is_empty() {
+            return Err("Missing texture path");
+        }
+        let ticket = self.request(path, true)?;
+        Ok(Box::new(Prefetch {
+            jobs: Arc::clone(self),
+            ticket,
+        }))
+    }
+
+    pub fn enqueue(&self, path: &[u8]) -> Result<u64, &'static str> {
+        self.request(path, false)
+    }
+
+    fn publish(&self, state: &mut State, frame: Raster) {
+        state.ready.insert(frame.ticket, frame);
+        self.has_ready.store(true, Ordering::Release);
+    }
+
+    fn request(&self, path: &[u8], reserve: bool) -> Result<u64, &'static str> {
+        let mut state = self.lock();
+        if state.stopped {
+            return Err("Texture loader has stopped");
+        }
+        if !reserve
+            && let Some(ticket) = state
+                .reserved
+                .iter()
+                .find_map(|(&ticket, r)| (r.path == path).then_some(ticket))
+        {
+            if let Some(frame) = state.reserved.remove(&ticket).and_then(|r| r.frame) {
+                self.publish(&mut state, frame);
+            }
+            return Ok(ticket);
+        }
+        let ticket = state.last.checked_add(1).ok_or("Texture tickets exhausted")?;
+        state.last = ticket;
+        if path.is_empty() {
+            // The host treats an empty path as an already completed bitmap.
+            self.publish(
+                &mut state,
+                Raster {
+                    ticket,
+                    ..Raster::default()
+                },
+            );
+        } else {
+            if reserve {
+                state.reserved.insert(
+                    ticket,
+                    Reserved {
+                        path: path.to_vec(),
+                        frame: None,
+                    },
+                );
+            }
+            state.pending.insert(ticket, path.to_vec());
+            self.wake.notify_one();
+        }
+        Ok(ticket)
+    }
+
+    pub fn cancel(&self, ticket: u64) {
+        let mut state = self.lock();
+        // Free decoded pixels after the queue is available again.
+        let reserved = state.reserved.remove(&ticket);
+        let ready = state.cancel(ticket);
+        if ready.is_some() && state.ready.is_empty() {
+            self.has_ready.store(false, Ordering::Release);
+        }
+        drop(state);
+        drop((reserved, ready));
+    }
+
+    /// The zero ticket wakes the decoder at shutdown without loading any
+    /// further files. No lock is held during I/O or texture uploads.
+    pub fn wait(&self) -> Load {
+        let mut state = self
+            .wake
+            .wait_while(self.lock(), |state| !state.stopped && state.pending.is_empty())
+            .unwrap_or_else(|e| e.into_inner());
+        if !state.stopped
+            && let Some((ticket, path)) = state.next_request()
+        {
+            state.decoding = Some(ticket);
+            return Load { ticket, path };
+        }
+        Load::default()
+    }
+
+    pub fn finish(&self, raster: Raster) {
+        let mut state = self.lock();
+        if state.decoding == Some(raster.ticket) {
+            state.decoding = None;
+            if let Some(slot) = state.reserved.get_mut(&raster.ticket) {
+                slot.frame = Some(raster);
+            } else {
+                self.publish(&mut state, raster);
+            }
+        }
+    }
+
+    /// One display update applies exactly the set completed at frame start.
+    fn drain_ready(&self) -> impl Iterator<Item = Raster> {
+        if !self.has_ready.load(Ordering::Acquire) {
+            return BTreeMap::new().into_values();
+        }
+        let mut state = self.lock();
+        let ready = std::mem::take(&mut state.ready);
+        self.has_ready.store(false, Ordering::Release);
+        ready.into_values()
+    }
+
+    pub fn take_ready(&self) -> Vec<Raster> {
+        self.drain_ready().collect()
+    }
+
+    pub fn stop(&self) {
+        let mut state = self.lock();
+        self.has_ready.store(false, Ordering::Release);
+        let last = state.last;
+        let abandoned = std::mem::replace(
+            &mut *state,
+            State {
+                last,
+                stopped: true,
+                ..State::default()
+            },
+        );
+        drop(state);
+        self.wake.notify_all();
+        drop(abandoned);
+    }
+}
+
+/// Grow with zero fill, preserving earlier pixels when reusing an allocation.
+pub fn resize_pixels(pixels: &mut Vec<u8>, size: usize) -> Result<(), &'static str> {
+    pixels
+        .try_reserve_exact(size.saturating_sub(pixels.len()))
+        .map_err(|_| "Cannot allocate pixel buffer")?;
+    pixels.resize(size, 0);
+    Ok(())
+}
+
+#[cfg(test)]
+mod prefetch_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn idle_display_does_not_wait_for_the_decoder_queue() {
+        let jobs = Jobs::default();
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let guard = jobs.lock();
+            scope.spawn(|| send.send(jobs.take_ready().len()).unwrap());
+            let batch = receive.recv_timeout(std::time::Duration::from_secs(2));
+            drop(guard);
+            assert_eq!(batch, Ok(0));
+        });
+    }
+
+    #[test]
+    fn prefetch_waits_for_a_real_texture_and_avoids_a_second_decode() {
+        for complete in [true, false] {
+            let jobs = Arc::new(Jobs::default());
+            let held = jobs.prefetch(b"bassneck.svg").unwrap();
+            let ticket = jobs.wait().ticket;
+            let finish = || {
+                jobs.finish(Raster {
+                    ticket,
+                    pixels: vec![11, 22, 33],
+                    ..Default::default()
+                })
+            };
+            if complete {
+                finish();
+                assert!(jobs.take_ready().is_empty());
+            }
+            assert_eq!(jobs.enqueue(b"bassneck.svg"), Ok(ticket));
+            drop(held);
+            if !complete {
+                finish();
+            }
+            let ready = jobs.take_ready();
+            assert_eq!(ready.len(), 1);
+            assert_eq!(ready[0].pixels, [11, 22, 33]);
+            assert!(jobs.lock().pending.is_empty());
+            assert!(jobs.take_ready().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_visible_texture_goes_before_unclaimed_artwork() {
+        let jobs = Arc::new(Jobs::default());
+        let _held = jobs.prefetch(b"bassneck.svg").unwrap();
+        let visible = jobs.enqueue(b"score.svg").unwrap();
+        assert_eq!(jobs.wait().ticket, visible);
+        jobs.cancel(visible);
+        assert_eq!(jobs.wait().path, b"bassneck.svg");
+    }
+
+    #[test]
+    fn abandoned_preloads_release_pending_and_inflight_work() {
+        let jobs = Arc::new(Jobs::default());
+        drop(jobs.prefetch(b"drumneck.svg").unwrap());
+        assert!(jobs.lock().pending.is_empty());
+        let next = jobs.prefetch(b"guitarneck.svg").unwrap();
+        let ticket = jobs.wait().ticket;
+        drop(next);
+        jobs.finish(Raster {
+            ticket,
+            ..Default::default()
+        });
+        assert!(jobs.take_ready().is_empty());
+        let fresh = jobs.enqueue(b"guitarneck.svg").unwrap();
+        assert_ne!(fresh, ticket);
+        assert_eq!(jobs.wait().ticket, fresh);
+    }
+}

@@ -1,5 +1,25 @@
 "use strict";
 
+// The menu and dialog are loaded after the page, so delegate their clicks.
+$(document).on("click", ".menu .navbar-toggle", function () {
+    var menu = $(".menu .navbar-collapse").toggleClass("in");
+    this.setAttribute("aria-expanded", String(menu.hasClass("in")));
+});
+
+$(document).on("click", ".menu a[role=tab]", function (event) {
+    event.preventDefault();
+    var panel = document.getElementById(this.hash.slice(1));
+    if (!panel || !panel.matches(".tab-content > .tab-pane")) return;
+    $(".menu a[role=tab]").attr("aria-selected", "false").parent().removeClass("active");
+    $(this).attr("aria-selected", "true").parent().addClass("active");
+    $(".tab-content > .tab-pane").removeClass("active in");
+    $(panel).addClass("active in");
+});
+
+$(document).on("click", "#dynamic-modal", function (event) {
+    if (event.target === this || event.target.closest("[data-dismiss=modal]")) this.close();
+});
+
 /*
     Escape text for insertion into HTML strings. Song metadata comes from song files,
     which are untrusted: never concatenate it into HTML without escaping.
@@ -162,7 +182,9 @@ function loadMenuHtml() {
     Continues to loadMenuHtml().
 */
 function loadHeaderHtml() {
-    $(".header").load("header.html", loadMenuHtml);
+    $(".header").load("header.html", function () {
+        $("<div class='requester-controls'>").appendTo(".header").load("requester.html", loadMenuHtml);
+    });
 }
 
 /*

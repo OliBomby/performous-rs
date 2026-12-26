@@ -68,7 +68,15 @@ to save the current settings to XML.
 			<enum>Asian mode</enum>
 		</limits>
 		<short>Lyric highlight style</short>
-		<long>Hide pitch wave, notes and scoring.</long>
+		<long>Choose how lyrics are highlighted as you sing. Press Ctrl+H during a song to switch styles.</long>
+	</entry>
+	<entry name="game/lyric_wrap" type="bool" value="true">
+		<short>Dynamic word wrap</short>
+		<long>Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.</long>
+	</entry>
+	<entry name="game/lyric_shadow" type="bool" value="true">
+		<short>Lyric shadow</short>
+		<long>Place a soft, translucent black background behind the current and upcoming lyrics.</long>
 	</entry>
 	<entry name="game/autoplay" type="bool" value="false">
 		<short>Autoplay</short>
@@ -83,6 +91,11 @@ to save the current settings to XML.
 		<!-- Enum options added dynamically by scanning theme folders -->
 		<short>Theme</short>
 		<long>Name of the theme to use.</long>
+	</entry>
+	<entry name="game/confirmation_horizon" type="uint" value="8">
+		<limits min="0" max="61" step="1" />
+		<short>Confirm songs ahead (minutes)</short>
+		<long>Keep upcoming positions fixed. Choose 0 for a flexible queue or ∞ for submission order.</long>
 	</entry>
 	<entry name="game/playlist_screen_timeout" type="uint" value="15">
 		<limits min="0" max="60" step="5" />
@@ -127,11 +140,16 @@ to save the current settings to XML.
 			<enum>All connections</enum>
 		</limits>
 		<short>Webserver access</short>
-		<long>Define if you want to control performous remotely with web interface (requires restart).</long>
+		<long>Choose which connections can control Performous through the web interface. Changes take effect immediately.</long>
 	</entry>
 	<entry name="game/case-sorting" type="bool" value="false">
 		<short>Case-sensitive sorting.</short>
 		<long>Make a difference between uppercase and lowercase letters when sorting.</long>
+	</entry>
+	<entry name="game/webserver_url" type="string" hidden="true">
+		<stringvalue></stringvalue>
+		<short>Webserver URL</short>
+		<long>Full HTTP or HTTPS URL for the main menu address and QR code. Leave empty to use the detected address and port.</long>
 	</entry>
 	<entry name="game/webserver_port" type="uint" value="8000">
 		<!-- maximum of 16 bit is 65536, so 60000 should be a nice upper-limit -->
@@ -307,6 +325,16 @@ to save the current settings to XML.
 		<short>Video playback</short>
 		<long>Allows completely disabling background videos. It is recommended to leave this enabled as Performous will still smoothly fade out the video if your computer is not fast enough.</long>
 	</entry>
+	<entry name="graphic/video_bars" type="uint" value="3">
+		<limits>
+			<enum>Black</enum>
+			<enum>Background</enum>
+			<enum>Darkened background</enum>
+			<enum>Blurred video</enum>
+		</limits>
+		<short>Video bars</short>
+		<long>Choose how to fill the space beside or above and below a video.</long>
+	</entry>
 	<entry name="graphic/webcam" type="bool" value="false">
 		<short>Webcam background</short>
 		<long>Performous can use webcam as a background video. Disable it if Performous crashes while entering a song.</long>
@@ -440,9 +468,21 @@ to save the current settings to XML.
 		<short>Mute the vocals track</short>
 		<long>Mute the vocals track if a vocals.ogg is found.</long>
 	</entry>
+	<entry name="audio/off_vocal_model" type="uint" value="0">
+		<limits>
+			<enum>MDX-Net HQ 3</enum>
+			<enum>BS-RoFormer</enum>
+		</limits>
+		<short>Off-vocal generation model</short>
+		<long>Ctrl+Shift+B downloads the selected model only when a new mix is needed. MDX-Net is faster (67 MB). BS-RoFormer requires a powerful computer (645 MB).</long>
+	</entry>
 	<entry name="audio/normalize_songs" type="bool" value="true">
 		<short>Normalize loudness of songs</short>
-		<long>Use "Replay Gain" volume information from each song file to even-out the playback volume.</long>
+		<long>Use ReplayGain or R128 tags to even out playback volume. Measure untagged audio in the background and cache the results locally.</long>
+	</entry>
+	<entry name="audio/write_replaygain_tags" type="bool" value="false">
+		<short>Write ReplayGain tags to files</short>
+		<long>When normalization is on, save loudness measurements in the audio files themselves. This modifies untagged files throughout your song folders.</long>
 	</entry>
 
 	<!-- Paths -->

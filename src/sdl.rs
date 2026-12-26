@@ -1,0 +1,240 @@
+//! SDL and its window belong to the display thread. Drop the OpenGL context
+//! before the native window, then release the subsystem references.
+pub(crate) mod events;
+use crate::display::{DisplaySettings, Pass, StereoBuffer, types::DrawView};
+use crate::logging::{
+    record,
+    types::{Level, System as Log},
+};
+use sdl2::{
+    JoystickSubsystem, VideoSubsystem,
+    joystick::Joystick,
+    video::{GLContext, Window},
+};
+use std::cell::{Cell, RefCell};
+
+pub struct System {
+    // Field order releases the stereo textures, vertex buffers, shader
+    // programs and driver while their original GL context is still current.
+    pub(crate) painter: &'static crate::graph::types::Painter,
+    pub(crate) surface: &'static crate::display::types::Surface,
+    // A screen can draw a nested loading frame. Release each short
+    // drawing or framebuffer borrow before entering a screen callback.
+    pub(crate) drawing: RefCell<crate::graph::DrawState>,
+    pub(crate) settings: DisplaySettings,
+    pub(crate) buffer: RefCell<StereoBuffer>,
+    pub(crate) stereo: Cell<Option<[u32; 4]>>,
+    pub(crate) programs: RefCell<crate::shader::Programs>,
+    pub(crate) context: Option<GLContext>,
+    pub(crate) viewport_array: bool,
+    pub(crate) window: Option<Window>,
+    pub(crate) events: crate::game::EventSource,
+    pub(crate) joysticks: JoystickSubsystem,
+    pub(crate) video: VideoSubsystem,
+    pub(crate) logical_pixels: bool,
+}
+
+impl System {
+    // Match SDL_GetTicks' wrapping 32-bit clock. Starting a separate
+    // timer subsystem would add a thread to the desktop session.
+    pub(crate) fn ticks() -> u32 {
+        // SAFETY: the SDL clock takes no arguments or references.
+        #[allow(unsafe_code)]
+        unsafe extern "C" {
+            safe fn SDL_GetTicks() -> u32;
+        }
+        SDL_GetTicks()
+    }
+}
+
+pub(crate) fn initialize() -> crate::graph::AssetResult<Box<System>> {
+    let painter = crate::graph::types::Painter::current();
+    let surface = crate::display::types::Surface::current();
+    let open = || -> Result<_, String> {
+        let sdl = sdl2::init()?;
+        let video = sdl.video()?;
+        let joysticks = sdl.joystick()?;
+        Ok(Box::new(System {
+            surface,
+            painter,
+            events: crate::game::EventSource {
+                source: crate::game::Source::Live(sdl.event_pump()?),
+                window: crate::display::window_state(),
+            },
+            drawing: Default::default(),
+            settings: DisplaySettings::new(crate::settings::desktop_settings()),
+            stereo: Cell::new(None),
+            buffer: RefCell::default(),
+            programs: RefCell::new(crate::shader::Programs::live()),
+            context: None,
+            viewport_array: false,
+            window: None,
+            joysticks,
+            video,
+            logical_pixels: false,
+        }))
+    };
+    open().map_err(|error| format!("SDL_Init failed: {error}").into())
+}
+
+impl System {
+    pub(crate) fn fullscreen(&self) -> bool {
+        self.events.window.fullscreen
+    }
+
+    pub(crate) fn reload_theme(&self, previous: &str, current: &str) -> crate::graph::AssetResult<()> {
+        let assets = crate::assets::installation()?;
+        let fonts = assets.files(previous, b"fonts")? != assets.files(current, b"fonts")?;
+        let shaders = assets.files(previous, b"shaders")? != assets.files(current, b"shaders")?;
+        if shaders && let Err(error) = self.build_shaders_for(current) {
+            self.build_shaders_for(previous)?;
+            return Err(error);
+        }
+        if fonts && let Err(error) = crate::graph::load_fonts(self.painter.settings()) {
+            if shaders {
+                self.build_shaders_for(previous)?;
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn build_shaders(&self) -> crate::graph::AssetResult<()> {
+        let theme = self.painter.settings().setting("game/theme");
+        self.build_shaders_for(theme.get().enum_name())
+    }
+
+    fn build_shaders_for(&self, theme: &str) -> crate::graph::AssetResult<()> {
+        // Invalidate pending draws before deleting any GL object, including
+        // on a theme change that fails partway through compilation.
+        self.drawing.try_borrow_mut()?.binding.reset();
+        self.stereo.set(None);
+        let mut programs = self.programs.try_borrow_mut()?;
+        programs.reset();
+        let enabled = crate::display::shader_stereo(
+            &mut crate::settings::desktop_settings().setting("graphic/stereo3d").edit(),
+            self.viewport_array,
+        )?;
+        let assets = crate::assets::installation()?;
+        let handles = programs.build(enabled, assets, theme)?;
+        let mut view = self.draw_view(Pass::Initialize);
+        let drawing = &mut *self.drawing.try_borrow_mut()?;
+        let binding = &mut drawing.binding;
+        binding.handles = handles;
+        binding.prepare(&mut view, crate::shader::Program::Color);
+        use crate::gl::Uniform;
+        drawing.layers.current.upload(0);
+        crate::display::no_highlight().upload(binding.handles.blocks.lyrics);
+        view.apply(self.surface, self.painter).report();
+        Ok(())
+    }
+
+    pub(crate) fn start(&mut self, title: &str) -> crate::graph::AssetResult<()> {
+        self.open(self.surface, title)?;
+        self.build_shaders()?;
+        self.apply_mode()?;
+        if let Some(window) = self.window.as_mut() {
+            window.show();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn blank(&self) {
+        self.surface.blank();
+    }
+
+    pub fn swap(&self) {
+        if let Some(window) = self.window.as_ref() {
+            window.gl_swap_window();
+        }
+    }
+    pub(crate) fn native_size(&self) -> (i32, i32) {
+        let size = match self.window.as_ref() {
+            Some(window) if self.logical_pixels => window.size(),
+            Some(window) => window.drawable_size(),
+            None => (0, 0),
+        };
+        (size.0 as i32, size.1 as i32)
+    }
+
+    pub(crate) fn draw_view(&self, pass: Pass) -> DrawView {
+        let (width, height) = self.native_size();
+        crate::display::draw_view(width, height, pass)
+    }
+
+    pub(crate) fn screenshot(&self) -> Result<(), Box<dyn std::error::Error>> {
+        let (width, height) = self.native_size();
+        let mut frame = crate::image::Screenshot::new(width, height)?;
+        self.surface.read_rgb(&mut frame);
+        let paths = crate::assets::locations();
+        let path = frame.save(&paths.home)?;
+        let mut line = b"Screenshot taken, file=".to_vec();
+        line.extend(paths.label_bytes(path.as_os_str().as_encoded_bytes())?);
+        line.extend(format!(" ({width}x{height}).").bytes());
+        record(Log::OpenGl, Level::Info, &line);
+        Ok(())
+    }
+}
+
+pub(crate) fn open_joysticks() -> Result<Vec<Joystick>, String> {
+    // The Rust SDL binding shares the window's initialized subsystem and
+    // releases each joystick with the controller state that opened it.
+    let subsystem = sdl2::init()?.joystick()?;
+    let mut handles = Vec::new();
+    let mut id = 0;
+    while id < subsystem.num_joysticks().unwrap_or(0) {
+        match subsystem.open(id) {
+            Ok(joystick) => {
+                // SDL's event ID differs from the enumeration slot after hotplug.
+                let label = crate::input::joystick_name(&joystick).label();
+                let mut message = format!("Joystick {id} opened: ").into_bytes();
+                message.extend_from_slice(&label);
+                message.extend_from_slice(
+                    format!(
+                        " ({} buttons, {} axes, {} hats, {} balls.)",
+                        joystick.num_buttons(),
+                        joystick.num_axes(),
+                        joystick.num_hats(),
+                        joystick.num_balls()
+                    )
+                    .as_bytes(),
+                );
+                record(Log::Controllers, Level::Info, &message);
+                handles.push(joystick);
+            }
+            Err(error) => {
+                let reason = match error {
+                    sdl2::IntegerOrSdlError::SdlError(message) => message,
+                    other => other.to_string(),
+                };
+                record(
+                    Log::Controllers,
+                    Level::Warning,
+                    format!("Joystick {id} could not be opened: {reason}").as_bytes(),
+                );
+            }
+        }
+        id += 1;
+    }
+    Ok(handles)
+}
+
+/// SDL also supports a windowless error box during early initialization.
+/// Keep raw library diagnostics in the file, converting only for display.
+pub(crate) fn report_fatal(exception: &[u8]) {
+    use sdl2::messagebox::{MessageBoxFlag, show_simple_message_box};
+    use std::io::Write;
+    if !crate::logging::fatal(exception) {
+        let mut err = std::io::stderr().lock();
+        let _ = err.write_all(b"FATAL ERROR: ");
+        let _ = err.write_all(exception);
+        let _ = err.write_all(b"\n");
+        let _ = err.flush();
+    }
+    let text = format!(
+        "{}\nReport bugs in the Rust port at\n  {}/issues",
+        String::from_utf8_lossy(exception),
+        env!("CARGO_PKG_REPOSITORY")
+    );
+    let _ = show_simple_message_box(MessageBoxFlag::ERROR, "FATAL ERROR", &text, None);
+}

@@ -1,13 +1,10 @@
-/*
-    Helper functions for dates.
-*/
 "use strict";
 
-/*
-    Converts the given seconds to a simplified extended ISO format (ISO 8601).
-*/
+// An evening's requests can span more than 24 hours.
 function secondsToDate(seconds) {
-    var date = new Date(null);
-    date.setSeconds(seconds);
-    return date.toISOString().substr(11, 8);
+    var whole = Math.floor(seconds);
+    var hours = Math.floor(whole / 3600);
+    var minutes = String(Math.floor(whole / 60) % 60).padStart(2, "0");
+    var secondsPart = String(whole % 60).padStart(2, "0");
+    return (hours ? hours + ":" : "") + minutes + ":" + secondsPart;
 }

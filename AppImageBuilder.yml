@@ -23,26 +23,19 @@ AppDir:
       ## package for Ubuntu 22.04 and doing a dpkg -I on it
       - fonts-noto-mono
       - libaubio5
+      - libavdevice60
       - libavcodec60
       - libavformat60
       - libavutil58
-      - libboost-iostreams1.83.0
-      - libboost-locale1.83.0
-      - libboost-program-options1.83.0
       - libc6
       - libcairo2
-      - libcpprest2.10
       - libepoxy0
-      - libfmt9
       - libfontconfig1
       - libgcc-s1
       - libglib2.0-0
-      - libglibmm-2.4-1v5
       - libicu74
       - libjpeg8
       - libopenblas0
-      - libopencv-core406t64
-      - libopencv-videoio406t64
       - libpango-1.0-0
       - libpangocairo-1.0-0
       - libpng16-16
@@ -54,7 +47,6 @@ AppDir:
       - libstdc++6
       - libswresample4
       - libswscale7
-      - libxml++2.6-2v5
       - libcrypt1
       - libnsl2
       - libwebp7

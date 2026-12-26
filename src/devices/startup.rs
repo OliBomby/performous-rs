@@ -1,0 +1,387 @@
+use super::{
+    Streams, backend, parse,
+    types::{Device, Discovery, Routing, StreamSpec},
+};
+use crate::playback::{Capture, Inputs, MAX_ANALYZERS, Output, capture};
+use crate::{
+    logging::{
+        record,
+        types::{Level, System},
+    },
+    settings::{
+        Registry,
+        types::{Field, Item},
+    },
+};
+use std::sync::Arc;
+
+use super::stream::Stream;
+
+#[derive(Default)]
+pub struct Session {
+    devices: Vec<(i32, Stream)>,
+    pub(crate) inputs: Inputs,
+    pub(crate) output: Arc<Output>,
+}
+
+fn same_asset(theme: &str, file: &str, path: Option<&[u8]>) -> bool {
+    crate::assets::installation()
+        .and_then(|assets| assets.theme_path(theme, file))
+        .as_deref()
+        .ok()
+        == path
+}
+
+impl Session {
+    pub fn inputs(&self) -> &Inputs {
+        &self.inputs
+    }
+
+    pub fn output(&self) -> &Output {
+        &self.output
+    }
+
+    pub(crate) fn toggle_pause(&self) {
+        self.output.pause(!self.output.paused());
+    }
+
+    pub(crate) fn menu_music(&self, settings: &Registry) -> crate::graph::AssetResult<()> {
+        self.theme_music(settings, "menu.ogg", true)
+    }
+
+    pub(crate) fn theme_music(&self, settings: &Registry, file: &str, preview: bool) -> crate::graph::AssetResult<()> {
+        let suppress = settings.read("audio/suppress_center_channel", Item::flag)?;
+        if let Err(error) = settings
+            .theme_path(file)
+            .and_then(|path| self.output.play_file(&path, preview, suppress, 0.5, 0.0))
+        {
+            record(
+                System::Audio,
+                Level::Warning,
+                format!("Skipping {file}: {error}").as_bytes(),
+            );
+            self.output.fade_to_silence(0.5, suppress)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn fade_music(&self, settings: &Registry) -> crate::graph::AssetResult<()> {
+        let suppress = settings.read("audio/suppress_center_channel", Item::flag)?;
+        self.output.fade_to_silence(1.0, suppress)?;
+        Ok(())
+    }
+
+    pub(crate) fn reload_theme_audio(&mut self, settings: &Registry, previous: &str) {
+        // Themes often share the default audio. Keep playback and the
+        // existing decoders running when the resolved file is unchanged.
+        if !same_asset(previous, "menu.ogg", settings.theme_path("menu.ogg").as_deref().ok())
+            && let Err(error) = self.menu_music(settings)
+        {
+            record(
+                System::Audio,
+                Level::Warning,
+                format!("Skipping menu music: {error}").as_bytes(),
+            );
+        }
+        self.output.load_theme_effects(settings, Some(previous));
+    }
+
+    pub(crate) fn restart_audio(
+        &mut self,
+        host: &Discovery,
+        settings: &Registry,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        // Validate the settings before closing the current streams.
+        let binding = settings.setting("audio/backend");
+        let name = binding.get().enum_name().to_owned();
+        let selected = backend(&name)?;
+        let rules = settings.setting("audio/devices");
+        let rules = rules.get();
+        let lines = rules.list()?;
+        // Release all callbacks before opening any replacement devices.
+        *self = Self::default();
+        configure(self, host, selected, lines, settings)?;
+        drop(rules);
+        binding.edit().previous = name;
+        Ok(())
+    }
+}
+
+impl Output {
+    pub(crate) fn load_theme_effects(&self, settings: &Registry, previous: Option<&str>) {
+        for sample in crate::game::samples() {
+            let path = settings.theme_path(&sample.filename);
+            if previous.is_some_and(|old| same_asset(old, &sample.filename, path.as_deref().ok())) {
+                continue;
+            }
+            if let Err(error) = path.and_then(|path| self.load_effect(&sample.name, &path)) {
+                record(
+                    System::Audio,
+                    Level::Warning,
+                    format!("Skipping {}: {error}", sample.filename).as_bytes(),
+                );
+            }
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // Abort every device before closing any. Even an unsuccessful
+        // start leaves a live PortAudio handle until this point.
+        for (index, stream) in &mut self.devices {
+            if let Err(e) = stream.stop() {
+                report(
+                    Level::Error,
+                    format!("Error stopping audio device={index}, exception=Pa_AbortStream failed: {e}"),
+                );
+            }
+        }
+        // Keep the callback alive through Pa_CloseStream, then release
+        // it before closing the next device, including on an error.
+        for (_, mut stream) in self.devices.drain(..) {
+            let result = stream.close();
+            if result.code != 0 {
+                close_error(result.id, result.message);
+            }
+        }
+    }
+}
+
+pub struct Callback {
+    rate: f64,
+    capture: Capture,
+    output: Option<Arc<Output>>,
+}
+
+impl Callback {
+    pub(super) fn new(rate: f64, capture: Capture, output: Option<Arc<Output>>) -> Self {
+        Self { rate, capture, output }
+    }
+
+    // All allocations, including the output reference, precede stream start.
+    pub fn receive(&self, input: &[f32]) {
+        self.capture.receive(input);
+    }
+
+    pub fn render(&self, output: &mut [f32]) -> bool {
+        let Some(bus) = &self.output else {
+            return false;
+        };
+        if output.is_empty() {
+            return false;
+        }
+        bus.render_block(output, self.rate);
+        true
+    }
+}
+
+fn close_error(stream: usize, message: &[u8]) {
+    let mut error = format!("Stream id={stream:#x} failed to close. Exception=Pa_CloseStream failed: ").into_bytes();
+    error.extend_from_slice(message);
+    record(System::Audio, Level::Error, &error);
+}
+
+fn report(level: Level, message: String) {
+    record(System::Audio, level, message.as_bytes());
+}
+
+fn assignment_report(device: &Device, routing: &Routing, outputs: i32) -> String {
+    let mut message = format!("Using audio device: {}; channels assigned:", device.description());
+    if !routing.mics.is_empty() {
+        message.push_str(&format!(" input={}", routing.mics.len()));
+        if outputs > 0 {
+            message.push(',');
+        }
+    }
+    if outputs > 0 {
+        message.push_str(&format!(" output={outputs}"));
+    }
+    message
+}
+
+fn start_one(
+    devices: &[Device],
+    streams: &mut Streams,
+    session: &mut Session,
+    rule: &str,
+    settings: &Registry,
+) -> Result<(), String> {
+    let request = parse(rule)?;
+    if request.name.is_empty() {
+        let (channels, direction) = if request.inputs != 0 {
+            (request.inputs, "input")
+        } else {
+            (request.outputs, "output")
+        };
+        report(
+            Level::Info,
+            format!("Device string empty; will look for a device with at least {channels} {direction} channels."),
+        );
+    } else {
+        report(
+            Level::Debug,
+            format!("Will try to find device matching dev: {}", request.name),
+        );
+    }
+    let Some(device) = devices.get(request.select(devices)) else {
+        report(
+            Level::Warning,
+            format!("Audio device={rule}, exception=No such device."),
+        );
+        return Ok(());
+    };
+    report(
+        Level::Info,
+        format!(
+            "Found: {}, in: {}, out: {}.",
+            device.name, device.inputs, device.outputs
+        ),
+    );
+    if device.outputs < request.outputs {
+        return Err("Device doesn't have enough output channels".into());
+    }
+    // A failed open allows a later rule to claim these channels. Once open,
+    // the stream and its assignments survive even if PortAudio fails to start.
+    // PortAudio must call back for the first output block. Input-only
+    // streams retain the default flags.
+    const PRIME_OUTPUT: u32 = 0x08;
+    let spec = StreamSpec {
+        flags: if request.outputs > 0 { PRIME_OUTPUT } else { 0 },
+        index: device.index,
+        inputs: request.inputs,
+        outputs: request.outputs,
+        rate: request.rate,
+        // Read latency only after finding a usable device, just before
+        // opening each stream. A restart can change it without a new rule.
+        latency: settings.read("audio/latency", Item::decimal)?,
+    };
+    let stream = Stream::open(&spec).map_err(|e| format!("Pa_OpenStream failed: {e}"))?;
+    if stream.is_null() {
+        return Err("Audio stream unavailable".into());
+    }
+    session.devices.push((device.index, stream));
+    let routing = streams.route(&request, MAX_ANALYZERS);
+    let rate = f64::from(request.rate);
+    let mut capture = capture(request.inputs as usize);
+    session.inputs.connect(&mut capture, device.index, rate, &routing)?;
+    let callback = Box::new(Callback::new(
+        rate,
+        capture,
+        routing.playback.then(|| Arc::clone(&session.output)),
+    ));
+    report(Level::Info, assignment_report(device, &routing, request.outputs));
+    let (_, stream) = session.devices.last_mut().expect("opened stream");
+    stream.start(callback).map_err(|e| format!("Pa_StartStream: {e}"))
+}
+
+pub(crate) fn open_audio(host: &Discovery, settings: &Registry) -> Result<Session, Box<dyn std::error::Error>> {
+    Session::default().open(host, settings)
+}
+
+impl Session {
+    pub(crate) fn open(mut self, host: &Discovery, settings: &Registry) -> Result<Self, Box<dyn std::error::Error>> {
+        let names = super::discover_names(host)?;
+        let binding = settings.setting("audio/backend");
+        binding.edit().install_backends(&names)?;
+        let selected = backend(binding.get().enum_name())?;
+        let rules = settings.setting("audio/devices");
+        let rules = rules.get();
+        let lines = rules.list()?;
+        configure(&mut self, host, selected, lines, settings)?;
+        Ok(self)
+    }
+}
+
+fn configure(
+    session: &mut Session,
+    host: &Discovery,
+    selected: i32,
+    rules: &[Field],
+    settings: &Registry,
+) -> Result<(), String> {
+    let description = super::discover_report(host)?;
+    if !description.is_empty() {
+        report(Level::Info, description);
+    }
+    // Every routing rule in this session uses the same device indices.
+    let devices = super::detect(host, selected)?;
+    let mut streams = Streams::default();
+    for field in rules {
+        let result = std::str::from_utf8(&field.bytes)
+            .map_err(|e| e.to_string())
+            .and_then(|line| start_one(&devices, &mut streams, session, line, settings));
+        if let Err(error) = result {
+            let rule = String::from_utf8_lossy(&field.bytes);
+            report(Level::Error, format!("Audio device={rule}, exception={error}"));
+        }
+    }
+    session.inputs.activate(&session.output);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::devices::types::{Mic, Routing};
+
+    #[test]
+    fn report_lists_only_channels_assigned_to_the_stream() {
+        let device = Device {
+            name: "USB".into(),
+            inputs: 3,
+            outputs: 2,
+            ..Default::default()
+        };
+        let mut routing = Routing {
+            playback: false,
+            mics: Vec::new(),
+        };
+        assert_eq!(
+            assignment_report(&device, &routing, 2),
+            "Using audio device: USB (3 in, 2 out); channels assigned: output=2"
+        );
+        routing.mics.push(Mic {
+            channel: 2,
+            name: "red".into(),
+        });
+        assert_eq!(
+            assignment_report(&device, &routing, 2),
+            "Using audio device: USB (3 in, 2 out); channels assigned: input=1, output=2"
+        );
+        assert_eq!(
+            assignment_report(&device, &routing, 0),
+            "Using audio device: USB (3 in, 2 out); channels assigned: input=1"
+        );
+    }
+}
+
+#[cfg(test)]
+mod callback_tests {
+    use super::*;
+    use crate::playback::{Output, capture};
+    use std::sync::Arc;
+
+    #[test]
+    fn only_the_assigned_stream_renders_and_it_holds_output_until_close() {
+        fn check_shared<T: Send + Sync>() {}
+        check_shared::<Callback>();
+        let output = Arc::new(Output::default());
+        let observer = Arc::downgrade(&output);
+        let mut callback = Callback {
+            rate: 48000.,
+            capture: capture(0),
+            output: None,
+        };
+        let mut samples = [0.375; 512];
+        assert!(!callback.render(&mut samples));
+        assert_eq!(samples, [0.375; 512]);
+        callback.output = Some(output);
+        assert!(observer.upgrade().is_some());
+        assert!(!callback.render(&mut []));
+        assert!(callback.render(&mut samples));
+        assert_eq!(samples, [0.; 512]);
+        drop(callback);
+        assert!(observer.upgrade().is_none());
+    }
+}

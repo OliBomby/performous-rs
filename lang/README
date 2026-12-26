@@ -2,3 +2,24 @@ Translation guide
 =================
 
 See https://github.com/performous/performous/wiki/Translation
+
+Poedit scans data/translation_keys.rs for Rust game labels and the web
+interface. Keep the entries there in sync with the Rust strings. Use
+the C extractor for this Rust table with the translate_noop keyword. It is
+only for translation extraction. Its format comments preserve checks
+on translated replacement fields. Run this from the repository root
+to preview the game keys without updating any translations.
+
+    xgettext --language=C --from-code=UTF-8 -ktranslate_noop -o - data/translation_keys.rs
+
+Extract configuration labels, choices and units from the repository root.
+
+    cargo xml-gettext target/config.pot data/config/schema.xml
+
+For Poedit, run `cargo build --locked -p xml-gettext` and configure the
+XML extractor to invoke the absolute path to `target/debug/xml-gettext`
+(`xml-gettext.exe` on Windows). Pass the output .po or .pot path first,
+followed by one or more .xml input paths. For example, with Poedit's
+output and input placeholders, use
+
+    "/path/to/xml-gettext" %o %F

@@ -14,8 +14,7 @@ msgstr ""
 "X-Poedit-Basepath: .\n"
 "X-Poedit-SourceCharset: UTF-8\n"
 "X-Generator: Poedit 3.3.2\n"
-"X-Poedit-SearchPath-0: ../game\n"
-"X-Poedit-SearchPath-1: ../data\n"
+"X-Poedit-SearchPath-0: ../data\n"
 
 #. Game
 #. Gameplay related options.
@@ -148,7 +147,7 @@ msgstr "مخفی کردن دانگ صدا نت ها و امتیازها"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:53 ../game/requesthandler.cc:327
+#: ../data/config/schema.xml:53
 msgid "Normal"
 msgstr ""
 
@@ -157,8 +156,7 @@ msgstr ""
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:54 ../game/dancegraph.cc:18
-#: ../game/guitargraph.cc:14
+#: ../data/config/schema.xml:54
 msgid "Hard"
 msgstr "دشوار"
 
@@ -167,7 +165,7 @@ msgstr "دشوار"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:55 ../game/layout_singer.cc:74
+#: ../data/config/schema.xml:55
 msgid "Perfect"
 msgstr ""
 
@@ -339,7 +337,7 @@ msgstr ""
 #. name: game/language
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:103 ../game/requesthandler.cc:323
+#: ../data/config/schema.xml:103
 msgid "Language"
 msgstr ""
 
@@ -375,7 +373,7 @@ msgstr ""
 #. name: game/webserver_access
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:116 ../game/configitem.cc:176
+#: ../data/config/schema.xml:116
 msgid "Disabled"
 msgstr "غیر فعال شد"
 
@@ -646,7 +644,7 @@ msgstr "فعال کردن صفحه کلید بجای کیتار."
 #. name: audio/backend
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:336 ../game/i18n.cc:146
+#: ../data/config/schema.xml:336
 msgid "Auto"
 msgstr ""
 
@@ -1475,7 +1473,7 @@ msgstr ""
 #. name: paths/showhiddenfolders
 #. type: bool
 #. value: false
-#: ../data/config/schema.xml:411 ../game/screen_paths.cc:76
+#: ../data/config/schema.xml:411
 msgid "Show hidden folders"
 msgstr ""
 
@@ -1524,7 +1522,7 @@ msgstr ""
 #. type: uint
 #. value: 0
 #. hidden: true
-#: ../data/config/schema.xml:439 ../game/requesthandler.cc:326
+#: ../data/config/schema.xml:439
 msgid "Sort order"
 msgstr ""
 
@@ -1550,145 +1548,107 @@ msgstr ""
 msgid "game;song;music;dance;karaoke;microphone;sound;singing;"
 msgstr ""
 
-#: ../game/configitem.cc:176
 msgid "Enabled"
 msgstr "فعال شد"
 
-#: ../game/configitem.cc:181
 #, fuzzy
 #| msgid "%d items"
 msgid "{:d} items"
 msgstr "مورد %d"
 
-#: ../game/dancegraph.cc:18
 msgid "Beginner"
 msgstr "تازه کار"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Easy"
 msgstr "آسان"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Medium"
 msgstr "متوسط"
 
 # مسابقه
-#: ../game/dancegraph.cc:18
 msgid "Challenge"
 msgstr "رقابت"
 
-#: ../game/dancegraph.cc:53 ../game/dancegraph.cc:61
 msgid "Perfect!"
 msgstr ""
 
-#: ../game/dancegraph.cc:54
 msgid "Excellent!-"
 msgstr ""
 
-#: ../game/dancegraph.cc:55
 msgid "Great!-"
 msgstr ""
 
-#: ../game/dancegraph.cc:56
 msgid " Good!- "
 msgstr ""
 
-#: ../game/dancegraph.cc:57
 msgid "  OK!-  "
 msgstr ""
 
-#: ../game/dancegraph.cc:58
 msgid "Late!-"
 msgstr ""
 
-#: ../game/dancegraph.cc:59 ../game/dancegraph.cc:67
 msgid "Way off!"
 msgstr ""
 
-#: ../game/dancegraph.cc:62
 msgid "-Excellent!"
 msgstr ""
 
-#: ../game/dancegraph.cc:63
 msgid "-Great!"
 msgstr ""
 
-#: ../game/dancegraph.cc:64
 msgid " -Good! "
 msgstr ""
 
-#: ../game/dancegraph.cc:65
 msgid "  -OK!  "
 msgstr ""
 
-#: ../game/dancegraph.cc:66
 msgid "-Early!"
 msgstr ""
 
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
 msgid "Ready!"
 msgstr "آماده!"
 
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
-#: ../game/screen_intro.cc:176
 msgid "Start performing!"
 msgstr "اجرا رو شروع کن!"
 
-#: ../game/dancegraph.cc:119 ../game/guitargraph.cc:195
 msgid "Select track"
 msgstr "انتخاب قطعه"
 
-#: ../game/dancegraph.cc:135 ../game/guitargraph.cc:175
 msgid "Select difficulty"
 msgstr "انتخاب میزان سختی"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_intro.cc:197
-#: ../game/screen_sing.cc:108 ../game/screen_sing.cc:156
 msgid "Quit"
 msgstr "خروج"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_sing.cc:108
-#: ../game/screen_sing.cc:156
 msgid "Exit to song browser"
 msgstr "خروج به مرورگر آهنگ"
 
-#: ../game/dancegraph.cc:249
 msgid "STOP!"
 msgstr "توقف!"
 
 # نوار باریک
 # خط
-#: ../game/dancegraph.cc:323 ../game/guitargraph.cc:466
 msgid "Streak!"
 msgstr "ماشاالله!"
 
-#: ../game/guitargraph.cc:14
 msgid "Kids"
 msgstr "بچه ها"
 
-#: ../game/guitargraph.cc:14
 msgid "Expert"
 msgstr "حرفه ای"
 
-#: ../game/guitargraph.cc:181 ../game/guitargraph.cc:198
 msgid "Lefty-mode"
 msgstr "چپ دست"
 
-#: ../game/guitargraph.cc:219
 msgid "ON"
 msgstr "روشن"
 
-#: ../game/guitargraph.cc:219
 msgid "OFF"
 msgstr "خاموش"
 
-#: ../game/guitargraph.cc:220
 msgid "Toggle lefty-mode"
 msgstr "تعویض به چپ دست"
 
-#: ../game/guitargraph.cc:478
 msgid ""
 "God Mode\n"
 "Activated!"
@@ -1696,111 +1656,84 @@ msgstr ""
 "حالت فوق العده\n"
 "فعال شد!"
 
-#: ../game/guitargraph.cc:479
 msgid "Mistakes ignored!"
 msgstr "از اشتباهات صرف نظر شد!"
 
-#: ../game/guitargraph.cc:1142
 msgid "God Mode Ready!"
 msgstr "حالت فوق العاده آماده است!"
 
-#: ../game/guitargraph.cc:1144
 msgid "Drum Fill!"
 msgstr "درام پر است!"
 
-#: ../game/guitargraph.cc:1147
 msgid "Solo!"
 msgstr "تک نوازی!"
 
-#: ../game/i18n.cc:147
 msgid "Asturian"
 msgstr ""
 
-#: ../game/i18n.cc:148
 msgid "Danish"
 msgstr ""
 
-#: ../game/i18n.cc:149
 msgid "German"
 msgstr ""
 
-#: ../game/i18n.cc:150
 msgid "English"
 msgstr ""
 
-#: ../game/i18n.cc:151
 msgid "Spanish"
 msgstr ""
 
-#: ../game/i18n.cc:152
 msgid "Persian"
 msgstr ""
 
-#: ../game/i18n.cc:153
 msgid "Finnish"
 msgstr ""
 
-#: ../game/i18n.cc:154
 msgid "French"
 msgstr ""
 
-#: ../game/i18n.cc:155
 msgid "Hungarian"
 msgstr ""
 
-#: ../game/i18n.cc:156
 msgid "Italian"
 msgstr ""
 
-#: ../game/i18n.cc:157
 msgid "Japanese"
 msgstr ""
 
-#: ../game/i18n.cc:158
 msgid "Dutch"
 msgstr ""
 
-#: ../game/i18n.cc:159
 msgid "Polish"
 msgstr ""
 
-#: ../game/i18n.cc:160
 msgid "Portuguese"
 msgstr ""
 
-#: ../game/i18n.cc:161
 msgid "Slovak"
 msgstr ""
 
-#: ../game/i18n.cc:162
 msgid "Swedish"
 msgstr ""
 
-#: ../game/i18n.cc:163
 msgid "Chinese"
 msgstr ""
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Resume"
 msgstr "ادامه دادن"
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Back to performing!"
 msgstr "بازگشت به اجرا"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Rejoin"
 msgstr "پیوستن مجدد"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Change selections"
 msgstr "تغییر انتخاب ها"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid "Restart"
 msgstr "شروع مجدد"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid ""
 "Start the song\n"
 "from the beginning"
@@ -1808,258 +1741,196 @@ msgstr ""
 "آهنگ رو از ابتدا\n"
 "شروع کن"
 
-#: ../game/layout_singer.cc:75
 msgid "Excellent"
 msgstr ""
 
-#: ../game/layout_singer.cc:76
 msgid "Great"
 msgstr ""
 
-#: ../game/layout_singer.cc:77
 msgid "Good"
 msgstr ""
 
-#: ../game/layout_singer.cc:78
 msgid "OK"
 msgstr ""
 
-#: ../game/main.cc:116
 msgid "Loading audio samples..."
 msgstr "در حال بارگزاری آهنگ ..."
 
-#: ../game/main.cc:131
 msgid "Creating screens..."
 msgstr "در حال ایجاد صفحات ..."
 
-#: ../game/main.cc:141
 #, fuzzy
 #| msgid "Entering main menu"
 msgid "Entering main menu..."
 msgstr "ورود به منو اصلی"
 
-#: ../game/main.cc:143
 #, fuzzy
 #| msgid "Loading complete"
 msgid "Loading complete!"
 msgstr "بارگزاری کامل شد"
 
-#: ../game/main.cc:152
 msgid ""
 "Done Loading!\n"
 " Loaded {0} songs."
 msgstr ""
 
-#: ../game/main.cc:158
 msgid "Screenshot taken!"
 msgstr "عکس صفحه گرفته شد!"
 
-#: ../game/main.cc:161
 msgid "Screenshot failed!"
 msgstr "گرفتن عکس صفحه با شکست مواجه شد!"
 
-#: ../game/requesthandler.cc:316
 msgid "Performous web frontend"
 msgstr ""
 
-#: ../game/requesthandler.cc:317
 msgid "View database"
 msgstr ""
 
-#: ../game/requesthandler.cc:318 ../game/screen_songs.cc:610
 msgid "View playlist"
 msgstr "لیست پخش رو ببین"
 
-#: ../game/requesthandler.cc:319
 msgid "Search and add"
 msgstr ""
 
-#: ../game/requesthandler.cc:320
 msgid "Sort by"
 msgstr ""
 
-#: ../game/requesthandler.cc:321
 msgid "Artist"
 msgstr ""
 
-#: ../game/requesthandler.cc:322
 msgid "Title"
 msgstr ""
 
-#: ../game/requesthandler.cc:324
 msgid "Edition"
 msgstr ""
 
-#: ../game/requesthandler.cc:325
 msgid "Creator"
 msgstr ""
 
-#: ../game/requesthandler.cc:328
 msgid "Inverted"
 msgstr ""
 
-#: ../game/requesthandler.cc:329
 msgid "Update every 10 sec"
 msgstr ""
 
-#: ../game/requesthandler.cc:330
 msgid "Refresh database"
 msgstr ""
 
-#: ../game/requesthandler.cc:331
 msgid "Upcoming songs"
 msgstr ""
 
-#: ../game/requesthandler.cc:332
 msgid "Refresh playlist"
 msgstr ""
 
-#: ../game/requesthandler.cc:333
 msgid ""
 "Web interface by Niek Nooijens and Arjan Speiard, for full credits regarding "
 "Performous see /docs/Authors.txt"
 msgstr ""
 
-#: ../game/requesthandler.cc:334
 msgid "Search"
 msgstr ""
 
-#: ../game/requesthandler.cc:335
 msgid "Available songs"
 msgstr ""
 
-#: ../game/requesthandler.cc:336
 msgid "Search for songs"
 msgstr ""
 
-#: ../game/requesthandler.cc:337
 msgid "Yes"
 msgstr ""
 
-#: ../game/requesthandler.cc:338
 msgid "No"
 msgstr ""
 
-#: ../game/requesthandler.cc:339 ../game/screen_playlist.cc:374
 msgid "Move up"
 msgstr ""
 
-#: ../game/requesthandler.cc:340 ../game/screen_playlist.cc:382
 msgid "Move down"
 msgstr ""
 
-#: ../game/requesthandler.cc:341
 msgid "Set position"
 msgstr ""
 
-#: ../game/requesthandler.cc:342
 msgid "Remove song"
 msgstr ""
 
-#: ../game/requesthandler.cc:343
 msgid "Desired position of song"
 msgstr ""
 
-#: ../game/requesthandler.cc:344
 msgid "Cancel"
 msgstr ""
 
-#: ../game/requesthandler.cc:345
 msgid "Successfully removed song from playlist."
 msgstr ""
 
-#: ../game/requesthandler.cc:346
 #, fuzzy
 #| msgid "Remove this song from the list"
 msgid "Failed removing song from playlist!"
 msgstr "حذف این آهنگ رو از لیست"
 
-#: ../game/requesthandler.cc:347
 msgid "Successfully changed position of song."
 msgstr ""
 
-#: ../game/requesthandler.cc:348
 msgid "Failed changing position of song!"
 msgstr ""
 
-#: ../game/requesthandler.cc:349
 msgid "Successfully moved song up."
 msgstr ""
 
-#: ../game/requesthandler.cc:350
 msgid "Failed moving song up!"
 msgstr ""
 
-#: ../game/requesthandler.cc:351
 msgid "Successfully moved song down."
 msgstr ""
 
-#: ../game/requesthandler.cc:352
 msgid "Failed moving song down!"
 msgstr ""
 
-#: ../game/requesthandler.cc:353
 msgid "Successfully added song to the playlist."
 msgstr ""
 
-#: ../game/requesthandler.cc:354
 #, fuzzy
 msgid "Failed adding song to the playlist!"
 msgstr "حذف این آهنگ رو از لیست"
 
-#: ../game/requesthandler.cc:355
 msgid "No songs found with current filter."
 msgstr ""
 
-#: ../game/scorewindow.cc:43
 msgid "No player!"
 msgstr "هیچ بازیکنی!"
 
-#: ../game/scorewindow.cc:51
 msgid "Hit singer"
 msgstr "انتخاب خواننده"
 
-#: ../game/scorewindow.cc:52
 msgid "Lead singer"
 msgstr "خواننده را بارگیری کن"
 
-#: ../game/scorewindow.cc:53 ../game/scorewindow.cc:59
-#: ../game/scorewindow.cc:65
 msgid "Rising star"
 msgstr "افزایش ستاره"
 
-#: ../game/scorewindow.cc:54 ../game/scorewindow.cc:60
-#: ../game/scorewindow.cc:66
 msgid "Amateur"
 msgstr "مبتدی"
 
-#: ../game/scorewindow.cc:55 ../game/scorewindow.cc:67
 msgid "Tone deaf"
 msgstr "کر"
 
 # ديوانه‌
 # مجنون
-#: ../game/scorewindow.cc:57
 msgid "Maniac"
 msgstr "ديوانه‌ وار"
 
-#: ../game/scorewindow.cc:58
 msgid "Hoofer"
 msgstr "رقاص‌ حرفه‌ اي‌"
 
-#: ../game/scorewindow.cc:61
 msgid "Loser"
 msgstr "بازنده‌"
 
-#: ../game/scorewindow.cc:63
 msgid "Virtuoso"
 msgstr "هنرشناس‌"
 
-#: ../game/scorewindow.cc:64
 msgid "Rocker"
 msgstr "گیتاریست"
 
-#: ../game/screen_audiodevices.cc:68
 msgid ""
 "It seems you have some manual configurations\n"
 "incompatible with this user interface.\n"
@@ -2073,11 +1944,9 @@ msgstr ""
 "تنظیمات مربوط به دستگاه ها می شود\n"
 "تغییرات دیگر شما در تنظیمات نیز ذخیره می شود."
 
-#: ../game/screen_audiodevices.cc:135
 msgid "- Unassigned -"
 msgstr "-تخصیص نیافته-"
 
-#: ../game/screen_audiodevices.cc:156
 msgid ""
 "Use arrow keys to configure. Hit Enter/Start to save and test or Esc/Select "
 "to cancel. Ctrl + R to reset defaults"
@@ -2085,7 +1954,6 @@ msgstr ""
 "از کلیدهای جهت نما جهت پیکربندی استفاده کنید. برای ذخیره Enter/Start و برای "
 "لغو test یا Esc/Select بزنید. Ctrl + R برای بازگشت به حالت اولیه"
 
-#: ../game/screen_audiodevices.cc:161
 msgid ""
 "For advanced device configuration, use command line parameter --audio (use --"
 "audiohelp for details)."
@@ -2093,15 +1961,12 @@ msgstr ""
 "برای پیکربندی پیشرفته دستگاه از پارامتر audio-- خط فرمان استفاده کنید (برای "
 "اطلاعات بیشتر از audiohelp-- استفاده کنید)."
 
-#: ../game/screen_audiodevices.cc:205
 msgid "Some devices failed to open!"
 msgstr "باز کردن بعضی از دستگاه ها با مشکل مواجه شد!"
 
-#: ../game/screen_intro.cc:28
 msgid "No playback devices could be used.\n"
 msgstr "از هیچ دستگاهی با قابلیت پخش نمی توان استفاده کرد. \n"
 
-#: ../game/screen_intro.cc:29
 msgid ""
 "\n"
 "Please configure some before playing."
@@ -2109,485 +1974,369 @@ msgstr ""
 "\n"
 "لطفا قبل از بازی پیکربندی کنید."
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved as system defaults."
 msgstr "تنظیمان به عنوان پیش فرض سیستم ذخیره شد."
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved."
 msgstr "تنظیمات ذخیره شد."
 
-#: ../game/screen_intro.cc:156
 msgid "Ctrl + S to save, Ctrl + R to reset defaults"
 msgstr "برای ذخیره Ctrl + S و برای تنظیمات اولیه Ctrl + R"
 
-#: ../game/screen_intro.cc:176
 msgid "Perform"
 msgstr "اجرا"
 
-#: ../game/screen_intro.cc:177
 msgid "Practice"
 msgstr "تمرین"
 
-#: ../game/screen_intro.cc:177
 #, fuzzy
 #| msgid "Check your skills or test the microphones"
 msgid "Check your skills or test the microphones."
 msgstr "مهارتتان را بررسی و یا میکروفن را تست کنید"
 
-#: ../game/screen_intro.cc:196
 msgid "Configure"
 msgstr "پیکربندی"
 
-#: ../game/screen_intro.cc:196
 #, fuzzy
 #| msgid "Configure audio and game options"
 msgid "Configure audio and game options."
 msgstr "پیکربندی صوت و تنظیمات بازی"
 
-#: ../game/screen_intro.cc:197
 #, fuzzy
 #| msgid "Leave the game"
 msgid "Leave the game."
 msgstr "ترک کردن بازی"
 
-#: ../game/screen_intro.cc:211
 msgid ""
 "Webserver active!\n"
 " connect to this computer\n"
 "using: "
 msgstr ""
 
-#: ../game/screen_paths.cc:71
 msgid "Hide hidden folders"
 msgstr ""
 
-#: ../game/screen_paths.cc:83
 msgid "Remove this folder"
 msgstr ""
 
-#: ../game/screen_paths.cc:83
 msgid "Remove current folder from song folders"
 msgstr ""
 
-#: ../game/screen_paths.cc:89
 msgid "Add this folder"
 msgstr ""
 
-#: ../game/screen_paths.cc:89
 msgid "Add current folder to song folders"
 msgstr ""
 
-#: ../game/screen_paths.cc:97
 msgid ".."
 msgstr ""
 
-#: ../game/screen_paths.cc:97
 msgid "Go to parent folder"
 msgstr ""
 
-#: ../game/screen_paths.cc:124
 msgid "Open folder"
 msgstr ""
 
-#: ../game/screen_players.cc:133
 msgid "No players found!"
 msgstr "هیچ بازیکنی یافت نشد."
 
-#: ../game/screen_players.cc:134
 msgid "Enter a name to create a new player."
 msgstr "برای ایجاد بازیکن جدید نامی را وارد کنید."
 
-#: ../game/screen_players.cc:136
 msgid "Press enter to create player!"
 msgstr "برای ساختن بازیکن Enter را بزنید!"
 
-#: ../game/screen_players.cc:140
 msgid "No players worth mentioning!"
 msgstr "هیچ بازیکنی یافت نشد."
 
-#: ../game/screen_players.cc:144
 #, fuzzy
 #| msgid "You reached %1% points!"
 msgid "You reached {0} points!"
 msgstr "به امتیاز %1% رسیدی!"
 
-#: ../game/screen_players.cc:145
 msgid "Change player with arrow keys."
 msgstr "با کلید های جهت نما  بازیکن را تغییر دهید."
 
-#: ../game/screen_players.cc:146
 msgid "Name:"
 msgstr "اسم:"
 
-#: ../game/screen_players.cc:149
 msgid "Type text to filter or create a new player."
 msgstr "برای فیلتر کردن یا ایجاد بازیکن جدید‍‍‍‍ متنی را وارد کنید."
 
-#: ../game/screen_players.cc:149
 msgid "Search Text:"
 msgstr "متن جستجو:"
 
-#: ../game/screen_playlist.cc:18 ../game/screen_sing.cc:46
 msgid "Initializing webcam..."
 msgstr "در حال راه اندازی دوربین..."
 
-#: ../game/screen_playlist.cc:39
 msgid "Loading song timestamps..."
 msgstr ""
 
-#: ../game/screen_playlist.cc:181 ../game/screen_playlist.cc:349
 msgid "Continue"
 msgstr "ادامه"
 
-#: ../game/screen_playlist.cc:181
 msgid "Continue playing"
 msgstr "ادامه اجرا"
 
-#: ../game/screen_playlist.cc:194
 msgid "Add songs"
 msgstr "اضافه کردن آهنگ"
 
-#: ../game/screen_playlist.cc:194
 msgid "Open the song browser to add more songs"
 msgstr "برای اضافه کردن آهنگ جدید، پویشگر آهنگ را باز کن"
 
-#: ../game/screen_playlist.cc:195 ../game/screen_songs.cc:605
 msgid "Shuffle"
 msgstr "مخلوط کردن"
 
-#: ../game/screen_playlist.cc:195
 msgid "Randomize the order of the playlist"
 msgstr "ترتیب لیست اجرا را بهم بزن"
 
-#: ../game/screen_playlist.cc:200
 msgid "Clear and exit"
 msgstr "پاک کردن و خروج"
 
-#: ../game/screen_playlist.cc:200
 msgid "Remove all the songs from the list"
 msgstr "همه آهنگ ها را از لیست حذف کن"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:388
-#: ../game/screen_songs.cc:616
 msgid "Back"
 msgstr "بازگشت"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:388
 msgid "Back to playlist viewer"
 msgstr "بازگشت به لیست نمایش آهنگ ها"
 
-#: ../game/screen_playlist.cc:332
 msgid "Press enter to view song options"
 msgstr "برای دیدن تنظیمات enter بزن"
 
-#: ../game/screen_playlist.cc:341
 msgid "View more options"
 msgstr "تنظیمات بیشتر را ببین"
 
-#: ../game/screen_playlist.cc:341
 msgid "View general playlist settings"
 msgstr "نمایش تنظیمات کلی"
 
-#: ../game/screen_playlist.cc:349
 msgid "Play first"
 msgstr "اول اجرا کن"
 
-#: ../game/screen_playlist.cc:351
 msgid "Ignore the playlist's order and play this song first"
 msgstr "اولویت لیست پخشو بی خیال و این آهنگ رو اول اجرا کن"
 
-#: ../game/screen_playlist.cc:352
 msgid "Start the song already!"
 msgstr "همین الان آهنگ رو اجرا کن"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove"
 msgstr "حذف"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove this song from the list"
 msgstr "حذف این آهنگ رو از لیست"
 
-#: ../game/screen_playlist.cc:374
 #, fuzzy
 msgid "Move this song up the list"
 msgstr "حذف این آهنگ رو از لیست"
 
-#: ../game/screen_playlist.cc:382
 #, fuzzy
 msgid "Move this song down the list"
 msgstr "حذف این آهنگ رو از لیست"
 
-#: ../game/screen_sing.cc:53
 msgid "Loading video..."
 msgstr "در حال بارگیری تصویر"
 
-#: ../game/screen_sing.cc:59
 msgid "Loading song..."
 msgstr "در حال بارگذاری آهنگ..."
 
 # آهنگ شامل موردهای خراب است
-#: ../game/screen_sing.cc:66
 msgid "Song contains broken tracks!"
 msgstr "قسمتی از آهنگ خراب است!"
 
-#: ../game/screen_sing.cc:71
 msgid "Loading menu..."
 msgstr "در حال بارگیری فهرست..."
 
-#: ../game/screen_sing.cc:81
 msgid "Loading complete"
 msgstr "بارگزاری کامل شد"
 
-#: ../game/screen_sing.cc:87
 msgid "Start"
 msgstr "شروع"
 
-#: ../game/screen_sing.cc:87
 msgid "Start performing"
 msgstr "شروع اجرا "
 
-#: ../game/screen_sing.cc:90
 msgid "Duet mode"
 msgstr "دونوازی"
 
-#: ../game/screen_sing.cc:91
 msgid "Normal mode"
 msgstr "حالت عادی"
 
-#: ../game/screen_sing.cc:92
 msgid "Switch between duet and regular singing mode"
 msgstr "تغییر بین دونوازی و تک نوازی"
 
-#: ../game/screen_sing.cc:102
 msgid "Change vocal track"
 msgstr "تغییر شیار صوتی"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip"
 msgstr "پرش"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip current song"
 msgstr "برش از روی آهنگ فعلی"
 
-#: ../game/screen_sing.cc:309
 msgid "Press UP to join dance!"
 msgstr "واسه رقص بالا را بزن"
 
-#: ../game/screen_sing.cc:309
 msgid "Step UP to join!"
 msgstr "برای ملحق شدن بالا رو بزن"
 
-#: ../game/screen_sing.cc:314
 msgid "Press 1 to join guitar!"
 msgstr "برای اضافه کردن گیتار ۱ رو بزن"
 
-#: ../game/screen_sing.cc:314
 msgid "Press GREEN to join!"
 msgstr "برای ملحق شدن سبز رو بزن"
 
-#: ../game/screen_sing.cc:319
 msgid "Press SPACE to join drums!"
 msgstr "برای اضافه کردن تمبک space بزن"
 
-#: ../game/screen_sing.cc:319
 msgid "KICK to join!"
 msgstr "برای اضافه شدن ضربه بزن"
 
-#: ../game/screen_sing.cc:581
 msgid "   ENTER to skip instrumental break"
 msgstr "برای پخش نشدن صدای خراب کردن ساز کلید Enter بزنید"
 
-#: ../game/screen_sing.cc:586 ../game/screen_sing.cc:607
 msgid "   Autoplay enabled"
 msgstr ""
 
-#: ../game/screen_sing.cc:589 ../game/screen_sing.cc:601
 msgid "   Remember to wait for grading!"
 msgstr "  فراموش نکنید که برای درجه بندی صبر کنید!"
 
-#: ../game/screen_sing.cc:591
 msgid "   Prepare for the next song!"
 msgstr ""
 
-#: ../game/screen_sing.cc:603
 msgid "   Choose your next song!"
 msgstr ""
 
-#: ../game/screen_songs.cc:300
 msgid "Sorry, no songs match the search!"
 msgstr "هیچ آهنگی با واژه جستجو شده مطابقت ندارد!"
 
-#: ../game/screen_songs.cc:303
 msgid "Sorry, no songs match the filter!"
 msgstr "ببخشید، هیچ آهنگی با واژه جستجو شده مطابقت ندارد!"
 
-#: ../game/screen_songs.cc:306
 msgid "No songs found!"
 msgstr "هیچ آهنگی یافت نشد!"
 
-#: ../game/screen_songs.cc:307
 msgid "Visit performous.org for free songs"
 msgstr "برای دریافت موسیقی رایگان به سایت www.performous.org مراجعه کنید."
 
-#: ../game/screen_songs.cc:324
 msgid "<type in to search>"
 msgstr "<تایپ کن تا بگردم>"
 
-#: ../game/screen_songs.cc:324
 msgid "songs"
 msgstr "آهنگ ها"
 
-#: ../game/screen_songs.cc:324
 msgid "options"
 msgstr "تنظیمات"
 
-#: ../game/screen_songs.cc:326
 msgid "sort order: "
 msgstr "مرتب سازی اولویت"
 
-#: ../game/screen_songs.cc:327
 msgid "type filter: "
 msgstr "فیلتر رو تایپ کن:"
 
 # \n
-#: ../game/screen_songs.cc:328
 msgid "hiscores"
 msgstr "برترین امتیازات"
 
-#: ../game/screen_songs.cc:328
 msgid "jukebox mode"
 msgstr "حالت جوکباکس"
 
-#: ../game/screen_songs.cc:331
 msgid "start a playlist with this song!"
 msgstr "لیست پخشی با این آهنگ بساز"
 
-#: ../game/screen_songs.cc:331
 msgid "open the playlist menu"
 msgstr "لیست پخش را باز کن"
 
-#: ../game/screen_songs.cc:599
 msgid "Play"
 msgstr "اجرا"
 
-#: ../game/screen_songs.cc:611
 msgid "Clear playlist"
 msgstr "لیست پخش را پاک کن"
 
-#: ../game/song.hh:31
 msgid "Guitar"
 msgstr "گیتار"
 
-#: ../game/song.hh:31
 msgid "Coop guitar"
 msgstr "گیتار دوم"
 
-#: ../game/song.hh:31
 msgid "Rhythm guitar"
 msgstr "گیتار ریتم"
 
-#: ../game/song.hh:31
 msgid "Bass"
 msgstr "باس"
 
-#: ../game/song.hh:31
 msgid "Drums"
 msgstr "تمبک"
 
-#: ../game/song.hh:31
 msgid "Vocals"
 msgstr "خوانندگی"
 
-#: ../game/song.hh:31
 msgid "Harmonic 1"
 msgstr "هارمونیک ۱"
 
-#: ../game/song.hh:31
 msgid "Harmonic 2"
 msgstr "هارمونیک ۲"
 
-#: ../game/song.hh:31
 msgid "Harmonic 3"
 msgstr "هارمونیک ۳"
 
-#: ../game/songorder/artist_song_order.cc:7
 msgid "sorted by artist"
 msgstr "مرتب شده بر اساس خواننده"
 
-#: ../game/songorder/edition_song_order.cc:7
 msgid "sorted by edition"
 msgstr "مرتب شده بر اساس ویرایش"
 
-#: ../game/songorder/file_time_song_order.cc:17
 #, fuzzy
 #| msgid "sorted by edition"
 msgid "sort by file time"
 msgstr "مرتب شده بر اساس ویرایش"
 
-#: ../game/songorder/genre_song_order.cc:7
 msgid "sorted by genre"
 msgstr "مرتب شده بر اساس سبک"
 
-#: ../game/songorder/language_song_order.cc:7
 msgid "sorted by language"
 msgstr "مرتب شده بر اساس زبان"
 
-#: ../game/songorder/most_sung_song_order.cc:6
 #, fuzzy
 #| msgid "sorted by song"
 msgid "sort by most sung"
 msgstr "مرتب شده توسط آهنگ"
 
-#: ../game/songorder/name_song_order.cc:7
 msgid "sorted by song"
 msgstr "مرتب شده توسط آهنگ"
 
-#: ../game/songorder/path_song_order.cc:4
 msgid "sorted by path"
 msgstr "مرتب شده بر اساس مسیر"
 
-#: ../game/songorder/random_song_order.cc:4
 msgid "random order"
 msgstr "ترتیب تصادفی"
 
-#: ../game/songorder/score_song_order.cc:6
 #, fuzzy
 #| msgid "sorted by song"
 msgid "sorted by score"
 msgstr "مرتب شده توسط آهنگ"
 
-#: ../game/songparser-xml.cc:117
 msgid "Together"
 msgstr ""
 
-#: ../game/songs.cc:450
 msgid "show all songs"
 msgstr "نمایش همه آهنگ ها"
 
-#: ../game/songs.cc:451
 msgid "has dance"
 msgstr "رقص دار"
 
-#: ../game/songs.cc:452
 msgid "has vocals"
 msgstr "خوانندگی دار"
 
-#: ../game/songs.cc:453
 msgid "has duet"
 msgstr "دو نوازی دار"
 
-#: ../game/songs.cc:454
 msgid "has guitar"
 msgstr "گیتار دار"
 
-#: ../game/songs.cc:455
 msgid "drums or keytar"
 msgstr "تمبک یا درام"
 
-#: ../game/songs.cc:456
 msgid "full band"
 msgstr "گروه کامل"
 

@@ -1,0 +1,152 @@
+//! Decoder startup and the one-time FFmpeg library report.
+use super::{DecoderStop, TimestampMode, timestamp_mode, types::Track};
+use crate::av::{Decoder as Codec, Resampler};
+use crate::logging::{Level, System, record};
+use std::fmt::Write;
+use std::io;
+use std::sync::{Mutex, Once};
+
+pub(super) fn initialize() {
+    static INITIALIZE: Once = Once::new();
+    INITIALIZE.call_once(|| {
+        let versions = crate::av::library_versions();
+
+        let message = library_report(versions.built, versions.running);
+        record(System::Ffmpeg, Level::Info, message.as_bytes());
+    });
+}
+
+pub(super) struct AudioInfo {
+    pub track: Track,
+    pub resampler: Resampler,
+    pub duration: f64,
+}
+
+// These names are part of the original decoder diagnostics. GCC
+// expands the filesystem namespace while Clang preserves the alias.
+const OPERATIONS: (&str, &str) = if cfg!(target_env = "msvc") {
+    (
+        "public: __cdecl FFmpeg::FFmpeg(class std::filesystem::path const &,int)",
+        "public: __cdecl AudioFFmpeg::AudioFFmpeg(class std::filesystem::path const &,int,class std::function<void __cdecl(short const *,__int64,__int64)>)",
+    )
+} else if cfg!(performous_clang) {
+    (
+        "FFmpeg::FFmpeg(const fs::path &, int)",
+        "AudioFFmpeg::AudioFFmpeg(const fs::path &, int, AudioCb)",
+    )
+} else {
+    (
+        "FFmpeg::FFmpeg(const std::filesystem::__cxx11::path&, int)",
+        "AudioFFmpeg::AudioFFmpeg(const std::filesystem::__cxx11::path&, int, AudioCb)",
+    )
+};
+
+const OPEN_INPUT: &str = OPERATIONS.0;
+const OPEN_AUDIO: &str = OPERATIONS.1;
+
+impl Codec<'_> {
+    fn start_decoder(&mut self, video: Option<&DecoderStop>) -> io::Result<(Track, TimestampMode)> {
+        // Buffered probes can succeed even after an interrupt. Stop before
+        // starting another blocking operation or opening a displaced codec.
+        let check_active = || -> io::Result<()> {
+            if video.is_some_and(DecoderStop::stopped) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        };
+        let result = self.open_input()?;
+        self.check_code(result, OPEN_INPUT)?;
+        check_active()?;
+        let result = self.discover_streams()?;
+        self.check_code(result, OPEN_INPUT)?;
+        check_active()?;
+        let stream = self.probe(video.is_some())?;
+        let track = stream.track;
+        let mode = timestamp_mode(stream.format, video.is_some(), stream.h264);
+        self.check_code(track.index, OPEN_INPUT)?;
+        let result = self.copy_parameters()?;
+        self.check_code(result, "avcodec_parameters_to_context")?;
+        check_active()?;
+        // Older FFmpeg requires serialization of avcodec_open2 alone. Keep
+        // file I/O, stream discovery and resampler setup outside this lock.
+        static OPEN: Mutex<()> = Mutex::new(());
+        let result = {
+            let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+            check_active()?;
+            // Generated timestamps would put reordered AVI pictures in decode order.
+            self.activate(mode != TimestampMode::AviH264)
+        }?;
+        self.check_code(result, OPEN_INPUT)?;
+        Ok((track, mode))
+    }
+
+    pub(super) fn open_video(&mut self, quit: &DecoderStop) -> io::Result<(Track, TimestampMode)> {
+        self.start_decoder(Some(quit))
+    }
+
+    fn duration(&self) -> f64 {
+        self.duration_micros() as f64 / super::decoder::MICROS_PER_SECOND
+    }
+
+    pub(super) fn probe_duration(&mut self) -> io::Result<f64> {
+        self.start_decoder(None)?;
+        Ok(self.duration())
+    }
+
+    pub(super) fn open_audio(&mut self, rate: i32) -> io::Result<AudioInfo> {
+        let (track, _) = self.start_decoder(None)?;
+        let mut resampler = self.resampler(rate)?;
+        // A rejected input layout must stop setup before configuring
+        // the stereo output, rates or formats.
+        self.set_audio_options(&mut resampler, |code| self.check_code(code, OPEN_AUDIO))?;
+        self.check_code(resampler.init(), OPEN_AUDIO)?;
+        Ok(AudioInfo {
+            track,
+            resampler,
+            duration: self.duration(),
+        })
+    }
+}
+
+fn library_report(built: [u32; 5], running: [u32; 5]) -> String {
+    const NAMES: [&str; 5] = ["libavutil", "libavcodec", "libavformat", "libswresample", "libswscale"];
+    // The original version comparison excludes libswresample, but when
+    // another library differs all five runtime versions are printed.
+    let mismatched = [0, 1, 2, 4].into_iter().any(|i| built[i] != running[i]);
+    let mut report = String::new();
+    for (i, name) in NAMES.into_iter().enumerate() {
+        let version = |v: u32| format!("{}.{}.{}", v >> 16, (v >> 8) & 255, v & 255);
+        write!(report, "\n             └---{name}: {}", version(built[i])).unwrap();
+        if mismatched {
+            write!(report, "/{}", version(running[i])).unwrap();
+        }
+    }
+    report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_shows_all_runtime_versions_only_for_a_compared_library_mismatch() {
+        let built = [0x390264, 0x3b0a65, 0x3b0100, 0x040300, 0x060201];
+        let mut running = built;
+        running[3] += 1;
+        assert_eq!(
+            library_report(built, running),
+            concat!(
+                "\n             └---libavutil: 57.2.100",
+                "\n             └---libavcodec: 59.10.101",
+                "\n             └---libavformat: 59.1.0",
+                "\n             └---libswresample: 4.3.0",
+                "\n             └---libswscale: 6.2.1",
+            )
+        );
+        running[4] += 1;
+        let message = library_report(built, running);
+        assert_eq!(message.matches('/').count(), 5);
+        assert!(message.contains("libswresample: 4.3.0/4.3.1"));
+        assert!(message.ends_with("libswscale: 6.2.1/6.2.2"));
+    }
+}

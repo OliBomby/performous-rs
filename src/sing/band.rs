@@ -1,0 +1,163 @@
+//! Players stay in join order, including equal scores and shared stems.
+use super::{
+    Stage, lane,
+    types::{BandAction, BandCanvas, Chart, Claim, DrawState, Output, Painter},
+};
+use crate::instrument::Player;
+type DrawResult = Result<(), Box<dyn std::error::Error>>;
+
+#[derive(Default)]
+pub struct Band {
+    pub(crate) views: Vec<Player>,
+}
+
+/// Read mute before running any graph. Graph callbacks can change the
+/// selected track, pause playback or change the screen for the next frame.
+pub(crate) fn play_stage(stage: &mut Stage, host: &mut impl super::Host, time: f64) -> super::StageResult {
+    stage.begin_mix();
+    let mute = host.option("audio/mute_vocals_track")?;
+    let session = host.session();
+    if session.chart()?.has_controllers() {
+        let paused = session.output.paused();
+        match stage.begin_band(time, paused) {
+            BandAction::TogglePause => session.output.pause(!session.output.paused()),
+            BandAction::Help => host.paint(stage, &super::StagePass::Help(super::help_alpha(time)))?,
+            _ => {}
+        }
+        if !stage.instruments.empty() {
+            stage.draw_band(host.band_canvas()?, time)?;
+        }
+    }
+    host.mix(stage, mute)
+}
+
+impl Stage {
+    pub(crate) fn add_player(
+        &mut self,
+        painter: &Painter,
+        output: &Output,
+        chart: &Chart,
+        device: Claim,
+    ) -> DrawResult {
+        let player = Player::new(painter, output, chart, device, self.instruments.size())?;
+        self.instruments.views.push(player);
+        Ok(())
+    }
+}
+
+impl Band {
+    pub fn size(&self) -> usize {
+        self.views.len()
+    }
+
+    pub fn empty(&self) -> bool {
+        self.views.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.views.clear();
+    }
+
+    pub fn playing(&self) -> bool {
+        self.views.iter().any(|view| !view.menu_open())
+    }
+
+    pub(crate) fn draw_menus(&mut self, painter: &Painter, window: &mut DrawState) -> DrawResult {
+        for view in &mut self.views {
+            if view.menu_open() {
+                view.draw_menu(painter, window)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Stage {
+    pub(crate) fn prepare_band(&mut self, time: f64) {
+        let mut open = self.menu_open();
+        prepare_menus(
+            &mut open,
+            self.instruments.views.iter_mut().map(|view| {
+                let joining = view.joining(time);
+                if !joining {
+                    view.close_menu();
+                }
+                joining
+            }),
+        );
+        self.set_menu(open);
+    }
+
+    fn begin_band(&mut self, time: f64, paused: bool) -> BandAction {
+        self.instruments.views.retain(|view| !view.dead());
+        let open = self.instruments.views.iter().any(|view| view.menu_open());
+        self.band_action(time, !self.instruments.empty(), open, paused)
+    }
+
+    fn draw_band(&mut self, BandCanvas { mut window, mut frame }: BandCanvas<'_>, time: f64) -> DrawResult {
+        let count = self.instruments.size();
+        for (index, view) in self.instruments.views.iter_mut().enumerate() {
+            view.engine(&mut frame)?;
+            let lane = lane(index, count);
+            view.position(lane.center, lane.width);
+            view.draw(&frame, &mut window, time)?;
+            let (correctness, whammy) = view.mix();
+            let track = view.mix_track(frame.painter)?;
+            super::mix::accumulate(&mut self.levels, track, correctness, whammy);
+        }
+        Ok(())
+    }
+}
+
+fn prepare_menus(open: &mut bool, members: impl Iterator<Item = bool>) {
+    if !*open {
+        return;
+    }
+    // A joining player dismisses the global menu. Finish the pass so
+    // players after them still close their individual menus.
+    for joining in members {
+        if joining {
+            *open = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joining_closes_the_stage_menu_but_later_players_still_close_their_own() {
+        let mut open = true;
+        let mut visited = Vec::new();
+        prepare_menus(
+            &mut open,
+            [false, true, false, true]
+                .into_iter()
+                .inspect(|value| visited.push(*value)),
+        );
+        assert!(!open);
+        assert_eq!(visited, [false, true, false, true]);
+        prepare_menus(&mut open, std::iter::once_with(|| panic!("no global menu")));
+    }
+
+    #[test]
+    fn stage_menu_remains_open_when_everyone_is_playing() {
+        let mut open = true;
+        prepare_menus(&mut open, [false, false].into_iter());
+        assert!(open);
+        prepare_menus(&mut open, std::iter::empty());
+        assert!(open);
+    }
+}
+
+#[test]
+fn an_empty_stage_shows_help_only_before_the_join_cutoff() {
+    let mut stage = Stage::default();
+    stage.prepare_band(-1.);
+    assert_eq!(stage.begin_band(-0.501, false), BandAction::Help);
+    assert_eq!(stage.begin_band(-0.5, false), BandAction::None);
+    stage.clear_views();
+    assert!(stage.instruments.empty());
+    assert!(stage.singers.empty());
+}

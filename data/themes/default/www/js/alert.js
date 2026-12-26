@@ -13,12 +13,14 @@
     The alert dismisses automaticly after 3 seconds.
 */
 function buildAlertMessage(message, messageType) {
-    var localizedMessage = localStorage.getItem(message);
-    var innerhtml = "<div class=\"container-fluid\"><div class=\"alert alert-" + messageType + " alert-dismissable\"><a href=\"#\" class=\"close\" data-dismiss=\"alert\" aria-label=\"close\">&times;</a>" + localizedMessage + "</div></div>";
-    $("#alert-messages").append(innerhtml);
+    var container = $("<div class='container-fluid'>").appendTo("#alert-messages");
+    var alert = $("<div class='alert alert-dismissable'>").addClass("alert-" + messageType).appendTo(container);
+    $("<button type='button' class='close' aria-label='Close'>&times;</button>")
+        .on("click", function () { container.remove(); }).appendTo(alert);
+    alert.append(document.createTextNode(translations[message] || message));
     window.setTimeout(function () {
-        $(".alert").fadeTo(500, 0).slideUp(500, function () {
-            $(this).remove();
+        alert.fadeTo(500, 0).slideUp(500, function () {
+            container.remove();
         });
     }, 3000);
 }

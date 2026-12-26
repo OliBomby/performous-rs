@@ -1,0 +1,70 @@
+[package]
+name = "performous"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-2.0-or-later"
+description = "A Rust rewrite of Performous, an open-source karaoke, band and dance game"
+repository = "https://github.com/OliBomby/performous-rs"
+publish = false
+
+[features]
+default = ["webserver", "midi", "webcam"]
+midi = []
+webcam = []
+webserver = ["dep:axum", "dep:hostname", "dep:qrcodegen", "dep:tokio"]
+
+[dependencies]
+safer-ffi = { version = "0.1.13", default-features = false }
+aubio = { version = "0.2.1", features = ["check-size", "pkg-config"] }
+sdl2 = { version = "0.38.1", default-features = false }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
+hostname = { version = "0.4", optional = true }
+qrcodegen = { version = "1.8", optional = true }
+tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf"] }
+memchr = "2"
+regex-syntax = { version = "0.8", default-features = false, features = ["std"] }
+roxmltree = "0.21.1"
+smallvec = "1"
+png = "0.18"
+dunce = "1"
+zmij = "1"
+pangocairo = "0.21"
+librsvg-rebind = "0.2"
+libwebp = "0.1.2"
+libjpeg-turbo-rs = "0.10.2"
+libc = "0.2"
+abistr = "0.2.0-rc3"
+ebur128 = "0.1.11"
+vorbis_rs = "0.5.6"
+ort = { version = "=2.0.0-rc.12", default-features = false, features = ["load-dynamic", "api-21"] }
+prost = "0.14"
+rustfft = "6.4"
+sha2 = "0.10"
+ureq = { version = "~3.1.4", default-features = false, features = ["rustls"] }
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+lofty = "0.24.0"
+fastrand = "2"
+tempfile = "3"
+walkdir = "2.5.0"
+same-file = "1"
+rayon = "1.11"
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[target."cfg(unix)".dependencies]
+rustix = { version = "1.1.4", features = ["stdio"] }
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62", default-features = false, features = ["Win32_Graphics_Dxgi"] }
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_System_Console", "Win32_System_Threading", "Win32_UI_Shell"] }
+
+[workspace]
+members = ["tools/dist", "tools/xml-gettext"]
+default-members = ["."]
+resolver = "3"

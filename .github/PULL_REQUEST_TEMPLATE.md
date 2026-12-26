@@ -10,7 +10,7 @@ HOW TO WRITE A GOOD PULL REQUEST?
 - Write useful descriptions and titles.
 - Address review comments in terms of additional commits.
 - Do not amend/squash existing ones unless the PR is trivial.
-- Read the contributing guide: https://github.com/performous/performous/blob/master/.github/CONTRIBUTING.md.
+- Read the contributing guide: https://github.com/OliBomby/performous-rs/blob/HEAD/.github/CONTRIBUTING.md.
 
 -->
 

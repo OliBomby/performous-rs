@@ -1,0 +1,112 @@
+//! Song folder picker. Keep actions usable even when the filesystem
+//! changes after an entry has appeared in the menu.
+use super::folders;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Action {
+    Show,
+    Hide,
+    Add,
+    Remove,
+    Parent,
+    Child,
+    Refresh,
+}
+
+pub struct FolderRow {
+    pub action: Action,
+    pub path: PathBuf,
+}
+
+#[derive(Default)]
+pub struct Directory {
+    pub rows: Vec<FolderRow>,
+    pub warning: String,
+}
+
+pub fn directory(root: &Path, parent: &Path, hidden: bool, configured: bool) -> Directory {
+    let mut menu = Directory::default();
+    menu.rows.push(FolderRow {
+        action: if hidden { Action::Hide } else { Action::Show },
+        path: root.to_owned(),
+    });
+    menu.rows.push(FolderRow {
+        action: if configured { Action::Remove } else { Action::Add },
+        path: root.to_owned(),
+    });
+    // A drive root or UNC share may be its own parent.
+    if !parent.as_os_str().is_empty() && parent.as_os_str() != root.as_os_str() {
+        menu.rows.push(FolderRow {
+            action: Action::Parent,
+            path: parent.to_owned(),
+        });
+    }
+    if let Err(error) = menu.children(root, hidden) {
+        menu.warning = error.to_string();
+    }
+    menu
+}
+
+impl Directory {
+    fn children(&mut self, root: &Path, hidden: bool) -> std::io::Result<()> {
+        let children = folders(root, hidden)?;
+        self.rows.reserve(children.len());
+        for child in children {
+            self.rows.push(FolderRow {
+                action: Action::Child,
+                path: root.join(child),
+            });
+        }
+        Ok(())
+    }
+
+    // The configuration uses the host's narrow path encoding, which can
+    // differ from the UTF-8 filesystem path used to browse on Windows.
+    pub fn choose(&self, index: usize, path: &[u8], folders: &mut Vec<crate::assets::types::Name>, hidden: &mut bool) {
+        let found = folders.iter().position(|field| field.bytes == path);
+        match (self.activation(index, found.is_some()), found) {
+            (Action::Add, None) => folders.push(crate::assets::types::Name { bytes: path.to_vec() }),
+            (Action::Remove, Some(pos)) => {
+                folders.remove(pos);
+            }
+            (Action::Show, _) => *hidden = true,
+            (Action::Hide, _) => *hidden = false,
+            _ => {}
+        }
+    }
+
+    pub fn activation(&self, index: usize, configured: bool) -> Action {
+        // Resetting the configuration can replace the list without closing
+        // this menu. Never turn a stale Add into a Remove, or vice versa.
+        let Some(row) = self.rows.get(index) else {
+            return Action::Refresh;
+        };
+        match row.action {
+            Action::Add if configured => Action::Refresh,
+            Action::Remove if !configured => Action::Refresh,
+            action => action,
+        }
+    }
+}
+
+#[test]
+fn folder_selection_uses_native_spelling_and_rechecks_after_reset() {
+    let mut folders = Vec::new();
+    let mut hidden = false;
+    let native = b"music-\xff";
+    let mut menu = Directory::default();
+    menu.rows.push(FolderRow {
+        action: Action::Add,
+        path: "music-ÿ".into(),
+    });
+    menu.choose(0, native, &mut folders, &mut hidden);
+    assert_eq!(folders[0].bytes, native);
+    menu.choose(0, native, &mut folders, &mut hidden);
+    assert_eq!(folders.len(), 1);
+    menu.rows[0].action = Action::Remove;
+    folders.clear();
+    menu.choose(0, native, &mut folders, &mut hidden);
+    assert!(folders.is_empty());
+    assert!(!hidden);
+}

@@ -1,57 +1,12 @@
-# syntax=docker/dockerfile:1
 ARG OS_VERSION
-## Use the official Ubuntu <OS_VERSION> Image from Dockerhub
-FROM docker.io/library/ubuntu:${OS_VERSION}
+FROM ubuntu:${OS_VERSION}
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates dpkg-dev git gcc help2man libc6-dev pkg-config gettext libepoxy-dev libsdl2-dev libcairo2-dev libpango1.0-dev librsvg2-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libicu-dev libfontconfig1-dev portaudio19-dev libaubio-dev libavdevice-dev libportmidi-dev libwebp-dev \
+    && apt-get clean
 
-## Set up environment variables so the tzdata install doesn't
-## hang on asking for user input for configuration
-ARG DEBIAN_FRONTEND="noninteractive"
-ARG TZ="America/New_York"
-ENV PACKAGE_TYPE="DEB"
-
-## Install the deps and create the build directory
-ADD https://apt.kitware.com/keys/kitware-archive-latest.asc ./key.asc
-RUN <<EOR
-#!/bin/bash -x
-	. /etc/os-release
-	if [[ "${VERSION_ID}" == "20.04" || "${VERSION_ID}" == "22.04" ]]; then
-		apt-get -y update
-		apt-get -y install --no-install-recommends ca-certificates gnupg software-properties-common
-		gpg -v -o /usr/share/keyrings/kitware-archive-keyring.gpg --dearmor ./key.asc
-		if [[ "${VERSION_ID}" == "20.04" ]]; then
-			echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ focal main' | tee /etc/apt/sources.list.d/kitware.list >/dev/null
-			echo 'deb https://ppa.launchpadcontent.net/litenstein/libfmt-performous-bkp/ubuntu focal main'| tee /etc/apt/sources.list.d/libfmt8.list
-			apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 1E0A4B32AA748B9D11C4528301A509285F2EA337
-		elif [[ "${VERSION_ID}" == "22.04" ]]; then
-			echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ jammy main' | tee /etc/apt/sources.list.d/kitware.list >/dev/null
-		fi
-		add-apt-repository ppa:savoury1/gcc-defaults-12
-		apt-get -y update
-		test -f /usr/share/doc/kitware-archive-keyring/copyright || rm /usr/share/keyrings/kitware-archive-keyring.gpg
-		apt-get install -y --no-install-recommends kitware-archive-keyring
-		apt-get install -y --no-install-recommends gcc-12 gcc g++
-	fi
-EOR
-
-RUN <<EOR
-#!/bin/bash -x
-	apt-get -y update
-	apt-get install -y --no-install-recommends build-essential cmake \
-		gcc g++ gettext git help2man libopenblas-dev libfftw3-dev libicu-dev libepoxy-dev \
-		libsdl2-dev libfreetype6-dev libpango1.0-dev librsvg2-dev libxml++2.6-dev \
-		libavcodec-dev libavformat-dev libswscale-dev libjpeg-dev \
-		portaudio19-dev libglm-dev libboost-filesystem-dev nlohmann-json3-dev\
-		libboost-iostreams-dev libboost-locale-dev libboost-system-dev \
-		libboost-program-options-dev libssl-dev libcpprest-dev \
-		libportmidi-dev libopencv-dev libaubio-dev libwebp-dev \
-		ca-certificates file libgtest-dev libgmock-dev google-mock libspdlog-dev
-		apt-get -y satisfy "libfmt-dev (>= 8)" "Conflicts: libspdlog-dev (<< 1.12)"
-	apt-get clean
-	mkdir -p /root/performous
-EOR
-
-## Copy in the build script to make things easy
-COPY build_performous.sh /root/performous/build_performous.sh
-COPY run_tests.sh /root/performous/run_tests.sh
-
-WORKDIR /root/performous
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
+ENV PATH="/usr/local/cargo/bin:${PATH}"
+COPY --from=rust:1.89.0-slim-bookworm /usr/local/rustup /usr/local/rustup
+COPY --from=rust:1.89.0-slim-bookworm /usr/local/cargo /usr/local/cargo
+COPY build_performous.sh /usr/local/bin/package-performous
+WORKDIR /src
+CMD ["bash", "/usr/local/bin/package-performous"]

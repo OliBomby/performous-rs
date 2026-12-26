@@ -4,92 +4,401 @@ Include file for Performous man page
 performous \- The free music and rhythm game
 
 [description]
-Performous is a free cross-platform karaoke, band and dancing game, where
-one or more players perform a song and the game scores their performances
-based on timing and accuracy.
-
-Performous supports songs in UltraStar, Frets on Fire and StepMania formats.
-Also, microphones and instruments from SingStar, Guitar Hero and Rock Band
-as well as some dance pads are autodetected.
-
-If you have trouble with the program (no songs found, audio not working, etc),
-try running it on a terminal. Some useful debug information is printed there.
+Performous is a karaoke, band and dance game for one or more players.
+It scores performances based on timing and accuracy and supports songs
+in UltraStar, Frets on Fire and StepMania formats.
+It detects microphones and instruments from SingStar, Guitar Hero
+and Rock Band as well as some dance pads.
+.PP
+On macOS, use Command in place of Ctrl throughout this manual.
+.PP
+To add songs, open \fBConfigure\fR, choose \fBPaths\fR, open a folder
+and select \fBAdd this folder\fR. Performous also scans its subfolders.
+Press \fBCtrl+S\fR to save, then open \fBPerform\fR and press
+\fBCtrl+R\fR to rescan. You can also pass one or more folders on the
+command line, for example \fBperformous "$HOME/Songs"\fR.
 
 [navigation]
-In-game navigation uses the following keys:
-.SS "Global shortcuts:"
+.SS "Global shortcuts"
 .TP
-\fBLeft\fR/\fBRight\fR/\fBUp\fR/\fBDown\fR/
-Change selected option/song
+\fBArrow keys\fR
+Move between items or change the selected value.
 .TP
 \fBEnter\fR
-Enter selection
+Confirm the selection.
 .TP
 \fBEsc\fR
-Exit the current screen/mode
+Go back or leave the current mode.
 .TP
-\fBAlt+Enter\fR
-Switch between full screen and windowed modes
+\fBAlt+Enter\fR or \fBF11\fR
+Switch between full screen and windowed modes.
+.TP
+\fBPrint Screen\fR or \fBCtrl+F12\fR
+Take a screenshot.
 .TP
 \fBPause\fR or \fBCtrl+P\fR
-Pause audio/game
+Pause or resume playback.
 .TP
 \fBCtrl+Up/Down\fR
-Change audio volume
+Adjust playback volume.
 
-.SS "Song selection:"
-.TP
-\fBUp\fR/\fBDown\fR
-Switch the sort order (song name, artist, edition, genre or song folder path)
-.TP
-\fBAny text\fR
-Search for songs (write the text to find, uses regexp format)
-.TP
-\fBTab\fR
-Randomize songs (sort them again)
-.TP
-\fBCtrl+R\fR
-Refresh song list (reload from disk)
-.TP
-\fBF4\fR
-Enter jukebox mode (play songs entirely, hide song browser, allow seeking with Up/Down)
-
-.SS "Singing screen:"
-.TP
-\fBCtrl+Left/Right\fR/\fBHome\fR
-Fast forward or rewind the song
-.TP
-\fBEnter\fR
-Skip long instrumental breaks, or get the grading instantly at the end of song.
+.SS "Configuration"
 .TP
 \fBCtrl+S\fR
-Toggle synth mode (synthesized tone for notes)
-.TP
-\fBCtrl+F1/F2\fR
-Adjust audio/video sync. Use if the notes pass the black line at incorrect time.
-.TP
-\fBCtrl+F3/F4\fR
-Adjust audio roundtrip latency. Use if the pitch wave does not match the notes, when you match your timing to what you hear.
-.TP
-\fBCtrl+F5/F6\fR
-The total of USB controller latency combined with audio output latency. Adjust so that you can hit the notes best when playing by ear (not looking on screen).
-.TP
-\fBCtrl+K\fR
-Toggle karaoke mode (hide notes and scores)
-.TP
-\fBCtrl+W\fR
-Toggle pitch wave rendering (only when karaoke mode is disabled)
+Save the current settings to your user configuration file.
+On the Audio Devices screen, use \fBEnter\fR to save and test instead.
 .TP
 \fBCtrl+R\fR
-Hot reload song from disk (useful for making or repairing songs)
+Restore the selected setting to its default. On the Paths screen,
+this resets the folder lists.
+
+.SS "Song selection"
+.TP
+\fBUp\fR/\fBDown\fR
+Select the playlist, song, sort, filter or information row.
+.TP
+\fBLeft\fR/\fBRight\fR
+Browse songs or change the option in the selected row.
+.TP
+\fBType to search\fR
+Search the title, artist, genre, edition and folder using plain text.
+Use \fBBackspace\fR to delete one character. On the song row,
+\fBEsc\fR clears the search, then the type filter, before leaving the browser.
+.TP
+\fBHome\fR/\fBEnd\fR or \fBPage Up\fR/\fBPage Down\fR
+Jump to the first or last song, or move ten songs at a time.
+.TP
+\fBEnter\fR
+On the song row, play the selected song or add it to an existing queue.
+On the playlist row, start a playlist with the selected song or open
+the existing playlist menu.
+.TP
+\fBTab\fR
+Cycle through the song sort orders.
+.TP
+\fBCtrl+R\fR
+Rescan the song folders and keep the current search.
+.TP
+\fBCtrl+Shift+B\fR
+Create an off-vocal version of the highlighted song's full backing track.
+You can keep browsing. Press the shortcut again on the same song to check
+progress. Use \fBCtrl+B\fR on the singing screen to switch mixes when ready.
+See \fBOff-vocal generation\fR for model choices and downloads.
+.TP
+\fBF4\fR
+Toggle jukebox mode. In this mode, songs play in full, the browser is
+hidden and \fBUp\fR/\fBDown\fR seek in five-second steps.
+.TP
+\fBF5\fR
+Cycle through songs with vocals, duets and all songs.
+.TP
+\fBF6\fR
+Cycle through songs with guitar, songs with drums or keyboard, and all songs.
+.TP
+\fBF7\fR or \fBF8\fR
+Toggle the full band or dance filter, respectively.
+Only one type filter is active at a time.
+
+.SS "Singing screen"
+.TP
+\fBCtrl+Left\fR/\fBCtrl+Right\fR or \fBCtrl+Home\fR
+Jump to the previous or next section, or seek five seconds if there is
+no section in that direction. Ctrl+Home returns to the start.
+Dance charts only allow seeking forward.
+.TP
+\fBEnter\fR
+Skip a long instrumental break or show the results at the end of the song.
+.TP
+\fBCtrl+B\fR
+Cycle through synchronized audio mixes. Place a full alternate mix such
+as \fBoff-vocal.ogg\fR beside the backing file. Its duration must be
+within two seconds of the original. Performous also includes the
+chart's instrumental track if it meets these conditions.
+The current mix plays until the next one is ready.
+After the last choice, playback returns to the original mix.
+.TP
+\fBCtrl+Shift+B\fR
+Create an off-vocal version of the current backing track in the background.
+Press again to check progress. Press \fBCtrl+B\fR to switch when ready.
+See \fBOff-vocal generation\fR for model choices and downloads.
+.TP
+\fBCtrl+V\fR
+Mute or restore the separate vocals track, if available.
+.TP
+\fBCtrl+C\fR
+Toggle center channel suppression. This can reduce vocals in a stereo mix
+and may also reduce other sounds in the center.
+.TP
+\fBCtrl+S\fR
+Toggle a synthesized guide tone for the notes.
+.TP
+\fBCtrl+F5\fR and \fBCtrl+F6\fR
+Move this song's lyrics, notes and scoring 10 ms earlier or later.
+Hold \fBShift\fR as well for 100 ms steps. If the lyrics appear too
+late, press \fBCtrl+F5\fR. If they appear too early, press \fBCtrl+F6\fR.
+The displayed offset is relative to the chart's original timing, up to
+60 seconds in either direction. Adjust it before joining an instrument.
+Performous saves the correction for this chart in \fBdatabase.xml\fR
+on exit. The song files and global delays stay unchanged.
+.TP
+\fBCtrl+F7\fR
+Clear this song's timing correction and return to the chart's original timing.
+.TP
+\fBCtrl+,\fR and \fBCtrl+.\fR
+Decrease or increase the audio/video delay (comma and period).
+.TP
+\fBCtrl+\-\fR and \fBCtrl+=\fR
+Decrease or increase the audio round-trip delay (minus and equals).
+.TP
+\fBCtrl+[\fR and \fBCtrl+]\fR
+Decrease or increase the controller delay (left and right brackets).
+.TP
+\fBCtrl+K\fR
+Cycle through karaoke with normal lyrics, karaoke with centered lyrics
+and karaoke off. Both karaoke modes hide pitch waves, notes and scores.
+.TP
+\fBCtrl+H\fR
+Switch the lyric highlight style between Western and Asian modes.
+.TP
+\fBCtrl+L\fR
+Toggle the soft black background behind the current and upcoming lyrics.
+.TP
+\fBCtrl+W\fR
+Show or hide pitch waves when karaoke mode is off.
+.TP
+\fBCtrl+A\fR
+Toggle the webcam background when a camera is available.
+.TP
+\fBCtrl+R\fR
+Reload the song from disk and restart from the beginning.
+.TP
+\fBCtrl+Shift+R\fR
+Reload the song from disk and resume at the current position.
+
+[display settings]
+Under \fBConfigure\fR, open \fBGame\fR to adjust karaoke mode,
+lyric highlighting, word wrapping and shadows.
+\fBDynamic word wrap\fR is on by default. Long lyrics split at word
+boundaries when each resulting line can stay on screen for at least
+half a second. Otherwise, the text shrinks to fit.
+.PP
+Under \fBGraphic\fR, use \fBVideo bars\fR to choose how Performous
+fills the space around a video while preserving its aspect ratio.
+The default is \fBBlurred video\fR. Other choices are \fBBlack\fR,
+\fBBackground\fR and \fBDarkened background\fR.
+
+[webserver QR code]
+Under \fBConfigure\fR, open \fBGame\fR and set \fBWebserver access\fR
+to \fBAll connections\fR. The main menu shows a QR code alongside
+the webserver notice. By default, the code uses the detected address
+and the port the server is listening on.
+.PP
+To show an event URL, close Performous and add the following entry
+inside \fB<performous>\fR in your \fBconfig.xml\fR file, usually
+\fB~/.config/performous/config.xml\fR on Linux. Replace the example
+with the full HTTP or HTTPS URL guests should open.
+.PP
+.nf
+<entry name="game/webserver_url" type="string">
+  <stringvalue>https://karaoke.example.org</stringvalue>
+</entry>
+.fi
+.PP
+This setting changes only the displayed address and QR code.
+If a reverse proxy forwards requests to Performous on the same
+computer, you can use the event URL with \fBLocalhost\fR access.
+Remove the entry to restore automatic detection.
+
+[fair song queue]
+.SS "Requesting songs"
+Enter your name in the web interface before adding a song. Use the same
+name all evening, even on another phone. On a shared phone, change the
+name for each singer. The browser remembers the last name when possible.
+Performous ignores capitalization and spaces at either end.
+Two people called Alex should use distinct names such as Alex B and Alex K.
+Names are public and work on trust. There are no accounts.
+.PP
+You can add your whole list at once. Your songs stay in your chosen order.
+Each person has one place in the scheduling decision, however many songs
+they submit.
+When you leave, remove your remaining requests from the playlist.
+Closing your browser leaves them in the queue.
+.SS "Reading the playlist"
+The time beside a song estimates how long until it starts.
+Times show minutes and seconds. Waits of an hour or more also show hours,
+as in \fB1:21:45\fR.
+A tilde, as in \fB~12:30\fR, means the position can still change.
+A time without a tilde, as in \fB05:00\fR, means the position
+is confirmed. New arrivals cannot jump
+ahead of a confirmed song. Cancellations can bring it forward, and
+pauses or scoring screens can delay it. Manual moves on the desktop or web can
+override even a confirmed position.
+.PP
+In the web playlist, select a song to move it up or down, set its
+position (1 is first), or remove it. On larger screens you can also
+drag songs into place. A manual move takes effect immediately.
+Songs marked with a tilde can still move when the queue recalculates.
+.PP
+Under \fBConfigure\fR, open \fBGame\fR and select
+\fBConfirm songs ahead (minutes)\fR. The default is \fB8\fR.
+Performous confirms a song when its estimated start is within the window,
+including the exact boundary. It counts the remaining playing time and
+the playlist screen timeout between songs. If the song length is
+unknown, the estimate uses three minutes. If a twelve-minute song is
+due to start in seven minutes, its position is already confirmed.
+A newcomer may therefore wait more than eight minutes.
+.PP
+Choose \fB0\fR to keep new guest requests flexible until playback.
+Choose a value from 1 to 60 for more notice, or go one step past 60
+to \fBinfinity\fR to fix the current order and append every new request in
+submission order. Shortening the window keeps existing confirmations.
+Press \fBCtrl+S\fR to save the setting.
+.SS "Adding songs as the host"
+Songs added from the in-game song browser go just after the last
+confirmed song, before the first song marked with a tilde. Performous
+confirms each host addition immediately, even if it starts beyond the
+confirmation window. For example, if the first three songs are confirmed,
+two host additions take places four and five in the order you add them.
+You can still move songs manually.
+.PP
+With a window of \fB0\fR, a host song plays next unless other songs
+are already confirmed. At \fBinfinity\fR, every song is confirmed,
+so host additions go to the end of the playlist.
+.PP
+Host songs add to the wait for unconfirmed requests. Adding many in a
+row can keep guests waiting indefinitely. While a host song plays,
+no one earns or spends a share of singing time.
+.SS "Who goes next?"
+For each flexible guest position, Performous considers the next song from
+each person. Anyone still waiting for a first turn goes ahead of
+everyone who has already had one. A turn already playing, confirmed or
+placed earlier in the proposed order counts. A steady stream of new
+singers can make the wait for a second turn very long.
+.PP
+Within each group, Performous aims for equal singing time.
+Each second of guest playback earns an equal share for everyone with a song
+playing or waiting. With four people, each earns one minute of share
+during four minutes of playback. The singer uses four minutes, putting
+them three minutes ahead of their share. The others are each one minute
+behind. Pauses earn nothing. Your balance and first turn are remembered
+until Performous exits, even if your list runs out. You earn no share
+while you have no song playing or waiting.
+.PP
+To compare candidates, take the time each person has used, subtract
+their earned share, then add a quarter of the length of their next song.
+The lowest number wins. Earlier requests break ties.
+For example, Charlie is two minutes behind and wants an eight-minute
+song, giving a score of zero. Alice is exactly on her share and wants
+a four-minute song, giving a score of one. Charlie goes first if both
+have sung. Dave, who has never sung, goes ahead of both.
+.PP
+Performous builds the rest of the list by counting the remaining
+current song and giving each earlier scheduled song its full length
+in the calculation. The quarter-length adjustment only helps decide
+the next position. Only playback changes the lasting balance.
+A new request or cancellation causes the flexible part to be
+calculated again. A solo singer can keep going as long as they like.
+
+[off-vocal generation]
+Press \fBCtrl+Shift+B\fR in the song browser or on the singing screen
+to remove vocals from the full backing track. Performous reuses matching
+mixes labeled off-vocal, instrumental, no vocals or karaoke. If the chart
+has a separate vocals track, use \fBCtrl+V\fR to mute it while singing.
+.PP
+To choose a model, open \fBConfigure\fR, then \fBAudio\fR and select
+\fBOff-vocal generation model\fR.
+.TP
+\fBMDX-Net HQ 3\fR (67 MB)
+The faster option and the default. It uses UVR Inst HQ 3 by Anjok07
+and aufr33 (https://github.com/Anjok07/ultimatevocalremovergui).
+.TP
+\fBBS-RoFormer\fR (645 MB)
+This option needs several GB of memory and can take much longer on CPU.
+It uses ViperX's EP317 model, exported by xycld and packaged by clementoeee
+(https://huggingface.co/clementoeee/bs-roformer-ep317-onnx).
+.PP
+Changing the setting leaves existing mixes in place and downloads nothing.
+When \fBCtrl+Shift+B\fR needs to create a new mix, Performous downloads,
+verifies and caches the selected model and the shared ONNX Runtime
+(https://onnxruntime.ai/). The runtime download is about 13 MB on Windows
+or 125 MB on Linux and macOS. Audio stays on your computer.
+No Python installation is needed.
+.PP
+Performous tries DirectML on Windows and Core ML on macOS, with CPU
+fallback. On Windows, BS-RoFormer uses larger batches when the graphics
+adapter has at least 6 GiB of local memory budget remaining. Performous
+first tries mixed precision with fused attention on DirectML. This mode
+keeps intermediate results on the GPU and needs no CUDA installation.
+Performous checks the GPU's accuracy before processing the song. If the
+check or calculation fails, it retries in full precision on the GPU,
+then with CPU processing between layers, smaller batches and finally
+CPU alone.
+.PP
+Both models scale down to a single CPU thread when needed.
+MDX-Net uses up to 12 CPU threads and reuses working memory
+across windows. BS-RoFormer processes independent bands and frames
+in parallel with up to eight background workers. If either model fails
+in parallel mode, Performous retries with lower memory usage.
+Press \fBCtrl+Shift+B\fR again to see the progress and, for BS-RoFormer,
+the current processing mode.
+Linux uses the CPU by default. To use an installed CUDA-enabled
+ONNX Runtime, set \fBORT_DYLIB_PATH\fR to the absolute path of its shared
+library (version 1.24.2 recommended).
+.PP
+Performous processes one song at a time. You can leave the song while
+it runs. Closing Performous cancels unfinished work. On older computers,
+processing can take longer than the song. Some vocals or separation
+artifacts may remain.
+.PP
+The song folder must be writable. For \fBsong.mp3\fR, Performous creates
+\fBsong.off-vocal.ogg\fR in the same folder (stereo Vorbis at about
+192 kbps). It never overwrites an existing file. The new mix inherits
+the original's ReplayGain and R128 tags. If the original is untagged and
+normalization is enabled, Performous uses the original's cached loudness
+or measures it.
+.PP
+For UltraStar songs, Performous also creates a second chart beside the
+original. For example, \fBTrack.off-vocal.txt\fR appears as
+\fBTrack (Off-vocal)\fR in the song browser and web interface.
+The library refreshes automatically. Refresh the database on an open web page
+to see the new song.
+.PP
+If you already have a matching off-vocal mix, select the original song
+and press \fBCtrl+Shift+B\fR to create just the missing chart. Performous
+leaves existing charts and audio files untouched.
+
+[song loudness]
+In \fBConfigure\fR, open \fBAudio\fR to adjust both loudness settings.
+\fBNormalize loudness of songs\fR is on by default.
+Performous uses existing ReplayGain or R128 tags to balance playback volume.
+It measures untagged audio in the background and saves the results in
+\fBloudness.json\fR alongside the song cache. New measurements take
+effect the next time the file opens.
+.PP
+\fBWrite ReplayGain tags to files\fR is off by default. Only enable it
+if you want Performous to store measurements in the audio files too.
+With normalization enabled, this can modify untagged files throughout
+your song folders. Turning off tag writing leaves existing tags in place.
+Disable \fBNormalize loudness of songs\fR to stop both normalization
+and background analysis.
 
 [audio device configuration]
-Performous normally autodetects microphones and playback devices correctly, but if this fails on your machine, you will need to configure them in the Audio Devices screen. Advanced configuration is possible through the command line, just remember to enter the configuration menu and press \fBCtrl+S\fR to save them to your config file so that they don't need to be specified every time the program starts.
+If automatic detection fails, open \fBConfigure\fR and choose
+\fBAudio Devices\fR. Use the arrow keys to assign microphones and
+playback channels. Press \fBEnter\fR to save and test, \fBEsc\fR
+to cancel or \fBCtrl+R\fR to restore defaults.
+.PP
+Run \fBperformous \-\-audiohelp\fR to list PortAudio devices and see
+example rules. Each \fB\-\-audio\fR option adds one rule to the list
+used in place of the configured devices. To keep these rules, press
+\fBCtrl+S\fR in the \fBAudio\fR settings menu.
 
-The list of available PortAudio devices is printed to the console, but it can also be seen from the GUI.
+[troubleshooting]
+Run \fBperformous \-\-log debug\fR in a terminal to see diagnostic
+messages. When reporting a problem, include the output of
+\fBperformous \-\-version\fR and the steps to reproduce it.
 
 [see also]
-You can find more information at http://performous.org/ or
-http://wiki.performous.org or
-http://sourceforge.net/projects/performous/
-
+For the Rust port, see https://github.com/OliBomby/performous-rs
+.br
+For the original Performous project, see https://performous.org/

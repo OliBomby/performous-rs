@@ -3,7 +3,7 @@
   Performous application manifest (Windows).
 
   activeCodePage=UTF-8 makes the process ANSI code page UTF-8 (Windows 10 1903+; ignored on older
-  versions). Narrow-string APIs - std::filesystem::path::string(), getenv(), fopen(), and the
+  versions). Narrow-string APIs - getenv(), fopen(), and the
   libraries we bundle - can then represent any path. Without it, a path containing a character outside
   the system's legacy code page (e.g. Japanese on a Polish system) makes path::string() throw
   "No mapping for the Unicode character exists in the target multi-byte code page" (issue #1093).

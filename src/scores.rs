@@ -1,0 +1,272 @@
+//! Score history and end-of-song results. Stable ties matter both when
+//! choosing a winner and when writing old scores back to the XML database.
+mod board;
+mod book;
+mod panel;
+mod store;
+pub use board::Board;
+pub use book::Book;
+pub use panel::ScorePanel;
+pub(crate) use panel::score_panel;
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+pub(crate) use store::Store;
+pub(crate) use store::open_history;
+
+/// Score queries and results are local to the game.
+pub mod types {
+    pub use crate::database::types::Score as Entry;
+    pub(crate) use crate::vocals::types::StarColor;
+    pub(crate) use crate::{
+        catalog::{SongIndex, types::Text},
+        library::types::Chart,
+    };
+    #[derive(Copy, Clone, Default)]
+    pub struct Filter {
+        pub level: u16,
+        pub by_player: bool,
+        pub player: u32,
+        pub by_song: bool,
+        pub song: u32,
+        pub maximum: u32,
+    }
+    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+    pub enum Category {
+        Singing,
+        Dancing,
+        Band,
+    }
+    #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+    pub enum Award {
+        NoPlayer,
+        HitSinger,
+        LeadSinger,
+        Maniac,
+        Hoofer,
+        Virtuoso,
+        Rocker,
+        RisingStar,
+        Amateur,
+        Loser,
+        ToneDeaf,
+    }
+    pub struct Placement {
+        pub score: u32,
+        pub category: Category,
+        pub track: String,
+        pub label: String,
+        pub color: StarColor,
+        pub text: String,
+        pub bar: Bar,
+    }
+    #[derive(Default)]
+    pub struct Bar {
+        pub x: f32,
+        pub fraction: f32,
+        pub column_width: f32,
+    }
+    pub struct PanelRow {
+        pub index: usize,
+        pub first: bool,
+        pub last: bool,
+    }
+}
+
+use types::{Award, Bar, Category, Entry, Filter};
+
+const MAX_SCORE: u32 = 10_000;
+const TOP: usize = 16;
+
+#[derive(Default)]
+pub struct History {
+    entries: Vec<Entry>,
+    by_song: HashMap<(u32, u16), SongScores>,
+}
+
+#[derive(Default)]
+struct SongScores {
+    // Descending score, then insertion order for ties.
+    order: Vec<usize>,
+    // The browser draws this grouping every frame. Keep dates, players
+    // and localized numbers out of it so those edits are visible at once.
+    panel: OnceLock<Box<[types::PanelRow]>>,
+}
+
+impl History {
+    pub fn restore(&mut self, scores: Vec<Entry>) -> Result<(), String> {
+        for score in scores {
+            Self::validate(score.score, &score.track)?;
+            self.record(score);
+        }
+        Ok(())
+    }
+
+    fn validate(score: u32, track: &str) -> Result<(), String> {
+        if track.is_empty() {
+            return Err("No track given".into());
+        }
+        if score > MAX_SCORE {
+            return Err(format!("Invalid score value, maximum is {MAX_SCORE} but got {score}"));
+        }
+        Ok(())
+    }
+
+    pub fn saved_scores(&self) -> Vec<Entry> {
+        self.sorted().into_iter().map(|i| self.entries[i].clone()).collect()
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    pub fn sorted(&self) -> Vec<usize> {
+        let mut order: Vec<_> = (0..self.entries.len()).collect();
+        order.sort_by_key(|&i| Reverse(self.entries[i].score));
+        order
+    }
+
+    pub fn for_song(&self, song: u32, level: u16) -> &[usize] {
+        self.by_song.get(&(song, level)).map_or(&[], |scores| &scores.order)
+    }
+
+    pub fn panel(&self, song: u32, level: u16) -> &[types::PanelRow] {
+        let Some(scores) = self.by_song.get(&(song, level)) else {
+            return &[];
+        };
+        scores.panel.get_or_init(|| {
+            // The input is already in score order. A stable sort by track keeps
+            // equal scores in insertion order, including across saved games.
+            let mut order = scores.order.clone();
+            let track = |i: usize| self.entries[i].track.as_str();
+            order.sort_by_key(|&i| track(i));
+            let mut rows = Vec::with_capacity(order.len());
+            for group in order.chunk_by(|&a, &b| track(a) == track(b)).take(8) {
+                rows.extend(group.iter().enumerate().map(|(i, &index)| types::PanelRow {
+                    index,
+                    first: i == 0,
+                    last: i + 1 == group.len(),
+                }));
+            }
+            rows.into_boxed_slice()
+        })
+    }
+
+    pub fn top(&self, song: u32, level: u16) -> u32 {
+        self.for_song(song, level).first().map_or(0, |&i| self.entries[i].score)
+    }
+
+    pub fn qualifies(&self, score: u32, song: u32, level: u16, track: &str, minimum: u32) -> Result<bool, String> {
+        Self::validate(score, track)?;
+        Ok(score >= minimum
+            && self
+                .for_song(song, level)
+                .iter()
+                .map(|&i| &self.entries[i])
+                .take_while(|item| item.score >= score)
+                .filter(|item| item.track == track)
+                .take(TOP)
+                .count()
+                < TOP)
+    }
+
+    pub fn insert(&mut self, item: Entry, minimum: u32) -> Result<(), String> {
+        if self.qualifies(item.score, item.song, item.level, &item.track, minimum)? {
+            self.record(item);
+        }
+        Ok(())
+    }
+
+    fn record(&mut self, item: Entry) {
+        let scores = self.by_song.entry((item.song, item.level)).or_default();
+        scores.panel.take();
+        let order = &mut scores.order;
+        let at = order.partition_point(|&i| self.entries[i].score >= item.score);
+        order.insert(at, self.entries.len());
+        self.entries.push(item);
+    }
+
+    pub fn query(&self, filter: Filter, track: &str) -> Vec<usize> {
+        let limit = match filter.maximum {
+            0 => usize::MAX,
+            n => n as usize,
+        };
+        let mut matches = Vec::new();
+        let accepts = |&i: &usize| {
+            let e = &self.entries[i];
+            e.level == filter.level
+                && (!filter.by_player || e.player == filter.player)
+                && (track.is_empty() || e.track == track)
+        };
+        if filter.by_song {
+            matches.extend(
+                self.for_song(filter.song, filter.level)
+                    .iter()
+                    .copied()
+                    .filter(accepts)
+                    .take(limit),
+            );
+        } else {
+            matches.extend((0..self.entries.len()).filter(accepts));
+            matches.sort_by_key(|&i| Reverse(self.entries[i].score));
+            matches.truncate(limit);
+        }
+        matches
+    }
+}
+
+impl types::PanelRow {
+    // The caller supplies the localized columns for this row.
+    pub fn append(&self, text: &mut String, entry: &Entry, score: &str, known: bool, player: &str, date: &str) {
+        use std::fmt::Write;
+        if self.first {
+            text.push_str(&entry.track);
+            text.push_str(":\n");
+        }
+        text.push_str(score);
+        text.push('\t');
+        if known {
+            text.push_str(player);
+        } else {
+            let _ = write!(text, "Unknown player ID: {}", entry.player);
+        }
+        if entry.timestamp != 0 {
+            text.push_str(" \t");
+            text.extend(date.chars().map(|ch| if ch == ' ' { '\t' } else { ch }));
+        }
+        text.push('\n');
+        if self.last {
+            text.push('\n');
+        }
+    }
+}
+
+pub fn active(score: u32, category: Category) -> bool {
+    score >= if category == Category::Singing { 500 } else { 100 }
+}
+
+fn award(best: Option<(Category, u32)>) -> Award {
+    match best {
+        None => Award::NoPlayer,
+        Some((Category::Singing, 8001..)) => Award::HitSinger,
+        Some((Category::Dancing, 8001..)) => Award::Maniac,
+        Some((_, 8001..)) => Award::Virtuoso,
+        Some((Category::Singing, 6001..)) => Award::LeadSinger,
+        Some((Category::Dancing, 6001..)) => Award::Hoofer,
+        Some((_, 6001..)) => Award::Rocker,
+        Some((_, 4001..)) => Award::RisingStar,
+        Some((_, 2001..)) => Award::Amateur,
+        Some((Category::Dancing, _)) => Award::Loser,
+        _ => Award::ToneDeaf,
+    }
+}
+
+pub fn bar(score: u32, index: usize, count: usize) -> Bar {
+    // Keep small groups centered and fit larger groups within the score panel.
+    let column_width = (0.72 / count.max(1) as f32).min(0.185);
+    Bar {
+        x: column_width * (0.5 + index as f32 - 0.5 * count as f32),
+        fraction: score as f32 / MAX_SCORE as f32,
+        column_width,
+    }
+}

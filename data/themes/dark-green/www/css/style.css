@@ -1,3 +1,5 @@
+@import url("requester.css");
+
 body {
     background: #222222;
     color:#19c931;
@@ -6,7 +8,7 @@ body {
 .header {
     background: #393939;
     color: #19c931;
-    height: 35px;
+    min-height: 35px;
     line-height: 35px;
     font-weight: bold;
 }
@@ -143,4 +145,19 @@ a.list-group-item:focus, a.list-group-item:hover, button.list-group-item:focus, 
     background-color: #4b4b4b;
     background-image: linear-gradient(to bottom,#4b4b4b 0,#4b4b4b 100%);
     color:#19c931;
+}
+
+/* The collapsed navigation leaves room beside the menu button. */
+@media (max-width: 767px) {
+    .header .requester {
+        top: 100%;
+        left: 15px;
+        height: 34px; /* Match the adjacent Bootstrap menu button. */
+        margin-top: 9px;
+        max-width: calc(100% - 85px);
+        z-index: 1;
+    }
+    #requester-error {
+        text-align: left;
+    }
 }

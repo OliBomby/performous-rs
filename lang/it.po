@@ -13,8 +13,7 @@ msgstr ""
 "X-Poedit-KeywordsList: _;translate_noop\n"
 "X-Poedit-Basepath: .\n"
 "X-Generator: Poedit 3.3.2\n"
-"X-Poedit-SearchPath-0: ../game\n"
-"X-Poedit-SearchPath-1: ../data\n"
+"X-Poedit-SearchPath-0: ../data\n"
 
 #. Game
 #. Gameplay related options.
@@ -136,7 +135,7 @@ msgstr "Nascondi pitch wave, note e punteggio."
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:53 ../game/requesthandler.cc:327
+#: ../data/config/schema.xml:53
 msgid "Normal"
 msgstr "Normale"
 
@@ -145,8 +144,7 @@ msgstr "Normale"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:54 ../game/dancegraph.cc:18
-#: ../game/guitargraph.cc:14
+#: ../data/config/schema.xml:54
 msgid "Hard"
 msgstr "Difficile"
 
@@ -155,7 +153,7 @@ msgstr "Difficile"
 #. name: game/difficulty
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:55 ../game/layout_singer.cc:74
+#: ../data/config/schema.xml:55
 msgid "Perfect"
 msgstr "Perfetto"
 
@@ -331,7 +329,7 @@ msgstr ""
 #. name: game/language
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:103 ../game/requesthandler.cc:323
+#: ../data/config/schema.xml:103
 msgid "Language"
 msgstr "Linuga"
 
@@ -367,7 +365,7 @@ msgstr ""
 #. name: game/webserver_access
 #. type: uint
 #. value: 0
-#: ../data/config/schema.xml:116 ../game/configitem.cc:176
+#: ../data/config/schema.xml:116
 msgid "Disabled"
 msgstr "Disabilitato"
 
@@ -647,7 +645,7 @@ msgstr "Abilita la tastiera come keytar."
 #. name: audio/backend
 #. type: uint
 #. value: 1337
-#: ../data/config/schema.xml:336 ../game/i18n.cc:146
+#: ../data/config/schema.xml:336
 msgid "Auto"
 msgstr "Auto"
 
@@ -1466,7 +1464,7 @@ msgstr ""
 #. name: paths/showhiddenfolders
 #. type: bool
 #. value: false
-#: ../data/config/schema.xml:411 ../game/screen_paths.cc:76
+#: ../data/config/schema.xml:411
 msgid "Show hidden folders"
 msgstr "Mostra cartelle nascoste"
 
@@ -1514,7 +1512,7 @@ msgstr ""
 #. type: uint
 #. value: 0
 #. hidden: true
-#: ../data/config/schema.xml:439 ../game/requesthandler.cc:326
+#: ../data/config/schema.xml:439
 msgid "Sort order"
 msgstr "Ordinamento"
 
@@ -1542,142 +1540,104 @@ msgstr "Un gioco di karaoke"
 msgid "game;song;music;dance;karaoke;microphone;sound;singing;"
 msgstr "canzone;musica;danza;karaoke;microfono;suono;canto;"
 
-#: ../game/configitem.cc:176
 msgid "Enabled"
 msgstr "Abilitato"
 
-#: ../game/configitem.cc:181
 #, fuzzy
 #| msgid "%d items"
 msgid "{:d} items"
 msgstr "%d elementi"
 
-#: ../game/dancegraph.cc:18
 msgid "Beginner"
 msgstr "Principiante"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Easy"
 msgstr "Facile"
 
-#: ../game/dancegraph.cc:18 ../game/guitargraph.cc:14
 msgid "Medium"
 msgstr "Medio"
 
-#: ../game/dancegraph.cc:18
 msgid "Challenge"
 msgstr "Sfida"
 
-#: ../game/dancegraph.cc:53 ../game/dancegraph.cc:61
 msgid "Perfect!"
 msgstr "Perfetto!"
 
-#: ../game/dancegraph.cc:54
 msgid "Excellent!-"
 msgstr "Eccellente!-"
 
-#: ../game/dancegraph.cc:55
 msgid "Great!-"
 msgstr "Grande!-"
 
-#: ../game/dancegraph.cc:56
 msgid " Good!- "
 msgstr " Buono!- "
 
-#: ../game/dancegraph.cc:57
 msgid "  OK!-  "
 msgstr "  OK!-  "
 
-#: ../game/dancegraph.cc:58
 msgid "Late!-"
 msgstr "Tardi!-"
 
-#: ../game/dancegraph.cc:59 ../game/dancegraph.cc:67
 msgid "Way off!"
 msgstr "Lontano!"
 
-#: ../game/dancegraph.cc:62
 msgid "-Excellent!"
 msgstr "-Eccellente!"
 
-#: ../game/dancegraph.cc:63
 msgid "-Great!"
 msgstr "-Grande!"
 
-#: ../game/dancegraph.cc:64
 msgid " -Good! "
 msgstr " -Buono! "
 
-#: ../game/dancegraph.cc:65
 msgid "  -OK!  "
 msgstr "  -OK!  "
 
-#: ../game/dancegraph.cc:66
 msgid "-Early!"
 msgstr "-Presto!"
 
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
 msgid "Ready!"
 msgstr "Pronto!"
 
-#: ../game/dancegraph.cc:108 ../game/guitargraph.cc:206
-#: ../game/screen_intro.cc:176
 msgid "Start performing!"
 msgstr "Comincia la performance!"
 
-#: ../game/dancegraph.cc:119 ../game/guitargraph.cc:195
 msgid "Select track"
 msgstr "Seleziona la canzone"
 
-#: ../game/dancegraph.cc:135 ../game/guitargraph.cc:175
 msgid "Select difficulty"
 msgstr "Seleziona la difficoltà"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_intro.cc:197
-#: ../game/screen_sing.cc:108 ../game/screen_sing.cc:156
 msgid "Quit"
 msgstr "Esci"
 
-#: ../game/dancegraph.cc:138 ../game/guitargraph.cc:212
-#: ../game/instrumentgraph.cc:61 ../game/screen_sing.cc:108
-#: ../game/screen_sing.cc:156
 msgid "Exit to song browser"
 msgstr "Ritorna alle canzoni"
 
-#: ../game/dancegraph.cc:249
 msgid "STOP!"
 msgstr "STOP!"
 
-#: ../game/dancegraph.cc:323 ../game/guitargraph.cc:466
 msgid "Streak!"
 msgstr "Streak!"
 
-#: ../game/guitargraph.cc:14
 msgid "Kids"
 msgstr "Bambini"
 
-#: ../game/guitargraph.cc:14
 msgid "Expert"
 msgstr "Esperto"
 
-#: ../game/guitargraph.cc:181 ../game/guitargraph.cc:198
 msgid "Lefty-mode"
 msgstr "Modalità Lefty"
 
-#: ../game/guitargraph.cc:219
 msgid "ON"
 msgstr "ON"
 
-#: ../game/guitargraph.cc:219
 msgid "OFF"
 msgstr "OFF"
 
-#: ../game/guitargraph.cc:220
 msgid "Toggle lefty-mode"
 msgstr "Abilita/disabilita modalità lefty"
 
-#: ../game/guitargraph.cc:478
 msgid ""
 "God Mode\n"
 "Activated!"
@@ -1685,111 +1645,84 @@ msgstr ""
 "Modalità God\n"
 "Attivata!"
 
-#: ../game/guitargraph.cc:479
 msgid "Mistakes ignored!"
 msgstr "Errori ignorati!"
 
-#: ../game/guitargraph.cc:1142
 msgid "God Mode Ready!"
 msgstr "Modalità God pronta!"
 
-#: ../game/guitargraph.cc:1144
 msgid "Drum Fill!"
 msgstr "Fill di batteria!"
 
-#: ../game/guitargraph.cc:1147
 msgid "Solo!"
 msgstr "Assolo!"
 
-#: ../game/i18n.cc:147
 msgid "Asturian"
 msgstr ""
 
-#: ../game/i18n.cc:148
 msgid "Danish"
 msgstr ""
 
-#: ../game/i18n.cc:149
 msgid "German"
 msgstr ""
 
-#: ../game/i18n.cc:150
 msgid "English"
 msgstr ""
 
-#: ../game/i18n.cc:151
 msgid "Spanish"
 msgstr ""
 
-#: ../game/i18n.cc:152
 msgid "Persian"
 msgstr ""
 
-#: ../game/i18n.cc:153
 msgid "Finnish"
 msgstr ""
 
-#: ../game/i18n.cc:154
 msgid "French"
 msgstr ""
 
-#: ../game/i18n.cc:155
 msgid "Hungarian"
 msgstr ""
 
-#: ../game/i18n.cc:156
 msgid "Italian"
 msgstr ""
 
-#: ../game/i18n.cc:157
 msgid "Japanese"
 msgstr ""
 
-#: ../game/i18n.cc:158
 msgid "Dutch"
 msgstr ""
 
-#: ../game/i18n.cc:159
 msgid "Polish"
 msgstr ""
 
-#: ../game/i18n.cc:160
 msgid "Portuguese"
 msgstr ""
 
-#: ../game/i18n.cc:161
 msgid "Slovak"
 msgstr ""
 
-#: ../game/i18n.cc:162
 msgid "Swedish"
 msgstr ""
 
-#: ../game/i18n.cc:163
 msgid "Chinese"
 msgstr ""
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Resume"
 msgstr "Ritorna"
 
-#: ../game/instrumentgraph.cc:58 ../game/screen_sing.cc:151
 msgid "Back to performing!"
 msgstr "Ritorna alla performance!"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Rejoin"
 msgstr "Riunisciti"
 
-#: ../game/instrumentgraph.cc:59
 msgid "Change selections"
 msgstr "Cambia selezione"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid "Restart"
 msgstr "Ricomincia"
 
-#: ../game/instrumentgraph.cc:60 ../game/screen_sing.cc:152
 msgid ""
 "Start the song\n"
 "from the beginning"
@@ -1797,39 +1730,30 @@ msgstr ""
 "Comincia la canzone\n"
 "dall'inizio"
 
-#: ../game/layout_singer.cc:75
 msgid "Excellent"
 msgstr "Eccellente"
 
-#: ../game/layout_singer.cc:76
 msgid "Great"
 msgstr "Grande"
 
-#: ../game/layout_singer.cc:77
 msgid "Good"
 msgstr "Buono"
 
-#: ../game/layout_singer.cc:78
 msgid "OK"
 msgstr "OK"
 
-#: ../game/main.cc:116
 msgid "Loading audio samples..."
 msgstr "Caricamento canzoni di esempio..."
 
-#: ../game/main.cc:131
 msgid "Creating screens..."
 msgstr "Creazione dele schermate..."
 
-#: ../game/main.cc:141
 msgid "Entering main menu..."
 msgstr "Entrando nel menu principale..."
 
-#: ../game/main.cc:143
 msgid "Loading complete!"
 msgstr "Caricamento completato!"
 
-#: ../game/main.cc:152
 #, fuzzy
 #| msgid ""
 #| "Done Loading!\n"
@@ -1841,71 +1765,54 @@ msgstr ""
 "Caricamento Completato!\n"
 " Caricato "
 
-#: ../game/main.cc:158
 msgid "Screenshot taken!"
 msgstr "Screenshot eseguito!"
 
-#: ../game/main.cc:161
 msgid "Screenshot failed!"
 msgstr "Screenshot fallito!"
 
-#: ../game/requesthandler.cc:316
 msgid "Performous web frontend"
 msgstr "Interfaccia web Performous"
 
-#: ../game/requesthandler.cc:317
 msgid "View database"
 msgstr "Visualizza database"
 
-#: ../game/requesthandler.cc:318 ../game/screen_songs.cc:610
 msgid "View playlist"
 msgstr "Visualizza playlist"
 
-#: ../game/requesthandler.cc:319
 msgid "Search and add"
 msgstr "Cerca e aggiungi"
 
-#: ../game/requesthandler.cc:320
 msgid "Sort by"
 msgstr "Ordina per"
 
-#: ../game/requesthandler.cc:321
 msgid "Artist"
 msgstr "Artista"
 
-#: ../game/requesthandler.cc:322
 msgid "Title"
 msgstr "Titolo"
 
-#: ../game/requesthandler.cc:324
 msgid "Edition"
 msgstr "Edizione"
 
-#: ../game/requesthandler.cc:325
 msgid "Creator"
 msgstr "Creatore"
 
-#: ../game/requesthandler.cc:328
 msgid "Inverted"
 msgstr "Invertito"
 
-#: ../game/requesthandler.cc:329
 msgid "Update every 10 sec"
 msgstr "Aggiorna ogni 10 sec"
 
-#: ../game/requesthandler.cc:330
 msgid "Refresh database"
 msgstr "Aggiorna database"
 
-#: ../game/requesthandler.cc:331
 msgid "Upcoming songs"
 msgstr "Prossime canzoni"
 
-#: ../game/requesthandler.cc:332
 msgid "Refresh playlist"
 msgstr "Aggiorna playlist"
 
-#: ../game/requesthandler.cc:333
 msgid ""
 "Web interface by Niek Nooijens and Arjan Speiard, for full credits regarding "
 "Performous see /docs/Authors.txt"
@@ -1913,141 +1820,105 @@ msgstr ""
 "Interfaccia Web di Niek Nooijens e Arjan Speiard, per tutti i crediti "
 "relativi a Performous vedere /docs/Authors.txt"
 
-#: ../game/requesthandler.cc:334
 msgid "Search"
 msgstr "Cerca"
 
-#: ../game/requesthandler.cc:335
 msgid "Available songs"
 msgstr "Canzoni disponibili"
 
-#: ../game/requesthandler.cc:336
 msgid "Search for songs"
 msgstr "Cerca le canzoni"
 
-#: ../game/requesthandler.cc:337
 msgid "Yes"
 msgstr "Si"
 
-#: ../game/requesthandler.cc:338
 msgid "No"
 msgstr "No"
 
-#: ../game/requesthandler.cc:339 ../game/screen_playlist.cc:374
 msgid "Move up"
 msgstr "Sposta su"
 
-#: ../game/requesthandler.cc:340 ../game/screen_playlist.cc:382
 msgid "Move down"
 msgstr "Sposta giù"
 
-#: ../game/requesthandler.cc:341
 msgid "Set position"
 msgstr "Imposta posizione"
 
-#: ../game/requesthandler.cc:342
 msgid "Remove song"
 msgstr "Rimuovi canzone"
 
-#: ../game/requesthandler.cc:343
 msgid "Desired position of song"
 msgstr "Posizione desiderata della canzone"
 
-#: ../game/requesthandler.cc:344
 msgid "Cancel"
 msgstr "Annulla"
 
-#: ../game/requesthandler.cc:345
 msgid "Successfully removed song from playlist."
 msgstr "Canzone rimossa dalla playlist con successo."
 
-#: ../game/requesthandler.cc:346
 msgid "Failed removing song from playlist!"
 msgstr "Rimozione canzone dalla playlist fallito!"
 
-#: ../game/requesthandler.cc:347
 msgid "Successfully changed position of song."
 msgstr "Posizione della canzone modifica con successo."
 
-#: ../game/requesthandler.cc:348
 msgid "Failed changing position of song!"
 msgstr "Modifica posizione della canzone fallito!"
 
-#: ../game/requesthandler.cc:349
 msgid "Successfully moved song up."
 msgstr "Canzone spostata in alto con successo."
 
-#: ../game/requesthandler.cc:350
 msgid "Failed moving song up!"
 msgstr "Impossibile spostare la canzone in alto!"
 
-#: ../game/requesthandler.cc:351
 msgid "Successfully moved song down."
 msgstr "Canzone spostata in basso con successo."
 
-#: ../game/requesthandler.cc:352
 msgid "Failed moving song down!"
 msgstr "Impossibile spostare la canzone in basso!"
 
-#: ../game/requesthandler.cc:353
 msgid "Successfully added song to the playlist."
 msgstr "Canzone aggiunta alla playlist con successo."
 
-#: ../game/requesthandler.cc:354
 msgid "Failed adding song to the playlist!"
 msgstr "Impossibile aggiungere canzone alla playlist!"
 
-#: ../game/requesthandler.cc:355
 msgid "No songs found with current filter."
 msgstr "Nessuna canzone trovata con il filtro corrente."
 
-#: ../game/scorewindow.cc:43
 msgid "No player!"
 msgstr "Nessun giocatore!"
 
-#: ../game/scorewindow.cc:51
 msgid "Hit singer"
 msgstr "Star"
 
-#: ../game/scorewindow.cc:52
 msgid "Lead singer"
 msgstr "Cantante"
 
-#: ../game/scorewindow.cc:53 ../game/scorewindow.cc:59
-#: ../game/scorewindow.cc:65
 msgid "Rising star"
 msgstr "Dilettante"
 
-#: ../game/scorewindow.cc:54 ../game/scorewindow.cc:60
-#: ../game/scorewindow.cc:66
 msgid "Amateur"
 msgstr "Amatore"
 
-#: ../game/scorewindow.cc:55 ../game/scorewindow.cc:67
 msgid "Tone deaf"
 msgstr "Stonato"
 
-#: ../game/scorewindow.cc:57
 msgid "Maniac"
 msgstr "Maniaco"
 
-#: ../game/scorewindow.cc:58
 msgid "Hoofer"
 msgstr "Professionista"
 
-#: ../game/scorewindow.cc:61
 msgid "Loser"
 msgstr "Perdente"
 
-#: ../game/scorewindow.cc:63
 msgid "Virtuoso"
 msgstr "Virtuoso"
 
-#: ../game/scorewindow.cc:64
 msgid "Rocker"
 msgstr "Rockstar"
 
-#: ../game/screen_audiodevices.cc:68
 msgid ""
 "It seems you have some manual configurations\n"
 "incompatible with this user interface.\n"
@@ -2061,11 +1932,9 @@ msgstr ""
 "tutte le impostazioni di configurazione dei dispositivi audio.\n"
 "Saranno salvate anche le tue altre opzioni."
 
-#: ../game/screen_audiodevices.cc:135
 msgid "- Unassigned -"
 msgstr "- Non assegnato -"
 
-#: ../game/screen_audiodevices.cc:156
 msgid ""
 "Use arrow keys to configure. Hit Enter/Start to save and test or Esc/Select "
 "to cancel. Ctrl + R to reset defaults"
@@ -2074,7 +1943,6 @@ msgstr ""
 "fare il test oppure Esc/Select per cancellare. Crtl + R per tornare ai "
 "parametri originali"
 
-#: ../game/screen_audiodevices.cc:161
 msgid ""
 "For advanced device configuration, use command line parameter --audio (use --"
 "audiohelp for details)."
@@ -2082,15 +1950,12 @@ msgstr ""
 "Per la configurazione avanzata, usa il parametro --audio nella riga di "
 "comando (--audiohelp per i dettagli)"
 
-#: ../game/screen_audiodevices.cc:205
 msgid "Some devices failed to open!"
 msgstr "Errore di apertura su qualche dispositivo!"
 
-#: ../game/screen_intro.cc:28
 msgid "No playback devices could be used.\n"
 msgstr "Nessun dispositivo di riproduzione può essere usato.\n"
 
-#: ../game/screen_intro.cc:29
 msgid ""
 "\n"
 "Please configure some before playing."
@@ -2098,43 +1963,33 @@ msgstr ""
 "\n"
 "Per favore configura qualcosa prima di giocare."
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved as system defaults."
 msgstr "Impostazioni salvate come default di sistema."
 
-#: ../game/screen_intro.cc:76 ../game/screen_paths.cc:39
 msgid "Settings saved."
 msgstr "Impostazioni salvate."
 
-#: ../game/screen_intro.cc:156
 msgid "Ctrl + S to save, Ctrl + R to reset defaults"
 msgstr "Ctrl + S per salvare, Ctrl + R per tornare al default"
 
-#: ../game/screen_intro.cc:176
 msgid "Perform"
 msgstr "Gioca"
 
-#: ../game/screen_intro.cc:177
 msgid "Practice"
 msgstr "Pratica"
 
-#: ../game/screen_intro.cc:177
 msgid "Check your skills or test the microphones."
 msgstr "Controlla la tua bravura! / Test microfono."
 
-#: ../game/screen_intro.cc:196
 msgid "Configure"
 msgstr "Configura"
 
-#: ../game/screen_intro.cc:196
 msgid "Configure audio and game options."
 msgstr "Impostazioni audio e gioco."
 
-#: ../game/screen_intro.cc:197
 msgid "Leave the game."
 msgstr "Lascia il gioco."
 
-#: ../game/screen_intro.cc:211
 msgid ""
 "Webserver active!\n"
 " connect to this computer\n"
@@ -2144,432 +1999,326 @@ msgstr ""
 " connettiti a questo computer\n"
 "usando: "
 
-#: ../game/screen_paths.cc:71
 msgid "Hide hidden folders"
 msgstr "Nascondi cartelle nascoste"
 
-#: ../game/screen_paths.cc:83
 msgid "Remove this folder"
 msgstr "Rimuovi questa cartella"
 
-#: ../game/screen_paths.cc:83
 msgid "Remove current folder from song folders"
 msgstr "Rimuovi la cartella corrente dalle cartelle canzoni"
 
-#: ../game/screen_paths.cc:89
 msgid "Add this folder"
 msgstr "Aggiungi questa cartella"
 
-#: ../game/screen_paths.cc:89
 msgid "Add current folder to song folders"
 msgstr "Aggiungi questa cartella alle cartelle canzoni"
 
-#: ../game/screen_paths.cc:97
 msgid ".."
 msgstr ".."
 
-#: ../game/screen_paths.cc:97
 msgid "Go to parent folder"
 msgstr "Vai alla cartella padre"
 
-#: ../game/screen_paths.cc:124
 msgid "Open folder"
 msgstr "Apri cartella"
 
-#: ../game/screen_players.cc:133
 msgid "No players found!"
 msgstr "Nessun giocatore trovato!"
 
-#: ../game/screen_players.cc:134
 msgid "Enter a name to create a new player."
 msgstr "Inserisci un nome per creare un nuovo giocatore."
 
-#: ../game/screen_players.cc:136
 msgid "Press enter to create player!"
 msgstr "Premi invio per creare il giocatore!"
 
-#: ../game/screen_players.cc:140
 msgid "No players worth mentioning!"
 msgstr "Nessun giocatore degno di nota!"
 
-#: ../game/screen_players.cc:144
 #, fuzzy
 #| msgid "You reached %1% points!"
 msgid "You reached {0} points!"
 msgstr "Hai fatto %1% punti!"
 
-#: ../game/screen_players.cc:145
 msgid "Change player with arrow keys."
 msgstr "Cambia il giocatore con le frecce."
 
-#: ../game/screen_players.cc:146
 msgid "Name:"
 msgstr "Nome:"
 
-#: ../game/screen_players.cc:149
 msgid "Type text to filter or create a new player."
 msgstr "Inserisci un nome per selezionare un giocatore o crearne uno nuovo."
 
-#: ../game/screen_players.cc:149
 msgid "Search Text:"
 msgstr "Testo di ricerca:"
 
-#: ../game/screen_playlist.cc:18 ../game/screen_sing.cc:46
 msgid "Initializing webcam..."
 msgstr "Inizializzazione webcam..."
 
-#: ../game/screen_playlist.cc:39
 msgid "Loading song timestamps..."
 msgstr "Caricamento timestamps canzone..."
 
-#: ../game/screen_playlist.cc:181 ../game/screen_playlist.cc:349
 msgid "Continue"
 msgstr "Continua"
 
-#: ../game/screen_playlist.cc:181
 msgid "Continue playing"
 msgstr "Continua a giocare"
 
-#: ../game/screen_playlist.cc:194
 msgid "Add songs"
 msgstr "Aggiungi canzoni"
 
-#: ../game/screen_playlist.cc:194
 msgid "Open the song browser to add more songs"
 msgstr "Apri il browser delle canzoni per aggiungere altre canzoni"
 
-#: ../game/screen_playlist.cc:195 ../game/screen_songs.cc:605
 msgid "Shuffle"
 msgstr "Shuffle"
 
-#: ../game/screen_playlist.cc:195
 msgid "Randomize the order of the playlist"
 msgstr "Randomizza l'ordine della playlist"
 
-#: ../game/screen_playlist.cc:200
 msgid "Clear and exit"
 msgstr "Pulisci ed esci"
 
-#: ../game/screen_playlist.cc:200
 msgid "Remove all the songs from the list"
 msgstr "Rimuovi tutte le canzoni dalla lista"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:388
-#: ../game/screen_songs.cc:616
 msgid "Back"
 msgstr "Indietro"
 
-#: ../game/screen_playlist.cc:205 ../game/screen_playlist.cc:388
 msgid "Back to playlist viewer"
 msgstr "Torna al visualizzatore di playlist"
 
-#: ../game/screen_playlist.cc:332
 msgid "Press enter to view song options"
 msgstr "Premi Invio per visualizzare le opzioni del brano"
 
-#: ../game/screen_playlist.cc:341
 msgid "View more options"
 msgstr "Visualizza più opzioni"
 
-#: ../game/screen_playlist.cc:341
 msgid "View general playlist settings"
 msgstr "Impostazioni generali della playlist"
 
-#: ../game/screen_playlist.cc:349
 msgid "Play first"
 msgstr "Riproduci prima"
 
-#: ../game/screen_playlist.cc:351
 msgid "Ignore the playlist's order and play this song first"
 msgstr "Ignora l'ordine della playlist e riproduci questa canzone per prima"
 
-#: ../game/screen_playlist.cc:352
 msgid "Start the song already!"
 msgstr "Inizia la canzone!"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove"
 msgstr "Rimuovi"
 
-#: ../game/screen_playlist.cc:363
 msgid "Remove this song from the list"
 msgstr "Rimuovi questa canzone dall'elenco"
 
-#: ../game/screen_playlist.cc:374
 msgid "Move this song up the list"
 msgstr "Sposta questa canzone in alto nell'elenco"
 
-#: ../game/screen_playlist.cc:382
 msgid "Move this song down the list"
 msgstr "Sposta questa canzone in basso nell'elenco"
 
-#: ../game/screen_sing.cc:53
 msgid "Loading video..."
 msgstr "Caricamento video..."
 
-#: ../game/screen_sing.cc:59
 msgid "Loading song..."
 msgstr "Caricamento canzoni..."
 
-#: ../game/screen_sing.cc:66
 msgid "Song contains broken tracks!"
 msgstr "La canzone contiene tracce rovinate!"
 
-#: ../game/screen_sing.cc:71
 msgid "Loading menu..."
 msgstr "Caricamento menu..."
 
-#: ../game/screen_sing.cc:81
 msgid "Loading complete"
 msgstr "Caricamento completato"
 
-#: ../game/screen_sing.cc:87
 msgid "Start"
 msgstr "Inizia"
 
-#: ../game/screen_sing.cc:87
 msgid "Start performing"
 msgstr "Comincia la performance"
 
-#: ../game/screen_sing.cc:90
 msgid "Duet mode"
 msgstr "Modalità Duetto"
 
-#: ../game/screen_sing.cc:91
 msgid "Normal mode"
 msgstr "Modalità normale"
 
-#: ../game/screen_sing.cc:92
 msgid "Switch between duet and regular singing mode"
 msgstr "Passa dalla modalità duetto a quella di canto normale"
 
-#: ../game/screen_sing.cc:102
 msgid "Change vocal track"
 msgstr "Cambia traccia vocale"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip"
 msgstr "Salta"
 
-#: ../game/screen_sing.cc:154
 msgid "Skip current song"
 msgstr "Salta canzone corrente"
 
-#: ../game/screen_sing.cc:309
 msgid "Press UP to join dance!"
 msgstr "Premi SU per unirti al ballo!"
 
-#: ../game/screen_sing.cc:309
 msgid "Step UP to join!"
 msgstr "Premi SU per unirti!"
 
-#: ../game/screen_sing.cc:314
 msgid "Press 1 to join guitar!"
 msgstr "Premi 1 per unirti alla chitarra!"
 
-#: ../game/screen_sing.cc:314
 msgid "Press GREEN to join!"
 msgstr "Premi VERDE per unirti!"
 
-#: ../game/screen_sing.cc:319
 msgid "Press SPACE to join drums!"
 msgstr "Premi SPAZIO per unirti alla batteria!"
 
-#: ../game/screen_sing.cc:319
 msgid "KICK to join!"
 msgstr "Premi CALCIO per unirti!"
 
-#: ../game/screen_sing.cc:581
 msgid "   ENTER to skip instrumental break"
 msgstr "   INVIO per saltare la pausa strumentale"
 
-#: ../game/screen_sing.cc:586 ../game/screen_sing.cc:607
 msgid "   Autoplay enabled"
 msgstr "   Riproduzione automatica abilitata"
 
-#: ../game/screen_sing.cc:589 ../game/screen_sing.cc:601
 msgid "   Remember to wait for grading!"
 msgstr "   Ricordati di aspettare per il punteggio!"
 
-#: ../game/screen_sing.cc:591
 msgid "   Prepare for the next song!"
 msgstr "   Preparati per la prossima canzone!"
 
-#: ../game/screen_sing.cc:603
 msgid "   Choose your next song!"
 msgstr "   Scegli la prossima canzone!"
 
-#: ../game/screen_songs.cc:300
 msgid "Sorry, no songs match the search!"
 msgstr "Spiacente, nessuna canzone trovata!"
 
-#: ../game/screen_songs.cc:303
 msgid "Sorry, no songs match the filter!"
 msgstr "Spiacente, nessuna canzone trovata!"
 
-#: ../game/screen_songs.cc:306
 msgid "No songs found!"
 msgstr "Nessuna canzone trovata!"
 
-#: ../game/screen_songs.cc:307
 msgid "Visit performous.org for free songs"
 msgstr "Visita performous.org per canzoni gratuite"
 
-#: ../game/screen_songs.cc:324
 msgid "<type in to search>"
 msgstr "<premi qualche lettera per cercare>"
 
-#: ../game/screen_songs.cc:324
 msgid "songs"
 msgstr "canzoni"
 
-#: ../game/screen_songs.cc:324
 msgid "options"
 msgstr "opzioni"
 
-#: ../game/screen_songs.cc:326
 msgid "sort order: "
 msgstr "ordinamento: "
 
-#: ../game/screen_songs.cc:327
 msgid "type filter: "
 msgstr "tipo filtro: "
 
-#: ../game/screen_songs.cc:328
 msgid "hiscores"
 msgstr "highscore"
 
-#: ../game/screen_songs.cc:328
 msgid "jukebox mode"
 msgstr "modalità Jukebox"
 
-#: ../game/screen_songs.cc:331
 msgid "start a playlist with this song!"
 msgstr "crea una playlist con questa canzone!"
 
-#: ../game/screen_songs.cc:331
 msgid "open the playlist menu"
 msgstr "apri il menu della playlist"
 
-#: ../game/screen_songs.cc:599
 msgid "Play"
 msgstr "Riproduci"
 
-#: ../game/screen_songs.cc:611
 msgid "Clear playlist"
 msgstr "Pulisci playlist"
 
-#: ../game/song.hh:31
 msgid "Guitar"
 msgstr "Chitarra"
 
-#: ../game/song.hh:31
 msgid "Coop guitar"
 msgstr "Chitarra coop"
 
-#: ../game/song.hh:31
 msgid "Rhythm guitar"
 msgstr "Chitarra ritmica"
 
-#: ../game/song.hh:31
 msgid "Bass"
 msgstr "Basso"
 
-#: ../game/song.hh:31
 msgid "Drums"
 msgstr "Batteria"
 
-#: ../game/song.hh:31
 msgid "Vocals"
 msgstr "Cantato"
 
-#: ../game/song.hh:31
 msgid "Harmonic 1"
 msgstr "Armonico 1"
 
-#: ../game/song.hh:31
 msgid "Harmonic 2"
 msgstr "Armonico 2"
 
-#: ../game/song.hh:31
 msgid "Harmonic 3"
 msgstr "Armonico 3"
 
-#: ../game/songorder/artist_song_order.cc:7
 msgid "sorted by artist"
 msgstr "ordinato per artista"
 
-#: ../game/songorder/edition_song_order.cc:7
 msgid "sorted by edition"
 msgstr "ordinato per edizione"
 
-#: ../game/songorder/file_time_song_order.cc:17
 #, fuzzy
 #| msgid "sorted by edition"
 msgid "sort by file time"
 msgstr "ordinato per edizione"
 
-#: ../game/songorder/genre_song_order.cc:7
 msgid "sorted by genre"
 msgstr "ordinato per genere"
 
-#: ../game/songorder/language_song_order.cc:7
 msgid "sorted by language"
 msgstr "ordinato per lingua"
 
-#: ../game/songorder/most_sung_song_order.cc:6
 #, fuzzy
 #| msgid "sorted by song"
 msgid "sort by most sung"
 msgstr "ordinato per canzone"
 
-#: ../game/songorder/name_song_order.cc:7
 msgid "sorted by song"
 msgstr "ordinato per canzone"
 
-#: ../game/songorder/path_song_order.cc:4
 msgid "sorted by path"
 msgstr "ordinato per percorso"
 
-#: ../game/songorder/random_song_order.cc:4
 msgid "random order"
 msgstr "ordine casuale"
 
-#: ../game/songorder/score_song_order.cc:6
 #, fuzzy
 #| msgid "sorted by song"
 msgid "sorted by score"
 msgstr "ordinato per canzone"
 
-#: ../game/songparser-xml.cc:117
 msgid "Together"
 msgstr "Assieme"
 
-#: ../game/songs.cc:450
 msgid "show all songs"
 msgstr "mostra tutte le canzoni"
 
-#: ../game/songs.cc:451
 msgid "has dance"
 msgstr "ha danza"
 
-#: ../game/songs.cc:452
 msgid "has vocals"
 msgstr "ha canto"
 
-#: ../game/songs.cc:453
 msgid "has duet"
 msgstr "ha duetto"
 
-#: ../game/songs.cc:454
 msgid "has guitar"
 msgstr "ha chitarra"
 
-#: ../game/songs.cc:455
 msgid "drums or keytar"
 msgstr "batteria o keytar"
 
-#: ../game/songs.cc:456
 msgid "full band"
 msgstr "banda completa"
 

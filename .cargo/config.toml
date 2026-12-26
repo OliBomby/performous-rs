@@ -1,0 +1,12 @@
+# The aubio crate does not ship Apple Silicon bindings. Its single-precision
+# C declarations are identical on both 64-bit Darwin architectures.
+[target.aarch64-apple-darwin.aubio]
+rustc-env = { AUBIO_BINDINGS = "x86_64-macos-_single.rs" }
+
+# Use the same single-precision aubio and FFTW libraries as the audio driver.
+[target.x86_64-pc-windows-gnu.aubio]
+rustc-env = { AUBIO_BINDINGS = "x86_64-windows-gnu_single.rs" }
+
+[alias]
+dist = "run --locked --quiet -p performous-dist --"
+xml-gettext = "run --locked --quiet -p xml-gettext --"

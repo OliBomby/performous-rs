@@ -1,6 +1,6 @@
 getTextFileExtensions()
 {
-    echo "c|cpp|cc|cxx|h|hh|ps1|psm1|bash|sh|svg|xml|md|html|css|js|json|txt|desktop"
+    echo "rs|toml|c|h|ps1|psm1|bash|sh|svg|xml|md|html|css|js|json|txt|desktop"
 }
 
 getChangedFiles()

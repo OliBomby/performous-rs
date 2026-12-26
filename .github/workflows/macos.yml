@@ -1,0 +1,67 @@
+name: Build macOS packages
+
+on:
+  workflow_call:
+    inputs:
+      package_complete_version:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+
+env:
+  PERFORMOUS_VERSION: ${{ inputs.package_complete_version }}
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Install libraries and packaging tools
+        run: |
+          # Homebrew stopped building Intel bottles in September 2026.
+          # Use the August 30 formulae and their verified x86_64 bottles.
+          if [[ $(uname -m) == x86_64 ]]; then
+            export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_FROM_API=1
+            core="$(brew --repository)/Library/Taps/homebrew/homebrew-core"
+            git init -q "$core"
+            git -C "$core" fetch --depth=1 https://github.com/Homebrew/homebrew-core.git efb4c4a85cc900e7cb78c44d19bbb84d1241accb
+            git -C "$core" checkout --detach FETCH_HEAD
+          fi
+          brew install pkg-config gettext cairo dylibbundler ffmpeg fontconfig icu4c libepoxy librsvg webp pango portaudio portmidi sdl2 aubio
+          echo "PKG_CONFIG_PATH=$(brew --prefix icu4c)/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
+      - run: cargo test --locked
+      - run: cargo dist macos --dmg
+      - name: Verify the disk image
+        timeout-minutes: 5
+        run: |
+          set -x
+          name="performous-rs-${PERFORMOUS_VERSION}-macos-$(uname -m).dmg"
+          image="$PWD/target/dist/$name"
+          volume=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$image" </dev/null
+          trap 'hdiutil detach "$volume"' EXIT
+          test "$(readlink "$volume/Applications")" = /Applications
+          test -s "$volume/.DS_Store"
+          test -s "$volume/.background/background.tiff"
+          test -s "$volume/.VolumeIcon.icns"
+          ditto "$volume/Performous.app" "$RUNNER_TEMP/Performous.app"
+          "$RUNNER_TEMP/Performous.app/Contents/MacOS/Performous" --version
+          echo "ARTIFACT_NAME=$name" >> "$GITHUB_ENV"
+          echo "ARTIFACT_PATH=$image" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_PATH }}
+          if-no-files-found: error

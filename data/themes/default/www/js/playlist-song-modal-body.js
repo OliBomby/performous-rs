@@ -14,17 +14,15 @@ $(function () {
         if (newPosition || newPosition === 0) {
             position = newPosition;
         } else {
-            position = Math.floor($("#modal-set-position-input").val() - 1);
+            position = Number($("#modal-set-position-input").val()) - 1;
         }
 
-        songId = parseInt(songId);
-        position = parseInt(position);
-
-        if(isNaN(songId) || isNaN(position)) {
+        if (!Number.isSafeInteger(songId) || !Number.isSafeInteger(position) || position < 0) {
             return buildAlertMessage(failureMessage, "danger");
         }
 
         var data = {
+            "entryId": songObject.EntryId,
             "songId": songId,
             "position": position
         };
@@ -39,6 +37,7 @@ $(function () {
                 $("#refresh-playlist").click();
             },
             error: function(jqXHR, textStatus, errorThrown) {
+                $("#refresh-playlist").click();
                 buildAlertMessage(failureMessage, "danger");
             }
         });
@@ -67,11 +66,11 @@ $(function () {
         The function 'buildAlertMessage' can be found within 'site.js'.
     */
     function removeSongFromPlaylist(songId) {
-        songId = parseInt(songId);
-        if(isNaN(songId)) {
+        if (!Number.isSafeInteger(songId) || songId < 0) {
             return buildAlertMessage("failed_removing_song_from_playlist!", "danger");
         }
         var data = {
+            "entryId": songObject.EntryId,
             "songId": songId
         };
         $.ajax({
@@ -84,6 +83,7 @@ $(function () {
                 $("#refresh-playlist").click();
             },
             error: function(jqXHR, textStatus, errorThrown) {
+                $("#refresh-playlist").click();
                 buildAlertMessage("failed_removing_song_from_playlist!", "danger");
             }
         });
@@ -100,7 +100,13 @@ $(function () {
         Localize our complete modal.
         Under the hood this uses the 'localize' function listed in 'site.js'.
     */
-    localize("#dynamic-modal", true);
+    localize("#dynamic-modal");
+    if (songObject.RequestedBy) {
+        $("<div class='col-sm-4'>")
+            .append($("<label class='control-label'>").text(translations.requested_by))
+            .append($("<div>").css("overflow-wrap", "anywhere").text(songObject.RequestedBy))
+            .insertBefore("#modal-language-div");
+    }
 
     /*
         If our song contains a language show it.

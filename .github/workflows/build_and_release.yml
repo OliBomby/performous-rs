@@ -1,160 +1,136 @@
 name: Build and Release Performous
 
-# Controls when the workflow will run
 on:
-  # Run on a schedule to get weekly updates for the Linux containers
-  # and keep the cache fresh for Windows builds. Runs Mondays and Thursdays at midnight.
-  schedule:
-    - cron: "0 0 * * 1,4"
-  # Triggers the workflow on merges to master, release branches,
-  # all PRs, and release tags 
   push:
     branches:
       - master
-      - '[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-rc[0-9]+'
     tags:
-      - '[0-9]+\.[0-9]+\.[0-9]+'
-      - '[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+'
-
-  # On anything pull request related
-  pull_request:
-
-  # Allows you to run this workflow manually from the Actions tab
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-rc[0-9]+'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag (2.0.0 or 2.0.0-rc1). Leave blank to test packaging without a release.
+        type: string
+        required: false
+      draft:
+        description: Leave the complete release as a draft
+        type: boolean
+        default: true
 
 permissions:
-  actions: write
-  contents: write
-  packages: write
-  pull-requests: write
-  security-events: write
-  statuses: write
+  contents: read
 
-# Note: entire jobs or sections can be disabled by adding
-# if: ${{ false }} to the definition column
+concurrency:
+  group: performous-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
-  # Determine version
   determine_version:
-    name: Determine the version to be used
+    if: github.event.deleted != true
     runs-on: ubuntu-latest
     outputs:
-      latest_tag_version: ${{ steps.versioning.outputs.latest_tag_version }}
-      latest_full_tag_version: ${{ steps.versioning.outputs.latest_full_tag_version }}
-      version_major: ${{ steps.versioning.outputs.version_major }}
-      version_minor: ${{ steps.versioning.outputs.version_minor }}
-      version_patch: ${{ steps.versioning.outputs.version_patch }}
-      version_tweak: ${{ steps.versioning.outputs.version_tweak }}
-      complete_version: ${{ steps.versioning.outputs.complete_version }}
+      version: ${{ steps.version.outputs.version }}
+      revision: ${{ steps.version.outputs.revision }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout Performous
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
-          path: ${{ github.workspace }}/performous
-          repository: ${{ github.event.repository.full_name }}
-          ref: '${{ github.event.head.ref }}'
           fetch-depth: 0
-      - name: Determine the complete version
-        id: versioning
+          persist-credentials: false
+      - name: Resolve the exact source commit
+        id: version
+        env:
+          TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
-          # Always check the tags on master since it will have the latest.
-          # Tags will trigger their own workflow and version names
-          cd performous
-          LATEST_TAG_VERSION=$(git describe --tags --abbrev=0 || echo 1.0.0)
-          LATEST_FULL_TAG_VERSION=$(git describe --tags || echo 1.0.0)
-          echo "latest_tag_version=$(git describe --tags --abbrev=0 || echo 1.0.0)" >> $GITHUB_OUTPUT
-          echo "latest_full_tag_version=$(git describe --tags || echo 1.0.0)" >> $GITHUB_OUTPUT
-          echo "version_major=$(cut -d '.' -f 1 <<< $(git describe --tags --abbrev=0 || echo 1.0.0))" >> $GITHUB_OUTPUT
-          echo "version_minor=$(cut -d '.' -f 2 <<< $(git describe --tags --abbrev=0 || echo 1.0.0))" >> $GITHUB_OUTPUT
-          echo "version_patch=$(cut -d '.' -f 3 <<< $(git describe --tags --abbrev=0 || echo 1.0.0))" >> $GITHUB_OUTPUT
-          echo "version_tweak=0" >> $GITHUB_OUTPUT
-
-          if [[ ${{ github.event_name }} == "push" ]]; then
-            COMMIT_SHA=$(git rev-parse --short=7 ${{ github.event.after }})
-          elif [[ ${{ github.event_name }} == "pull_request" ]]; then
-            COMMIT_SHA=$(git rev-parse --short=7 ${{ github.event.pull_request.head.sha }})
-          elif [[ ${{ github.event_name }} == "schedule" || ${{ github.event_name }} == "workflow_dispatch" ]]; then
-            COMMIT_SHA=$(git rev-parse --short=7 ${{ github.sha }})
-          fi
-
-          if [[ ${{ github.ref_type }} == "tag" ]]; then
-            echo "complete_version=${{github.ref_name}}" >> $GITHUB_OUTPUT
-          elif [[ ${{ github.ref_type }} == "branch" ]]; then
-            if [[ ${{ github.ref_name}} == "master" ]]; then
-              NUMCOMMITS=$(git describe --tags | sed "s|$(git describe --tags --abbrev=0)-||" | cut -d- -f1)
-              echo "complete_version=$LATEST_TAG_VERSION+${NUMCOMMITS}-git-${COMMIT_SHA}" >> $GITHUB_OUTPUT
-            else
-              echo "complete_version=$LATEST_TAG_VERSION+git-${COMMIT_SHA}-PR${{github.event.pull_request.number}}-alpha" >> $GITHUB_OUTPUT
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "Invalid Performous tag"; exit 1; }
+            revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              test "$revision" = "$(git rev-parse HEAD)"
             fi
+            version="$TAG"
+          else
+            revision=$(git rev-parse HEAD)
+            # Upstream tags belong to the original Performous release series.
+            base=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+            version="$base+$(git rev-list --count HEAD)-git-$(git rev-parse --short=7 HEAD)"
           fi
+          {
+            echo "version=$version"
+            echo "revision=$revision"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
 
-
-  # Set up a release that packages will be published to.
-  create_release:
-    name: Create a release
-    runs-on: ubuntu-latest
-    # Make sure the output variable for this step is set so it
-    # can be consumed by later build steps
-    outputs:
-      release_id: ${{ steps.create_release.outputs.id }}
-    steps:
-      - name: Create the Main release
-        id: create_release
-        if: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Performous ${{ github.ref_name }}
-          draft: true
-          prerelease: false
-
-  # Pull in the Linux build workflow
-  Linux_Packages:
-    name: Build the Linux packages
-    uses: ./.github/workflows/linux.yml
+  rust:
+    needs: determine_version
+    # Branch pushes already run rust.yml independently.
+    if: github.event_name == 'workflow_dispatch' || needs.determine_version.outputs.tag != ''
+    uses: ./.github/workflows/rust.yml
     with:
-      package_complete_version: ${{ needs.determine_version.outputs.complete_version }}
-      release_id: ${{ needs.create_release.outputs.release_id }}
-    needs:
-      - determine_version
-      - create_release
-
-  # Pull in the AppImage build workflow
-  AppImage_Package:
-    name: Build the AppImage package
-    uses: ./.github/workflows/appimage.yml
-    with:
-      package_complete_version: ${{ needs.determine_version.outputs.complete_version }}
-      release_id: ${{ needs.create_release.outputs.release_id }}
-    needs:
-      - determine_version
-      - create_release
-
-  MacPorts_Package:
-    name: Package macOS builds
-    uses: ./.github/workflows/macports.yml
-    secrets: inherit
-    with:
-      package_complete_version: ${{ needs.determine_version.outputs.complete_version }}
-      release_id: ${{ needs.create_release.outputs.release_id }}
-    needs:
-      - determine_version
-      - create_release
-
-
-  # Pull in the Windows build workflow
-  Windows_Packages:
-    name: Build the Windows packages
-    uses: ./.github/workflows/windows.yml
-    with:
-      package_complete_version: ${{ needs.determine_version.outputs.complete_version }}
-      release_id: ${{ needs.create_release.outputs.release_id }}
-    needs:
-      - determine_version
-      - create_release
-
+      revision: ${{ needs.determine_version.outputs.revision }}
 
   CodeQL:
-    name: Static Code Analysis.
+    needs: determine_version
     uses: ./.github/workflows/codeql.yml
-    needs:
-      - determine_version
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      security-events: write
+    with:
+      revision: ${{ needs.determine_version.outputs.revision }}
+      tag: ${{ needs.determine_version.outputs.tag }}
+
+  Linux_Packages:
+    needs: determine_version
+    uses: ./.github/workflows/linux.yml
+    with:
+      package_complete_version: ${{ needs.determine_version.outputs.version }}
+      revision: ${{ needs.determine_version.outputs.revision }}
+
+  AppImage_Package:
+    needs: determine_version
+    uses: ./.github/workflows/appimage.yml
+    with:
+      package_complete_version: ${{ needs.determine_version.outputs.version }}
+      revision: ${{ needs.determine_version.outputs.revision }}
+
+  MacOS_Package:
+    needs: determine_version
+    uses: ./.github/workflows/macos.yml
+    with:
+      package_complete_version: ${{ needs.determine_version.outputs.version }}
+      revision: ${{ needs.determine_version.outputs.revision }}
+
+  Windows_Packages:
+    needs: determine_version
+    uses: ./.github/workflows/windows.yml
+    with:
+      package_complete_version: ${{ needs.determine_version.outputs.version }}
+      revision: ${{ needs.determine_version.outputs.revision }}
+
+  publish:
+    needs: [determine_version, rust, CodeQL, Linux_Packages, AppImage_Package, MacOS_Package, Windows_Packages]
+    if: needs.determine_version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: performous-rs-*
+          path: release
+          merge-multiple: true
+      - name: Verify the packages and prepare the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.determine_version.outputs.tag }}
+          REVISION: ${{ needs.determine_version.outputs.revision }}
+          DRAFT: ${{ inputs.draft || false }}
+        run: bash .github/scripts/release.sh

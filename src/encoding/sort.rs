@@ -1,0 +1,74 @@
+//! Keep one immutable set of article rules per scanning or screen thread.
+//! An edit to the word list invalidates it on next use.
+use super::decode_bytes;
+use crate::{
+    catalog::{Prefixes, prefixes, types::Alphabet},
+    settings::{Registry, types::Field},
+};
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+struct Rules {
+    words: Vec<Field>,
+    articles: Box<Prefixes>,
+}
+
+impl Rules {
+    fn load(words: &[Field]) -> Result<Self> {
+        let alphabet = Alphabet::classic();
+        let terms = words
+            .iter()
+            .map(|w| String::from_utf8(w.bytes.clone()))
+            .collect::<std::result::Result<_, _>>()?;
+        let articles = prefixes(terms, alphabet).map_err(|e| format!("game/sorting_ignore: {e}"))?;
+        Ok(Self {
+            words: words.to_vec(),
+            articles,
+        })
+    }
+
+    fn matches(&self, words: &[Field]) -> bool {
+        self.words == words
+    }
+
+    fn current(settings: &Registry) -> Result<Rc<Self>> {
+        thread_local! {
+            static CACHE: RefCell<Option<Rc<Rules>>> = const { RefCell::new(None) };
+        }
+        let item = settings.setting("game/sorting_ignore");
+        let item = item.get();
+        let words = item.list()?;
+        CACHE.with(|cache| {
+            if let Some(rules) = cache.borrow().as_ref()
+                && rules.matches(words)
+            {
+                return Ok(Rc::clone(rules));
+            }
+            // Only publish successfully compiled rules. Keep this pair on
+            // the same snapshot even if a conversion changes the locale.
+            let rules = Rc::new(Self::load(words)?);
+            cache.replace(Some(Rc::clone(&rules)));
+            Ok(rules)
+        })
+    }
+
+    fn key<'a>(&self, bytes: &'a [u8]) -> Result<Cow<'a, [u8]>> {
+        let raw = decode_bytes(bytes)?;
+        let sorted = self.articles.reorder(&raw);
+        Ok(if sorted.is_empty() { raw } else { Cow::Owned(sorted) })
+    }
+}
+
+pub(crate) struct Keys<'a> {
+    pub artist: Cow<'a, [u8]>,
+    pub title: Cow<'a, [u8]>,
+}
+
+pub(crate) fn sort_keys<'a>(settings: &Registry, artist: &'a [u8], title: &'a [u8]) -> Result<Keys<'a>> {
+    let rules = Rules::current(settings)?;
+    Ok(Keys {
+        artist: rules.key(artist)?,
+        title: rules.key(title)?,
+    })
+}
