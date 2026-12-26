@@ -74,17 +74,3 @@ for development builds.
 
 macOS users may need to launch Performous from the Terminal to get microphones working. Be sure to launch `Performous.app/Contents/MacOS/Performous` not just the .app itself.
 
-## Custom device and sorting patterns
-
-Controller XML `device regex` attributes and the `game/midi_input` setting use
-[Rust byte regex syntax](https://docs.rs/regex/latest/regex/bytes/index.html).
-Matching is case-sensitive by default and works with non-UTF-8 device names.
-The `game/sorting_ignore` list accepts literal words and patterns with ASCII
-case-insensitive matching. Use noncapturing groups such as `(?:The|A)` to
-keep the article and title captures in their usual positions.
-
-When migrating a custom configuration, replace lookaround and backreferences.
-For example, the device filter `^Pad(?=1)` can be written as `^Pad1`.
-To match two equal digits, replace `([0-9])\1` with
-`(?:00|11|22|33|44|55|66|77|88|99)`. Unsupported expressions produce a
-configuration error. The bundled controller profiles need no changes.
